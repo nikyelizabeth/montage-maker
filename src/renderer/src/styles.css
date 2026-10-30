@@ -2532,3 +2532,74 @@ button.link:hover {
 .modal-actions {
   gap: 8px;
 }
+
+/* ---- Export dialog ---- */
+.modal.export-dialog {
+  width: min(720px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.export-dialog section {
+  margin-bottom: 12px;
+}
+.export-dialog h3 {
+  margin: 0 0 6px;
+}
+.export-dialog .row {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.export-dialog .field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.export-dialog .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.format-list {
+  display: grid;
+  gap: 2px;
+}
+.format-row {
+  display: grid;
+  grid-template-columns: auto 220px 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.format-row:hover {
+  background: var(--bg);
+}
+.format-row.unavailable {
+  opacity: 0.6;
+}
+.export-range input[type='number'] {
+  width: 80px;
+}
+.export-panels .check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 150px;
+}
+.export-targets {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+}
+.export-targets li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

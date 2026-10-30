@@ -8,9 +8,22 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./test/ts-hooks.mjs --test test/*.test.ts"
+    "test": "node --import ./test/ts-hooks.mjs --test test/*.test.ts",
+    "dist": "electron-vite build && electron-builder --win dir"
   },
   "build": {
+    "appId": "com.montagemaker.app",
+    "productName": "Montage Maker",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir"
+    },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "node_modules/ffprobe-static/**",
@@ -35,6 +48,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^45.1.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

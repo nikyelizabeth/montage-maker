@@ -23,6 +23,7 @@ import type {
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
+import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
 import type { ConvertRequestItem, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
 import type {
@@ -97,7 +98,9 @@ const api = {
   onProjectLoaded: (cb: (p: OpenedProject) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
-  addRenderJob: (p: Project, skippedInputs: string[]): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs),
+  addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest): Promise<string> =>
+    ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request),
+  exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
 
   jobs: {
     addConvert: (

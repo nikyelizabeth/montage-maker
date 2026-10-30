@@ -1,5 +1,17 @@
 import { knownFailure, qsvDeviceArgs } from './hardware'
 import { X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+import {
+  AV1_NVENC_CQ,
+  H264_AMF_QP,
+  H264_NVENC_CQ,
+  H264_QSV_QUALITY,
+  HEVC_NVENC_CQ,
+  PRORES_PROFILE,
+  VP9_CRF,
+  X265_CRF,
+  type AudioCodecId,
+  type ExportFormat
+} from '../shared/exportFormats'
 
 /**
  * FFmpeg arguments per encoder. Quality is mapped separately for each encoder: CPU (x264) CRF values
@@ -9,9 +21,9 @@ import { X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
  * at similar quality). Quick Sync and AMF values are reasonable starting points but have not been
  * tuned on real hardware.
  */
-const NVENC_CQ: Record<OutputQuality, number> = { high: 23, standard: 25, small: 28 }
-const QSV_GLOBAL_QUALITY: Record<OutputQuality, number> = { high: 22, standard: 25, small: 28 }
-const AMF_QP: Record<OutputQuality, number> = { high: 20, standard: 23, small: 26 }
+const NVENC_CQ: Record<OutputQuality, number> = H264_NVENC_CQ
+const QSV_GLOBAL_QUALITY: Record<OutputQuality, number> = H264_QSV_QUALITY
+const AMF_QP: Record<OutputQuality, number> = H264_AMF_QP
 /** Intermediate montage segments are re-encoded later, so they're kept at high quality. */
 const SEGMENT_NVENC_CQ = 21
 
@@ -69,6 +81,63 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
       }
   }
 }
+
+/**
+ * The final encode for an export format. H.264 uses `videoEncodeArgs` unchanged. HEVC and AV1 use
+ * NVENC when it was chosen; HEVC otherwise uses x265, ProRes and VP9 always use the CPU.
+ */
+export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, injectFailures = true): EncodeArgs {
+  const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
+  const threads = String(o.threads)
+  const q = o.quality
+  switch (f.video) {
+    case 'h264':
+      return videoEncodeArgs(e, o, injectFailures)
+    case 'hevc':
+      if (e.kind === 'nvenc') {
+        return {
+          pre: ['-threads', threads],
+          filterSuffix: '',
+          codec: inject(e, ['-c:v', 'hevc_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(HEVC_NVENC_CQ[q]), '-b:v', '0', '-spatial-aq', '1', '-pix_fmt', 'yuv420p'])
+        }
+      }
+      return {
+        pre: [],
+        filterSuffix: '',
+        codec: ['-c:v', 'libx265', '-preset', o.preset === 'veryfast' ? 'fast' : 'medium', '-crf', String(X265_CRF[q]), '-pix_fmt', 'yuv420p', '-x265-params', `log-level=error:pools=${threads}`]
+      }
+    case 'av1':
+      return {
+        pre: ['-threads', threads],
+        filterSuffix: '',
+        codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'yuv420p'])
+      }
+    case 'prores':
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', '-threads', threads] }
+    case 'vp9':
+      return {
+        pre: [],
+        filterSuffix: '',
+        codec: ['-c:v', 'libvpx-vp9', '-crf', String(VP9_CRF[q]), '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-threads', threads, '-pix_fmt', 'yuv420p']
+      }
+  }
+}
+
+/** Muxer options for a finished file (fast start for MP4/MOV, the usual HEVC tag in MP4/MOV). */
+export function containerArgs(f: ExportFormat): string[] {
+  if (f.container === 'mkv' || f.container === 'webm') return []
+  return [...(f.video === 'hevc' ? ['-tag:v', 'hvc1'] : []), '-movflags', '+faststart']
+}
+
+/** The mixed sound is encoded once, in the format's audio codec, and copied into the video. */
+export const AUDIO_OUT: Record<AudioCodecId, { file: string; args: string[] }> = {
+  aac: { file: 'audio.m4a', args: ['-c:a', 'aac', '-b:a', '192k'] },
+  pcm: { file: 'audio.wav', args: ['-c:a', 'pcm_s24le'] },
+  opus: { file: 'audio.ogg', args: ['-c:a', 'libopus', '-b:a', '160k'] }
+}
+
+/** Codec names FFprobe reports for a finished file of each format. */
+export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1', aac: 'aac', pcm: 'pcm_s24le', opus: 'opus' }
 
 /** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
 export function segmentEncodeArgs(e: EncoderRef, threads: number): EncodeArgs {

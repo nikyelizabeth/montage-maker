@@ -278,6 +278,7 @@ export const OUTPUT_KEYS = [
   'background',
   'gutter',
   'quality',
+  'format',
   'batchCount',
   'shuffleEachRender',
   'loopAudio',

@@ -71,7 +71,8 @@ const SETTING_LABELS: Record<string, string> = {
   fitMode: 'framing',
   shuffleEachRender: 'batch shuffle',
   batchCount: 'number of videos',
-  quality: 'quality'
+  quality: 'quality',
+  format: 'export format'
 }
 
 interface AssignRequest {
@@ -737,6 +738,10 @@ export default function App(): React.JSX.Element {
           project={project}
           jobs={jobs}
           outputDir={settings.outputDir}
+          selectedScenes={selectedScenes}
+          presets={settings.exportPresets ?? []}
+          onRender={updateRender}
+          onPresets={(exportPresets) => patchSettings({ exportPresets })}
           onChooseOutputDir={async () => {
             const dir = await window.api.chooseOutputDir()
             if (dir) patchSettings({ outputDir: dir })

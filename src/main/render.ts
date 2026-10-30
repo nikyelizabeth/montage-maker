@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { blockEncoder, isBlocked, segmentCacheTag, segmentEncodeArgs, shortReason, videoEncodeArgs, withSuffix } from './encoders'
+import { AUDIO_OUT, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { formatTestsReady, getHardware } from './hardware'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat } from '../shared/exportFormats'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
@@ -127,6 +129,26 @@ export interface BatchHooks {
   onTiming?: (stage: 'segments' | 'stitch' | 'composeOnly' | 'final', ms: number) => void
   /** Benchmark only: also write a lossless 20 s composite here, after timing. */
   referenceOut?: string
+  /** Only this part of the montage, in seconds, goes into the file. */
+  range?: { start: number; end: number }
+  /** The encoder the final encode actually uses (named for the job's format). */
+  onFinalEncoder?: (label: string) => void
+}
+
+/** Frames of the montage that go into the file. */
+export interface Cut {
+  f0: number
+  f1: number
+}
+
+/** Appends a frame-exact cut to a graph whose output is `[v]`. */
+const withCut = (graph: string, cut: Cut | undefined): string =>
+  cut ? `${graph.replace(/\[v\]$/, '[vfull]')};[vfull]trim=start_frame=${cut.f0}:end_frame=${cut.f1},setpts=PTS-STARTPTS[v]` : graph
+
+/** `name.ext` -> `name.part.ext`: unfinished files are recognisable and never mistaken for results. */
+export const partFile = (file: string): string => {
+  const ext = path.extname(file)
+  return `${file.slice(0, file.length - ext.length)}.part${ext}`
 }
 
 const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
@@ -428,8 +450,16 @@ async function concatCopy(files: string[], out: string, work: string, tag: strin
   for (const c of chunks) await rm(c, { force: true })
 }
 
-/** Mixes the music into one AAC file so the final encode has a single audio input. */
-async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: number, work: string, signal: AbortSignal): Promise<string | null> {
+/** Mixes the music into one file (in the format's audio codec) so the final encode has a single audio input. */
+async function renderAudio(
+  audio: AudioTrack[],
+  s: RenderSettings,
+  duration: number,
+  work: string,
+  signal: AbortSignal,
+  codec: AudioCodecId = 'aac',
+  range?: { start: number; end: number }
+): Promise<string | null> {
   const audioLen = audio.reduce((sum, t) => sum + t.duration, 0)
   if (!audio.length || audioLen <= 0) return null
   const distinct = [...new Set(audio.map((t) => t.path))]
@@ -450,8 +480,9 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
   const fade = Math.min(s.audioFadeOut, duration / 2)
   let af = `apad,atrim=end=${sec(duration)}`
   if (fade > 0) af += `,afade=t=out:st=${sec(duration - fade)}:d=${sec(fade)}`
-  const out = path.join(work, 'audio.m4a')
-  await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', af, '-c:a', 'aac', '-b:a', '192k', out], { signal })
+  if (range) af += `,atrim=start=${sec(range.start)}:end=${sec(range.end)},asetpts=PTS-STARTPTS`
+  const out = path.join(work, AUDIO_OUT[codec].file)
+  await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', af, ...AUDIO_OUT[codec].args, out], { signal })
   return out
 }
 
@@ -536,9 +567,12 @@ function composeArgs(
   /** Composites next to a scene transition leave out the frames the transition shows. */
   range?: { skip: number; count: number },
   /** Overlay layers laid over the finished picture (single-scene montages). */
-  overlays?: OverlayPlan | null
+  overlays?: OverlayPlan | null,
+  /** Only these frames go into the file (finished files only). */
+  cut?: Cut
 ): string[] {
-  const duration = sc.frames / s.fps
+  const fmt = formatOf(s)
+  const duration = (cut ? cut.f1 - cut.f0 : sc.frames) / s.fps
   const raw = sceneGraph(sc, laneFiles, s)
   const lanes = raw.inputs.length / 2
   const withOverlays = overlays && enc && !composite
@@ -555,7 +589,7 @@ function composeArgs(
       : ['-t', sec(duration), '-f', 'null', '-']
     return ['-threads', String(threads), ...inputs, '-filter_complex', graph, '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
   }
-  const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
   if (composite) {
     return [
       ...e.pre,
@@ -564,7 +598,7 @@ function composeArgs(
       '-map', '[v]', '-an',
       '-r', String(s.fps), ...e.codec,
       '-frames:v', String(range?.count ?? sc.frames),
-      '-video_track_timescale', '90000',
+      ...timescaleArgs(fmt),
       out
     ]
   }
@@ -572,15 +606,19 @@ function composeArgs(
     ...e.pre,
     ...inputs,
     ...(audioFile ? ['-i', audioFile] : []),
-    '-filter_complex', withSuffix(graph, e.filterSuffix),
+    '-filter_complex', withSuffix(withCut(graph, cut), e.filterSuffix),
     '-map', '[v]',
     ...(audioFile ? ['-map', `${lanes + (withOverlays ? overlays.count : 0)}:a`, '-c:a', 'copy'] : ['-an']),
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
-    '-movflags', '+faststart',
+    ...containerArgs(fmt),
     out
   ]
 }
+
+/** Scene composites are joined without re-encoding: MP4 (or MOV for ProRes) with a fine timescale, Matroska for VP9. */
+const compositeExt = (fmt: ExportFormat): string => (fmt.video === 'prores' ? '.mov' : fmt.video === 'vp9' ? '.mkv' : '.mp4')
+const timescaleArgs = (fmt: ExportFormat): string[] => (compositeExt(fmt) === '.mkv' ? [] : ['-video_track_timescale', '90000'])
 
 /**
  * A scene transition: the end of scene A and the start of scene B laid out in one graph and mixed
@@ -606,7 +644,8 @@ function sceneJoinArgs(
     `[Av]trim=start_frame=${a.frames - j.before}:end_frame=${a.frames},setpts=PTS-STARTPTS,tpad=stop=${j.after}:stop_mode=clone,setsar=1[ha];` +
     `[Bv]trim=end_frame=${j.after},setpts=PTS-STARTPTS,tpad=start=${j.before}:start_mode=clone,setsar=1[hb];`
   const mixed = joinGraph(j, W, H, s.fps).replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
-  const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  const fmt = formatOf(s)
+  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
   return [
     ...e.pre,
     ...ga.inputs,
@@ -615,15 +654,40 @@ function sceneJoinArgs(
     '-map', '[v]', '-an',
     '-r', String(s.fps), ...e.codec,
     '-frames:v', String(n),
-    '-video_track_timescale', '90000',
+    ...timescaleArgs(fmt),
     out
   ]
 }
 
-export function outputName(index: number, count: number, d = new Date()): string {
+export function outputName(index: number, count: number, d = new Date(), ext = '.mp4'): string {
+  return `${defaultExportName(d)}${count > 1 ? `_${index + 1}` : ''}${ext}`
+}
+
+export function defaultExportName(d = new Date()): string {
   const p = (n: number): string => String(n).padStart(2, '0')
-  const stampText = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`
-  return `Montage_${stampText}${count > 1 ? `_${index + 1}` : ''}.mp4`
+  return `Montage_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`
+}
+
+/**
+ * The final encoder for a format. MP4 H.264 is decided exactly as before; other formats use the job's
+ * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1 has no CPU encoder).
+ */
+async function formatEncoder(fmt: ExportFormat, planned: EncoderRef): Promise<EncoderRef> {
+  if (fmt.id === DEFAULT_FORMAT) return isBlocked(planned) ? CPU_ENCODER : planned
+  const tests = await formatTestsReady()
+  const mine = tests.filter((t) => t.format === fmt.id)
+  const passed = (testId: string | null): boolean => mine.some((t) => t.id === formatTestId(fmt.id, testId) && t.ok)
+  const usable = planned.kind !== 'x264' && !isBlocked(planned) && codecEncoders(fmt.video).includes(planned.kind)
+  if (usable && (passed(planned.testId) || (fmt.video === 'h264' && !mine.length))) return planned
+  if (codecEncoders(fmt.video).includes('x264')) {
+    const cpu = mine.find((t) => t.testId === null)
+    if (cpu && !cpu.ok) throw new Error(`${fmt.label} can't be made on this computer: ${cpu.reason ?? 'its test encode failed'}`)
+    return CPU_ENCODER
+  }
+  const hw = mine.find((t) => t.ok && t.testId && !isBlocked({ kind: t.encoder, testId: t.testId, device: t.device, gpuName: null }))
+  if (!hw) throw new Error(`${fmt.label} can't be made on this computer: ${mine.find((t) => t.reason)?.reason ?? 'no encoder for it passed its test'}`)
+  const gpu = getHardware().tests.find((t) => t.id === hw.testId)?.gpu
+  return { kind: hw.encoder, testId: hw.testId, device: hw.device, gpuName: getHardware().gpus.find((g) => g.index === gpu)?.name ?? null }
 }
 
 /**
@@ -639,7 +703,7 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
   const s = project.render
   const [W, H] = parseResolution(s.resolution)
   const pixelsPerSecond = W * H * s.fps
-  const output = (arrangement.duration * (pixelsPerSecond * 0.08 + 192_000)) / 8
+  const output = estimateOutputBytes(formatOf(s), s.quality ?? 'standard', W, H, s.fps, arrangement.duration, true)
   let work = 0
   for (const scene of arrangement.scenes) {
     const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
@@ -665,6 +729,17 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   const totalFrames0 = Math.round(arrangement.duration * s.fps)
   const total = totalFrames0 / s.fps
   if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
+  const fmt = formatOf(s)
+  let cut: Cut | undefined
+  if (hooks.range) {
+    const f0 = Math.max(0, Math.min(totalFrames0, Math.round(hooks.range.start * s.fps)))
+    const f1 = Math.max(0, Math.min(totalFrames0, Math.round(hooks.range.end * s.fps)))
+    if (f1 - f0 < 1) throw new Error('The selected range is empty.')
+    if (f0 > 0 || f1 < totalFrames0) cut = { f0, f1 }
+  }
+  /** Seconds that go into the file. */
+  const outLen = cut ? (cut.f1 - cut.f0) / s.fps : total
+  const audioRange = cut ? { start: cut.f0 / s.fps, end: cut.f1 / s.fps } : undefined
 
   const [W, H] = parseResolution(s.resolution)
   await mkdir(renderCacheDir(), { recursive: true })
@@ -691,7 +766,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       segmentsTotal,
       segmentsCached,
       encodeTime,
-      encodeDuration: total
+      encodeDuration: outLen
     })
 
   const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId))
@@ -821,22 +896,30 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
 
     report('audio', 0.83)
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning)
+      ? await renderAudio(project.audio, s, total, work, signal, fmt.audio, audioRange)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, fmt.audio, audioRange)
     const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work, signal)
     hooks.onTiming?.('stitch', Date.now() - t0)
 
-    const part = `${outFile.slice(0, -4)}.part.mp4`
+    const part = partFile(outFile)
     const validate = async (): Promise<void> => {
       const info = await probeMedia(part).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
-      if (!info?.hasVideo || !info.duration || Math.abs(info.duration - total) > tolerance + (audioFile ? 0.05 : 0)) {
+      if (!info?.hasVideo || !info.duration || Math.abs(info.duration - outLen) > tolerance + (audioFile ? 0.05 : 0)) {
         await rm(part, { force: true })
-        throw new Error(`The finished video failed validation (expected ${total.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+        throw new Error(`The finished video failed validation (expected ${outLen.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+      }
+      if (info.videoCodec !== PROBE_NAMES[fmt.video]) {
+        await rm(part, { force: true })
+        throw new Error(`The finished video has the wrong video codec (${info.videoCodec ?? 'none'} instead of ${PROBE_NAMES[fmt.video]}).`)
       }
       if (audioFile && !info.hasAudio) {
         await rm(part, { force: true })
         throw new Error('The finished video is missing its audio track.')
+      }
+      if (audioFile && info.audioCodec !== PROBE_NAMES[fmt.audio]) {
+        await rm(part, { force: true })
+        throw new Error(`The finished video has the wrong audio codec (${info.audioCodec ?? 'none'} instead of ${PROBE_NAMES[fmt.audio]}).`)
       }
     }
     const encodeWant = (enc: EncoderRef): Want => {
@@ -861,9 +944,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         await scheduler.run(
           want,
           () =>
-            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!, false, undefined, overlays), {
+            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!, false, undefined, overlays, cut), {
               signal,
-              onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
+              onTime: (t) => report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
             }),
           signal
         )
@@ -873,8 +956,11 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     } else {
       compose = async (enc) => {
         const tag = segmentCacheTag(enc) || 'x264'
+        const ext = compositeExt(fmt)
         const files: string[] = []
         let doneSceneFrames = 0
+        /** Composite progress, scaled to the part that goes into the file. */
+        const shown = (t: number): number => (Math.min(t, total) / total) * outLen
         const hash = (v: unknown): string => createHash('sha1').update(JSON.stringify(v)).digest('hex')
         const sceneKey = (sc: ScenePlan): string =>
           hash([
@@ -890,7 +976,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
             sc.rects,
             sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
             sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
-            ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : [])
+            ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
+            ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : [])
           ])
         /** Writes a cached composite once: encoded to a part file, checked, then renamed. */
         const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[]>): Promise<void> => {
@@ -899,7 +986,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
             await utimes(file, now, now).catch(() => {})
             return
           }
-          const tmp = `${file.slice(0, -4)}.part.mp4`
+          const tmp = partFile(file)
           const want = encodeWant(enc)
           const base = doneSceneFrames / s.fps
           try {
@@ -909,7 +996,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               () =>
                 runFfmpeg(list, {
                   signal,
-                  onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, Math.min(base + t, total))
+                  onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, shown(base + t))
                 }),
               signal
             )
@@ -933,7 +1020,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           const prev = scenes[sc.index - 1]
           if (j && prev) {
             const n = j.before + j.after
-            const file = path.join(renderCacheDir(), `scene_${hash(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}.mp4`)
+            const file = path.join(renderCacheDir(), `scene_${hash(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}${ext}`)
             await produce(file, n, `The transition into scene ${sc.index + 1}`, async (tmp, threads) =>
               sceneJoinArgs(prev, await laneFilesFor(prev), sc, await laneFilesFor(sc), j, s, tmp, enc, threads)
             )
@@ -943,22 +1030,23 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           const { head, tail } = sceneTrims(sc.index)
           const count = sc.frames - head - tail
           const ranged = head > 0 || tail > 0
-          const file = path.join(renderCacheDir(), `scene_${ranged ? hash([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}.mp4`)
+          const file = path.join(renderCacheDir(), `scene_${ranged ? hash([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}${ext}`)
           await produce(file, count, `Scene ${sc.index + 1}`, async (tmp, threads) =>
             composeArgs(sc, await laneFilesFor(sc), null, s, tmp, enc, threads, true, ranged ? { skip: head, count } : undefined)
           )
           files.push(file)
           doneSceneFrames += count
-          report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, Math.min(doneSceneFrames / s.fps, total))
+          report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, shown(doneSceneFrames / s.fps))
         }
-        const joined = path.join(work, 'scenes.mp4')
+        const joined = path.join(work, `scenes${ext}`)
         await rm(joined, { force: true })
         await concatCopy(files, joined, work, 'scenes', signal)
-        if (overlays) {
-          // Overlays span scenes, so they are laid over the joined picture (one more encode).
+        if (overlays || cut) {
+          // Overlays span scenes, so they are laid over the joined picture (one more encode); a range is cut there too.
           const want = encodeWant(enc)
-          const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! })
-          const graph = withSuffix(overlays.graph('[0:v]', '[v]', 1), e.filterSuffix)
+          const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! })
+          const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1) : '[0:v]null[v]', cut), e.filterSuffix)
+          const extra = overlays ? overlays.inputs : []
           await scheduler.run(
             want,
             () =>
@@ -966,17 +1054,17 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
                 [
                   ...e.pre,
                   '-i', joined,
-                  ...overlays.inputs,
+                  ...extra,
                   ...(audioFile ? ['-i', audioFile] : []),
                   '-filter_complex', graph,
                   '-map', '[v]',
-                  ...(audioFile ? ['-map', `${1 + overlays.count}:a`, '-c:a', 'copy'] : ['-an']),
+                  ...(audioFile ? ['-map', `${1 + (overlays?.count ?? 0)}:a`, '-c:a', 'copy'] : ['-an']),
                   '-r', String(s.fps), ...e.codec,
-                  '-t', sec(total),
-                  '-movflags', '+faststart',
+                  '-t', sec(outLen),
+                  ...containerArgs(fmt),
                   part
                 ],
-                { signal, onTime: (t) => report('compose', 0.99, Math.min(t, total)) }
+                { signal, onTime: (t) => report('compose', 0.99, Math.min(t, outLen)) }
               ),
             signal
           )
@@ -989,7 +1077,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               ...(audioFile ? ['-map', '1:a'] : []),
               '-c', 'copy',
               '-t', sec(total),
-              '-movflags', '+faststart',
+              ...containerArgs(fmt),
               part
             ],
             { signal }
@@ -999,23 +1087,29 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       }
     }
 
-    const finalEnc = isBlocked(plan.encoder) ? CPU_ENCODER : plan.encoder
+    const finalEnc = await formatEncoder(fmt, plan.encoder)
+    hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
     t0 = Date.now()
     try {
       await compose(finalEnc)
       hooks.onTiming?.('final', Date.now() - t0)
     } catch (err) {
       if (finalEnc.kind === 'x264' || signal.aborted) throw err
+      if (!codecEncoders(fmt.video).includes('x264')) {
+        throw new Error(`${fmt.label} is encoded on the graphics card, which failed (${shortReason(err).replace(/\.$/, '')}). There is no CPU encoder for it here; choose another format.`)
+      }
       await rm(part, { force: true }).catch(() => {})
       // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
       // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
       await compose(CPU_ENCODER)
       const reason = shortReason(err)
-      blockEncoder(finalEnc.testId!, reason)
+      // Only an H.264 failure says the encoder itself is unusable for the rest of the session.
+      if (fmt.video === 'h264') blockEncoder(finalEnc.testId!, reason)
       hooks.onFallback('final', finalEnc, reason)
+      hooks.onFinalEncoder?.(formatEncoderLabel(fmt, CPU_ENCODER))
     }
     await rename(part, outFile)
-    report('done', 1, total)
+    report('done', 1, outLen)
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }

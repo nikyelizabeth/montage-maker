@@ -1,6 +1,7 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
+import type { ExportFormatId } from './exportFormats'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -27,7 +28,8 @@ export const MAX_PANELS = 64
 export type FitMode = 'contain' | 'cover' | 'adaptive'
 /** What fills the bars around a fitted picture. */
 export type Letterbox = 'color' | 'blur'
-export type Resolution = '1920x1080' | '1280x720' | '3840x2160' | '1080x1920' | '1080x1080'
+/** Width x height in pixels, e.g. '1920x1080'. */
+export type Resolution = `${number}x${number}`
 
 /**
  * auto     - assigned items plus a share of the unassigned (shared) items
@@ -238,6 +240,8 @@ export interface RenderSettings {
   batchCount: number
   /** Final encode quality; mapped separately for each encoder. */
   quality: OutputQuality
+  /** Container and codecs of the exported video; unset is MP4 H.264 + AAC, as before. */
+  format?: ExportFormatId
   /** Unset: cuts everywhere, as before. */
   transitions?: TransitionDefaults | null
   /** Unset: music only, at full level, as before. */
@@ -388,6 +392,17 @@ export interface AppSettings {
   layerPresets?: LayerPreset[]
   /** Text styles saved from the text inspector. */
   textPresets?: TextPreset[]
+  exportPresets?: ExportPreset[]
+}
+
+/** Saved output choices from the Export dialog. */
+export interface ExportPreset {
+  id: string
+  name: string
+  format: ExportFormatId
+  quality: OutputQuality
+  resolution: Resolution
+  fps: number
 }
 
 export interface TextPreset {

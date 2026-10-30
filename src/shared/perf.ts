@@ -1,5 +1,7 @@
 /** Performance modes, hardware detection results and the resource budget derived from them. */
 
+import type { FormatTest } from './exportFormats'
+
 export type PerfMode = 'auto' | 'balanced' | 'max' | 'custom'
 export type OutputQuality = 'high' | 'standard' | 'small'
 export type HwEncoderKind = 'nvenc' | 'qsv' | 'amf'
@@ -101,6 +103,9 @@ export interface HardwareInfo {
   nvidiaSmi: boolean
   /** Set when a test-only environment variable changes detection. */
   testMode?: string
+  /** Export formats checked with a test encode per encoder (after the encoder tests). */
+  formatTests?: FormatTest[]
+  formatsTesting?: boolean
 }
 
 export const ENCODER_LABELS: Record<EncoderKind, string> = {

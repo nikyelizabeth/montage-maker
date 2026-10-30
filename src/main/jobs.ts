@@ -7,12 +7,13 @@ import { blockedEncoders, blockEncoder, isBlocked, shortReason } from './encoder
 import { hardwareReady } from './hardware'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
-import { checkInputs, clearRenderCache, outputName, pruneRenderCache, renderBatch } from './render'
+import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch } from './render'
 import { scheduler } from './scheduler'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir } from './work'
 import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
+import { cleanFileName, exportSuffixes, formatOf, panelFilesProblem, panelProject, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
 import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
@@ -161,7 +162,9 @@ function summarize(job: Job): JobSummary {
       ? undefined
       : job.type === 'convert' && !VIDEO_ENCODE_OPS.includes(job.settings.op)
         ? 'Processing: CPU (no video encoding in this conversion)'
-        : stageLabel(job.plan, job.type),
+        : job.type === 'render' && (job.finalEncoder || job.project.render.format)
+          ? `Clips: ${encoderLabel(job.plan.segmentEncoder)} · Final encode: ${job.finalEncoder ?? formatOf(job.project.render).label}`
+          : stageLabel(job.plan, job.type),
     workers: job.type === 'render' ? job.plan?.segmentWorkers : job.plan?.workers,
     fallback: job.fallback,
     needsCpu: job.needsCpu,
@@ -322,21 +325,89 @@ export async function addConvertJob(
   return { ok: true, id: job.id, count: toConvert }
 }
 
-export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[]): string {
+const samePath = (a: string, b: string): boolean => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+
+/** Output paths that queued or running render jobs will write. */
+function reservedOutputs(): string[] {
+  return jobs.flatMap((j) =>
+    j.type === 'render' && j.status !== 'done' && j.status !== 'cancelled' && j.status !== 'failed'
+      ? j.batches.filter((b) => b.out && b.status !== 'done').map((b) => b.out!)
+      : []
+  )
+}
+
+/**
+ * Output paths for an export, decided when it is queued. Numbering skips existing files, unfinished
+ * `.part` files and paths other queued exports will write; replacing never targets one of the
+ * project's own inputs or a file another queued export is writing.
+ */
+export function exportTargets(project: Project, outputDir: string, req: ExportRequest): ExportTargets {
+  const fmt = formatOf(project.render)
+  const base = cleanFileName(req.name) || defaultExportName(new Date())
+  const suffixes = exportSuffixes(req, project.render.batchCount)
+  const reserved = reservedOutputs()
+  const inputs = [...project.media, ...project.audio, ...(project.layerMedia ?? []), ...(project.fonts ?? [])].map((m) => m.path)
+  const busy = (f: string): boolean => existsSync(f) || existsSync(partFile(f)) || reserved.some((r) => samePath(r, f))
+  const files: string[] = []
+  const existing: string[] = []
+  for (const sfx of suffixes) {
+    let f = path.join(outputDir, `${base}${sfx}${fmt.ext}`)
+    if (req.collision === 'replace') {
+      if (inputs.some((i) => samePath(i, f))) return { files, existing, error: `${path.basename(f)} is one of this montage's own files, so it can't be replaced.` }
+      if (reserved.some((r) => samePath(r, f))) return { files, existing, error: `Another export in the queue is writing ${path.basename(f)}.` }
+      if (existsSync(f)) existing.push(f)
+    } else {
+      for (let n = 2; busy(f) || files.some((x) => samePath(x, f)); n++) f = path.join(outputDir, `${base}${sfx} (${n})${fmt.ext}`)
+    }
+    files.push(f)
+  }
+  return { files, existing }
+}
+
+export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[], request?: ExportRequest): string {
   const p = normalizeProject(input)
   const project = needsRegenerate(p.arrangement, p) ? { ...p, arrangement: generateArrangement(p) } : p
-  const count = Math.max(1, Math.floor(project.render.batchCount))
+  let batches: RenderJob['batches']
+  let title: string
+  if (request) {
+    if (request.scope === 'panels') {
+      const problem = panelFilesProblem(project)
+      if (problem) throw new Error(problem)
+      if (!request.panels?.length) throw new Error('Choose at least one panel to export.')
+    }
+    if (request.scope === 'range' && !(request.range && request.range.end > request.range.start)) throw new Error('The range is empty.')
+    const targets = exportTargets(project, outputDir, request)
+    if (targets.error) throw new Error(targets.error)
+    batches = targets.files.map((out, i) => ({
+      index: request.scope === 'full' ? i : 0,
+      status: 'pending',
+      out,
+      ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
+    }))
+    const n = batches.length
+    title =
+      request.scope === 'panels'
+        ? `Montage · ${n} panel file${n > 1 ? 's' : ''}`
+        : request.scope === 'range'
+          ? 'Montage · part'
+          : n > 1 ? `Montage · ${n} videos` : 'Montage video'
+  } else {
+    const count = Math.max(1, Math.floor(project.render.batchCount))
+    batches = Array.from({ length: count }, (_, index) => ({ index, status: 'pending' }))
+    title = count > 1 ? `Montage · ${count} videos` : 'Montage video'
+  }
   const job: RenderJob = {
     id: randomUUID(),
     type: 'render',
-    title: count > 1 ? `Montage · ${count} videos` : 'Montage video',
+    title,
     status: 'queued',
     createdAt: Date.now(),
     project,
     outputDir,
-    batches: Array.from({ length: count }, (_, index) => ({ index, status: 'pending' })),
+    batches,
     skippedInputs,
-    plan: budgetFor({ units: project.media.length })
+    plan: budgetFor({ units: project.media.length }),
+    ...(request ? { export: request } : {})
   }
   jobs.push(job)
   changed()
@@ -629,16 +700,22 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     if (b.status === 'done' && b.out && existsSync(b.out)) continue
     if (job.status !== 'running') return
     b.status = 'running'
-    b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt)))
+    b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), formatOf(job.project.render).ext))
     changed()
+    const name = b.panel ? `Panel ${b.panel.panel + 1}` : `Video ${b.index + 1}`
     try {
-      await renderBatch(project, b.index, b.out, {
+      await renderBatch(b.panel ? panelProject(project, b.panel) : project, b.index, b.out, {
         signal,
         signatures: check.signatures,
         plan: job.plan ?? legacyPlan(),
+        range: job.export?.scope === 'range' ? job.export.range : undefined,
+        onFinalEncoder: (label) => {
+          job.finalEncoder = label
+          changed()
+        },
         onFallback: (_stage, from, reason) => applyFallback(job, from, reason),
         onWarning: (text) => {
-          const label = count > 1 ? `Video ${b.index + 1}: ${text}` : text
+          const label = count > 1 ? `${name}: ${text}` : text
           job.warnings = [...(job.warnings ?? []).filter((w) => w !== label), label].slice(-10)
           changed()
         },
@@ -652,7 +729,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
           const { local: _local, ...rest } = p
           renderProgress.set(job.id, {
             ...rest,
-            batchIndex: b.index,
+            batchIndex: job.batches.indexOf(b),
             batchCount: count,
             fraction,
             elapsed,

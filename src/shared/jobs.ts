@@ -1,4 +1,5 @@
 import type { ConvertSettings } from './convert'
+import type { ExportRequest, PanelFile } from './exportFormats'
 import type { Budget } from './perf'
 import type { MediaKind, Project, RenderProgress } from './types'
 
@@ -56,6 +57,8 @@ export interface RenderBatch {
   status: UnitStatus
   out?: string
   error?: string
+  /** Per-panel exports: which panel this file holds and what goes into it. */
+  panel?: PanelFile
 }
 
 export interface RenderJob extends JobPerf {
@@ -73,6 +76,10 @@ export interface RenderJob extends JobPerf {
   batches: RenderBatch[]
   /** Inputs the user chose to leave out because they were missing or unreadable. */
   skippedInputs: string[]
+  /** Jobs from the Export dialog; older jobs have none and export the full montage as before. */
+  export?: ExportRequest
+  /** Encoder of the last final encode, e.g. "CPU (x265)". */
+  finalEncoder?: string
 }
 
 export type Job = ConvertJob | RenderJob

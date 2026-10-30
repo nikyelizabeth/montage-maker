@@ -6,7 +6,9 @@ import path from 'node:path'
 import { FFMPEG, FFPROBE, runCapture } from './ffmpeg'
 import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
-import type { CodecTest, GpuInfo, GpuVendor, HardwareInfo } from '../shared/perf'
+import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
+import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { AUDIO_OUT, containerArgs, formatEncodeArgs, PROBE_NAMES } from './encoders'
 
 /**
  * Finds out what this computer has and which hardware encoders/decoders really work, by running a
@@ -369,12 +371,107 @@ async function runTests(gpus: GpuInfo[], gpuQueryFailed: boolean, fake: Set<stri
   return tests
 }
 
+// ---------- export format tests ----------
+
+/** Bump when the format test encodes change, so cached results are redone. */
+const FORMAT_TESTS_VERSION = 1
+let formatTesting: Promise<void> | null = null
+
+/** Encodes 1 s of picture and sound in one format with one encoder and checks what came out. */
+async function formatTest(dir: string, f: ExportFormat, e: EncoderRef): Promise<{ ok: boolean; reason?: string; ms: number }> {
+  const out = path.join(dir, `${f.id}_${(e.testId ?? 'cpu').replace(/[^a-z0-9]/gi, '_')}${f.ext}`)
+  const a = formatEncodeArgs(f, e, { quality: 'standard', preset: 'veryfast', threads: 2 }, false)
+  const r = await ffmpeg([
+    ...a.pre,
+    '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+    ...(a.filterSuffix ? ['-vf', a.filterSuffix.slice(1)] : []),
+    '-map', '0:v', '-map', '1:a',
+    ...a.codec, ...AUDIO_OUT[f.audio].args, '-ac', '2',
+    '-t', '1', ...containerArgs(f), out
+  ], 30_000)
+  if (r.code !== 0) return { ok: false, reason: explainFailure(r.stderr, r.timedOut), ms: r.ms }
+  try {
+    const json = await runCapture(FFPROBE, ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_type,codec_name,width,height,nb_read_packets', '-of', 'json', out])
+    const streams: { codec_type: string; codec_name: string; width?: number; height?: number; nb_read_packets?: string }[] = JSON.parse(json).streams ?? []
+    const v = streams.find((s) => s.codec_type === 'video')
+    const au = streams.find((s) => s.codec_type === 'audio')
+    const frames = Number(v?.nb_read_packets)
+    if (v?.codec_name !== PROBE_NAMES[f.video] || v.width !== 1280 || v.height !== 720 || !(frames >= 28 && frames <= 32)) {
+      return { ok: false, reason: `Produced an unexpected file (${v?.codec_name ?? 'no video'} ${v?.width}x${v?.height}, ${frames} frames).`, ms: r.ms }
+    }
+    if (au?.codec_name !== PROBE_NAMES[f.audio]) return { ok: false, reason: `Produced unexpected sound (${au?.codec_name ?? 'none'}).`, ms: r.ms }
+  } catch {
+    return { ok: false, reason: 'Produced a file that could not be read back.', ms: r.ms }
+  }
+  return { ok: true, ms: r.ms }
+}
+
+async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
+  const dir = await makeWorkDir('fmttest')
+  const out: FormatTest[] = []
+  try {
+    for (const f of EXPORT_FORMATS) {
+      const kinds = codecEncoders(f.video)
+      let tried = 0
+      for (const kind of kinds) {
+        const refs: EncoderRef[] =
+          kind === 'x264'
+            ? [CPU_ENCODER]
+            : tests.filter((t) => t.role === 'encode' && t.kind === kind && t.ok).map((t) => ({ kind, testId: t.id, device: t.device, gpuName: null }))
+        for (const e of refs) {
+          tried++
+          const r = await formatTest(dir, f, e)
+          out.push({ id: formatTestId(f.id, e.testId), format: f.id, encoder: kind, testId: e.testId, device: e.device, ...r })
+          update({ formatTests: [...out] })
+        }
+      }
+      if (!tried) {
+        out.push({ id: formatTestId(f.id, null), format: f.id, encoder: kinds[0], testId: null, device: 0, ok: false, reason: 'Needs an NVIDIA graphics card whose NVENC encoder works.' })
+        update({ formatTests: [...out] })
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+  return out
+}
+
+/** Runs (or reuses) the export format tests once the encoder tests are known. */
+function startFormatTests(key: string, cached: CacheFile | null, force: boolean): void {
+  if (!force && cached?.key === key && cached.formats?.version === FORMAT_TESTS_VERSION) {
+    update({ formatTests: cached.formats.tests, formatsTesting: false })
+    return
+  }
+  const tests = info.tests
+  formatTesting = (async () => {
+    update({ formatTests: [], formatsTesting: true })
+    const formats = await runFormatTests(tests)
+    update({ formatsTesting: false })
+    const base: CacheFile = (pendingSave as CacheFile | null) ?? cached ?? { key, testedAt: info.testedAt ?? Date.now(), tests }
+    pendingSave = { ...base, key, formats: { version: FORMAT_TESTS_VERSION, tests: formats } } satisfies CacheFile
+    await flushHardwareCache()
+  })()
+    .catch(() => update({ formatsTesting: false }))
+    .finally(() => {
+      formatTesting = null
+    })
+}
+
+/** Resolves once the format tests have finished (or after `timeoutMs`). */
+export async function formatTestsReady(timeoutMs = 120_000): Promise<FormatTest[]> {
+  if (detecting) await Promise.race([detecting, new Promise((r) => setTimeout(r, timeoutMs))])
+  if (formatTesting) await Promise.race([formatTesting, new Promise((r) => setTimeout(r, timeoutMs))])
+  return info.formatTests ?? []
+}
+
 // ---------- detection ----------
 
 interface CacheFile {
   key: string
   testedAt: number
   tests: CodecTest[]
+  formats?: { version: number; tests: FormatTest[] }
 }
 
 /** Detects hardware and runs (or reuses) capability tests. `force` re-tests even when nothing changed. */
@@ -386,6 +483,7 @@ export function detectHardware(force = false): Promise<void> {
     const ffmpegVersion = /ffmpeg version (\S+)/.exec(ver.stdout)?.[1] ?? 'unknown'
     if (testEnv('MONTAGE_HW_DISABLE') === '1') {
       update({ ffmpegVersion, state: 'ready', testedAt: Date.now(), testMode: 'Hardware detection is turned off for testing: CPU only.' })
+      startFormatTests('hw-disabled', null, true)
       return
     }
     const fake = new Set((testEnv('MONTAGE_HW_FAKE') ?? '').split(',').map((s) => s.trim()).filter(Boolean))
@@ -414,6 +512,7 @@ export function detectHardware(force = false): Promise<void> {
     const cached = force ? null : await readAppJson<CacheFile>('hwcache').catch(() => null)
     if (cached && cached.key === key && Array.isArray(cached.tests)) {
       update({ tests: cached.tests, testedAt: cached.testedAt, fromCache: true, state: 'ready' })
+      startFormatTests(key, cached, false)
       return
     }
     update({ state: 'testing', tests: [] })
@@ -422,6 +521,7 @@ export function detectHardware(force = false): Promise<void> {
     update({ tests, testedAt, fromCache: false, state: 'ready' })
     pendingSave = { key, testedAt, tests } satisfies CacheFile
     await flushHardwareCache()
+    startFormatTests(key, null, true)
   })()
     .catch((err) => {
       // Detection problems never stop the app; it simply stays on the CPU.

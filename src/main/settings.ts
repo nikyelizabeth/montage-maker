@@ -5,6 +5,7 @@ import { currentBudget, setPerformance } from './performance'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
+import { exportFormat } from '../shared/exportFormats'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
 import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, type AppSettings, type ModeLayout, type UiPrefs } from '../shared/types'
 
@@ -81,7 +82,19 @@ export async function loadSettings(): Promise<AppSettings | null> {
       ? saved.convertPresets.map((p) => ({ name: p.name, settings: normalizeConvert(p.settings) }))
       : [],
     convert: normalizeConvert(saved.convert),
-    performance: normalizePerformance(saved)
+    performance: normalizePerformance(saved),
+    exportPresets: Array.isArray(saved.exportPresets)
+      ? saved.exportPresets
+          .filter((p) => p && typeof p.name === 'string' && /^\d+x\d+$/.test(String(p.resolution)))
+          .map((p) => ({
+            id: String(p.id),
+            name: p.name.slice(0, 80),
+            format: exportFormat(p.format).id,
+            quality: p.quality === 'high' || p.quality === 'small' ? p.quality : 'standard',
+            resolution: p.resolution,
+            fps: Number(p.fps) || 30
+          }))
+      : []
   }
   setPerformance(settings.performance)
   return settings

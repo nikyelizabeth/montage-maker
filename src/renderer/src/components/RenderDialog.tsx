@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
+import { ExportSetup } from './ExportSetup'
 import { PerfStrip } from './PerfStrip'
 import { withoutFiles } from '../../../shared/montage/generate'
 import { formatTime } from '../../../shared/timeline'
-import { outputSummary } from './SettingsPanel'
+import type { ExportRequest } from '../../../shared/exportFormats'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
-import type { Project } from '../../../shared/types'
+import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
 
 interface Props {
   project: Project
   jobs: JobSummary[]
   outputDir: string
+  selectedScenes: string[]
+  presets: ExportPreset[]
+  onRender: (patch: Partial<RenderSettings>) => void
+  onPresets: (next: ExportPreset[]) => void
   onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
@@ -32,10 +37,15 @@ const STAGES: Record<string, string> = {
 
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 
-export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRelink, onClose }: Props): React.JSX.Element {
+/** IPC errors arrive as "Error invoking remote method 'x': Error: message". */
+const errorText = (err: unknown): string => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+export function RenderDialog(props: Props): React.JSX.Element {
+  const { project, jobs, outputDir, selectedScenes, presets, onRender, onPresets, onChooseOutputDir, onRelink, onClose } = props
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
   const [skipped, setSkipped] = useState<string[]>([])
   const started = useRef(false)
+  const request = useRef<ExportRequest | null>(null)
 
   const enqueue = async (skip: string[]): Promise<void> => {
     const drop = new Set(skip)
@@ -46,8 +56,12 @@ export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRe
       return
     }
     setSkipped(skip)
-    const id = await window.api.addRenderJob(p, skip)
-    setPhase({ kind: 'queued', id })
+    try {
+      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined)
+      setPhase({ kind: 'queued', id })
+    } catch (err) {
+      setPhase({ kind: 'error', message: errorText(err) })
+    }
   }
 
   useEffect(() => {
@@ -62,39 +76,21 @@ export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRe
   }, [project, phase.kind])
 
   if (phase.kind === 'setup') {
-    const s = project.render
-    const videos = Math.max(1, s.batchCount)
     return (
-      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-          <h2 id="export-title">Export video</h2>
-          <dl className="export-facts">
-            <dt>Format</dt>
-            <dd>MP4 · H.264 video{project.audio.length ? ', AAC audio' : ''}</dd>
-            <dt>Picture</dt>
-            <dd>{outputSummary(s)}</dd>
-            <dt>Length</dt>
-            <dd>
-              {formatTime(project.arrangement.duration)}
-              {videos > 1 ? ` · ${videos} videos${s.shuffleEachRender ? ' (videos after the first are shuffled)' : ''}` : ''}
-            </dd>
-            <dt>Save to</dt>
-            <dd className="row">
-              <span className="path" title={outputDir}>
-                {outputDir}
-              </span>
-              <button onClick={onChooseOutputDir}>Change…</button>
-            </dd>
-          </dl>
-          <p className="hint">Change the picture settings under Export in the workspace. Files are never overwritten; each export gets a new name.</p>
-          <div className="modal-actions row">
-            <button onClick={onClose}>Cancel</button>
-            <button className="primary" autoFocus disabled={!project.media.length} onClick={() => setPhase({ kind: 'checking' })}>
-              {videos > 1 ? `Export ${videos} videos` : 'Export'}
-            </button>
-          </div>
-        </div>
-      </div>
+      <ExportSetup
+        project={project}
+        outputDir={outputDir}
+        selectedScenes={selectedScenes}
+        presets={presets}
+        onRender={onRender}
+        onPresets={onPresets}
+        onChooseOutputDir={onChooseOutputDir}
+        onClose={onClose}
+        onExport={(r) => {
+          request.current = r
+          setPhase({ kind: 'checking' })
+        }}
+      />
     )
   }
 
@@ -209,7 +205,7 @@ export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRe
           <>
             {p && p.batchCount > 1 && (
               <p className="muted">
-                Video {p.batchIndex + 1} of {p.batchCount}
+                File {p.batchIndex + 1} of {p.batchCount}
               </p>
             )}
             <div className="progress-label">

@@ -40,6 +40,7 @@ import {
   addRenderJob,
   cancelJob,
   continueOnCpu,
+  exportTargets,
   initJobs,
   jobOutputs,
   jobProblems,
@@ -94,6 +95,7 @@ import {
 import { wipe } from './wipe'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
+import type { ExportRequest } from '../shared/exportFormats'
 import type { ConvertRequestItem, RenderCheck } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
@@ -186,6 +188,28 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** The Export dialog's request, checked field by field (it comes from the renderer). */
+function exportRequest(v: unknown): ExportRequest {
+  const r = (v ?? {}) as Partial<ExportRequest>
+  const scope = r.scope === 'range' || r.scope === 'panels' ? r.scope : 'full'
+  const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0)
+  const sounds = ['both', 'music', 'panel', 'none'] as const
+  return {
+    scope,
+    range: scope === 'range' && r.range ? { start: num(r.range.start), end: num(r.range.end) } : undefined,
+    panels:
+      scope === 'panels' && Array.isArray(r.panels)
+        ? r.panels.slice(0, 64).map((p) => ({
+            panel: Math.max(0, Math.floor(num(p?.panel))),
+            sound: sounds.find((s) => s === p?.sound) ?? 'both',
+            overlays: p?.overlays !== false
+          }))
+        : undefined,
+    name: str(r.name).slice(0, 200),
+    collision: r.collision === 'replace' ? 'replace' : 'number'
+  }
+}
 
 function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
@@ -433,10 +457,14 @@ function registerIpc(): void {
     ])
     return { missing, corrupt, spaceError: space }
   })
-  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[]) => {
+  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     await updateWipeIndex({ outputDir: current.outputDir })
-    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str))
+    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str), request === undefined ? undefined : exportRequest(request))
+  })
+  handle('export:targets', async (_e, project: Project, request: unknown) => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    return exportTargets(normalizeProject(project), current.outputDir, exportRequest(request))
   })
   handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
     const current = (await ensureSettings()) ?? defaultSettings()

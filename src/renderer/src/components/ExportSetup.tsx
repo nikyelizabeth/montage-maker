@@ -1,0 +1,392 @@
+import { useEffect, useMemo, useState } from 'react'
+import { formatBytes } from './StorageDialog'
+import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
+import { formatTime } from '../../../shared/timeline'
+import {
+  EXPORT_FORMATS,
+  estimateOutputBytes,
+  exportFormat,
+  formatAvailability,
+  formatTestId,
+  panelFilesProblem,
+  qualityDetail,
+  type ExportFormat,
+  type ExportRequest,
+  type ExportScope,
+  type ExportTargets,
+  type PanelFile,
+  type PanelSound
+} from '../../../shared/exportFormats'
+import { QUALITY_LABELS, type EncoderKind, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
+import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
+
+interface Props {
+  project: Project
+  outputDir: string
+  /** Scenes selected on the timeline; the range starts as their span. */
+  selectedScenes: string[]
+  presets: ExportPreset[]
+  onRender: (patch: Partial<RenderSettings>) => void
+  onPresets: (next: ExportPreset[]) => void
+  onChooseOutputDir: () => void
+  onExport: (request: ExportRequest) => void
+  onClose: () => void
+}
+
+type Orientation = 'landscape' | 'vertical' | 'square'
+const SIZES = [720, 1080, 1440, 2160] as const
+const SIZE_LABELS: Record<number, string> = { 720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K' }
+const FPS = [24, 25, 30, 50, 60]
+const SOUND_LABELS: Record<PanelSound, string> = {
+  both: 'Music and panel sound',
+  music: 'Music only',
+  panel: 'Panel sound only',
+  none: 'No sound'
+}
+
+function sizeOf(o: Orientation, short: number): Resolution {
+  const long = Math.round((short * 16) / 9)
+  return (o === 'landscape' ? `${long}x${short}` : o === 'vertical' ? `${short}x${long}` : `${short}x${short}`) as Resolution
+}
+
+function orientationOf(res: string): { orientation: Orientation; short: number } {
+  const [w, h] = parseResolution(res)
+  return { orientation: w === h ? 'square' : w > h ? 'landscape' : 'vertical', short: Math.min(w, h) }
+}
+
+/** The encoder the final encode will most likely use, for the quality detail. */
+function likelyEncoder(f: ExportFormat, perf: PerfSnapshot | null): EncoderKind {
+  const planned = perf?.budget.encoder
+  if (f.video === 'av1') return 'nvenc'
+  if (!planned || planned.kind === 'x264') return 'x264'
+  if (f.video === 'h264') return planned.kind
+  return perf?.hardware.formatTests?.some((t) => t.ok && t.id === formatTestId(f.id, planned.testId)) ? planned.kind : 'x264'
+}
+
+export function ExportSetup(props: Props): React.JSX.Element {
+  const { project, outputDir, selectedScenes, presets, onRender, onPresets } = props
+  const s = project.render
+  const a = project.arrangement
+  const fmt = exportFormat(s.format)
+  const [perf, setPerf] = useState<PerfSnapshot | null>(null)
+  const [scope, setScope] = useState<ExportScope>('full')
+  const [range, setRange] = useState(() => {
+    const picked = a.scenes.filter((x) => selectedScenes.includes(x.id))
+    return picked.length
+      ? { start: Math.min(...picked.map((x) => x.start)), end: Math.max(...picked.map((x) => x.start + x.duration)) }
+      : { start: 0, end: a.duration }
+  })
+  const content = a.scenes.find((x) => !x.card)
+  const panelProblem = panelFilesProblem(project)
+  const [panels, setPanels] = useState<PanelFile[]>(() =>
+    (content?.panels ?? []).map((p) => ({ panel: p.index, sound: 'both', overlays: true }))
+  )
+  const [picked, setPicked] = useState<number[]>(() => (content?.panels ?? []).map((p) => p.index))
+  const [name, setName] = useState('')
+  const [collision, setCollision] = useState<ExportRequest['collision']>('number')
+  const [targets, setTargets] = useState<ExportTargets | null>(null)
+  const [presetName, setPresetName] = useState<string | null>(null)
+
+  useEffect(() => {
+    void window.api.perf.hardware().then(setPerf)
+    return window.api.perf.onChanged(setPerf)
+  }, [])
+
+  const tests = perf?.hardware.formatTests
+  const testing = !perf || perf.hardware.state !== 'ready' || !!perf.hardware.formatsTesting
+  const availability = useMemo(() => new Map(EXPORT_FORMATS.map((f) => [f.id, formatAvailability(f, tests, testing)])), [tests, testing])
+  const current = availability.get(fmt.id)!
+  const shown = EXPORT_FORMATS.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
+
+  const rangeOk = range.end > range.start + 0.05 && range.start >= 0 && range.end <= a.duration + 0.001
+  const request: ExportRequest = {
+    scope,
+    range: scope === 'range' ? range : undefined,
+    panels: scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined,
+    name,
+    collision
+  }
+  const requestKey = JSON.stringify([request, fmt.id, outputDir, s.batchCount])
+
+  useEffect(() => {
+    let live = true
+    const t = window.setTimeout(() => {
+      void window.api.exportTargets(project, request).then((r) => live && setTargets(r))
+    }, 200)
+    return () => {
+      live = false
+      window.clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey])
+
+  const { orientation, short } = orientationOf(s.resolution)
+  const preset = SIZES.includes(short as (typeof SIZES)[number]) && sizeOf(orientation, short) === s.resolution
+  const [W, H] = parseResolution(s.resolution)
+  const withAudio = project.audio.length > 0 || project.media.some((m) => m.kind === 'video')
+  const quality = s.quality ?? 'standard'
+  const estimate = (() => {
+    if (scope === 'range') return estimateOutputBytes(fmt, quality, W, H, s.fps, range.end - range.start, withAudio)
+    if (scope === 'panels' && content) {
+      const rects = panelRects(content.layout, W, H, gutterPx(s, W, H))
+      return content.panels.reduce((sum, p, i) => {
+        if (!picked.includes(p.index) || !rects[i]) return sum
+        const sound = panels.find((x) => x.panel === p.index)?.sound !== 'none'
+        return sum + estimateOutputBytes(fmt, quality, rects[i].w, rects[i].h, s.fps, a.duration, withAudio && sound)
+      }, 0)
+    }
+    return estimateOutputBytes(fmt, quality, W, H, s.fps, a.duration, withAudio) * Math.max(1, s.batchCount)
+  })()
+
+  const blocked =
+    !project.media.length ||
+    !current.ok ||
+    (scope === 'range' && !rangeOk) ||
+    (scope === 'panels' && (!!panelProblem || !request.panels?.length)) ||
+    !targets ||
+    !!targets.error
+  const files = targets?.files ?? []
+  const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
+
+  const applyPreset = (p: ExportPreset): void => onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps })
+  const savePreset = (): void => {
+    const n = (presetName ?? '').trim()
+    if (!n) return
+    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps }
+    onPresets([...presets.filter((p) => p.name !== next.name), next])
+    setPresetName(null)
+  }
+  const matching = presets.find((p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps)
+
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+      <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <h2 id="export-title">Export video</h2>
+
+        <section>
+          <div className="row export-presets">
+            <label className="field">
+              <span>Preset</span>
+              <select
+                aria-label="Saved preset"
+                value={matching?.id ?? ''}
+                onChange={(e) => {
+                  const p = presets.find((x) => x.id === e.target.value)
+                  if (p) applyPreset(p)
+                }}
+              >
+                <option value="">{matching ? '' : presets.length ? 'Custom' : 'No saved presets'}</option>
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {presetName === null ? (
+              <button onClick={() => setPresetName('')}>Save as preset…</button>
+            ) : (
+              <>
+                <input
+                  autoFocus
+                  aria-label="Preset name"
+                  placeholder="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && savePreset()}
+                />
+                <button disabled={!presetName.trim()} onClick={savePreset}>
+                  Save
+                </button>
+              </>
+            )}
+            {matching && (
+              <button title={`Delete the preset “${matching.name}”`} onClick={() => onPresets(presets.filter((p) => p.id !== matching.id))}>
+                Delete preset
+              </button>
+            )}
+          </div>
+        </section>
+
+        <section>
+          <h3>Format</h3>
+          <div className="format-list" role="radiogroup" aria-label="Format">
+            {shown.map((f) => {
+              const av = availability.get(f.id)!
+              return (
+                <label key={f.id} className={`format-row${av.ok ? '' : ' unavailable'}`} title={f.note}>
+                  <input type="radio" name="format" checked={f.id === fmt.id} disabled={!av.ok} onChange={() => onRender({ format: f.id })} />
+                  <span>{f.label}</span>
+                  <span className="muted small">{av.ok ? f.note : av.checking ? 'Checking…' : av.reason}</span>
+                </label>
+              )
+            })}
+          </div>
+          {!current.ok && <p className="warn-text small">{current.checking ? 'This format is still being checked on this computer…' : current.reason}</p>}
+          <p className="hint">Transparent video isn’t offered: the montage is always composited onto its background.</p>
+        </section>
+
+        <section className="settings">
+          <h3>Picture</h3>
+          <div className="row">
+            <div className="segmented small" role="group" aria-label="Orientation">
+              {(['landscape', 'vertical', 'square'] as Orientation[]).map((o) => (
+                <button
+                  key={o}
+                  className={preset && orientation === o ? 'active' : ''}
+                  onClick={() => onRender({ resolution: sizeOf(o, SIZES.includes(short as (typeof SIZES)[number]) ? short : 1080) })}
+                >
+                  {o[0].toUpperCase() + o.slice(1)}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Size"
+              value={preset ? String(short) : 'custom'}
+              onChange={(e) => e.target.value !== 'custom' && onRender({ resolution: sizeOf(orientation, Number(e.target.value)) })}
+            >
+              {SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {SIZE_LABELS[n]} ({sizeOf(orientation, n).replace('x', '×')})
+                </option>
+              ))}
+              {!preset && <option value="custom">{s.resolution.replace('x', '×')}</option>}
+            </select>
+            <select aria-label="Frame rate" value={s.fps} onChange={(e) => onRender({ fps: Number(e.target.value) })}>
+              {[...new Set([...FPS, s.fps])].sort((x, y) => x - y).map((n) => (
+                <option key={n} value={n}>
+                  {n} fps
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="field">
+            <span>Quality</span>
+            <select value={quality} onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
+              {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
+                <option key={q} value={q}>
+                  {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, likelyEncoder(fmt, perf))}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section>
+          <h3>What to export</h3>
+          <div className="segmented small" role="group" aria-label="What to export">
+            <button className={scope === 'full' ? 'active' : ''} onClick={() => setScope('full')}>
+              {s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole montage'}
+            </button>
+            <button className={scope === 'range' ? 'active' : ''} onClick={() => setScope('range')}>
+              Part
+            </button>
+            <button className={scope === 'panels' ? 'active' : ''} disabled={!!panelProblem} title={panelProblem ?? undefined} onClick={() => setScope('panels')}>
+              Each panel as its own file
+            </button>
+          </div>
+          {scope === 'full' && (
+            <p className="muted small">
+              {formatTime(a.duration)}
+              {s.batchCount > 1 ? ` × ${s.batchCount} videos${s.shuffleEachRender ? ' (videos after the first are shuffled)' : ''}` : ''}
+            </p>
+          )}
+          {scope === 'range' && (
+            <div className="row export-range">
+              <label className="field">
+                <span>From (s)</span>
+                <input type="number" min={0} step={0.1} value={Number(range.start.toFixed(2))} onChange={(e) => setRange({ ...range, start: Number(e.target.value) })} />
+              </label>
+              <label className="field">
+                <span>To (s)</span>
+                <input type="number" min={0} max={a.duration} step={0.1} value={Number(range.end.toFixed(2))} onChange={(e) => setRange({ ...range, end: Number(e.target.value) })} />
+              </label>
+              <span className="muted small">
+                {rangeOk ? `${formatTime(range.end - range.start)} of ${formatTime(a.duration)}` : `Choose a part between 0 and ${formatTime(a.duration)}.`}
+                {s.batchCount > 1 ? ' · from the first video' : ''}
+              </span>
+            </div>
+          )}
+          {scope === 'panels' && content && (
+            <div className="export-panels">
+              {content.panels.map((p, i) => {
+                const rects = panelRects(content.layout, W, H, gutterPx(s, W, H))
+                const file = panels.find((x) => x.panel === p.index)!
+                const on = picked.includes(p.index)
+                const set = (patch: Partial<PanelFile>): void => setPanels(panels.map((x) => (x.panel === p.index ? { ...x, ...patch } : x)))
+                return (
+                  <div key={p.index} className="row">
+                    <label className="check">
+                      <input type="checkbox" checked={on} onChange={() => setPicked(on ? picked.filter((x) => x !== p.index) : [...picked, p.index])} />
+                      Panel {p.index + 1}
+                      <span className="muted small">{rects[i] ? ` ${Math.round(rects[i].w)}×${Math.round(rects[i].h)}` : ''}</span>
+                    </label>
+                    <select aria-label={`Panel ${p.index + 1} sound`} disabled={!on} value={file.sound} onChange={(e) => set({ sound: e.target.value as PanelSound })}>
+                      {(Object.keys(SOUND_LABELS) as PanelSound[]).map((k) => (
+                        <option key={k} value={k}>
+                          {SOUND_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="check">
+                      <input type="checkbox" disabled={!on} checked={file.overlays} onChange={() => set({ overlays: !file.overlays })} />
+                      Its overlays and text
+                    </label>
+                  </div>
+                )
+              })}
+              <p className="muted small">
+                Each file has its panel alone at the panel’s own size, on the same timeline. Overlays and text placed on the whole frame are left out.
+                {s.batchCount > 1 ? ' Made from the first video.' : ''}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3>Save to</h3>
+          <div className="row">
+            <span className="path" title={outputDir}>
+              {outputDir}
+            </span>
+            <button onClick={props.onChooseOutputDir}>Change…</button>
+          </div>
+          <div className="row">
+            <label className="field">
+              <span>Name</span>
+              <input value={name} placeholder="Montage_<date and time>" onChange={(e) => setName(e.target.value)} />
+            </label>
+            <select aria-label="If the file exists" value={collision} onChange={(e) => setCollision(e.target.value as ExportRequest['collision'])}>
+              <option value="number">If the name is taken, add a number</option>
+              <option value="replace">If the name is taken, replace that file</option>
+            </select>
+          </div>
+          <ul className="export-targets small">
+            {files.slice(0, 6).map((f) => (
+              <li key={f} title={f}>
+                {base(f)}
+                {targets?.existing.includes(f) && <span className="pill warn">replaces existing file</span>}
+              </li>
+            ))}
+            {files.length > 6 && <li className="muted">…and {files.length - 6} more</li>}
+          </ul>
+          {targets?.error && <p className="warn-text small">{targets.error}</p>}
+          {collision === 'replace' && !!targets?.existing.length && (
+            <p className="muted small">The old file is replaced only once the new one has finished and been checked.</p>
+          )}
+        </section>
+
+        <p className="muted small">
+          Estimated size: about {formatBytes(estimate)} (an estimate; the real size depends on the pictures).
+        </p>
+
+        <div className="modal-actions row">
+          <button onClick={props.onClose}>Cancel</button>
+          <button className="primary" autoFocus disabled={blocked} onClick={() => props.onExport(request)}>
+            {files.length > 1 ? `Export ${files.length} files` : 'Export'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
