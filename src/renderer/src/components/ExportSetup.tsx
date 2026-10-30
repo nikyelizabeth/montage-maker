@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { formatBytes } from './StorageDialog'
+import { ExportEstimatePanel } from './ExportEstimate'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
+import type { SpaceStatus } from '../../../shared/estimate'
 import {
   EXPORT_FORMATS,
-  estimateOutputBytes,
   exportFormat,
   formatAvailability,
   formatTestId,
@@ -31,6 +31,8 @@ interface Props {
   onChooseOutputDir: () => void
   onExport: (request: ExportRequest) => void
   onClose: () => void
+  /** Quick Mode: the estimate's details stay brief. */
+  quick: boolean
 }
 
 type Orientation = 'landscape' | 'vertical' | 'square'
@@ -86,6 +88,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [collision, setCollision] = useState<ExportRequest['collision']>('number')
   const [targets, setTargets] = useState<ExportTargets | null>(null)
   const [presetName, setPresetName] = useState<string | null>(null)
+  const [space, setSpace] = useState<SpaceStatus | null>(null)
 
   useEffect(() => {
     void window.api.perf.hardware().then(setPerf)
@@ -123,20 +126,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const { orientation, short } = orientationOf(s.resolution)
   const preset = SIZES.includes(short as (typeof SIZES)[number]) && sizeOf(orientation, short) === s.resolution
   const [W, H] = parseResolution(s.resolution)
-  const withAudio = project.audio.length > 0 || project.media.some((m) => m.kind === 'video')
   const quality = s.quality ?? 'standard'
-  const estimate = (() => {
-    if (scope === 'range') return estimateOutputBytes(fmt, quality, W, H, s.fps, range.end - range.start, withAudio)
-    if (scope === 'panels' && content) {
-      const rects = panelRects(content.layout, W, H, gutterPx(s, W, H))
-      return content.panels.reduce((sum, p, i) => {
-        if (!picked.includes(p.index) || !rects[i]) return sum
-        const sound = panels.find((x) => x.panel === p.index)?.sound !== 'none'
-        return sum + estimateOutputBytes(fmt, quality, rects[i].w, rects[i].h, s.fps, a.duration, withAudio && sound)
-      }, 0)
-    }
-    return estimateOutputBytes(fmt, quality, W, H, s.fps, a.duration, withAudio) * Math.max(1, s.batchCount)
-  })()
 
   const blocked =
     !project.media.length ||
@@ -376,13 +366,24 @@ export function ExportSetup(props: Props): React.JSX.Element {
           )}
         </section>
 
-        <p className="muted small">
-          Estimated size: about {formatBytes(estimate)} (an estimate; the real size depends on the pictures).
-        </p>
+        <ExportEstimatePanel
+          project={project}
+          request={request}
+          inputKey={JSON.stringify([requestKey, s, a.duration, a.scenes.length, project.media.length])}
+          quick={props.quick}
+          onStatus={setSpace}
+          onChooseOutputDir={props.onChooseOutputDir}
+        />
 
         <div className="modal-actions row">
           <button onClick={props.onClose}>Cancel</button>
-          <button className="primary" autoFocus disabled={blocked} onClick={() => props.onExport(request)}>
+          <button
+            className="primary"
+            autoFocus
+            disabled={blocked || space === 'insufficient'}
+            title={space === 'insufficient' ? 'There isn’t enough disk space for this export (see above).' : undefined}
+            onClick={() => props.onExport(request)}
+          >
             {files.length > 1 ? `Export ${files.length} files` : 'Export'}
           </button>
         </div>

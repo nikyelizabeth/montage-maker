@@ -25,7 +25,7 @@ import type {
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
-import type { ConvertRequestItem, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
 import type {
   BenchmarkResult,
   BenchProgress,
@@ -101,6 +101,7 @@ const api = {
   addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest): Promise<string> =>
     ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
+  estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
 
   jobs: {
     addConvert: (
@@ -119,6 +120,7 @@ const api = {
     retry: (id: string): Promise<void> => ipcRenderer.invoke('jobs:retry', id),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('jobs:remove', id),
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
+    changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
   },
 

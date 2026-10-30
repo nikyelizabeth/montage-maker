@@ -8,15 +8,28 @@ import { hardwareReady } from './hardware'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
 import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch } from './render'
+import {
+  driveOf,
+  estimateFor,
+  estimateSnapshot,
+  recordStats,
+  spaceProblem,
+  workloadSpace,
+  workloadTime,
+  type ExportSnapshot,
+  type QueueAhead,
+  type SnapshotBatch
+} from './estimate'
+import { CRITICAL_FREE, remainingSeconds, smooth, type BatchWorkload, type ExportEstimate, type Range, type StageId } from '../shared/estimate'
 import { scheduler } from './scheduler'
 import { isEncrypted, isLocked } from './security'
-import { readAppJson, updateWipeIndex, writeAppJson } from './storage'
-import { checkSpace, freeBytes, markOutputDir } from './work'
+import { readAppJson, renderCacheDir, updateWipeIndex, writeAppJson } from './storage'
+import { checkSpace, freeBytes, markOutputDir, workRoot } from './work'
 import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
 import { cleanFileName, exportSuffixes, formatOf, panelFilesProblem, panelProject, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
-import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
+import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobEstimate, JobMeasurement, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import type { MediaItem, Project, RenderProgress } from '../shared/types'
 
@@ -201,11 +214,38 @@ function summarize(job: Job): JobSummary {
     eta: job.status === 'running' ? (p?.eta ?? null) : null,
     destRoot: job.outputDir,
     outputs: job.batches.filter((b) => b.out && b.status === 'done').map((b) => b.out!),
-    render: job.status === 'running' || job.status === 'paused' ? p : undefined
+    render: job.status === 'running' || job.status === 'paused' ? p : undefined,
+    estimate: job.estimate,
+    measured: job.measured,
+    spacePaused: job.spacePaused
   }
 }
 
-export const listJobs = (): JobSummary[] => jobs.map(summarize)
+/** Summaries, with each queued export's waiting time: the queue runs one job at a time, in order. */
+export function listJobs(): JobSummary[] {
+  const out = jobs.map(summarize)
+  const ahead = { low: 0, mid: 0, high: 0 }
+  let known = true
+  const now = Date.now()
+  jobs.forEach((j, i) => {
+    if (j.status !== 'running' && j.status !== 'queued') return
+    const s = out[i]
+    const left: Range | null = j.type === 'render' ? (j.estimate || s.eta != null ? remainingRange(j) : null) : s.eta != null ? { low: s.eta * 0.7, mid: s.eta, high: s.eta * 1.5 } : null
+    if (j.type === 'render') {
+      s.timing = {
+        waiting: j.status === 'queued' ? { ...ahead } : null,
+        processing: left,
+        finishAt: known && left ? now + (ahead.mid + left.mid) * 1000 : null
+      }
+    }
+    if (left) {
+      ahead.low += left.low
+      ahead.mid += left.mid
+      ahead.high += left.high
+    } else known = false
+  })
+  return out
+}
 
 /** Batched so thousands of unit completions don't flood the renderer. */
 function notify(): void {
@@ -364,10 +404,14 @@ export function exportTargets(project: Project, outputDir: string, req: ExportRe
   return { files, existing }
 }
 
-export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[], request?: ExportRequest): string {
+/**
+ * The immutable snapshot a render job runs: the normalized project with its arrangement, the output
+ * files and what each holds. The estimate is made from exactly this, so its numbers match the job.
+ */
+export function renderSnapshot(input: Project, outputDir: string, request?: ExportRequest): ExportSnapshot & { title: string } {
   const p = normalizeProject(input)
   const project = needsRegenerate(p.arrangement, p) ? { ...p, arrangement: generateArrangement(p) } : p
-  let batches: RenderJob['batches']
+  let batches: SnapshotBatch[]
   let title: string
   if (request) {
     if (request.scope === 'panels') {
@@ -380,7 +424,6 @@ export function addRenderJob(input: Project, outputDir: string, skippedInputs: s
     if (targets.error) throw new Error(targets.error)
     batches = targets.files.map((out, i) => ({
       index: request.scope === 'full' ? i : 0,
-      status: 'pending',
       out,
       ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
     }))
@@ -393,26 +436,120 @@ export function addRenderJob(input: Project, outputDir: string, skippedInputs: s
           : n > 1 ? `Montage · ${n} videos` : 'Montage video'
   } else {
     const count = Math.max(1, Math.floor(project.render.batchCount))
-    batches = Array.from({ length: count }, (_, index) => ({ index, status: 'pending' }))
+    batches = Array.from({ length: count }, (_, index) => ({ index }))
     title = count > 1 ? `Montage · ${count} videos` : 'Montage video'
   }
+  const id = createHash('sha1').update(JSON.stringify([project, outputDir, request ?? null, batches])).digest('hex')
+  return { project, outputDir, batches, request, id, title }
+}
+
+/** Numbers only, for the job record. */
+function jobEstimate(e: ExportEstimate): JobEstimate {
+  return {
+    time: e.time,
+    size: e.size,
+    peak: e.peak,
+    basis: e.basis,
+    batches: e.batches.map((b) => ({ time: b.time, size: b.size, stages: b.stages.map((s) => ({ stage: s.stage, mid: s.mid })) })),
+    volumes: e.volumes.map((v) => ({ name: v.name, need: v.need, free: v.free }))
+  }
+}
+
+export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[], request?: ExportRequest): string {
+  const snap = renderSnapshot(input, outputDir, request)
+  const { project } = snap
   const job: RenderJob = {
     id: randomUUID(),
     type: 'render',
-    title,
+    title: snap.title,
     status: 'queued',
     createdAt: Date.now(),
     project,
     outputDir,
-    batches,
+    batches: snap.batches.map((b) => ({ ...b, status: 'pending' })),
     skippedInputs,
     plan: budgetFor({ units: project.media.length }),
     ...(request ? { export: request } : {})
+  }
+  // The estimate shown in the dialog was made from this same snapshot; otherwise make one now.
+  const shown = estimateFor(snap.id)
+  if (shown) job.estimate = jobEstimate(shown)
+  else {
+    void estimateSnapshot(snap, new AbortController().signal, queueAhead(job.id))
+      .then((e) => {
+        job.estimate = jobEstimate(e)
+        changed()
+      })
+      .catch(() => {})
   }
   jobs.push(job)
   changed()
   void pump()
   return job.id
+}
+
+/** Remaining time and output bytes of the render jobs ahead of `id` (or of all, when it isn't queued yet). */
+export function queueAhead(id?: string): QueueAhead {
+  const time = { low: 0, mid: 0, high: 0 }
+  const outputs: QueueAhead['outputs'] = []
+  for (const j of jobs) {
+    if (j.id === id) break
+    if (j.status !== 'running' && j.status !== 'queued') continue
+    if (j.type === 'convert') {
+      const eta = j.status === 'running' ? summarize(j).eta : null
+      if (eta) {
+        time.low += eta * 0.7
+        time.mid += eta
+        time.high += eta * 1.5
+      }
+      continue
+    }
+    const left = remainingRange(j)
+    time.low += left.low
+    time.mid += left.mid
+    time.high += left.high
+    j.batches.forEach((b, i) => {
+      if (b.status !== 'done' && j.estimate?.batches[i]) outputs.push({ dir: b.out ? path.dirname(b.out) : j.outputDir, bytes: j.estimate.batches[i].size.mid })
+    })
+  }
+  return { time, outputs }
+}
+
+/** A render job's remaining processing time: live while it runs, from its estimate otherwise. */
+function remainingRange(j: RenderJob): Range {
+  const eta = renderProgress.get(j.id)?.eta
+  if (j.status === 'running' && eta != null) return { low: eta * 0.8, mid: eta, high: eta * 1.3 }
+  const r = { low: 0, mid: 0, high: 0 }
+  j.batches.forEach((b, i) => {
+    const t = j.estimate?.batches[i]?.time
+    if (b.status === 'done' || !t) return
+    r.low += t.low
+    r.mid += t.mid
+    r.high += t.high
+  })
+  return r
+}
+
+/** Moves the unfinished outputs of a stopped render job to another folder (names kept, numbered on clashes). */
+export async function changeJobOutputDir(id: string, dir: string): Promise<void> {
+  const job = jobs.find((j) => j.id === id)
+  if (!job || job.type !== 'render') throw new Error('No such export.')
+  if (running?.id === id || (job.status !== 'paused' && job.status !== 'failed')) throw new Error('Pause the export first.')
+  const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => b.out && samePath(b.out, r)))
+  const taken: string[] = []
+  for (const b of job.batches) {
+    if (b.status === 'done' || !b.out) continue
+    const ext = path.extname(b.out)
+    const base = path.basename(b.out, ext)
+    let f = path.join(dir, `${base}${ext}`)
+    const busy = (x: string): boolean => existsSync(x) || existsSync(partFile(x)) || reserved.some((r) => samePath(r, x)) || taken.some((t) => samePath(t, x))
+    for (let n = 2; busy(f); n++) f = path.join(dir, `${base} (${n})${ext}`)
+    taken.push(f)
+    b.out = f
+  }
+  job.outputDir = dir
+  await updateWipeIndex({ outputDir: dir })
+  changed()
 }
 
 // ---------- controls ----------
@@ -431,6 +568,7 @@ export function resumeJob(id: string): void {
     // A job still finishing its current unit simply carries on.
     job.status = running?.id === id ? 'running' : 'queued'
     job.error = undefined
+    if (job.type === 'render') job.spacePaused = undefined
     changed()
     void pump()
   }
@@ -681,6 +819,18 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   }
 }
 
+/** Stops a render before a video starts because it can't fit; the job pauses instead of failing. */
+class SpaceStop extends Error {}
+
+/** Composition joins panel streams as it goes when there are several scenes: one stage for the estimate. */
+function liveStages(stages: { stage: StageId; mid: number }[], multiScene: boolean): { stage: StageId; mid: number }[] {
+  if (!multiScene) return stages
+  const assemble = stages.find((s) => s.stage === 'assemble')?.mid ?? 0
+  return stages.filter((s) => s.stage !== 'assemble').map((s) => (s.stage === 'compose' ? { ...s, mid: s.mid + assemble } : s))
+}
+
+const MONITOR_MS = 3000
+
 async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
@@ -696,6 +846,15 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   const project = job.project.layerMedia?.some((m) => bad.has(m.path))
     ? { ...job.project, layerMedia: job.project.layerMedia.map((m) => (bad.has(m.path) ? { ...m, missing: true } : m)) }
     : job.project
+  const plan = (): Budget => job.plan ?? legacyPlan()
+  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < started - 1000)
+  job.spacePaused = undefined
+  let pausedMs = 0
+  let lastEta: number | null = null
+  let lastEtaAt = Date.now()
+  let etaNote: string | undefined = resumed ? 'Resumed: work finished earlier is reused, so the remaining time was estimated again.' : undefined
+  /** Later videos' estimates scale with how an encoder switch changed this one's. */
+  let laterScale = 1
   for (const b of job.batches) {
     if (b.status === 'done' && b.out && existsSync(b.out)) continue
     if (job.status !== 'running') return
@@ -703,38 +862,143 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), formatOf(job.project.render).ext))
     changed()
     const name = b.panel ? `Panel ${b.panel.panel + 1}` : `Video ${b.index + 1}`
+    const bi = job.batches.indexOf(b)
+    let workload: BatchWorkload | null = null
+    let stages: { stage: StageId; mid: number }[] | null = job.estimate?.batches[bi]?.stages ?? null
+    let phase: StageId | undefined
+    let phaseStart = Date.now()
+    let phasePaused = 0
+    const batchStart = Date.now()
+    const pausedAtStart = pausedMs
+    const dirs = [path.dirname(b.out), workRoot(), renderCacheDir()]
+    const freeStart: Record<string, number | null> = {}
+    const freeLow: Record<string, number | null> = {}
+
+    // Drives are checked every few seconds; when one gets critically low, nothing new is started.
+    const stopForSpace = (drive: string, free: number): void => {
+      if (job.spacePaused || job.status !== 'running') return
+      job.spacePaused = true
+      const mb = Math.round(free / 1e6)
+      const safe = phase === undefined || phase === 'prepare'
+      job.error = safe
+        ? `Paused: ${drive} is almost full (${mb} MB free). Clips already prepared are kept. Free up space or choose another output folder, then resume.`
+        : `Stopped safely: ${drive} is almost full (${mb} MB free). The unfinished video was removed; prepared clips and finished scenes are kept. Free up space or choose another output folder, then resume.`
+      job.status = 'paused'
+      // Preparing clips pauses between clips; composing and encoding can't pause, so that step stops and restarts later from the cache.
+      if (!safe && running?.id === job.id) running.abort.abort()
+      changed()
+    }
+    let checking = false
+    const monitor = setInterval(() => {
+      if (checking) return
+      checking = true
+      void Promise.all(dirs.map((d) => driveOf(d)))
+        .then((drives) => {
+          for (const d of drives) {
+            if (d.free === null) continue
+            freeLow[d.name] = Math.min(freeLow[d.name] ?? Infinity, d.free)
+            if (d.free < CRITICAL_FREE) stopForSpace(d.name, d.free)
+          }
+        })
+        .catch(() => {})
+        .finally(() => (checking = false))
+    }, MONITOR_MS)
+
     try {
       await renderBatch(b.panel ? panelProject(project, b.panel) : project, b.index, b.out, {
         signal,
         signatures: check.signatures,
-        plan: job.plan ?? legacyPlan(),
+        plan: plan(),
         range: job.export?.scope === 'range' ? job.export.range : undefined,
+        beforeStart: async (w) => {
+          workload = w
+          for (const d of await Promise.all(dirs.map((x) => driveOf(x)))) {
+            freeStart[d.name] = d.free
+            freeLow[d.name] = d.free
+          }
+          // Checked right before the work starts, with what is actually cached now.
+          const problem = await spaceProblem([await workloadSpace(w)], path.dirname(b.out!))
+          if (problem) throw new SpaceStop(`Paused before ${count > 1 ? name : 'starting'}: ${problem} Free up space or choose another output folder, then resume.`)
+          const t = await workloadTime(w, plan())
+          stages = liveStages(t.stages.map((s) => ({ stage: s.stage, mid: s.mid })), w.multiScene)
+          lastEta = null
+        },
+        onStats: (st) => {
+          void recordStats(st, plan())
+          const m: JobMeasurement = {
+            batch: bi,
+            ms: st.ms,
+            totalMs: Date.now() - batchStart - (pausedMs - pausedAtStart),
+            outputBytes: st.outputBytes,
+            segmentBytes: st.segmentBytes,
+            compositeBytes: st.compositeBytes,
+            workBytes: st.workBytes,
+            freeStart: { ...freeStart },
+            freeLow: { ...freeLow }
+          }
+          job.measured = [...(job.measured ?? []).filter((x) => x.batch !== bi), m].slice(-50)
+        },
         onFinalEncoder: (label) => {
           job.finalEncoder = label
           changed()
         },
-        onFallback: (_stage, from, reason) => applyFallback(job, from, reason),
+        onFallback: (stage, from, reason) => {
+          applyFallback(job, from, reason)
+          const w = workload
+          if (!w) return
+          // Estimate again with the CPU doing the stage that failed.
+          const cpu: BatchWorkload = stage === 'segments' ? { ...w, segEncoder: 'x264' } : { ...w, finalEncoder: 'x264' }
+          const old = stages ? stages.reduce((n, s) => n + s.mid, 0) : 0
+          void workloadTime(cpu, plan()).then((t) => {
+            stages = liveStages(t.stages.map((s) => ({ stage: s.stage, mid: s.mid })), w.multiScene)
+            const now = stages.reduce((n, s) => n + s.mid, 0)
+            if (old > 0) laterScale = Math.max(0.5, Math.min(10, now / old))
+            lastEta = null
+            etaNote = `Estimated again: ${encoderLabel(from)} failed, so the CPU ${stage === 'segments' ? 'prepares the clips' : 'does the final encode'}.`
+          })
+        },
         onWarning: (text) => {
           const label = count > 1 ? `${name}: ${text}` : text
           job.warnings = [...(job.warnings ?? []).filter((w) => w !== label), label].slice(-10)
           changed()
         },
         waitIfPaused: async () => {
+          const t = Date.now()
           while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
+          pausedMs += Date.now() - t
+          phasePaused += Date.now() - t
         },
         onProgress: (p) => {
+          const now = Date.now()
+          if (p.phase !== phase) {
+            phase = p.phase
+            phaseStart = now
+            phasePaused = 0
+          }
+          const phaseElapsed = Math.max(0, (now - phaseStart - phasePaused) / 1000)
           const doneBefore = job.batches.filter((x) => x.status === 'done').length
           const fraction = (doneBefore + p.local) / count
-          const elapsed = (Date.now() - started) / 1000
+          const elapsed = (now - started - pausedMs) / 1000
+          let raw: number | null = null
+          if (stages && p.phase) {
+            const later = job.batches.slice(bi + 1).reduce((n, x, k) => n + (x.status === 'done' ? 0 : (job.estimate?.batches[bi + 1 + k]?.time.mid ?? 0)), 0)
+            raw = remainingSeconds(stages, p.phase, p.phaseFraction ?? 0, phaseElapsed) + later * laterScale
+          } else if (fraction >= 0.05) raw = (elapsed / fraction) * (1 - fraction)
+          const eta = raw === null ? null : smooth(lastEta, raw, (now - lastEtaAt) / 1000)
+          lastEta = eta
+          lastEtaAt = now
           const { local: _local, ...rest } = p
           renderProgress.set(job.id, {
             ...rest,
-            batchIndex: job.batches.indexOf(b),
+            batchIndex: bi,
             batchCount: count,
             fraction,
             elapsed,
-            eta: fraction >= 0.05 ? (elapsed / fraction) * (1 - fraction) : null,
-            paused: job.status === 'paused'
+            eta,
+            paused: job.status === 'paused',
+            phaseElapsed,
+            finishAt: eta !== null ? now + eta * 1000 : null,
+            etaNote
           })
           notify()
         }
@@ -742,6 +1006,13 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
       b.status = 'done'
       await updateWipeIndex({ addOutputs: [b.out], outputDir: job.outputDir })
     } catch (err) {
+      if (err instanceof SpaceStop) {
+        b.status = 'pending'
+        job.status = 'paused'
+        job.spacePaused = true
+        job.error = err.message
+        return
+      }
       if (signal.aborted) {
         b.status = 'pending'
         throw err
@@ -750,6 +1021,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
       b.error = (err as Error).message.slice(0, 500)
       throw err
     } finally {
+      clearInterval(monitor)
       changed()
     }
   }
@@ -757,9 +1029,11 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   else await pruneRenderCache()
 }
 
-/** A render is running or about to; its cached segments must stay put. */
+/** A render is running, about to, or paused part-way; its cached segments must stay put. */
 export function renderActive(): boolean {
-  return jobs.some((j) => j.type === 'render' && (j.status === 'running' || j.status === 'queued'))
+  return jobs.some(
+    (j) => j.type === 'render' && (j.status === 'running' || j.status === 'queued' || (j.status === 'paused' && j.batches.some((b) => b.status !== 'done')))
+  )
 }
 
 /** Called after unlock: loads jobs if needed and continues the queue. */

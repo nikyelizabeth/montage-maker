@@ -1,0 +1,420 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { readdir, stat, statfs } from 'node:fs/promises'
+import path from 'node:path'
+import { benchmarkMedia, benchmarkProject } from './benchProject'
+import { getHardware } from './hardware'
+import { CPU_COUNT, mapLimit } from './limits'
+import { metaCodecs } from './metaCache'
+import { budgetFor, currentBudget } from './performance'
+import { overlayPaths } from './overlays'
+import { describeBatch, formatEncoderNow, type BatchStats } from './render'
+import { isEncrypted, isLocked } from './security'
+import { readAppJson, renderCacheDir, writeAppJson } from './storage'
+import { workRoot } from './work'
+import {
+  BASIS_LABELS,
+  batchSpace,
+  batchTime,
+  dominantBasis,
+  ESTIMATE_PIPELINE,
+  factorFor,
+  fileSize,
+  overallStatus,
+  priorStages,
+  priorVideoBytes,
+  SEG_KINDS,
+  SEGMENT_BYTES_PER_MPF,
+  sizeKey,
+  volumeNeeds,
+  type BatchEstimate,
+  type BatchWorkload,
+  type Environment,
+  type ExportEstimate,
+  type MachineInfo,
+  type PerfRecord,
+  type Range,
+  type Role,
+  type SpaceItem,
+  type Volume
+} from '../shared/estimate'
+import { formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
+import type { Project } from '../shared/types'
+
+// ---------- environment: what measurements must match ----------
+
+const short = (s: string): string => createHash('sha1').update(s).digest('hex').slice(0, 12)
+
+/** Hashes only: the history never holds hardware names, file names or project text. */
+export function environment(): Environment {
+  const hw = getHardware()
+  return {
+    cpu: short(`${hw.cpuModel}|${hw.logicalCores}`),
+    gpu: short(hw.gpus.map((g) => `${g.name}|${g.driverVersion ?? ''}`).join(';')),
+    ffmpeg: short(hw.ffmpegVersion)
+  }
+}
+
+export function machineFor(plan: Budget): MachineInfo {
+  return { cores: getHardware().logicalCores || CPU_COUNT, segmentWorkers: plan.segmentWorkers, threadsPerSegment: plan.threadsPerSegment, composeThreads: plan.composeThreads }
+}
+
+// ---------- performance history (an app file: encrypted along with the others) ----------
+
+const MAX_RECORDS = 500
+let history: PerfRecord[] | null = null
+
+const validRecord = (r: unknown): r is PerfRecord => {
+  const x = r as PerfRecord
+  return !!x && typeof x.key === 'string' && typeof x.prior === 'number' && typeof x.actual === 'number' && typeof x.at === 'number' && typeof x.cpu === 'string'
+}
+
+async function loadHistory(): Promise<PerfRecord[]> {
+  if (history) return history
+  if (isLocked()) return []
+  const stored = await readAppJson<PerfRecord[]>('perfhistory').catch(() => null)
+  history = Array.isArray(stored) ? stored.filter(validRecord) : []
+  return history
+}
+
+/** Drops the in-memory copy on lock or wipe. */
+export function forgetPerfHistory(): void {
+  history = null
+}
+
+async function addRecords(list: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[]): Promise<void> {
+  if (!list.length || isLocked()) return
+  const env = environment()
+  const all = await loadHistory()
+  const at = Date.now()
+  for (const r of list) {
+    if (!(r.prior > 0) || !(r.actual > 0) || !isFinite(r.actual / r.prior)) continue
+    all.push({ ...r, at, ...env, pipeline: ESTIMATE_PIPELINE })
+  }
+  if (all.length > MAX_RECORDS) all.splice(0, all.length - MAX_RECORDS)
+  await writeAppJson('perfhistory', all, true).catch(() => {})
+}
+
+/**
+ * Turns one finished video's measurements into history records: each stage's measured time
+ * against what the built-in rates predicted for the same workload, plus file and segment sizes.
+ * Stages that switched encoder part-way are left out; very short stages say little and are skipped.
+ */
+export async function recordStats(stats: BatchStats, plan: Budget, source: PerfRecord['source'] = 'export'): Promise<void> {
+  const w = stats.workload
+  const records: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[] = []
+  for (const p of priorStages(w, machineFor(plan))) {
+    const ms = stats.ms[p.stage]
+    if (ms === undefined || stats.fellBack.includes(p.stage) || p.seconds < 0.3 || ms < 300) continue
+    records.push({ source, key: p.key, prior: p.seconds, actual: ms / 1000 })
+  }
+  const audio = w.audio.mode === 'none' ? 0 : (192_000 * (w.outFrames / w.fps)) / 8
+  const video = stats.outputBytes - (w.audioCodec === 'pcm' ? (48000 * 2 * 3 * w.outFrames) / w.fps : w.audioCodec === 'opus' ? audio * (160 / 192) : audio)
+  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ source, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
+  const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
+  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ source, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
+  await addRecords(records)
+}
+
+/**
+ * The stored benchmark as measurements: its montage was a known workload, so each run's times
+ * and file size become records for its encoder (only while hardware, drivers and FFmpeg match).
+ */
+async function benchmarkRecords(env: Environment): Promise<PerfRecord[]> {
+  const saved = await readAppJson<BenchmarkResult>('benchmark').catch(() => null)
+  const hw = getHardware()
+  if (!saved || saved.hardwareKey !== hardwareKey(hw) || !saved.machine.startsWith(hw.cpuModel)) return []
+  const out: PerfRecord[] = []
+  const project = benchmarkProject(benchmarkMedia(), saved.quality as OutputQuality)
+  const base = currentBudget()
+  for (const run of saved.runs) {
+    if (!run.ok || !run.montage) continue
+    const plan: Budget = { ...base, encoder: run.encoder, segmentEncoder: run.encoder }
+    const w = describeBatch(project, 0, undefined, {
+      label: 'benchmark',
+      signatures: new Map(),
+      cacheNames: new Set(),
+      produced: new Set(),
+      plan,
+      finalEncoder: run.encoder,
+      codecOf: () => 'h264'
+    })
+    const priors = priorStages({ ...w, segEncoder: run.encoder.kind }, machineFor(plan))
+    const prior = (id: string): number => priors.find((p) => p.stage === id)?.seconds ?? 0
+    const keyOf = (id: string): string => priors.find((p) => p.stage === id)!.key
+    const common = { at: saved.at, ...env, pipeline: ESTIMATE_PIPELINE, source: 'benchmark' as const }
+    out.push({ ...common, key: keyOf('prepare'), prior: prior('prepare'), actual: run.montage.segmentsMs / 1000 })
+    out.push({ ...common, key: keyOf('compose'), prior: prior('compose') + prior('finalize'), actual: run.montage.finalMs / 1000 })
+    out.push({ ...common, key: sizeKey(w), prior: priorVideoBytes(w), actual: run.montage.sizeBytes })
+  }
+  return out.filter((r) => r.prior > 0 && r.actual > 0)
+}
+
+// ---------- file signatures (stat only, reused for a minute) ----------
+
+const SIG_TTL = 60_000
+const sigCache = new Map<string, { sig: string | null; at: number }>()
+
+/** "size|mtime" per path, as the pre-render check makes them; files seen within the last minute aren't stat'ed again. */
+async function signaturesFor(paths: string[], signal: AbortSignal): Promise<{ map: Map<string, string>; statted: number; missing: number }> {
+  const now = Date.now()
+  const todo = paths.filter((p) => {
+    const c = sigCache.get(p)
+    return !c || now - c.at > SIG_TTL
+  })
+  await mapLimit(
+    todo,
+    32,
+    async (p) => {
+      const st = await stat(p).catch(() => null)
+      sigCache.set(p, { sig: st?.isFile() ? `${st.size}|${Math.round(st.mtimeMs)}` : null, at: Date.now() })
+    },
+    signal
+  )
+  if (sigCache.size > 300_000) sigCache.clear()
+  const map = new Map<string, string>()
+  let missing = 0
+  for (const p of paths) {
+    const sig = sigCache.get(p)?.sig
+    if (sig) map.set(p, sig)
+    else missing++
+  }
+  return { map, statted: todo.length, missing }
+}
+
+// ---------- drives ----------
+
+/**
+ * Test only: `MONTAGE_TEST_DISK` names a JSON file like {"C:": 2e9, "D:": "unavailable"} that
+ * overrides free space per drive (re-read on every check). Honoured only with a throwaway data folder.
+ */
+function testFree(name: string): number | null | undefined {
+  const file = process.env['MONTAGE_USER_DATA'] ? process.env['MONTAGE_TEST_DISK'] : undefined
+  if (!file || !existsSync(file)) return undefined
+  try {
+    const v = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[name.toUpperCase()]
+    if (v === 'unavailable') return null
+    return typeof v === 'number' ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export interface DriveInfo {
+  id: string
+  name: string
+  free: number | null
+}
+
+/** The drive holding `dir` (or its nearest existing parent): its identity and free space (null when it can't be read). */
+export async function driveOf(dir: string): Promise<DriveInfo> {
+  let p = path.resolve(dir)
+  while (!existsSync(p) && path.dirname(p) !== p) p = path.dirname(p)
+  const root = path.parse(p).root
+  const name = root.replace(/[\\/]+$/, '').toUpperCase() || root
+  // The volume serial number: two drive letters (or folders) on one volume share it.
+  const st = await stat(p).catch(() => null)
+  const id = st ? `dev:${st.dev}` : `root:${name}`
+  const override = testFree(name)
+  if (override !== undefined) return { id, name, free: override }
+  const fs = await statfs(p).catch(() => null)
+  return { id, name, free: fs ? fs.bavail * fs.bsize : null }
+}
+
+// ---------- the estimate ----------
+
+export interface SnapshotBatch {
+  index: number
+  out?: string
+  panel?: PanelFile
+}
+
+export interface ExportSnapshot {
+  project: Project
+  outputDir: string
+  batches: SnapshotBatch[]
+  request?: ExportRequest
+  /** Hash of everything above. */
+  id: string
+}
+
+export interface QueueAhead {
+  /** Remaining processing time of the jobs before this one. */
+  time: Range
+  /** Finished videos they will still write, by folder. */
+  outputs: { dir: string; bytes: number }[]
+}
+
+const recent: ExportEstimate[] = []
+
+/** The last estimate made for this exact snapshot, if any. */
+export const estimateFor = (id: string): ExportEstimate | null => recent.find((e) => e.snapshot === id) ?? null
+
+const yieldNow = (): Promise<void> => new Promise((r) => setImmediate(r))
+
+/**
+ * Estimates an export from the immutable snapshot its job would run. Expensive steps yield to the
+ * event loop and stop as soon as `signal` aborts (a newer estimate replaced this one). Nothing is
+ * decoded: file details come from stat (reused for a minute) and the metadata cache.
+ */
+export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal, ahead: QueueAhead | null = null): Promise<ExportEstimate> {
+  const t0 = Date.now()
+  const { project } = snap
+  const fmt = formatOf(project.render)
+  const plan = budgetFor({ units: project.media.length })
+  const env = environment()
+  const paths = [...new Set([...project.media.map((m) => m.path), ...project.audio.map((a) => a.path), ...overlayPaths(project)])]
+  const sigs = await signaturesFor(paths, signal)
+  if (signal.aborted) throw new Error('cancelled')
+  const [names, codecOf, stored, bench] = await Promise.all([
+    readdir(renderCacheDir()).catch(() => [] as string[]),
+    metaCodecs(),
+    loadHistory(),
+    benchmarkRecords(env)
+  ])
+  const records = [...stored, ...bench]
+  const cacheNames = new Set(names)
+  const finalEnc = formatEncoderNow(fmt, plan.encoder)
+  const produced = new Set<string>()
+  const machine = machineFor(plan)
+  const range = snap.request?.scope === 'range' ? snap.request.range : undefined
+  const count = snap.batches.length
+  const workloads: BatchWorkload[] = []
+  for (const b of snap.batches) {
+    await yieldNow()
+    if (signal.aborted) throw new Error('cancelled')
+    const label = b.panel ? `Panel ${b.panel.panel + 1}` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
+    const p = b.panel ? panelProject(project, b.panel) : project
+    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf }))
+  }
+  await yieldNow()
+  if (signal.aborted) throw new Error('cancelled')
+
+  const batches: BatchEstimate[] = []
+  const spaceItems: SpaceItem[][] = []
+  for (const w of workloads) {
+    const { time, stages } = batchTime(w, machine, records, env)
+    const usesGpu = w.finalEncoder !== 'x264'
+    const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
+    const size = fileSize(w, sizeF)
+    const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
+    const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+    spaceItems.push(batchSpace(w, size, segF, sizeF))
+    const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
+    batches.push({
+      label: w.label,
+      time,
+      stages,
+      size,
+      segments: { total: w.segments.total, cached: w.segments.cached, shared: w.segments.shared, fresh },
+      composites: { total: w.compose.composites, cached: w.compose.cached }
+    })
+  }
+
+  // Drives: the same volume reached through different paths counts once.
+  const dirs: Record<Role, string> = { output: snap.outputDir, work: workRoot(), cache: renderCacheDir() }
+  const drives = await Promise.all((Object.keys(dirs) as Role[]).map(async (r) => [r, await driveOf(dirs[r])] as const))
+  const volumes: Volume[] = []
+  const roleVolume = {} as Record<Role, string>
+  for (const [role, d] of drives) {
+    roleVolume[role] = d.id
+    const v = volumes.find((x) => x.id === d.id)
+    if (v) v.roles.push(role)
+    else volumes.push({ id: d.id, name: d.name, roles: [role], free: d.free })
+  }
+  const reserved: Record<string, number> = {}
+  for (const o of ahead?.outputs ?? []) {
+    const d = await driveOf(o.dir)
+    reserved[d.id] = (reserved[d.id] ?? 0) + o.bytes
+  }
+  const needs = volumeNeeds(spaceItems, volumes, roleVolume, reserved)
+
+  const sum = (pick: (b: BatchEstimate) => Range): Range =>
+    batches.reduce((t, b) => {
+      const r = pick(b)
+      return { low: t.low + r.low, mid: t.mid + r.mid, high: t.high + r.high }
+    }, { low: 0, mid: 0, high: 0 })
+  const time = sum((b) => b.time)
+  const size = sum((b) => b.size)
+  const peak = needs.reduce((t, n) => ({ low: t.low + n.need.low, mid: t.mid + n.need.mid, high: t.high + n.need.high }), { low: 0, mid: 0, high: 0 })
+  const extra = { low: Math.max(0, peak.low - size.low), mid: Math.max(0, peak.mid - size.mid), high: Math.max(0, peak.high - size.high) }
+  const basis = dominantBasis(batches.flatMap((b) => b.stages))
+
+  const notes: string[] = []
+  if (sigs.missing) notes.push(`${sigs.missing.toLocaleString('en-US')} file${sigs.missing === 1 ? '' : 's'} couldn't be found; the export will list them first.`)
+  if (finalEnc.provisional) notes.push('The format tests are still running, so the encoder (and the estimate) may still change.')
+  if (finalEnc.error) notes.push(finalEnc.error)
+  if (isEncrypted()) notes.push('Encryption is on: the render cache is emptied after each export, so prepared clips are only reused within one export.')
+  const w0 = workloads[0]
+  const compose = batches[0]?.stages.find((s) => s.stage === 'compose')
+  if (w0 && w0.finalEncoder !== 'x264' && compose?.split?.bound === 'filter' && compose.mid > 5) {
+    notes.push(`The graphics card encodes, but laying out ${w0.panels > 1 ? `${w0.panels} panels` : 'the picture'} runs on the CPU and sets the pace.`)
+  }
+  if (workloads.some((w) => w.segments.shared > 0)) notes.push('Clips shared between the videos of this export are prepared once and counted once.')
+
+  const est: ExportEstimate = {
+    snapshot: snap.id,
+    at: Date.now(),
+    durations: workloads.map((w) => w.outFrames / w.fps),
+    W: w0?.W ?? 0,
+    H: w0?.H ?? 0,
+    fps: project.render.fps,
+    formatLabel: fmt.label,
+    encoderLabel: formatEncoderLabel(fmt, finalEnc.encoder),
+    qualityDetail: qualityDetail(fmt, project.render.quality ?? 'standard', finalEnc.encoder.kind),
+    outputs: snap.batches.map((b) => (b.out ? path.basename(b.out) : '')),
+    batches,
+    time,
+    basis,
+    needsSample: basis === 'rough' && time.mid > 20,
+    size: { ...size, kind: batches.some((b) => b.size.kind === 'content') ? 'content' : 'fixed' },
+    extra,
+    peak,
+    volumes: needs,
+    status: overallStatus(needs),
+    waiting: ahead && ahead.time.mid > 0 ? ahead.time : null,
+    notes,
+    optional: [],
+    tookMs: Date.now() - t0
+  }
+  recent.unshift(est)
+  recent.splice(8)
+  return est
+}
+
+export const basisLabel = (est: Pick<ExportEstimate, 'basis'>): string => BASIS_LABELS[est.basis]
+
+/** For a job: the space check before a video starts, from its own workload. Returns a reason when it can't fit. */
+export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, reservedBytes = 0): Promise<string | null> {
+  const dirs: Record<Role, string> = { output: outputDir, work: workRoot(), cache: renderCacheDir() }
+  const volumes: Volume[] = []
+  const roleVolume = {} as Record<Role, string>
+  for (const role of Object.keys(dirs) as Role[]) {
+    const d = await driveOf(dirs[role])
+    roleVolume[role] = d.id
+    const v = volumes.find((x) => x.id === d.id)
+    if (v) v.roles.push(role)
+    else volumes.push({ id: d.id, name: d.name, roles: [role], free: d.free })
+  }
+  const needs = volumeNeeds(perBatch, volumes, roleVolume, reservedBytes ? { [roleVolume.output]: reservedBytes } : {})
+  const bad = needs.find((n) => n.status === 'insufficient')
+  if (!bad) return null
+  const gb = (n: number): string => `${(n / 1e9).toFixed(1)} GB`
+  return `Not enough disk space on ${bad.name}: at least ${gb(bad.need.low)} is needed and ${gb(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free.`
+}
+
+/** Space items for one workload with the current measurements (for checks during a job). */
+export async function workloadSpace(w: BatchWorkload): Promise<SpaceItem[]> {
+  const env = environment()
+  const records = await loadHistory()
+  const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), w.finalEncoder !== 'x264')
+  const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
+  const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+  return batchSpace(w, fileSize(w, sizeF), segF, sizeF)
+}
+
+/** Time for one workload with the current measurements (for live remaining time in a job). */
+export async function workloadTime(w: BatchWorkload, plan: Budget): Promise<ReturnType<typeof batchTime>> {
+  return batchTime(w, machineFor(plan), [...(await loadHistory()), ...(await benchmarkRecords(environment()))], environment())
+}

@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
+import { shortDuration, timeRange } from './ExportEstimate'
 import { formatTime } from '../../../shared/timeline'
 import type { JobProblem, JobSummary } from '../../../shared/jobs'
 import { encoderLabel, MODE_LABELS, type Budget, type PerfMode, type PerformanceSettings } from '../../../shared/perf'
@@ -63,11 +64,19 @@ const JobRow = memo(function JobRow({
             {job.render ? ` · ${job.render.segmentsDone.toLocaleString()}/${job.render.segmentsTotal.toLocaleString()} clips prepared` : ''}
           </span>
         )}
-        {job.status === 'running' && job.eta != null && <span>~{formatTime(job.eta)} left</span>}
+        {job.status === 'running' && job.eta != null && <span>~{shortDuration(job.eta)} left</span>}
         {job.status === 'done' && job.startedAt && job.finishedAt && (
           <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
         )}
       </div>
+      {job.timing && (job.status === 'queued' || job.status === 'running') && (
+        <p className="muted small job-timing">
+          {job.timing.waiting && job.timing.waiting.mid > 0 ? `Starts in ${timeRange(job.timing.waiting)} · ` : ''}
+          {job.timing.processing ? `${job.status === 'running' ? 'Remaining' : 'Takes'} ${timeRange(job.timing.processing)}` : 'Estimating…'}
+          {job.timing.finishAt ? ` · done around ${new Date(job.timing.finishAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+        </p>
+      )}
+      {job.render?.etaNote && job.status === 'running' && <p className="muted small">{job.render.etaNote}</p>}
       {job.status === 'running' ? (
         <PerfStrip job={job} />
       ) : (
@@ -97,6 +106,9 @@ const JobRow = memo(function JobRow({
           <button title="Stops after the files currently being converted" onClick={() => window.api.jobs.pause(job.id)}>
             Pause
           </button>
+        )}
+        {job.spacePaused && job.status === 'paused' && (
+          <button onClick={() => void window.api.jobs.changeOutputDir(job.id)}>Choose another output folder…</button>
         )}
         {!job.needsCpu && (job.status === 'paused' || (job.status === 'failed' && job.type === 'convert')) && (
           <button onClick={() => window.api.jobs.resume(job.id)}>Resume</button>

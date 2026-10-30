@@ -15,6 +15,8 @@ export interface MetaEntry {
   hasAlpha: boolean
   /** The file couldn't be read; kept so corrupt files aren't re-probed on every scan. */
   failed?: boolean
+  /** Video codec as FFprobe names it (entries from older versions have none). */
+  codec?: string
 }
 
 type Stored = [string, MetaEntry][]
@@ -44,6 +46,13 @@ export async function getMeta(file: string, size: number, mtime: number): Promis
   await load()
   const e = entries!.get(file)
   return e && e.size === size && e.mtime === mtime ? e : null
+}
+
+/** Looks up recorded video codecs without touching the files (for estimates). */
+export async function metaCodecs(): Promise<(file: string) => string | undefined> {
+  await load()
+  const map = entries!
+  return (file) => map.get(file)?.codec
 }
 
 export async function putMeta(file: string, entry: MetaEntry): Promise<void> {

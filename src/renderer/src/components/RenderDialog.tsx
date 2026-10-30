@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExportSetup } from './ExportSetup'
+import { shortDuration, timeRange } from './ExportEstimate'
+import { STAGE_LABELS } from '../../../shared/estimate'
 import { PerfStrip } from './PerfStrip'
 import { withoutFiles } from '../../../shared/montage/generate'
 import { formatTime } from '../../../shared/timeline'
@@ -18,6 +20,7 @@ interface Props {
   onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
+  quick: boolean
 }
 
 type Phase =
@@ -86,6 +89,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
         onPresets={onPresets}
         onChooseOutputDir={onChooseOutputDir}
         onClose={onClose}
+        quick={props.quick}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })
@@ -177,6 +181,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const finished = job && (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled')
   const prep = p ? (p.segmentsTotal ? p.segmentsDone / p.segmentsTotal : 1) : 0
   const encode = p ? (p.stage === 'compose' || p.stage === 'done' ? (p.encodeDuration ? p.encodeTime / p.encodeDuration : 0) : 0) : 0
+  const stageFraction = p?.phase ? (p.phaseFraction ?? 0) : prep
   const title = !job
     ? 'Queued…'
     : job.status === 'done'
@@ -209,45 +214,58 @@ export function RenderDialog(props: Props): React.JSX.Element {
               </p>
             )}
             <div className="progress-label">
-              <span>Preparation{p ? ` · ${STAGES[p.stage] ?? ''}` : ''}</span>
+              <span>{p?.phase ? `Stage: ${STAGE_LABELS[p.phase]}` : `Preparation${p ? ` · ${STAGES[p.stage] ?? ''}` : ''}`}</span>
               <span>
-                {p ? `${p.segmentsDone.toLocaleString()} / ${p.segmentsTotal.toLocaleString()} clips` : ''}
-                {p && p.segmentsCached > 0 ? ` (${p.segmentsCached.toLocaleString()} reused)` : ''}
+                {p?.phase === 'prepare' || !p?.phase
+                  ? `${p ? `${p.segmentsDone.toLocaleString()} / ${p.segmentsTotal.toLocaleString()} clips` : ''}${p && p.segmentsCached > 0 ? ` (${p.segmentsCached.toLocaleString()} reused)` : ''}`
+                  : p.phase === 'compose' && encode > 0
+                    ? `${formatTime(p.encodeTime)} / ${formatTime(p.encodeDuration)}`
+                    : ''}
               </span>
             </div>
-            <div className="progress">
-              <div style={{ width: `${prep * 100}%` }} />
+            <div className="progress" role="progressbar" aria-label="Stage progress" aria-valuenow={Math.round(stageFraction * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div style={{ width: `${stageFraction * 100}%` }} />
             </div>
             <div className="progress-label">
-              <span>Encoding</span>
-              <span>{p && encode > 0 ? `${formatTime(p.encodeTime)} / ${formatTime(p.encodeDuration)}` : ''}</span>
+              <span>Overall</span>
+              <span>{Math.floor((p?.fraction ?? 0) * 100)}%</span>
             </div>
-            <div className="progress">
-              <div style={{ width: `${encode * 100}%` }} />
+            <div className="progress" role="progressbar" aria-label="Overall progress" aria-valuenow={Math.floor((p?.fraction ?? 0) * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div style={{ width: `${(p?.fraction ?? 0) * 100}%` }} />
             </div>
             <div className="progress-times">
-              <div>
-                <label>Overall</label>
-                <strong>{Math.floor((p?.fraction ?? 0) * 100)}%</strong>
-              </div>
               <div>
                 <label>Elapsed</label>
                 <strong>{formatTime(p?.elapsed ?? 0)}</strong>
               </div>
               <div>
                 <label>Remaining</label>
-                <strong>{job?.eta != null ? `~${formatTime(job.eta)}` : '…'}</strong>
+                <strong>{job?.status === 'paused' ? 'paused' : job?.eta != null ? `~${shortDuration(job.eta)}` : '…'}</strong>
+              </div>
+              <div>
+                <label>Done around</label>
+                <strong>
+                  {job?.status !== 'paused' && p?.finishAt ? new Date(p.finishAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '…'}
+                </strong>
               </div>
             </div>
+            {p?.etaNote && <p className="muted small">{p.etaNote}</p>}
+            {job?.status === 'queued' && job.timing?.waiting && (
+              <p className="muted small">Starts after the exports ahead of it: {timeRange(job.timing.waiting)}.</p>
+            )}
             <PerfStrip job={job ?? null} />
             {job?.needsCpu && <p className="warn-text small">Waiting for you: {job.needsCpu}</p>}
+            {job?.status === 'paused' && job.error && <p className="warn-text small">{job.error}</p>}
             <div className="modal-actions">
               {job?.needsCpu ? (
                 <button className="primary" onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
                   Continue on CPU
                 </button>
               ) : job?.status === 'paused' ? (
-                <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+                <>
+                  {job.spacePaused && <button onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
+                  <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+                </>
               ) : (
                 <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
                   Pause

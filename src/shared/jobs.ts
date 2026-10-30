@@ -1,4 +1,5 @@
 import type { ConvertSettings } from './convert'
+import type { Basis, ExportEstimate, Range, StageId } from './estimate'
 import type { ExportRequest, PanelFile } from './exportFormats'
 import type { Budget } from './perf'
 import type { MediaKind, Project, RenderProgress } from './types'
@@ -80,6 +81,34 @@ export interface RenderJob extends JobPerf {
   export?: ExportRequest
   /** Encoder of the last final encode, e.g. "CPU (x265)". */
   finalEncoder?: string
+  /** What the estimate said when the job was queued (numbers only), and what was measured. */
+  estimate?: JobEstimate
+  measured?: JobMeasurement[]
+  /** Stopped at a safe point because a drive it writes to ran low. */
+  spacePaused?: boolean
+}
+
+export interface JobEstimate {
+  time: Range
+  size: Range
+  peak: Range
+  basis: Basis
+  batches: { time: Range; size: Range; stages: { stage: StageId; mid: number }[] }[]
+  /** Per drive (by name): peak extra space and free space when queued. */
+  volumes: { name: string; need: Range; free: number | null }[]
+}
+
+export interface JobMeasurement {
+  batch: number
+  ms: Partial<Record<StageId, number>>
+  totalMs: number
+  outputBytes: number
+  segmentBytes: number
+  compositeBytes: number
+  workBytes: number
+  /** Free space per drive (by name) at the start and the lowest seen while this video rendered. */
+  freeStart: Record<string, number | null>
+  freeLow: Record<string, number | null>
 }
 
 export type Job = ConvertJob | RenderJob
@@ -112,6 +141,12 @@ export interface JobSummary {
   fallback?: string
   needsCpu?: string
   warnings?: string[]
+  /** Render jobs: time before it starts, its processing time and when it should finish. */
+  timing?: { waiting: Range | null; processing: Range | null; finishAt: number | null }
+  estimate?: JobEstimate
+  measured?: JobMeasurement[]
+  /** Paused because a drive ran low; the output folder can be changed before resuming. */
+  spacePaused?: boolean
 }
 
 export interface JobProblem {
@@ -132,6 +167,8 @@ export interface ConvertRequestItem {
   width: number
   height: number
 }
+
+export type EstimateReply = { token: number } & ({ estimate: ExportEstimate } | { stale: true } | { error: string })
 
 export interface RenderCheck {
   missing: string[]

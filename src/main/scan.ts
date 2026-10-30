@@ -99,7 +99,7 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal): P
       }
       const p = await probeMedia(file, signal)
       const failed = kind === 'audio' ? !p.hasAudio || !p.duration : !p.hasVideo
-      return { ...base, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined }
+      return { ...base, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined, codec: p.videoCodec ?? undefined }
     } catch (err) {
       if (signal.aborted) throw err
       return { ...base, failed: true }

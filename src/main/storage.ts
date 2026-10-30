@@ -6,8 +6,8 @@ import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson }
 import { getDataKey, isEncrypted } from './security'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory'
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')

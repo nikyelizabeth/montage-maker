@@ -751,6 +751,7 @@ export default function App(): React.JSX.Element {
             void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
           }}
           onClose={() => setRendering(false)}
+          quick={mode === 'quick'}
         />
       )}
       {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}

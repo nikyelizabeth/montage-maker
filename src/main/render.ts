@@ -4,14 +4,17 @@ import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/pro
 import path from 'node:path'
 import { AUDIO_OUT, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId } from '../shared/estimate'
+import { placeLayers } from '../shared/montage/layers'
+import { placeTexts } from '../shared/montage/text'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
-import { getMeta, putMeta } from './metaCache'
+import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
 import { overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
-import { isLegacyMix } from '../shared/montage/audio'
+import { audioEvents, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
@@ -133,6 +136,25 @@ export interface BatchHooks {
   range?: { start: number; end: number }
   /** The encoder the final encode actually uses (named for the job's format). */
   onFinalEncoder?: (label: string) => void
+  /**
+   * Before any work, with this video's workload from the same plan: may throw to stop (e.g. not
+   * enough disk space). Without it the older rough disk check runs.
+   */
+  beforeStart?: (w: BatchWorkload) => Promise<void>
+  /** Measured stage times and sizes once the video is finished, for later estimates. */
+  onStats?: (s: BatchStats) => void
+}
+
+export interface BatchStats {
+  workload: BatchWorkload
+  ms: Partial<Record<StageId, number>>
+  /** Stages that switched to the CPU part-way (their times don't describe either encoder). */
+  fellBack: StageId[]
+  segmentBytes: number
+  compositeBytes: number
+  outputBytes: number
+  /** Work folder size just before it was removed (it only grows while a video renders). */
+  workBytes: number
 }
 
 /** Frames of the montage that go into the file. */
@@ -674,7 +696,22 @@ export function defaultExportName(d = new Date()): string {
  */
 async function formatEncoder(fmt: ExportFormat, planned: EncoderRef): Promise<EncoderRef> {
   if (fmt.id === DEFAULT_FORMAT) return isBlocked(planned) ? CPU_ENCODER : planned
-  const tests = await formatTestsReady()
+  return pickFormatEncoder(fmt, planned, await formatTestsReady())
+}
+
+/** The final encoder from the format tests run so far, without waiting for the rest (for estimates). */
+export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef): { encoder: EncoderRef; error?: string; provisional: boolean } {
+  if (fmt.id === DEFAULT_FORMAT) return { encoder: isBlocked(planned) ? CPU_ENCODER : planned, provisional: false }
+  const hw = getHardware()
+  const provisional = !!hw.formatsTesting || !hw.formatTests
+  try {
+    return { encoder: pickFormatEncoder(fmt, planned, hw.formatTests ?? []), provisional }
+  } catch (err) {
+    return { encoder: codecEncoders(fmt.video).includes('x264') ? CPU_ENCODER : planned, error: (err as Error).message, provisional }
+  }
+}
+
+function pickFormatEncoder(fmt: ExportFormat, planned: EncoderRef, tests: FormatTest[]): EncoderRef {
   const mine = tests.filter((t) => t.format === fmt.id)
   const passed = (testId: string | null): boolean => mine.some((t) => t.id === formatTestId(fmt.id, testId) && t.ok)
   const usable = planned.kind !== 'x264' && !isBlocked(planned) && codecEncoders(fmt.video).includes(planned.kind)
@@ -688,6 +725,278 @@ async function formatEncoder(fmt: ExportFormat, planned: EncoderRef): Promise<En
   if (!hw) throw new Error(`${fmt.label} can't be made on this computer: ${mine.find((t) => t.reason)?.reason ?? 'no encoder for it passed its test'}`)
   const gpu = getHardware().tests.find((t) => t.id === hw.testId)?.gpu
   return { kind: hw.encoder, testId: hw.testId, device: hw.device, gpuName: getHardware().gpus.find((g) => g.index === gpu)?.name ?? null }
+}
+
+const hashOf = (v: unknown): string => createHash('sha1').update(JSON.stringify(v)).digest('hex')
+
+/** Cache key of a scene composite; `tag` names the final encoder. */
+function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag: string, fmt: ExportFormat): string {
+  return hashOf([
+    'scene',
+    SCENE_VERSION,
+    W,
+    H,
+    s.fps,
+    s.quality ?? 'standard',
+    tag,
+    validColor(s.background),
+    sc.frames,
+    sc.rects,
+    sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
+    sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
+    ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
+    ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : [])
+  ])
+}
+
+/** One cached picture-only file of a multi-scene montage: a scene (maybe trimmed for transitions) or a scene transition. */
+interface CompositePlan {
+  file: string
+  frames: number
+  what: string
+  scene: ScenePlan
+  /** A transition from `prev` into `scene`. */
+  join?: { prev: ScenePlan; j: Join }
+  range?: { skip: number; count: number }
+}
+
+/** The composites a multi-scene montage is joined from, in order, with their cache files. */
+function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderSettings, fmt: ExportFormat, enc: EncoderRef): CompositePlan[] {
+  const [W, H] = parseResolution(s.resolution)
+  const tag = segmentCacheTag(enc) || 'x264'
+  const ext = compositeExt(fmt)
+  const keys = new Map<ScenePlan, string>()
+  const sceneKey = (sc: ScenePlan): string => {
+    let k = keys.get(sc)
+    if (!k) keys.set(sc, (k = sceneKeyOf(sc, s, W, H, tag, fmt)))
+    return k
+  }
+  const sj = sceneJoins(arrangement, s.fps, transitionDefaults(s).scenes)
+  const sceneTrims = trimsOf(sj.joins)
+  const joinInto = new Map(sj.joins.map((j) => [j.index, j]))
+  const out: CompositePlan[] = []
+  for (const sc of scenes) {
+    if (sc.frames <= 0) continue
+    const j = joinInto.get(sc.index)
+    const prev = scenes[sc.index - 1]
+    if (j && prev) {
+      const n = j.before + j.after
+      const file = path.join(renderCacheDir(), `scene_${hashOf(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}${ext}`)
+      out.push({ file, frames: n, what: `The transition into scene ${sc.index + 1}`, scene: sc, join: { prev, j } })
+    }
+    const { head, tail } = sceneTrims(sc.index)
+    const count = sc.frames - head - tail
+    const ranged = head > 0 || tail > 0
+    const file = path.join(renderCacheDir(), `scene_${ranged ? hashOf([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}${ext}`)
+    out.push({ file, frames: count, what: `Scene ${sc.index + 1}`, scene: sc, range: ranged ? { skip: head, count } : undefined })
+  }
+  return out
+}
+
+/** Frames of the montage that go into the file, or undefined for all of it. */
+function cutFor(totalFrames: number, fps: number, range: { start: number; end: number } | undefined): Cut | undefined {
+  if (!range) return undefined
+  const f0 = Math.max(0, Math.min(totalFrames, Math.round(range.start * fps)))
+  const f1 = Math.max(0, Math.min(totalFrames, Math.round(range.end * fps)))
+  if (f1 - f0 < 1) throw new Error('The selected range is empty.')
+  return f0 > 0 || f1 < totalFrames ? { f0, f1 } : undefined
+}
+
+export interface DescribeContext {
+  label: string
+  /** Source path -> "size|mtime", as the pre-render check makes them. */
+  signatures: Map<string, string>
+  /** File names in the render cache now. */
+  cacheNames: Set<string>
+  /** Cache file names an earlier output of the same export will have made. */
+  produced: Set<string>
+  plan: Budget
+  finalEncoder: EncoderRef
+  /** Source video codec from the metadata cache, when it was recorded. */
+  codecOf: (file: string) => string | undefined
+}
+
+/**
+ * What one output of an export has to do, from the same plan `renderBatch` follows: which segments
+ * and scene composites are new (cache file names compared, nothing decoded), how many pixels each
+ * stage reads and writes, and what the sound and overlays involve. Adds the new cache files to
+ * `ctx.produced`, so later outputs of the same export count them as reused.
+ */
+export function describeBatch(project: Project, b: number, range: { start: number; end: number } | undefined, ctx: DescribeContext): BatchWorkload {
+  const s = project.render
+  const fmt = formatOf(s)
+  const arrangement = batchArrangement(project, b)
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const [W, H] = parseResolution(s.resolution)
+  const F = s.fps
+  const montageFrames = Math.round(arrangement.duration * F)
+  const cut = cutFor(montageFrames, F, range)
+  const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
+  const segEnc = isBlocked(ctx.plan.segmentEncoder) ? CPU_ENCODER : ctx.plan.segmentEncoder
+  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, segmentCacheTag(segEnc), byId))
+  const have = (file: string): boolean => {
+    const name = path.basename(file)
+    return ctx.cacheNames.has(name) || ctx.produced.has(name)
+  }
+
+  const unique = new Map<string, Segment>()
+  for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
+  for (const g of [...unique.values()]) {
+    if (!g.join || have(g.file)) continue
+    for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
+  }
+  const kindOf = (g: Segment): SegKind => {
+    const item = g.clip.item
+    if (g.join) return 'join'
+    if (!item) return 'black'
+    if (item.kind === 'image') return needsImagePipe(item.path, item.orientation) ? 'imagePipe' : 'image'
+    return item.kind === 'gif' ? 'gif' : 'video'
+  }
+  const mpf = (g: Segment): number => (g.look.cw * g.look.ch * g.frames) / 1e6
+  const fresh = emptyClasses()
+  const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+  const codecs: Record<string, number> = {}
+  let cached = 0
+  let shared = 0
+  let blurred = 0
+  let filtered = 0
+  const kinds = new Map<Segment, SegKind>()
+  for (const g of unique.values()) {
+    const k = kindOf(g)
+    kinds.set(g, k)
+    allMpf[k] += mpf(g)
+    const name = path.basename(g.file)
+    if (ctx.cacheNames.has(name)) {
+      cached++
+      continue
+    }
+    if (ctx.produced.has(name)) {
+      shared++
+      continue
+    }
+    ctx.produced.add(name)
+    const c = fresh[k]
+    const item = g.clip.item
+    c.count++
+    c.outMpf += mpf(g)
+    if (item && (k === 'video' || k === 'gif')) {
+      const src = (item.width * item.height * g.play) / 1e6
+      c.srcMpf += src
+      if (k === 'video') {
+        const codec = ctx.codecOf(item.path) ?? 'unknown'
+        codecs[codec] = (codecs[codec] ?? 0) + src
+      }
+    } else if (item) c.srcMpf += (item.width * item.height) / 1e6
+    if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') blurred++
+    if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || g.clip.filter !== 'none')) filtered++
+  }
+
+  // Panel streams are only joined for scenes that are composed now.
+  const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+  const laneScenes = new Set<ScenePlan>()
+  const placed = placeLayers({ ...project, arrangement }, arrangement)
+  const texts = placeTexts({ ...project, arrangement }, arrangement)
+  const hasOverlays = placed.length > 0 || texts.length > 0
+  const compose = { composites: 1, cached: 0, layoutMpf: 0, inMpf: 0, encodeMpf: 0, panelFrames: 0, passes: 0 }
+  const px = (W * H) / 1e6
+  const lanePx = (sc: ScenePlan): number => sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
+  let joinedMpf = 0
+  if (arrangement.scenes.length === 1) {
+    const sc = scenes[0]
+    laneScenes.add(sc)
+    const frames = cut ? cut.f1 : montageFrames
+    compose.passes = 1
+    compose.layoutMpf = frames * px
+    compose.inMpf = frames * lanePx(sc)
+    compose.encodeMpf = outFrames * px
+    compose.panelFrames = frames * sc.lanes.length
+  } else {
+    const plans = compositePlan(arrangement, scenes, s, fmt, ctx.finalEncoder)
+    compose.composites = plans.length
+    for (const c of plans) {
+      joinedMpf += c.frames * px
+      if (have(c.file)) {
+        compose.cached++
+        continue
+      }
+      ctx.produced.add(path.basename(c.file))
+      const involved = c.join ? [c.join.prev, c.scene] : [c.scene]
+      for (const sc of involved) laneScenes.add(sc)
+      compose.passes++
+      compose.layoutMpf += c.frames * px
+      compose.encodeMpf += c.frames * px
+      compose.inMpf += c.frames * involved.reduce((n, sc) => n + lanePx(sc), 0)
+      compose.panelFrames += c.frames * involved.reduce((n, sc) => n + sc.lanes.length, 0)
+    }
+  }
+  let laneFiles = 0
+  let maxSegments = 0
+  let maxMpf = 0
+  for (const sc of laneScenes) {
+    for (const p of sc.lanes) {
+      laneFiles++
+      maxSegments = Math.max(maxSegments, p.segments.length)
+      let m = 0
+      for (const g of p.segments) {
+        const k = kinds.get(g) ?? kindOf(g)
+        laneMpf[k] += mpf(g)
+        m += mpf(g)
+      }
+      maxMpf = Math.max(maxMpf, m)
+    }
+  }
+
+  // Sound: the same decision `renderBatch` makes between the old music-only mix and the full mix.
+  let audio: BatchWorkload['audio'] = { mode: 'none', inputs: 0, events: 0, partials: 0, sums: 0, trackSeconds: 0 }
+  if (isLegacyMix(project, arrangement)) {
+    const tracks = new Map(project.audio.filter((t) => t.duration > 0).map((t) => [t.path, t.duration]))
+    if (tracks.size) audio = { mode: 'tracks', inputs: tracks.size, events: project.audio.length, partials: 0, sums: 0, trackSeconds: [...tracks.values()].reduce((a, b) => a + b, 0) }
+  } else {
+    const events = audioEvents(project, arrangement, byId).filter((e) => e.gain > 0 && e.duration > 0)
+    if (events.length) {
+      const partials = Math.ceil(events.length / 32)
+      let level = partials
+      let sums = 0
+      while (level > 1) {
+        const groups = Math.ceil(level / 32)
+        sums += level % 32 === 1 ? groups - 1 : groups
+        level = groups
+      }
+      audio = { mode: 'mix', inputs: new Set(events.map((e) => e.path)).size, events: events.length, partials, sums, trackSeconds: 0 }
+    }
+  }
+
+  const textImages = texts.reduce((n, t) => n + new Set(t.cues.map((c) => c.block)).size, 0)
+  const overlayMpf =
+    placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 +
+    texts.reduce((n, t) => n + t.box.w * t.box.h * (t.cues[t.cues.length - 1].f1 - t.cues[0].f0), 0) / 1e6
+  const content = arrangement.scenes.filter((x) => !x.card)
+  return {
+    label: ctx.label,
+    W,
+    H,
+    fps: F,
+    outFrames,
+    montageFrames,
+    format: fmt.id,
+    container: fmt.container,
+    video: fmt.video,
+    audioCodec: fmt.audio,
+    quality: s.quality ?? 'standard',
+    segEncoder: segEnc.kind,
+    finalEncoder: ctx.finalEncoder.kind,
+    scenes: arrangement.scenes.length,
+    multiScene: arrangement.scenes.length > 1,
+    panels: Math.max(1, ...content.map((x) => x.panels.length)),
+    streams: Math.max(1, ...scenes.map((sc) => sc.lanes.length)),
+    segments: { total: unique.size, cached, shared, fresh, blurred, filtered, codecs, allMpf },
+    lanes: { files: laneFiles, mpfByKind: laneMpf, maxSegments, maxMpf },
+    compose,
+    final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut ? 'reencode' : 'copy',
+    joinedMpf,
+    overlays: { layers: placed.length, moving: placed.filter((l) => l.item && l.item.kind !== 'image').length, textImages, mpf: overlayMpf },
+    audio
+  }
 }
 
 /**
@@ -730,13 +1039,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   const total = totalFrames0 / s.fps
   if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
   const fmt = formatOf(s)
-  let cut: Cut | undefined
-  if (hooks.range) {
-    const f0 = Math.max(0, Math.min(totalFrames0, Math.round(hooks.range.start * s.fps)))
-    const f1 = Math.max(0, Math.min(totalFrames0, Math.round(hooks.range.end * s.fps)))
-    if (f1 - f0 < 1) throw new Error('The selected range is empty.')
-    if (f0 > 0 || f1 < totalFrames0) cut = { f0, f1 }
-  }
+  const cut = cutFor(totalFrames0, s.fps, hooks.range)
   /** Seconds that go into the file. */
   const outLen = cut ? (cut.f1 - cut.f0) / s.fps : total
   const audioRange = cut ? { start: cut.f0 / s.fps, end: cut.f1 / s.fps } : undefined
@@ -745,19 +1048,44 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   await mkdir(renderCacheDir(), { recursive: true })
   await markOutputDir(path.dirname(outFile))
 
-  const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, arrangement)
-  const space = await checkSpace([
-    { dir: renderCacheDir(), bytes: est.work },
-    { dir: path.dirname(outFile), bytes: est.output }
-  ])
-  if (space) throw new Error(space)
-
   const plan = hooks.plan
+  let workload: BatchWorkload | null = null
+  if (hooks.beforeStart || hooks.onStats) {
+    const cacheNames = new Set(await readdir(renderCacheDir()).catch(() => [] as string[]))
+    const codecs = await metaCodecs()
+    workload = describeBatch(project, b, hooks.range, {
+      label: path.basename(outFile),
+      signatures: hooks.signatures,
+      cacheNames,
+      produced: new Set(),
+      plan,
+      finalEncoder: formatEncoderNow(fmt, plan.encoder).encoder,
+      codecOf: codecs
+    })
+  }
+  if (hooks.beforeStart) await hooks.beforeStart(workload!)
+  else {
+    const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, arrangement)
+    const space = await checkSpace([
+      { dir: renderCacheDir(), bytes: est.work },
+      { dir: path.dirname(outFile), bytes: est.output }
+    ])
+    if (space) throw new Error(space)
+  }
+  const stats: BatchStats | null = workload ? { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 } : null
+
   let doneFrames = 0
   let segmentsDone = 0
   let segmentsCached = 0
   let segmentsTotal = 0
   let totalFrames = 1
+  /** The estimate's stage and how far through it this video is (0..1). */
+  let phase: StageId = 'prepare'
+  let phaseFraction = 0
+  const setPhase = (p: StageId, f: number): void => {
+    phase = p
+    phaseFraction = Math.max(0, Math.min(1, f))
+  }
   const report = (stage: RenderProgress['stage'], local: number, encodeTime = 0): void =>
     hooks.onProgress({
       stage,
@@ -766,7 +1094,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       segmentsTotal,
       segmentsCached,
       encodeTime,
-      encodeDuration: outLen
+      encodeDuration: outLen,
+      phase,
+      phaseFraction
     })
 
   const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId))
@@ -800,6 +1130,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     // Handles before the transitions made from them.
     todo.sort((x, y) => Number(!!x.join) - Number(!!y.join))
     const firstJoin = todo.findIndex((g) => g.join)
+    const reusedFrames = doneFrames
+    const freshFrames = Math.max(1, totalFrames - reusedFrames)
+    setPhase('prepare', todo.length ? 0 : 1)
     report('segments', (doneFrames / totalFrames) * 0.8)
 
     const hw = enc.kind !== 'x264'
@@ -837,6 +1170,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               segmentsDone++
               doneFrames += g.frames
               if (!g.join) clipsLeft--
+              if (stats) stats.segmentBytes += (await stat(g.file).catch(() => null))?.size ?? 0
+              setPhase('prepare', (doneFrames - reusedFrames) / freshFrames)
               report('segments', (doneFrames / totalFrames) * 0.8)
             } catch (err) {
               if (!failure && (err as Error).message !== 'cancelled') failure = { seg: g, err: err as Error }
@@ -871,15 +1206,23 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     }
     blockEncoder(segEnc.testId!, reason)
     hooks.onFallback('segments', segEnc, reason)
+    stats?.fellBack.push('prepare')
     // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
     segEnc = CPU_ENCODER
     scenes = await prepareSegments(segEnc)
   }
   hooks.onTiming?.('segments', Date.now() - t0)
+  if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await makeWorkDir('render')
+  const part = partFile(outFile)
+  let finished = false
   try {
     t0 = Date.now()
+    const laneCount = scenes.reduce((n, sc) => n + sc.lanes.length, 0) || 1
+    let lanesDone = 0
+    let laneMs = 0
+    if (sceneCount === 1) setPhase('assemble', 0)
     report('assemble', 0.8)
     /** Joins each stream's segments; scene composites that are already cached don't need theirs. */
     const laneFilesFor = async (sc: ScenePlan): Promise<Map<number, string>> => {
@@ -888,20 +1231,35 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         await hooks.waitIfPaused()
         const name = `lane_${sc.index}_${p.lane.panel}`
         const laneFile = path.join(work, `${name}.mp4`)
-        if (!existsSync(laneFile)) await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
+        if (!existsSync(laneFile)) {
+          const l0 = Date.now()
+          await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
+          laneMs += Date.now() - l0
+          lanesDone++
+          if (sceneCount === 1) {
+            setPhase('assemble', lanesDone / laneCount)
+            report('assemble', 0.8)
+          }
+        }
         files.set(p.lane.panel, laneFile)
       }
       return files
     }
 
+    let a0 = Date.now()
+    setPhase('audio', 0)
     report('audio', 0.83)
     const audioFile = isLegacyMix(project, arrangement)
       ? await renderAudio(project.audio, s, total, work, signal, fmt.audio, audioRange)
       : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, fmt.audio, audioRange)
+    if (stats) stats.ms.audio = Date.now() - a0
+    a0 = Date.now()
+    setPhase('overlays', 0)
+    report('audio', 0.84)
     const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work, signal)
+    if (stats) stats.ms.overlays = Date.now() - a0
     hooks.onTiming?.('stitch', Date.now() - t0)
 
-    const part = partFile(outFile)
     const validate = async (): Promise<void> => {
       const info = await probeMedia(part).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
@@ -928,10 +1286,13 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       return { lane: 'encode', priority: 'background', threads: plan.composeThreads, memMB: 300 + Math.round((W * H * 120) / 1048576), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: 500 }
     }
 
+    let composeMs = 0
+    let finalizeMs = 0
     let compose: (enc: EncoderRef) => Promise<void>
     if (sceneCount === 1) {
       const sc = scenes[0]
       const laneFiles = await laneFilesFor(sc)
+      if (stats) stats.ms.assemble = laneMs
       if (hooks.onTiming) {
         t0 = Date.now()
         await runFfmpeg(composeArgs(sc, laneFiles, null, s, '', null, plan.composeThreads), { signal })
@@ -939,6 +1300,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         if (hooks.referenceOut) await runFfmpeg(composeArgs(sc, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
       }
       compose = async (enc) => {
+        const c0 = Date.now()
+        setPhase('compose', 0)
         report('compose', 0.85)
         const want = encodeWant(enc)
         await scheduler.run(
@@ -946,39 +1309,31 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           () =>
             runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!, false, undefined, overlays, cut), {
               signal,
-              onTime: (t) => report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
+              onTime: (t) => {
+                setPhase('compose', Math.min(t, outLen) / outLen)
+                report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
+              }
             }),
           signal
         )
+        composeMs += Date.now() - c0
+        const f0 = Date.now()
+        setPhase('finalize', 0)
         // Validate before giving the file its real name.
         await validate()
+        finalizeMs += Date.now() - f0
       }
     } else {
       compose = async (enc) => {
-        const tag = segmentCacheTag(enc) || 'x264'
-        const ext = compositeExt(fmt)
-        const files: string[] = []
+        const plans = compositePlan(arrangement, scenes, s, fmt, enc)
+        const freshFrames = plans.filter((c) => !existsSync(c.file)).reduce((n, c) => n + c.frames, 0) || 1
+        let freshDone = 0
         let doneSceneFrames = 0
         /** Composite progress, scaled to the part that goes into the file. */
         const shown = (t: number): number => (Math.min(t, total) / total) * outLen
-        const hash = (v: unknown): string => createHash('sha1').update(JSON.stringify(v)).digest('hex')
-        const sceneKey = (sc: ScenePlan): string =>
-          hash([
-            'scene',
-            SCENE_VERSION,
-            W,
-            H,
-            s.fps,
-            s.quality ?? 'standard',
-            tag,
-            validColor(s.background),
-            sc.frames,
-            sc.rects,
-            sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
-            sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
-            ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
-            ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : [])
-          ])
+        const c0 = Date.now()
+        const lanesBefore = laneMs
+        setPhase('compose', 0)
         /** Writes a cached composite once: encoded to a part file, checked, then renamed. */
         const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[]>): Promise<void> => {
           if (existsSync(file)) {
@@ -989,6 +1344,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           const tmp = partFile(file)
           const want = encodeWant(enc)
           const base = doneSceneFrames / s.fps
+          const fresh0 = freshDone
           try {
             const list = await args(tmp, want.threads!)
             await scheduler.run(
@@ -996,7 +1352,10 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               () =>
                 runFfmpeg(list, {
                   signal,
-                  onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, shown(base + t))
+                  onTime: (t) => {
+                    setPhase('compose', (fresh0 + Math.min(t * s.fps, frames)) / freshFrames)
+                    report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, shown(base + t))
+                  }
                 }),
               signal
             )
@@ -1005,39 +1364,34 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               throw new Error(`${what} failed validation (expected ${(frames / s.fps).toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
             }
             await rename(tmp, file)
+            if (stats) stats.compositeBytes += (await stat(file).catch(() => null))?.size ?? 0
+            freshDone += frames
           } catch (err) {
             await rm(tmp, { force: true }).catch(() => {})
             throw err
           }
         }
-        const sj = sceneJoins(arrangement, s.fps, transitionDefaults(s).scenes)
-        const sceneTrims = trimsOf(sj.joins)
-        const joinInto = new Map(sj.joins.map((j) => [j.index, j]))
-        for (const sc of scenes) {
+        for (const c of plans) {
           await hooks.waitIfPaused()
-          if (sc.frames <= 0) continue
-          const j = joinInto.get(sc.index)
-          const prev = scenes[sc.index - 1]
-          if (j && prev) {
-            const n = j.before + j.after
-            const file = path.join(renderCacheDir(), `scene_${hash(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}${ext}`)
-            await produce(file, n, `The transition into scene ${sc.index + 1}`, async (tmp, threads) =>
-              sceneJoinArgs(prev, await laneFilesFor(prev), sc, await laneFilesFor(sc), j, s, tmp, enc, threads)
+          if (c.join) {
+            const { prev, j } = c.join
+            await produce(c.file, c.frames, c.what, async (tmp, threads) =>
+              sceneJoinArgs(prev, await laneFilesFor(prev), c.scene, await laneFilesFor(c.scene), j, s, tmp, enc, threads)
             )
-            files.push(file)
-            doneSceneFrames += n
+          } else {
+            await produce(c.file, c.frames, c.what, async (tmp, threads) =>
+              composeArgs(c.scene, await laneFilesFor(c.scene), null, s, tmp, enc, threads, true, c.range)
+            )
           }
-          const { head, tail } = sceneTrims(sc.index)
-          const count = sc.frames - head - tail
-          const ranged = head > 0 || tail > 0
-          const file = path.join(renderCacheDir(), `scene_${ranged ? hash([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}${ext}`)
-          await produce(file, count, `Scene ${sc.index + 1}`, async (tmp, threads) =>
-            composeArgs(sc, await laneFilesFor(sc), null, s, tmp, enc, threads, true, ranged ? { skip: head, count } : undefined)
-          )
-          files.push(file)
-          doneSceneFrames += count
-          report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, shown(doneSceneFrames / s.fps))
+          doneSceneFrames += c.frames
+          if (!c.join) report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, shown(doneSceneFrames / s.fps))
         }
+        const files = plans.map((c) => c.file)
+        if (stats) stats.ms.assemble = (stats.ms.assemble ?? 0) + laneMs - lanesBefore
+        composeMs += Date.now() - c0 - (laneMs - lanesBefore)
+        const f0 = Date.now()
+        setPhase('finalize', 0)
+        const ext = compositeExt(fmt)
         const joined = path.join(work, `scenes${ext}`)
         await rm(joined, { force: true })
         await concatCopy(files, joined, work, 'scenes', signal)
@@ -1064,7 +1418,13 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
                   ...containerArgs(fmt),
                   part
                 ],
-                { signal, onTime: (t) => report('compose', 0.99, Math.min(t, outLen)) }
+                {
+                  signal,
+                  onTime: (t) => {
+                    setPhase('finalize', Math.min(t, outLen) / outLen)
+                    report('compose', 0.99, Math.min(t, outLen))
+                  }
+                }
               ),
             signal
           )
@@ -1084,6 +1444,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           )
         }
         await validate()
+        if (stats) stats.workBytes = Math.max(stats.workBytes, await dirBytes(work))
+        finalizeMs += Date.now() - f0
       }
     }
 
@@ -1099,6 +1461,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         throw new Error(`${fmt.label} is encoded on the graphics card, which failed (${shortReason(err).replace(/\.$/, '')}). There is no CPU encoder for it here; choose another format.`)
       }
       await rm(part, { force: true }).catch(() => {})
+      stats?.fellBack.push('compose', 'finalize')
       // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
       // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
       await compose(CPU_ENCODER)
@@ -1108,11 +1471,36 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       hooks.onFallback('final', finalEnc, reason)
       hooks.onFinalEncoder?.(formatEncoderLabel(fmt, CPU_ENCODER))
     }
+    const r0 = Date.now()
+    if (stats) {
+      stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
+      if (sceneCount === 1) stats.workBytes = await dirBytes(work)
+    }
     await rename(part, outFile)
+    finished = true
+    if (stats) {
+      stats.ms.compose = composeMs
+      stats.ms.finalize = finalizeMs + (Date.now() - r0)
+      hooks.onStats?.(stats)
+    }
     report('done', 1, outLen)
   } finally {
+    // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
+    if (!finished) await rm(part, { force: true }).catch(() => {})
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+/** Bytes in a folder (one level of subfolders, as the work folder has). */
+async function dirBytes(dir: string): Promise<number> {
+  let total = 0
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+  for (const e of entries) {
+    const full = path.join(dir, e.name)
+    if (e.isDirectory()) total += await dirBytes(full)
+    else total += (await stat(full).catch(() => null))?.size ?? 0
+  }
+  return total
 }
 
 /** Keeps the segment cache under its size cap, deleting least recently used segments first. */
@@ -1179,7 +1567,7 @@ export async function checkInputs(project: Project, signal: AbortSignal): Promis
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          await putMeta(p, { size, mtime, kind: kind ?? 'video', duration: m.duration, width: m.width, height: m.height, orientation: 1, hasAudio: m.hasAudio, hasAlpha: false, failed: ok ? undefined : true })
+          await putMeta(p, { size, mtime, kind: kind ?? 'video', duration: m.duration, width: m.width, height: m.height, orientation: 1, hasAudio: m.hasAudio, hasAlpha: false, failed: ok ? undefined : true, codec: m.videoCodec ?? undefined })
           if (!ok) corrupt.push(p)
         }
       } catch {

@@ -26,8 +26,9 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
-import { checkSpace, cleanStaleWork, workRoot } from './work'
-import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
+import { cleanStaleWork, workRoot } from './work'
+import { checkInputs, clearRenderCache, removeRenderParts } from './render'
+import { estimateSnapshot, forgetPerfHistory } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { closeTextWorker, FONT_EXTS, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -39,6 +40,7 @@ import {
   addConvertJob,
   addRenderJob,
   cancelJob,
+  changeJobOutputDir,
   continueOnCpu,
   exportTargets,
   initJobs,
@@ -46,8 +48,10 @@ import {
   jobProblems,
   listJobs,
   pauseJob,
+  queueAhead,
   removeJob,
   renderActive,
+  renderSnapshot,
   resumeJob,
   resumeQueue,
   retryJob,
@@ -96,7 +100,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
-import type { ConvertRequestItem, RenderCheck } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, RenderCheck } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
   AUDIO_EXTS,
@@ -126,6 +130,7 @@ let win: BrowserWindow | null = null
 let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
+const estimating = new Map<number, AbortController>()
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
@@ -426,7 +431,7 @@ function registerIpc(): void {
   })
   handle('storage:clear', async (_e, kind: StorageKind): Promise<{ ok: boolean; error?: string }> => {
     if (kind === 'renderCache') {
-      if (renderActive()) return { ok: false, error: 'A montage is rendering. Pause it or wait for it to finish first.' }
+      if (renderActive()) return { ok: false, error: 'An export that is rendering or paused still uses these clips. Let it finish, or remove it in Jobs, first.' }
       await clearRenderCache()
     } else if (kind === 'proxies') await clearProxies()
     else if (kind === 'thumbnails') await clearThumbnails()
@@ -447,15 +452,27 @@ function registerIpc(): void {
     probeOverlayFiles((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string').slice(0, 200))
   )
 
+  // Disk space is checked by the export estimate (shown before exporting) and again before each video starts.
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {
-    const current = (await ensureSettings()) ?? defaultSettings()
     const { missing, corrupt } = await checkInputs(project, new AbortController().signal)
-    const est = estimateBytes(project)
-    const space = await checkSpace([
-      { dir: renderCacheDir(), bytes: est.work },
-      { dir: current.outputDir, bytes: est.output }
-    ])
-    return { missing, corrupt, spaceError: space }
+    return { missing, corrupt, spaceError: null }
+  })
+  /** One estimate per window at a time: a newer request stops the older one, which reports itself stale. */
+  handle('estimate:run', async (e, project: Project, request: unknown, token: number): Promise<EstimateReply> => {
+    estimating.get(e.sender.id)?.abort()
+    const abort = new AbortController()
+    estimating.set(e.sender.id, abort)
+    try {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const snap = renderSnapshot(project, current.outputDir, request === undefined || request === null ? undefined : exportRequest(request))
+      const estimate = await estimateSnapshot(snap, abort.signal, queueAhead())
+      return abort.signal.aborted ? { token, stale: true } : { token, estimate }
+    } catch (err) {
+      if (abort.signal.aborted) return { token, stale: true }
+      return { token, error: (err as Error).message }
+    } finally {
+      if (estimating.get(e.sender.id) === abort) estimating.delete(e.sender.id)
+    }
   })
   handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
@@ -483,6 +500,12 @@ function registerIpc(): void {
   handle('jobs:retry', (_e, id: string) => retryJob(str(id)))
   handle('jobs:remove', (_e, id: string) => removeJob(str(id)))
   handle('jobs:continueOnCpu', (_e, id: string) => continueOnCpu(str(id)))
+  handle('jobs:changeOutputDir', async (_e, id: string) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save the rest of this export in…', properties: ['openDirectory', 'createDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    await changeJobOutputDir(str(id), res.filePaths[0])
+    return res.filePaths[0]
+  })
 
   // Hardware details aren't secret, but they're only shown while unlocked like everything else.
   handle('perf:hardware', () => ({ hardware: getHardware(), budget: currentBudget() }))
@@ -508,6 +531,7 @@ app.whenReady().then(async () => {
         settings = null
         for (const s of scans.values()) s.abort()
         void forgetMeta()
+        forgetPerfHistory()
         closeTextWorker()
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()

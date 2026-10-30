@@ -2,6 +2,7 @@ import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
+import type { StageId } from './estimate'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -559,6 +560,15 @@ export interface RenderProgress {
   elapsed: number
   eta: number | null
   paused?: boolean
+  /** The estimate's stage (finer than `stage`) and how far through it the current video is, 0..1. */
+  phase?: StageId
+  phaseFraction?: number
+  /** Seconds of rendering in this stage so far (pauses excluded). */
+  phaseElapsed?: number
+  /** Clock time the job is expected to finish (ms), once there is an estimate. */
+  finishAt?: number | null
+  /** Why the remaining time changed noticeably (encoder switch, resumed job…). */
+  etaNote?: string
 }
 
 export interface RenderResult {

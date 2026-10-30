@@ -11,8 +11,8 @@ import { checkInputs, renderBatch } from './render'
 import { scheduler } from './scheduler'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
+import { BENCH_CLIP_SECONDS, BENCH_CLIPS, BENCH_STILLS, benchmarkProject } from './benchProject'
 import { DEFAULT_CONVERT } from '../shared/convert'
-import { normalizeProject } from '../shared/montage/migrate'
 import {
   CPU_ENCODER,
   encoderLabel,
@@ -26,11 +26,11 @@ import {
   type EncoderRef,
   type OutputQuality
 } from '../shared/perf'
-import { DEFAULT_RENDER_SETTINGS, type MediaItem } from '../shared/types'
+import type { MediaItem } from '../shared/types'
 
-const CLIPS = 60
-const CLIP_SECONDS = 2
-const STILLS = 90
+const CLIPS = BENCH_CLIPS
+const CLIP_SECONDS = BENCH_CLIP_SECONDS
+const STILLS = BENCH_STILLS
 const CONVERT_SECONDS = 12
 const WORKLOAD = `2-panel 720p30 montage from ${CLIPS} short clips and ${STILLS} photos, plus a ${CONVERT_SECONDS}-second 1080p30 video conversion (generated test material)`
 
@@ -205,12 +205,7 @@ export async function runBenchmark(quality: OutputQuality): Promise<BenchmarkRes
     const hw = await hardwareReady()
     dir = await makeWorkDir('bench')
     const { media, convertSrc } = await generate(dir, signal)
-    const project = normalizeProject({
-      media,
-      audio: [],
-      render: { ...DEFAULT_RENDER_SETTINGS, layout: 2, resolution: '1280x720', fps: 30, photoDuration: 1, videoUseNatural: true, quality },
-      seed: 20261030
-    })
+    const project = benchmarkProject(media, quality)
     const { signatures } = await checkInputs(project, signal)
     const encoders: EncoderRef[] = [
       CPU_ENCODER,

@@ -2603,3 +2603,96 @@ button.link:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.export-estimate h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.export-estimate.updating .estimate-summary {
+  opacity: 0.6;
+  transition: opacity 0.2s;
+}
+.estimate-summary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 3px 12px;
+  margin: 4px 0 6px;
+}
+.estimate-summary dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.estimate-summary dd {
+  margin: 0;
+}
+.pill.basis {
+  text-transform: none;
+  font-weight: 600;
+}
+.pill.basis-rough {
+  border-style: dashed;
+}
+.pill.status-ok {
+  background: var(--video);
+  border-color: var(--video);
+  color: #000;
+}
+.pill.status-warn {
+  background: var(--gif);
+  border-color: var(--gif);
+  color: #000;
+}
+.pill.status-bad {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #000;
+}
+.estimate-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.estimate-details {
+  margin-top: 6px;
+}
+.estimate-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.estimate-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 2px;
+}
+.estimate-table td,
+.estimate-table th {
+  text-align: left;
+  vertical-align: top;
+  padding: 2px 8px 2px 0;
+  border-top: 1px solid var(--border);
+}
+.estimate-table td.nowrap {
+  white-space: nowrap;
+}
+.estimate-table tr.total td {
+  font-weight: 600;
+}
+.cache-review ul {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+}
+.cache-review li {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+}
+.cache-review li > span {
+  flex: 1;
+  min-width: 0;
+}
+.cache-review li > button {
+  flex-shrink: 0;
+}
