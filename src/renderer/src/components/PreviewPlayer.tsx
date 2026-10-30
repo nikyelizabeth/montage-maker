@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
+import { activePreview, setActivePreview } from '../preview/active'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
 
 interface Props {
@@ -43,10 +44,11 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, scale)
     engine.current = e
-    ;(window as unknown as { __mmPreview?: PreviewEngine }).__mmPreview = e
+    setActivePreview(e)
     const off = e.subscribe(setSt)
     return () => {
       off()
+      if (activePreview() === e) setActivePreview(null)
       e.destroy()
       engine.current = null
     }

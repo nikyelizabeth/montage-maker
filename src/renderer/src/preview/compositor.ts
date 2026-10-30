@@ -32,8 +32,18 @@ export interface PanelPaint {
   focusY: number
   /** Blurred bars around a fitted picture: Gaussian radius in export pixels (0 = background colour). */
   blur: number
+  /** Part of the picture to use (a clip's crop), 0..1 of each side. */
+  crop?: { x: number; y: number; w: number; h: number }
   /** Shown in the cell while its media isn't available. */
   label?: string
+}
+
+/** The part of the frame a panel draws from, in frame pixels. */
+function sourceRegion(p: PanelPaint): { x: number; y: number; w: number; h: number } {
+  const f = p.frame!
+  const c = p.crop
+  if (!c) return { x: 0, y: 0, w: f.w, h: f.h }
+  return { x: c.x * f.w, y: c.y * f.h, w: c.w * f.w, h: c.h * f.h }
 }
 
 let scratch: OffscreenCanvas | null = null
@@ -44,7 +54,10 @@ let scratch: OffscreenCanvas | null = null
  */
 function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: number, scale: number): void {
   const f = p.frame!
-  const b = fitRect(f.w, f.h, w, h, 'cover')
+  const src = sourceRegion(p)
+  const b = fitRect(src.w, src.h, w, h, 'cover')
+  b.sx += src.x
+  b.sy += src.y
   const m = Math.ceil(p.blur * 3)
   const cw = Math.ceil((w + 2 * m) * scale)
   const ch = Math.ceil((h + 2 * m) * scale)
@@ -102,7 +115,10 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
       g.scale(1, -1)
     }
     if (p.frame) {
-      const f = fitRect(p.frame.w, p.frame.h, w, h, p.fit, p.focusX, p.focusY)
+      const src = sourceRegion(p)
+      const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
+      f.sx += src.x
+      f.sy += src.y
       if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
         blurredCover(g, p, w, h, scale)
       }

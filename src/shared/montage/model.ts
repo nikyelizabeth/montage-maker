@@ -39,8 +39,12 @@ export interface ClipInstance {
   /** Trailing seconds of `duration` spent frozen on the last frame. */
   hold: number
   filter: FilterName
-  /** Seconds into the source where playback starts (a clip continuing from the previous scene). */
+  /** Seconds into the source where playback starts (a continued, split or trimmed clip). */
   in?: number
+  /** Mirrors this clip inside its panel (on top of the panel's own flip). */
+  flip?: Flip
+  /** Part of the source picture to use, 0..1 of its width and height. */
+  crop?: Rect
 }
 
 export interface ScenePanel {

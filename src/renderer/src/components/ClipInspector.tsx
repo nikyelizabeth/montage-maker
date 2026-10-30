@@ -1,0 +1,163 @@
+import { useMemo, useRef, useState } from 'react'
+import { locate } from '../../../shared/montage/edit'
+import type { ClipInstance, Rect } from '../../../shared/montage/model'
+import { FILTER_LABELS, type FilterName, type Flip } from '../../../shared/types'
+import { applyFields, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { useProjectState } from '../store/project'
+import { useSelection } from '../store/selection'
+
+const FLIP_LABELS: Record<Flip, string> = { none: 'None', h: 'Horizontal', v: 'Vertical', hv: 'Both' }
+const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
+const MIXED = '__mixed'
+
+/** One value when every clip agrees, otherwise `MIXED`. */
+function common<T>(list: T[], key: (v: T) => string): string {
+  if (!list.length) return ''
+  const first = key(list[0])
+  return list.every((v) => key(v) === first) ? first : MIXED
+}
+
+/** Bulk changes to timeline clips: the selection, its panel or scene, or the whole montage. */
+export function ClipInspector(): React.JSX.Element {
+  const { project } = useProjectState()
+  const selection = useSelection()
+  const [scope, setScope] = useState<Scope>('selected')
+  const interaction = useRef(0)
+  const touch = (): void => {
+    interaction.current++
+  }
+  const key = (name: string): string => `clip:${name}:${interaction.current}`
+
+  const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
+  // scopeRefs reads the selection store, so the selection is a dependency too.
+  const clips = useMemo(
+    () =>
+      scopeRefs(scope, project)
+        .map((r) => locate(project.arrangement, r)?.clip)
+        .filter((c): c is ClipInstance => !!c),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scope, project, selection]
+  )
+  const photos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'image')
+
+  if (!selection.keys.size && scope !== 'all')
+    return (
+      <p className="muted small">
+        Select clips in the timeline to change their length, filter, flip or crop. Ctrl+click adds clips, Shift+click selects a range, and “Select matching” finds similar
+        clips anywhere in the montage.
+      </p>
+    )
+
+  const filter = common(clips, (c) => c.filter ?? 'none')
+  const flip = common(clips, (c) => c.flip ?? 'none')
+  const cropKey = common(clips, (c) => JSON.stringify(c.crop ?? FULL))
+  const crop: Rect = cropKey && cropKey !== MIXED ? (JSON.parse(cropKey) as Rect) : (clips.find((c) => c.crop)?.crop ?? FULL)
+  const photoLen = common(photos, (c) => c.duration.toFixed(2))
+
+  const setCrop = (patch: Partial<Rect>): void => {
+    applyFields(scope, { crop: { ...crop, ...patch } }, 'Crop', key('crop'))
+  }
+  const pct = (v: number): number => Math.round(v * 100)
+
+  return (
+    <div className="clip-inspector">
+      <label className="field">
+        <span>Apply to</span>
+        <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+          {(Object.keys(SCOPE_LABELS) as Scope[]).map((s) => (
+            <option key={s} value={s} disabled={s !== 'all' && !selection.keys.size}>
+              {SCOPE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted small">
+        {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
+        {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}. Changes are one undo step each.
+      </p>
+
+      <label className="field">
+        <span>Photo length (s)</span>
+        <input
+          type="number"
+          min={0.1}
+          step={0.1}
+          disabled={!photos.length}
+          placeholder={photoLen === MIXED ? 'Mixed' : ''}
+          key={`${photoLen}:${scope}`}
+          defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
+          title={photos.length ? 'Videos and GIFs are trimmed on the timeline instead' : 'No photos in these clips'}
+          onFocus={touch}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          onBlur={(e) => {
+            const v = Number(e.target.value)
+            if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) setPhotoDurations(scope, v, key('photo'))
+          }}
+        />
+      </label>
+
+      <label className="field">
+        <span>Filter</span>
+        <select value={filter} onChange={(e) => applyFields(scope, { filter: e.target.value as FilterName }, 'Filter')}>
+          {filter === MIXED && (
+            <option value={MIXED} disabled>
+              Mixed
+            </option>
+          )}
+          {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
+            <option key={f} value={f}>
+              {FILTER_LABELS[f]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="field">
+        <span>Flip</span>
+        <select value={flip} onChange={(e) => applyFields(scope, { flip: e.target.value as Flip }, 'Flip')}>
+          {flip === MIXED && (
+            <option value={MIXED} disabled>
+              Mixed
+            </option>
+          )}
+          {(Object.keys(FLIP_LABELS) as Flip[]).map((f) => (
+            <option key={f} value={f}>
+              {FLIP_LABELS[f]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <fieldset className="crop-fields">
+        <legend>
+          Crop {cropKey === MIXED && <span className="muted">(mixed; moving a slider sets all of them)</span>}
+        </legend>
+        {(
+          [
+            ['x', 'Left', 0, 95],
+            ['y', 'Top', 0, 95],
+            ['w', 'Width', 5, 100],
+            ['h', 'Height', 5, 100]
+          ] as const
+        ).map(([k, label, min, max]) => (
+          <label key={k} className="field slider">
+            <span>{label}</span>
+            <input
+              type="range"
+              min={min}
+              max={max}
+              value={pct(crop[k])}
+              onPointerDown={touch}
+              onKeyDown={touch}
+              onChange={(e) => setCrop({ [k]: Number(e.target.value) / 100 })}
+            />
+            <span className="value">{pct(crop[k])}%</span>
+          </label>
+        ))}
+        <button disabled={cropKey === JSON.stringify(FULL)} onClick={() => applyFields(scope, { crop: null }, 'Reset crop')}>
+          Reset crop
+        </button>
+      </fieldset>
+    </div>
+  )
+}

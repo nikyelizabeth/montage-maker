@@ -1,206 +1,938 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { formatTime, type Clip, type Lane, type Timeline } from '../../../shared/timeline'
-import type { AudioTrack } from '../../../shared/types'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
+import { recipeHash } from '../../../shared/montage/generate'
+import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
+import { sourcePanel } from '../../../shared/montage/resolve'
+import { formatTime, type Timeline } from '../../../shared/timeline'
+import { FILTER_LABELS, type MediaItem, type Project } from '../../../shared/types'
+import { useActivePreview, usePreviewState } from '../preview/active'
+import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
+import * as store from '../store/project'
+import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+
+interface SceneInfo {
+  id: string
+  label: string
+  start: number
+  duration: number
+  layout: string
+}
 
 interface Props {
+  project: Project
   timeline: Timeline
-  audio: AudioTrack[]
-  /** Scene overview row (Advanced Mode). */
-  scenes?: { id: string; label: string; start: number; duration: number; layout: string }[]
+  /** Clips can be selected, moved, trimmed and split (Advanced Mode). */
+  editable: boolean
+  /** Scene row labels (Advanced Mode). */
+  scenes?: SceneInfo[]
   selectedScenes?: string[]
   onSelectScenes?: (ids: string[]) => void
   /** Offered for automatic layouts: new layouts for the selected scenes only. */
   onRegenerateScenes?: (ids: string[]) => void
 }
 
+const LABEL_W = 46
+const RULER_H = 18
+const SCENE_H = 18
+const MUSIC_H = 22
+const EDGE_PX = 6
+const SNAP_PX = 8
+const DRAG_PX = 4
 const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
+const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
 
-/** Visible part of a clip on a lane (lanes running ahead are shifted by their offset). */
-interface Span {
-  from: number
-  to: number
-  holdFrom: number
-  clip: Clip
+/** One clip as drawn: the part of it its scene shows, in montage seconds. */
+interface Block {
+  key: string
+  /** Null for mirrored panels, which can't be edited. */
+  ref: ClipRef | null
+  row: number
+  scene: number
+  x0: number
+  x1: number
+  /** Where the frozen tail starts (montage seconds). */
+  holdAt: number
+  clip: ClipInstance
+  item: MediaItem | undefined
+  /** Runs past its scene's end (cut off there). */
+  cut: boolean
+  /** Starts before what its scene shows (a panel running ahead). */
+  early: boolean
 }
 
-function laneSpans(clips: Clip[], offset: number, end: number): Span[] {
-  const out: Span[] = []
-  for (const c of clips) {
-    const from = Math.max(c.start - offset, 0)
-    const to = Math.min(c.start + c.duration - offset, end)
-    if (to <= from) continue
-    out.push({ from, to, holdFrom: Math.max(c.start + c.duration - c.hold - offset, from), clip: c })
+interface Model {
+  rows: Block[][]
+  rowCount: number
+  /** Stretches where a panel has run out of clips and shows black. */
+  shorts: { row: number; from: number; to: number }[]
+  /** Scene ends a panel runs past, with how many of its clips start after the end (never shown). */
+  overs: { row: number; at: number; hidden: number }[]
+  mirrors: Set<number>
+}
+
+function buildModel(a: Arrangement, media: Map<string, MediaItem>): Model {
+  const rowCount = Math.max(1, ...a.scenes.map((s) => s.panels.length))
+  const rows: Block[][] = Array.from({ length: rowCount }, () => [])
+  const shorts: Model['shorts'] = []
+  const overs: Model['overs'] = []
+  const mirrors = new Set<number>()
+  a.scenes.forEach((scene, si) => {
+    for (const p of scene.panels) {
+      const src = sourcePanel(scene, p)
+      const mirror = p.mirrorOf !== null
+      if (mirror && a.scenes.length === 1) mirrors.add(p.index)
+      const from = p.offset
+      const to = p.offset + scene.duration
+      let end = 0
+      for (const c of src.clips) {
+        end = c.start + c.duration
+        if (end <= from + 1e-9) continue
+        if (c.start >= to - 1e-9) break
+        const x0 = scene.start + Math.max(c.start, from) - from
+        const x1 = scene.start + Math.min(end, to) - from
+        rows[p.index].push({
+          key: mirror ? `m:${scene.id}/${p.id}/${c.id}` : `${scene.id}/${p.id}/${c.id}`,
+          ref: mirror ? null : { scene: scene.id, panel: p.id, clip: c.id },
+          row: p.index,
+          scene: si,
+          x0,
+          x1,
+          holdAt: Math.max(x0, scene.start + end - c.hold - from),
+          clip: c,
+          item: c.sourceId ? media.get(c.sourceId) : undefined,
+          cut: end > to + 1e-9,
+          early: c.start < from - 1e-9
+        })
+      }
+      const fit = laneFit(scene, src)
+      if (fit.short > 1e-6) shorts.push({ row: p.index, from: scene.start + scene.duration - fit.short, to: scene.start + scene.duration })
+      if (fit.over > 1e-6) overs.push({ row: p.index, at: scene.start + scene.duration, hidden: src.clips.filter((c) => c.start >= to - 1e-9).length })
+    }
+  })
+  return { rows, rowCount, shorts, overs, mirrors }
+}
+
+/** First block in a row whose end is after `t`. */
+function firstAfter(row: Block[], t: number): number {
+  let lo = 0
+  let hi = row.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (row[mid].x1 <= t) lo = mid + 1
+    else hi = mid
   }
-  return out
+  return lo
 }
+
+function blockAt(row: Block[] | undefined, t: number): Block | null {
+  if (!row) return null
+  const i = firstAfter(row, t)
+  return i < row.length && row[i].x0 <= t ? row[i] : null
+}
+
+function tickLabel(t: number, step: number): string {
+  if (step >= 1) return formatTime(t)
+  const m = Math.floor(t / 60)
+  return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`
+}
+
+type Drag =
+  | { kind: 'scrub' }
+  | { kind: 'press'; block: Block; x: number; y: number; ctrl: boolean; shift: boolean }
+  | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
+  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null }
+  | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
+
+let dragIds = 0
 
 /**
- * One canvas per lane: thousands of clips draw in a few milliseconds and cost no DOM nodes.
- * Clips narrower than a pixel merge visually; hovering shows the clip under the pointer.
+ * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
+ * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-const LaneCanvas = memo(function LaneCanvas({ spans, span, mirror }: { spans: Span[]; span: number; mirror: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const [width, setWidth] = useState(0)
-  const [tip, setTip] = useState('')
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
+  const a = project.arrangement
+  const fps = project.render.fps
+  const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
+  const model = useMemo(() => buildModel(a, media), [a, media])
+  const selection = useSelection()
+  const engine = useActivePreview()
+  const preview = usePreviewState()
+  const [snap, setSnap] = useState(true)
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [view, setView] = useState({ w: 0, h: 0 })
+  const [confirmRebuild, setConfirmRebuild] = useState(false)
+  const [matchOpen, setMatchOpen] = useState(false)
+  const scroller = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const pendingScroll = useRef<number | null>(null)
+  const playhead = useRef(0)
+  const frame = useRef(0)
 
-  useEffect(() => {
-    const el = ref.current!
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+  const showScenes = a.scenes.length > 1
+  const headerH = RULER_H + (showScenes ? SCENE_H : 0)
+  const rowH = model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
+  const duration = Math.max(a.duration, timeline.audioDuration, 1)
+  const fitPps = Math.max(1e-3, (view.w - LABEL_W - 24) / duration)
+  const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
+  const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
+  const contentW = Math.floor(LABEL_W + duration * pps + 24)
+  const contentH = headerH + model.rowCount * rowH + MUSIC_H + 2
+  const stale = a.edited && a.generatedFrom !== recipeHash(project)
+
+  if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
+
+  useLayoutEffect(() => {
+    const el = scroller.current!
+    const ro = new ResizeObserver(() => setView({ w: el.clientWidth, h: el.clientHeight }))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !width) return
+  useLayoutEffect(() => {
+    if (pendingScroll.current === null || !scroller.current) return
+    scroller.current.scrollLeft = pendingScroll.current
+    pendingScroll.current = null
+  })
+
+  const geo = (): { sx: number; sy: number; w: number; h: number } => {
+    const el = scroller.current
+    return { sx: el?.scrollLeft ?? 0, sy: el?.scrollTop ?? 0, w: el?.clientWidth ?? 0, h: el?.clientHeight ?? 0 }
+  }
+  const timeAt = (x: number): number => Math.max(0, (x - LABEL_W + geo().sx) / pps)
+  const xOf = (t: number, sx = geo().sx): number => LABEL_W + t * pps - sx
+  const rowAt = (y: number): number => {
+    const g = geo()
+    if (y < headerH || y >= g.h - MUSIC_H) return -1
+    const r = Math.floor((y - headerH + g.sy) / rowH)
+    return r >= 0 && r < model.rowCount ? r : -1
+  }
+
+  // ---- Drawing ----
+  const drawRef = useRef<() => void>(() => {})
+  drawRef.current = () => {
+    const el = canvas.current
+    const g = geo()
+    if (!el || !g.w || !g.h) return
     const dpr = window.devicePixelRatio || 1
-    const h = el.clientHeight
-    el.width = Math.round(width * dpr)
-    el.height = Math.round(h * dpr)
-    const ctx = el.getContext('2d')!
-    ctx.scale(dpr, dpr)
-    ctx.clearRect(0, 0, width, h)
+    if (el.width !== Math.round(g.w * dpr) || el.height !== Math.round(g.h * dpr)) {
+      el.width = Math.round(g.w * dpr)
+      el.height = Math.round(g.h * dpr)
+      el.style.width = `${g.w}px`
+      el.style.height = `${g.h}px`
+    }
+    const c = el.getContext('2d')!
+    c.setTransform(dpr, 0, 0, dpr, 0, 0)
     const css = getComputedStyle(el)
-    const colors: Record<string, string> = {}
-    for (const [k, v] of Object.entries(KIND_COLOR)) colors[k] = css.getPropertyValue(v).trim() || '#888'
-    const scale = width / span
-    const gap = spans.length * 2 < width ? 1 : 0
-    for (const s of spans) {
-      const x = s.from * scale
-      const w = Math.max(1, (s.to - s.from) * scale - gap)
-      ctx.globalAlpha = mirror ? 0.6 : 1
-      ctx.fillStyle = s.clip.item ? colors[s.clip.item.kind] : '#000'
-      ctx.fillRect(x, 2, w, h - 4)
-      if (s.clip.hold > 0 && s.holdFrom < s.to) {
-        ctx.fillStyle = 'rgba(0,0,0,0.35)'
-        ctx.fillRect(s.holdFrom * scale, 2, Math.max(1, (s.to - s.holdFrom) * scale - gap), h - 4)
+    const v = (name: string, fallback: string): string => css.getPropertyValue(name).trim() || fallback
+    const col = {
+      bg: v('--bg', '#111'),
+      panel: v('--panel', '#1b1b1f'),
+      panel2: v('--panel-2', '#25252b'),
+      border: v('--border', '#333'),
+      muted: v('--muted', '#888'),
+      text: v('--text', '#eee'),
+      accent: v('--accent', '#7c5cff'),
+      danger: v('--danger', '#e5484d'),
+      audio: v('--audio', '#3fb68b')
+    }
+    const kinds: Record<string, string> = {}
+    for (const [k, name] of Object.entries(KIND_COLOR)) kinds[k] = v(name, '#888')
+    c.clearRect(0, 0, g.w, g.h)
+    c.fillStyle = col.panel
+    c.fillRect(0, 0, g.w, g.h)
+    const t0 = Math.max(0, (g.sx - 0) / pps)
+    const t1 = (g.sx + g.w - LABEL_W) / pps
+    const X = (t: number): number => LABEL_W + t * pps - g.sx
+    const rowsTop = headerH
+    const rowsBottom = g.h - MUSIC_H
+    const firstRow = Math.max(0, Math.floor(g.sy / rowH))
+    const lastRow = Math.min(model.rowCount - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
+    const keys = getSelection().keys
+    const d = drag.current
+
+    // Rows
+    c.save()
+    c.beginPath()
+    c.rect(LABEL_W, rowsTop, g.w - LABEL_W, rowsBottom - rowsTop)
+    c.clip()
+    const hatch = c.createPattern(hatchTile(col.danger), 'repeat')
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    for (let r = firstRow; r <= lastRow; r++) {
+      const y = rowsTop + r * rowH - g.sy
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
+      const row = model.rows[r]
+      const merged = row.length * 2 > (t1 - t0) * pps
+      for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+        const b = row[i]
+        const x = X(b.x0)
+        const w = Math.max(1, (b.x1 - b.x0) * pps - (merged ? 0 : 1))
+        const sel = b.ref !== null && keys.has(b.key)
+        c.globalAlpha = b.ref ? 1 : 0.55
+        c.fillStyle = b.item ? kinds[b.item.kind] : '#000'
+        c.fillRect(x, y + 2, w, rowH - 4)
+        if (b.clip.hold > 0 && b.holdAt < b.x1) {
+          c.fillStyle = 'rgba(0,0,0,0.38)'
+          c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
+        }
+        if (b.clip.filter && b.clip.filter !== 'none') {
+          c.fillStyle = 'rgba(255,255,255,0.55)'
+          c.fillRect(x, y + 2, w, 2)
+        }
+        c.globalAlpha = 1
+        if (b.cut) {
+          c.fillStyle = col.danger
+          c.fillRect(X(b.x1) - 2, y + 1, 2, rowH - 2)
+        }
+        if (sel) {
+          c.strokeStyle = '#fff'
+          c.lineWidth = 2
+          c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+        }
+        if (w > 44 && rowH >= 18) {
+          c.fillStyle = '#000'
+          const marks = `${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+          c.save()
+          c.beginPath()
+          c.rect(x + 3, y, w - 6, rowH)
+          c.clip()
+          c.fillText(`${marks}${b.item?.name ?? 'black'}`, x + 4, y + rowH / 2)
+          c.restore()
+        }
+      }
+      for (const s of model.shorts) {
+        if (s.row !== r || s.to < t0 || s.from > t1) continue
+        c.fillStyle = hatch ?? col.danger
+        c.fillRect(X(s.from), y + 2, (s.to - s.from) * pps, rowH - 4)
+      }
+      for (const o of model.overs) {
+        if (o.row !== r || o.at < t0 || o.at > t1 + 1) continue
+        const x = X(o.at)
+        c.fillStyle = col.danger
+        c.beginPath()
+        c.moveTo(x, y + 2)
+        c.lineTo(x - 7, y + 2)
+        c.lineTo(x, y + 9)
+        c.fill()
+        if (o.hidden && rowH >= 18) {
+          c.font = 'bold 9px system-ui, sans-serif'
+          c.textAlign = 'right'
+          c.fillText(`+${o.hidden}`, x - 3, y + rowH - 6)
+          c.textAlign = 'left'
+          c.font = '10px system-ui, sans-serif'
+        }
       }
     }
-    ctx.globalAlpha = 1
-  }, [spans, span, width, mirror])
+    // Scene boundaries
+    c.strokeStyle = col.muted
+    c.lineWidth = 1
+    c.globalAlpha = 0.6
+    for (const s of a.scenes) {
+      if (s.start <= t0 || s.start > t1) continue
+      const x = Math.round(X(s.start)) + 0.5
+      c.beginPath()
+      c.moveTo(x, rowsTop)
+      c.lineTo(x, rowsBottom)
+      c.stroke()
+    }
+    c.globalAlpha = 1
+    // Drag feedback
+    if (d?.kind === 'move' && d.marker) {
+      const y = rowsTop + d.marker.row * rowH - g.sy
+      c.fillStyle = d.target ? col.accent : col.danger
+      c.fillRect(X(d.marker.t) - 1.5, y - 1, 3, rowH + 2)
+    }
+    if (d?.kind === 'marquee' && d.moved) {
+      const ya = rowsTop + Math.min(d.r0, d.r1) * rowH - g.sy
+      const yb = rowsTop + (Math.max(d.r0, d.r1) + 1) * rowH - g.sy
+      c.fillStyle = 'rgba(124,92,255,0.18)'
+      c.strokeStyle = col.accent
+      const xa = X(Math.min(d.t0, d.t1))
+      const xb = X(Math.max(d.t0, d.t1))
+      c.fillRect(xa, ya, xb - xa, yb - ya)
+      c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
+    }
+    if (d?.kind === 'trim' && d.snapAt !== null) {
+      c.strokeStyle = col.accent
+      c.setLineDash([3, 3])
+      c.beginPath()
+      c.moveTo(Math.round(X(d.snapAt)) + 0.5, rowsTop)
+      c.lineTo(Math.round(X(d.snapAt)) + 0.5, rowsBottom)
+      c.stroke()
+      c.setLineDash([])
+    }
+    c.restore()
 
-  const onMove = (e: React.MouseEvent<HTMLCanvasElement>): void => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const t = ((e.clientX - rect.left) / rect.width) * span
-    let lo = 0
-    let hi = spans.length - 1
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1
-      if (spans[mid].to <= t) lo = mid + 1
-      else if (spans[mid].from > t) hi = mid - 1
-      else {
-        const s = spans[mid]
-        const c = s.clip
-        setTip(
-          `${c.item?.name ?? 'black'}\n${formatTime(s.from)} · ${(s.to - s.from).toFixed(1)}s${c.hold ? ` (frozen ${c.hold.toFixed(1)}s)` : ''} · ${c.filter}`
-        )
+    // Labels column
+    c.fillStyle = col.panel
+    c.fillRect(0, 0, LABEL_W, g.h)
+    c.fillStyle = col.muted
+    c.font = '11px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    c.save()
+    c.beginPath()
+    c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
+    c.clip()
+    for (let r = firstRow; r <= lastRow; r++) {
+      const y = rowsTop + r * rowH - g.sy
+      c.fillText(`P${r + 1}${model.mirrors.has(r) ? ' =' : ''}`, 6, y + rowH / 2)
+    }
+    c.restore()
+
+    // Ruler
+    c.fillStyle = col.panel
+    c.fillRect(LABEL_W, 0, g.w - LABEL_W, headerH)
+    const step = TICK_STEPS.find((s) => s * pps >= 70) ?? 7200
+    c.fillStyle = col.muted
+    c.strokeStyle = col.border
+    c.font = '10px system-ui, sans-serif'
+    for (let t = Math.floor(t0 / step) * step; t <= t1 + step; t += step) {
+      const x = Math.round(X(t)) + 0.5
+      if (x < LABEL_W - 1) continue
+      c.beginPath()
+      c.moveTo(x, RULER_H - 5)
+      c.lineTo(x, RULER_H)
+      c.stroke()
+      c.fillText(tickLabel(t, step), x + 3, RULER_H / 2 - 1)
+    }
+    // Scene row
+    if (showScenes) {
+      const y = RULER_H
+      for (let i = 0; i < a.scenes.length; i++) {
+        const s = a.scenes[i]
+        if (s.start + s.duration < t0 || s.start > t1) continue
+        const x = X(s.start)
+        const w = Math.max(1, s.duration * pps - 1)
+        const on = selectedScenes.includes(s.id)
+        c.fillStyle = on ? 'rgba(124,92,255,0.35)' : col.panel2
+        c.fillRect(x, y + 1, w, SCENE_H - 2)
+        c.strokeStyle = on ? col.accent : col.border
+        c.strokeRect(x + 0.5, y + 1.5, w - 1, SCENE_H - 3)
+        if (w > 30) {
+          c.save()
+          c.beginPath()
+          c.rect(x + 2, y, w - 4, SCENE_H)
+          c.clip()
+          c.fillStyle = col.text
+          const info = scenes?.[i]
+          c.fillText(info ? `${info.label} · ${info.layout}` : `Scene ${i + 1}`, x + 4, y + SCENE_H / 2)
+          c.restore()
+        }
+      }
+    }
+    c.fillStyle = col.panel
+    c.fillRect(0, 0, LABEL_W, headerH)
+    c.fillStyle = col.muted
+    if (showScenes) c.fillText('Scenes', 6, RULER_H + SCENE_H / 2)
+
+    // Music
+    const my = g.h - MUSIC_H
+    c.fillStyle = col.panel
+    c.fillRect(0, my, g.w, MUSIC_H)
+    c.fillStyle = col.muted
+    c.fillText('Music', 6, my + MUSIC_H / 2)
+    c.save()
+    c.beginPath()
+    c.rect(LABEL_W, my, g.w - LABEL_W, MUSIC_H)
+    c.clip()
+    c.fillStyle = col.bg
+    c.fillRect(LABEL_W, my + 1, g.w - LABEL_W, MUSIC_H - 2)
+    let at = 0
+    for (const tr of project.audio) {
+      const s = at
+      at += tr.duration
+      if (at < t0 || s > t1) continue
+      const x = X(s)
+      const w = Math.max(1, tr.duration * pps - 1)
+      c.globalAlpha = 0.8
+      c.fillStyle = col.audio
+      c.fillRect(x, my + 3, w, MUSIC_H - 6)
+      c.globalAlpha = 1
+      if (w > 40) {
+        c.save()
+        c.beginPath()
+        c.rect(x + 2, my, w - 4, MUSIC_H)
+        c.clip()
+        c.fillStyle = '#000'
+        c.fillText(tr.name, x + 4, my + MUSIC_H / 2)
+        c.restore()
+      }
+    }
+    const end = timeline.videoDuration
+    if (end > 0 && timeline.audioDuration > end) {
+      c.fillStyle = 'rgba(0,0,0,0.5)'
+      c.fillRect(X(end), my + 1, (timeline.audioDuration - end) * pps, MUSIC_H - 2)
+      c.fillStyle = col.danger
+      c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
+    }
+    c.restore()
+
+    // Playhead
+    const px = X(playhead.current)
+    if (px >= LABEL_W - 1 && px <= g.w + 1) {
+      c.fillStyle = col.danger
+      c.fillRect(Math.round(px) - 1, 0, 2, g.h)
+      c.beginPath()
+      c.moveTo(px - 5, 0)
+      c.lineTo(px + 5, 0)
+      c.lineTo(px, 7)
+      c.fill()
+    }
+  }
+
+  const requestDraw = (): void => {
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      drawRef.current()
+    })
+  }
+  useEffect(requestDraw)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  // While playing, follow the clock every frame (state updates come only ten times a second).
+  const playing = !!preview?.playing
+  useEffect(() => {
+    if (!playing || !engine) return
+    let raf = 0
+    const tick = (): void => {
+      playhead.current = engine.now()
+      const el = scroller.current
+      if (el && !drag.current) {
+        const x = LABEL_W + playhead.current * pps - el.scrollLeft
+        if (x > el.clientWidth - 16) el.scrollLeft += (el.clientWidth - LABEL_W) * 0.8
+      }
+      drawRef.current()
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, engine, pps])
+
+  // ---- Zoom ----
+  const zoomTo = (next: number, anchorX: number): void => {
+    const el = scroller.current
+    if (!el) return
+    const p = Math.min(maxPps, Math.max(fitPps, next))
+    const t = timeAt(anchorX)
+    pendingScroll.current = Math.max(0, t * p - (anchorX - LABEL_W))
+    setZoom(p <= fitPps * 1.0001 ? null : p)
+  }
+  const onWheel = (e: React.WheelEvent): void => {
+    if (!e.ctrlKey) return
+    const rect = scroller.current!.getBoundingClientRect()
+    zoomTo(pps * Math.pow(1.0015, -e.deltaY), e.clientX - rect.left)
+  }
+  useEffect(() => {
+    // React's wheel listener is passive; Ctrl+wheel must not zoom the whole window.
+    const el = scroller.current!
+    const stop = (e: WheelEvent): void => {
+      if (e.ctrlKey) e.preventDefault()
+    }
+    el.addEventListener('wheel', stop, { passive: false })
+    return () => el.removeEventListener('wheel', stop)
+  }, [])
+
+  // ---- Selection helpers ----
+  const blockByKey = (key: string): Block | null => {
+    const parts = key.split('/')
+    const si = a.scenes.findIndex((s) => s.id === parts[0])
+    const scene = a.scenes[si]
+    const p = scene?.panels.find((x) => x.id === parts[1])
+    if (!p) return null
+    return model.rows[p.index].find((b) => b.key === key) ?? null
+  }
+  const select = (b: Block, ctrl: boolean, shift: boolean): void => {
+    if (!b.ref) return
+    const keys = new Set(getSelection().keys)
+    const anchor = getSelection().anchor
+    if (shift && anchor) {
+      const from = blockByKey(anchor)
+      if (from) {
+        const lo = Math.min(from.x0, b.x0)
+        const hi = Math.max(from.x1, b.x1)
+        const r0 = Math.min(from.row, b.row)
+        const r1 = Math.max(from.row, b.row)
+        const next = ctrl ? keys : new Set<string>()
+        for (let r = r0; r <= r1; r++) for (const x of model.rows[r]) if (x.ref && x.x0 < hi - 1e-9 && x.x1 > lo + 1e-9) next.add(x.key)
+        setSelection(next, anchor)
         return
       }
     }
-    setTip('')
+    if (ctrl) {
+      if (keys.has(b.key)) keys.delete(b.key)
+      else keys.add(b.key)
+      setSelection(keys, b.key)
+    } else setSelection([b.key], b.key)
+  }
+  const selectMatching = (how: 'source' | 'kind' | 'filter'): void => {
+    setMatchOpen(false)
+    const anchor = getSelection().anchor ?? [...getSelection().keys][0]
+    const l = anchor ? locate(a, { scene: anchor.split('/')[0], panel: anchor.split('/')[1], clip: anchor.split('/')[2] }) : null
+    if (!l) return
+    const item = l.clip.sourceId ? media.get(l.clip.sourceId) : undefined
+    const refs = allRefs(a, (_s, _p, c) => {
+      if (how === 'source') return c.sourceId === l.clip.sourceId
+      if (how === 'filter') return c.filter === l.clip.filter
+      const other = c.sourceId ? media.get(c.sourceId) : undefined
+      return (other?.kind ?? null) === (item?.kind ?? null)
+    })
+    setSelection(refs.map(refKey), anchor)
   }
 
-  return <canvas ref={ref} className="lane-canvas" title={tip} onMouseMove={onMove} />
-})
+  // ---- Pointer ----
+  const local = (e: React.PointerEvent): { x: number; y: number } => {
+    const rect = scroller.current!.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+  const seek = (t: number): void => {
+    const end = Math.max(0, timeline.videoDuration - 1 / fps)
+    const at = Math.min(end, Math.max(0, Math.round(t * fps) / fps))
+    playhead.current = at
+    engine?.seek(at)
+    requestDraw()
+  }
+  /** Montage times to snap to near `t`, within a few pixels. */
+  const snapTime = (t: number, alt: boolean, skip?: Block): { t: number; at: number | null } => {
+    if (!snap || alt) return { t, at: null }
+    const tol = SNAP_PX / pps
+    let best = tol
+    let hit: number | null = null
+    const consider = (v: number): void => {
+      const dist = Math.abs(v - t)
+      if (dist < best) {
+        best = dist
+        hit = v
+      }
+    }
+    consider(playhead.current)
+    for (const s of a.scenes) {
+      consider(s.start)
+      consider(s.start + s.duration)
+    }
+    for (const row of model.rows) {
+      const i = firstAfter(row, t - tol)
+      for (let j = Math.max(0, i - 1); j < row.length && row[j].x0 <= t + tol; j++) {
+        if (row[j] === skip) continue
+        consider(row[j].x0)
+        consider(row[j].x1)
+      }
+    }
+    return hit === null ? { t, at: null } : { t: hit, at: hit }
+  }
+  const moveTarget = (x: number, y: number): { target: MoveTarget | null; marker: { row: number; t: number } | null } => {
+    const r = rowAt(y)
+    if (r < 0) return { target: null, marker: null }
+    const t = timeAt(x)
+    const si = a.scenes.findIndex((s) => t < s.start + s.duration)
+    const scene = a.scenes[si < 0 ? a.scenes.length - 1 : si]
+    const panel = scene.panels.find((p) => p.index === r)
+    if (!panel) return { target: null, marker: null }
+    if (panel.mirrorOf !== null) return { target: null, marker: { row: r, t } }
+    const lane = t - scene.start + panel.offset
+    const before = panel.clips.find((c) => c.start + c.duration / 2 > lane) ?? null
+    const laneEnd = panel.clips.reduce((n, c) => n + c.duration, 0)
+    const markT = scene.start - panel.offset + (before ? before.start : laneEnd)
+    return {
+      target: { scene: scene.id, panel: panel.id, before: before?.id ?? null },
+      marker: { row: r, t: Math.min(scene.start + scene.duration, Math.max(scene.start, markT)) }
+    }
+  }
 
-export function TimelineView({ timeline, audio, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
-  const span = Math.max(timeline.videoDuration, timeline.audioDuration, 1)
-  const pct = (s: number): string => `${(s / span) * 100}%`
-  const tickStep = [5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600].find((s) => span / s <= 12) ?? 7200
-  const ticks = Array.from({ length: Math.floor(span / tickStep) + 1 }, (_, i) => i * tickStep)
-  const end = timeline.videoDuration
-  const laneSpanList = useMemo(() => {
-    const byPanel = new Map(timeline.lanes.map((l) => [l.panel, l]))
-    return timeline.lanes.map((lane: Lane) => {
-      const source = lane.mirrorOf !== null ? byPanel.get(lane.mirrorOf)! : lane
-      return laneSpans(source.clips, lane.offset, timeline.videoDuration)
-    })
-  }, [timeline])
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    const el = scroller.current!
+    const { x, y } = local(e)
+    if (x > el.clientWidth || y > el.clientHeight) return
+    el.focus()
+    if (y < RULER_H || (y >= el.clientHeight - MUSIC_H && x > LABEL_W)) {
+      drag.current = { kind: 'scrub' }
+      el.setPointerCapture(e.pointerId)
+      seek(timeAt(x))
+      return
+    }
+    if (showScenes && y < headerH) {
+      const t = timeAt(x)
+      const s = a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
+      if (s && onSelectScenes) {
+        const on = selectedScenes.includes(s.id)
+        const add = e.ctrlKey || e.metaKey || e.shiftKey
+        onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
+      }
+      return
+    }
+    if (x < LABEL_W) return
+    const r = rowAt(y)
+    if (r < 0) return
+    const t = timeAt(x)
+    const b = blockAt(model.rows[r], t)
+    el.setPointerCapture(e.pointerId)
+    if (b && editable && b.ref) {
+      const nearStart = Math.abs(xOf(b.x0) - x) <= EDGE_PX && !b.early
+      const nearEnd = Math.abs(xOf(b.x1) - x) <= EDGE_PX && !b.cut
+      if (nearStart || nearEnd) {
+        const original = locate(store.getState().project.arrangement, b.ref)?.clip
+        if (original) {
+          if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
+          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null }
+          return
+        }
+      }
+      drag.current = { kind: 'press', block: b, x, y, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }
+      if (!getSelection().keys.has(b.key) && !e.shiftKey && !e.ctrlKey) setSelection([b.key], b.key)
+      return
+    }
+    if (b && !editable) {
+      seek(t)
+      drag.current = { kind: 'scrub' }
+      return
+    }
+    if (!editable) return
+    const add = e.ctrlKey || e.metaKey || e.shiftKey
+    drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
+  }
 
-  let audioStart = 0
+  const hover = (x: number, y: number): void => {
+    const el = scroller.current!
+    let cursor = 'default'
+    let tip = ''
+    const r = rowAt(y)
+    if (y < RULER_H) {
+      cursor = 'col-resize'
+      tip = 'Click or drag to move the playhead'
+    } else if (r >= 0 && x > LABEL_W) {
+      const b = blockAt(model.rows[r], timeAt(x))
+      const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
+      if (over) {
+        tip = `This panel runs past the end of its scene; the rest is cut off${over.hidden ? ` (${over.hidden} more clip${over.hidden === 1 ? '' : 's'} not shown)` : ''}. Remove or trim clips, or move them to another scene.`
+      }
+      if (b && !over) {
+        const c = b.clip
+        const near = editable && b.ref && ((!b.early && Math.abs(xOf(b.x0) - x) <= EDGE_PX) || (!b.cut && Math.abs(xOf(b.x1) - x) <= EDGE_PX))
+        cursor = near ? 'ew-resize' : editable && b.ref ? 'grab' : 'default'
+        tip = [
+          `${b.item?.name ?? 'Black'}`,
+          `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
+          c.filter && c.filter !== 'none' ? `Filter: ${FILTER_LABELS[c.filter]}` : '',
+          c.flip ? `Flipped (${c.flip})` : '',
+          c.crop ? 'Cropped' : '',
+          b.cut ? 'Cut off at the end of its scene' : '',
+          b.ref ? '' : 'Mirrors another panel: edit that panel instead'
+        ]
+          .filter(Boolean)
+          .join('\n')
+      } else if (model.shorts.some((s) => s.row === r && timeAt(x) >= s.from && timeAt(x) <= s.to)) {
+        tip = 'This panel has run out of clips here and shows the background'
+      }
+    }
+    el.style.cursor = cursor
+    if (el.title !== tip) el.title = tip
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const { x, y } = local(e)
+    const d = drag.current
+    if (!d) return hover(x, y)
+    const el = scroller.current!
+    if (d.kind !== 'scrub' && (x < LABEL_W + 20 || x > el.clientWidth - 20)) el.scrollLeft += x < LABEL_W + 20 ? -12 : 12
+    if (d.kind === 'scrub') seek(timeAt(x))
+    else if (d.kind === 'press') {
+      if (Math.hypot(x - d.x, y - d.y) < DRAG_PX) return
+      const keys = getSelection().keys
+      const refs = keys.has(d.block.key) ? allRefs(a).filter((r) => keys.has(refKey(r))) : [d.block.ref!]
+      drag.current = { kind: 'move', refs, ...moveTarget(x, y) }
+      el.style.cursor = 'grabbing'
+    } else if (d.kind === 'move') {
+      Object.assign(d, moveTarget(x, y))
+      el.style.cursor = d.target ? 'grabbing' : 'no-drop'
+    } else if (d.kind === 'trim') {
+      const b = d.block
+      const edgeT = d.edge === 'end' ? b.x1 : b.x0
+      const s = snapTime(timeAt(x), e.altKey, b)
+      d.snapAt = s.at
+      trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
+    } else if (d.kind === 'marquee') {
+      d.t1 = timeAt(x)
+      const r = rowAt(y)
+      if (r >= 0) d.r1 = r
+      d.moved ||= Math.hypot(x - d.x, y - d.y) >= DRAG_PX
+      if (d.moved) {
+        const lo = Math.min(d.t0, d.t1)
+        const hi = Math.max(d.t0, d.t1)
+        const next = new Set(d.base)
+        for (let rr = Math.min(d.r0, d.r1); rr <= Math.max(d.r0, d.r1); rr++) {
+          const row = model.rows[rr]
+          for (let i = firstAfter(row, lo); i < row.length && row[i].x0 < hi; i++) if (row[i].ref) next.add(row[i].key)
+        }
+        setSelection(next, getSelection().anchor)
+      }
+    }
+    requestDraw()
+  }
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const d = drag.current
+    drag.current = null
+    scroller.current?.releasePointerCapture(e.pointerId)
+    if (!d) return
+    if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
+    else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
+    else if (d.kind === 'marquee' && !d.moved) {
+      if (!d.base.size) clearSelection()
+      seek(d.t0)
+    }
+    const { x, y } = local(e)
+    hover(x, y)
+    requestDraw()
+  }
+
+  // ---- Keys (while the timeline has focus) ----
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    const k = e.key.toLowerCase()
+    const ctrl = e.ctrlKey || e.metaKey
+    if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
+    else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
+    else if (k === '0' && !ctrl) setZoom(null)
+    else if (!editable) return
+    else if (k === 's' && !ctrl) splitAt(playhead.current)
+    else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
+    else if (k === 'd' && ctrl) duplicateSelected()
+    else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
+    else if (k === 'escape') clearSelection()
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  const count = selection.keys.size
   return (
-    <footer className="timeline">
-      {scenes && (
-        <div className="lane scene-strip">
-          <div className="lane-label">
-            Scenes
-            {onRegenerateScenes && selectedScenes.length > 0 && (
-              <button
-                className="link"
-                title={`Pick a new layout for the ${selectedScenes.length === 1 ? 'selected scene' : `${selectedScenes.length} selected scenes`}, keeping their media and timing`}
-                onClick={() => onRegenerateScenes(selectedScenes)}
-              >
-                New layout
+    <footer className="timeline tl-editor">
+      <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
+        {editable && (
+          <>
+            <button title="Split the selected clips (or every clip) at the playhead (S)" onClick={() => splitAt(playhead.current)}>
+              Split
+            </button>
+            <button title="Duplicate the selected clips (Ctrl+D)" disabled={!count} onClick={duplicateSelected}>
+              Duplicate
+            </button>
+            <button title="Remove the selected clips from the timeline; the library keeps them (Delete)" disabled={!count} onClick={removeSelected}>
+              Remove
+            </button>
+            <span className="tl-menu">
+              <button title="Select every clip like the selected one, anywhere in the montage" disabled={!count} aria-expanded={matchOpen} onClick={() => setMatchOpen((o) => !o)}>
+                Select matching ▾
               </button>
-            )}
-          </div>
-          <div className="lane-track">
-            {scenes.map((s) => {
-              const on = selectedScenes.includes(s.id)
-              return (
-                <button
-                  key={s.id}
-                  className={`clip scene ${on ? 'selected' : ''}`}
-                  style={{ left: pct(s.start), width: pct(s.duration) }}
-                  title={`${s.label} · ${s.layout} · ${formatTime(s.duration)}${onSelectScenes ? '\nClick to select; Ctrl or Shift adds to the selection' : ''}`}
-                  aria-pressed={on}
-                  onClick={(e) => {
-                    if (!onSelectScenes) return
-                    const add = e.ctrlKey || e.metaKey || e.shiftKey
-                    onSelectScenes(add ? (on ? selectedScenes.filter((x) => x !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
-                  }}
-                >
-                  <span>
-                    {s.label} · {s.layout}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-      <div className="ruler">
-        {ticks.map((t) => (
-          <span key={t} style={{ left: pct(t) }}>
-            {formatTime(t)}
-          </span>
-        ))}
+              {matchOpen && (
+                <span className="tl-menu-list" role="menu" onMouseLeave={() => setMatchOpen(false)}>
+                  <button role="menuitem" onClick={() => selectMatching('source')}>
+                    Same file
+                  </button>
+                  <button role="menuitem" onClick={() => selectMatching('kind')}>
+                    Same type (photo, GIF, video)
+                  </button>
+                  <button role="menuitem" onClick={() => selectMatching('filter')}>
+                    Same filter
+                  </button>
+                </span>
+              )}
+            </span>
+            <span className="muted small" aria-live="polite">
+              {count ? `${count.toLocaleString()} selected` : 'Click, Ctrl+click, Shift+click or drag to select'}
+            </span>
+          </>
+        )}
+        {onRegenerateScenes && selectedScenes.length > 0 && (
+          <button
+            title={`Pick a new layout for the ${selectedScenes.length === 1 ? 'selected scene' : `${selectedScenes.length} selected scenes`}, keeping their media and timing`}
+            onClick={() => onRegenerateScenes(selectedScenes)}
+          >
+            New layout
+          </button>
+        )}
+        <span className="spacer" />
+        {a.edited && !stale && <span className="pill">Edited by hand</span>}
+        {stale &&
+          (confirmRebuild ? (
+            <span className="tl-confirm">
+              Discard hand edits and rebuild from the library and settings?
+              <button
+                className="danger"
+                onClick={() => {
+                  setConfirmRebuild(false)
+                  store.regenerate('Rebuild timeline')
+                }}
+              >
+                Rebuild
+              </button>
+              <button onClick={() => setConfirmRebuild(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button
+              className="warn-text"
+              title="The timeline was edited by hand, so library and settings changes since then aren't in it. Rebuilding discards the hand edits (Undo brings them back)."
+              onClick={() => setConfirmRebuild(true)}
+            >
+              ⚠ Library or settings changed · Rebuild…
+            </button>
+          ))}
+        {editable && (
+          <label className="tl-snap" title="Snap trims to the playhead, clip edges and scene edges (hold Alt to bypass)">
+            <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap
+          </label>
+        )}
+        <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
+          −
+        </button>
+        <button className="icon-btn" aria-label="Fit" title="Fit the whole montage (0)" onClick={() => setZoom(null)}>
+          ↔
+        </button>
+        <button className="icon-btn" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel)" onClick={() => zoomTo(pps * 1.5, view.w / 2)}>
+          +
+        </button>
       </div>
-      <div className="lanes">
-        {timeline.lanes.map((lane, i) => (
-          <div className="lane" key={lane.panel}>
-            <div className="lane-label" title={lane.offset ? `Runs ${lane.offset.toFixed(1)}s ahead` : undefined}>
-              P{lane.panel + 1}
-              {lane.mirrorOf !== null && <span className="muted"> ={lane.mirrorOf + 1}</span>}
-              {lane.flip !== 'none' && <span className="muted"> ⇋</span>}
-            </div>
-            <div className="lane-track">
-              <LaneCanvas spans={laneSpanList[i]} span={span} mirror={lane.mirrorOf !== null} />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="lane">
-        <div className="lane-label">Music</div>
-        <div className="lane-track">
-          {audio.length <= 200
-            ? audio.map((t) => {
-                const left = audioStart
-                audioStart += t.duration
-                return (
-                  <div key={t.id} className="clip audio" style={{ left: pct(left), width: pct(t.duration) }} title={t.name}>
-                    <span>{t.name}</span>
-                  </div>
-                )
-              })
-            : (
-              <div className="clip audio" style={{ left: 0, width: pct(timeline.audioDuration) }}>
-                <span>{audio.length.toLocaleString()} songs</span>
-              </div>
-            )}
-          {end > 0 && timeline.audioDuration > end && <div className="cut" style={{ left: pct(end) }} title="Video ends here" />}
+      <div className="tl-body">
+        <canvas ref={canvas} className="tl-canvas" aria-hidden />
+        <div
+          ref={scroller}
+          className="tl-scroll"
+          tabIndex={0}
+          role="application"
+          aria-label={`Timeline, ${model.rowCount} panel rows, ${formatTime(a.duration)}${editable ? '. S splits, Delete removes, Ctrl+D duplicates, Ctrl+A selects all' : ''}`}
+          onScroll={requestDraw}
+          onWheel={onWheel}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
+          onKeyDown={onKeyDown}
+        >
+          <div style={{ width: contentW, height: contentH }} />
         </div>
       </div>
     </footer>
   )
+}
+
+const hatchTiles = new Map<string, HTMLCanvasElement>()
+function hatchTile(color: string): HTMLCanvasElement {
+  let t = hatchTiles.get(color)
+  if (t) return t
+  t = document.createElement('canvas')
+  t.width = 8
+  t.height = 8
+  const c = t.getContext('2d')!
+  c.fillStyle = 'rgba(0,0,0,0.6)'
+  c.fillRect(0, 0, 8, 8)
+  c.strokeStyle = color
+  c.globalAlpha = 0.6
+  c.beginPath()
+  c.moveTo(0, 8)
+  c.lineTo(8, 0)
+  c.stroke()
+  hatchTiles.set(color, t)
+  return t
 }

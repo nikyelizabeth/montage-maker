@@ -20,6 +20,10 @@ export interface Clip {
   filter: FilterName
   /** Seconds into the source where playback starts. */
   in?: number
+  /** Mirrors the clip inside its panel. */
+  flip?: Flip
+  /** Part of the source picture to use, 0..1. */
+  crop?: { x: number; y: number; w: number; h: number }
 }
 
 export interface Lane {

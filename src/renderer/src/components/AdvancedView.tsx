@@ -129,6 +129,7 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
           <>
             {regionHead('right')}
             <div className="region-body">
+              {section(defs.clips)}
               {section(defs.layout)}
               {section(defs.lengths)}
               {section(defs.filters)}

@@ -1,4 +1,5 @@
 import type { Timeline } from '../../../shared/timeline'
+import { ClipInspector } from './ClipInspector'
 import type { EditorMode, LayoutPreset, PanelConfig, Project, RenderSettings } from '../../../shared/types'
 import { maxPanelsShown } from './LayoutPanel'
 import { PanelsPanel, panelsSummary } from './PanelsPanel'
@@ -47,7 +48,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'filters', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'filters', 'output', 'batch', 'quickAdvanced']
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
@@ -150,6 +151,14 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} />,
       open: { quick: true, advanced: true }
+    },
+    clips: {
+      id: 'clips',
+      title: 'Clips',
+      summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline',
+      info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
+      body: <ClipInspector />,
+      open: { quick: false, advanced: true }
     },
     batch: {
       id: 'batch',

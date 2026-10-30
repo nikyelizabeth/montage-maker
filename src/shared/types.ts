@@ -254,6 +254,8 @@ export interface SessionData {
   filePath: string | null
   /** Changed since it was last saved to `filePath`. */
   dirty: boolean
+  /** When the session was autosaved (ms since 1970). */
+  savedAt?: number
 }
 
 export interface LegacySession {

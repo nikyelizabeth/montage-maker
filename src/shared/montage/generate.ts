@@ -4,7 +4,7 @@ import type { AutoLayout, MediaItem, Project } from '../types'
 import { autoArrangement } from './auto'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
-import { isOutputKey, type Arrangement, type Recipe, type Scene, type ScenePanel } from './model'
+import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Scene, type ScenePanel } from './model'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item
@@ -90,6 +90,13 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
   }
 }
 
+/** Optional clip properties, copied only when set. */
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop'> => ({
+  ...(c.in ? { in: c.in } : {}),
+  ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
+  ...(c.crop ? { crop: c.crop } : {})
+})
+
 /**
  * The timeline the renderer encodes for one scene. Clips whose item has left the library become
  * black fillers.
@@ -110,7 +117,7 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
         duration: c.duration,
         hold: c.hold,
         filter: c.filter,
-        ...(c.in ? { in: c.in } : {})
+        ...clipExtras(c)
       })
     ),
     itemCount: p.itemCount,
@@ -158,7 +165,7 @@ export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string,
           duration: scene.start + to - start,
           hold: Math.min(c.hold, scene.start + to - start),
           filter: c.filter,
-          ...(c.in ? { in: c.in } : {})
+          ...clipExtras(c)
         })
         if (c.sourceId) counted[i].add(c.sourceId)
       }

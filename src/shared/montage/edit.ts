@@ -1,0 +1,283 @@
+import type { FilterName, Flip, MediaItem } from '../types'
+import type { Arrangement, ClipInstance, Rect, Scene, ScenePanel } from './model'
+
+/**
+ * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
+ * trimming, removing or inserting a clip moves everything after it. A single scene then takes the
+ * length of its longest panel; in a scene sequence each scene keeps its length, so a panel that
+ * comes up short ends in black and one that runs long is cut at the scene's end.
+ *
+ * Functions mutate the arrangement passed in (an immer draft in the app).
+ */
+
+/** One clip of one panel of one scene. Mirrored panels have no clips of their own. */
+export interface ClipRef {
+  scene: string
+  panel: string
+  clip: string
+}
+
+export const refKey = (r: ClipRef): string => `${r.scene}/${r.panel}/${r.clip}`
+export function parseRef(key: string): ClipRef {
+  const [scene, panel, clip] = key.split('/')
+  return { scene, panel, clip }
+}
+
+export interface Located {
+  scene: Scene
+  sceneIndex: number
+  panel: ScenePanel
+  index: number
+  clip: ClipInstance
+}
+
+export function locate(a: Arrangement, r: ClipRef): Located | null {
+  const sceneIndex = a.scenes.findIndex((s) => s.id === r.scene)
+  if (sceneIndex < 0) return null
+  const scene = a.scenes[sceneIndex]
+  const panel = scene.panels.find((p) => p.id === r.panel)
+  if (!panel || panel.mirrorOf !== null) return null
+  const index = panel.clips.findIndex((c) => c.id === r.clip)
+  return index < 0 ? null : { scene, sceneIndex, panel, index, clip: panel.clips[index] }
+}
+
+/** Every editable clip, in scene, panel and time order. */
+export function allRefs(a: Arrangement, keep: (scene: Scene, panel: ScenePanel, clip: ClipInstance) => boolean = () => true): ClipRef[] {
+  const out: ClipRef[] = []
+  for (const scene of a.scenes)
+    for (const panel of scene.panels) {
+      if (panel.mirrorOf !== null) continue
+      for (const clip of panel.clips) if (keep(scene, panel, clip)) out.push({ scene: scene.id, panel: panel.id, clip: clip.id })
+    }
+  return out
+}
+
+/** A clip id not used anywhere in the panel. */
+function freshId(panel: ScenePanel, base: string, taken: Set<string> = new Set()): string {
+  const used = new Set(panel.clips.map((c) => c.id))
+  const root = base.replace(/~\d+$/, '')
+  for (let n = 2; ; n++) {
+    const id = `${root}~${n}`
+    if (!used.has(id) && !taken.has(id)) return id
+  }
+}
+
+const moving = (item: MediaItem | undefined): item is MediaItem => !!item && item.kind !== 'image'
+
+/** Wraps an in point into a looping source's length. */
+function wrapIn(t: number, item: MediaItem | undefined): number {
+  const natural = moving(item) ? item.naturalDuration : null
+  if (!natural || natural <= 0) return Math.max(0, t)
+  const w = t % natural
+  return w < 1e-6 || natural - w < 1e-6 ? 0 : w
+}
+
+function setIn(c: ClipInstance, t: number, item: MediaItem | undefined): void {
+  const v = moving(item) ? wrapIn(t, item) : 0
+  if (v > 1e-6) c.in = v
+  else delete c.in
+}
+
+/** Clips back to back from zero; returns the lane's length. */
+function relayout(panel: ScenePanel): number {
+  let t = 0
+  for (const c of panel.clips) {
+    c.start = t
+    t += c.duration
+  }
+  panel.length = t
+  panel.passLength = t
+  panel.itemCount = new Set(panel.clips.filter((c) => c.sourceId).map((c) => c.sourceId)).size
+  return t
+}
+
+/**
+ * Re-times everything after an edit: clip starts, panel lengths, a single scene's length, scene
+ * starts and the montage length. Marks the arrangement as edited by hand.
+ */
+export function settleEdits(a: Arrangement, fps: number): void {
+  const frame = 1 / fps
+  for (const scene of a.scenes) {
+    let longest = 0
+    for (const p of scene.panels) {
+      if (p.mirrorOf !== null) continue
+      longest = Math.max(longest, relayout(p) - p.offset)
+    }
+    if (a.scenes.length === 1) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
+  }
+  let t = 0
+  for (const scene of a.scenes) {
+    scene.start = t
+    t += scene.duration
+  }
+  a.duration = t
+  a.edited = true
+}
+
+/** Seconds of a panel's lane the scene shows: [offset, offset + duration). */
+export function laneWindow(scene: Scene, panel: ScenePanel): { from: number; to: number } {
+  return { from: panel.offset, to: panel.offset + scene.duration }
+}
+
+/** Removes clips from their panels (the library keeps the items). */
+export function removeClips(a: Arrangement, refs: ClipRef[]): number {
+  const drop = new Set(refs.map(refKey))
+  let n = 0
+  for (const scene of a.scenes)
+    for (const p of scene.panels) {
+      const before = p.clips.length
+      p.clips = p.clips.filter((c) => !drop.has(refKey({ scene: scene.id, panel: p.id, clip: c.id })))
+      n += before - p.clips.length
+    }
+  return n
+}
+
+/** Copies each clip right after itself. Returns the copies in timeline order. */
+export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
+  const found = refs.map((r) => locate(a, r)).filter((l): l is Located => !!l)
+  found.sort((x, y) => x.sceneIndex - y.sceneIndex || x.panel.index - y.panel.index || x.index - y.index)
+  return found.map((l) => {
+    const copy: ClipInstance = structuredCloneClip(l.clip)
+    copy.id = freshId(l.panel, l.clip.id)
+    const at = l.panel.clips.findIndex((c) => c.id === l.clip.id)
+    l.panel.clips.splice(at + 1, 0, copy)
+    return { scene: l.scene.id, panel: l.panel.id, clip: copy.id }
+  })
+}
+
+const structuredCloneClip = (c: ClipInstance): ClipInstance => ({ ...c, ...(c.crop ? { crop: { ...c.crop } } : {}) })
+
+/** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
+export interface MoveTarget {
+  scene: string
+  panel: string
+  before: string | null
+}
+
+/**
+ * Moves clips (in their current order) to another place in the same panel or another panel.
+ * Returns their new references (ids change only when they would clash in the target panel).
+ */
+export function moveClips(a: Arrangement, refs: ClipRef[], target: MoveTarget): ClipRef[] {
+  const scene = a.scenes.find((s) => s.id === target.scene)
+  const dest = scene?.panels.find((p) => p.id === target.panel)
+  if (!scene || !dest || dest.mirrorOf !== null) return refs
+  const moving = refs
+    .map((r) => locate(a, r))
+    .filter((l): l is Located => !!l)
+    .sort((x, y) => x.sceneIndex - y.sceneIndex || x.panel.index - y.panel.index || x.index - y.index)
+  if (!moving.length) return refs
+  const picked = new Set(moving.map((l) => l.clip))
+  // `before` must not be one of the moved clips: use the next clip that stays.
+  let before = target.before
+  if (before !== null) {
+    const i = dest.clips.findIndex((c) => c.id === before)
+    const stay = dest.clips.slice(i).find((c) => !picked.has(c))
+    before = i < 0 ? null : (stay?.id ?? null)
+  }
+  const clips = moving.map((l) => l.clip)
+  for (const l of moving) l.panel.clips = l.panel.clips.filter((c) => c !== l.clip)
+  const taken = new Set<string>()
+  const placed = clips.map((c) => {
+    const copy = structuredCloneClip(c)
+    if (dest.clips.some((d) => d.id === copy.id) || taken.has(copy.id)) copy.id = freshId(dest, copy.id, taken)
+    taken.add(copy.id)
+    return copy
+  })
+  const at = before === null ? dest.clips.length : dest.clips.findIndex((c) => c.id === before)
+  dest.clips.splice(at < 0 ? dest.clips.length : at, 0, ...placed)
+  return placed.map((c) => ({ scene: scene.id, panel: dest.id, clip: c.id }))
+}
+
+/**
+ * New length for a clip, changing its end. Shortening eats into the frozen tail first; lengthening
+ * a clip that ends frozen freezes longer, otherwise it plays (and loops) longer.
+ */
+export function setClipDuration(c: ClipInstance, seconds: number, fps: number): void {
+  const d = Math.max(1 / fps, Math.round(seconds * fps) / fps)
+  const delta = d - c.duration
+  if (delta < 0) c.hold = Math.max(0, c.hold + delta)
+  else if (c.hold > 0) c.hold += delta
+  c.duration = d
+  c.hold = Math.min(c.hold, Math.max(0, d - 1 / fps))
+}
+
+/**
+ * Moves a clip's start by `delta` seconds (positive trims it shorter). Moving media start later in
+ * the source; photos just get shorter or longer. A video can't start before its beginning.
+ */
+export function trimClipStart(c: ClipInstance, delta: number, fps: number, item: MediaItem | undefined): void {
+  let dt = Math.round(delta * fps) / fps
+  dt = Math.min(dt, c.duration - 1 / fps)
+  if (moving(item) && dt < 0 && !item.naturalDuration) dt = Math.max(dt, -(c.in ?? 0))
+  if (moving(item)) setIn(c, (c.in ?? 0) + dt, item)
+  c.duration = Math.round((c.duration - dt) * fps) / fps
+  c.hold = Math.min(c.hold, Math.max(0, c.duration - 1 / fps))
+}
+
+/**
+ * Splits a clip at `laneTime` (seconds into its panel's lane). The second part continues from where
+ * the first stops; split inside the frozen tail, it stays frozen. Returns the new clip's ref.
+ */
+export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: number, item: MediaItem | undefined): ClipRef | null {
+  const l = locate(a, r)
+  if (!l) return null
+  const c = l.clip
+  const at = Math.round((laneTime - c.start) * fps) / fps
+  if (at < 1 / fps - 1e-9 || at > c.duration - 1 / fps + 1e-9) return null
+  const play = c.duration - c.hold
+  const second = structuredCloneClip(c)
+  second.id = freshId(l.panel, c.id)
+  second.duration = Math.round((c.duration - at) * fps) / fps
+  if (at < play - 1e-9) {
+    second.hold = c.hold
+    setIn(second, (c.in ?? 0) + at, item)
+    c.hold = 0
+  } else {
+    // Frozen from the start: one played frame (the last one before the freeze), then held.
+    second.hold = Math.max(0, second.duration - 1 / fps)
+    setIn(second, (c.in ?? 0) + Math.max(0, play - 1 / fps), item)
+    c.hold = Math.max(0, at - play)
+  }
+  c.duration = at
+  l.panel.clips.splice(l.index + 1, 0, second)
+  return { scene: l.scene.id, panel: l.panel.id, clip: second.id }
+}
+
+export interface ClipFields {
+  filter?: FilterName
+  flip?: Flip
+  crop?: Rect | null
+}
+
+export function setClipFields(c: ClipInstance, f: ClipFields): void {
+  if (f.filter !== undefined) c.filter = f.filter
+  if (f.flip !== undefined) {
+    if (f.flip === 'none') delete c.flip
+    else c.flip = f.flip
+  }
+  if (f.crop !== undefined) {
+    const r = f.crop && normalizeCrop(f.crop)
+    if (r) c.crop = r
+    else delete c.crop
+  }
+}
+
+/** A crop inside the picture, at least 5% each way; null when it's the whole picture. */
+export function normalizeCrop(r: Rect): Rect | null {
+  const w = Math.min(1, Math.max(0.05, r.w))
+  const h = Math.min(1, Math.max(0.05, r.h))
+  const x = Math.min(1 - w, Math.max(0, r.x))
+  const y = Math.min(1 - h, Math.max(0, r.y))
+  if (w > 0.9999 && h > 0.9999) return null
+  const q = (v: number): number => Math.round(v * 10000) / 10000
+  return { x: q(x), y: q(y), w: q(w), h: q(h) }
+}
+
+/** Seconds a scene's panel falls short of the scene (shown black) and runs past it (cut off). */
+export function laneFit(scene: Scene, panel: ScenePanel): { short: number; over: number } {
+  if (panel.mirrorOf !== null) return { short: 0, over: 0 }
+  const end = panel.clips.reduce((t, c) => t + c.duration, 0)
+  const want = panel.offset + scene.duration
+  return { short: Math.max(0, want - end), over: Math.max(0, end - want) }
+}

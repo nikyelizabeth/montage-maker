@@ -90,6 +90,8 @@ export default function App(): React.JSX.Element {
   const scanRef = useRef<{ id: number; newIds: string[] }>({ id: 0, newIds: [] })
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Unsaved changes brought back from the last session's autosave. */
+  const [recovered, setRecovered] = useState<{ filePath: string | null; savedAt: number | null } | null>(null)
   const [rendering, setRendering] = useState(false)
   const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
@@ -157,6 +159,7 @@ export default function App(): React.JSX.Element {
         if (projectLoaded.current) return
         if (s) {
           store.load(s.project, s.filePath, s.dirty)
+          if (s.dirty) setRecovered({ filePath: s.filePath, savedAt: s.savedAt ?? null })
           void checkMissing(s.project.media, s.project.audio)
         } else store.load(store.emptyProject(settings.render), null)
       })
@@ -174,7 +177,7 @@ export default function App(): React.JSX.Element {
     window.clearTimeout(sessionTimer.current)
     sessionTimer.current = window.setTimeout(() => {
       const s = store.getState()
-      window.api.setSession({ version: 3, project: s.project, filePath: s.filePath, dirty: s.dirty }).catch(() => {})
+      window.api.setSession({ version: 3, project: s.project, filePath: s.filePath, dirty: s.dirty, savedAt: Date.now() }).catch(() => {})
     }, 1000)
     return () => window.clearTimeout(sessionTimer.current)
   }, [doc.revision, doc.ready, unlocked])
@@ -279,6 +282,7 @@ export default function App(): React.JSX.Element {
   const loadProject = useCallback(
     ({ project: p, filePath }: OpenedProject) => {
       projectLoaded.current = true
+      setRecovered(null)
       store.load(p, filePath)
       void checkMissing(p.media, p.audio)
     },
@@ -582,7 +586,10 @@ export default function App(): React.JSX.Element {
     onSelectPanel: setSelectedPanel,
     onRender: updateRender,
     onPanel: updatePanel,
-    onReroll: () => store.regenerate('Reshuffle panels', true),
+    onReroll: () => {
+      if (project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) return
+      store.regenerate('Reshuffle panels', true)
+    },
     onExport: () => setRendering(true),
     presets: settings.layoutPresets ?? [],
     onPresets: (layoutPresets) => patchSettings({ layoutPresets })
@@ -648,7 +655,16 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'montage' &&
         (mode === 'quick' ? (
-          <QuickView ctx={ctx} layout={modeLayout} onLayout={setModeLayout} footer={<TimelineView timeline={timeline} audio={audio} />} />
+          <QuickView
+            ctx={ctx}
+            layout={modeLayout}
+            onLayout={setModeLayout}
+            footer={
+              <div className="quick-timeline">
+                <TimelineView project={project} timeline={timeline} editable={false} />
+              </div>
+            }
+          />
         ) : (
           <AdvancedView
             ctx={ctx}
@@ -656,8 +672,9 @@ export default function App(): React.JSX.Element {
             onLayout={setModeLayout}
             timeline={
               <TimelineView
+                project={project}
                 timeline={timeline}
-                audio={audio}
+                editable
                 scenes={sceneStrip}
                 selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
                 onSelectScenes={setSelectedScenes}
@@ -667,6 +684,30 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
+      {recovered && (
+        <div className="recovery-bar" role="status">
+          <span>
+            Recovered unsaved changes from your last session
+            {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}.
+          </span>
+          {recovered.filePath && (
+            <button
+              title="Throw away the recovered changes and reopen the project as last saved"
+              onClick={async () => {
+                const file = recovered.filePath!
+                const res = await window.api.openRecent(file)
+                if ('error' in res) setNotice(res.error)
+                else loadProject(res)
+              }}
+            >
+              Discard and open saved file
+            </button>
+          )}
+          <button className="primary" onClick={() => setRecovered(null)}>
+            Keep changes
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="toast" onClick={() => setNotice(null)}>
           {notice}

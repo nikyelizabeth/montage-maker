@@ -1,0 +1,59 @@
+import { useSyncExternalStore } from 'react'
+import { allRefs, refKey, type ClipRef } from '../../../shared/montage/edit'
+import type { Arrangement } from '../../../shared/montage/model'
+import * as store from './project'
+
+/**
+ * Selected timeline clips, by `scene/panel/clip` key. Not part of the project or its history;
+ * clips that disappear (undo, regenerate, another project) drop out of the selection.
+ */
+export interface Selection {
+  keys: ReadonlySet<string>
+  /** Last clip clicked without Shift: where a Shift range starts. */
+  anchor: string | null
+}
+
+let sel: Selection = { keys: new Set(), anchor: null }
+const listeners = new Set<() => void>()
+
+function emit(next: Selection): void {
+  sel = next
+  for (const l of listeners) l()
+}
+
+export const getSelection = (): Selection => sel
+
+export function setSelection(keys: Iterable<string>, anchor: string | null = sel.anchor): void {
+  emit({ keys: new Set(keys), anchor })
+}
+
+export const clearSelection = (): void => {
+  if (sel.keys.size || sel.anchor) emit({ keys: new Set(), anchor: null })
+}
+
+export function selectedRefs(): ClipRef[] {
+  const order = allRefs(store.getState().project.arrangement)
+  return order.filter((r) => sel.keys.has(refKey(r)))
+}
+
+let seen: Arrangement | null = null
+let existing = new Set<string>()
+store.subscribe(() => {
+  const a = store.getState().project.arrangement
+  if (a === seen) return
+  seen = a
+  if (!sel.keys.size && !sel.anchor) return
+  existing = new Set(allRefs(a).map(refKey))
+  const keep = [...sel.keys].filter((k) => existing.has(k))
+  const anchor = sel.anchor && existing.has(sel.anchor) ? sel.anchor : null
+  if (keep.length !== sel.keys.size || anchor !== sel.anchor) emit({ keys: new Set(keep), anchor })
+})
+
+function subscribe(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useSelection(): Selection {
+  return useSyncExternalStore(subscribe, getSelection)
+}

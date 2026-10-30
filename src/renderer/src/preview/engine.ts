@@ -3,6 +3,8 @@ import type { Scene, ScenePanel } from '../../../shared/montage/model'
 import {
   barBlurRadius,
   clipIndexAt,
+  combineFlips,
+  croppedSize,
   decodeTime,
   musicPlan,
   outputDuration,
@@ -249,6 +251,11 @@ export class PreviewEngine {
     return this.state
   }
 
+  /** The clock's time right now (state updates are throttled). */
+  now(): number {
+    return this.clock.now()
+  }
+
   subscribe(cb: (s: PreviewState) => void): () => void {
     this.listeners.add(cb)
     cb(this.state)
@@ -377,12 +384,16 @@ export class PreviewEngine {
     const panels: PanelPaint[] = scene.panels.map((panel, i) => {
       const rect = this.rects[i] ?? this.rects[0]
       const framing = panelFraming(p.render, p.panels[panel.index])
-      const paintOf = (extra: Partial<PanelPaint>, item?: MediaItem): PanelPaint => {
-        const fit = item ? resolveFit(framing.fit, item.width, item.height, rect.w, rect.h) : 'contain'
-        const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
-        return { rect, flip: panel.flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, ...extra }
-      }
       const pf = panelFrameAt(scene, panel, local, fps, (id) => this.items.get(id))
+      const paintOf = (extra: Partial<PanelPaint>, item?: MediaItem): PanelPaint => {
+        const crop = item ? pf?.clip.crop : undefined
+        const size = item ? croppedSize(item.width, item.height, crop) : null
+        const fit = size ? resolveFit(framing.fit, size.w, size.h, rect.w, rect.h) : 'contain'
+        const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
+        // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
+        const flip = item ? combineFlips(panel.flip, pf?.clip.flip ?? 'none') : panel.flip
+        return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
+      }
       const item = pf?.clip.sourceId ? this.items.get(pf.clip.sourceId) : undefined
       if (!pf || !item || item.missing) {
         this.videos.idle(i)

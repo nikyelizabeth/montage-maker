@@ -15,7 +15,7 @@ import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shar
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
-import { barBlurRadius, clipFrames, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
+import { barBlurRadius, clipFrames, croppedSize, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { AudioTrack, FilterName, FitMode, Flip, Letterbox, MediaItem, PanelConfig, Project, RenderProgress, RenderSettings } from '../shared/types'
 
@@ -107,7 +107,16 @@ const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/
 /** Fit or Fill for this clip in this panel (Adaptive decided from the item's shape). */
 function clipFit(clip: Clip, look: Look): 'contain' | 'cover' {
   if (!clip.item) return look.fit === 'cover' ? 'cover' : 'contain'
-  return resolveFit(look.fit, clip.item.width, clip.item.height, look.cw, look.ch)
+  const size = croppedSize(clip.item.width, clip.item.height, clip.crop)
+  return resolveFit(look.fit, size.w, size.h, look.cw, look.ch)
+}
+
+/** FFmpeg crop for a clip's crop rectangle (even sizes for 4:2:0), or ''. */
+function cropFilter(clip: Clip): string {
+  const c = clip.crop
+  if (!c) return ''
+  const n = (v: number): string => v.toFixed(4)
+  return `crop=w='max(2,floor(iw*${n(c.w)}/2)*2)':h='max(2,floor(ih*${n(c.h)}/2)*2)':x='floor(iw*${n(c.x)})':y='floor(ih*${n(c.y)})',`
 }
 
 /** Seconds into the source a clip starts at (moving media only). */
@@ -124,6 +133,8 @@ function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings,
   if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
   else if ((fit === 'contain' || !clip.item) && look.background !== BLACK) extra.push(`bg:${look.background}`)
   if (inPoint(clip)) extra.push(`in:${inPoint(clip).toFixed(4)}`)
+  if (clip.item && clip.crop) extra.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
+  if (clip.item && clip.flip && clip.flip !== 'none') extra.push(`flip:${clip.flip}`)
   const parts = [
     SEGMENT_VERSION,
     clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
@@ -174,6 +185,7 @@ function planScene(
     const src = l.mirrorOf === null ? undefined : laneIndex.get(l.mirrorOf)
     owner.set(l.panel, src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
   })
+  const { f0, f1 } = sceneFrames(scene, F)
   const lanes: LanePlan[] = []
   timeline.lanes.forEach((lane, i) => {
     if (owner.get(lane.panel) !== lane.panel) return
@@ -181,21 +193,37 @@ function planScene(
     const src = lane.mirrorOf === null ? lane : timeline.lanes[laneIndex.get(lane.mirrorOf)!]
     const look = looks[i]
     const segments: Segment[] = []
-    for (const clip of src.clips) {
-      const { frames, play } = clipFrames(clip, F)
-      if (frames <= 0) continue
+    const add = (clip: Clip, frames: number, play: number): void => {
       const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
       const key = segmentKey(clip, frames, play, s, look, sig, tag)
       segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play, look })
     }
+    for (const clip of src.clips) {
+      const { frames, play } = clipFrames(clip, F)
+      if (frames > 0) add(clip, frames, play)
+    }
+    // A panel edited shorter than its scene shows the background for the rest, as the preview does.
+    const need = Math.max(...timeline.lanes.filter((l) => owner.get(l.panel) === lane.panel).map((l) => Math.round(l.offset * F))) + (f1 - f0)
+    const have = segments.reduce((n, g) => n + g.frames, 0)
+    if (have < need) {
+      const filler: Clip = { item: null, start: have / F, duration: (need - have) / F, hold: 0, filter: 'none' }
+      add(filler, need - have, need - have)
+    }
     lanes.push({ scene: index, lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) })
   })
-  const { f0, f1 } = sceneFrames(scene, F)
   return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes }
 }
 
-/** The picture part of a segment's filter graph: scaled, framed and filtered to exactly the panel. */
-function frameGraph(item: MediaItem, clip: Clip, look: Look, filters: string): string {
+/**
+ * The picture part of a segment's filter graph: cropped (when the clip says so), scaled, framed and
+ * filtered to exactly the panel, then mirrored for a flipped clip.
+ */
+function frameGraph(clip: Clip, look: Look, filters: string): string {
+  const framed = framedGraph(clip, look, filters).replace(/^\[0:v\]/, `[0:v]${cropFilter(clip)}`)
+  return `${framed}${FLIPS[clip.flip ?? 'none']}`
+}
+
+function framedGraph(clip: Clip, look: Look, filters: string): string {
   const { cw, ch } = look
   const fit = clipFit(clip, look)
   if (fit === 'cover') {
@@ -242,7 +270,12 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     if (item.kind === 'image' && needsImagePipe(item.path, item.orientation)) {
       // HEIC/AVIF or EXIF-rotated: decode upright with sharp, piped in (no plaintext copy on disk).
       const img = await openImage(item.path)
-      stdin = await img.resize(cw * 2, ch * 2, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer()
+      // A cropped clip keeps the detail its crop needs.
+      const c = seg.clip.crop ?? { w: 1, h: 1 }
+      stdin = await img
+        .resize(Math.ceil((cw * 2) / c.w), Math.ceil((ch * 2) / c.h), { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 92 })
+        .toBuffer()
       input = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0']
     } else if (item.kind === 'image') {
       input = ['-framerate', String(F), '-i', item.path]
@@ -256,7 +289,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
       .map((f) => `,${FILTERS[f as FilterName]}`)
       .join('')
     // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-    graph = `${frameGraph(item, seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`
+    graph = `${frameGraph(seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`
   }
 
   try {

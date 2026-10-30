@@ -1,4 +1,4 @@
-import type { FitMode, MediaItem } from '../types'
+import type { FitMode, Flip, MediaItem } from '../types'
 import type { Arrangement, ClipInstance, Scene, ScenePanel } from './model'
 
 /**
@@ -169,6 +169,18 @@ export function fitRect(
   const dw = Math.max(2, Math.min(ew, Math.floor(cw / 2) * 2))
   const dh = Math.max(2, Math.min(eh, Math.floor(ch / 2) * 2))
   return { sx: 0, sy: 0, sw, sh, dx: Math.floor((cw - dw) / 4) * 2, dy: Math.floor((ch - dh) / 4) * 2, dw, dh }
+}
+
+/** Two mirrorings applied one after the other. */
+export function combineFlips(a: Flip, b: Flip): Flip {
+  const h = (a === 'h' || a === 'hv') !== (b === 'h' || b === 'hv')
+  const v = (a === 'v' || a === 'hv') !== (b === 'v' || b === 'hv')
+  return h && v ? 'hv' : h ? 'h' : v ? 'v' : 'none'
+}
+
+/** Size of a w x h picture after a clip's crop (0..1 of each side). */
+export function croppedSize(w: number, h: number, crop: { w: number; h: number } | undefined): { w: number; h: number } {
+  return crop ? { w: w * crop.w, h: h * crop.h } : { w, h }
 }
 
 /** Box-blur radius of blurred bars in a cw x ch panel (export: `boxblur=r:2`). */

@@ -79,7 +79,8 @@ export function normalizeSession(raw: unknown, defaults: RenderSettings): Sessio
   if (!raw || typeof raw !== 'object') return null
   const s = raw as Partial<SessionData> & Partial<LegacySession>
   if (s.version === 3 && s.project) {
-    return { version: 3, project: normalizeProject(s.project), filePath: s.filePath ?? null, dirty: !!s.dirty }
+    const savedAt = typeof s.savedAt === 'number' ? { savedAt: s.savedAt } : {}
+    return { version: 3, project: normalizeProject(s.project), filePath: s.filePath ?? null, dirty: !!s.dirty, ...savedAt }
   }
   if (!Array.isArray(s.media)) return null
   const project = normalizeProject({ version: 2, media: s.media, audio: s.audio, panels: s.panels, seed: s.seed, render: defaults })
