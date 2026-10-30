@@ -14,10 +14,12 @@ import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { workRoot } from './work'
 import {
   BASIS_LABELS,
+  CRITICAL_FREE,
   batchSpace,
   batchTime,
   dominantBasis,
   ESTIMATE_PIPELINE,
+  ESTIMATE_RATES,
   factorFor,
   fileSize,
   overallStatus,
@@ -67,7 +69,15 @@ let history: PerfRecord[] | null = null
 
 const validRecord = (r: unknown): r is PerfRecord => {
   const x = r as PerfRecord
-  return !!x && typeof x.key === 'string' && typeof x.prior === 'number' && typeof x.actual === 'number' && typeof x.at === 'number' && typeof x.cpu === 'string'
+  return (
+    !!x &&
+    typeof x.key === 'string' &&
+    typeof x.prior === 'number' &&
+    typeof x.actual === 'number' &&
+    typeof x.at === 'number' &&
+    typeof x.cpu === 'string' &&
+    (x.rates ?? 1) === ESTIMATE_RATES
+  )
 }
 
 async function loadHistory(): Promise<PerfRecord[]> {
@@ -90,7 +100,7 @@ async function addRecords(list: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg'
   const at = Date.now()
   for (const r of list) {
     if (!(r.prior > 0) || !(r.actual > 0) || !isFinite(r.actual / r.prior)) continue
-    all.push({ ...r, at, ...env, pipeline: ESTIMATE_PIPELINE })
+    all.push({ ...r, at, ...env, pipeline: ESTIMATE_PIPELINE, rates: ESTIMATE_RATES })
   }
   if (all.length > MAX_RECORDS) all.splice(0, all.length - MAX_RECORDS)
   await writeAppJson('perfhistory', all, true).catch(() => {})
@@ -106,7 +116,7 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
   const records: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[] = []
   for (const p of priorStages(w, machineFor(plan))) {
     const ms = stats.ms[p.stage]
-    if (ms === undefined || stats.fellBack.includes(p.stage) || p.seconds < 0.3 || ms < 300) continue
+    if (ms === undefined || stats.fellBack.includes(p.stage) || p.seconds < 0.15 || ms < 150) continue
     records.push({ source, key: p.key, prior: p.seconds, actual: ms / 1000 })
   }
   const audio = w.audio.mode === 'none' ? 0 : (192_000 * (w.outFrames / w.fps)) / 8
@@ -143,7 +153,7 @@ async function benchmarkRecords(env: Environment): Promise<PerfRecord[]> {
     const priors = priorStages({ ...w, segEncoder: run.encoder.kind }, machineFor(plan))
     const prior = (id: string): number => priors.find((p) => p.stage === id)?.seconds ?? 0
     const keyOf = (id: string): string => priors.find((p) => p.stage === id)!.key
-    const common = { at: saved.at, ...env, pipeline: ESTIMATE_PIPELINE, source: 'benchmark' as const }
+    const common = { at: saved.at, ...env, pipeline: ESTIMATE_PIPELINE, rates: ESTIMATE_RATES, source: 'benchmark' as const }
     out.push({ ...common, key: keyOf('prepare'), prior: prior('prepare'), actual: run.montage.segmentsMs / 1000 })
     out.push({ ...common, key: keyOf('compose'), prior: prior('compose') + prior('finalize'), actual: run.montage.finalMs / 1000 })
     out.push({ ...common, key: sizeKey(w), prior: priorVideoBytes(w), actual: run.montage.sizeBytes })
@@ -244,7 +254,12 @@ export interface QueueAhead {
   time: Range
   /** Finished videos they will still write, by folder. */
   outputs: { dir: string; bytes: number }[]
+  /** Their videos still to render: clips and scenes they prepare are already made by the time this one runs. */
+  renders?: { project: Project; batches: SnapshotBatch[]; range?: { start: number; end: number }; plan: Budget }[]
 }
+
+/** Exports queued ahead whose cache files are worked out; more than this are left out (rarely matters). */
+const AHEAD_DESCRIBED = 5
 
 const recent: ExportEstimate[] = []
 
@@ -264,7 +279,9 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const fmt = formatOf(project.render)
   const plan = budgetFor({ units: project.media.length })
   const env = environment()
-  const paths = [...new Set([...project.media.map((m) => m.path), ...project.audio.map((a) => a.path), ...overlayPaths(project)])]
+  const aheadRenders = (ahead?.renders ?? []).slice(0, AHEAD_DESCRIBED)
+  const pathsOf = (p: Project): string[] => [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path), ...overlayPaths(p)]
+  const paths = [...new Set([...pathsOf(project), ...aheadRenders.flatMap((r) => pathsOf(r.project))])]
   const sigs = await signaturesFor(paths, signal)
   if (signal.aborted) throw new Error('cancelled')
   const [names, codecOf, stored, bench] = await Promise.all([
@@ -277,6 +294,15 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const cacheNames = new Set(names)
   const finalEnc = formatEncoderNow(fmt, plan.encoder)
   const produced = new Set<string>()
+  for (const r of aheadRenders) {
+    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder).encoder
+    for (const b of r.batches) {
+      await yieldNow()
+      if (signal.aborted) throw new Error('cancelled')
+      const p = b.panel ? panelProject(r.project, b.panel) : r.project
+      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf })
+    }
+  }
   const machine = machineFor(plan)
   const range = snap.request?.scope === 'range' ? snap.request.range : undefined
   const count = snap.batches.length
@@ -351,7 +377,13 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   if (w0 && w0.finalEncoder !== 'x264' && compose?.split?.bound === 'filter' && compose.mid > 5) {
     notes.push(`The graphics card encodes, but laying out ${w0.panels > 1 ? `${w0.panels} panels` : 'the picture'} runs on the CPU and sets the pace.`)
   }
-  if (workloads.some((w) => w.segments.shared > 0)) notes.push('Clips shared between the videos of this export are prepared once and counted once.')
+  if (workloads.some((w) => w.segments.shared > 0)) {
+    notes.push(
+      aheadRenders.length
+        ? 'Clips this export shares with its other videos or with exports queued ahead are prepared once, by whichever runs first, and counted once.'
+        : 'Clips shared between the videos of this export are prepared once and counted once.'
+    )
+  }
 
   const est: ExportEstimate = {
     snapshot: snap.id,
@@ -400,8 +432,8 @@ export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, r
   const needs = volumeNeeds(perBatch, volumes, roleVolume, reservedBytes ? { [roleVolume.output]: reservedBytes } : {})
   const bad = needs.find((n) => n.status === 'insufficient')
   if (!bad) return null
-  const gb = (n: number): string => `${(n / 1e9).toFixed(1)} GB`
-  return `Not enough disk space on ${bad.name}: at least ${gb(bad.need.low)} is needed and ${gb(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free.`
+  const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`)
+  return `Not enough disk space on ${bad.name}: at least ${size(bad.need.low)} is needed with ${size(CRITICAL_FREE)} left over, and ${size(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free.`
 }
 
 /** Space items for one workload with the current measurements (for checks during a job). */

@@ -492,6 +492,7 @@ export function addRenderJob(input: Project, outputDir: string, skippedInputs: s
 export function queueAhead(id?: string): QueueAhead {
   const time = { low: 0, mid: 0, high: 0 }
   const outputs: QueueAhead['outputs'] = []
+  const renders: NonNullable<QueueAhead['renders']> = []
   for (const j of jobs) {
     if (j.id === id) break
     if (j.status !== 'running' && j.status !== 'queued') continue
@@ -511,8 +512,10 @@ export function queueAhead(id?: string): QueueAhead {
     j.batches.forEach((b, i) => {
       if (b.status !== 'done' && j.estimate?.batches[i]) outputs.push({ dir: b.out ? path.dirname(b.out) : j.outputDir, bytes: j.estimate.batches[i].size.mid })
     })
+    const pending = j.batches.filter((b) => b.status !== 'done').map((b) => ({ index: b.index, panel: b.panel }))
+    if (pending.length) renders.push({ project: j.project, batches: pending, range: j.export?.scope === 'range' ? j.export.range : undefined, plan: j.plan ?? legacyPlan() })
   }
-  return { time, outputs }
+  return { time, outputs, renders }
 }
 
 /** A render job's remaining processing time: live while it runs, from its estimate otherwise. */
@@ -534,7 +537,13 @@ function remainingRange(j: RenderJob): Range {
 export async function changeJobOutputDir(id: string, dir: string): Promise<void> {
   const job = jobs.find((j) => j.id === id)
   if (!job || job.type !== 'render') throw new Error('No such export.')
-  if (running?.id === id || (job.status !== 'paused' && job.status !== 'failed')) throw new Error('Pause the export first.')
+  if (job.status !== 'paused' && job.status !== 'failed') throw new Error('Pause the export first.')
+  if (running?.id === id) {
+    // Paused between clips: clips in progress are dropped (finished ones stay cached) so the video restarts in the new folder.
+    running.abort.abort()
+    for (let i = 0; i < 300 && running?.id === id; i++) await new Promise((r) => setTimeout(r, 100))
+    if (running?.id === id) throw new Error('The export is still stopping. Try again in a moment.')
+  }
   const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => b.out && samePath(b.out, r)))
   const taken: string[] = []
   for (const b of job.batches) {
@@ -870,6 +879,10 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     let phasePaused = 0
     const batchStart = Date.now()
     const pausedAtStart = pausedMs
+    /** Several clip workers wait at once while paused: the pause is counted once, from the first to the last. */
+    let pauseWaiters = 0
+    let pauseFrom = 0
+    const pausedByPhase: Partial<Record<StageId, number>> = {}
     const dirs = [path.dirname(b.out), workRoot(), renderCacheDir()]
     const freeStart: Record<string, number | null> = {}
     const freeLow: Record<string, number | null> = {}
@@ -879,7 +892,8 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
       if (job.spacePaused || job.status !== 'running') return
       job.spacePaused = true
       const mb = Math.round(free / 1e6)
-      const safe = phase === undefined || phase === 'prepare'
+      // Clips already being prepared keep writing; below half the threshold they are stopped too.
+      const safe = (phase === undefined || phase === 'prepare') && free >= CRITICAL_FREE / 2
       job.error = safe
         ? `Paused: ${drive} is almost full (${mb} MB free). Clips already prepared are kept. Free up space or choose another output folder, then resume.`
         : `Stopped safely: ${drive} is almost full (${mb} MB free). The unfinished video was removed; prepared clips and finished scenes are kept. Free up space or choose another output folder, then resume.`
@@ -924,10 +938,13 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
           lastEta = null
         },
         onStats: (st) => {
-          void recordStats(st, plan())
+          // Time spent paused isn't work: taken off the stage it happened in before learning from it.
+          const ms = { ...st.ms }
+          for (const [k, v] of Object.entries(pausedByPhase) as [StageId, number][]) if (ms[k] !== undefined) ms[k] = Math.max(0, ms[k]! - v)
+          void recordStats({ ...st, ms }, plan())
           const m: JobMeasurement = {
             batch: bi,
-            ms: st.ms,
+            ms,
             totalMs: Date.now() - batchStart - (pausedMs - pausedAtStart),
             outputBytes: st.outputBytes,
             segmentBytes: st.segmentBytes,
@@ -942,10 +959,13 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
           job.finalEncoder = label
           changed()
         },
-        onFallback: (stage, from, reason) => {
-          applyFallback(job, from, reason)
+        onFallback: (_stage, from, reason) => applyFallback(job, from, reason),
+        onCpuRetry: (stage, from) => {
           const w = workload
           if (!w) return
+          // The stage starts over: its speed so far was the failed encoder's.
+          phaseStart = Date.now()
+          phasePaused = 0
           // Estimate again with the CPU doing the stage that failed.
           const cpu: BatchWorkload = stage === 'segments' ? { ...w, segEncoder: 'x264' } : { ...w, finalEncoder: 'x264' }
           const old = stages ? stages.reduce((n, s) => n + s.mid, 0) : 0
@@ -963,10 +983,18 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
           changed()
         },
         waitIfPaused: async () => {
-          const t = Date.now()
-          while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
-          pausedMs += Date.now() - t
-          phasePaused += Date.now() - t
+          if (job.status !== 'paused' || signal.aborted) return
+          if (pauseWaiters++ === 0) pauseFrom = Date.now()
+          try {
+            while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
+          } finally {
+            if (--pauseWaiters === 0) {
+              const d = Date.now() - pauseFrom
+              pausedMs += d
+              phasePaused += d
+              if (phase) pausedByPhase[phase] = (pausedByPhase[phase] ?? 0) + d
+            }
+          }
         },
         onProgress: (p) => {
           const now = Date.now()

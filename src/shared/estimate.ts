@@ -15,6 +15,12 @@ import type { EncoderKind, OutputQuality } from './perf'
  */
 export const ESTIMATE_PIPELINE = 1
 
+/**
+ * Bump when the built-in rates below change: a record stores measured ÷ predicted, so records
+ * made against other rates would correct the wrong number and are dropped.
+ */
+export const ESTIMATE_RATES = 2
+
 /** Stages in the order the pipeline runs them (one after another; see `stageOverlap`). */
 export type StageId = 'prepare' | 'assemble' | 'audio' | 'overlays' | 'compose' | 'finalize'
 export const STAGES: StageId[] = ['prepare', 'assemble', 'audio', 'overlays', 'compose', 'finalize']
@@ -78,7 +84,7 @@ export interface BatchWorkload {
     allMpf: Record<SegKind, number>
   }
   /** Panel streams joined from segments (work folder), for the scenes that need composing. */
-  lanes: { files: number; mpfByKind: Record<SegKind, number>; maxSegments: number; maxMpf: number }
+  lanes: { files: number; entries: number; mpfByKind: Record<SegKind, number>; maxSegments: number; maxMpf: number }
   compose: {
     /** Scene composites (multi-scene only) and how many are cached. */
     composites: number
@@ -130,15 +136,17 @@ const R = {
   segHw: 0.0008,
   /** Composition: decoding panel streams (core-s/MPF), laying out (single filter thread, s/MPF), overlays. */
   laneDecode: 0.0025,
-  layout: 0.003,
+  layout: 0.0013,
   /** Per panel per frame: decoder hand-off, scaling setup and one overlay step (filter thread). */
-  panelFrame: 0.0002,
+  panelFrame: 0.00004,
   overlay: 0.004,
   /** Per FFmpeg composition process. */
-  passOverhead: 0.8,
+  passOverhead: 0.6,
   /** Copying files (concat without re-encoding): bytes per second, plus per process. */
   copyBps: 400e6,
   copyOverhead: 0.08,
+  /** Each segment listed in a join: the concat demuxer opens and checks it. */
+  concatEntry: 0.0015,
   textImage: 0.08,
   layerImage: 0.15,
   audioProbe: 0.15,
@@ -227,7 +235,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     out.push({
       stage: 'assemble',
       key: 'assemble',
-      seconds: w.lanes.files ? (w.lanes.files * R.copyOverhead + (bytes * chunks) / R.copyBps) : 0,
+      seconds: w.lanes.files ? w.lanes.files * R.copyOverhead + w.lanes.entries * R.concatEntry + (bytes * chunks) / R.copyBps : 0,
       detail: w.lanes.files ? `${plural(w.lanes.files, 'panel stream')} joined from prepared clips without re-encoding` : 'No panel streams to join (all scenes are cached).'
     })
   }
@@ -315,6 +323,8 @@ export interface PerfRecord {
   gpu: string
   ffmpeg: string
   pipeline: number
+  /** `ESTIMATE_RATES` when recorded (missing: 1). */
+  rates?: number
   source: 'export' | 'sample' | 'benchmark'
   /** A `StagePrior.key`, or `size|…` / `segbytes|…` for sizes. */
   key: string
@@ -368,18 +378,18 @@ const ROUGH: Factor = { mid: 1, low: 0.5, high: 2, basis: 'rough', count: 0 }
 /**
  * Correction for one key: weighted median of measured/predicted, closer workloads and newer
  * measurements weighing more. The range widens with fewer measurements and never claims more
- * precision than ±10%. Without measurements for this key, other stages' measurements on this
+ * precision than ±15% (runs of the same export on one computer vary about that much). Without measurements for this key, other stages' measurements on this
  * computer give a wider, general correction; without any, the built-in rates stand (×0.5–2).
  */
 export function factorFor(records: PerfRecord[], env: Environment, key: string, prior: number, usesGpu: boolean, now = Date.now()): Factor {
-  const pick = (want: 'full' | 'partial'): { v: number; w: number; source: PerfRecord['source'] }[] =>
+  const pick = (want: 'full' | 'partial'): { v: number; w: number; size: number; source: PerfRecord['source'] }[] =>
     records
       .filter((r) => r.key === key && r.prior > 0 && r.actual > 0 && recordMatch(r, env, usesGpu) === want)
       .map((r) => {
         const size = prior > 0 ? Math.exp(-Math.abs(Math.log(r.prior / prior)) / 2) : 1
         const age = Math.exp(-(now - r.at) / (90 * 86400_000))
         const w = size * (0.3 + 0.7 * age) * (r.source === 'export' ? 1 : r.source === 'sample' ? 1.5 : 0.7)
-        return { v: r.actual / r.prior, w, source: r.source }
+        return { v: r.actual / r.prior, w, size, source: r.source }
       })
   let list = pick('full')
   let older = false
@@ -398,9 +408,12 @@ export function factorFor(records: PerfRecord[], env: Environment, key: string, 
   const sorted = [...list].sort((a, b) => a.v - b.v)
   const mid = quantile(sorted, 0.5)
   const n = sorted.length
-  const minSpread = n >= 5 ? 0.1 : n >= 2 ? 0.2 : 0.3
+  const minSpread = n >= 5 ? 0.15 : n >= 2 ? 0.25 : 0.35
   const lo = Math.min(quantile(sorted, 0.15) / mid, 1 - minSpread)
   const hi = Math.max(quantile(sorted, 0.85) / mid, 1 + minSpread)
+  // Only much smaller or bigger jobs measured (none within about 3×): fixed costs and scaling differ, so it stays rough.
+  const unlike = Math.max(...sorted.map((x) => x.size)) < 0.6
+  if (unlike) return { mid, low: mid * Math.min(0.6, lo / 1.5), high: mid * Math.max(1.7, hi * 1.5), basis: 'rough', count: n }
   const widen = older ? 1.25 : 1
   const sources = new Set(sorted.map((x) => x.source))
   const basis: Basis = older ? 'older' : sources.has('export') ? 'similar' : sources.has('sample') ? 'sample' : 'benchmark'
@@ -622,7 +635,8 @@ export function volumeNeeds(perBatch: SpaceItem[][], volumes: Volume[], roleVolu
     const res = reserved[v.id] ?? 0
     const margin = safetyMargin(need.high)
     const free = v.free === null ? null : Math.max(0, v.free - res)
-    const status: SpaceStatus = free === null ? 'unknown' : free < need.low ? 'insufficient' : free < need.high + margin ? 'low' : 'ready'
+    // Leaving less than CRITICAL_FREE would make the export stop part-way, so that floor counts as needed.
+    const status: SpaceStatus = free === null ? 'unknown' : free < need.low + CRITICAL_FREE ? 'insufficient' : free < need.high + margin ? 'low' : 'ready'
     return { id: v.id, name: v.name, roles, free: v.free, reserved: res, need, margin, status, items }
   })
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { InfoTip } from './InfoTip'
 import { formatBytes } from './StorageDialog'
 import { formatTime } from '../../../shared/timeline'
-import { BASIS_LABELS, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
+import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
 
@@ -64,7 +64,7 @@ function volumeLine(v: VolumeNeed): string {
 function volumeAdvice(v: VolumeNeed): string | null {
   const free = v.free === null ? null : Math.max(0, v.free - v.reserved)
   if (v.status === 'insufficient' && free !== null) {
-    return `${v.name} needs at least ${formatBytes(v.need.low - free)} more free space: at least ${formatBytes(v.need.low)} is needed and ${formatBytes(free)} is free.`
+    return `${v.name} needs at least ${formatBytes(v.need.low + CRITICAL_FREE - free)} more free space: at least ${formatBytes(v.need.low)} is needed, ${formatBytes(CRITICAL_FREE)} has to stay free while it renders, and ${formatBytes(free)} is free.`
   }
   if (v.status === 'low' && free !== null) {
     return `${v.name} may run short: up to ${formatBytes(v.need.high)} may be needed, plus a ${formatBytes(v.margin)} safety margin, and ${formatBytes(free)} is free.`
@@ -353,7 +353,7 @@ function EstimateDetails({ est, quick }: { est: ExportEstimate; quick: boolean }
         Stages run one after another. Within preparation several clips are made at the same time, and when composing, the encoder works while the picture is laid out,
         so those parts overlap rather than add up.
         {first.segments.total > 0 &&
-          ` ${first.segments.cached.toLocaleString()} of ${first.segments.total.toLocaleString()} clip segments are already prepared${first.segments.shared ? `, ${first.segments.shared.toLocaleString()} are shared with an earlier file` : ''}.`}
+          ` ${first.segments.cached.toLocaleString()} of ${first.segments.total.toLocaleString()} clip segments are already prepared${first.segments.shared ? `, ${first.segments.shared.toLocaleString()} are made by an earlier file or an export queued ahead` : ''}.`}
         {first.composites.total > 1 && ` ${first.composites.cached} of ${first.composites.total} scenes are already composed.`}
       </p>
       <table className="estimate-table">
@@ -383,7 +383,8 @@ function EstimateDetails({ est, quick }: { est: ExportEstimate; quick: boolean }
       <p className="hint">
         Paths on the same drive share its free space and are counted together. Files already in the render cache take no new space. A drive counts as Ready when it has
         room for the largest likely amount plus a safety margin (10%, at least 1 GB) for estimate error and other programs; it is Insufficient only when even the
-        smallest likely amount doesn’t fit. Space is checked again before each video starts and every few seconds while it renders.
+        smallest likely amount doesn’t fit with {formatBytes(CRITICAL_FREE)} left over. Space is checked again before each video starts and every few seconds while it
+        renders; if a drive drops below {formatBytes(CRITICAL_FREE)} free, the export pauses or stops safely, keeping finished work.
       </p>
       {est.notes.map((n) => (
         <p key={n} className="hint">

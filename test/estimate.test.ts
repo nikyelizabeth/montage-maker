@@ -45,7 +45,7 @@ function workload(patch: Partial<BatchWorkload> = {}): BatchWorkload {
     panels: 2,
     streams: 2,
     segments: { total: 300, cached: 0, shared: 0, fresh, blurred: 0, filtered: 0, codecs: { h264: fresh.video.srcMpf }, allMpf: all },
-    lanes: { files: 2, mpfByKind: all, maxSegments: 150, maxMpf: (all.video + all.image) / 2 },
+    lanes: { files: 2, entries: 300, mpfByKind: all, maxSegments: 150, maxMpf: (all.video + all.image) / 2 },
     compose: { composites: 1, cached: 0, layoutMpf: 9000 * 2.07, inMpf: 9000 * 2.07, encodeMpf: 9000 * 2.07, panelFrames: 9000 * 2, passes: 1 },
     final: 'single',
     joinedMpf: 0,
@@ -78,8 +78,17 @@ test('matching exports correct the estimate and narrow the range', () => {
   const f = factorFor(records, env, 'prepare|x264', 100, false)
   assert.equal(f.basis, 'similar')
   assert.ok(Math.abs(f.mid - 2) < 0.06)
-  assert.ok(f.low <= f.mid * 0.9 + 1e-9 && f.high >= f.mid * 1.1 - 1e-9, 'never narrower than ±10%')
+  assert.ok(f.low <= f.mid * 0.85 + 1e-9 && f.high >= f.mid * 1.15 - 1e-9, 'never narrower than ±15%')
   assert.ok(f.high / f.low < 1.5)
+})
+
+test('measurements of much smaller jobs correct the rates but are not called similar', () => {
+  const tiny = [1, 1.1, 0.9].map((r) => rec('compose|h264|nvenc', 1.5, 1.5 * r * 0.6))
+  const f = factorFor(tiny, env, 'compose|h264|nvenc', 60, true)
+  assert.equal(f.basis, 'rough')
+  assert.ok(f.mid < 1)
+  assert.ok(f.high / f.low >= 1.7 / 0.6 - 0.01)
+  assert.equal(factorFor(tiny, env, 'compose|h264|nvenc', 3, true).basis, 'similar')
 })
 
 test('changed hardware or software lowers confidence; another CPU is ignored', () => {
@@ -185,6 +194,7 @@ test('space status: insufficient below the minimum, low within the margin, unkno
   const at = (free: number | null, reserved = 0): string =>
     volumeNeeds([items], [{ id: 'C', name: 'C:', roles: [], free }], { output: 'C', work: 'C', cache: 'C' }, reserved ? { C: reserved } : {})[0].status
   assert.equal(at(4e9), 'insufficient')
+  assert.equal(at(5.3e9), 'insufficient', 'the minimum fits but would leave the drive critically low')
   assert.equal(at(9e9), 'low')
   assert.equal(at(10.5e9), 'low', 'the safety margin applies on top of the high estimate')
   assert.equal(at(12e9), 'ready')

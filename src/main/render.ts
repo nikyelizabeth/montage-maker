@@ -126,6 +126,8 @@ export interface BatchHooks {
   plan: Budget
   /** A hardware encoder failed and the stage finished on the CPU instead. */
   onFallback: (stage: 'segments' | 'final', from: EncoderRef, reason: string) => void
+  /** A hardware encoder just failed and the stage starts again on the CPU (it takes longer now). */
+  onCpuRetry?: (stage: 'segments' | 'final', from: EncoderRef) => void
   /** Something worth checking in the result (e.g. the sound clips). */
   onWarning?: (text: string) => void
   /** Benchmark only: time each stage, plus a composition pass whose frames are discarded. */
@@ -930,11 +932,13 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     }
   }
   let laneFiles = 0
+  let laneEntries = 0
   let maxSegments = 0
   let maxMpf = 0
   for (const sc of laneScenes) {
     for (const p of sc.lanes) {
       laneFiles++
+      laneEntries += p.segments.length
       maxSegments = Math.max(maxSegments, p.segments.length)
       let m = 0
       for (const g of p.segments) {
@@ -990,7 +994,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     panels: Math.max(1, ...content.map((x) => x.panels.length)),
     streams: Math.max(1, ...scenes.map((sc) => sc.lanes.length)),
     segments: { total: unique.size, cached, shared, fresh, blurred, filtered, codecs, allMpf },
-    lanes: { files: laneFiles, mpfByKind: laneMpf, maxSegments, maxMpf },
+    lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
     compose,
     final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut ? 'reencode' : 'copy',
     joinedMpf,
@@ -1206,6 +1210,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     }
     blockEncoder(segEnc.testId!, reason)
     hooks.onFallback('segments', segEnc, reason)
+    hooks.onCpuRetry?.('segments', segEnc)
     stats?.fellBack.push('prepare')
     // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
     segEnc = CPU_ENCODER
@@ -1462,6 +1467,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       }
       await rm(part, { force: true }).catch(() => {})
       stats?.fellBack.push('compose', 'finalize')
+      hooks.onCpuRetry?.('final', finalEnc)
       // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
       // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
       await compose(CPU_ENCODER)
