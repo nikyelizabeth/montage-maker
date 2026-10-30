@@ -103,8 +103,9 @@ export class AudioMixer {
       if (list) list.push(e)
       else byChannel.set(e.channel, [e])
     }
-    const panelIds = [...byChannel.keys()].filter((c) => c !== 'music').sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
-    const keep = new Set(['music', ...panelIds.slice(0, MAX_PANEL_CHANNELS)])
+    const panelIds = [...byChannel.keys()].filter((c) => c.startsWith('panel:')).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
+    const overlayIds = [...byChannel.keys()].filter((c) => c.startsWith('overlay:'))
+    const keep = new Set(['music', ...panelIds.slice(0, MAX_PANEL_CHANNELS), ...overlayIds])
     this.dropped = Math.max(0, panelIds.length - MAX_PANEL_CHANNELS)
     for (const [id, ch] of this.channels) {
       if (!keep.has(id) || !byChannel.has(id)) {

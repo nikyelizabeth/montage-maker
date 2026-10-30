@@ -1,6 +1,7 @@
 import { audioEvents, audioMix, type AudioEvent } from '../../../shared/montage/audio'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
-import type { Arrangement, ClipInstance, Scene, ScenePanel } from '../../../shared/montage/model'
+import { clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
+import type { Arrangement, ClipInstance, Layer, Scene, ScenePanel } from '../../../shared/montage/model'
 import {
   barBlurRadius,
   clipFrames,
@@ -53,6 +54,8 @@ const PROXY_IMAGE_EXTS = ['.heic', '.heif', '.tif', '.tiff']
 const ext = (p: string): string => p.slice(p.lastIndexOf('.')).toLowerCase()
 const needsProxy = (m: MediaItem): boolean => m.kind !== 'image' || PROXY_IMAGE_EXTS.includes(ext(m.path))
 
+/** Moving overlay layers the preview plays at once (each keeps one video element). */
+const MAX_LAYER_VIDEOS = 8
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
 /** How long the picture may lag during playback before the clock waits for it. */
@@ -72,6 +75,7 @@ export class PreviewEngine {
   private audioKeys = new Set<string>()
   private images: ImageCache
   private videos: VideoPool
+  private layerVideos: VideoPool
   private project: Project | null = null
   private items = new Map<string, MediaItem>()
   /** Panel rectangles per scene, for the current output size and gutter. */
@@ -106,6 +110,7 @@ export class PreviewEngine {
     this.music = new AudioMixer(this.clock.ctx)
     this.images = new ImageCache(redraw)
     this.videos = new VideoPool(redraw)
+    this.layerVideos = new VideoPool(redraw)
     this.offProxy = window.api.preview.onProxy((r) => {
       if (!this.proxyPaths.includes(r.path) && !this.asked.has(r.path) && !this.audioKeys.has(r.path)) return
       this.proxies.set(r.path, 'file' in r ? mediaUrl(r.file) : false)
@@ -131,7 +136,7 @@ export class PreviewEngine {
     const duration = outputDuration(p.arrangement, p.render.fps)
     this.clock.duration = duration
     if (this.clock.now() > duration) this.clock.seek(duration)
-    const from = [p.arrangement, p.audio, p.render, p.panels, p.media]
+    const from = [p.arrangement, p.audio, p.render, p.panels, p.media, p.layerMedia]
     if (from.some((v, i) => v !== this.eventsFrom[i])) {
       this.eventsFrom = from
       this.events = audioEvents(p, p.arrangement, this.items)
@@ -184,7 +189,17 @@ export class PreviewEngine {
       seen.add(m.path)
       reqs.push({ path: m.path, kind: m.kind })
     }
-    const paths = reqs.map((r) => r.path)
+    for (const pl of this.placedLayers()) {
+      const m = pl.item
+      if (!m) continue
+      const r: ProxyRequest = m.alpha ? { path: m.path, kind: 'alpha' } : { path: m.path, kind: m.kind }
+      if (!m.alpha && !needsProxy(m)) continue
+      if (m.alpha && m.kind === 'image' && !PROXY_IMAGE_EXTS.includes(ext(m.path))) continue
+      if (seen.has(proxyKey(r))) continue
+      seen.add(proxyKey(r))
+      reqs.push(r)
+    }
+    const paths = reqs.map(proxyKey)
     // Sound of the videos that are heard (silent copies are what the picture plays).
     const sound: ProxyRequest[] = [...new Set(this.events.filter((e) => e.channel !== 'music').map((e) => e.path))].map((path) => ({ path, kind: 'audio' }))
     const keys = sound.map(proxyKey)
@@ -256,6 +271,7 @@ export class PreviewEngine {
     this.stalled = false
     this.clock.pause()
     this.videos.pauseAll()
+    this.layerVideos.pauseAll()
     this.music.pause()
     this.dirty = true
     this.emit(true)
@@ -373,6 +389,7 @@ export class PreviewEngine {
         this.clock.pause()
         this.stalled = true
         this.videos.pauseAll()
+        this.layerVideos.pauseAll()
         this.music.pause()
       }
     } else {
@@ -400,14 +417,21 @@ export class PreviewEngine {
     return (Math.round(panel.offset * fps) + Math.floor(local * fps + 1e-6)) / fps
   }
 
-  /** Draws time `t`; returns true when every panel shows its exact frame. */
+  /** Draws time `t`; returns true when every panel and layer shows its exact frame. */
   private render(t: number, playing: boolean): boolean {
-    const p = this.project!
-    const fps = p.render.fps
+    const fps = this.project!.render.fps
     const frameT = Math.max(0, Math.min(t, this.clock.duration - 1 / fps))
-    const background = p.render.background ?? '#000000'
     const F = Math.floor(frameT * fps + 1e-6)
     const frac = frameT * fps - F
+    const picture = this.renderPicture(F, frac, playing)
+    const layers = this.drawLayers(F, frac, playing)
+    return picture && layers
+  }
+
+  private renderPicture(F: number, frac: number, playing: boolean): boolean {
+    const p = this.project!
+    const fps = p.render.fps
+    const background = p.render.background ?? '#000000'
     const at = sceneAtFrame(p.arrangement, F, fps)
     if (!at) {
       paint(this.g, this.scale, background, [])
@@ -474,6 +498,124 @@ export class PreviewEngine {
       c.height = this.canvas.height
     }
     return this.layer
+  }
+
+  // ---- Overlay layers ----
+
+  private placedFrom: unknown[] = []
+  private placed: PlacedLayer[] = []
+  /** Moving layers keep their own video element (a slot each). */
+  private layerSlots = new Map<string, number>()
+  private shapes = new Map<string, HTMLImageElement>()
+
+  private placedLayers(): PlacedLayer[] {
+    const p = this.project!
+    const from = [p.arrangement, p.layerMedia, p.render]
+    if (from.some((v, i) => v !== this.placedFrom[i])) {
+      this.placedFrom = from
+      this.placed = placeLayers(p)
+      const moving = this.placed.filter((pl) => pl.item && pl.item.kind !== 'image').map((pl) => pl.layer.id)
+      this.layerSlots = new Map(moving.slice(0, MAX_LAYER_VIDEOS).map((id, i) => [id, i]))
+      this.layerVideos.setPanels(this.layerSlots.size)
+    }
+    return this.placed
+  }
+
+  /** Where the preview gets a layer's picture: its transparent stand-in when it has transparency. */
+  private layerUrl(m: MediaItem): string | false | undefined {
+    if (m.alpha) {
+      if (m.kind === 'image' && !PROXY_IMAGE_EXTS.includes(ext(m.path))) return mediaUrl(m.path)
+      return this.proxies.get(proxyKey({ path: m.path, kind: 'alpha' }))
+    }
+    return needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)
+  }
+
+  private shapeImage(l: Layer, w: number, h: number): HTMLImageElement | null {
+    const [W, H] = parseResolution(this.project!.render.resolution)
+    const svg = shapeSvg(l.shape!, w, h, shapeScale(W, H) * this.scale)
+    let img = this.shapes.get(svg)
+    if (!img) {
+      if (this.shapes.size > 64) this.shapes.clear()
+      img = new Image()
+      img.onload = () => {
+        this.dirty = true
+      }
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+      this.shapes.set(svg, img)
+    }
+    return img.complete && img.naturalWidth > 0 ? img : null
+  }
+
+  /** Draws the layers showing at frame `F` over the picture; false while one isn't ready. */
+  private drawLayers(F: number, frac: number, playing: boolean): boolean {
+    const placed = this.placedLayers()
+    const used = new Set<number>()
+    let exact = true
+    if (placed.length) {
+      const fps = this.project!.render.fps
+      const g = this.g
+      const k = this.scale
+      for (const pl of placed) {
+        if (F < pl.f0 || F >= pl.f1) continue
+        const l = pl.layer
+        const kf = F - pl.f0
+        const alpha = layerAlpha(l, kf, pl.f1 - pl.f0, fps)
+        const { box, item } = pl
+        let src: CanvasImageSource | null = null
+        if (l.shape && !item) {
+          src = this.shapeImage(l, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)))
+          if (!src) exact = false
+        } else if (item) {
+          const url = this.layerUrl(item)
+          if (url === undefined) this.askLayer(item)
+          if (!url) continue
+          if (item.kind === 'image') {
+            const f = this.images.get(url, box.w * k, box.h * k)
+            if (f === null) exact = false
+            src = f ? f.source : null
+          } else {
+            const slot = this.layerSlots.get(l.id)
+            if (slot === undefined) continue
+            used.add(slot)
+            const len = clipLength(l, item) ?? 0
+            const time = layerSourceTime(l, kf, fps, item)
+            const loop = (l.end ?? 'loop') === 'loop'
+            const want: VideoWant = { clip: `layer:${l.id}:${l.in ?? 0}`, url, time, now: playing ? time - 0.5 / fps + frac / fps : undefined, period: loop ? (item.naturalDuration ?? undefined) : undefined }
+            const holding = !loop && kf / fps >= len - 1 / fps
+            const r = this.layerVideos.frame(slot, want, null, playing, holding, fps)
+            if (!r.exact) exact = false
+            src = r.frame?.source ?? null
+          }
+        }
+        if (!src || alpha <= 0) continue
+        g.save()
+        g.setTransform(k, 0, 0, k, 0, 0)
+        if (pl.clip) {
+          g.beginPath()
+          g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
+          g.clip()
+        }
+        g.globalAlpha = Math.min(1, alpha)
+        g.translate(box.x + box.w / 2, box.y + box.h / 2)
+        if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
+        g.drawImage(src, -box.w / 2, -box.h / 2, box.w, box.h)
+        g.restore()
+      }
+    }
+    for (const slot of this.layerSlots.values()) if (!used.has(slot)) this.layerVideos.idle(slot)
+    return exact
+  }
+
+  private askLayer(m: MediaItem): void {
+    if (!m.alpha) return this.ask(m)
+    const key = proxyKey({ path: m.path, kind: 'alpha' })
+    if (this.asked.has(key)) return
+    this.asked.add(key)
+    void window.api.preview.proxies([{ path: m.path, kind: 'alpha' }], 'interactive').then((ready) => {
+      for (const [path, file] of Object.entries(ready)) if (file) this.proxies.set(path, mediaUrl(file))
+      this.dirty = true
+      this.updatePreparing()
+    })
   }
 
   private transitionsKey = ''
@@ -688,6 +830,7 @@ export class PreviewEngine {
     cancelAnimationFrame(this.raf)
     this.offProxy()
     this.videos.destroy()
+    this.layerVideos.destroy()
     this.images.clear()
     this.music.destroy()
     this.clock.close()

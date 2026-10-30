@@ -1,6 +1,7 @@
 import { DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type MediaItem, type Project } from '../types'
 import type { Arrangement, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
+import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, transitionDefaults, trimsOf, type Joins } from './transitions'
 
 /**
@@ -178,7 +179,8 @@ export function isLegacyMix(project: Pick<Project, 'audio' | 'render' | 'panels'
     m.master === 0 &&
     !m.limiter &&
     !(m.autoCrossfade > 0) &&
-    project.audio.every((t) => !t.gain)
+    project.audio.every((t) => !t.gain) &&
+    !a.layers?.some((l) => l.sound && !l.hidden)
   )
 }
 
@@ -210,7 +212,7 @@ function take(taken: [number, number][], a: number, b: number): void {
 }
 
 /** Every sound event of an arrangement, ordered by start time. */
-export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
+export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media' | 'layerMedia'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
   const s = project.render
   const F = s.fps
   const mix = audioMix(s)
@@ -333,5 +335,42 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
       })
     })
   }
+
+  // Overlay videos with their sound switched on (silent by default; any solo silences them).
+  if (!anySolo) events.push(...overlayEvents(project, a, withEnd))
   return events.sort((x, y) => x.at - y.at)
+}
+
+function overlayEvents(project: Pick<Project, 'render' | 'layerMedia'>, a: Arrangement, withEnd: (at: number, d: number, f: Fade[]) => Fade[]): AudioEvent[] {
+  if (!a.layers?.some((l) => l.sound)) return []
+  const F = project.render.fps
+  const out: AudioEvent[] = []
+  for (const pl of placeLayers({ layerMedia: project.layerMedia, render: project.render, arrangement: a }, a)) {
+    const { layer: l, item } = pl
+    if (!l.sound || !item || item.kind !== 'video' || item.hasAudio === false) continue
+    const gain = dbToGain(l.gain ?? 0)
+    const natural = item.naturalDuration ?? 0
+    if (gain <= 0 || natural <= 0) continue
+    const at = pl.f0 / F
+    const inPoint = Math.min(l.in ?? 0, natural)
+    const span = (pl.f1 - pl.f0) / F
+    const end = l.end ?? 'loop'
+    const duration = end === 'loop' ? span : Math.min(span, natural - inPoint)
+    if (duration <= 1e-4) continue
+    const fades: Fade[] = []
+    if (l.fadeIn) fades.push({ type: 'in', start: 0, length: Math.min(l.fadeIn, span) })
+    if (l.fadeOut) fades.push({ type: 'out', start: span - Math.min(l.fadeOut, span), length: Math.min(l.fadeOut, span) })
+    out.push({
+      channel: `overlay:${l.id}`,
+      key: `overlay:${l.id}`,
+      path: item.path,
+      at,
+      in: inPoint,
+      duration,
+      loop: end === 'loop' && inPoint + duration > natural + 1e-3 ? natural : null,
+      gain,
+      fades: withEnd(at, duration, fades)
+    })
+  }
+  return out
 }

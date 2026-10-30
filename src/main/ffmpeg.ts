@@ -94,6 +94,8 @@ export interface ProbeInfo {
   pixFmt: string | null
   /** Display rotation in degrees (0, 90, 180, 270). */
   rotation: number
+  /** The picture stores transparency (an alpha pixel format, or WebM's separate alpha). */
+  alpha: boolean
 }
 
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
@@ -120,8 +122,22 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
     videoCodec: video?.codec_name ?? null,
     audioCodec: audio?.codec_name ?? null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
-    rotation
+    rotation,
+    alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')
   }
+}
+
+const ALPHA_FMT = /^(yuva|rgba|bgra|argb|abgr|gbrap|ya[18]|pal8)/
+
+/**
+ * Input options that keep a video's transparency: FFmpeg's own VP8/VP9 decoders drop the alpha
+ * that WebM stores beside the picture, libvpx reads it.
+ */
+export function alphaDecoder(info: Pick<ProbeInfo, 'videoCodec' | 'alpha'>): string[] {
+  if (!info.alpha) return []
+  if (info.videoCodec === 'vp9') return ['-c:v', 'libvpx-vp9']
+  if (info.videoCodec === 'vp8') return ['-c:v', 'libvpx']
+  return []
 }
 
 /** GIFs often report no container duration, so sum per-frame delays instead. */

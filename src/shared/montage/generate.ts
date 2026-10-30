@@ -48,9 +48,10 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const a: Arrangement = r.render.autoLayout?.enabled
     ? { ...autoArrangement(media, r, r.seed + b), generatedFrom: recipeHash(r), edited: false }
     : fromTimeline(buildTimeline(media, r.audio, r.panels, r.render, r.seed + b), r, recipeHash(r))
-  // Edited music belongs to the soundtrack, not to the shuffle: it survives regenerating.
+  // Edited music and overlays belong to the montage, not to the shuffle: they survive regenerating.
   const music = r.arrangement?.music
-  return music ? { ...a, music: syncMusic(music, r.audio) } : a
+  const layers = r.arrangement?.layers
+  return { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}) }
 }
 
 function toPanel(lane: Lane): ScenePanel {

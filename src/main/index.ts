@@ -28,6 +28,7 @@ import {
 } from './proxies'
 import { checkSpace, cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
+import { probeOverlayFiles } from './overlays'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -384,12 +385,15 @@ function registerIpc(): void {
 
   handle('preview:proxies', async (_e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
-      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio'].includes(r.kind))
+      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha'].includes(r.kind))
       .slice(0, 20000)
     if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
   handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
+  handle('layers:probe', async (_e, paths: string[]) =>
+    probeOverlayFiles((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string').slice(0, 200))
+  )
 
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {
     const current = (await ensureSettings()) ?? defaultSettings()

@@ -1,0 +1,139 @@
+import { castDraft, current } from 'immer'
+import { useSyncExternalStore } from 'react'
+import { fittedBox, newLayerId, updateLayers } from '../../../shared/montage/layers'
+import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
+import type { Layer, ShapeType } from '../../../shared/montage/model'
+import type { MediaItem, Project } from '../../../shared/types'
+import { activePreview } from '../preview/active'
+import * as store from './project'
+
+/** The selected overlay layer (one at a time). */
+let selected: string | null = null
+const listeners = new Set<() => void>()
+
+export function selectLayer(id: string | null): void {
+  if (id === selected) return
+  selected = id
+  for (const l of listeners) l()
+}
+
+export const getLayerSelection = (): string | null => selected
+
+export function useLayerSelection(): string | null {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => selected
+  )
+}
+
+/** One undoable change to the layer list; `coalesce` merges a drag or typing into one step. */
+export function editLayers(label: string, fn: (layers: Layer[], p: Project) => Layer[] | null, coalesce?: string): void {
+  store.edit(
+    label,
+    (d) => {
+      const p = current(d) as Project
+      const next = fn(p.arrangement.layers ?? [], p)
+      if (!next) return
+      if (next.length) d.arrangement.layers = castDraft(next)
+      else delete d.arrangement.layers
+      // Overlay files no layer uses any more are dropped with them.
+      const used = new Set(next.map((l) => l.sourceId).filter(Boolean))
+      if (d.layerMedia && d.layerMedia.some((m) => !used.has(m.id))) {
+        const keep = d.layerMedia.filter((m) => used.has(m.id))
+        if (keep.length) d.layerMedia = keep
+        else delete d.layerMedia
+      }
+    },
+    coalesce ? { coalesce, sticky: true } : {}
+  )
+}
+
+export function setLayer(id: string, patch: Partial<Layer>, label: string, coalesce?: string): void {
+  editLayers(label, (layers) => updateLayers(layers, id, patch), coalesce)
+}
+
+/** Seconds on the montage clock now (the preview's playhead). */
+const playhead = (): number => activePreview()?.now() ?? 0
+
+/** Where a new layer starts and how long it lasts: from the playhead, for its own length or 5 s. */
+function timing(p: Project, natural: number | null): { start: number; duration: number } {
+  const total = p.arrangement.duration
+  let start = Math.round(playhead() * p.render.fps) / p.render.fps
+  if (total - start < 0.5) start = 0
+  const wanted = natural ?? 5
+  return { start, duration: Math.max(0.1, Math.min(wanted, total - start)) }
+}
+
+/** Adds overlay files as layers (whole frame, from the playhead). Returns files that couldn't be read. */
+export async function addLayerFiles(paths: string[]): Promise<string[]> {
+  if (!paths.length) return []
+  const { items, failed } = await window.api.preview.overlayFiles(paths)
+  if (!items.length) return failed
+  const ids: string[] = []
+  store.edit(items.length === 1 ? 'Add overlay' : `Add ${items.length} overlays`, (d) => {
+    const p = current(d) as Project
+    const media: MediaItem[] = [...(p.layerMedia ?? [])]
+    const layers: Layer[] = [...(p.arrangement.layers ?? [])]
+    const [W, H] = parseResolution(p.render.resolution)
+    for (const it of items) {
+      const known = media.find((m) => m.path === it.path)
+      const item = known ?? it
+      if (!known) media.push(it)
+      const id = newLayerId(layers)
+      const aspect = item.width > 0 && item.height > 0 ? item.width / item.height : 1
+      const { start, duration } = timing(p, item.kind === 'image' ? null : item.naturalDuration)
+      layers.push({ id, name: item.name, sourceId: item.id, target: 'frame', start, duration, ...fittedBox(aspect, W / H, 0.4), end: 'loop' })
+      ids.push(id)
+    }
+    d.layerMedia = castDraft(media)
+    d.arrangement.layers = castDraft(layers)
+  })
+  if (ids.length) selectLayer(ids.at(-1)!)
+  return failed
+}
+
+const SHAPE_NAMES: Record<ShapeType, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', line: 'Line', arrow: 'Arrow' }
+
+export function addShape(type: ShapeType): void {
+  let id = ''
+  editLayers(`Add ${SHAPE_NAMES[type].toLowerCase()}`, (layers, p) => {
+    id = newLayerId(layers)
+    const thin = type === 'line' || type === 'arrow'
+    const shape = thin
+      ? { type, fill: null, stroke: '#ffffff', strokeWidth: 8, radius: 0 }
+      : { type, fill: '#ffffff', stroke: null, strokeWidth: 6, radius: type === 'rect' ? 0.1 : 0 }
+    const box = thin ? { x: 0.3, y: 0.46, w: 0.4, h: 0.08 } : { x: 0.35, y: 0.35, w: 0.3, h: 0.3 }
+    return [...layers, { id, name: SHAPE_NAMES[type], shape, target: 'frame', ...timing(p, null), ...box, opacity: 0.8 }]
+  })
+  if (id) selectLayer(id)
+}
+
+/** The rectangle a layer is placed in, as a share of the frame (for positioning in the preview). */
+export function targetFraction(p: Project, l: Layer): { x: number; y: number; w: number; h: number } | null {
+  if (l.target === 'frame') return { x: 0, y: 0, w: 1, h: 1 }
+  const scene = p.arrangement.scenes.find((s) => s.id === l.scene)
+  const k = scene ? scene.panels.findIndex((sp) => sp.index === l.panel) : -1
+  if (!scene || k < 0) return null
+  const [W, H] = parseResolution(p.render.resolution)
+  const r = panelRects(scene.layout, W, H, gutterPx(p.render, W, H))[k]
+  return r ? { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H } : null
+}
+
+/** Why a layer doesn't show anywhere, or null. */
+export function layerProblem(p: Project, l: Layer): string | null {
+  if (l.sourceId) {
+    const m = p.layerMedia?.find((x) => x.id === l.sourceId)
+    if (!m) return 'Its file is no longer in the project.'
+    if (m.missing) return 'Its file is missing.'
+  }
+  if (l.target === 'panel') {
+    const scene = p.arrangement.scenes.find((s) => s.id === l.scene)
+    if (!scene) return 'Its scene no longer exists.'
+    if (!scene.panels.some((sp) => sp.index === l.panel)) return 'Its panel is not in that scene any more.'
+    if (l.start >= scene.duration) return 'It starts after its scene ends.'
+  } else if (l.start >= p.arrangement.duration) return 'It starts after the montage ends.'
+  return null
+}

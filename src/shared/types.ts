@@ -1,5 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement, LayoutRef } from './montage/model'
+import type { Arrangement, Layer, LayoutRef } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
 
 export type MediaKind = 'image' | 'gif' | 'video'
@@ -185,6 +185,10 @@ export interface MediaItem {
   root?: string
   /** Set when the file couldn't be found on the last check. */
   missing?: boolean
+  /** Overlay files: the picture has transparency (an alpha channel). */
+  alpha?: boolean
+  /** Overlay videos: the video codec (explains missing transparency). */
+  codec?: string
 }
 
 export interface AudioTrack {
@@ -380,6 +384,15 @@ export interface AppSettings {
   performance: PerformanceSettings
   /** Layouts saved from the designer. */
   layoutPresets?: LayoutPreset[]
+  /** Overlay looks saved from the layer inspector. */
+  layerPresets?: LayerPreset[]
+}
+
+/** A saved overlay look: placement and style, never a file. */
+export interface LayerPreset {
+  id: string
+  name: string
+  look: Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'fadeIn' | 'fadeOut' | 'shape'>
 }
 
 /**
@@ -395,17 +408,19 @@ export interface Project {
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
   arrangement: Arrangement
+  /** Files used by overlay layers (not part of the montage's clips). */
+  layerMedia?: MediaItem[]
 }
 
 /** A file the live preview wants a proxy (small stand-in) for. */
 export interface ProxyRequest {
   path: string
-  /** 'audio': the sound of a video, for the preview's mixer. */
-  kind: MediaKind | 'audio'
+  /** 'audio': the sound of a video, for the preview's mixer. 'alpha': a GIF or video overlay with transparency, kept. */
+  kind: MediaKind | 'audio' | 'alpha'
 }
 
-/** Proxies and their results are keyed by path, or `audio|path` for sound proxies. */
-export const proxyKey = (r: ProxyRequest): string => (r.kind === 'audio' ? `audio|${r.path}` : r.path)
+/** Proxies and their results are keyed by path, or `audio|path` / `alpha|path`. */
+export const proxyKey = (r: ProxyRequest): string => (r.kind === 'audio' || r.kind === 'alpha' ? `${r.kind}|${r.path}` : r.path)
 export type ProxyResult = { path: string; file: string } | { path: string; error: string }
 
 export type StorageKind = 'renderCache' | 'proxies' | 'thumbnails' | 'backups'

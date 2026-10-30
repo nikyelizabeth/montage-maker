@@ -71,7 +71,8 @@ export function normalizeProject(raw: (Partial<Project> | LegacyProject) & { ver
   }
   const stored = (raw as Partial<Project>).arrangement
   const arrangement = raw.version === PROJECT_VERSION && validArrangement(stored) ? stored : generateArrangement(base)
-  return { version: 3, ...base, arrangement }
+  const layerMedia = (raw as Partial<Project>).layerMedia
+  return { version: 3, ...base, arrangement, ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}) }
 }
 
 /** Turns an autosaved session from any version into the current shape. */

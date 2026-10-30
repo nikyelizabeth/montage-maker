@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AppSettings,
   LockMode,
+  MediaItem,
   OpenedProject,
   Project,
   ProxyRequest,
@@ -70,6 +71,8 @@ const api = {
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
+    /** Reads overlay files (size, length, transparency). */
+    overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
   },
   storage: {

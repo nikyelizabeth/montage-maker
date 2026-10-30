@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { runFfmpeg } from './ffmpeg'
+import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
 import { openImage } from './images'
 import { scheduler } from './scheduler'
 import { proxiesDir } from './storage'
-import { proxyKey } from '../shared/types'
+import { IMAGE_EXTS, proxyKey } from '../shared/types'
 import type { ProxyRequest, ProxyResult } from '../shared/types'
 
 export type { ProxyRequest, ProxyResult }
@@ -26,8 +26,16 @@ const IMAGE_PROXY_EXTS = ['.heic', '.heif', '.tif', '.tiff']
 
 export type ProxyPriority = 'interactive' | 'background'
 
+const isStill = (file: string): boolean => IMAGE_EXTS.includes(path.extname(file).toLowerCase())
+
 export const needsProxy = (r: ProxyRequest): boolean =>
-  r.kind !== 'image' || IMAGE_PROXY_EXTS.includes(path.extname(r.path).toLowerCase())
+  (r.kind !== 'image' && !(r.kind === 'alpha' && isStill(r.path))) || IMAGE_PROXY_EXTS.includes(path.extname(r.path).toLowerCase())
+
+/** Extension of a proxy: overlays with transparency keep it (PNG stills, VP9-with-alpha WebM). */
+function proxyExt(r: ProxyRequest): string {
+  if (r.kind === 'alpha') return isStill(r.path) ? '.png' : '.webm'
+  return r.kind === 'image' ? '.jpg' : r.kind === 'audio' ? '.m4a' : '.mp4'
+}
 
 interface Pending {
   req: ProxyRequest
@@ -49,7 +57,7 @@ async function target(r: ProxyRequest): Promise<string | null> {
   const info = await stat(r.path).catch(() => null)
   if (!info) return null
   const key = createHash('sha1').update(`${VERSION}|${r.path}|${info.mtimeMs}|${info.size}`).digest('hex')
-  return path.join(proxiesDir(), `${key}${r.kind === 'image' ? '.jpg' : r.kind === 'audio' ? '.m4a' : '.mp4'}`)
+  return path.join(proxiesDir(), `${key}${proxyExt(r)}`)
 }
 
 /** Ready proxies now (marking them used); queues the rest. Results for queued ones arrive via onProxyReady. */
@@ -147,6 +155,25 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         if (r.kind === 'image') {
           const img = await openImage(r.path)
           await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(part)
+        } else if (r.kind === 'alpha' && isStill(r.path)) {
+          const img = await openImage(r.path)
+          await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).png().toFile(part)
+        } else if (r.kind === 'alpha') {
+          const info = await probeMedia(r.path, signal)
+          await runFfmpeg(
+            [
+              ...alphaDecoder(info),
+              ...(path.extname(r.path).toLowerCase() === '.gif' ? ['-ignore_loop', '1'] : []),
+              '-i', r.path,
+              '-an', '-sn', '-dn',
+              '-vf', `${proxyScale(false)},format=yuva420p,setsar=1`,
+              '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8',
+              '-crf', '30', '-b:v', '0', '-g', '12', '-row-mt', '1', '-threads', '2',
+              '-fps_mode', 'vfr',
+              part
+            ],
+            { signal }
+          )
         } else if (r.kind === 'audio') {
           await runFfmpeg(
             ['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],

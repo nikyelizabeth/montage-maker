@@ -593,7 +593,9 @@ export default function App(): React.JSX.Element {
     },
     onExport: () => setRendering(true),
     presets: settings.layoutPresets ?? [],
-    onPresets: (layoutPresets) => patchSettings({ layoutPresets })
+    onPresets: (layoutPresets) => patchSettings({ layoutPresets }),
+    layerPresets: settings.layerPresets ?? [],
+    onLayerPresets: (layerPresets) => patchSettings({ layerPresets })
   }
   const [outW, outH] = parseResolution(r.resolution)
   const sceneStrip = project.arrangement.scenes.map((s, i) => ({

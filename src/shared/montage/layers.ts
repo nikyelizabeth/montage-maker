@@ -1,0 +1,316 @@
+import type { LayerPreset, MediaItem, Project } from '../types'
+import { gutterPx, panelRects, parseResolution, type PxRect } from './layouts'
+import type { Arrangement, Layer, ShapeStyle } from './model'
+import { sceneFrames } from './resolve'
+
+/**
+ * Overlay layers, worked out the same way for the preview and the export: which frames show a
+ * layer, its box in output pixels, its opacity with fades, which moment of its clip it shows, and
+ * the picture of a built-in shape (an SVG both sides rasterize).
+ */
+
+/** A layer ready to draw: its frames [f0, f1), its box and, for panel layers, the panel it is cut to. */
+export interface PlacedLayer {
+  layer: Layer
+  /** Position in `arrangement.layers` (draw order). */
+  index: number
+  f0: number
+  f1: number
+  /** Box in output pixels before rotation. */
+  box: PxRect
+  /** Panel rectangle a panel layer is cut off at. */
+  clip: PxRect | null
+  item?: MediaItem
+}
+
+export const layerItem = (p: Pick<Project, 'layerMedia'>, l: Layer): MediaItem | undefined =>
+  l.sourceId ? p.layerMedia?.find((m) => m.id === l.sourceId) : undefined
+
+/** Moving pictures: what the layer's clip lasts from its in point. Null for stills and shapes. */
+export function clipLength(l: Layer, item: MediaItem | undefined): number | null {
+  if (!item || item.kind === 'image' || !item.naturalDuration) return null
+  return Math.max(0, item.naturalDuration - (l.in ?? 0))
+}
+
+/** Output frames [f0, f1) the layer shows on, or null (scene gone, nothing left, hidden past its clip). */
+export function layerFrames(l: Layer, a: Arrangement, fps: number, item?: MediaItem): { f0: number; f1: number } | null {
+  const total = Math.round(a.duration * fps)
+  let lo = 0
+  let hi = total
+  if (l.scene !== undefined) {
+    const scene = a.scenes.find((s) => s.id === l.scene)
+    if (!scene) return null
+    ;({ f0: lo, f1: hi } = sceneFrames(scene, fps))
+  } else if (l.target === 'panel') return null
+  const f0 = lo + Math.round(Math.max(0, l.start) * fps)
+  let f1 = Math.min(hi, f0 + Math.round(Math.max(0, l.duration) * fps))
+  const len = clipLength(l, item)
+  if (len !== null && (l.end ?? 'loop') === 'hide') f1 = Math.min(f1, f0 + Math.max(1, Math.floor(len * fps + 1e-6)))
+  f1 = Math.min(f1, total)
+  return f1 > f0 ? { f0, f1 } : null
+}
+
+/** The rectangle a layer is positioned in: the frame, or its panel in its scene. */
+export function targetRect(l: Layer, a: Arrangement, W: number, H: number, gutter: number): PxRect | null {
+  if (l.target === 'frame') return { x: 0, y: 0, w: W, h: H }
+  const scene = a.scenes.find((s) => s.id === l.scene)
+  if (!scene) return null
+  const k = scene.panels.findIndex((p) => p.index === l.panel)
+  if (k < 0) return null
+  return panelRects(scene.layout, W, H, gutter)[k] ?? null
+}
+
+/** The box in whole output pixels, so preview and export put it on the same pixels. */
+export function layerBox(l: Pick<Layer, 'x' | 'y' | 'w' | 'h'>, t: PxRect): PxRect {
+  return {
+    x: Math.round(t.x + l.x * t.w),
+    y: Math.round(t.y + l.y * t.h),
+    w: Math.max(2, Math.round(l.w * t.w)),
+    h: Math.max(2, Math.round(l.h * t.h))
+  }
+}
+
+/** Size of the area a box covers once rotated (whole pixels). */
+export function rotatedSize(w: number, h: number, deg: number): { w: number; h: number } {
+  const r = ((deg % 360) + 360) % 360
+  if (r === 0 || r === 180) return { w, h }
+  if (r === 90 || r === 270) return { w: h, h: w }
+  const a = (r * Math.PI) / 180
+  return { w: Math.ceil(Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))), h: Math.ceil(Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) }
+}
+
+/** Every layer that shows somewhere, bottom first. */
+export function placeLayers(p: Pick<Project, 'layerMedia' | 'render' | 'arrangement'>, a: Arrangement = p.arrangement): PlacedLayer[] {
+  const layers = a.layers ?? []
+  if (!layers.length) return []
+  const [W, H] = parseResolution(p.render.resolution)
+  const gutter = gutterPx(p.render, W, H)
+  const out: PlacedLayer[] = []
+  layers.forEach((layer, index) => {
+    if (layer.hidden) return
+    const item = layerItem(p, layer)
+    if (layer.sourceId ? !item || item.missing : !layer.shape) return
+    const frames = layerFrames(layer, a, p.render.fps, item)
+    const t = frames && targetRect(layer, a, W, H, gutter)
+    if (!frames || !t) return
+    out.push({ layer, index, ...frames, box: layerBox(layer, t), clip: layer.target === 'panel' ? t : null, item })
+  })
+  return out
+}
+
+/** Opacity of frame `k` (0-based) of a layer showing for `n` frames: its opacity, faded in and out. */
+export function layerAlpha(l: Layer, k: number, n: number, fps: number): number {
+  const t = k / fps
+  const d = n / fps
+  let a = l.opacity ?? 1
+  if (l.fadeIn && l.fadeIn > 0) a *= Math.min(1, Math.max(0, t / l.fadeIn))
+  if (l.fadeOut && l.fadeOut > 0) a *= Math.min(1, Math.max(0, (d - t) / l.fadeOut))
+  return a
+}
+
+/**
+ * Media time that shows the source frame of frame `k` of the layer, as `decodeTime` does for clips:
+ * the export's fps filter picks the last source frame before (k + ½) / fps. A loop starts at the in
+ * point and then repeats the whole clip; a freeze stays on the last frame. Stills and shapes: 0.
+ */
+export function layerSourceTime(l: Layer, k: number, fps: number, item: MediaItem | undefined): number {
+  const start = l.in ?? 0
+  const len = clipLength(l, item)
+  if (len === null || len <= 0) return start
+  let s = start + (k + 0.5) / fps
+  const end = l.end ?? 'loop'
+  if (end === 'loop') {
+    const natural = item!.naturalDuration!
+    if (s >= natural) s = (s - natural) % natural
+  } else if (end === 'freeze') s = Math.min(s, start + len)
+  return Math.max(0, s - 0.0005)
+}
+
+/**
+ * The part of a (rotated) layer left inside its panel: where it lands and which part of the rotated
+ * picture that is. Null when nothing is left.
+ */
+export function clipToPanel(x: number, y: number, w: number, h: number, panel: PxRect): { x: number; y: number; w: number; h: number; sx: number; sy: number } | null {
+  const x0 = Math.max(x, panel.x)
+  const y0 = Math.max(y, panel.y)
+  const x1 = Math.min(x + w, panel.x + panel.w)
+  const y1 = Math.min(y + h, panel.y + panel.h)
+  if (x1 - x0 < 1 || y1 - y0 < 1) return null
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, sx: x0 - x, sy: y0 - y }
+}
+
+/** Where the rotated picture's top-left corner goes, so it turns about the box centre. */
+export function rotatedOrigin(box: PxRect, deg: number): { x: number; y: number; w: number; h: number } {
+  const r = rotatedSize(box.w, box.h, deg)
+  return { x: Math.round(box.x + box.w / 2 - r.w / 2), y: Math.round(box.y + box.h / 2 - r.h / 2), ...r }
+}
+
+const esc = (c: string): string => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#000000')
+
+/** A shape's picture at `w`×`h` pixels; `scale` turns its 1080-line outline width into output pixels. */
+export function shapeSvg(s: ShapeStyle, w: number, h: number, scale: number): string {
+  const sw = s.stroke ? Math.max(0, s.strokeWidth * scale) : 0
+  const fill = s.fill ? esc(s.fill) : 'none'
+  const stroke = s.stroke && sw > 0 ? `stroke="${esc(s.stroke)}" stroke-width="${sw.toFixed(2)}"` : ''
+  const i = sw / 2
+  let body: string
+  switch (s.type) {
+    case 'ellipse':
+      body = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${Math.max(0, w / 2 - i)}" ry="${Math.max(0, h / 2 - i)}" fill="${fill}" ${stroke}/>`
+      break
+    case 'triangle':
+      body = `<polygon points="${w / 2},${i} ${w - i},${h - i} ${i},${h - i}" fill="${fill}" ${stroke} stroke-linejoin="round"/>`
+      break
+    case 'line': {
+      const lw = Math.max(1, s.strokeWidth * scale)
+      body = `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="${esc(s.stroke ?? s.fill ?? '#ffffff')}" stroke-width="${lw.toFixed(2)}"/>`
+      break
+    }
+    case 'arrow': {
+      const lw = Math.max(1, s.strokeWidth * scale)
+      const head = Math.min(h / 2, w / 3)
+      const c = esc(s.stroke ?? s.fill ?? '#ffffff')
+      body =
+        `<line x1="0" y1="${h / 2}" x2="${w - head * 0.9}" y2="${h / 2}" stroke="${c}" stroke-width="${lw.toFixed(2)}"/>` +
+        `<polygon points="${w - head},${h / 2 - head} ${w},${h / 2} ${w - head},${h / 2 + head}" fill="${c}"/>`
+      break
+    }
+    default: {
+      const r = Math.max(0, Math.min(0.5, s.radius)) * Math.min(w, h)
+      body = `<rect x="${i}" y="${i}" width="${Math.max(0, w - sw)}" height="${Math.max(0, h - sw)}" rx="${r}" ry="${r}" fill="${fill}" ${stroke}/>`
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+}
+
+/** Outline widths are given for a 1080-line picture. */
+export const shapeScale = (W: number, H: number): number => Math.min(W, H) / 1080
+
+// ---------- Edits (pure: each returns a new layer list) ----------
+
+/** What linked copies share. Timing, scope, lock, visibility and name stay per copy. */
+export const LOOK_KEYS = ['sourceId', 'shape', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'fadeIn', 'fadeOut', 'in', 'end', 'sound', 'gain'] as const satisfies readonly (keyof Layer)[]
+
+const isLook = (k: string): boolean => (LOOK_KEYS as readonly string[]).includes(k)
+
+/** Applies `patch` to a layer; look changes reach its linked copies too. Undefined values clear a field. */
+export function updateLayers(layers: Layer[], id: string, patch: Partial<Layer>): Layer[] {
+  const target = layers.find((l) => l.id === id)
+  if (!target) return layers
+  const look = Object.fromEntries(Object.entries(patch).filter(([k]) => isLook(k)))
+  const apply = (l: Layer, p: Partial<Layer>): Layer => {
+    const next = { ...l, ...p } as Layer
+    for (const [k, v] of Object.entries(p)) if (v === undefined) delete (next as unknown as Record<string, unknown>)[k]
+    return next
+  }
+  return layers.map((l) => {
+    if (l.id === id) return apply(l, patch)
+    if (target.link && l.link === target.link && Object.keys(look).length) return apply(l, look)
+    return l
+  })
+}
+
+export function newLayerId(layers: Layer[]): string {
+  let n = layers.length + 1
+  while (layers.some((l) => l.id === `L${n}`)) n++
+  return `L${n}`
+}
+
+/** A copy just above the original, linked (shares its look) or independent. */
+export function duplicateLayer(layers: Layer[], id: string, linked: boolean): Layer[] {
+  const i = layers.findIndex((l) => l.id === id)
+  if (i < 0) return layers
+  const src = layers[i]
+  const link = linked ? (src.link ?? `link-${src.id}`) : undefined
+  const copy: Layer = { ...structuredClone(src), id: newLayerId(layers), name: `${src.name} copy` }
+  if (link) copy.link = link
+  else delete copy.link
+  const out = layers.map((l) => (l.id === id && link ? { ...l, link } : l))
+  out.splice(i + 1, 0, copy)
+  return out
+}
+
+/** Copies of a panel layer for every other panel of its scene, linked to it. */
+export function copyToAllPanels(layers: Layer[], id: string, panels: number[]): Layer[] {
+  const src = layers.find((l) => l.id === id)
+  if (!src || src.target !== 'panel') return layers
+  const link = src.link ?? `link-${src.id}`
+  let out = layers.map((l) => (l.id === id ? { ...l, link } : l))
+  for (const p of panels) {
+    if (p === src.panel) continue
+    const copy: Layer = { ...structuredClone(src), id: newLayerId(out), name: `${src.name} (panel ${p + 1})`, panel: p, link }
+    out = [...out, copy]
+  }
+  return out
+}
+
+export function removeLayers(layers: Layer[], ids: Set<string>): Layer[] {
+  return layers.filter((l) => !ids.has(l.id))
+}
+
+/** Moves a layer one step up (towards the top) or down, or to the top or bottom. */
+export function reorderLayer(layers: Layer[], id: string, to: 'up' | 'down' | 'top' | 'bottom'): Layer[] {
+  const i = layers.findIndex((l) => l.id === id)
+  if (i < 0) return layers
+  const out = [...layers]
+  const [l] = out.splice(i, 1)
+  const j = to === 'top' ? out.length : to === 'bottom' ? 0 : Math.max(0, Math.min(out.length, i + (to === 'up' ? 1 : -1)))
+  out.splice(j, 0, l)
+  return out
+}
+
+/** A box `width` of the target wide with the picture's own shape, centred. */
+export function fittedBox(aspect: number, targetAspect: number, width = 0.4): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
+  let w = width
+  let h = (w * targetAspect) / aspect
+  if (h > 0.9) {
+    h = 0.9
+    w = (h * aspect) / targetAspect
+  }
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
+}
+
+/** Built-in placements; `aspect` is the picture's width / height and `targetAspect` the frame's or panel's. */
+export const PLACEMENTS: { id: string; label: string; box: (aspect: number, targetAspect: number) => Pick<Layer, 'x' | 'y' | 'w' | 'h'> }[] = [
+  { id: 'full', label: 'Fill the frame', box: () => ({ x: 0, y: 0, w: 1, h: 1 }) },
+  { id: 'centre', label: 'Centre', box: (a, t) => fittedBox(a, t, 0.4) },
+  { id: 'tl', label: 'Top left', box: (a, t) => corner(a, t, 0, 0) },
+  { id: 'tr', label: 'Top right', box: (a, t) => corner(a, t, 1, 0) },
+  { id: 'bl', label: 'Bottom left', box: (a, t) => corner(a, t, 0, 1) },
+  { id: 'br', label: 'Bottom right (watermark)', box: (a, t) => corner(a, t, 1, 1) },
+  { id: 'lower', label: 'Lower third', box: () => ({ x: 0.05, y: 0.72, w: 0.9, h: 0.18 }) }
+]
+
+function corner(aspect: number, targetAspect: number, cx: 0 | 1, cy: 0 | 1): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
+  const m = 0.04
+  const w = 0.18
+  const h = Math.min(0.4, (w * targetAspect) / aspect)
+  const ww = (h * aspect) / targetAspect
+  return { x: cx ? 1 - m - ww : m, y: cy ? 1 - m * targetAspect - h : m * targetAspect, w: ww, h }
+}
+
+/** A preset's look applied to a layer (the file stays). */
+export function presetLook(p: LayerPreset, l: Layer): Partial<Layer> {
+  const look: Partial<Layer> = { x: p.look.x, y: p.look.y, w: p.look.w, h: p.look.h, rotation: p.look.rotation, opacity: p.look.opacity, fadeIn: p.look.fadeIn, fadeOut: p.look.fadeOut }
+  if (l.shape && p.look.shape) look.shape = p.look.shape
+  return look
+}
+
+/**
+ * What happens to a file's transparency, in words. Every case either keeps it or says why not;
+ * nothing is flattened silently.
+ */
+export function transparencyNote(item: MediaItem): string {
+  const ext = item.path.slice(item.path.lastIndexOf('.')).toLowerCase()
+  if (item.alpha) {
+    if (item.kind === 'video') return 'Has transparency: kept in the preview (a see-through stand-in) and in the export.'
+    return 'Has transparency: kept in the preview and the export.'
+  }
+  if (item.kind === 'video') {
+    if (item.codec === 'hevc') return "No transparency read: HEVC with alpha (from Apple apps) can't be decoded with its transparency, so it covers what's under it. Export it as ProRes 4444 or WebM (VP9) with alpha instead."
+    return 'No transparency: this video covers what is under it. For see-through video use WebM (VP8/VP9 with alpha) or MOV (ProRes 4444 or Animation).'
+  }
+  if (ext === '.webp' && item.kind === 'image') return 'Animated WebP plays as a still (its first frame). Use a GIF or a video for movement.'
+  if (ext === '.jpg' || ext === '.jpeg') return 'JPEG has no transparency: it covers what is under it. Use PNG or WebP for see-through pictures.'
+  return 'No transparent areas: it covers what is under it.'
+}

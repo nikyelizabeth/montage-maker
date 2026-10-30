@@ -8,6 +8,7 @@ import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
 import { getMeta, putMeta } from './metaCache'
 import { mixAudio } from './mix'
+import { overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
@@ -529,12 +530,20 @@ function composeArgs(
   /** Scene composites: picture only, exact frame count, ready to be joined without re-encoding. */
   composite = false,
   /** Composites next to a scene transition leave out the frames the transition shows. */
-  range?: { skip: number; count: number }
+  range?: { skip: number; count: number },
+  /** Overlay layers laid over the finished picture (single-scene montages). */
+  overlays?: OverlayPlan | null
 ): string[] {
   const duration = sc.frames / s.fps
   const raw = sceneGraph(sc, laneFiles, s)
-  const inputs = raw.inputs
-  const graph = range?.skip ? raw.graph.replace(/\[v\]$/, `[vr];[vr]trim=start_frame=${range.skip},setpts=PTS-STARTPTS[v]`) : raw.graph
+  const lanes = raw.inputs.length / 2
+  const withOverlays = overlays && enc && !composite
+  const inputs = withOverlays ? [...raw.inputs, ...overlays.inputs] : raw.inputs
+  const graph = range?.skip
+    ? raw.graph.replace(/\[v\]$/, `[vr];[vr]trim=start_frame=${range.skip},setpts=PTS-STARTPTS[v]`)
+    : withOverlays
+      ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes)}`
+      : raw.graph
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
     const sink = out
@@ -561,7 +570,7 @@ function composeArgs(
     ...(audioFile ? ['-i', audioFile] : []),
     '-filter_complex', withSuffix(graph, e.filterSuffix),
     '-map', '[v]',
-    ...(audioFile ? ['-map', `${inputs.length / 2}:a`, '-c:a', 'copy'] : ['-an']),
+    ...(audioFile ? ['-map', `${lanes + (withOverlays ? overlays.count : 0)}:a`, '-c:a', 'copy'] : ['-an']),
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
     '-movflags', '+faststart',
@@ -810,6 +819,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     const audioFile = isLegacyMix(project, arrangement)
       ? await renderAudio(project.audio, s, total, work, signal)
       : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning)
+    const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work)
     hooks.onTiming?.('stitch', Date.now() - t0)
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
@@ -847,7 +857,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         await scheduler.run(
           want,
           () =>
-            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!), {
+            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!, false, undefined, overlays), {
               signal,
               onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
             }),
@@ -939,19 +949,47 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         const joined = path.join(work, 'scenes.mp4')
         await rm(joined, { force: true })
         await concatCopy(files, joined, work, 'scenes', signal)
-        await runFfmpeg(
-          [
-            '-i', joined,
-            ...(audioFile ? ['-i', audioFile] : []),
-            '-map', '0:v',
-            ...(audioFile ? ['-map', '1:a'] : []),
-            '-c', 'copy',
-            '-t', sec(total),
-            '-movflags', '+faststart',
-            part
-          ],
-          { signal }
-        )
+        if (overlays) {
+          // Overlays span scenes, so they are laid over the joined picture (one more encode).
+          const want = encodeWant(enc)
+          const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! })
+          const graph = withSuffix(overlays.graph('[0:v]', '[v]', 1), e.filterSuffix)
+          await scheduler.run(
+            want,
+            () =>
+              runFfmpeg(
+                [
+                  ...e.pre,
+                  '-i', joined,
+                  ...overlays.inputs,
+                  ...(audioFile ? ['-i', audioFile] : []),
+                  '-filter_complex', graph,
+                  '-map', '[v]',
+                  ...(audioFile ? ['-map', `${1 + overlays.count}:a`, '-c:a', 'copy'] : ['-an']),
+                  '-r', String(s.fps), ...e.codec,
+                  '-t', sec(total),
+                  '-movflags', '+faststart',
+                  part
+                ],
+                { signal, onTime: (t) => report('compose', 0.99, Math.min(t, total)) }
+              ),
+            signal
+          )
+        } else {
+          await runFfmpeg(
+            [
+              '-i', joined,
+              ...(audioFile ? ['-i', audioFile] : []),
+              '-map', '0:v',
+              ...(audioFile ? ['-map', '1:a'] : []),
+              '-c', 'copy',
+              '-t', sec(total),
+              '-movflags', '+faststart',
+              part
+            ],
+            { signal }
+          )
+        }
         await validate()
       }
     }
@@ -1013,7 +1051,7 @@ export async function clearRenderCache(): Promise<void> {
 /** Checks every input exists and can be read, before a render starts. */
 export async function checkInputs(project: Project, signal: AbortSignal): Promise<{ missing: string[]; corrupt: string[]; signatures: Map<string, string> }> {
   const items: (MediaItem | AudioTrack)[] = [...project.media, ...project.audio]
-  const paths = [...new Set(items.map((i) => i.path))]
+  const paths = [...new Set([...items.map((i) => i.path), ...overlayPaths(project)])]
   const missing: string[] = []
   const corrupt: string[] = []
   const signatures = new Map<string, string>()

@@ -620,6 +620,11 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   }
   const started = Date.now()
   const count = job.batches.length
+  // Overlay files the user chose to skip are left out of the picture.
+  const bad = new Set([...check.missing, ...check.corrupt])
+  const project = job.project.layerMedia?.some((m) => bad.has(m.path))
+    ? { ...job.project, layerMedia: job.project.layerMedia.map((m) => (bad.has(m.path) ? { ...m, missing: true } : m)) }
+    : job.project
   for (const b of job.batches) {
     if (b.status === 'done' && b.out && existsSync(b.out)) continue
     if (job.status !== 'running') return
@@ -627,7 +632,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt)))
     changed()
     try {
-      await renderBatch(job.project, b.index, b.out, {
+      await renderBatch(project, b.index, b.out, {
         signal,
         signatures: check.signatures,
         plan: job.plan ?? legacyPlan(),

@@ -1,6 +1,7 @@
 import type { Timeline } from '../../../shared/timeline'
 import { ClipInspector } from './ClipInspector'
-import type { EditorMode, LayoutPreset, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import type { EditorMode, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import { layersSummary, LayersPanel, layerWarnings } from './LayersPanel'
 import { maxPanelsShown } from './LayoutPanel'
 import { PanelsPanel, panelsSummary } from './PanelsPanel'
 import {
@@ -35,6 +36,9 @@ export interface MontageCtx {
   /** Layouts saved from the designer (app settings). */
   presets: LayoutPreset[]
   onPresets: (presets: LayoutPreset[]) => void
+  /** Overlay looks saved from the Layers section (app settings). */
+  layerPresets: LayerPreset[]
+  onLayerPresets: (presets: LayerPreset[]) => void
 }
 
 export interface SectionDef {
@@ -49,7 +53,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
@@ -177,6 +181,15 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
       body: <ClipInspector />,
       open: { quick: false, advanced: true }
+    },
+    layers: {
+      id: 'layers',
+      title: 'Overlays',
+      summary: layersSummary(p),
+      warnings: layerWarnings(p),
+      info: 'Pictures, GIFs, videos and shapes laid over the montage, over the whole frame or cut to one panel. Drag the selected one on the preview to move it; drag its corner to resize.',
+      body: <LayersPanel project={p} presets={ctx.layerPresets} onPresets={ctx.onLayerPresets} />,
+      open: { quick: false, advanced: false }
     },
     batch: {
       id: 'batch',

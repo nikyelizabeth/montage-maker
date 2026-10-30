@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
+import { LayerHandles } from './LayerHandles'
 
 interface Props {
   project: Project
@@ -88,6 +89,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
       <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
+        {!!project.arrangement.layers?.length && <LayerHandles project={project} time={time} canvas={canvas} />}
         {s?.buffering && (
           <div className="preview-badge" role="status">
             Buffering…

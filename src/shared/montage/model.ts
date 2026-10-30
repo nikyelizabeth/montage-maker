@@ -110,6 +110,67 @@ export interface Arrangement {
    * to back as listed, looping if asked. Kept when the arrangement is regenerated.
    */
   music?: MusicClip[]
+  /** Overlays drawn over the panels, bottom first. Kept when the arrangement is regenerated. */
+  layers?: Layer[]
+}
+
+export type ShapeType = 'rect' | 'ellipse' | 'triangle' | 'line' | 'arrow'
+
+export interface ShapeStyle {
+  type: ShapeType
+  /** #rrggbb, or null for none. */
+  fill: string | null
+  stroke: string | null
+  /** Outline width in pixels of a 1080-line picture (scaled with the output). */
+  strokeWidth: number
+  /** Corner rounding of a rectangle, 0..0.5 of its shorter side. */
+  radius: number
+}
+
+/**
+ * What a moving overlay does when its clip runs out before the layer ends: start again, stand on
+ * the last frame, or disappear.
+ */
+export type LayerEnd = 'loop' | 'freeze' | 'hide'
+
+/** An overlay: a file from `Project.layerMedia` or a built-in shape, over the whole picture or one panel. */
+export interface Layer {
+  id: string
+  name: string
+  /** Item of `Project.layerMedia`; unset for a shape. */
+  sourceId?: string
+  shape?: ShapeStyle
+  /** 'frame': positioned on the whole picture; 'panel': on one panel of `scene`, cut off at its edges. */
+  target: 'frame' | 'panel'
+  /** Scene it belongs to (it then moves with the scene); unset: the whole montage. Panel layers need one. */
+  scene?: string
+  /** Panel number for panel layers. */
+  panel?: number
+  /** Seconds from the start of the montage, or of its scene. */
+  start: number
+  duration: number
+  /** Seconds into the clip where it starts (GIFs and videos). */
+  in?: number
+  end?: LayerEnd
+  /** Box in 0..1 of the frame or panel: top-left corner and size, before rotation. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Degrees clockwise about the box centre. */
+  rotation?: number
+  /** 0..1; unset is 1. */
+  opacity?: number
+  fadeIn?: number
+  fadeOut?: number
+  locked?: boolean
+  hidden?: boolean
+  /** Layers sharing a link id share their look (source, box, rotation, opacity, fades); timing and scope stay their own. */
+  link?: string
+  /** Video overlays are silent unless this is on. */
+  sound?: boolean
+  /** Sound level in dB. */
+  gain?: number
 }
 
 /** The inputs generation reads. */
