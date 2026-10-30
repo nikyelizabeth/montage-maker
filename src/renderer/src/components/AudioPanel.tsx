@@ -1,0 +1,58 @@
+import { formatTime } from '../../../shared/timeline'
+import type { AudioTrack } from '../../../shared/types'
+
+interface Props {
+  audio: AudioTrack[]
+  onChange: (audio: AudioTrack[]) => void
+  onImport: (paths: string[]) => void
+}
+
+export function AudioPanel({ audio, onChange, onImport }: Props): React.JSX.Element {
+  const move = (i: number, dir: -1 | 1): void => {
+    const j = i + dir
+    if (j < 0 || j >= audio.length) return
+    const next = [...audio]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  const total = audio.reduce((s, t) => s + t.duration, 0)
+
+  return (
+    <div className="panel audio">
+      <div className="panel-header">
+        <h2>
+          Music <span className="muted">{audio.length} tracks · {formatTime(total)}</span>
+        </h2>
+        <div className="row">
+          <button onClick={async () => onImport(await window.api.pickFiles('audio'))}>Add music</button>
+          <button disabled={audio.length === 0} onClick={() => onChange([])}>
+            Clear
+          </button>
+        </div>
+      </div>
+      {audio.length === 0 ? (
+        <div className="empty small">No music yet. Tracks play back to back in this order.</div>
+      ) : (
+        <ol className="tracks">
+          {audio.map((t, i) => (
+            <li key={t.id}>
+              <span className="track-name" title={t.path}>
+                {t.name}
+              </span>
+              <span className="muted">{formatTime(t.duration)}</span>
+              <button className="icon" disabled={i === 0} onClick={() => move(i, -1)}>
+                ▲
+              </button>
+              <button className="icon" disabled={i === audio.length - 1} onClick={() => move(i, 1)}>
+                ▼
+              </button>
+              <button className="icon" onClick={() => onChange(audio.filter((a) => a.id !== t.id))}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
