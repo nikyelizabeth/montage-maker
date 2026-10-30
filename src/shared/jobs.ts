@@ -170,6 +170,9 @@ export interface ConvertRequestItem {
 
 export type EstimateReply = { token: number } & ({ estimate: ExportEstimate } | { stale: true } | { error: string })
 
+/** A measured sample: the montage seconds it covered and how long it took. */
+export type SampleReply = { sample: { seconds: number; tookMs: number; segments: { fresh: number; cached: number } } } | { cancelled: true } | { error: string }
+
 export interface RenderCheck {
   missing: string[]
   /** Exists but can't be read as media. */

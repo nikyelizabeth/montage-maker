@@ -25,7 +25,7 @@ import type {
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
-import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
   BenchProgress,
@@ -102,6 +102,9 @@ const api = {
     ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
+  sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
+  cancelSample: (): Promise<void> => ipcRenderer.invoke('estimate:cancelSample'),
+  onSampleProgress: (cb: (p: { step: string; fraction: number }) => void): (() => void) => listen('estimate:sampleProgress', cb),
 
   jobs: {
     addConvert: (

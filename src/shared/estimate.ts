@@ -189,6 +189,9 @@ export interface StagePrior {
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 /** Built-in time for each stage of one output file. */
+/** The part of a stage's built-in time that doesn't grow with length (starting FFmpeg for each pass). */
+export const fixedSeconds = (w: BatchWorkload, stage: StageId): number => (stage === 'compose' ? w.compose.passes * R.passOverhead : 0)
+
 export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   const out: StagePrior[] = []
   const hwSeg = w.segEncoder !== 'x264'
@@ -326,6 +329,8 @@ export interface PerfRecord {
   /** `ESTIMATE_RATES` when recorded (missing: 1). */
   rates?: number
   source: 'export' | 'sample' | 'benchmark'
+  /** Samples: a hash of the project's media ids and export settings they measured. */
+  ref?: string
   /** A `StagePrior.key`, or `size|…` / `segbytes|…` for sizes. */
   key: string
   /** What the built-in rates predicted, and what happened (seconds or bytes). */
@@ -405,6 +410,10 @@ export function factorFor(records: PerfRecord[], env: Environment, key: string, 
     const mid = quantile(ratios, 0.5)
     return { mid, low: mid * 0.6, high: mid * 1.7, basis: 'rough', count: 0 }
   }
+  // A sample is a short cut of this very export at its settings: smaller by design, still like it.
+  const like = list.some((x) => x.size >= 0.6)
+  const viaSample = !like && list.some((x) => x.source === 'sample')
+  if (viaSample) list = list.filter((x) => x.source === 'sample')
   const sorted = [...list].sort((a, b) => a.v - b.v)
   const mid = quantile(sorted, 0.5)
   const n = sorted.length
@@ -412,9 +421,8 @@ export function factorFor(records: PerfRecord[], env: Environment, key: string, 
   const lo = Math.min(quantile(sorted, 0.15) / mid, 1 - minSpread)
   const hi = Math.max(quantile(sorted, 0.85) / mid, 1 + minSpread)
   // Only much smaller or bigger jobs measured (none within about 3×): fixed costs and scaling differ, so it stays rough.
-  const unlike = Math.max(...sorted.map((x) => x.size)) < 0.6
-  if (unlike) return { mid, low: mid * Math.min(0.6, lo / 1.5), high: mid * Math.max(1.7, hi * 1.5), basis: 'rough', count: n }
-  const widen = older ? 1.25 : 1
+  if (!like && !viaSample) return { mid, low: mid * Math.min(0.6, lo / 1.5), high: mid * Math.max(1.7, hi * 1.5), basis: 'rough', count: n }
+  const widen = (older ? 1.25 : 1) * (viaSample ? 1.2 : 1)
   const sources = new Set(sorted.map((x) => x.source))
   const basis: Basis = older ? 'older' : sources.has('export') ? 'similar' : sources.has('sample') ? 'sample' : 'benchmark'
   return { mid, low: mid * Math.max(0.2, lo / widen), high: mid * hi * widen, basis, count: n }

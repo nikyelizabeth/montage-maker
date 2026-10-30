@@ -28,7 +28,7 @@ import {
 } from './proxies'
 import { cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
-import { estimateSnapshot, forgetPerfHistory } from './estimate'
+import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { closeTextWorker, FONT_EXTS, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -43,6 +43,7 @@ import {
   changeJobOutputDir,
   continueOnCpu,
   exportTargets,
+  holdQueue,
   initJobs,
   jobOutputs,
   jobProblems,
@@ -100,7 +101,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
-import type { ConvertRequestItem, EstimateReply, RenderCheck } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
   AUDIO_EXTS,
@@ -131,6 +132,7 @@ let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
 const estimating = new Map<number, AbortController>()
+let sampling: AbortController | null = null
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
@@ -474,6 +476,29 @@ function registerIpc(): void {
       if (estimating.get(e.sender.id) === abort) estimating.delete(e.sender.id)
     }
   })
+  /** A short sample of the export at its real settings; queued jobs wait meanwhile. */
+  handle('estimate:sample', async (e, project: Project, request: unknown): Promise<SampleReply> => {
+    if (sampling) return { error: 'A sample is already running.' }
+    if (benchProgress().running) return { error: 'The benchmark is running. Wait for it to finish, then measure a sample.' }
+    if (!holdQueue(true)) return { error: 'An export or conversion is running. Wait for it to finish (or pause it), then measure a sample.' }
+    const abort = new AbortController()
+    sampling = abort
+    try {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const snap = renderSnapshot(project, current.outputDir, request === undefined || request === null ? undefined : exportRequest(request))
+      const sample = await sampleSnapshot(snap, abort.signal, (step, fraction) => {
+        if (!e.sender.isDestroyed()) e.sender.send('estimate:sampleProgress', { step, fraction })
+      })
+      return { sample }
+    } catch (err) {
+      if (abort.signal.aborted) return { cancelled: true }
+      return { error: (err as Error).message.split('\n')[0].slice(0, 300) }
+    } finally {
+      sampling = null
+      holdQueue(false)
+    }
+  })
+  handle('estimate:cancelSample', () => sampling?.abort(), true)
   handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     await updateWipeIndex({ outputDir: current.outputDir })
@@ -514,7 +539,7 @@ function registerIpc(): void {
   })
   handle('perf:preview', (_e, p: PerformanceSettings) => previewBudget(p))
   handle('perf:status', () => perfStatus(activeEncoders()))
-  handle('bench:run', (_e, quality: OutputQuality) => runBenchmark(['high', 'standard', 'small'].includes(quality) ? quality : 'standard'))
+  handle('bench:run', (_e, quality: OutputQuality) => sampling ? Promise.reject(new Error('A sample of an export is being measured. Wait for it to finish, then run the benchmark.')) : runBenchmark(['high', 'standard', 'small'].includes(quality) ? quality : 'standard'))
   handle('bench:cancel', () => cancelBenchmark(), true)
   handle('bench:last', () => lastBenchmark())
   handle('bench:progress', () => benchProgress())
@@ -529,6 +554,7 @@ app.whenReady().then(async () => {
       win?.webContents.send('security:changed', state)
       if (state.locked) {
         settings = null
+        sampling?.abort()
         for (const s of scans.values()) s.abort()
         void forgetMeta()
         forgetPerfHistory()
@@ -547,6 +573,7 @@ app.whenReady().then(async () => {
     },
     onWipe: async (scope) => {
       cancelBenchmark()
+      sampling?.abort()
       abortAllJobs()
       await wipe(scope)
       app.relaunch()
@@ -609,6 +636,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   cancelBenchmark()
+  sampling?.abort()
   closeTextWorker()
   const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
   void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(() => {

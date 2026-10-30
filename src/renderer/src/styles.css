@@ -2652,6 +2652,14 @@ button.link:hover {
   gap: 8px;
   align-items: center;
 }
+.estimate-sample .row {
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+.estimate-sample progress {
+  width: 160px;
+}
 .estimate-details {
   margin-top: 6px;
 }

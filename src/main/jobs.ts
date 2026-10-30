@@ -14,6 +14,7 @@ import {
   estimateSnapshot,
   recordStats,
   spaceProblem,
+  sampleRef,
   workloadSpace,
   workloadTime,
   type ExportSnapshot,
@@ -931,9 +932,9 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
             freeLow[d.name] = d.free
           }
           // Checked right before the work starts, with what is actually cached now.
-          const problem = await spaceProblem([await workloadSpace(w)], path.dirname(b.out!))
+          const problem = await spaceProblem([await workloadSpace(w, sampleRef(project))], path.dirname(b.out!))
           if (problem) throw new SpaceStop(`Paused before ${count > 1 ? name : 'starting'}: ${problem} Free up space or choose another output folder, then resume.`)
-          const t = await workloadTime(w, plan())
+          const t = await workloadTime(w, plan(), sampleRef(project))
           stages = liveStages(t.stages.map((s) => ({ stage: s.stage, mid: s.mid })), w.multiScene)
           lastEta = null
         },
@@ -969,7 +970,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
           // Estimate again with the CPU doing the stage that failed.
           const cpu: BatchWorkload = stage === 'segments' ? { ...w, segEncoder: 'x264' } : { ...w, finalEncoder: 'x264' }
           const old = stages ? stages.reduce((n, s) => n + s.mid, 0) : 0
-          void workloadTime(cpu, plan()).then((t) => {
+          void workloadTime(cpu, plan(), sampleRef(project)).then((t) => {
             stages = liveStages(t.stages.map((s) => ({ stage: s.stage, mid: s.mid })), w.multiScene)
             const now = stages.reduce((n, s) => n + s.mid, 0)
             if (old > 0) laterScale = Math.max(0.5, Math.min(10, now / old))

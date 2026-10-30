@@ -91,6 +91,19 @@ test('measurements of much smaller jobs correct the rates but are not called sim
   assert.equal(factorFor(tiny, env, 'compose|h264|nvenc', 3, true).basis, 'similar')
 })
 
+test('a short sample of this export counts despite its size, with a wider range', () => {
+  const sample = [rec('compose|h264|nvenc', 1.5, 1.5 * 1.4, { source: 'sample' })]
+  const f = factorFor(sample, env, 'compose|h264|nvenc', 60, true)
+  assert.equal(f.basis, 'sample')
+  assert.ok(Math.abs(f.mid - 1.4) < 1e-9)
+  assert.ok(f.high / f.mid >= 1.35 * 1.2 - 1e-9)
+  // Tiny earlier exports are set aside when a sample exists for the same stage.
+  const mixed = [...sample, rec('compose|h264|nvenc', 1.5, 1.5 * 0.5)]
+  assert.ok(Math.abs(factorFor(mixed, env, 'compose|h264|nvenc', 60, true).mid - 1.4) < 1e-9)
+  // A like-sized export outranks the sample's basis.
+  assert.equal(factorFor([...sample, rec('compose|h264|nvenc', 50, 60)], env, 'compose|h264|nvenc', 60, true).basis, 'similar')
+})
+
 test('changed hardware or software lowers confidence; another CPU is ignored', () => {
   const gpuChanged = [rec('compose|h264|nvenc', 50, 100, { gpu: 'gpu2' })]
   const f = factorFor(gpuChanged, env, 'compose|h264|nvenc', 50, true)

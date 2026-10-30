@@ -139,6 +139,8 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
   const [details, setDetails] = useState(false)
   const [review, setReview] = useState(false)
   const [tick, setTick] = useState(0)
+  const [sampling, setSampling] = useState<{ step: string; fraction: number } | null>(null)
+  const [sampleMsg, setSampleMsg] = useState<string | null>(null)
   const token = useRef(0)
   const latest = useRef({ project, request })
   latest.current = { project, request }
@@ -170,6 +172,25 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
     const t = window.setInterval(() => setTick((n) => n + 1), REFRESH_MS)
     return () => window.clearInterval(t)
   }, [])
+
+  useEffect(() => window.api.onSampleProgress((p) => setSampling((s) => (s ? p : s))), [])
+  // Closing the dialog stops a sample that is still running.
+  useEffect(() => () => void window.api.cancelSample(), [])
+
+  const runSample = async (): Promise<void> => {
+    setSampling({ step: 'Starting', fraction: 0 })
+    setSampleMsg(null)
+    const { project: p, request: r } = latest.current
+    const reply = await window.api.sampleExport(p, r)
+    setSampling(null)
+    if ('error' in reply) setSampleMsg(`Couldn’t measure a sample: ${reply.error}`)
+    else if ('cancelled' in reply) setSampleMsg('Sample cancelled.')
+    else {
+      const { seconds, tookMs } = reply.sample
+      setSampleMsg(`Measured a ${Math.round(seconds * 10) / 10} s sample of the video (it took ${shortDuration(tookMs / 1000)}); the estimate now uses it.`)
+      setTick((n) => n + 1)
+    }
+  }
 
   if (!est) {
     return (
@@ -278,10 +299,33 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
       )}
       {review && <CacheReview onChanged={() => setTick((n) => n + 1)} />}
 
-      {est.needsSample && (
-        <p className="muted small">
-          There isn’t enough data from this computer yet for a reliable time estimate, so this one uses built-in rough rates. It gets better after each export.
-        </p>
+      {(est.needsSample || sampling || sampleMsg) && (
+        <div className="estimate-sample">
+          {est.needsSample && (
+            <p className="muted small">
+              There isn’t enough data from this computer yet for a reliable time estimate, so this one uses built-in rough rates. It gets better after each export, or
+              you can measure a short sample now.
+            </p>
+          )}
+          {sampling ? (
+            <div className="row">
+              <progress value={sampling.fraction} max={1} aria-label="Sample progress" />
+              <span className="small">{sampling.step}…</span>
+              <button onClick={() => void window.api.cancelSample()}>Cancel</button>
+            </div>
+          ) : (
+            est.needsSample && (
+              <div className="row">
+                <button onClick={() => void runSample()}>Measure a short sample</button>
+                <InfoTip topic="the sample">
+                  Prepares the clips behind the first few seconds of the first scene and composes them with this export’s encoder and quality, usually in under a minute.
+                  Your project and media files aren’t changed; the temporary files are removed afterwards, and the clips it prepares are reused by the export.
+                </InfoTip>
+              </div>
+            )
+          )}
+          {sampleMsg && <p className="small">{sampleMsg}</p>}
+        </div>
       )}
 
       <button className="link" aria-expanded={details} onClick={() => setDetails(!details)}>

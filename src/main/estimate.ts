@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { readdir, stat, statfs } from 'node:fs/promises'
+import { readdir, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
 import { getHardware } from './hardware'
@@ -8,7 +8,7 @@ import { CPU_COUNT, mapLimit } from './limits'
 import { metaCodecs } from './metaCache'
 import { budgetFor, currentBudget } from './performance'
 import { overlayPaths } from './overlays'
-import { describeBatch, formatEncoderNow, type BatchStats } from './render'
+import { describeBatch, formatEncoderNow, sampleBatch, type BatchStats } from './render'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { workRoot } from './work'
@@ -22,6 +22,7 @@ import {
   ESTIMATE_RATES,
   factorFor,
   fileSize,
+  fixedSeconds,
   overallStatus,
   priorStages,
   priorVideoBytes,
@@ -61,6 +62,15 @@ export function environment(): Environment {
 export function machineFor(plan: Budget): MachineInfo {
   return { cores: getHardware().logicalCores || CPU_COUNT, segmentWorkers: plan.segmentWorkers, threadsPerSegment: plan.threadsPerSegment, composeThreads: plan.composeThreads }
 }
+
+/** Which project and export settings a sample measured: a hash of media ids and settings, nothing readable. */
+export function sampleRef(project: Project): string {
+  const s = project.render
+  return short(JSON.stringify([s.format ?? '', s.quality ?? '', s.resolution, s.fps, project.media.map((m) => m.id).sort()]))
+}
+
+/** Samples only describe the project and settings they were measured with. */
+const usable = (records: PerfRecord[], ref: string | undefined): PerfRecord[] => records.filter((r) => r.source !== 'sample' || (ref !== undefined && r.ref === ref))
 
 // ---------- performance history (an app file: encrypted along with the others) ----------
 
@@ -111,19 +121,23 @@ async function addRecords(list: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg'
  * against what the built-in rates predicted for the same workload, plus file and segment sizes.
  * Stages that switched encoder part-way are left out; very short stages say little and are skipped.
  */
-export async function recordStats(stats: BatchStats, plan: Budget, source: PerfRecord['source'] = 'export'): Promise<void> {
+export async function recordStats(stats: BatchStats, plan: Budget, source: PerfRecord['source'] = 'export', ref?: string): Promise<void> {
   const w = stats.workload
   const records: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[] = []
+  const tag = source === 'sample' ? { source, ref } : { source }
   for (const p of priorStages(w, machineFor(plan))) {
-    const ms = stats.ms[p.stage]
-    if (ms === undefined || stats.fellBack.includes(p.stage) || p.seconds < 0.15 || ms < 150) continue
-    records.push({ source, key: p.key, prior: p.seconds, actual: ms / 1000 })
+    // A short sample is mostly start-up: its steady speed is compared with the part of the rates that grows with length.
+    const steady = stats.steady?.[p.stage]
+    const ms = steady ?? stats.ms[p.stage]
+    const prior = steady === undefined ? p.seconds : p.seconds - fixedSeconds(w, p.stage)
+    if (ms === undefined || stats.fellBack.includes(p.stage) || prior < 0.15 || ms < 150) continue
+    records.push({ ...tag, key: p.key, prior, actual: ms / 1000 })
   }
   const audio = w.audio.mode === 'none' ? 0 : (192_000 * (w.outFrames / w.fps)) / 8
   const video = stats.outputBytes - (w.audioCodec === 'pcm' ? (48000 * 2 * 3 * w.outFrames) / w.fps : w.audioCodec === 'opus' ? audio * (160 / 192) : audio)
-  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ source, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
+  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
   const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ source, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
+  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
   await addRecords(records)
 }
 
@@ -290,7 +304,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     loadHistory(),
     benchmarkRecords(env)
   ])
-  const records = [...stored, ...bench]
+  const records = usable([...stored, ...bench], sampleRef(project))
   const cacheNames = new Set(names)
   const finalEnc = formatEncoderNow(fmt, plan.encoder)
   const produced = new Set<string>()
@@ -417,6 +431,35 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
 
 export const basisLabel = (est: Pick<ExportEstimate, 'basis'>): string => BASIS_LABELS[est.basis]
 
+export interface SampleSummary {
+  seconds: number
+  tookMs: number
+  segments: { fresh: number; cached: number }
+}
+
+/**
+ * Measures a short sample of the snapshot's first output (see `sampleBatch`) and keeps its stage
+ * times and file size as 'sample' measurements. The caller keeps the queue from starting meanwhile.
+ * With encryption on, the clips it prepared are removed again, as after an export.
+ */
+export async function sampleSnapshot(snap: ExportSnapshot, signal: AbortSignal, onProgress: (step: string, fraction: number) => void): Promise<SampleSummary> {
+  const t0 = Date.now()
+  const { project } = snap
+  const b = snap.batches[0]
+  if (!b) throw new Error('There is nothing to export.')
+  const plan = budgetFor({ units: project.media.length })
+  const p = b.panel ? panelProject(project, b.panel) : project
+  const sigs = await signaturesFor([...new Set(p.media.map((m) => m.path))], signal)
+  if (signal.aborted) throw new Error('cancelled')
+  const result = await sampleBatch(p, b.index, plan, sigs.map, await metaCodecs(), signal, onProgress)
+  try {
+    await recordStats(result.stats, plan, 'sample', sampleRef(project))
+  } finally {
+    if (isEncrypted()) await Promise.all(result.made.map((f) => rm(f, { force: true }).catch(() => {})))
+  }
+  return { seconds: result.seconds, tookMs: Date.now() - t0, segments: result.segments }
+}
+
 /** For a job: the space check before a video starts, from its own workload. Returns a reason when it can't fit. */
 export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, reservedBytes = 0): Promise<string | null> {
   const dirs: Record<Role, string> = { output: outputDir, work: workRoot(), cache: renderCacheDir() }
@@ -437,9 +480,9 @@ export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, r
 }
 
 /** Space items for one workload with the current measurements (for checks during a job). */
-export async function workloadSpace(w: BatchWorkload): Promise<SpaceItem[]> {
+export async function workloadSpace(w: BatchWorkload, ref?: string): Promise<SpaceItem[]> {
   const env = environment()
-  const records = await loadHistory()
+  const records = usable(await loadHistory(), ref)
   const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), w.finalEncoder !== 'x264')
   const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
   const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
@@ -447,6 +490,6 @@ export async function workloadSpace(w: BatchWorkload): Promise<SpaceItem[]> {
 }
 
 /** Time for one workload with the current measurements (for live remaining time in a job). */
-export async function workloadTime(w: BatchWorkload, plan: Budget): Promise<ReturnType<typeof batchTime>> {
-  return batchTime(w, machineFor(plan), [...(await loadHistory()), ...(await benchmarkRecords(environment()))], environment())
+export async function workloadTime(w: BatchWorkload, plan: Budget, ref?: string): Promise<ReturnType<typeof batchTime>> {
+  return batchTime(w, machineFor(plan), usable([...(await loadHistory()), ...(await benchmarkRecords(environment()))], ref), environment())
 }

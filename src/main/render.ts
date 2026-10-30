@@ -5,7 +5,7 @@ import path from 'node:path'
 import { AUDIO_OUT, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId } from '../shared/estimate'
+import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
 import { placeLayers } from '../shared/montage/layers'
 import { placeTexts } from '../shared/montage/text'
 import { probeMedia, runFfmpeg } from './ffmpeg'
@@ -157,6 +157,8 @@ export interface BatchStats {
   outputBytes: number
   /** Work folder size just before it was removed (it only grows while a video renders). */
   workBytes: number
+  /** Samples: stage time once frames were flowing, scaled to the whole stage (start-up left out). */
+  steady?: Partial<Record<StageId, number>>
 }
 
 /** Frames of the montage that go into the file. */
@@ -804,6 +806,41 @@ function cutFor(totalFrames: number, fps: number, range: { start: number; end: n
   return f0 > 0 || f1 < totalFrames ? { f0, f1 } : undefined
 }
 
+function segKind(g: Segment): SegKind {
+  const item = g.clip.item
+  if (g.join) return 'join'
+  if (!item) return 'black'
+  if (item.kind === 'image') return needsImagePipe(item.path, item.orientation) ? 'imagePipe' : 'image'
+  return item.kind === 'gif' ? 'gif' : 'video'
+}
+const segMpf = (g: Segment): number => (g.look.cw * g.look.ch * g.frames) / 1e6
+
+/** New segments in the estimate's terms: pixels written and read per kind, source codecs, extra filters. */
+interface FreshWork {
+  fresh: Record<SegKind, WorkClass>
+  codecs: Record<string, number>
+  blurred: number
+  filtered: number
+}
+
+function countFresh(acc: FreshWork, g: Segment, codecOf: (file: string) => string | undefined): void {
+  const k = segKind(g)
+  const c = acc.fresh[k]
+  const item = g.clip.item
+  c.count++
+  c.outMpf += segMpf(g)
+  if (item && (k === 'video' || k === 'gif')) {
+    const src = (item.width * item.height * g.play) / 1e6
+    c.srcMpf += src
+    if (k === 'video') {
+      const codec = codecOf(item.path) ?? 'unknown'
+      acc.codecs[codec] = (acc.codecs[codec] ?? 0) + src
+    }
+  } else if (item) c.srcMpf += (item.width * item.height) / 1e6
+  if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') acc.blurred++
+  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || g.clip.filter !== 'none')) acc.filtered++
+}
+
 export interface DescribeContext {
   label: string
   /** Source path -> "size|mtime", as the pre-render check makes them. */
@@ -847,21 +884,12 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     if (!g.join || have(g.file)) continue
     for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
   }
-  const kindOf = (g: Segment): SegKind => {
-    const item = g.clip.item
-    if (g.join) return 'join'
-    if (!item) return 'black'
-    if (item.kind === 'image') return needsImagePipe(item.path, item.orientation) ? 'imagePipe' : 'image'
-    return item.kind === 'gif' ? 'gif' : 'video'
-  }
-  const mpf = (g: Segment): number => (g.look.cw * g.look.ch * g.frames) / 1e6
-  const fresh = emptyClasses()
+  const kindOf = segKind
+  const mpf = segMpf
+  const work: FreshWork = { fresh: emptyClasses(), codecs: {}, blurred: 0, filtered: 0 }
   const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
-  const codecs: Record<string, number> = {}
   let cached = 0
   let shared = 0
-  let blurred = 0
-  let filtered = 0
   const kinds = new Map<Segment, SegKind>()
   for (const g of unique.values()) {
     const k = kindOf(g)
@@ -877,21 +905,9 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       continue
     }
     ctx.produced.add(name)
-    const c = fresh[k]
-    const item = g.clip.item
-    c.count++
-    c.outMpf += mpf(g)
-    if (item && (k === 'video' || k === 'gif')) {
-      const src = (item.width * item.height * g.play) / 1e6
-      c.srcMpf += src
-      if (k === 'video') {
-        const codec = ctx.codecOf(item.path) ?? 'unknown'
-        codecs[codec] = (codecs[codec] ?? 0) + src
-      }
-    } else if (item) c.srcMpf += (item.width * item.height) / 1e6
-    if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') blurred++
-    if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || g.clip.filter !== 'none')) filtered++
+    countFresh(work, g, ctx.codecOf)
   }
+  const { fresh, codecs, blurred, filtered } = work
 
   // Panel streams are only joined for scenes that are composed now.
   const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
@@ -1001,6 +1017,228 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     overlays: { layers: placed.length, moving: placed.filter((l) => l.item && l.item.kind !== 'image').length, textImages, mpf: overlayMpf },
     audio
   }
+}
+
+export interface SampleResult {
+  stats: BatchStats
+  /** Montage seconds the sample covered. */
+  seconds: number
+  segments: { fresh: number; cached: number }
+  /** Cache files the sample wrote. */
+  made: string[]
+}
+
+/** New clip segments a sample prepares at most; past this, it covers fewer seconds. */
+const SAMPLE_SEGMENTS = 24
+
+/**
+ * A short sample of one output at its real settings: the clip segments behind the first few seconds
+ * of the first scene with clips are prepared with the planned encoder and workers (into the render
+ * cache, where the export reuses them), joined into short panel streams in a work folder, then laid
+ * out and encoded with the export's final encoder and quality. Sources and project are only read;
+ * the work folder is removed afterwards.
+ */
+export async function sampleBatch(
+  project: Project,
+  b: number,
+  plan: Budget,
+  signatures: Map<string, string>,
+  codecOf: (file: string) => string | undefined,
+  signal: AbortSignal,
+  onProgress: (step: string, fraction: number) => void
+): Promise<SampleResult> {
+  const s = project.render
+  const fmt = formatOf(s)
+  const F = s.fps
+  const [W, H] = parseResolution(s.resolution)
+  const arrangement = batchArrangement(project, b)
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const index = arrangement.scenes.findIndex((x) => !x.card && x.panels.length > 0)
+  if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
+  const segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId)
+  if (!sc.lanes.length || sc.frames <= 0) throw new Error('There is nothing to sample: the first scene is empty.')
+  const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
+
+  /** The segments each stream needs for its first `f1` frames (after its offset), handles included. */
+  const cover = async (f1: number): Promise<{ lanes: Map<LanePlan, Segment[]>; todo: Segment[]; reused: Segment[] }> => {
+    const lanes = new Map<LanePlan, Segment[]>()
+    const unique = new Map<string, Segment>()
+    for (const p of sc.lanes) {
+      const offset = Math.max(...sc.timeline.lanes.filter((l) => (sc.owner.get(l.panel) ?? l.panel) === p.lane.panel).map((l) => Math.round(l.offset * F)), 0)
+      const list: Segment[] = []
+      let n = 0
+      for (const g of p.segments) {
+        if (n >= offset + f1) break
+        list.push(g)
+        n += g.frames
+        if (!unique.has(g.key)) unique.set(g.key, g)
+      }
+      lanes.set(p, list)
+    }
+    for (const g of [...unique.values()]) {
+      if (!g.join || (await cached(g))) continue
+      for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
+    }
+    const todo: Segment[] = []
+    const reused: Segment[] = []
+    for (const g of unique.values()) (await cached(g) ? reused : todo).push(g)
+    return { lanes, todo, reused }
+  }
+  let f1 = Math.min(sc.frames, Math.round(3 * F))
+  let picked = await cover(f1)
+  while (picked.todo.length > SAMPLE_SEGMENTS && f1 > F) {
+    f1 = Math.max(F, Math.round(f1 / 2))
+    picked = await cover(f1)
+  }
+  if (signal.aborted) throw new Error('cancelled')
+
+  const work: FreshWork = { fresh: emptyClasses(), codecs: {}, blurred: 0, filtered: 0 }
+  for (const g of picked.todo) countFresh(work, g, codecOf)
+  const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+  for (const g of [...picked.todo, ...picked.reused]) allMpf[segKind(g)] += segMpf(g)
+  const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+  let entries = 0
+  let maxSegments = 0
+  let maxMpf = 0
+  for (const list of picked.lanes.values()) {
+    entries += list.length
+    maxSegments = Math.max(maxSegments, list.length)
+    let m = 0
+    for (const g of list) {
+      laneMpf[segKind(g)] += segMpf(g)
+      m += segMpf(g)
+    }
+    maxMpf = Math.max(maxMpf, m)
+  }
+  const finalEnc = await formatEncoder(fmt, plan.encoder)
+  const px = (W * H) / 1e6
+  const lanePx = sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
+  const content = arrangement.scenes.filter((x) => !x.card)
+  const workload: BatchWorkload = {
+    label: 'sample',
+    W,
+    H,
+    fps: F,
+    outFrames: f1,
+    montageFrames: f1,
+    format: fmt.id,
+    container: fmt.container,
+    video: fmt.video,
+    audioCodec: fmt.audio,
+    quality: s.quality ?? 'standard',
+    segEncoder: segEnc.kind,
+    finalEncoder: finalEnc.kind,
+    scenes: 1,
+    multiScene: false,
+    panels: Math.max(1, ...content.map((x) => x.panels.length)),
+    streams: sc.lanes.length,
+    segments: { total: picked.todo.length + picked.reused.length, cached: picked.reused.length, shared: 0, fresh: work.fresh, blurred: work.blurred, filtered: work.filtered, codecs: work.codecs, allMpf },
+    lanes: { files: sc.lanes.length, entries, mpfByKind: laneMpf, maxSegments, maxMpf },
+    compose: { composites: 1, cached: 0, layoutMpf: f1 * px, inMpf: f1 * lanePx, encodeMpf: f1 * px, panelFrames: f1 * sc.lanes.length, passes: 1 },
+    final: 'single',
+    joinedMpf: 0,
+    overlays: { layers: 0, moving: 0, textImages: 0, mpf: 0 },
+    audio: { mode: 'none', inputs: 0, events: 0, partials: 0, sums: 0, trackSeconds: 0 }
+  }
+  const stats: BatchStats = { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 }
+  const made: string[] = []
+
+  // Preparation: the same encoder, workers and resource claims as the export.
+  const todo = [...picked.todo].sort((x, y) => Number(!!x.join) - Number(!!y.join))
+  const hw = segEnc.kind !== 'x264'
+  const biggest = Math.max(1, ...todo.map((g) => g.look.cw * g.look.ch))
+  const want: Want = {
+    lane: 'segment',
+    priority: 'background',
+    threads: hw ? Math.min(2, plan.threadsPerSegment) : plan.threadsPerSegment,
+    memMB: 100 + Math.round((biggest * 80) / 1048576),
+    gpu: hw ? `${segEnc.kind}:${segEnc.device}` : null,
+    gpuMemMB: 200
+  }
+  const firstJoin = todo.findIndex((g) => g.join)
+  let clipsLeft = firstJoin < 0 ? todo.length : firstJoin
+  let next = 0
+  let done = 0
+  let failure: Error | null = null
+  const stop = new AbortController()
+  const onAbort = (): void => stop.abort()
+  signal.addEventListener('abort', onAbort, { once: true })
+  onProgress('Preparing clips', 0)
+  let t0 = Date.now()
+  try {
+    await Promise.all(
+      Array.from({ length: Math.min(Math.max(1, plan.segmentWorkers), todo.length) }, async () => {
+        while (next < todo.length && !stop.signal.aborted) {
+          if (todo[next].join && clipsLeft > 0) {
+            await new Promise((r) => setTimeout(r, 50))
+            continue
+          }
+          const g = todo[next++]
+          try {
+            await scheduler.run(want, () => encodeSegment(g, s, segEnc, want.threads!, stop.signal), stop.signal)
+            made.push(g.file)
+            if (!g.join) clipsLeft--
+            stats.segmentBytes += (await stat(g.file).catch(() => null))?.size ?? 0
+            onProgress('Preparing clips', (++done / todo.length) * 0.6)
+          } catch (err) {
+            if (!failure && (err as Error).message !== 'cancelled') failure = err as Error
+            stop.abort()
+          }
+        }
+      })
+    )
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+  if (signal.aborted) throw new Error('cancelled')
+  if (failure) throw failure
+  stats.ms.prepare = Date.now() - t0
+
+  const dir = await makeWorkDir('sample')
+  try {
+    onProgress('Joining panel streams', 0.6)
+    t0 = Date.now()
+    const laneFiles = new Map<number, string>()
+    for (const [p, list] of picked.lanes) {
+      const name = `lane_${p.lane.panel}`
+      const file = path.join(dir, `${name}.mp4`)
+      await concatCopy(list.map((g) => g.file), file, dir, name, signal)
+      laneFiles.set(p.lane.panel, file)
+    }
+    // A few short streams say nothing about joining thousands of clips, so that time isn't kept.
+
+    onProgress('Laying out and encoding', 0.7)
+    const out = path.join(dir, `sample${fmt.ext}`)
+    const ewant: Want = { lane: 'encode', priority: 'background', threads: plan.composeThreads, memMB: 300 + Math.round((W * H * 120) / 1048576), gpu: finalEnc.kind !== 'x264' ? `${finalEnc.kind}:${finalEnc.device}` : null, gpuMemMB: 500 }
+    const outLen = f1 / F
+    /** When the first frames came out: what follows is the per-frame speed, without FFmpeg's start-up. */
+    let first: { at: number; t: number } | null = null
+    await scheduler.run(
+      ewant,
+      () => {
+        t0 = Date.now()
+        // Progress ten times a second, so the start of the frame flow is timed closely.
+        return runFfmpeg(['-stats_period', '0.1', ...composeArgs(sc, laneFiles, null, s, out, finalEnc, ewant.threads!, false, undefined, null, f1 < sc.frames ? { f0: 0, f1 } : undefined)], {
+          signal,
+          onTime: (t) => {
+            if (!first && t > 0) first = { at: Date.now(), t }
+            onProgress('Laying out and encoding', 0.7 + (Math.min(t, outLen) / outLen) * 0.3)
+          }
+        })
+      },
+      signal
+    )
+    const end = Date.now()
+    stats.ms.compose = end - t0
+    const f = first as { at: number; t: number } | null
+    if (f && f.t < outLen * 0.5) stats.steady = { compose: ((end - f.at) * outLen) / (outLen - f.t) }
+    stats.outputBytes = (await stat(out).catch(() => null))?.size ?? 0
+    stats.workBytes = await dirBytes(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+  return { stats, seconds: f1 / F, segments: { fresh: todo.length, cached: picked.reused.length }, made }
 }
 
 /**
