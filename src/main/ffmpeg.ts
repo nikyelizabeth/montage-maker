@@ -15,6 +15,8 @@ export interface RunOptions {
   onTime?: (seconds: number) => void
   /** Written to stdin (for `-i pipe:0` inputs). */
   input?: Buffer
+  /** The end of ffmpeg's log after a successful run (e.g. for `volumedetect`). */
+  onStderr?: (text: string) => void
 }
 
 export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> {
@@ -52,7 +54,10 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> 
       if (opts.signal?.aborted) return reject(new Error('cancelled'))
       // ffmpeg exits normally when a filter graph produced no frames at all.
       if (code === 0 && stderr.includes('Output file is empty')) reject(new Error(`ffmpeg produced no frames\n${stderr.trim().split('\n').slice(-6).join('\n')}`))
-      else if (code === 0) resolve()
+      else if (code === 0) {
+        opts.onStderr?.(stderr)
+        resolve()
+      }
       else reject(new Error(`ffmpeg exited with code ${code}\n${stderr.trim().split('\n').slice(-6).join('\n')}`))
     })
   })

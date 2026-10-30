@@ -10,6 +10,8 @@ interface JobPerf {
   fallback?: string
   /** Set when the planned hardware encoder is unavailable on resume; the job waits for the user. */
   needsCpu?: string
+  /** Things worth checking in the result (e.g. the sound clips). */
+  warnings?: string[]
 }
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -102,6 +104,7 @@ export interface JobSummary {
   workers?: number
   fallback?: string
   needsCpu?: string
+  warnings?: string[]
 }
 
 export interface JobProblem {

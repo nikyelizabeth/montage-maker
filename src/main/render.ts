@@ -7,6 +7,8 @@ import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
 import { getMeta, putMeta } from './metaCache'
+import { mixAudio } from './mix'
+import { isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
@@ -16,6 +18,16 @@ import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
 import { barBlurRadius, clipFrames, croppedSize, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
+import {
+  dissolveExpr,
+  fadeInExpr,
+  fadeOutExpr,
+  laneJoins,
+  sceneJoins,
+  transitionDefaults,
+  trimsOf,
+  type Join
+} from '../shared/montage/transitions'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { AudioTrack, FilterName, FitMode, Flip, Letterbox, MediaItem, PanelConfig, Project, RenderProgress, RenderSettings } from '../shared/types'
 
@@ -33,6 +45,8 @@ const SEGMENT_VERSION = 2
 const SEGMENT_CRF = 18
 /** Bump when scene composites change. */
 const SCENE_VERSION = 1
+/** Bump when transition segments change. */
+const JOIN_VERSION = 2
 const CONCAT_CHUNK = 500
 const MIN_SEGMENT_BYTES = 1024
 const CACHE_CAP_BYTES = 8e9
@@ -55,15 +69,25 @@ interface Look {
   background: string
 }
 
-/** One clip encoded at panel size: exactly `frames` frames. */
+/**
+ * One clip encoded at panel size: exactly `frames` frames. Next to a transition only part of the
+ * clip is encoded: `skip` frames are left out at the start and `lead` copies of its first frame go
+ * before it (the incoming side of a transition); past its end it stays on its last frame.
+ */
 interface Segment {
   key: string
   file: string
   clip: Clip
-  frames: number
+  /** The clip's own length in frames. */
+  clipFrames: number
   /** Frames taken from the source before freezing on the last one. */
   play: number
   look: Look
+  frames: number
+  skip: number
+  lead: number
+  /** A transition: mixes two handle segments (encoded first) instead of reading a clip. */
+  join?: { a: Segment; b: Segment; j: Join }
 }
 
 interface LanePlan {
@@ -96,6 +120,8 @@ export interface BatchHooks {
   plan: Budget
   /** A hardware encoder failed and the stage finished on the CPU instead. */
   onFallback: (stage: 'segments' | 'final', from: EncoderRef, reason: string) => void
+  /** Something worth checking in the result (e.g. the sound clips). */
+  onWarning?: (text: string) => void
   /** Benchmark only: time each stage, plus a composition pass whose frames are discarded. */
   onTiming?: (stage: 'segments' | 'stitch' | 'composeOnly' | 'final', ms: number) => void
   /** Benchmark only: also write a lossless 20 s composite here, after timing. */
@@ -126,9 +152,19 @@ const inPoint = (clip: Clip): number => (clip.item && clip.item.kind !== 'image'
  * `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. Newer
  * properties (framing focus, blurred or coloured bars, in point) are only added when set.
  */
-function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings, look: Look, sig: string, tag: string): string {
+function segmentKey(
+  clip: Clip,
+  frames: number,
+  play: number,
+  s: RenderSettings,
+  look: Look,
+  sig: string,
+  tag: string,
+  range?: { skip: number; lead: number; count: number }
+): string {
   const fit = clipFit(clip, look)
   const extra: string[] = []
+  if (range && (range.skip || range.lead || range.count !== frames)) extra.push(`range:${range.skip},${range.lead},${range.count}`)
   if (fit === 'cover' && clip.item && (look.focusX !== 0.5 || look.focusY !== 0.5)) extra.push(`focus:${look.focusX.toFixed(3)},${look.focusY.toFixed(3)}`)
   if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
   else if ((fit === 'contain' || !clip.item) && look.background !== BLACK) extra.push(`bg:${look.background}`)
@@ -193,15 +229,35 @@ function planScene(
     const src = lane.mirrorOf === null ? lane : timeline.lanes[laneIndex.get(lane.mirrorOf)!]
     const look = looks[i]
     const segments: Segment[] = []
-    const add = (clip: Clip, frames: number, play: number): void => {
+    const make = (clip: Clip, frames: number, play: number, skip = 0, lead = 0, count = frames): Segment => {
       const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
-      const key = segmentKey(clip, frames, play, s, look, sig, tag)
-      segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play, look })
+      const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count })
+      return { key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead }
     }
-    for (const clip of src.clips) {
+    const add = (clip: Clip, frames: number, play: number): void => {
+      segments.push(make(clip, frames, play))
+    }
+    const { joins } = laneJoins(src.clips, F, transitionDefaults(s).clips)
+    const trims = trimsOf(joins)
+    const joinInto = new Map(joins.map((j) => [j.index, j]))
+    src.clips.forEach((clip, ci) => {
       const { frames, play } = clipFrames(clip, F)
-      if (frames > 0) add(clip, frames, play)
-    }
+      if (frames <= 0) return
+      const j = joinInto.get(ci)
+      if (j) {
+        const prev = src.clips[ci - 1]
+        const pf = clipFrames(prev, F)
+        const n = j.before + j.after
+        const a = make(prev, pf.frames, pf.play, pf.frames - j.before, 0, n)
+        const b = make(clip, frames, play, 0, j.before, n)
+        const key = createHash('sha1')
+          .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag].join('\n'))
+          .digest('hex')
+        segments.push({ ...a, key, file: path.join(renderCacheDir(), `${key}.mp4`), frames: n, join: { a, b, j } })
+      }
+      const { head, tail } = trims(ci)
+      segments.push(make(clip, frames, play, head, 0, frames - head - tail))
+    })
     // A panel edited shorter than its scene shows the background for the rest, as the preview does.
     const need = Math.max(...timeline.lanes.filter((l) => owner.get(l.panel) === lane.panel).map((l) => Math.round(l.offset * F))) + (f1 - f0)
     const have = segments.reduce((n, g) => n + g.frames, 0)
@@ -249,7 +305,55 @@ function framedGraph(clip: Clip, look: Look, filters: string): string {
   return `[0:v]${fitted},format=yuv420p${filters},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
 }
 
+/** Leaves out `skip` frames and puts `lead` copies of the first remaining one before them. */
+const rangeFilters = (seg: Pick<Segment, 'skip' | 'lead'>): string =>
+  (seg.skip ? `,trim=start_frame=${seg.skip},setpts=PTS-STARTPTS` : '') + (seg.lead ? `,tpad=start=${seg.lead}:start_mode=clone` : '')
+
+/**
+ * A transition's frames from its two handles (input 0 outgoing, input 1 incoming), with the
+ * weights the preview uses: a dissolve blends them; a fade veils the outgoing one with the colour,
+ * then unveils the incoming one.
+ */
+function joinGraph(j: Join, cw: number, ch: number, fps: number): string {
+  const n = j.before + j.after
+  if (j.kind === 'dissolve') return `[0:v]setsar=1[a];[1:v]setsar=1[b];[a][b]blend=all_expr='${dissolveExpr(n)}',format=yuv420p[v]`
+  const color = `color=c=${ffColor(j.color)}:s=${cw}x${ch}:r=${fps},format=yuv420p,setsar=1`
+  return (
+    `${color},trim=end_frame=${j.before},setpts=PTS-STARTPTS[ca];${color},trim=end_frame=${j.after},setpts=PTS-STARTPTS[cb];` +
+    `[0:v]setsar=1,trim=end_frame=${j.before},setpts=PTS-STARTPTS[a];[a][ca]blend=all_expr='${fadeOutExpr(j.before)}'[x];` +
+    `[1:v]setsar=1,trim=start_frame=${j.before},setpts=PTS-STARTPTS[b];[b][cb]blend=all_expr='${fadeInExpr(j.after)}'[y];` +
+    `[x][y]concat=n=2:v=1:a=0,format=yuv420p[v]`
+  )
+}
+
+async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+  const { a, b, j } = seg.join!
+  const part = `${seg.file.slice(0, -4)}.part.mp4`
+  const e = segmentEncodeArgs(enc, threads)
+  try {
+    await runFfmpeg(
+      [
+        ...e.pre,
+        '-i', a.file,
+        '-i', b.file,
+        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps), e.filterSuffix),
+        '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000',
+        part
+      ],
+      { signal }
+    )
+    const info = await stat(part)
+    if (!info.size) throw new Error('empty segment')
+    await rename(part, seg.file)
+  } catch (err) {
+    await rm(part, { force: true }).catch(() => {})
+    if (signal.aborted) throw new Error('cancelled')
+    throw Object.assign(new Error(`Couldn't make a transition: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message })
+  }
+}
+
 async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+  if (seg.join) return encodeJoin(seg, s, enc, threads, signal)
   const F = s.fps
   const { cw, ch } = seg.look
   const part = `${seg.file.slice(0, -4)}.part.mp4`
@@ -289,9 +393,8 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
       .map((f) => `,${FILTERS[f as FilterName]}`)
       .join('')
     // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-    graph = `${frameGraph(seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`
+    graph = `${frameGraph(seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p[v]`
   }
-
   try {
     await runFfmpeg([...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out], { signal, input: stdin })
     const info = await stat(part)
@@ -356,12 +459,18 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
  * with a black background uses the original xstack graph; other layouts, gutters and background
  * colours overlay each panel at its rectangle on a background.
  */
-function sceneGraph(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings): { inputs: string[]; graph: string } {
+function sceneGraph(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
+  const g = sceneGraphRaw(sc, laneFiles, s, base)
+  if (!pre) return g
+  return { inputs: g.inputs, graph: g.graph.replace(/\[(s\d+|p\d+|b\d+|o|v)\]/g, `[${pre}$1]`) }
+}
+
+function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
   const [W, H] = parseResolution(s.resolution)
   const lanes = sc.timeline.lanes
   const rects = sc.rects
   const sources = [...laneFiles.keys()]
-  const inputIndex = new Map(sources.map((panel, i) => [panel, i]))
+  const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
   const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
   const background = validColor(s.background)
 
@@ -418,10 +527,14 @@ function composeArgs(
   enc: EncoderRef | null,
   threads: number,
   /** Scene composites: picture only, exact frame count, ready to be joined without re-encoding. */
-  composite = false
+  composite = false,
+  /** Composites next to a scene transition leave out the frames the transition shows. */
+  range?: { skip: number; count: number }
 ): string[] {
   const duration = sc.frames / s.fps
-  const { inputs, graph } = sceneGraph(sc, laneFiles, s)
+  const raw = sceneGraph(sc, laneFiles, s)
+  const inputs = raw.inputs
+  const graph = range?.skip ? raw.graph.replace(/\[v\]$/, `[vr];[vr]trim=start_frame=${range.skip},setpts=PTS-STARTPTS[v]`) : raw.graph
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
     const sink = out
@@ -437,7 +550,7 @@ function composeArgs(
       '-filter_complex', withSuffix(graph, e.filterSuffix),
       '-map', '[v]', '-an',
       '-r', String(s.fps), ...e.codec,
-      '-frames:v', String(sc.frames),
+      '-frames:v', String(range?.count ?? sc.frames),
       '-video_track_timescale', '90000',
       out
     ]
@@ -452,6 +565,44 @@ function composeArgs(
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
     '-movflags', '+faststart',
+    out
+  ]
+}
+
+/**
+ * A scene transition: the end of scene A and the start of scene B laid out in one graph and mixed
+ * with the same weights as transitions between clips (frozen past either scene's edge).
+ */
+function sceneJoinArgs(
+  a: ScenePlan,
+  aFiles: Map<number, string>,
+  b: ScenePlan,
+  bFiles: Map<number, string>,
+  j: Join,
+  s: RenderSettings,
+  out: string,
+  enc: EncoderRef,
+  threads: number
+): string[] {
+  const [W, H] = parseResolution(s.resolution)
+  const n = j.before + j.after
+  const ga = sceneGraph(a, aFiles, s, 0, 'A')
+  const gb = sceneGraph(b, bFiles, s, aFiles.size, 'B')
+  const handles =
+    `${ga.graph};${gb.graph};` +
+    `[Av]trim=start_frame=${a.frames - j.before}:end_frame=${a.frames},setpts=PTS-STARTPTS,tpad=stop=${j.after}:stop_mode=clone,setsar=1[ha];` +
+    `[Bv]trim=end_frame=${j.after},setpts=PTS-STARTPTS,tpad=start=${j.before}:start_mode=clone,setsar=1[hb];`
+  const mixed = joinGraph(j, W, H, s.fps).replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
+  const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  return [
+    ...e.pre,
+    ...ga.inputs,
+    ...gb.inputs,
+    '-filter_complex', withSuffix(handles + mixed, e.filterSuffix),
+    '-map', '[v]', '-an',
+    '-r', String(s.fps), ...e.codec,
+    '-frames:v', String(n),
+    '-video_track_timescale', '90000',
     out
   ]
 }
@@ -537,14 +688,20 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     const scenes = planAll(segmentCacheTag(enc))
     const unique = new Map<string, Segment>()
     for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
+    // An MP4 with no frames in it is a few hundred bytes; never reuse one.
+    const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
+    // Transitions are mixed from two handles, which are only needed while the transition isn't cached.
+    for (const g of [...unique.values()]) {
+      if (!g.join || (await cached(g))) continue
+      for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
+    }
     const allSegments = [...unique.values()]
     totalFrames = allSegments.reduce((n, g) => n + g.frames, 0) || 1
     segmentsTotal = allSegments.length
     doneFrames = segmentsDone = segmentsCached = 0
     const todo: Segment[] = []
     for (const g of allSegments) {
-      // An MP4 with no frames in it is a few hundred bytes; never reuse one.
-      if (((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES) {
+      if (await cached(g)) {
         segmentsDone++
         segmentsCached++
         doneFrames += g.frames
@@ -552,6 +709,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         await utimes(g.file, now, now).catch(() => {})
       } else todo.push(g)
     }
+    // Handles before the transitions made from them.
+    todo.sort((x, y) => Number(!!x.join) - Number(!!y.join))
+    const firstJoin = todo.findIndex((g) => g.join)
     report('segments', (doneFrames / totalFrames) * 0.8)
 
     const hw = enc.kind !== 'x264'
@@ -571,10 +731,16 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     signal.addEventListener('abort', onAbort, { once: true })
     let failure: { seg: Segment; err: Error } | null = null
     let next = 0
+    // Transitions wait until every clip segment (their handles among them) is written.
+    let clipsLeft = firstJoin < 0 ? todo.length : firstJoin
     try {
       await Promise.all(
         Array.from({ length: Math.min(Math.max(1, plan.segmentWorkers), todo.length) }, async () => {
           while (next < todo.length && !stop.signal.aborted) {
+            if (todo[next].join && clipsLeft > 0) {
+              await new Promise((r) => setTimeout(r, 50))
+              continue
+            }
             const g = todo[next++]
             await hooks.waitIfPaused()
             if (stop.signal.aborted) return
@@ -582,6 +748,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
               await scheduler.run(want, () => encodeSegment(g, s, enc, want.threads!, stop.signal), stop.signal)
               segmentsDone++
               doneFrames += g.frames
+              if (!g.join) clipsLeft--
               report('segments', (doneFrames / totalFrames) * 0.8)
             } catch (err) {
               if (!failure && (err as Error).message !== 'cancelled') failure = { seg: g, err: err as Error }
@@ -608,9 +775,12 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     if (segEnc.kind === 'x264' || !seg || signal.aborted) throw err
     // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
     const reason = shortReason((err as { detail?: string }).detail ?? err)
-    const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
-    const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.frames, seg.play, s, seg.look, sig, '')}.mp4`)
-    if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
+    if (!seg.join) {
+      const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
+      const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
+      const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range)}.mp4`)
+      if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
+    }
     blockEncoder(segEnc.testId!, reason)
     hooks.onFallback('segments', segEnc, reason)
     // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
@@ -637,7 +807,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     }
 
     report('audio', 0.83)
-    const audioFile = await renderAudio(project.audio, s, total, work, signal)
+    const audioFile = isLegacyMix(project, arrangement)
+      ? await renderAudio(project.audio, s, total, work, signal)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning)
     hooks.onTiming?.('stitch', Date.now() - t0)
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
@@ -689,58 +861,79 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         const tag = segmentCacheTag(enc) || 'x264'
         const files: string[] = []
         let doneSceneFrames = 0
-        for (const sc of scenes) {
-          await hooks.waitIfPaused()
-          if (sc.frames <= 0) continue
-          const key = createHash('sha1')
-            .update(
-              JSON.stringify([
-                'scene',
-                SCENE_VERSION,
-                W,
-                H,
-                s.fps,
-                s.quality ?? 'standard',
-                tag,
-                validColor(s.background),
-                sc.frames,
-                sc.rects,
-                sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
-                sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)])
-              ])
-            )
-            .digest('hex')
-          const file = path.join(renderCacheDir(), `scene_${key}.mp4`)
+        const hash = (v: unknown): string => createHash('sha1').update(JSON.stringify(v)).digest('hex')
+        const sceneKey = (sc: ScenePlan): string =>
+          hash([
+            'scene',
+            SCENE_VERSION,
+            W,
+            H,
+            s.fps,
+            s.quality ?? 'standard',
+            tag,
+            validColor(s.background),
+            sc.frames,
+            sc.rects,
+            sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
+            sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)])
+          ])
+        /** Writes a cached composite once: encoded to a part file, checked, then renamed. */
+        const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[]>): Promise<void> => {
           if (existsSync(file)) {
             const now = new Date()
             await utimes(file, now, now).catch(() => {})
-          } else {
-            const laneFiles = await laneFilesFor(sc)
-            const tmp = `${file.slice(0, -4)}.part.mp4`
-            const want = encodeWant(enc)
-            const base = doneSceneFrames / s.fps
-            try {
-              await scheduler.run(
-                want,
-                () =>
-                  runFfmpeg(composeArgs(sc, laneFiles, null, s, tmp, enc, want.threads!, true), {
-                    signal,
-                    onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, Math.min(base + t, total))
-                  }),
-                signal
-              )
-              const info = await probeMedia(tmp).catch(() => null)
-              if (!info?.hasVideo || !info.duration || Math.abs(info.duration - sc.frames / s.fps) > 2 / s.fps + 0.05) {
-                throw new Error(`Scene ${sc.index + 1} failed validation (expected ${(sc.frames / s.fps).toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
-              }
-              await rename(tmp, file)
-            } catch (err) {
-              await rm(tmp, { force: true }).catch(() => {})
-              throw err
-            }
+            return
           }
+          const tmp = `${file.slice(0, -4)}.part.mp4`
+          const want = encodeWant(enc)
+          const base = doneSceneFrames / s.fps
+          try {
+            const list = await args(tmp, want.threads!)
+            await scheduler.run(
+              want,
+              () =>
+                runFfmpeg(list, {
+                  signal,
+                  onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, Math.min(base + t, total))
+                }),
+              signal
+            )
+            const info = await probeMedia(tmp).catch(() => null)
+            if (!info?.hasVideo || !info.duration || Math.abs(info.duration - frames / s.fps) > 2 / s.fps + 0.05) {
+              throw new Error(`${what} failed validation (expected ${(frames / s.fps).toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+            }
+            await rename(tmp, file)
+          } catch (err) {
+            await rm(tmp, { force: true }).catch(() => {})
+            throw err
+          }
+        }
+        const sj = sceneJoins(arrangement, s.fps, transitionDefaults(s).scenes)
+        const sceneTrims = trimsOf(sj.joins)
+        const joinInto = new Map(sj.joins.map((j) => [j.index, j]))
+        for (const sc of scenes) {
+          await hooks.waitIfPaused()
+          if (sc.frames <= 0) continue
+          const j = joinInto.get(sc.index)
+          const prev = scenes[sc.index - 1]
+          if (j && prev) {
+            const n = j.before + j.after
+            const file = path.join(renderCacheDir(), `scene_${hash(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}.mp4`)
+            await produce(file, n, `The transition into scene ${sc.index + 1}`, async (tmp, threads) =>
+              sceneJoinArgs(prev, await laneFilesFor(prev), sc, await laneFilesFor(sc), j, s, tmp, enc, threads)
+            )
+            files.push(file)
+            doneSceneFrames += n
+          }
+          const { head, tail } = sceneTrims(sc.index)
+          const count = sc.frames - head - tail
+          const ranged = head > 0 || tail > 0
+          const file = path.join(renderCacheDir(), `scene_${ranged ? hash([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}.mp4`)
+          await produce(file, count, `Scene ${sc.index + 1}`, async (tmp, threads) =>
+            composeArgs(sc, await laneFilesFor(sc), null, s, tmp, enc, threads, true, ranged ? { skip: head, count } : undefined)
+          )
           files.push(file)
-          doneSceneFrames += sc.frames
+          doneSceneFrames += count
           report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, Math.min(doneSceneFrames / s.fps, total))
         }
         const joined = path.join(work, 'scenes.mp4')

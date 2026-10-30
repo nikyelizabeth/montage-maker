@@ -164,7 +164,8 @@ function summarize(job: Job): JobSummary {
         : stageLabel(job.plan, job.type),
     workers: job.type === 'render' ? job.plan?.segmentWorkers : job.plan?.workers,
     fallback: job.fallback,
-    needsCpu: job.needsCpu
+    needsCpu: job.needsCpu,
+    warnings: job.warnings
   }
   if (job.type === 'convert') {
     let done = 0, failed = 0, skipped = 0, runningCount = 0
@@ -631,6 +632,11 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
         signatures: check.signatures,
         plan: job.plan ?? legacyPlan(),
         onFallback: (_stage, from, reason) => applyFallback(job, from, reason),
+        onWarning: (text) => {
+          const label = count > 1 ? `Video ${b.index + 1}: ${text}` : text
+          job.warnings = [...(job.warnings ?? []).filter((w) => w !== label), label].slice(-10)
+          changed()
+        },
         waitIfPaused: async () => {
           while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
         },

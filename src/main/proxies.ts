@@ -1,19 +1,21 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { runFfmpeg } from './ffmpeg'
 import { openImage } from './images'
 import { scheduler } from './scheduler'
 import { proxiesDir } from './storage'
+import { proxyKey } from '../shared/types'
 import type { ProxyRequest, ProxyResult } from '../shared/types'
 
 export type { ProxyRequest, ProxyResult }
 
 /**
  * Small stand-ins the live preview plays instead of the originals: 540p H.264 for videos and GIFs
- * (short GOP so seeking is quick), upright JPEGs for photos Chromium can't decode. Originals are
- * only read. With encryption on the folder lives for one session (cleared on lock, quit and start-up).
+ * (short GOP so seeking is quick), upright JPEGs for photos Chromium can't decode, and AAC copies
+ * of video sound (the video proxies are silent). Originals are only read. With encryption on the
+ * folder lives for one session (cleared on lock, quit and start-up).
  */
 const VERSION = 2
 const CAP_BYTES = 6e9
@@ -47,7 +49,7 @@ async function target(r: ProxyRequest): Promise<string | null> {
   const info = await stat(r.path).catch(() => null)
   if (!info) return null
   const key = createHash('sha1').update(`${VERSION}|${r.path}|${info.mtimeMs}|${info.size}`).digest('hex')
-  return path.join(proxiesDir(), `${key}${r.kind === 'image' ? '.jpg' : '.mp4'}`)
+  return path.join(proxiesDir(), `${key}${r.kind === 'image' ? '.jpg' : r.kind === 'audio' ? '.m4a' : '.mp4'}`)
 }
 
 /** Ready proxies now (marking them used); queues the rest. Results for queued ones arrive via onProxyReady. */
@@ -56,24 +58,25 @@ export async function requestProxies(reqs: ProxyRequest[], priority: ProxyPriori
   const gen = generation
   for (const r of reqs) {
     if (!needsProxy(r)) continue
+    const key = proxyKey(r)
     const out = await target(r)
     if (gen !== generation) return {}
     if (!out) {
-      ready[r.path] = null
+      ready[key] = null
       continue
     }
     if (existsSync(out)) {
-      ready[r.path] = out
+      ready[key] = out
       const now = new Date()
       void utimes(out, now, now).catch(() => {})
       continue
     }
-    ready[r.path] = null
-    if (failed.has(r.path)) continue
-    const q = queue.get(r.path)
+    ready[key] = null
+    if (failed.has(key)) continue
+    const q = queue.get(key)
     if (q) {
       if (priority === 'interactive') q.priority = 'interactive'
-    } else if (!running.has(r.path)) queue.set(r.path, { req: r, priority })
+    } else if (!running.has(key)) queue.set(key, { req: r, priority })
   }
   pump()
   return ready
@@ -81,7 +84,7 @@ export async function requestProxies(reqs: ProxyRequest[], priority: ProxyPriori
 
 /** Drops queued background work that is no longer wanted (running proxies finish). */
 export function setWanted(paths: Set<string>): void {
-  for (const [p, q] of queue) if (q.priority === 'background' && !paths.has(p)) queue.delete(p)
+  for (const [k, q] of queue) if (q.priority === 'background' && !paths.has(q.req.path)) queue.delete(k)
 }
 
 export function proxyQueueSize(): { queued: number; running: number } {
@@ -101,19 +104,20 @@ function pump(): void {
   while (running.size < MAX_RUNNING) {
     const p = next()
     if (!p) return
-    queue.delete(p.req.path)
+    const key = proxyKey(p.req)
+    queue.delete(key)
     const ac = new AbortController()
-    running.set(p.req.path, ac)
+    running.set(key, ac)
     const gen = generation
     void make(p.req, p.priority, ac.signal)
-      .then((file): ProxyResult => ({ path: p.req.path, file }))
+      .then((file): ProxyResult => ({ path: key, file }))
       .catch((err: Error): ProxyResult => {
         const error = ac.signal.aborted ? 'cancelled' : err.message.split('\n').slice(-1)[0].slice(0, 200)
-        if (!ac.signal.aborted) failed.set(p.req.path, error)
-        return { path: p.req.path, error }
+        if (!ac.signal.aborted) failed.set(key, error)
+        return { path: key, error }
       })
       .then((res) => {
-        running.delete(p.req.path)
+        running.delete(key)
         if (gen === generation) listener?.(res)
         pump()
       })
@@ -143,6 +147,11 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         if (r.kind === 'image') {
           const img = await openImage(r.path)
           await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(part)
+        } else if (r.kind === 'audio') {
+          await runFfmpeg(
+            ['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],
+            { signal }
+          )
         } else {
           // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
           await runFfmpeg(
@@ -172,8 +181,55 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
   return out
 }
 
+/** Waveform resolution: peaks per second. */
+const PEAK_RATE = 100
+const SAMPLE_RATE = 8000
+const peakJobs = new Map<string, Promise<Uint8Array | null>>()
+
+/** Loudness outline of a file's sound, PEAK_RATE peaks a second (0..255), cached beside the proxies. Null without sound. */
+export function waveform(file: string): Promise<Uint8Array | null> {
+  let job = peakJobs.get(file)
+  if (!job) {
+    if (peakJobs.size > 500) peakJobs.clear()
+    job = makeWaveform(file).catch(() => null)
+    peakJobs.set(file, job)
+  }
+  return job
+}
+
+async function makeWaveform(file: string): Promise<Uint8Array | null> {
+  const proxy = await target({ path: file, kind: 'audio' })
+  if (!proxy) return null
+  const out = proxy.replace(/\.m4a$/, '.peaks')
+  if (existsSync(out)) return new Uint8Array(await readFile(out))
+  await mkdir(proxiesDir(), { recursive: true })
+  const raw = `${out}.part.raw`
+  try {
+    await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, () =>
+      runFfmpeg(['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le', raw])
+    )
+    const buf = await readFile(raw)
+    const samples = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1)))
+    const per = SAMPLE_RATE / PEAK_RATE
+    const peaks = new Uint8Array(Math.ceil(samples.length / per))
+    for (let i = 0; i < peaks.length; i++) {
+      let max = 0
+      for (let j = i * per, end = Math.min(samples.length, j + per); j < end; j++) {
+        const v = Math.abs(samples[j])
+        if (v > max) max = v
+      }
+      peaks[i] = Math.min(255, Math.round((max / 32768) * 255))
+    }
+    await writeFile(out, peaks)
+    return peaks
+  } finally {
+    await rm(raw, { force: true }).catch(() => {})
+  }
+}
+
 /** Stops all proxy work; queued and running requests are dropped. */
 export function cancelProxies(): void {
+  peakJobs.clear()
   generation++
   queue.clear()
   for (const ac of running.values()) ac.abort()

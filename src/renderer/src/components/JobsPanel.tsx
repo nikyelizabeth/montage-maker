@@ -74,6 +74,11 @@ const JobRow = memo(function JobRow({
         <>
           {job.stages && <p className="muted small">{job.stages}</p>}
           {job.fallback && <p className="warn-text small">{job.fallback}</p>}
+          {job.warnings?.map((w) => (
+            <p key={w} className="warn-text small">
+              {w}
+            </p>
+          ))}
         </>
       )}
       {job.needsCpu && (

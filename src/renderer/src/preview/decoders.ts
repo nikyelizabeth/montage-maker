@@ -291,6 +291,21 @@ export class VideoPool {
     return { frame: has ? { source: el, w: el.videoWidth, h: el.videoHeight } : null, exact }
   }
 
+  /**
+   * The parked frame of the clip `frame()` was given as `next` for panel `p` (the other picture of
+   * a transition, standing still). Without a second element (many panels) there is none.
+   */
+  still(p: number, want: VideoWant, fps: number): { frame: Frame | null; exact: boolean } {
+    const d = (this.decks[p] ?? []).find((x) => x.clip === want.clip && x.url === want.url)
+    if (!d) return { frame: null, exact: !this.preload }
+    const el = d.el
+    if (!el.paused) el.pause()
+    const drift = el.currentTime - want.time
+    if (!el.seeking && Math.abs(drift) > 0.5 / fps && d.target === null) this.seek(d, want.time)
+    const has = el.readyState >= 2 && el.videoWidth > 0
+    return { frame: has ? { source: el, w: el.videoWidth, h: el.videoHeight } : null, exact: has && !el.seeking && d.target === null && Math.abs(drift) <= 1 / fps }
+  }
+
   /** Panel `p` shows no video now: park its elements (keeping them loaded for a quick return). */
   idle(p: number): void {
     for (const d of this.decks[p] ?? []) if (!d.el.paused) d.el.pause()

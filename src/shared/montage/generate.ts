@@ -1,6 +1,7 @@
 import { normalizePanels } from '../project'
 import { buildTimeline, rng, shuffle, type Clip, type Lane, type Timeline } from '../timeline'
 import type { AutoLayout, MediaItem, Project } from '../types'
+import { musicTimeline, syncMusic } from './audio'
 import { autoArrangement } from './auto'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
@@ -19,7 +20,7 @@ export function recipeHash(r: Recipe): string {
   const count = Math.max(r.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
   const panels = normalizePanels(r.panels, count)
     .slice(0, count)
-    .map(({ fit: _f, focusX: _x, focusY: _y, ...rest }) => rest)
+    .map(({ fit: _f, focusX: _x, focusY: _y, gain: _g, mute: _m, solo: _s, ...rest }) => rest)
   const parts: string[] = [
     JSON.stringify(settings),
     JSON.stringify(panels),
@@ -41,12 +42,15 @@ export interface GenerateOptions {
  * Builds an arrangement from the recipe: one scene from the original timeline generator for a
  * fixed layout, or a scene sequence for automatic layouts.
  */
-export function generateArrangement(r: Recipe, opts: GenerateOptions = {}): Arrangement {
+export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, opts: GenerateOptions = {}): Arrangement {
   const b = opts.batch ?? 0
   const media = b > 0 && r.render.shuffleEachRender ? shuffle(r.media, rng(r.seed + b)) : r.media
-  if (r.render.autoLayout?.enabled) return { ...autoArrangement(media, r, r.seed + b), generatedFrom: recipeHash(r), edited: false }
-  const t = buildTimeline(media, r.audio, r.panels, r.render, r.seed + b)
-  return fromTimeline(t, r, recipeHash(r))
+  const a: Arrangement = r.render.autoLayout?.enabled
+    ? { ...autoArrangement(media, r, r.seed + b), generatedFrom: recipeHash(r), edited: false }
+    : fromTimeline(buildTimeline(media, r.audio, r.panels, r.render, r.seed + b), r, recipeHash(r))
+  // Edited music belongs to the soundtrack, not to the shuffle: it survives regenerating.
+  const music = r.arrangement?.music
+  return music ? { ...a, music: syncMusic(music, r.audio) } : a
 }
 
 function toPanel(lane: Lane): ScenePanel {
@@ -91,10 +95,11 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition'> => ({
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
-  ...(c.crop ? { crop: c.crop } : {})
+  ...(c.crop ? { crop: c.crop } : {}),
+  ...(c.transition ? { transition: c.transition } : {})
 })
 
 /**
@@ -136,7 +141,7 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
  * The whole montage as one timeline, for overviews: with several scenes, lane i holds panel i of
  * every scene back to back (empty where a scene has fewer panels).
  */
-export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string, MediaItem>): Timeline {
+export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string, MediaItem>, autoCrossfade = 0): Timeline {
   if (a.scenes.length <= 1) return sceneTimeline(a, media, 0)
   const byId = media instanceof Map ? media : new Map(media.map((m) => [m.id, m]))
   const n = Math.max(...a.scenes.map((s) => s.panels.length))
@@ -175,7 +180,13 @@ export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string,
     l.itemCount = counted[i].size
     l.passLength = l.clips.reduce((s, c) => s + c.duration, 0)
   })
-  return { lanes, mediaDuration: a.mediaDuration, audioDuration: a.audioDuration, videoDuration: a.duration, unusedCount: a.unusedCount }
+  // Hand-edited music is as long as its clips, not its tracks.
+  let audioDuration = a.audioDuration
+  if (a.music) {
+    const tl = musicTimeline(a.music, autoCrossfade)
+    audioDuration = a.music.reduce((n, c, i) => Math.max(n, tl[i].start + c.duration), 0)
+  }
+  return { lanes, mediaDuration: a.mediaDuration, audioDuration, videoDuration: a.duration, unusedCount: a.unusedCount }
 }
 
 /**

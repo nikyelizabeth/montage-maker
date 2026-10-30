@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { locate } from '../../../shared/montage/edit'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
-import { FILTER_LABELS, type FilterName, type Flip } from '../../../shared/types'
+import { transitionDefaults } from '../../../shared/montage/transitions'
+import { FILTER_LABELS, type FilterName, type Flip, type Transition } from '../../../shared/types'
+import { TransitionPicker, transitionText } from './SoundAndTransitions'
 import { applyFields, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { useProjectState } from '../store/project'
 import { useSelection } from '../store/selection'
@@ -53,6 +55,9 @@ export function ClipInspector(): React.JSX.Element {
   const cropKey = common(clips, (c) => JSON.stringify(c.crop ?? FULL))
   const crop: Rect = cropKey && cropKey !== MIXED ? (JSON.parse(cropKey) as Rect) : (clips.find((c) => c.crop)?.crop ?? FULL)
   const photoLen = common(photos, (c) => c.duration.toFixed(2))
+  const transition = common(clips, (c) => JSON.stringify(c.transition ?? null))
+  const videos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'video')
+  const gain = common(videos, (c) => String(c.gain ?? 0))
 
   const setCrop = (patch: Partial<Rect>): void => {
     applyFields(scope, { crop: { ...crop, ...patch } }, 'Crop', key('crop'))
@@ -127,6 +132,32 @@ export function ClipInspector(): React.JSX.Element {
           ))}
         </select>
       </label>
+
+      <TransitionPicker
+        label="Transition in"
+        allowDefault={transitionText(transitionDefaults(project.render).clips)}
+        mixed={transition === MIXED}
+        value={transition && transition !== MIXED ? (JSON.parse(transition) as Transition | null) : null}
+        onChange={(t, coalesce) => applyFields(scope, { transition: t }, 'Transition', coalesce ? key('transition') : undefined)}
+      />
+      {videos.length > 0 && (
+        <label className="field slider">
+          <span>Volume</span>
+          <input
+            type="range"
+            min={-40}
+            max={12}
+            step={0.5}
+            value={gain === MIXED ? 0 : Number(gain)}
+            onPointerDown={touch}
+            onKeyDown={touch}
+            onChange={(e) => applyFields(scope, { gain: Number(e.target.value) }, 'Clip volume', key('gain'))}
+            onDoubleClick={() => applyFields(scope, { gain: 0 }, 'Clip volume')}
+            title="The video's own sound, before its panel's level. Double-click for 0 dB."
+          />
+          <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
+        </label>
+      )}
 
       <fieldset className="crop-fields">
         <legend>

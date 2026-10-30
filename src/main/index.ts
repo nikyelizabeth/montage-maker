@@ -15,7 +15,17 @@ import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { serveFile } from './mediaProtocol'
-import { cancelProxies, clearProxies, onProxyReady, pruneProxies, requestProxies, setWanted, type ProxyPriority, type ProxyRequest } from './proxies'
+import {
+  cancelProxies,
+  clearProxies,
+  onProxyReady,
+  pruneProxies,
+  requestProxies,
+  setWanted,
+  waveform,
+  type ProxyPriority,
+  type ProxyRequest
+} from './proxies'
 import { checkSpace, cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -374,11 +384,12 @@ function registerIpc(): void {
 
   handle('preview:proxies', async (_e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
-      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video'].includes(r.kind))
+      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio'].includes(r.kind))
       .slice(0, 20000)
     if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
+  handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
 
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {
     const current = (await ensureSettings()) ?? defaultSettings()

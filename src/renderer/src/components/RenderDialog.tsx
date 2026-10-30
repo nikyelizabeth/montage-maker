@@ -290,6 +290,11 @@ export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRe
             )}
             {job.stages && <p className="muted small">{job.stages}</p>}
             {job.fallback && <p className="warn-text small">{job.fallback}</p>}
+            {job.warnings?.map((w) => (
+              <p key={w} className="warn-text small">
+                {w}
+              </p>
+            ))}
             {job.error && <pre className="error">{job.error}</pre>}
             <div className="modal-actions">
               {job.status === 'failed' && <button onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}

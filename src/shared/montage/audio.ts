@@ -1,0 +1,337 @@
+import { DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type MediaItem, type Project } from '../types'
+import type { Arrangement, MusicClip } from './model'
+import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
+import { laneJoins, NO_JOINS, sceneJoins, transitionDefaults, trimsOf, type Joins } from './transitions'
+
+/**
+ * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
+ * placed at an output time with a gain and fades. The preview plays these through Web Audio and
+ * the export mixes the same list with FFmpeg, so both use the same numbers.
+ */
+
+/** Below this a gain is silence. */
+const SILENT_DB = -60
+
+export const dbToGain = (db: number): number => (db <= SILENT_DB ? 0 : Math.pow(10, db / 20))
+export const gainToDb = (g: number): number => (g > 0 ? 20 * Math.log10(g) : -Infinity)
+
+export function audioMix(s: { audioMix?: Partial<AudioMix> | null }): AudioMix {
+  return { ...DEFAULT_AUDIO_MIX, ...(s.audioMix ?? {}) }
+}
+
+/** A linear fade (FFmpeg `afade`'s default curve): `in` rises from silence, `out` falls to it. Seconds from the event start. */
+export interface Fade {
+  type: 'in' | 'out'
+  start: number
+  length: number
+}
+
+export interface AudioEvent {
+  /** 'music', or `panel:<index>` for a panel's video sound. */
+  channel: string
+  /** Stable while the arrangement doesn't change (the preview keeps players by it). */
+  key: string
+  path: string
+  /** Output seconds. */
+  at: number
+  /** Seconds into the source. */
+  in: number
+  duration: number
+  /** The source's length when it loops (a clip longer than its video), else null. */
+  loop: number | null
+  /** Linear gain from the clip, its panel or track and its group; the master comes after. */
+  gain: number
+  fades: Fade[]
+}
+
+export function fadeGain(fades: Fade[], t: number): number {
+  let g = 1
+  for (const f of fades) {
+    const x = f.length > 0 ? (t - f.start) / f.length : t >= f.start ? 1 : 0
+    const ramp = Math.max(0, Math.min(1, x))
+    g *= f.type === 'in' ? ramp : 1 - ramp
+  }
+  return g
+}
+
+/** Where each music clip starts, and the crossfade into it (seconds). */
+export function musicTimeline(clips: MusicClip[], autoCrossfade: number): { start: number; crossfade: number }[] {
+  const out: { start: number; crossfade: number }[] = []
+  let at = 0
+  clips.forEach((c, i) => {
+    if (i === 0) {
+      out.push({ start: 0, crossfade: 0 })
+      at = c.duration
+      return
+    }
+    const prev = clips[i - 1]
+    const want = c.crossfade ?? autoCrossfade
+    const x = Math.max(0, Math.min(want || 0, prev.duration / 2, c.duration / 2))
+    const start = at - x
+    out.push({ start, crossfade: x })
+    at = start + c.duration
+  })
+  return out
+}
+
+/** The music as listed: tracks back to back, repeated while `loop` is on and the video is longer. */
+export function defaultMusic(tracks: AudioTrack[], loop: boolean, duration: number, autoCrossfade: number): MusicClip[] {
+  const list = tracks.filter((t) => t.duration > 0)
+  const clips: MusicClip[] = []
+  if (!list.length) return clips
+  const add = (): void => {
+    for (const t of list) clips.push({ id: `m${clips.length}`, sourceId: t.id, in: 0, duration: t.duration })
+  }
+  add()
+  const end = (): number => {
+    const tl = musicTimeline(clips, autoCrossfade)
+    const last = tl[tl.length - 1]
+    return last.start + clips[clips.length - 1].duration
+  }
+  while (loop && end() < duration && clips.length < 10000) add()
+  return clips
+}
+
+/** The music track's clips: the edited ones, or the tracks as listed. */
+export function musicClips(project: Pick<Project, 'audio' | 'render'>, a: Arrangement): MusicClip[] {
+  if (a.music) return syncMusic(a.music, project.audio)
+  return defaultMusic(project.audio, project.render.loopAudio, a.duration, audioMix(project.render).autoCrossfade)
+}
+
+// ---------- Music edits (pure: each returns a new clip list) ----------
+
+/** Shortest piece of music an edit leaves. */
+export const MIN_MUSIC = 0.1
+
+function newMusicId(clips: MusicClip[]): string {
+  let n = clips.length
+  while (clips.some((c) => c.id === `m${n}`)) n++
+  return `m${n}`
+}
+
+/** Splits the clip playing at output time `t`. */
+export function splitMusic(clips: MusicClip[], autoCrossfade: number, t: number): MusicClip[] | null {
+  const tl = musicTimeline(clips, autoCrossfade)
+  for (let i = clips.length - 1; i >= 0; i--) {
+    const local = t - tl[i].start
+    const c = clips[i]
+    if (local < 0 || local >= c.duration) continue
+    if (local < MIN_MUSIC || c.duration - local < MIN_MUSIC) return null
+    const left: MusicClip = { ...c, duration: local }
+    delete left.fadeOut
+    // The right half follows on without a crossfade, so nothing moves.
+    const right: MusicClip = { ...c, id: newMusicId(clips), in: c.in + local, duration: c.duration - local, crossfade: 0 }
+    delete right.fadeIn
+    return [...clips.slice(0, i), left, right, ...clips.slice(i + 1)]
+  }
+  return null
+}
+
+/** Moves a clip's start or end by `delta` seconds of its track (later clips follow). */
+export function trimMusic(clips: MusicClip[], id: string, edge: 'start' | 'end', delta: number, trackDuration: number): MusicClip[] {
+  return clips.map((c) => {
+    if (c.id !== id) return c
+    if (edge === 'start') {
+      const nextIn = Math.max(0, Math.min(c.in + c.duration - MIN_MUSIC, c.in + delta))
+      return { ...c, in: nextIn, duration: c.duration - (nextIn - c.in) }
+    }
+    return { ...c, duration: Math.max(MIN_MUSIC, Math.min(trackDuration - c.in, c.duration + delta)) }
+  })
+}
+
+export function removeMusic(clips: MusicClip[], id: string): MusicClip[] {
+  return clips.filter((c) => c.id !== id)
+}
+
+export function setMusicFields(clips: MusicClip[], id: string, patch: Partial<Omit<MusicClip, 'id' | 'sourceId'>>): MusicClip[] {
+  return clips.map((c) => {
+    if (c.id !== id) return c
+    const next: MusicClip = { ...c, ...patch }
+    for (const k of Object.keys(patch) as (keyof MusicClip)[]) if (patch[k as keyof typeof patch] === undefined) delete next[k]
+    return next
+  })
+}
+
+/** Keeps edited music in step with the track list: removed tracks go, new ones are added at the end. */
+export function syncMusic(clips: MusicClip[], tracks: AudioTrack[]): MusicClip[] {
+  const ids = new Set(tracks.map((t) => t.id))
+  const kept = clips.filter((c) => ids.has(c.sourceId))
+  const used = new Set(kept.map((c) => c.sourceId))
+  let n = 0
+  const id = (): string => {
+    while (kept.some((c) => c.id === `m${n}`)) n++
+    return `m${n++}`
+  }
+  for (const t of tracks) if (!used.has(t.id) && t.duration > 0) kept.push({ id: id(), sourceId: t.id, in: 0, duration: t.duration })
+  return kept.length === clips.length && kept.every((c, i) => c === clips[i]) ? clips : kept
+}
+
+/** True when the sound is exactly what older versions made: the tracks back to back at full level, no video sound. */
+export function isLegacyMix(project: Pick<Project, 'audio' | 'render' | 'panels'>, a: Arrangement): boolean {
+  const m = audioMix(project.render)
+  return (
+    !a.music &&
+    m.panelsMute &&
+    !m.musicMute &&
+    !m.musicSolo &&
+    m.musicGain === 0 &&
+    m.master === 0 &&
+    !m.limiter &&
+    !(m.autoCrossfade > 0) &&
+    project.audio.every((t) => !t.gain)
+  )
+}
+
+/** Seconds [a, b) minus the intervals already taken (sorted, non-overlapping). */
+function subtract(taken: [number, number][], a: number, b: number): [number, number][] {
+  const out: [number, number][] = []
+  let from = a
+  for (const [x, y] of taken) {
+    if (y <= from) continue
+    if (x >= b) break
+    if (x > from) out.push([from, Math.min(x, b)])
+    from = Math.max(from, y)
+    if (from >= b) break
+  }
+  if (from < b) out.push([from, b])
+  return out.filter(([x, y]) => y - x > 1e-4)
+}
+
+function take(taken: [number, number][], a: number, b: number): void {
+  taken.push([a, b])
+  taken.sort((p, q) => p[0] - q[0])
+  // Merge neighbours so the list stays short.
+  for (let i = taken.length - 1; i > 0; i--) {
+    if (taken[i][0] <= taken[i - 1][1] + 1e-6) {
+      taken[i - 1][1] = Math.max(taken[i - 1][1], taken[i][1])
+      taken.splice(i, 1)
+    }
+  }
+}
+
+/** Every sound event of an arrangement, ordered by start time. */
+export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
+  const s = project.render
+  const F = s.fps
+  const mix = audioMix(s)
+  const total = outputDuration(a, F)
+  const endFade = Math.min(s.audioFadeOut, total / 2)
+  const anySolo = mix.musicSolo || project.panels.some((p) => p?.solo)
+  const withEnd = (at: number, duration: number, fades: Fade[]): Fade[] =>
+    endFade > 0 && at + duration > total - endFade ? [...fades, { type: 'out', start: total - endFade - at, length: endFade }] : fades
+  const events: AudioEvent[] = []
+
+  // Video sound.
+  if (!mix.panelsMute) {
+    const byId = mediaById ?? new Map(project.media.map((m) => [m.id, m]))
+    const sj = sceneJoins(a, F, transitionDefaults(s).scenes)
+    const sceneTrims = trimsOf(sj.joins)
+    const laneCache = new Map<object, Joins>()
+    const sharedTaken = new Map<string, [number, number][]>()
+    const defClip = transitionDefaults(s).clips
+    a.scenes.forEach((scene, si) => {
+      const { f0: sf0, f1: sf1 } = sceneFrames(scene, F)
+      const sceneLen = sf1 - sf0
+      const st = sceneTrims(si)
+      for (const p of [...scene.panels].sort((x, y) => x.index - y.index)) {
+        const cfg = project.panels[p.index]
+        if (cfg?.mute || (anySolo && !cfg?.solo)) continue
+        const lane = sourcePanel(scene, p)
+        let joins = laneCache.get(lane)
+        if (!joins) {
+          joins = lane.clips.some((c) => {
+            const m = c.sourceId ? byId.get(c.sourceId) : undefined
+            return m?.kind === 'video'
+          })
+            ? laneJoins(lane.clips, F, defClip)
+            : NO_JOINS
+          laneCache.set(lane, joins)
+        }
+        const trims = trimsOf(joins.joins)
+        const offF = Math.round(p.offset * F)
+        const panelDb = (cfg?.gain ?? 0) + mix.panelsGain
+        lane.clips.forEach((clip, ci) => {
+          const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
+          if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
+          const { f0, frames, play } = clipFrames(clip, F)
+          const w0 = Math.max(f0, offF)
+          const w1 = Math.min(f0 + play, offF + sceneLen)
+          if (w1 <= w0) return
+          const gain = dbToGain((clip.gain ?? 0) + panelDb)
+          if (gain <= 0) return
+          const at = (sf0 + w0 - offF) / F
+          const duration = (w1 - w0) / F
+          const fades: Fade[] = []
+          const { head, tail } = trims(ci)
+          if (head > 0 && w0 === f0) fades.push({ type: 'in', start: 0, length: head / F })
+          if (tail > 0) fades.push({ type: 'out', start: (f0 + frames - tail - w0) / F, length: tail / F })
+          if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
+          if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
+          const inPoint = (clip.in ?? 0) + (w0 - f0) / F
+          const natural = item.naturalDuration ?? null
+          const base: AudioEvent = {
+            channel: `panel:${p.index}`,
+            key: `${scene.id}:${p.index}:${clip.id}`,
+            path: item.path,
+            at,
+            in: natural && natural > 0 ? inPoint % natural : inPoint,
+            duration,
+            loop: natural && natural > 0 && inPoint + duration > natural + 1e-3 ? natural : null,
+            gain,
+            fades
+          }
+          if (!mix.sharedOnce) {
+            events.push({ ...base, fades: withEnd(at, duration, fades) })
+            return
+          }
+          // The same file already sounding (a mirror, or the same video in another panel) isn't heard twice.
+          const taken = sharedTaken.get(item.path) ?? []
+          sharedTaken.set(item.path, taken)
+          const pieces = subtract(taken, at, at + duration)
+          pieces.forEach(([x, y], k) => {
+            const shift = x - at
+            let src = base.in + shift
+            if (base.loop) src %= base.loop
+            const f = fades.map((d) => ({ ...d, start: d.start - shift }))
+            events.push({ ...base, key: k ? `${base.key}#${k}` : base.key, at: x, in: src, duration: y - x, fades: withEnd(x, y - x, f) })
+          })
+          take(taken, at, at + duration)
+        })
+      }
+    })
+  }
+
+  // Music.
+  if (!mix.musicMute && (!anySolo || mix.musicSolo)) {
+    const tracks = new Map(project.audio.map((t) => [t.id, t]))
+    const clips = musicClips(project, a)
+    const tl = musicTimeline(clips, mix.autoCrossfade)
+    clips.forEach((c, i) => {
+      const track = tracks.get(c.sourceId)
+      if (!track || track.missing) return
+      const at = tl[i].start
+      if (at >= total) return
+      const duration = Math.min(c.duration, total - at)
+      if (duration <= 1e-4) return
+      const gain = dbToGain((c.gain ?? 0) + (track.gain ?? 0) + mix.musicGain)
+      if (gain <= 0) return
+      const fades: Fade[] = []
+      const fadeIn = Math.max(c.fadeIn ?? 0, tl[i].crossfade)
+      const fadeOut = Math.max(c.fadeOut ?? 0, tl[i + 1]?.crossfade ?? 0)
+      if (fadeIn > 0) fades.push({ type: 'in', start: 0, length: Math.min(fadeIn, c.duration) })
+      if (fadeOut > 0) fades.push({ type: 'out', start: c.duration - Math.min(fadeOut, c.duration), length: Math.min(fadeOut, c.duration) })
+      events.push({
+        channel: 'music',
+        key: `music:${c.id}`,
+        path: track.path,
+        at,
+        in: c.in,
+        duration,
+        loop: null,
+        gain,
+        fades: withEnd(at, duration, fades)
+      })
+    })
+  }
+  return events.sort((x, y) => x.at - y.at)
+}

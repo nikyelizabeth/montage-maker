@@ -417,7 +417,8 @@ export default function App(): React.JSX.Element {
     setAssign(null)
   }
 
-  const timeline = useMemo(() => montageTimeline(project.arrangement, media), [project.arrangement, media])
+  const autoCrossfade = project.render.audioMix?.autoCrossfade ?? 0
+  const timeline = useMemo(() => montageTimeline(project.arrangement, media, autoCrossfade), [project.arrangement, media, autoCrossfade])
 
   const addRecent = useCallback(
     (file: string) => {

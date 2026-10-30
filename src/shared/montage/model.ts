@@ -1,4 +1,4 @@
-import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings } from '../types'
+import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -45,6 +45,27 @@ export interface ClipInstance {
   flip?: Flip
   /** Part of the source picture to use, 0..1 of its width and height. */
   crop?: Rect
+  /** How this clip takes over from the previous one in its panel; unset uses the default. */
+  transition?: Transition
+  /** Sound level of this clip in dB (videos). */
+  gain?: number
+}
+
+/**
+ * One piece of music on the music track. Pieces play one after another; `crossfade` seconds of
+ * each overlap the end of the previous one.
+ */
+export interface MusicClip {
+  id: string
+  /** AudioTrack id. */
+  sourceId: string
+  /** Seconds into the track. */
+  in: number
+  duration: number
+  gain?: number
+  fadeIn?: number
+  fadeOut?: number
+  crossfade?: number
 }
 
 export interface ScenePanel {
@@ -69,6 +90,8 @@ export interface Scene {
   duration: number
   layout: LayoutRef
   panels: ScenePanel[]
+  /** How this scene takes over from the previous one; unset uses the default. */
+  transition?: Transition
 }
 
 /** The resolved montage: what plays where and when. Saved so reopening never reshuffles. */
@@ -82,6 +105,11 @@ export interface Arrangement {
   generatedFrom: string
   /** Edited by hand: recipe changes no longer regenerate it automatically. */
   edited: boolean
+  /**
+   * The music track once it has been edited (trimmed, split, faded). Unset: the tracks play back
+   * to back as listed, looping if asked. Kept when the arrangement is regenerated.
+   */
+  music?: MusicClip[]
 }
 
 /** The inputs generation reads. */
@@ -108,7 +136,9 @@ export const OUTPUT_KEYS = [
   'batchCount',
   'shuffleEachRender',
   'loopAudio',
-  'audioFadeOut'
+  'audioFadeOut',
+  'transitions',
+  'audioMix'
 ] as const satisfies readonly (keyof RenderSettings)[]
 
 export type OutputKey = (typeof OUTPUT_KEYS)[number]

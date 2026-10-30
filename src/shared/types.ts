@@ -68,6 +68,62 @@ export interface PanelConfig {
   /** Fill framing: which part of a cropped picture stays visible, 0..1 (0.5 = centre). */
   focusX?: number
   focusY?: number
+  /** Sound from this panel's videos (output-only): gain in dB, mute and solo. */
+  gain?: number
+  mute?: boolean
+  solo?: boolean
+}
+
+export type TransitionKind = 'cut' | 'dissolve' | 'fade'
+
+/** How one picture gives way to the next. Fades go through `color` (#rrggbb, black by default). */
+export interface Transition {
+  kind: TransitionKind
+  /** Seconds, centred on the join; neither clip's timing changes. */
+  duration: number
+  color?: string
+}
+
+export const CUT: Transition = { kind: 'cut', duration: 0 }
+
+/** Default transitions (output-only: they never change what plays when). */
+export interface TransitionDefaults {
+  /** Between clips in every panel. */
+  clips: Transition
+  /** Between scenes of an automatic layout. */
+  scenes: Transition
+}
+
+/**
+ * The sound mix. Gains are in dB and multiply in order: clip, panel, all panels, master for video
+ * sound; music clip, track, music, master for music. Output-only.
+ */
+export interface AudioMix {
+  /** Video sound from every panel. Off by default, as older versions exported silent clips. */
+  panelsGain: number
+  panelsMute: boolean
+  musicGain: number
+  musicMute: boolean
+  musicSolo: boolean
+  master: number
+  /** Keeps peaks below full scale (FFmpeg `alimiter`). */
+  limiter: boolean
+  /** The same video playing in several panels at once (mirrors) is heard once. */
+  sharedOnce: boolean
+  /** Seconds consecutive music clips overlap and crossfade (0 = off). */
+  autoCrossfade: number
+}
+
+export const DEFAULT_AUDIO_MIX: AudioMix = {
+  panelsGain: 0,
+  panelsMute: true,
+  musicGain: 0,
+  musicMute: false,
+  musicSolo: false,
+  master: 0,
+  limiter: false,
+  sharedOnce: true,
+  autoCrossfade: 0
 }
 
 /** Settings for automatically generated scene layouts. */
@@ -139,6 +195,8 @@ export interface AudioTrack {
   size?: number
   mtime?: number
   missing?: boolean
+  /** Track gain in dB (between its clips' gain and the music gain). */
+  gain?: number
 }
 
 export interface RenderSettings {
@@ -176,6 +234,10 @@ export interface RenderSettings {
   batchCount: number
   /** Final encode quality; mapped separately for each encoder. */
   quality: OutputQuality
+  /** Unset: cuts everywhere, as before. */
+  transitions?: TransitionDefaults | null
+  /** Unset: music only, at full level, as before. */
+  audioMix?: AudioMix | null
 }
 
 export type LockMode = 'off' | 'pin' | 'password'
@@ -338,8 +400,12 @@ export interface Project {
 /** A file the live preview wants a proxy (small stand-in) for. */
 export interface ProxyRequest {
   path: string
-  kind: MediaKind
+  /** 'audio': the sound of a video, for the preview's mixer. */
+  kind: MediaKind | 'audio'
 }
+
+/** Proxies and their results are keyed by path, or `audio|path` for sound proxies. */
+export const proxyKey = (r: ProxyRequest): string => (r.kind === 'audio' ? `audio|${r.path}` : r.path)
 export type ProxyResult = { path: string; file: string } | { path: string; error: string }
 
 export type StorageKind = 'renderCache' | 'proxies' | 'thumbnails' | 'backups'

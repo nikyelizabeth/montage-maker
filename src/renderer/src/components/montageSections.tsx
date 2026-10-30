@@ -15,6 +15,7 @@ import {
   OutputFields,
   outputSummary
 } from './SettingsPanel'
+import { mixSummary, MixFields, TransitionFields, transitionsSummary, transitionWarnings } from './SoundAndTransitions'
 import { montageNotes, Summary } from './Summary'
 import { formatTime } from '../../../shared/timeline'
 
@@ -48,7 +49,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'filters', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
@@ -151,6 +152,23 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} />,
       open: { quick: true, advanced: true }
+    },
+    transitions: {
+      id: 'transitions',
+      title: 'Transitions',
+      summary: transitionsSummary(s),
+      warnings: transitionWarnings(p),
+      info: 'How one clip gives way to the next, and one scene to the next: a cut, a cross-dissolve or a fade through a colour. Nothing moves in time.',
+      body: <TransitionFields project={p} onChange={ctx.onRender} />,
+      open: { quick: false, advanced: false }
+    },
+    sound: {
+      id: 'sound',
+      title: 'Sound',
+      summary: mixSummary(p),
+      info: 'Levels for the videos’ own sound and the music, mute and solo, a limiter, and editing of the music track. The preview plays what the export mixes.',
+      body: <MixFields project={p} onChange={ctx.onRender} onPanel={ctx.onPanel} />,
+      open: { quick: false, advanced: false }
     },
     clips: {
       id: 'clips',

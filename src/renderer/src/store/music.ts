@@ -1,0 +1,93 @@
+import { current, castDraft } from 'immer'
+import { useSyncExternalStore } from 'react'
+import { audioMix, musicClips, musicTimeline, removeMusic, setMusicFields, splitMusic, trimMusic } from '../../../shared/montage/audio'
+import type { MusicClip } from '../../../shared/montage/model'
+import type { Project } from '../../../shared/types'
+import * as store from './project'
+
+/** The selected piece of music on the timeline's music row (one at a time). */
+let selected: string | null = null
+const listeners = new Set<() => void>()
+
+export function getMusicSelection(): string | null {
+  return selected
+}
+
+export function selectMusic(id: string | null): void {
+  if (id === selected) return
+  selected = id
+  for (const l of listeners) l()
+}
+
+export function useMusicSelection(): string | null {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => selected
+  )
+}
+
+/** Music clips with their output start times. */
+export function placedMusic(p: Project): { clip: MusicClip; start: number; crossfade: number }[] {
+  const clips = musicClips(p, p.arrangement)
+  const tl = musicTimeline(clips, audioMix(p.render).autoCrossfade)
+  return clips.map((clip, i) => ({ clip, ...tl[i] }))
+}
+
+/**
+ * An edit to the music track. The first one turns the track list into editable clips, which then
+ * belong to the arrangement (kept when it is regenerated).
+ */
+function editMusic(label: string, fn: (clips: MusicClip[], p: Project) => MusicClip[] | null, coalesce?: string): boolean {
+  let changed = false
+  store.edit(
+    label,
+    (d) => {
+      const p = current(d) as Project
+      const next = fn(musicClips(p, p.arrangement), p)
+      if (!next) return
+      d.arrangement.music = castDraft(next)
+      changed = true
+    },
+    coalesce ? { coalesce, sticky: true } : {}
+  )
+  return changed
+}
+
+export function splitMusicAt(t: number): boolean {
+  return editMusic('Split music', (clips, p) => splitMusic(clips, audioMix(p.render).autoCrossfade, t))
+}
+
+export function removeSelectedMusic(): void {
+  const id = selected
+  if (!id) return
+  editMusic('Remove music clip', (clips) => removeMusic(clips, id))
+  selectMusic(null)
+}
+
+/** Live trim during a drag (one undo step per drag); `original` is the clip list when it started. */
+export function trimMusicDrag(drag: string, original: MusicClip[], id: string, edge: 'start' | 'end', delta: number): void {
+  editMusic(
+    edge === 'start' ? 'Trim music start' : 'Trim music end',
+    (_clips, p) => {
+      const c = original.find((x) => x.id === id)
+      const track = c && p.audio.find((t) => t.id === c.sourceId)
+      return track ? trimMusic(original, id, edge, delta, track.duration) : null
+    },
+    `music-trim:${drag}`
+  )
+}
+
+export function setMusicClip(id: string, patch: Partial<Omit<MusicClip, 'id' | 'sourceId'>>, label: string, coalesce?: string): void {
+  editMusic(label, (clips) => setMusicFields(clips, id, patch), coalesce)
+}
+
+/** Back to the tracks as listed (drops trims, splits and fades). */
+export function resetMusic(): void {
+  store.edit('Reset music edits', (d) => {
+    delete d.arrangement.music
+  })
+  selectMusic(null)
+}

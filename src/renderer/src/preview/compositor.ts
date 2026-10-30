@@ -36,6 +36,10 @@ export interface PanelPaint {
   crop?: { x: number; y: number; w: number; h: number }
   /** Shown in the cell while its media isn't available. */
   label?: string
+  /** Drawn over the panel before it (a dissolve): the whole cell, bars included, at this opacity. */
+  alpha?: number
+  /** A fade: the cell covered by this colour at this opacity. */
+  veil?: { color: string; alpha: number }
 }
 
 /** The part of the frame a panel draws from, in frame pixels. */
@@ -104,6 +108,12 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
     g.beginPath()
     g.rect(x, y, w, h)
     g.clip()
+    if (p.alpha !== undefined) {
+      // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
+      g.globalAlpha = p.alpha
+      g.fillStyle = background
+      g.fillRect(x, y, w, h)
+    }
     g.translate(x, y)
     // The export flips the whole padded cell (after letterboxing).
     if (p.flip === 'h' || p.flip === 'hv') {
@@ -125,6 +135,11 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
       g.filter = p.filter
       g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
       g.filter = 'none'
+    }
+    if (p.veil && p.veil.alpha > 0) {
+      g.globalAlpha = Math.min(1, p.veil.alpha)
+      g.fillStyle = p.veil.color
+      g.fillRect(0, 0, w, h)
     }
     g.restore()
     if (p.label && !p.frame) {

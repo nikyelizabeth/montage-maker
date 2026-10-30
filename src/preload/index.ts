@@ -69,6 +69,7 @@ const api = {
     /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
+    waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
   },
   storage: {

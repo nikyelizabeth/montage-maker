@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
-import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
+import { laneJoins, sceneJoins, transitionDefaults } from '../../../shared/montage/transitions'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { FILTER_LABELS, type MediaItem, type Project } from '../../../shared/types'
+import { FILTER_LABELS, type MediaItem, type Project, type RenderSettings } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
+import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
 
@@ -60,6 +62,17 @@ interface Block {
   early: boolean
 }
 
+/** A transition on the timeline: where it is, how far it reaches, and whether it fits. */
+interface JoinMark {
+  /** Row, or -1 for the scene row. */
+  row: number
+  at: number
+  from: number
+  to: number
+  label: string
+  short: boolean
+}
+
 interface Model {
   rows: Block[][]
   rowCount: number
@@ -68,14 +81,24 @@ interface Model {
   /** Scene ends a panel runs past, with how many of its clips start after the end (never shown). */
   overs: { row: number; at: number; hidden: number }[]
   mirrors: Set<number>
+  joins: JoinMark[]
 }
 
-function buildModel(a: Arrangement, media: Map<string, MediaItem>): Model {
-  const rowCount = Math.max(1, ...a.scenes.map((s) => s.panels.length))
+const joinLabel = (kind: string, frames: number, fps: number): string =>
+  `${kind === 'fade' ? 'Fade through colour' : 'Cross-dissolve'} ${(frames / fps).toFixed(2)} s`
+
+function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSettings): Model {
+  const rowCount = Math.max(1, ...a.scenes.map((sc) => sc.panels.length))
   const rows: Block[][] = Array.from({ length: rowCount }, () => [])
   const shorts: Model['shorts'] = []
   const overs: Model['overs'] = []
   const mirrors = new Set<number>()
+  const joins: JoinMark[] = []
+  const fps = s.fps
+  const defaults = transitionDefaults(s)
+  const sj = sceneJoins(a, fps, defaults.scenes)
+  for (const j of sj.joins) joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
+  for (const i of sj.short) joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true })
   a.scenes.forEach((scene, si) => {
     for (const p of scene.panels) {
       const src = sourcePanel(scene, p)
@@ -83,6 +106,20 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>): Model {
       if (mirror && a.scenes.length === 1) mirrors.add(p.index)
       const from = p.offset
       const to = p.offset + scene.duration
+      const lj = laneJoins(src.clips, fps, defaults.clips)
+      const inScene = (t: number): boolean => t > from + 1e-9 && t < to - 1e-9
+      for (const j of lj.joins) {
+        const t = j.at / fps
+        if (!inScene(t)) continue
+        const at = scene.start + t - from
+        joins.push({ row: p.index, at, from: at - j.before / fps, to: at + j.after / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
+      }
+      for (const i of lj.short) {
+        const t = src.clips[i].start
+        if (!inScene(t)) continue
+        const at = scene.start + t - from
+        joins.push({ row: p.index, at, from: at, to: at, label: 'Too short for the transition: plays as a cut', short: true })
+      }
       let end = 0
       for (const c of src.clips) {
         end = c.start + c.duration
@@ -109,7 +146,24 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>): Model {
       if (fit.over > 1e-6) overs.push({ row: p.index, at: scene.start + scene.duration, hidden: src.clips.filter((c) => c.start >= to - 1e-9).length })
     }
   })
-  return { rows, rowCount, shorts, overs, mirrors }
+  joins.sort((x, y) => x.at - y.at)
+  return { rows, rowCount, shorts, overs, mirrors, joins }
+}
+
+/** Waveform peaks per audio file (100 a second), fetched once. */
+const peaks = new Map<string, Uint8Array | null | 'loading'>()
+function peaksFor(path: string, ready: () => void): Uint8Array | null {
+  const p = peaks.get(path)
+  if (p === undefined) {
+    peaks.set(path, 'loading')
+    void window.api.preview
+      .waveform(path)
+      .then((w) => peaks.set(path, w ? new Uint8Array(w) : null))
+      .catch(() => peaks.set(path, null))
+      .finally(ready)
+    return null
+  }
+  return p === 'loading' ? null : p
 }
 
 /** First block in a row whose end is after `t`. */
@@ -142,6 +196,7 @@ type Drag =
   | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
   | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
+  | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
 
 let dragIds = 0
 
@@ -153,7 +208,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const a = project.arrangement
   const fps = project.render.fps
   const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
-  const model = useMemo(() => buildModel(a, media), [a, media])
+  const model = useMemo(() => buildModel(a, media, project.render), [a, media, project.render])
+  const music = useMemo(() => placedMusic(project), [project])
+  const musicSel = useMusicSelection()
   const selection = useSelection()
   const engine = useActivePreview()
   const preview = usePreviewState()
@@ -172,7 +229,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const showScenes = a.scenes.length > 1
   const headerH = RULER_H + (showScenes ? SCENE_H : 0)
   const rowH = model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
-  const duration = Math.max(a.duration, timeline.audioDuration, 1)
+  const musicEnd = music.reduce((n, m) => Math.max(n, m.start + m.clip.duration), 0)
+  // A trim must not rescale the timeline under the pointer, so the length holds until the drag ends.
+  const holdLength = useRef(0)
+  const duration = Math.max(a.duration, musicEnd, 1, holdLength.current)
   const fitPps = Math.max(1e-3, (view.w - LABEL_W - 24) / duration)
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
@@ -325,6 +385,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         }
       }
     }
+    // Transitions
+    for (const j of model.joins) {
+      if (j.row < firstRow || j.row > lastRow || j.to < t0 || j.from > t1) continue
+      const y = rowsTop + j.row * rowH - g.sy
+      drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff')
+    }
     // Scene boundaries
     c.strokeStyle = col.muted
     c.lineWidth = 1
@@ -421,6 +487,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.restore()
         }
       }
+      c.save()
+      c.beginPath()
+      c.rect(LABEL_W, y, g.w - LABEL_W, SCENE_H)
+      c.clip()
+      for (const j of model.joins) if (j.row === -1 && j.to >= t0 && j.from <= t1) drawJoin(c, j, X, y, SCENE_H, j.short ? col.danger : col.accent)
+      c.restore()
     }
     c.fillStyle = col.panel
     c.fillRect(0, 0, LABEL_W, headerH)
@@ -439,31 +511,72 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.clip()
     c.fillStyle = col.bg
     c.fillRect(LABEL_W, my + 1, g.w - LABEL_W, MUSIC_H - 2)
-    let at = 0
-    for (const tr of project.audio) {
-      const s = at
-      at += tr.duration
-      if (at < t0 || s > t1) continue
+    const top = my + 3
+    const bh = MUSIC_H - 6
+    const muted = !!project.render.audioMix?.musicMute
+    music.forEach((m, i) => {
+      const s = m.start
+      const e = s + m.clip.duration
+      if (e < t0 || s > t1) return
       const x = X(s)
-      const w = Math.max(1, tr.duration * pps - 1)
-      c.globalAlpha = 0.8
+      const w = Math.max(1, m.clip.duration * pps - 1)
+      const sel = musicSel === m.clip.id
+      const track = project.audio.find((tr) => tr.id === m.clip.sourceId)
+      c.globalAlpha = muted ? 0.25 : sel ? 0.6 : 0.4
       c.fillStyle = col.audio
-      c.fillRect(x, my + 3, w, MUSIC_H - 6)
+      c.fillRect(x, top, w, bh)
+      c.globalAlpha = muted ? 0.4 : 0.95
+      const wave = track ? peaksFor(track.path, requestDraw) : null
+      if (wave) {
+        const from = Math.max(Math.floor(x), LABEL_W)
+        const to = Math.min(Math.ceil(x + w), g.w)
+        const per = 100 / pps
+        const mid = top + bh / 2
+        for (let px = from; px < to; px++) {
+          const tt = m.clip.in + (px - x) / pps
+          const i0 = Math.max(0, Math.floor(tt * 100))
+          const i1 = Math.min(wave.length, Math.max(i0 + 1, Math.floor(tt * 100 + per)))
+          const stride = Math.max(1, Math.floor((i1 - i0) / 64))
+          let peak = 0
+          for (let k = i0; k < i1; k += stride) if (wave[k] > peak) peak = wave[k]
+          const hh = Math.max(0.5, (peak / 255) * (bh / 2 - 1))
+          c.fillRect(px, mid - hh, 1, hh * 2)
+        }
+      }
       c.globalAlpha = 1
+      const fadeIn = Math.max(m.clip.fadeIn ?? 0, m.crossfade)
+      const fadeOut = Math.max(m.clip.fadeOut ?? 0, music[i + 1]?.crossfade ?? 0)
+      c.strokeStyle = '#fff'
+      c.lineWidth = 1
+      c.beginPath()
+      c.moveTo(x, fadeIn > 0 ? top + bh : top)
+      c.lineTo(X(s + fadeIn), top)
+      c.lineTo(X(e - fadeOut), top)
+      c.lineTo(X(e), fadeOut > 0 ? top + bh : top)
+      c.stroke()
+      if (m.crossfade > 0) {
+        c.fillStyle = 'rgba(255,255,255,0.12)'
+        c.fillRect(x, top, m.crossfade * pps, bh)
+      }
+      if (sel) {
+        c.strokeStyle = '#fff'
+        c.lineWidth = 2
+        c.strokeRect(x + 1, top, Math.max(1, w - 2), bh)
+      }
       if (w > 40) {
         c.save()
         c.beginPath()
         c.rect(x + 2, my, w - 4, MUSIC_H)
         c.clip()
-        c.fillStyle = '#000'
-        c.fillText(tr.name, x + 4, my + MUSIC_H / 2)
+        c.fillStyle = col.text
+        c.fillText(`${muted ? '🔇 ' : ''}${track?.name ?? 'Missing track'}`, x + 4, my + 9)
         c.restore()
       }
-    }
-    const end = timeline.videoDuration
-    if (end > 0 && timeline.audioDuration > end) {
+    })
+    const end = a.duration
+    if (end > 0 && musicEnd > end) {
       c.fillStyle = 'rgba(0,0,0,0.5)'
-      c.fillRect(X(end), my + 1, (timeline.audioDuration - end) * pps, MUSIC_H - 2)
+      c.fillRect(X(end), my + 1, (musicEnd - end) * pps, MUSIC_H - 2)
       c.fillStyle = col.danger
       c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
     }
@@ -641,12 +754,42 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
   }
 
+  /** The music clip under `x` (the later one inside a crossfade), and the edge it is near. */
+  const musicAt = (x: number): { m: (typeof music)[number]; edge: 'start' | 'end' | null } | null => {
+    const t = timeAt(x)
+    for (let i = music.length - 1; i >= 0; i--) {
+      const m = music[i]
+      const end = m.start + m.clip.duration
+      if (Math.abs(xOf(end) - x) <= EDGE_PX) return { m, edge: 'end' }
+      if (Math.abs(xOf(m.start) - x) <= EDGE_PX) return { m, edge: 'start' }
+      if (t >= m.start && t < end) return { m, edge: null }
+    }
+    return null
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     const el = scroller.current!
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
+    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W && editable) {
+      const hit = musicAt(x)
+      if (hit) {
+        el.setPointerCapture(e.pointerId)
+        selectMusic(hit.m.clip.id)
+        clearSelection()
+        if (hit.edge) {
+          holdLength.current = duration
+          drag.current = { kind: 'mtrim', id: `${++dragIds}`, clip: hit.m.clip.id, edge: hit.edge, original: music.map((m) => m.clip), t0: hit.edge === 'start' ? hit.m.start : hit.m.start + hit.m.clip.duration }
+          return
+        }
+        drag.current = { kind: 'scrub' }
+        seek(timeAt(x))
+        return
+      }
+      selectMusic(null)
+    }
     if (y < RULER_H || (y >= el.clientHeight - MUSIC_H && x > LABEL_W)) {
       drag.current = { kind: 'scrub' }
       el.setPointerCapture(e.pointerId)
@@ -666,6 +809,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (x < LABEL_W) return
     const r = rowAt(y)
     if (r < 0) return
+    selectMusic(null)
     const t = timeAt(x)
     const b = blockAt(model.rows[r], t)
     el.setPointerCapture(e.pointerId)
@@ -676,6 +820,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const original = locate(store.getState().project.arrangement, b.ref)?.clip
         if (original) {
           if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
+          holdLength.current = duration
           drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null }
           return
         }
@@ -694,14 +839,47 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
   }
 
+  const joinNear = (x: number, y: number, r: number): JoinMark | null => {
+    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < headerH ? -1 : null
+    if (row === null) return null
+    let best: JoinMark | null = null
+    let dist = 6
+    for (const j of model.joins) {
+      if (j.row !== row) continue
+      const d = Math.abs(xOf(j.at) - x)
+      if (d < dist) {
+        dist = d
+        best = j
+      }
+    }
+    return best
+  }
+
   const hover = (x: number, y: number): void => {
     const el = scroller.current!
     let cursor = 'default'
     let tip = ''
     const r = rowAt(y)
+    const join = x > LABEL_W ? joinNear(x, y, r) : null
     if (y < RULER_H) {
       cursor = 'col-resize'
       tip = 'Click or drag to move the playhead'
+    } else if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+      const hit = musicAt(x)
+      const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
+      cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
+      tip = hit
+        ? [
+            track?.name ?? 'Missing track',
+            `${formatTime(hit.m.start)} · ${hit.m.clip.duration.toFixed(2)}s from ${formatTime(hit.m.clip.in)} in the track`,
+            hit.m.crossfade > 0 ? `Crossfades in over ${hit.m.crossfade.toFixed(2)}s` : '',
+            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes' : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : 'Click or drag to move the playhead'
+    } else if (join) {
+      tip = join.label
     } else if (r >= 0 && x > LABEL_W) {
       const b = blockAt(model.rows[r], timeAt(x))
       const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
@@ -753,6 +931,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const s = snapTime(timeAt(x), e.altKey, b)
       d.snapAt = s.at
       trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
+    } else if (d.kind === 'mtrim') {
+      const t = snapTime(timeAt(x), e.altKey).t
+      trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
     } else if (d.kind === 'marquee') {
       d.t1 = timeAt(x)
       const r = rowAt(y)
@@ -776,6 +957,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const d = drag.current
     drag.current = null
     scroller.current?.releasePointerCapture(e.pointerId)
+    if (holdLength.current) {
+      holdLength.current = 0
+      setView((v) => ({ ...v }))
+    }
     if (!d) return
     if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
     else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
@@ -796,6 +981,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
     else if (!editable) return
+    else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
+    else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
     else if (k === 's' && !ctrl) splitAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
     else if (k === 'd' && ctrl) duplicateSelected()
@@ -812,13 +999,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
         {editable && (
           <>
-            <button title="Split the selected clips (or every clip) at the playhead (S)" onClick={() => splitAt(playhead.current)}>
+            <button
+              title={musicSel && !count ? 'Split the selected music at the playhead (S)' : 'Split the selected clips (or every clip) at the playhead (S)'}
+              onClick={() => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))}
+            >
               Split
             </button>
             <button title="Duplicate the selected clips (Ctrl+D)" disabled={!count} onClick={duplicateSelected}>
               Duplicate
             </button>
-            <button title="Remove the selected clips from the timeline; the library keeps them (Delete)" disabled={!count} onClick={removeSelected}>
+            <button
+              title={musicSel && !count ? 'Remove the selected music clip (Delete)' : 'Remove the selected clips from the timeline; the library keeps them (Delete)'}
+              disabled={!count && !musicSel}
+              onClick={() => (musicSel && !count ? removeSelectedMusic() : removeSelected())}
+            >
               Remove
             </button>
             <span className="tl-menu">
@@ -915,6 +1109,32 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       </div>
     </footer>
   )
+}
+
+/** A transition: a bow tie across its span, or a warning notch when it doesn't fit. */
+function drawJoin(c: CanvasRenderingContext2D, j: JoinMark, X: (t: number) => number, y: number, h: number, color: string): void {
+  const x = X(j.at)
+  c.fillStyle = color
+  if (j.short) {
+    c.beginPath()
+    c.moveTo(x - 4, y + 1)
+    c.lineTo(x + 4, y + 1)
+    c.lineTo(x, y + 7)
+    c.fill()
+    c.fillRect(x - 0.5, y + 1, 1, h - 2)
+    return
+  }
+  const xa = Math.min(X(j.from), x - 2)
+  const xb = Math.max(X(j.to), x + 2)
+  c.globalAlpha = 0.45
+  c.beginPath()
+  c.moveTo(xa, y + 2)
+  c.lineTo(xb, y + h - 2)
+  c.lineTo(xb, y + 2)
+  c.lineTo(xa, y + h - 2)
+  c.closePath()
+  c.fill()
+  c.globalAlpha = 1
 }
 
 const hatchTiles = new Map<string, HTMLCanvasElement>()

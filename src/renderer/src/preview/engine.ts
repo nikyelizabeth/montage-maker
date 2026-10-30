@@ -1,25 +1,40 @@
+import { audioEvents, audioMix, type AudioEvent } from '../../../shared/montage/audio'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
-import type { Scene, ScenePanel } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, Scene, ScenePanel } from '../../../shared/montage/model'
 import {
   barBlurRadius,
+  clipFrames,
   clipIndexAt,
   combineFlips,
   croppedSize,
   decodeTime,
-  musicPlan,
   outputDuration,
-  panelFrameAt,
   panelFraming,
   resolveFit,
   sceneAtFrame,
+  sceneFrames,
   sourcePanel
 } from '../../../shared/montage/resolve'
-import type { MediaItem, Project, ProxyRequest } from '../../../shared/types'
+import { joinAt, laneJoins, mixAt, sceneJoins, transitionDefaults, type Join, type Joins } from '../../../shared/montage/transitions'
+import { proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
-import { MusicPlayer } from './audio'
+import { AudioMixer, type MixLevels } from './audio'
 import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
+
+/** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
+interface Shot {
+  clip?: ClipInstance
+  clipIndex: number
+  item?: MediaItem
+  holding: boolean
+  want?: VideoWant
+  url?: string | false
+}
+
+/** How a panel's video elements serve a picture: playing (and preloading `next`), parked as the other side of a transition, or paused on a frame. */
+type Deck = { kind: 'active'; next: VideoWant | null; playing: boolean } | { kind: 'still' } | { kind: 'paused' }
 
 export type PreviewScale = 1 | 0.5 | 0.25
 
@@ -51,7 +66,10 @@ export class PreviewEngine {
   private canvas: HTMLCanvasElement
   private g: CanvasRenderingContext2D
   private clock = new Clock()
-  private music: MusicPlayer
+  private music: AudioMixer
+  private events: AudioEvent[] = []
+  private eventsFrom: unknown[] = []
+  private audioKeys = new Set<string>()
   private images: ImageCache
   private videos: VideoPool
   private project: Project | null = null
@@ -85,11 +103,11 @@ export class PreviewEngine {
     const redraw = (): void => {
       this.dirty = true
     }
-    this.music = new MusicPlayer(this.clock.ctx)
+    this.music = new AudioMixer(this.clock.ctx)
     this.images = new ImageCache(redraw)
     this.videos = new VideoPool(redraw)
     this.offProxy = window.api.preview.onProxy((r) => {
-      if (!this.proxyPaths.includes(r.path) && !this.asked.has(r.path)) return
+      if (!this.proxyPaths.includes(r.path) && !this.asked.has(r.path) && !this.audioKeys.has(r.path)) return
       this.proxies.set(r.path, 'file' in r ? mediaUrl(r.file) : false)
       this.dirty = true
       this.updatePreparing()
@@ -113,11 +131,12 @@ export class PreviewEngine {
     const duration = outputDuration(p.arrangement, p.render.fps)
     this.clock.duration = duration
     if (this.clock.now() > duration) this.clock.seek(duration)
-    const plan = musicPlan(p.audio, p.render.loopAudio, p.render.audioFadeOut, duration)
-    this.music.setMusic(
-      plan,
-      p.audio.map((a) => (a.missing ? '' : mediaUrl(a.path)))
-    )
+    const from = [p.arrangement, p.audio, p.render, p.panels, p.media]
+    if (from.some((v, i) => v !== this.eventsFrom[i])) {
+      this.eventsFrom = from
+      this.events = audioEvents(p, p.arrangement, this.items)
+      this.music.setEvents(this.events, audioMix(p.render), (e) => this.audioUrl(e))
+    }
     this.requestProxies()
     this.dirty = true
     this.emit(true)
@@ -166,15 +185,30 @@ export class PreviewEngine {
       reqs.push({ path: m.path, kind: m.kind })
     }
     const paths = reqs.map((r) => r.path)
-    if (paths.join('\n') === this.proxyPaths.join('\n')) return
+    // Sound of the videos that are heard (silent copies are what the picture plays).
+    const sound: ProxyRequest[] = [...new Set(this.events.filter((e) => e.channel !== 'music').map((e) => e.path))].map((path) => ({ path, kind: 'audio' }))
+    const keys = sound.map(proxyKey)
+    if (paths.join('\n') === this.proxyPaths.join('\n') && keys.every((k) => this.audioKeys.has(k))) return
     this.proxyPaths = paths
+    this.audioKeys = new Set(keys)
     this.updatePreparing()
-    if (!reqs.length) return
-    void window.api.preview.proxies(reqs, 'background').then((ready) => {
+    if (!reqs.length && !sound.length) return
+    void window.api.preview.proxies([...reqs, ...sound], 'background').then((ready) => {
       for (const [path, file] of Object.entries(ready)) if (file) this.proxies.set(path, mediaUrl(file))
       this.dirty = true
       this.updatePreparing()
     })
+  }
+
+  private audioUrl(e: AudioEvent): string | null {
+    if (e.channel === 'music') return mediaUrl(e.path)
+    const url = this.proxies.get(proxyKey({ path: e.path, kind: 'audio' }))
+    return url || null
+  }
+
+  /** Peak levels for the meters (since the last call). */
+  levels(): MixLevels & { dropped: number } {
+    return { ...this.music.levels(), dropped: this.music.dropped }
   }
 
   private ask(m: MediaItem): void {
@@ -372,68 +406,234 @@ export class PreviewEngine {
     const fps = p.render.fps
     const frameT = Math.max(0, Math.min(t, this.clock.duration - 1 / fps))
     const background = p.render.background ?? '#000000'
-    const at = sceneAtFrame(p.arrangement, Math.floor(frameT * fps + 1e-6), fps)
+    const F = Math.floor(frameT * fps + 1e-6)
+    const frac = frameT * fps - F
+    const at = sceneAtFrame(p.arrangement, F, fps)
     if (!at) {
       paint(this.g, this.scale, background, [])
       return true
     }
-    const { scene, local, index: sceneIndex } = at
+    const j = joinAt(this.sceneJoins().joins, F)
+    if (j && p.arrangement.scenes[j.index - 1]) return this.renderSceneJoin(j, F, frac, playing, background)
+    const { scene, index } = at
     this.rects = this.rectsFor(scene)
     this.videos.idleFrom(scene.panels.length)
+    const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
+    paint(this.g, this.scale, background, r.paints)
+    return r.exact
+  }
+
+  /**
+   * Two scenes meeting: the one playing now (before the join the outgoing one, after it the
+   * incoming one) uses each panel's current element; the other stands still on its edge frame in
+   * the element parked next to it.
+   */
+  private renderSceneJoin(j: Join, F: number, frac: number, playing: boolean, background: string): boolean {
+    const p = this.project!
+    const fps = p.render.fps
+    const A = p.arrangement.scenes[j.index - 1]
+    const B = p.arrangement.scenes[j.index]
+    const fA = Math.min(F, j.at - 1) - sceneFrames(A, fps).f0
+    const fB = Math.max(F, j.at) - j.at
+    const aActive = F < j.at
+    const [actIndex, actFrame, stillIndex, stillFrame] = aActive ? [j.index - 1, fA, j.index, fB] : [j.index, fB, j.index - 1, fA]
+    const stillScene = p.arrangement.scenes[stillIndex]
+    const partners = stillScene.panels.map((panel) => this.shotAt(stillScene, panel, stillFrame, 0, false).want ?? null)
+    const act = this.scenePaints(actIndex, actFrame, frac, playing, { role: 'active', partners })
+    const still = this.scenePaints(stillIndex, stillFrame, 0, false, { role: 'still', activeVideos: act.videos })
+    this.videos.idleFrom(Math.max(A.panels.length, B.panels.length))
+    this.rects = this.rectsFor(p.arrangement.scenes[actIndex])
+    const [pa, pb] = aActive ? [act, still] : [still, act]
+    const m = mixAt(j, F - (j.at - j.before))
+    if (m.show === 'both') {
+      paint(this.g, this.scale, background, pa.paints)
+      const layer = this.layerCanvas()
+      paint(layer, this.scale, background, pb.paints)
+      this.g.setTransform(1, 0, 0, 1, 0, 0)
+      this.g.globalAlpha = m.w
+      this.g.drawImage(layer.canvas, 0, 0)
+      this.g.globalAlpha = 1
+    } else {
+      paint(this.g, this.scale, background, (m.show === 'a' ? pa : pb).paints)
+      this.g.setTransform(1, 0, 0, 1, 0, 0)
+      this.g.globalAlpha = Math.min(1, m.veil)
+      this.g.fillStyle = j.color
+      this.g.fillRect(0, 0, this.canvas.width, this.canvas.height)
+      this.g.globalAlpha = 1
+    }
+    return act.exact && still.exact
+  }
+
+  private layer: CanvasRenderingContext2D | null = null
+
+  private layerCanvas(): CanvasRenderingContext2D {
+    if (!this.layer) this.layer = document.createElement('canvas').getContext('2d', { alpha: false })!
+    const c = this.layer.canvas
+    if (c.width !== this.canvas.width || c.height !== this.canvas.height) {
+      c.width = this.canvas.width
+      c.height = this.canvas.height
+    }
+    return this.layer
+  }
+
+  private transitionsKey = ''
+  private sceneJoinCache: { a: Arrangement; joins: Joins } | null = null
+  private laneJoinCache = new WeakMap<ScenePanel, Joins>()
+
+  private checkTransitions(): void {
+    const s = this.project!.render
+    const key = `${s.fps}|${JSON.stringify(transitionDefaults(s))}`
+    if (key === this.transitionsKey) return
+    this.transitionsKey = key
+    this.sceneJoinCache = null
+    this.laneJoinCache = new WeakMap()
+  }
+
+  private sceneJoins(): Joins {
+    this.checkTransitions()
+    const p = this.project!
+    if (this.sceneJoinCache?.a !== p.arrangement) {
+      this.sceneJoinCache = { a: p.arrangement, joins: sceneJoins(p.arrangement, p.render.fps, transitionDefaults(p.render).scenes) }
+    }
+    return this.sceneJoinCache.joins
+  }
+
+  private laneJoins(lane: ScenePanel): Joins {
+    this.checkTransitions()
+    let j = this.laneJoinCache.get(lane)
+    if (!j) {
+      const p = this.project!
+      j = laneJoins(lane.clips, p.render.fps, transitionDefaults(p.render).clips)
+      this.laneJoinCache.set(lane, j)
+    }
+    return j
+  }
+
+  /** One clip of a panel at a lane frame: outside the clip it stands on its first or last played frame. */
+  private shotAt(scene: Scene, panel: ScenePanel, localFrame: number, frac: number, playing: boolean, clipIndex?: number): Shot {
+    const fps = this.project!.render.fps
+    const lane = sourcePanel(scene, panel)
+    const L = Math.round(panel.offset * fps) + localFrame
+    const ci = clipIndex ?? clipIndexAt(lane.clips, L / fps)
+    const clip = lane.clips[ci]
+    if (!clip) return { clipIndex: -1, holding: false }
+    const item = clip.sourceId ? this.items.get(clip.sourceId) : undefined
+    const f = clipFrames(clip, fps)
+    const k = L - f.f0
+    const holding = k >= f.play || k < 0
+    if (!item || item.missing) return { clip, clipIndex: ci, holding }
+    if (item.kind === 'image') return { clip, clipIndex: ci, item, holding }
+    const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
+    const url = this.proxies.get(item.path)
+    const want: VideoWant | undefined = url
+      ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
+      : undefined
+    return { clip, clipIndex: ci, item, holding, want, url }
+  }
+
+  /**
+   * Paints for one scene at a frame of it. `solo`: the only scene on screen; `active`/`still`: one
+   * side of a scene transition, where a clip transition shows as a cut if the other side's panel
+   * is also using video decks.
+   */
+  private scenePaints(
+    sceneIndex: number,
+    localFrame: number,
+    frac: number,
+    playing: boolean,
+    mode: { role: 'solo' } | { role: 'active'; partners: (VideoWant | null)[] } | { role: 'still'; activeVideos: Set<number> }
+  ): { paints: PanelPaint[]; exact: boolean; videos: Set<number> } {
+    const p = this.project!
+    const fps = p.render.fps
+    const scene = p.arrangement.scenes[sceneIndex]
+    const rects = this.rectsFor(scene)
+    const videos = new Set<number>()
     let exact = true
-    const panels: PanelPaint[] = scene.panels.map((panel, i) => {
-      const rect = this.rects[i] ?? this.rects[0]
+    const paints: PanelPaint[] = []
+    scene.panels.forEach((panel, i) => {
+      const rect = rects[i] ?? rects[0]
       const framing = panelFraming(p.render, p.panels[panel.index])
-      const pf = panelFrameAt(scene, panel, local, fps, (id) => this.items.get(id))
-      const paintOf = (extra: Partial<PanelPaint>, item?: MediaItem): PanelPaint => {
-        const crop = item ? pf?.clip.crop : undefined
-        const size = item ? croppedSize(item.width, item.height, crop) : null
-        const fit = size ? resolveFit(framing.fit, size.w, size.h, rect.w, rect.h) : 'contain'
-        const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
-        // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
-        const flip = item ? combineFlips(panel.flip, pf?.clip.flip ?? 'none') : panel.flip
-        return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
+      const lane = sourcePanel(scene, panel)
+      const L = Math.round(panel.offset * fps) + localFrame
+      // A panel has two video decks; inside a scene transition the other scene may need one of them.
+      const free = mode.role === 'solo' || (mode.role === 'active' ? !mode.partners[i] : !mode.activeVideos.has(i))
+      const j = free ? joinAt(this.laneJoins(lane).joins, L) : null
+      const draw = (shot: Shot, deck: Deck): PanelPaint => {
+        const r = this.paintShot(i, panel, rect, framing, shot, deck)
+        if (!r.exact) exact = false
+        if (r.video) videos.add(i)
+        return r.paint
       }
-      const item = pf?.clip.sourceId ? this.items.get(pf.clip.sourceId) : undefined
-      if (!pf || !item || item.missing) {
-        this.videos.idle(i)
-        return paintOf({})
-      }
-      const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, pf.clip.filter])
-      if (item.kind === 'image') {
-        this.videos.idle(i)
-        const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
-        if (url === false) return paintOf({ label: "Can't preview this photo" })
-        if (!url) {
-          this.ask(item)
-          return paintOf({ label: 'Preparing preview…' })
+      if (!j) {
+        const shot = this.shotAt(scene, panel, localFrame, frac, playing)
+        let deck: Deck
+        if (mode.role === 'still') deck = mode.activeVideos.has(i) ? { kind: 'still' } : { kind: 'paused' }
+        else {
+          const next = mode.role === 'active' ? (mode.partners[i] ?? null) : shot.clip ? this.nextVideo(sceneIndex, panel, shot.clipIndex) : null
+          deck = { kind: 'active', next, playing }
         }
-        const f = this.images.get(url, rect.w * this.scale, rect.h * this.scale)
-        if (f === false) return paintOf({ label: "Can't preview this photo" })
-        if (!f) exact = false
-        return paintOf({ frame: f || null, filter }, item)
+        paints.push(draw(shot, deck))
+        if (!videos.has(i)) this.videos.idle(i)
+        return
       }
-      const url = this.proxies.get(item.path)
-      if (!url) {
-        this.videos.idle(i)
-        if (url === undefined) this.ask(item)
-        // Waiting for a proxy doesn't hold playback up; the panel says so instead.
-        return paintOf({ label: url === false ? "Can't preview this file" : 'Preparing preview…' })
-      }
-      const frac = local * fps - Math.floor(local * fps + 1e-6)
-      const want: VideoWant = {
-        clip: pf.clip.id,
-        url,
-        time: pf.sourceTime,
-        now: playing ? pf.sourceTime - 0.5 / fps + frac / fps : undefined,
-        period: item.naturalDuration ?? undefined
-      }
-      const r = this.videos.frame(i, want, this.nextVideo(sceneIndex, panel, pf.clipIndex), playing, pf.holding, fps)
-      if (!r.exact) exact = false
-      return paintOf({ frame: r.frame, filter }, item)
+      // A transition between two clips of this panel.
+      const outgoing = this.shotAt(scene, panel, localFrame, frac, playing && L < j.at, j.index - 1)
+      const incoming = this.shotAt(scene, panel, localFrame, frac, playing && L >= j.at, j.index)
+      const [act, still] = L < j.at ? [outgoing, incoming] : [incoming, outgoing]
+      const actPaint = draw(act, { kind: 'active', next: still.want ?? null, playing })
+      const stillPaint = draw(still, act.want ? { kind: 'still' } : { kind: 'paused' })
+      if (!videos.has(i)) this.videos.idle(i)
+      const [pa, pb] = L < j.at ? [actPaint, stillPaint] : [stillPaint, actPaint]
+      const m = mixAt(j, L - (j.at - j.before))
+      if (m.show === 'both') paints.push(pa, { ...pb, alpha: m.w })
+      else paints.push({ ...(m.show === 'a' ? pa : pb), veil: { color: j.color, alpha: m.veil } })
     })
-    paint(this.g, this.scale, background, panels)
-    return exact
+    return { paints, exact, videos }
+  }
+
+  private paintShot(
+    i: number,
+    panel: ScenePanel,
+    rect: PxRect,
+    framing: { fit: FitMode; focusX: number; focusY: number },
+    shot: Shot,
+    deck: Deck
+  ): { paint: PanelPaint; exact: boolean; video: boolean } {
+    const p = this.project!
+    const fps = p.render.fps
+    const item = shot.item
+    const paintOf = (extra: Partial<PanelPaint>, it?: MediaItem): PanelPaint => {
+      const crop = it ? shot.clip?.crop : undefined
+      const size = it ? croppedSize(it.width, it.height, crop) : null
+      const fit = size ? resolveFit(framing.fit, size.w, size.h, rect.w, rect.h) : 'contain'
+      const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
+      // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
+      const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
+    }
+    if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
+    const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, shot.clip.filter])
+    if (item.kind === 'image') {
+      const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
+      if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
+      if (!url) {
+        this.ask(item)
+        return { paint: paintOf({ label: 'Preparing preview…' }), exact: true, video: false }
+      }
+      const f = this.images.get(url, rect.w * this.scale, rect.h * this.scale)
+      if (f === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
+      return { paint: paintOf({ frame: f || null, filter }, item), exact: !!f, video: false }
+    }
+    if (!shot.want) {
+      if (shot.url === undefined) this.ask(item)
+      // Waiting for a proxy doesn't hold playback up; the panel says so instead.
+      return { paint: paintOf({ label: shot.url === false ? "Can't preview this file" : 'Preparing preview…' }), exact: true, video: false }
+    }
+    const r =
+      deck.kind === 'still'
+        ? this.videos.still(i, shot.want, fps)
+        : this.videos.frame(i, shot.want, deck.kind === 'active' ? deck.next : null, deck.kind === 'active' && deck.playing, deck.kind !== 'active' || shot.holding, fps)
+    return { paint: paintOf({ frame: r.frame, filter }, item), exact: r.exact, video: deck.kind !== 'still' }
   }
 
   /** The clip this panel plays next: later in its lane, or first in the same panel of the next scene. */

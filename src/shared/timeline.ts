@@ -7,6 +7,7 @@ import type {
   MediaItem,
   PanelConfig,
   RenderSettings,
+  Transition,
   UnevenMode
 } from './types'
 
@@ -24,6 +25,8 @@ export interface Clip {
   flip?: Flip
   /** Part of the source picture to use, 0..1. */
   crop?: { x: number; y: number; w: number; h: number }
+  /** How this clip takes over from the one before it (unset: the default). */
+  transition?: Transition
 }
 
 export interface Lane {

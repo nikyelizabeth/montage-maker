@@ -1,0 +1,155 @@
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import { probeMedia, runFfmpeg } from './ffmpeg'
+import { mapLimit } from './limits'
+import { getMeta } from './metaCache'
+import { scheduler } from './scheduler'
+import { audioEvents, audioMix, dbToGain, type AudioEvent, type Fade } from '../shared/montage/audio'
+import type { Arrangement } from '../shared/montage/model'
+import type { Project } from '../shared/types'
+
+/**
+ * The export's sound: every event of `audioEvents` (the list the preview plays) cut from its
+ * source, given its gain and fades, placed at its sample and summed without normalising. Events
+ * are mixed in groups into 32-bit float partials, the partials are summed, then the master gain and
+ * the optional limiter are applied and the result is encoded to AAC.
+ */
+
+const RATE = 48000
+/** Inputs per FFmpeg process. */
+const GROUP = 32
+/** The limiter keeps peaks below -1 dBFS (AAC adds a little overshoot of its own). */
+const LIMIT = 0.891
+
+const num = (n: number): string => n.toFixed(6)
+
+/** One fade as an `afade`, including fades that started before the event (`silence`/`unity` hold the gain reached so far). */
+function fadeFilter(f: Fade, duration: number): string | null {
+  if (f.start >= duration) return null
+  if (f.type === 'in') {
+    if (f.start >= 0) return `afade=t=in:st=${num(f.start)}:d=${num(f.length)}`
+    const g0 = -f.start / f.length
+    if (g0 >= 1) return null
+    return `afade=t=in:st=0:d=${num(f.length + f.start)}:silence=${num(g0)}`
+  }
+  if (f.start >= 0) return `afade=t=out:st=${num(f.start)}:d=${num(f.length)}`
+  const g0 = 1 - -f.start / f.length
+  if (g0 <= 0) return 'volume=0'
+  return `afade=t=out:st=0:d=${num(f.length + f.start)}:unity=${num(g0)}`
+}
+
+function eventChain(e: AudioEvent, input: number, label: string): string {
+  const samples = Math.max(1, Math.round(e.duration * RATE))
+  const fades = e.fades.map((f) => fadeFilter(f, e.duration)).filter((f): f is string => !!f)
+  return [
+    `[${input}:a:0]asetpts=PTS-STARTPTS`,
+    `aresample=${RATE}`,
+    'aformat=sample_fmts=fltp:channel_layouts=stereo',
+    `atrim=end_sample=${samples}`,
+    `volume=${num(e.gain)}:precision=float`,
+    ...fades,
+    `adelay=delays=${Math.max(0, Math.round(e.at * RATE))}S:all=1`
+  ].join(',') + label
+}
+
+/** Sums `inputs` labelled streams and pads or cuts the result to exactly `total` samples. */
+const sumTo = (labels: string[], total: number): string =>
+  labels.length === 1
+    ? `${labels[0]}apad=whole_len=${total},atrim=end_sample=${total}[out]`
+    : `${labels.join('')}amix=inputs=${labels.length}:normalize=0:duration=longest:dropout_transition=0,apad=whole_len=${total},atrim=end_sample=${total}[out]`
+
+async function hasSound(file: string, signal: AbortSignal): Promise<boolean> {
+  const st = await stat(file).catch(() => null)
+  if (!st) return false
+  const meta = await getMeta(file, st.size, Math.round(st.mtimeMs))
+  if (meta) return meta.hasAudio
+  return (await probeMedia(file, signal).catch(() => null))?.hasAudio ?? false
+}
+
+/**
+ * Mixes the montage's sound into `work/audio.m4a`. Returns null when nothing is heard. Calls
+ * `onWarning` when the result would clip.
+ */
+export async function mixAudio(
+  project: Project,
+  a: Arrangement,
+  duration: number,
+  work: string,
+  signal: AbortSignal,
+  onWarning?: (text: string) => void
+): Promise<string | null> {
+  const mix = audioMix(project.render)
+  const all = audioEvents(project, a)
+  const paths = [...new Set(all.map((e) => e.path))]
+  const sound = new Map<string, boolean>()
+  await mapLimit(paths, 4, async (p) => {
+    sound.set(p, await hasSound(p, signal))
+  }, signal)
+  const events = all.filter((e) => sound.get(e.path) && e.gain > 0 && e.duration > 0)
+  if (!events.length) return null
+  const total = Math.round(duration * RATE)
+
+  const want = { lane: 'work' as const, priority: 'background' as const, threads: 2, memMB: 300 }
+  const partials: string[] = []
+  for (let g = 0; g * GROUP < events.length; g++) {
+    const group = events.slice(g * GROUP, (g + 1) * GROUP)
+    const inputs = group.flatMap((e) => [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration + 0.1), '-i', e.path])
+    const chains = group.map((e, i) => eventChain(e, i, `[e${i}]`))
+    const graph = `${chains.join(';')};${sumTo(group.map((_, i) => `[e${i}]`), total)}`
+    const out = path.join(work, `mix_${g}.wav`)
+    await scheduler.run(want, () => runFfmpeg([...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le', out], { signal }), signal)
+    partials.push(out)
+  }
+  // Sum the partials (in groups, so no process opens hundreds of files).
+  let level = partials
+  let round = 0
+  while (level.length > 1) {
+    const next: string[] = []
+    for (let i = 0; i < level.length; i += GROUP) {
+      const group = level.slice(i, i + GROUP)
+      if (group.length === 1) {
+        next.push(group[0])
+        continue
+      }
+      const out = path.join(work, `sum_${round}_${i}.wav`)
+      const graph = sumTo(group.map((_, k) => `[${k}:a]`), total)
+      await scheduler.run(want, () => runFfmpeg([...group.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le', out], { signal }), signal)
+      next.push(out)
+    }
+    level = next
+    round++
+  }
+
+  const master = [`volume=${num(dbToGain(mix.master))}:precision=float`]
+  if (mix.limiter) master.push(`alimiter=limit=${LIMIT}:level=0:latency=1:attack=5:release=50`)
+  // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
+  master.push('afade=t=in:d=0.02')
+  const out = path.join(work, 'audio.m4a')
+  await scheduler.run(want, () => runFfmpeg(['-i', level[0], '-af', master.join(','), '-c:a', 'aac', '-b:a', '192k', out], { signal }), signal)
+  // Measured on the encoded file: that is what plays.
+  let log = ''
+  await runFfmpeg(['-i', out, '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'], {
+    signal,
+    onStderr: (t) => {
+      log = t
+    }
+  })
+  const peak = peakDb(log)
+  if (peak !== null && peak > -0.1) {
+    const db = peak >= 0.05 ? `peaks at +${peak.toFixed(1)} dB` : 'peaks at full scale'
+    onWarning?.(
+      mix.limiter
+        ? `The sound distorts (${db}) even with the limiter: lower the levels.`
+        : `The sound distorts (${db}): lower the levels or turn on the limiter.`
+    )
+  }
+  return out
+}
+
+/** The overall peak from an `astats` log, in dBFS. */
+export function peakDb(log: string): number | null {
+  const all = [...log.matchAll(/Peak level dB:\s*(-?inf|-?[\d.]+)/g)]
+  const last = all[all.length - 1]?.[1]
+  if (last === undefined) return null
+  return last.endsWith('inf') ? -Infinity : Number(last)
+}

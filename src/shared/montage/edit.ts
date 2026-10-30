@@ -1,4 +1,4 @@
-import type { FilterName, Flip, MediaItem } from '../types'
+import type { FilterName, Flip, MediaItem, Transition } from '../types'
 import type { Arrangement, ClipInstance, Rect, Scene, ScenePanel } from './model'
 
 /**
@@ -145,7 +145,11 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
   })
 }
 
-const structuredCloneClip = (c: ClipInstance): ClipInstance => ({ ...c, ...(c.crop ? { crop: { ...c.crop } } : {}) })
+const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
+  ...c,
+  ...(c.crop ? { crop: { ...c.crop } } : {}),
+  ...(c.transition ? { transition: { ...c.transition } } : {})
+})
 
 /** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
 export interface MoveTarget {
@@ -229,6 +233,8 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
   const second = structuredCloneClip(c)
   second.id = freshId(l.panel, c.id)
   second.duration = Math.round((c.duration - at) * fps) / fps
+  // The halves play on seamlessly, whatever the default transition.
+  second.transition = { kind: 'cut', duration: 0 }
   if (at < play - 1e-9) {
     second.hold = c.hold
     setIn(second, (c.in ?? 0) + at, item)
@@ -248,9 +254,21 @@ export interface ClipFields {
   filter?: FilterName
   flip?: Flip
   crop?: Rect | null
+  /** Null: use the default transition. */
+  transition?: Transition | null
+  /** dB; 0 removes it. */
+  gain?: number
 }
 
 export function setClipFields(c: ClipInstance, f: ClipFields): void {
+  if (f.transition !== undefined) {
+    if (f.transition) c.transition = { ...f.transition }
+    else delete c.transition
+  }
+  if (f.gain !== undefined) {
+    if (f.gain) c.gain = Math.max(-60, Math.min(24, f.gain))
+    else delete c.gain
+  }
   if (f.filter !== undefined) c.filter = f.filter
   if (f.flip !== undefined) {
     if (f.flip === 'none') delete c.flip
