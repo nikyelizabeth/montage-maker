@@ -1,0 +1,80 @@
+import { isLocked } from './security'
+import { readAppJson, writeAppJson } from './storage'
+
+export type CachedKind = 'image' | 'gif' | 'video' | 'audio'
+
+export interface MetaEntry {
+  size: number
+  mtime: number
+  kind: CachedKind
+  duration: number | null
+  width: number
+  height: number
+  orientation: number
+  hasAudio: boolean
+  hasAlpha: boolean
+  /** The file couldn't be read; kept so corrupt files aren't re-probed on every scan. */
+  failed?: boolean
+}
+
+type Stored = [string, MetaEntry][]
+
+/**
+ * Probe results keyed by path. An entry is only used while the file's size and
+ * modification time still match, so edited or replaced files are probed again.
+ * Saved through storage, so it's encrypted along with other app files.
+ */
+let entries: Map<string, MetaEntry> | null = null
+let loading: Promise<void> | null = null
+let dirty = false
+let flushTimer: NodeJS.Timeout | undefined
+
+const MAX_ENTRIES = 200_000
+
+async function load(): Promise<void> {
+  if (entries) return
+  loading ??= (async () => {
+    const stored = await readAppJson<Stored>('metacache').catch(() => null)
+    entries = new Map(Array.isArray(stored) ? stored : [])
+  })().finally(() => (loading = null))
+  await loading
+}
+
+export async function getMeta(file: string, size: number, mtime: number): Promise<MetaEntry | null> {
+  await load()
+  const e = entries!.get(file)
+  return e && e.size === size && e.mtime === mtime ? e : null
+}
+
+export async function putMeta(file: string, entry: MetaEntry): Promise<void> {
+  await load()
+  entries!.delete(file)
+  entries!.set(file, entry)
+  if (entries!.size > MAX_ENTRIES) {
+    // Map keeps insertion order, so the oldest entries go first.
+    const drop = entries!.size - MAX_ENTRIES
+    let i = 0
+    for (const key of entries!.keys()) {
+      if (i++ >= drop) break
+      entries!.delete(key)
+    }
+  }
+  dirty = true
+  clearTimeout(flushTimer)
+  flushTimer = setTimeout(() => void flushMeta(), 2000)
+}
+
+export async function flushMeta(): Promise<void> {
+  if (!dirty || !entries || isLocked()) return
+  dirty = false
+  await writeAppJson('metacache', [...entries], true).catch(() => {
+    dirty = true
+  })
+}
+
+/** Drops the in-memory copy (on lock or wipe) after saving what can be saved. */
+export async function forgetMeta(): Promise<void> {
+  clearTimeout(flushTimer)
+  entries = null
+  dirty = false
+}

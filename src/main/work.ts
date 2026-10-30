@@ -1,0 +1,63 @@
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { OUTPUT_MARKER } from './scan'
+
+/** All temporary work lives here so scans can skip it and leftovers can be cleaned up. */
+export const workRoot = (): string => path.join(os.tmpdir(), 'montage-maker-work')
+
+export async function makeWorkDir(prefix: string): Promise<string> {
+  await mkdir(workRoot(), { recursive: true })
+  return mkdtemp(path.join(workRoot(), `${prefix}-`))
+}
+
+/** Removes work folders older than a day (left behind by crashes). */
+export async function cleanStaleWork(): Promise<void> {
+  const entries = await readdir(workRoot(), { withFileTypes: true }).catch(() => [])
+  const cutoff = Date.now() - 24 * 3600_000
+  for (const e of entries) {
+    const full = path.join(workRoot(), e.name)
+    const { mtimeMs } = await stat(full).catch(() => ({ mtimeMs: Date.now() }))
+    if (mtimeMs < cutoff) await rm(full, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/** Free bytes on the drive holding `dir` (or its nearest existing parent). */
+export async function freeBytes(dir: string): Promise<number> {
+  let p = path.resolve(dir)
+  while (!existsSync(p) && path.dirname(p) !== p) p = path.dirname(p)
+  const s = await statfs(p).catch(() => null)
+  return s ? s.bavail * s.bsize : Number.POSITIVE_INFINITY
+}
+
+const sameDrive = (a: string, b: string): boolean =>
+  path.parse(path.resolve(a)).root.toLowerCase() === path.parse(path.resolve(b)).root.toLowerCase()
+
+/** Checks that each location has room for its estimated bytes (with a safety margin). */
+export async function checkSpace(needs: { dir: string; bytes: number }[]): Promise<string | null> {
+  const merged: { dir: string; bytes: number }[] = []
+  for (const n of needs) {
+    const same = merged.find((m) => sameDrive(m.dir, n.dir))
+    if (same) same.bytes += n.bytes
+    else merged.push({ ...n })
+  }
+  for (const m of merged) {
+    const want = m.bytes * 1.5
+    const free = await freeBytes(m.dir)
+    if (free < want) {
+      const gb = (n: number): string => `${(n / 1e9).toFixed(1)} GB`
+      return `Not enough disk space on ${path.parse(path.resolve(m.dir)).root}: about ${gb(want)} needed, ${gb(free)} free.`
+    }
+  }
+  return null
+}
+
+/** Marks a folder as app output so future library scans skip it. */
+export async function markOutputDir(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true })
+  const marker = path.join(dir, OUTPUT_MARKER)
+  if (!existsSync(marker)) {
+    await writeFile(marker, 'Folder created by Montage Maker. Library scans skip folders containing this file.\r\n').catch(() => {})
+  }
+}

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 
@@ -12,17 +13,24 @@ export interface RunOptions {
   signal?: AbortSignal
   /** Called with seconds of output written, parsed from `-progress pipe:1`. */
   onTime?: (seconds: number) => void
+  /** Written to stdin (for `-i pipe:0` inputs). */
+  input?: Buffer
 }
 
 export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
-      windowsHide: true
+      windowsHide: true,
+      stdio: [opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe']
     })
+    if (opts.input) {
+      proc.stdin!.on('error', () => {})
+      proc.stdin!.end(opts.input)
+    }
     let stderr = ''
     let buffered = ''
-    proc.stdout.on('data', (chunk: Buffer) => {
+    proc.stdout!.on('data', (chunk: Buffer) => {
       buffered += chunk.toString()
       const lines = buffered.split(/\r?\n/)
       buffered = lines.pop() ?? ''
@@ -31,7 +39,7 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> 
         if (m && opts.onTime) opts.onTime(Number(m[1]) / 1e6)
       }
     })
-    proc.stderr.on('data', (chunk: Buffer) => {
+    proc.stderr!.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-8000)
     })
     const onAbort = (): void => {
@@ -48,12 +56,69 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> 
   })
 }
 
-export function runCapture(bin: string, args: string[]): Promise<string> {
+export function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(bin, args, { windowsHide: true })
+    if (signal?.aborted) return reject(new Error('cancelled'))
+    const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     let out = ''
+    const onAbort = (): void => {
+      proc.kill('SIGKILL')
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
     proc.stdout.on('data', (c: Buffer) => (out += c.toString()))
     proc.on('error', reject)
-    proc.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${bin} exited with ${code}`))))
+    proc.on('close', (code) => {
+      signal?.removeEventListener('abort', onAbort)
+      if (signal?.aborted) reject(new Error('cancelled'))
+      else if (code === 0) resolve(out)
+      else reject(new Error(`${path.basename(bin)} exited with ${code}`))
+    })
   })
+}
+
+export interface ProbeInfo {
+  duration: number | null
+  width: number
+  height: number
+  hasVideo: boolean
+  hasAudio: boolean
+  videoCodec: string | null
+  audioCodec: string | null
+}
+
+export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
+  const json = await runCapture(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], signal)
+  const data = JSON.parse(json)
+  const streams: { codec_type: string; codec_name?: string; [k: string]: unknown }[] = data.streams ?? []
+  const video = streams.find((s) => s.codec_type === 'video' && !(s as { disposition?: { attached_pic?: number } }).disposition?.attached_pic)
+  const audio = streams.find((s) => s.codec_type === 'audio')
+  const candidates = [data.format?.duration, video?.duration, audio?.duration].map(Number).filter((n) => isFinite(n) && n > 0)
+  let width = Number(video?.width) || 0
+  let height = Number(video?.height) || 0
+  const sideData = video?.side_data_list as { rotation?: number }[] | undefined
+  const tags = video?.tags as { rotate?: string } | undefined
+  const rotation = Math.abs(Number(sideData?.find((d) => d.rotation != null)?.rotation ?? tags?.rotate ?? 0))
+  if (rotation === 90 || rotation === 270) [width, height] = [height, width]
+  let duration: number | null = candidates[0] ?? null
+  if (duration === null && video) duration = await packetDuration(file, signal)
+  return {
+    duration,
+    width,
+    height,
+    hasVideo: !!video,
+    hasAudio: !!audio,
+    videoCodec: video?.codec_name ?? null,
+    audioCodec: audio?.codec_name ?? null
+  }
+}
+
+/** GIFs often report no container duration, so sum per-frame delays instead. */
+async function packetDuration(file: string, signal?: AbortSignal): Promise<number | null> {
+  const csv = await runCapture(
+    FFPROBE,
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=duration_time', '-of', 'csv=p=0', file],
+    signal
+  ).catch(() => '')
+  const total = csv.split(/\r?\n/).reduce((sum, line) => sum + (Number(line) || 0), 0)
+  return total > 0 ? total : null
 }

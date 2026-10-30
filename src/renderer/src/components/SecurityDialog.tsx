@@ -25,7 +25,7 @@ const ACTION_LABELS: Record<RetryAction, string> = {
 }
 const SCOPE_LABELS: Record<WipeScope, string> = {
   appData: 'App data only (settings, saved library, thumbnails, project files)',
-  appDataAndOutputs: 'App data and rendered videos',
+  appDataAndOutputs: 'App data, rendered videos and converted files',
   everything: 'Everything, including the original photos, GIFs, videos and music'
 }
 const PRESET_QUESTIONS = [

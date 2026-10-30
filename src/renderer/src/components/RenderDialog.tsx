@@ -1,97 +1,230 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatTime } from '../../../shared/timeline'
-import type { Project, RenderProgress, RenderResult } from '../../../shared/types'
+import type { JobSummary, RenderCheck } from '../../../shared/jobs'
+import type { Project } from '../../../shared/types'
 
 interface Props {
   project: Project
+  jobs: JobSummary[]
+  onRelink: (paths: string[]) => void
   onClose: () => void
 }
 
-export function RenderDialog({ project, onClose }: Props): React.JSX.Element {
-  const [progress, setProgress] = useState<RenderProgress | null>(null)
-  const [result, setResult] = useState<RenderResult | null>(null)
-  const [tick, setTick] = useState(0)
+type Phase = { kind: 'checking' } | { kind: 'problems'; check: RenderCheck } | { kind: 'error'; message: string } | { kind: 'queued'; id: string }
+
+const STAGES: Record<string, string> = {
+  segments: 'Preparing clips',
+  assemble: 'Joining clips',
+  audio: 'Preparing music',
+  compose: 'Encoding final video',
+  done: 'Finishing'
+}
+
+const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
+
+export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React.JSX.Element {
+  const [phase, setPhase] = useState<Phase>({ kind: 'checking' })
+  const [skipped, setSkipped] = useState<string[]>([])
   const started = useRef(false)
-  const startTime = useRef(Date.now())
+
+  const enqueue = async (skip: string[]): Promise<void> => {
+    const drop = new Set(skip)
+    // Skipping is only ever done after the user confirms it, and only for the listed files.
+    const p: Project = drop.size
+      ? { ...project, media: project.media.filter((m) => !drop.has(m.path)), audio: project.audio.filter((a) => !drop.has(a.path)) }
+      : project
+    if (!p.media.length) {
+      setPhase({ kind: 'error', message: 'Nothing left to render after skipping the missing files.' })
+      return
+    }
+    setSkipped(skip)
+    const id = await window.api.addRenderJob(p, skip)
+    setPhase({ kind: 'queued', id })
+  }
 
   useEffect(() => {
     if (started.current) return
     started.current = true
-    const off = window.api.onRenderProgress(setProgress)
-    window.api.startRender(project).then((r) => {
-      setResult(r)
-      off()
+    void window.api.checkRender(project).then((check) => {
+      if (check.spaceError) setPhase({ kind: 'error', message: check.spaceError })
+      else if (check.missing.length || check.corrupt.length) setPhase({ kind: 'problems', check })
+      else void enqueue([])
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project])
 
-  useEffect(() => {
-    if (result) return
-    const t = window.setInterval(() => setTick((n) => n + 1), 500)
-    return () => window.clearInterval(t)
-  }, [result])
+  if (phase.kind === 'checking') {
+    return (
+      <div className="modal-backdrop">
+        <div className="modal">
+          <h2>Checking {project.media.length.toLocaleString()} files…</h2>
+          <p className="muted">Making sure every photo, GIF, video and song can be read before rendering.</p>
+          <div className="modal-actions">
+            <button onClick={onClose}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
-  const elapsed = (Date.now() - startTime.current) / 1000
-  void tick
-  const fraction = result?.ok ? 1 : (progress?.fraction ?? 0)
+  if (phase.kind === 'error') {
+    return (
+      <div className="modal-backdrop">
+        <div className="modal">
+          <h2>Can't render yet</h2>
+          <pre className="error">{phase.message}</pre>
+          <div className="modal-actions">
+            <button onClick={onClose}>Close</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (phase.kind === 'problems') {
+    const { missing, corrupt } = phase.check
+    const all = [...missing, ...corrupt]
+    return (
+      <div className="modal-backdrop">
+        <div className="modal">
+          <h2>
+            {all.length.toLocaleString()} file{all.length === 1 ? '' : 's'} can't be used
+          </h2>
+          <p className="muted">
+            The montage won't be changed unless you choose to skip these. Skipping removes them from this render only;
+            your library and project stay as they are.
+          </p>
+          <ul className="problem-list">
+            {missing.slice(0, 100).map((p) => (
+              <li key={p} title={p}>
+                <span className="pill warn">missing</span> {base(p)}
+              </li>
+            ))}
+            {corrupt.slice(0, Math.max(0, 100 - missing.length)).map((p) => (
+              <li key={p} title={p}>
+                <span className="pill warn">unreadable</span> {base(p)}
+              </li>
+            ))}
+            {all.length > 100 && <li className="muted">…and {(all.length - 100).toLocaleString()} more</li>}
+          </ul>
+          <div className="modal-actions">
+            <button onClick={onClose}>Cancel</button>
+            {missing.length > 0 && (
+              <button
+                onClick={() => {
+                  onRelink(missing)
+                  onClose()
+                }}
+              >
+                Find missing files…
+              </button>
+            )}
+            <button className="primary" onClick={() => void enqueue(all)}>
+              Skip {all.length.toLocaleString()} and render
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const job = jobs.find((j) => j.id === phase.id)
+  const p = job?.render
+  const finished = job && (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled')
+  const prep = p ? (p.segmentsTotal ? p.segmentsDone / p.segmentsTotal : 1) : 0
+  const encode = p ? (p.stage === 'compose' || p.stage === 'done' ? (p.encodeDuration ? p.encodeTime / p.encodeDuration : 0) : 0) : 0
+  const title = !job
+    ? 'Queued…'
+    : job.status === 'done'
+      ? 'Done!'
+      : job.status === 'failed'
+        ? 'Render failed'
+        : job.status === 'cancelled'
+          ? 'Cancelled'
+          : job.status === 'paused'
+            ? 'Paused'
+            : job.status === 'queued'
+              ? 'Waiting for other jobs…'
+              : 'Rendering…'
 
   return (
     <div className="modal-backdrop">
       <div className="modal">
-        <h2>{result ? (result.ok ? 'Done!' : result.cancelled ? 'Cancelled' : 'Render failed') : 'Rendering…'}</h2>
+        <h2>{title}</h2>
+        {skipped.length > 0 && (
+          <p className="muted">
+            Skipping {skipped.length.toLocaleString()} missing or unreadable file{skipped.length === 1 ? '' : 's'}, as you chose.
+          </p>
+        )}
 
-        {!result && (
+        {!finished && (
           <>
-            <div className="progress">
-              <div style={{ width: `${fraction * 100}%` }} />
-            </div>
-            <div className="progress-info">
-              <span>{Math.floor(fraction * 100)}%</span>
-              {progress && progress.batchCount > 1 && (
-                <span>
-                  Video {progress.batchIndex + 1} of {progress.batchCount}
-                </span>
-              )}
+            {p && p.batchCount > 1 && (
+              <p className="muted">
+                Video {p.batchIndex + 1} of {p.batchCount}
+              </p>
+            )}
+            <div className="progress-label">
+              <span>Preparation{p ? ` · ${STAGES[p.stage] ?? ''}` : ''}</span>
               <span>
-                {progress?.stage === 'compose'
-                  ? 'Combining panels and music…'
-                  : progress
-                    ? progress.laneCount > 1
-                      ? `Panel ${progress.laneIndex + 1} of ${progress.laneCount}`
-                      : 'Rendering clips…'
-                    : 'Starting…'}
+                {p ? `${p.segmentsDone.toLocaleString()} / ${p.segmentsTotal.toLocaleString()} clips` : ''}
+                {p && p.segmentsCached > 0 ? ` (${p.segmentsCached.toLocaleString()} reused)` : ''}
               </span>
+            </div>
+            <div className="progress">
+              <div style={{ width: `${prep * 100}%` }} />
+            </div>
+            <div className="progress-label">
+              <span>Encoding</span>
+              <span>{p && encode > 0 ? `${formatTime(p.encodeTime)} / ${formatTime(p.encodeDuration)}` : ''}</span>
+            </div>
+            <div className="progress">
+              <div style={{ width: `${encode * 100}%` }} />
             </div>
             <div className="progress-times">
               <div>
-                <label>{progress?.stage === 'compose' ? 'Video time' : 'Panel time'}</label>
-                <strong>
-                  {formatTime(progress?.videoTime ?? 0)} / {formatTime(progress?.videoDuration ?? 0)}
-                </strong>
+                <label>Overall</label>
+                <strong>{Math.floor((p?.fraction ?? 0) * 100)}%</strong>
               </div>
               <div>
                 <label>Elapsed</label>
-                <strong>{formatTime(elapsed)}</strong>
+                <strong>{formatTime(p?.elapsed ?? 0)}</strong>
               </div>
               <div>
                 <label>Remaining</label>
-                <strong>{progress?.eta != null ? `~${formatTime(progress.eta)}` : '…'}</strong>
+                <strong>{job?.eta != null ? `~${formatTime(job.eta)}` : '…'}</strong>
               </div>
             </div>
             <div className="modal-actions">
-              <button className="danger" onClick={() => window.api.cancelRender()}>
+              {job?.status === 'paused' ? (
+                <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+              ) : (
+                <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
+                  Pause
+                </button>
+              )}
+              <button className="danger" onClick={() => window.api.jobs.cancel(phase.id)}>
                 Cancel
+              </button>
+              <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
+                Run in background
               </button>
             </div>
           </>
         )}
 
-        {result && (
+        {finished && job && (
           <>
-            {result.ok && (
+            {job.outputs.length > 0 && (
               <>
-                <p className="muted">Finished in {formatTime(progress?.elapsed ?? elapsed)}. Saved to:</p>
+                <p className="muted">
+                  {job.status === 'done' && job.startedAt && job.finishedAt
+                    ? `Finished in ${formatTime((job.finishedAt - job.startedAt) / 1000)}. `
+                    : ''}
+                  Saved to:
+                </p>
                 <ul className="outputs">
-                  {result.outputs.map((o) => (
+                  {job.outputs.map((o) => (
                     <li key={o}>
                       <span title={o}>{o}</span>
                       <button onClick={() => window.api.openPath(o)}>Play</button>
@@ -101,8 +234,9 @@ export function RenderDialog({ project, onClose }: Props): React.JSX.Element {
                 </ul>
               </>
             )}
-            {result.error && <pre className="error">{result.error}</pre>}
+            {job.error && <pre className="error">{job.error}</pre>}
             <div className="modal-actions">
+              {job.status === 'failed' && <button onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
               <button onClick={onClose}>Close</button>
             </div>
           </>

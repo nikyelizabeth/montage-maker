@@ -6,11 +6,13 @@ import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson }
 import { getDataKey, isEncrypted } from './security'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session'
-const APP_FILES: AppFile[] = ['settings', 'session']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs'
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
+/** Cached render segments, keyed by source and settings so restarts and re-renders can reuse them. */
+export const renderCacheDir = (): string => path.join(userDir(), 'render-cache')
 const plainPath = (name: AppFile): string => path.join(userDir(), `${name}.json`)
 const encPath = (name: AppFile): string => path.join(userDir(), `${name}.enc`)
 const indexPath = (): string => path.join(userDir(), 'wipe-index.bin')
@@ -38,8 +40,8 @@ export async function readAppJson<T>(name: AppFile): Promise<T | null> {
   return null
 }
 
-export async function writeAppJson(name: AppFile, value: unknown): Promise<void> {
-  const text = JSON.stringify(value, null, 2)
+export async function writeAppJson(name: AppFile, value: unknown, compact = false): Promise<void> {
+  const text = compact ? JSON.stringify(value) : JSON.stringify(value, null, 2)
   if (isEncrypted()) {
     await writeFile(encPath(name), encryptBuffer(requireKey(), Buffer.from(text, 'utf8')))
     await rm(plainPath(name), { force: true })
@@ -114,6 +116,8 @@ export async function encryptAll(key: Buffer): Promise<void> {
     await writeFile(`${full}.enc`, encryptBuffer(key, await readFile(full)))
     await rm(full, { force: true })
   }
+  // Cached render segments are plain video; they're only kept while encryption is off.
+  await rm(renderCacheDir(), { recursive: true, force: true })
   await convertProjects(key, true)
 }
 
@@ -164,7 +168,7 @@ export function updateWipeIndex(patch: Partial<WipeIndex> & { addProjects?: stri
     const next: WipeIndex = {
       projects: uniq([...index.projects, ...(patch.addProjects ?? [])]),
       outputs: uniq([...index.outputs, ...(patch.addOutputs ?? [])]),
-      media: patch.media ? uniq([...patch.media, ...index.media.filter((m) => !patch.media!.includes(m))]) : index.media,
+      media: patch.media ? uniq([...patch.media, ...index.media]) : index.media,
       outputDir: patch.outputDir ?? index.outputDir
     }
     await writeFile(indexPath(), sealJson(next))
@@ -178,5 +182,6 @@ export async function removeAppData(): Promise<void> {
     await rm(encPath(name), { force: true })
   }
   await rm(thumbsDir(), { recursive: true, force: true })
+  await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(indexPath(), { force: true })
 }

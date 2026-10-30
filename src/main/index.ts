@@ -12,11 +12,31 @@ import {
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { importPaths, videoThumbnail } from './importer'
-import { renderProject } from './render'
+import { flushMeta, forgetMeta } from './metaCache'
+import { findMissing, relink, scanPaths } from './scan'
+import { thumbnail } from './thumbs'
+import { checkSpace, cleanStaleWork, workRoot } from './work'
+import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
+import {
+  abortAllJobs,
+  addConvertJob,
+  addRenderJob,
+  cancelJob,
+  initJobs,
+  jobOutputs,
+  jobProblems,
+  listJobs,
+  pauseJob,
+  removeJob,
+  resumeJob,
+  resumeQueue,
+  retryJob,
+  saveJobsNow
+} from './jobs'
 import {
   getSecurityState,
   initSecurity,
+  isEncrypted,
   isLocked,
   lock,
   lockOnMinimizeEnabled,
@@ -39,12 +59,15 @@ import {
   readAppJson,
   readProjectFile,
   readThumbnail,
+  renderCacheDir,
   updateWipeIndex,
   writeAppJson,
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
 import { normalizeProject } from '../shared/project'
+import type { ConvertSettings } from '../shared/convert'
+import type { ConvertRequestItem, RenderCheck } from '../shared/jobs'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -53,7 +76,6 @@ import {
   type AppSettings,
   type LockMode,
   type Project,
-  type RenderResult,
   type RetryPolicy,
   type SecurityOptions,
   type SessionData,
@@ -69,7 +91,8 @@ protocol.registerSchemesAsPrivileged([
 
 let win: BrowserWindow | null = null
 let settings: AppSettings | null = null
-let renderAbort: AbortController | null = null
+let nextScanId = 1
+const scans = new Map<number, AbortController>()
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
@@ -152,7 +175,7 @@ function registerIpc(): void {
 
   handle('session:get', () => readAppJson<SessionData>('session'))
   handle('session:set', async (_e, data: SessionData) => {
-    await writeAppJson('session', data)
+    await writeAppJson('session', data, true)
     await updateWipeIndex({ media: [...data.media.map((m) => m.path), ...data.audio.map((a) => a.path)] })
   })
 
@@ -220,8 +243,35 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
     return res.canceled ? [] : res.filePaths
   })
-  handle('media:import', (_e, paths: string[], recursive: boolean) => importPaths(paths, recursive))
-  handle('media:thumbnail', (_e, file: string) => videoThumbnail(file))
+  handle('scan:start', async (e, paths: string[], recursive: boolean) => {
+    const scanId = nextScanId++
+    const abort = new AbortController()
+    scans.set(scanId, abort)
+    const current = (await ensureSettings()) ?? defaultSettings()
+    const inside = (dir: string): boolean =>
+      paths.some((p) => path.resolve(p).toLowerCase().startsWith(path.resolve(dir).toLowerCase()))
+    // The output folder is skipped unless the user explicitly picked something inside it.
+    const exclude = [app.getPath('userData'), workRoot(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
+    void scanPaths(scanId, paths, recursive, exclude, abort.signal, {
+      onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('scan:progress', p),
+      onPage: (p) => !e.sender.isDestroyed() && e.sender.send('scan:page', p)
+    })
+      .then((summary) => !e.sender.isDestroyed() && e.sender.send('scan:done', summary))
+      .catch(() => !e.sender.isDestroyed() && e.sender.send('scan:done', { scanId, added: 0, audio: 0, skipped: [], skippedCount: 0, cancelled: true }))
+      .finally(() => {
+        scans.delete(scanId)
+        void flushMeta()
+      })
+    return scanId
+  })
+  handle('scan:cancel', (_e, scanId: number) => scans.get(scanId)?.abort(), true)
+  handle('media:thumbnail', (_e, file: string) => thumbnail(file))
+  handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
+  handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Find missing files in…', properties: ['openDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return relink(items, res.filePaths[0], new AbortController().signal)
+  })
 
   handle('project:save', async (_e, project: Project, plain: boolean) => {
     const res = await dialog.showSaveDialog(win!, {
@@ -246,28 +296,37 @@ function registerIpc(): void {
     return project
   })
 
-  handle('render:start', async (e, project: Project): Promise<RenderResult> => {
-    if (renderAbort) return { ok: false, error: 'A render is already running.', outputs: [] }
+  handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {
     const current = (await ensureSettings()) ?? defaultSettings()
-    renderAbort = new AbortController()
-    try {
-      const result = await renderProject(
-        project,
-        current.outputDir,
-        (p) => e.sender.send('render:progress', p),
-        renderAbort.signal
-      )
-      await updateWipeIndex({ addOutputs: result.outputs, outputDir: current.outputDir })
-      return result
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      if (message === 'cancelled') return { ok: false, cancelled: true, outputs: [] }
-      return { ok: false, error: message, outputs: [] }
-    } finally {
-      renderAbort = null
-    }
+    const { missing, corrupt } = await checkInputs(project, new AbortController().signal)
+    const est = estimateBytes(project)
+    const space = await checkSpace([
+      { dir: renderCacheDir(), bytes: est.work },
+      { dir: current.outputDir, bytes: est.output }
+    ])
+    return { missing, corrupt, spaceError: space }
   })
-  handle('render:cancel', () => renderAbort?.abort(), true)
+  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[]) => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    await updateWipeIndex({ outputDir: current.outputDir })
+    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str))
+  })
+  handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    return addConvertJob(items, s, current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null)
+  })
+  handle('convert:chooseDestination', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle('jobs:list', () => listJobs())
+  handle('jobs:problems', (_e, id: string) => jobProblems(str(id)))
+  handle('jobs:outputs', (_e, id: string) => jobOutputs(str(id)))
+  handle('jobs:pause', (_e, id: string) => pauseJob(str(id)))
+  handle('jobs:resume', (_e, id: string) => resumeJob(str(id)))
+  handle('jobs:cancel', (_e, id: string) => cancelJob(str(id)), true)
+  handle('jobs:retry', (_e, id: string) => retryJob(str(id)))
+  handle('jobs:remove', (_e, id: string) => removeJob(str(id)))
 
   handle('shell:openPath', (_e, p: string) => shell.openPath(p))
   handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
@@ -277,11 +336,17 @@ app.whenReady().then(async () => {
   initSecurity({
     onChange: (state) => {
       win?.webContents.send('security:changed', state)
-      if (state.locked) settings = null
-      else void sendPendingProject()
+      if (state.locked) {
+        settings = null
+        for (const s of scans.values()) s.abort()
+        void forgetMeta()
+      } else {
+        void sendPendingProject()
+        void ensureSettings().then(() => resumeQueue())
+      }
     },
     onWipe: async (scope) => {
-      renderAbort?.abort()
+      abortAllJobs()
       await wipe(scope)
       app.relaunch()
       app.exit(0)
@@ -290,6 +355,13 @@ app.whenReady().then(async () => {
     decryptAll
   })
   await ensureSettings()
+  void cleanStaleWork()
+  // Cached segments are plain video, so with encryption on they never outlive a session.
+  if (isEncrypted()) await clearRenderCache()
+  else await removeRenderParts()
+  await initJobs((summaries) => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
+  })
   // Locking the computer or sleeping always locks the app when a lock is set.
   powerMonitor.on('lock-screen', lock)
   powerMonitor.on('suspend', lock)
@@ -310,6 +382,8 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
-  renderAbort?.abort()
-  if (process.platform !== 'darwin') app.quit()
+  void Promise.all([saveJobsNow(), flushMeta()]).finally(() => {
+    abortAllJobs()
+    if (process.platform !== 'darwin') app.quit()
+  })
 })

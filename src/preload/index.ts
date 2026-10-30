@@ -1,11 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AppSettings,
-  ImportResult,
   LockMode,
   Project,
-  RenderProgress,
-  RenderResult,
+  RelinkMatch,
+  ScanPage,
+  ScanProgress,
+  ScanSummary,
   RetryPolicy,
   SecurityOptions,
   SecurityResult,
@@ -14,6 +15,14 @@ import type {
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
+import type { ConvertSettings } from '../shared/convert'
+import type { ConvertRequestItem, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
+
+function listen<T>(channel: string, cb: (v: T) => void): () => void {
+  const listener = (_e: unknown, v: T): void => cb(v)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
 
 const api = {
   /** Null while the settings are encrypted and the app is locked. */
@@ -26,9 +35,15 @@ const api = {
 
   pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
-  importPaths: (paths: string[], recursive: boolean): Promise<ImportResult> =>
-    ipcRenderer.invoke('media:import', paths, recursive),
+  startScan: (paths: string[], recursive: boolean): Promise<number> => ipcRenderer.invoke('scan:start', paths, recursive),
+  cancelScan: (scanId: number): Promise<void> => ipcRenderer.invoke('scan:cancel', scanId),
+  onScanProgress: (cb: (p: ScanProgress) => void): (() => void) => listen('scan:progress', cb),
+  onScanPage: (cb: (p: ScanPage) => void): (() => void) => listen('scan:page', cb),
+  onScanDone: (cb: (p: ScanSummary) => void): (() => void) => listen('scan:done', cb),
   thumbnail: (file: string): Promise<string | null> => ipcRenderer.invoke('media:thumbnail', file),
+  findMissing: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findMissing', paths),
+  relink: (items: { id: string; path: string; size?: number }[]): Promise<RelinkMatch[] | null> =>
+    ipcRenderer.invoke('media:relink', items),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   saveProject: (p: Project, plain = false): Promise<string | null> => ipcRenderer.invoke('project:save', p, plain),
@@ -39,12 +54,26 @@ const api = {
     return () => ipcRenderer.removeListener('project:loaded', listener)
   },
 
-  startRender: (p: Project): Promise<RenderResult> => ipcRenderer.invoke('render:start', p),
-  cancelRender: (): Promise<void> => ipcRenderer.invoke('render:cancel'),
-  onRenderProgress: (cb: (p: RenderProgress) => void): (() => void) => {
-    const listener = (_e: unknown, p: RenderProgress): void => cb(p)
-    ipcRenderer.on('render:progress', listener)
-    return () => ipcRenderer.removeListener('render:progress', listener)
+  checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
+  addRenderJob: (p: Project, skippedInputs: string[]): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs),
+
+  jobs: {
+    addConvert: (
+      items: ConvertRequestItem[],
+      settings: ConvertSettings,
+      sample: number | null
+    ): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> =>
+      ipcRenderer.invoke('jobs:addConvert', items, settings, sample),
+    chooseDestination: (): Promise<string | null> => ipcRenderer.invoke('convert:chooseDestination'),
+    list: (): Promise<JobSummary[]> => ipcRenderer.invoke('jobs:list'),
+    problems: (id: string): Promise<JobProblem[]> => ipcRenderer.invoke('jobs:problems', id),
+    outputs: (id: string): Promise<{ src: string; out: string }[]> => ipcRenderer.invoke('jobs:outputs', id),
+    pause: (id: string): Promise<void> => ipcRenderer.invoke('jobs:pause', id),
+    resume: (id: string): Promise<void> => ipcRenderer.invoke('jobs:resume', id),
+    cancel: (id: string): Promise<void> => ipcRenderer.invoke('jobs:cancel', id),
+    retry: (id: string): Promise<void> => ipcRenderer.invoke('jobs:retry', id),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('jobs:remove', id),
+    onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
   },
 
   security: {

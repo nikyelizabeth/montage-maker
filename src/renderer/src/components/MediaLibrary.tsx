@@ -1,86 +1,107 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
-import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings } from '../../../shared/types'
-import { mediaUrl, moveItem } from '../util'
+import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
+import { useSelection } from '../selection'
+import { moveItem } from '../util'
+import { FilterBar } from './FilterBar'
+import { Thumb } from './Thumb'
+import { VirtualGrid } from './VirtualGrid'
+
+type Updater = (fn: (m: MediaItem[]) => MediaItem[]) => void
 
 interface Props {
   media: MediaItem[]
   settings: RenderSettings
-  busy: string | null
-  onChange: (media: MediaItem[]) => void
+  scan: ScanProgress | null
+  onCancelScan: () => void
+  onChange: Updater
   onImport: (paths: string[], recursive?: boolean) => void
   onShuffle: () => void
   onAssign: (ids: string[]) => void
+  onRelink: (ids: string[]) => void
 }
 
 type Tab = 'all' | 'shared' | number
 
-function Thumb({ item }: { item: MediaItem }): React.JSX.Element {
-  const [src, setSrc] = useState<string | null>(item.kind === 'video' ? null : mediaUrl(item.path))
-  useEffect(() => {
-    if (item.kind !== 'video') return
-    let alive = true
-    window.api.thumbnail(item.path).then((p) => alive && p && setSrc(mediaUrl(p)))
-    return () => {
-      alive = false
-    }
-  }, [item.kind, item.path])
-  return src ? <img src={src} loading="lazy" draggable={false} /> : <div className="thumb-placeholder">🎬</div>
+const CARD_HEIGHT = 176
+
+export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: () => void }): React.JSX.Element {
+  return (
+    <div className="busy row">
+      <span>
+        Reading media… {scan.probed.toLocaleString()} of {scan.found.toLocaleString()} files
+        {scan.cached ? ` (${scan.cached.toLocaleString()} from cache)` : ''} · {scan.added.toLocaleString()} added
+        {scan.skipped ? ` · ${scan.skipped.toLocaleString()} skipped` : ''}
+      </span>
+      <button className="link" onClick={onCancel}>
+        cancel
+      </button>
+    </div>
+  )
 }
 
-export function MediaLibrary({ media, settings, busy, onChange, onImport, onShuffle, onAssign }: Props): React.JSX.Element {
+export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink }: Props): React.JSX.Element {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropActive, setDropActive] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [anchor, setAnchor] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('all')
+  const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
+  const [recursive, setRecursive] = useState(true)
   const n = settings.layout
 
-  const inPanel = (m: MediaItem, p: number): boolean => m.panels.includes(p)
-  const isShared = (m: MediaItem): boolean => !m.panels.some((p) => p < n)
+  const { indexOf, counts, panelCounts, sharedCount, missingIds } = useMemo(() => {
+    const indexOf = new Map<string, number>()
+    const counts = { image: 0, gif: 0, video: 0 }
+    const panelCounts = new Array(8).fill(0)
+    let sharedCount = 0
+    const missingIds: string[] = []
+    media.forEach((m, i) => {
+      indexOf.set(m.id, i)
+      counts[m.kind]++
+      let shared = true
+      for (const p of m.panels) if (p < n) {
+        panelCounts[p]++
+        shared = false
+      }
+      if (shared) sharedCount++
+      if (m.missing) missingIds.push(m.id)
+    })
+    return { indexOf, counts, panelCounts, sharedCount, missingIds }
+  }, [media, n])
 
-  const visible = useMemo(
-    () => media.filter((m) => (tab === 'all' ? true : tab === 'shared' ? isShared(m) : inPanel(m, tab))),
-    [media, tab, n]
-  )
+  const visible = useMemo(() => {
+    const match = makeMatcher(filter)
+    return media.filter(
+      (m) => match(m) && (tab === 'all' ? true : tab === 'shared' ? !m.panels.some((p) => p < n) : m.panels.includes(tab))
+    )
+  }, [media, tab, n, filter])
+
+  const selection = useSelection(visible)
 
   useEffect(() => {
     if (typeof tab === 'number' && tab >= n) setTab('all')
   }, [tab, n])
 
-  useEffect(() => {
-    const ids = new Set(media.map((m) => m.id))
-    setSelected((sel) => {
-      const next = new Set([...sel].filter((id) => ids.has(id)))
-      return next.size === sel.size ? sel : next
-    })
-  }, [media])
+  // Callbacks read the latest values through refs so memoized cards don't re-render on every change.
+  const live = useRef({ media, selection, dragId })
+  live.current = { media, selection, dragId }
+  const handlers = useMemo(
+    () => ({
+      patch: (id: string, p: Partial<MediaItem>) => onChange((list) => list.map((m) => (m.id === id ? { ...m, ...p } : m))),
+      remove: (id: string) => onChange((list) => list.filter((m) => m.id !== id)),
+      click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
+      dragStart: (id: string) => setDragId(id),
+      dragEnd: () => setDragId(null),
+      drop: (targetId: string) => {
+        const from = live.current.dragId
+        if (from) onChange((list) => moveItem(list, from, targetId))
+        setDragId(null)
+      }
+    }),
+    [onChange]
+  )
 
-  const patch = (id: string, p: Partial<MediaItem>): void =>
-    onChange(media.map((m) => (m.id === id ? { ...m, ...p } : m)))
-
-  const clickCard = (e: React.MouseEvent, id: string): void => {
-    if (e.shiftKey && anchor) {
-      const a = visible.findIndex((m) => m.id === anchor)
-      const b = visible.findIndex((m) => m.id === id)
-      const [lo, hi] = a < b ? [a, b] : [b, a]
-      const range = visible.slice(lo, hi + 1).map((m) => m.id)
-      setSelected(new Set(e.ctrlKey ? [...selected, ...range] : range))
-      return
-    }
-    if (e.ctrlKey || e.metaKey) {
-      const next = new Set(selected)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      setSelected(next)
-    } else {
-      setSelected(selected.size === 1 && selected.has(id) ? new Set() : new Set([id]))
-    }
-    setAnchor(id)
-  }
-
-  const counts = media.reduce((acc, m) => ({ ...acc, [m.kind]: acc[m.kind] + 1 }), { image: 0, gif: 0, video: 0 })
-  const assignTargets = selected.size ? [...selected] : visible.map((m) => m.id)
+  const assignTargets = (): string[] => (selection.count ? selection.ids() : visible.map((m) => m.id))
 
   return (
     <div
@@ -96,74 +117,91 @@ export function MediaLibrary({ media, settings, busy, onChange, onImport, onShuf
         setDropActive(false)
         if (e.dataTransfer.files.length === 0) return
         e.preventDefault()
-        onImport(Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)))
+        onImport(Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)), recursive)
       }}
     >
       <div className="panel-header">
         <h2>
-          Media <span className="muted">
-            {media.length} items · {counts.image} photos · {counts.gif} gifs · {counts.video} videos
+          Media{' '}
+          <span className="muted">
+            {media.length.toLocaleString()} items · {counts.image.toLocaleString()} photos · {counts.gif.toLocaleString()} gifs ·{' '}
+            {counts.video.toLocaleString()} videos
           </span>
         </h2>
         <div className="row">
           <button onClick={async () => onImport(await window.api.pickFiles('media'))}>Add files</button>
-          <button onClick={async () => onImport(await window.api.pickFolder(), true)}>Add folder</button>
+          <button onClick={async () => onImport(await window.api.pickFolder(), recursive)}>Add folder</button>
+          <label className="check small" title="Also add files inside subfolders">
+            <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
+            subfolders
+          </label>
           <button disabled={media.length < 2} onClick={onShuffle}>
             🔀 Randomize
           </button>
           <button
             disabled={media.length === 0}
             onClick={() => {
-              const ids = new Set(selected)
-              onChange(ids.size ? media.filter((m) => !ids.has(m.id)) : [])
+              const ids = new Set(selection.ids())
+              onChange((list) => (ids.size ? list.filter((m) => !ids.has(m.id)) : []))
+              selection.clear()
             }}
           >
-            {selected.size ? `Remove ${selected.size}` : 'Clear'}
+            {selection.count ? `Remove ${selection.count.toLocaleString()}` : 'Clear'}
           </button>
         </div>
       </div>
 
-      {media.length > 0 && (
-        <div className="library-bar">
-          <div className="tabs">
-            <button className={tab === 'all' ? 'active' : ''} onClick={() => setTab('all')}>
-              All {media.length}
-            </button>
-            {n > 1 && (
-              <>
-                <button className={tab === 'shared' ? 'active' : ''} onClick={() => setTab('shared')}>
-                  Shared {media.filter(isShared).length}
-                </button>
-                {Array.from({ length: n }, (_, p) => (
-                  <button key={p} className={tab === p ? 'active' : ''} onClick={() => setTab(p)}>
-                    P{p + 1} {media.filter((m) => inPanel(m, p)).length}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-          <div className="row">
-            <span className="muted small">
-              {selected.size ? `${selected.size} selected` : 'Click, Ctrl+click or Shift+click to select'}
-            </span>
-            <button className="link" onClick={() => setSelected(new Set(visible.map((m) => m.id)))}>
-              select all
-            </button>
-            {selected.size > 0 && (
-              <button className="link" onClick={() => setSelected(new Set())}>
-                clear
-              </button>
-            )}
-            {n > 1 && (
-              <button disabled={assignTargets.length === 0} onClick={() => onAssign(assignTargets)}>
-                Assign {selected.size ? 'selected' : 'shown'} to panels…
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {scan && <ScanStatus scan={scan} onCancel={onCancelScan} />}
 
-      {busy && <div className="busy">{busy}</div>}
+      {media.length > 0 && (
+        <>
+          <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
+          <div className="library-bar">
+            <div className="tabs">
+              <button className={tab === 'all' ? 'active' : ''} onClick={() => setTab('all')}>
+                All {media.length.toLocaleString()}
+              </button>
+              {n > 1 && (
+                <>
+                  <button className={tab === 'shared' ? 'active' : ''} onClick={() => setTab('shared')}>
+                    Shared {sharedCount.toLocaleString()}
+                  </button>
+                  {Array.from({ length: n }, (_, p) => (
+                    <button key={p} className={tab === p ? 'active' : ''} onClick={() => setTab(p)}>
+                      P{p + 1} {panelCounts[p].toLocaleString()}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="row">
+              <span className="muted small">
+                {selection.count
+                  ? `${selection.count.toLocaleString()} selected`
+                  : 'Click, Ctrl+click or Shift+click to select'}
+              </span>
+              <button className="link" onClick={selection.selectAllMatching}>
+                select all {visible.length === media.length ? '' : 'matching '}({visible.length.toLocaleString()})
+              </button>
+              {selection.count > 0 && (
+                <button className="link" onClick={selection.clear}>
+                  clear
+                </button>
+              )}
+              {missingIds.length > 0 && (
+                <button className="danger-btn" onClick={() => onRelink(missingIds)}>
+                  Relink {missingIds.length.toLocaleString()} missing…
+                </button>
+              )}
+              {n > 1 && (
+                <button disabled={visible.length === 0} onClick={() => onAssign(assignTargets())}>
+                  Assign {selection.count ? 'selected' : 'shown'} to panels…
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       {media.length === 0 ? (
         <div className="empty">
@@ -172,105 +210,130 @@ export function MediaLibrary({ media, settings, busy, onChange, onImport, onShuf
           <span className="muted">Audio files dropped here are added to the music list.</span>
         </div>
       ) : (
-        <div className="grid">
-          {visible.map((item) => {
-            const dur = itemDuration(item, settings)
-            const index = media.indexOf(item)
-            return (
-              <div
-                key={item.id}
-                className={`card ${dragId === item.id ? 'dragging' : ''} ${selected.has(item.id) ? 'selected' : ''}`}
-                draggable
-                onDragStart={(e) => {
-                  setDragId(item.id)
-                  e.dataTransfer.effectAllowed = 'move'
-                }}
-                onDragEnd={() => setDragId(null)}
-                onDragOver={(e) => {
-                  if (dragId) e.preventDefault()
-                }}
-                onDrop={(e) => {
-                  if (!dragId) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onChange(moveItem(media, dragId, item.id))
-                  setDragId(null)
-                }}
-              >
-                <div className="thumb" onClick={(e) => clickCard(e, item.id)}>
-                  <Thumb item={item} />
-                  <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
-                  <span className="index">{index + 1}</span>
-                  <button
-                    className="remove"
-                    title="Remove"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onChange(media.filter((m) => m.id !== item.id))
-                    }}
-                  >
-                    ✕
-                  </button>
-                  {n > 1 && (
-                    <span className="panel-chips">
-                      {isShared(item) ? (
-                        <span className="chip-mini shared">shared</span>
-                      ) : (
-                        item.panels
-                          .filter((p) => p < n)
-                          .map((p) => (
-                            <span key={p} className="chip-mini">
-                              P{p + 1}
-                            </span>
-                          ))
-                      )}
-                    </span>
-                  )}
-                </div>
-                <div className="card-body">
-                  <div className="name" title={item.path}>
-                    {item.name}
-                  </div>
-                  <div className="row small">
-                    <input
-                      type="number"
-                      min={0.1}
-                      step={0.5}
-                      placeholder={dur.toFixed(1)}
-                      value={item.durationOverride ?? ''}
-                      title="Seconds for this item (leave blank to use the panel or global setting)"
-                      onChange={(e) =>
-                        patch(item.id, { durationOverride: e.target.value === '' ? null : Math.max(0.1, Number(e.target.value)) })
-                      }
-                    />
-                    <span className="muted">s</span>
-                    {item.naturalDuration != null && (
-                      <button
-                        className="link"
-                        title="Use this clip's natural length"
-                        onClick={() => patch(item.id, { durationOverride: Number(item.naturalDuration!.toFixed(2)) })}
-                      >
-                        natural {formatTime(item.naturalDuration)}
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    value={item.filter}
-                    onChange={(e) => patch(item.id, { filter: e.target.value as FilterName | 'inherit' })}
-                  >
-                    <option value="inherit">Filter: global</option>
-                    {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
-                      <option key={f} value={f}>
-                        {FILTER_LABELS[f]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <VirtualGrid
+          items={visible}
+          minCardWidth={160}
+          cardHeight={CARD_HEIGHT}
+          getKey={(m) => m.id}
+          renderCard={(item) => (
+            <Card
+              item={item}
+              index={indexOf.get(item.id) ?? 0}
+              selected={selection.has(item.id)}
+              dragging={dragId === item.id}
+              layout={n}
+              duration={itemDuration(item, settings)}
+              h={handlers}
+            />
+          )}
+        />
       )}
     </div>
   )
 }
+
+interface CardProps {
+  item: MediaItem
+  index: number
+  selected: boolean
+  dragging: boolean
+  layout: number
+  duration: number
+  h: {
+    patch: (id: string, p: Partial<MediaItem>) => void
+    remove: (id: string) => void
+    click: (e: React.MouseEvent, id: string) => void
+    dragStart: (id: string) => void
+    dragEnd: () => void
+    drop: (id: string) => void
+  }
+}
+
+const Card = memo(function Card({ item, index, selected, dragging, layout, duration, h }: CardProps) {
+  const shared = !item.panels.some((p) => p < layout)
+  return (
+    <div
+      className={`card ${dragging ? 'dragging' : ''} ${selected ? 'selected' : ''} ${item.missing ? 'is-missing' : ''}`}
+      draggable
+      onDragStart={(e) => {
+        h.dragStart(item.id)
+        e.dataTransfer.effectAllowed = 'move'
+      }}
+      onDragEnd={h.dragEnd}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        e.stopPropagation()
+        h.drop(item.id)
+      }}
+    >
+      <div className="thumb" onClick={(e) => h.click(e, item.id)}>
+        <Thumb file={item.path} kind={item.kind} missing={item.missing} />
+        <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
+        <span className="index">{index + 1}</span>
+        <button
+          className="remove"
+          title="Remove from library (the file stays on disk)"
+          onClick={(e) => {
+            e.stopPropagation()
+            h.remove(item.id)
+          }}
+        >
+          ✕
+        </button>
+        {layout > 1 && (
+          <span className="panel-chips">
+            {shared ? (
+              <span className="chip-mini shared">shared</span>
+            ) : (
+              item.panels
+                .filter((p) => p < layout)
+                .map((p) => (
+                  <span key={p} className="chip-mini">
+                    P{p + 1}
+                  </span>
+                ))
+            )}
+          </span>
+        )}
+      </div>
+      <div className="card-body">
+        <div className="name" title={item.path}>
+          {item.name}
+        </div>
+        <div className="row small">
+          <input
+            type="number"
+            min={0.1}
+            step={0.5}
+            placeholder={duration.toFixed(1)}
+            value={item.durationOverride ?? ''}
+            title="Seconds for this item (leave blank to use the panel or global setting)"
+            onChange={(e) =>
+              h.patch(item.id, { durationOverride: e.target.value === '' ? null : Math.max(0.1, Number(e.target.value)) })
+            }
+          />
+          <span className="muted">s</span>
+          {item.naturalDuration != null && (
+            <button
+              className="link"
+              title="Use this clip's natural length"
+              onClick={() => h.patch(item.id, { durationOverride: Number(item.naturalDuration!.toFixed(2)) })}
+            >
+              natural {formatTime(item.naturalDuration)}
+            </button>
+          )}
+        </div>
+        <select value={item.filter} onChange={(e) => h.patch(item.id, { filter: e.target.value as FilterName | 'inherit' })}>
+          <option value="inherit">Filter: global</option>
+          {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
+            <option key={f} value={f}>
+              {FILTER_LABELS[f]}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  )
+})

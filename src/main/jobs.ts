@@ -1,0 +1,530 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { readdir, rm, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { convertOne, partPath } from './convert'
+import { setTaskConcurrency, taskLimit } from './limits'
+import { checkInputs, clearRenderCache, outputName, pruneRenderCache, renderBatch } from './render'
+import { isEncrypted, isLocked } from './security'
+import { readAppJson, updateWipeIndex, writeAppJson } from './storage'
+import { checkSpace, freeBytes, markOutputDir } from './work'
+import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
+import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
+import type { MediaItem, Project, RenderProgress } from '../shared/types'
+
+const LOW_DISK_BYTES = 300e6
+
+let jobs: Job[] = []
+let loaded = false
+let saveTimer: NodeJS.Timeout | undefined
+let notifyTimer: NodeJS.Timeout | undefined
+let running: { id: string; abort: AbortController } | null = null
+const renderProgress = new Map<string, RenderProgress>()
+const rates = new Map<string, { started: number; doneAtStart: number }>()
+let onChange: (summaries: JobSummary[]) => void = () => {}
+
+const settingsHash = (s: ConvertSettings): string =>
+  createHash('sha1').update(JSON.stringify({ ...s, destination: null, keepFolders: null })).digest('hex').slice(0, 12)
+
+async function sourceSig(file: string, s: ConvertSettings): Promise<string | null> {
+  const st = await stat(file).catch(() => null)
+  return st ? `${st.size}|${Math.round(st.mtimeMs)}|${settingsHash(s)}` : null
+}
+
+// ---------- persistence ----------
+
+/** Job records are app files: encrypted with everything else when encryption is on. */
+/** Finished outputs not yet in the wipe index (which is sealed separately and works while locked). */
+const unindexed: string[] = []
+
+function scheduleSave(): void {
+  // Throttled rather than debounced: a busy job changes constantly and must still be saved.
+  if (saveTimer) return
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined
+    if (unindexed.length) void updateWipeIndex({ addOutputs: unindexed.splice(0) })
+    void save()
+  }, 1000)
+}
+
+const KEEP_FINISHED = 50
+
+async function save(): Promise<void> {
+  if (!loaded || frozen || isLocked()) return
+  const finished = jobs.filter((j) => j.status === 'done' || j.status === 'cancelled')
+  if (finished.length > KEEP_FINISHED) {
+    const drop = new Set(finished.slice(0, finished.length - KEEP_FINISHED))
+    jobs = jobs.filter((j) => !drop.has(j))
+  }
+  await writeAppJson('jobs', jobs, true).catch(() => {})
+}
+
+/** Deletes this job's unfinished `*.part.*` files (the saved record can lag the disk by a second). */
+async function removeParts(job: ConvertJob): Promise<void> {
+  const parts = new Set(job.units.filter((u) => u.status === 'pending' && u.out).map((u) => partPath(u.out).toLowerCase()))
+  const dirs = new Set(job.units.filter((u) => u.out).map((u) => path.dirname(u.out)))
+  for (const dir of dirs) {
+    const names = await readdir(dir).catch(() => [] as string[])
+    for (const n of names) {
+      const full = path.join(dir, n)
+      if (parts.has(full.toLowerCase())) await rm(full, { force: true }).catch(() => {})
+    }
+  }
+}
+
+export async function initJobs(notify: (s: JobSummary[]) => void): Promise<void> {
+  onChange = notify
+  await loadJobs()
+}
+
+/** Loads saved jobs once the app is unlocked. Interrupted jobs come back paused. */
+export async function loadJobs(): Promise<void> {
+  if (loaded || isLocked()) return
+  const stored = await readAppJson<Job[]>('jobs').catch(() => null)
+  jobs = Array.isArray(stored) ? stored : []
+  for (const job of jobs) {
+    if (job.status === 'running' || job.status === 'queued') {
+      job.status = 'paused'
+      job.interrupted = true
+    }
+    if (job.type === 'convert') {
+      for (const u of job.units) if (u.status === 'running') u.status = 'pending'
+      if (job.status !== 'done' && job.status !== 'cancelled') await removeParts(job)
+    } else {
+      for (const b of job.batches) if (b.status === 'running') b.status = 'pending'
+    }
+  }
+  loaded = true
+  notify()
+}
+
+let frozen = false
+
+/** Stops running work without recording it, so the job comes back as interrupted (quit, wipe). */
+export function abortAllJobs(): void {
+  frozen = true
+  clearTimeout(saveTimer)
+  running?.abort.abort()
+}
+
+// ---------- summaries ----------
+
+function summarize(job: Job): JobSummary {
+  const base = {
+    id: job.id,
+    type: job.type,
+    title: job.title,
+    status: job.status,
+    createdAt: job.createdAt,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+    error: job.error,
+    interrupted: job.interrupted
+  }
+  if (job.type === 'convert') {
+    let done = 0, failed = 0, skipped = 0, runningCount = 0
+    for (const u of job.units) {
+      if (u.status === 'done') done++
+      else if (u.status === 'failed') failed++
+      else if (u.status === 'skipped') skipped++
+      else if (u.status === 'running') runningCount++
+    }
+    const total = job.units.length
+    const rate = rates.get(job.id)
+    let eta: number | null = null
+    const finished = done + failed + skipped
+    if (job.status === 'running' && rate && finished - rate.doneAtStart >= 3) {
+      const perUnit = (Date.now() - rate.started) / 1000 / (finished - rate.doneAtStart)
+      eta = perUnit * (total - finished)
+    }
+    return { ...base, total, done, failed, skipped, running: runningCount, eta, destRoot: job.destRoot, outputs: [] }
+  }
+  const p = renderProgress.get(job.id)
+  const done = job.batches.filter((b) => b.status === 'done').length
+  const failed = job.batches.filter((b) => b.status === 'failed').length
+  return {
+    ...base,
+    total: job.batches.length,
+    done,
+    failed,
+    skipped: 0,
+    running: job.batches.filter((b) => b.status === 'running').length,
+    eta: job.status === 'running' ? (p?.eta ?? null) : null,
+    destRoot: job.outputDir,
+    outputs: job.batches.filter((b) => b.out && b.status === 'done').map((b) => b.out!),
+    render: job.status === 'running' || job.status === 'paused' ? p : undefined
+  }
+}
+
+export const listJobs = (): JobSummary[] => jobs.map(summarize)
+
+/** Batched so thousands of unit completions don't flood the renderer. */
+function notify(): void {
+  if (notifyTimer) return
+  notifyTimer = setTimeout(() => {
+    notifyTimer = undefined
+    onChange(listJobs())
+  }, 250)
+}
+
+function changed(): void {
+  notify()
+  scheduleSave()
+}
+
+/** Failed and skipped units (and notes), for the job's problem list. */
+export function jobProblems(id: string, limit = 1000): JobProblem[] {
+  const job = jobs.find((j) => j.id === id)
+  if (!job) return []
+  if (job.type === 'render') {
+    return job.batches
+      .filter((b) => b.status === 'failed')
+      .map((b) => ({ src: `Video ${b.index + 1}`, status: b.status, error: b.error }))
+  }
+  return job.units
+    .filter((u) => u.status === 'failed' || u.status === 'skipped' || u.note)
+    .slice(0, limit)
+    .map((u) => ({ src: u.src, status: u.status, error: u.error, note: u.note, out: u.status === 'done' ? u.out : undefined }))
+}
+
+/** Outputs of finished conversions, for adding to the library. */
+export function jobOutputs(id: string): { src: string; out: string }[] {
+  const job = jobs.find((j) => j.id === id)
+  if (!job || job.type !== 'convert') return []
+  return job.units.filter((u) => u.status === 'done').map((u) => ({ src: u.src, out: u.out }))
+}
+
+// ---------- creating jobs ----------
+
+/** Reserves unique output names: never overwrites, adds " (2)", " (3)"… on clashes. */
+function reserve(dir: string, base: string, ext: string, taken: Set<string>): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${base}${ext}` : `${base} (${n})${ext}`
+    const full = path.join(dir, name)
+    const key = full.toLowerCase()
+    if (!taken.has(key) && !existsSync(full)) {
+      taken.add(key)
+      return full
+    }
+  }
+}
+
+export async function addConvertJob(
+  items: ConvertRequestItem[],
+  settings: ConvertSettings,
+  outputDir: string,
+  sample: number | null
+): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> {
+  const op = OPS[settings.op]
+  const destRoot = settings.destination ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
+  const taken = new Set<string>()
+  const units: ConvertUnit[] = []
+  const asItem = (it: ConvertRequestItem): MediaItem => ({
+    id: '',
+    path: it.path,
+    name: path.basename(it.path),
+    kind: it.kind,
+    naturalDuration: it.naturalDuration,
+    width: it.width,
+    height: it.height,
+    durationOverride: null,
+    filter: 'inherit',
+    panels: [],
+    hasAudio: it.hasAudio
+  })
+  let bytes = 0
+  let toConvert = 0
+  for (const it of items) {
+    const plan = planUnit(asItem(it), settings)
+    if (!plan.ok) {
+      // Recorded so the job's problem list explains every selected file.
+      if (!sample) units.push({ src: it.path, out: '', kind: it.kind, duration: it.naturalDuration, status: 'skipped', error: plan.reason })
+      continue
+    }
+    if (sample && toConvert >= sample) break
+    toConvert++
+    let dir = destRoot
+    if (settings.keepFolders && it.root) {
+      const rel = path.relative(it.root, path.dirname(it.path))
+      if (!rel.startsWith('..') && !path.isAbsolute(rel)) dir = path.join(destRoot, path.basename(it.root), rel)
+    }
+    const base = path.basename(it.path, path.extname(it.path))
+    const out = reserve(dir, base, outputExt(settings, it.path), taken)
+    if (path.resolve(out).toLowerCase() === path.resolve(it.path).toLowerCase()) continue
+    units.push({ src: it.path, out, kind: it.kind, duration: it.naturalDuration, hasAudio: it.hasAudio, status: 'pending' })
+    bytes += (it.size ?? 0) * sizeFactor(settings)
+  }
+  if (!toConvert) return { ok: false, error: 'None of the selected files can be converted with this preset.' }
+  const space = await checkSpace([{ dir: destRoot, bytes }])
+  if (space) return { ok: false, error: space }
+
+  const job: ConvertJob = {
+    id: randomUUID(),
+    type: 'convert',
+    title: `${sample ? 'Sample: ' : ''}${op.label} · ${toConvert.toLocaleString()} files`,
+    status: 'queued',
+    createdAt: Date.now(),
+    settings,
+    destRoot,
+    units
+  }
+  jobs.push(job)
+  changed()
+  void pump()
+  return { ok: true, id: job.id, count: toConvert }
+}
+
+export function addRenderJob(project: Project, outputDir: string, skippedInputs: string[]): string {
+  const count = Math.max(1, Math.floor(project.render.batchCount))
+  const job: RenderJob = {
+    id: randomUUID(),
+    type: 'render',
+    title: count > 1 ? `Montage · ${count} videos` : 'Montage video',
+    status: 'queued',
+    createdAt: Date.now(),
+    project,
+    outputDir,
+    batches: Array.from({ length: count }, (_, index) => ({ index, status: 'pending' })),
+    skippedInputs
+  }
+  jobs.push(job)
+  changed()
+  void pump()
+  return job.id
+}
+
+// ---------- controls ----------
+
+export function pauseJob(id: string): void {
+  const job = jobs.find((j) => j.id === id)
+  if (job && (job.status === 'running' || job.status === 'queued')) {
+    job.status = 'paused'
+    changed()
+  }
+}
+
+export function resumeJob(id: string): void {
+  const job = jobs.find((j) => j.id === id)
+  if (job && (job.status === 'paused' || job.status === 'failed')) {
+    // A job still finishing its current unit simply carries on.
+    job.status = running?.id === id ? 'running' : 'queued'
+    job.error = undefined
+    changed()
+    void pump()
+  }
+}
+
+export async function cancelJob(id: string): Promise<void> {
+  const job = jobs.find((j) => j.id === id)
+  if (!job || job.status === 'done' || job.status === 'cancelled') return
+  job.status = 'cancelled'
+  job.finishedAt = Date.now()
+  if (running?.id === id) running.abort.abort()
+  changed()
+}
+
+export function retryJob(id: string): void {
+  const job = jobs.find((j) => j.id === id)
+  if (!job) return
+  if (job.type === 'convert') {
+    for (const u of job.units) {
+      if (u.status === 'failed') {
+        u.status = 'pending'
+        u.error = undefined
+      }
+    }
+  } else {
+    for (const b of job.batches) if (b.status === 'failed' || b.status === 'pending') b.status = 'pending'
+  }
+  job.status = 'queued'
+  job.error = undefined
+  changed()
+  void pump()
+}
+
+export function removeJob(id: string): void {
+  if (running?.id === id) return
+  jobs = jobs.filter((j) => j.id !== id)
+  changed()
+}
+
+export function setConcurrency(n: number): void {
+  setTaskConcurrency(n)
+}
+
+// ---------- running ----------
+
+/** Runs queued jobs one at a time (each job runs its own units in parallel, bounded). */
+async function pump(): Promise<void> {
+  if (running || frozen || isLocked()) return
+  const job = jobs.find((j) => j.status === 'queued')
+  if (!job) return
+  const abort = new AbortController()
+  running = { id: job.id, abort }
+  job.status = 'running'
+  job.startedAt ??= Date.now()
+  job.interrupted = undefined
+  changed()
+  try {
+    if (job.type === 'convert') await runConvert(job, abort.signal)
+    else await runRender(job, abort.signal)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    if (job.status === 'running') {
+      job.status = 'failed'
+      job.error = message
+    }
+  } finally {
+    running = null
+    rates.delete(job.id)
+    renderProgress.delete(job.id)
+    // Read through a function: controls change the status while the job awaits.
+    const status = (): Job['status'] => job.status
+    if (status() === 'running') job.status = 'done'
+    if (job.type === 'render' && status() === 'cancelled' && isEncrypted() && !frozen) await clearRenderCache()
+    if (['done', 'failed', 'cancelled'].includes(status())) job.finishedAt = Date.now()
+    changed()
+    setTimeout(() => void pump(), 0)
+  }
+}
+
+async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
+  await markOutputDir(job.destRoot)
+  // Completed work is reused only when the output still exists and the source and settings are unchanged.
+  for (const u of job.units) {
+    if (u.status === 'done') {
+      const sig = await sourceSig(u.src, job.settings)
+      if (!existsSync(u.out) || sig !== u.sig) u.status = 'pending'
+    } else if (u.status === 'pending' && u.out) {
+      // Finished just before a crash, after the last save. Names were free when the job was
+      // queued and only appear after validation, so a file made since then is this job's output.
+      const out = await stat(u.out).catch(() => null)
+      if (out && out.mtimeMs >= job.createdAt) {
+        u.status = 'done'
+        u.sig = (await sourceSig(u.src, job.settings)) ?? undefined
+        unindexed.push(u.out)
+      }
+    }
+  }
+  rates.set(job.id, { started: Date.now(), doneAtStart: job.units.filter((u) => u.status !== 'pending').length })
+  changed()
+
+  let next = 0
+  const pending = job.units.filter((u) => u.status === 'pending')
+  const worker = async (): Promise<void> => {
+    while (next < pending.length && job.status === 'running' && !signal.aborted) {
+      const u = pending[next++]
+      if ((await freeBytes(path.dirname(u.out))) < LOW_DISK_BYTES) {
+        job.status = 'paused'
+        job.error = 'Paused: the destination drive is almost full.'
+        changed()
+        return
+      }
+      await taskLimit.run(async () => {
+        if (job.status !== 'running') return
+        u.status = 'running'
+        changed()
+        try {
+          const sig = await sourceSig(u.src, job.settings)
+          if (!sig) throw Object.assign(new Error('Source file is missing'), { skip: false })
+          await markOutputDir(path.dirname(u.out)).catch(() => {})
+          const item: MediaItem = {
+            id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration,
+            width: 0, height: 0, durationOverride: null, filter: 'inherit', panels: [], hasAudio: u.hasAudio
+          }
+          u.note = await convertOne(item, u.out, job.settings, signal)
+          u.sig = sig
+          u.status = 'done'
+          u.error = undefined
+          unindexed.push(u.out)
+        } catch (err) {
+          if (signal.aborted) {
+            u.status = 'pending'
+            return
+          }
+          const e = err as Error & { skip?: boolean }
+          u.status = e.skip ? 'skipped' : 'failed'
+          u.error = e.message.split('\n')[0].slice(0, 300)
+        }
+        changed()
+      }, signal).catch(() => {})
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, taskLimit.size) }, worker))
+  // Resumed while the workers were winding down: run again for what's left.
+  if (job.status === 'running' && job.units.some((u) => u.status === 'pending')) {
+    job.status = 'queued'
+    return
+  }
+}
+
+async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
+  const check = await checkInputs(job.project, signal)
+  const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
+  if (unexpected.length) {
+    throw new Error(
+      `${unexpected.length} input file${unexpected.length > 1 ? 's are' : ' is'} missing or unreadable (e.g. ${path.basename(unexpected[0])}). Open the render dialog to skip or relink them.`
+    )
+  }
+  const started = Date.now()
+  const count = job.batches.length
+  for (const b of job.batches) {
+    if (b.status === 'done' && b.out && existsSync(b.out)) continue
+    if (job.status !== 'running') return
+    b.status = 'running'
+    b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt)))
+    changed()
+    try {
+      await renderBatch(job.project, b.index, b.out, {
+        signal,
+        signatures: check.signatures,
+        waitIfPaused: async () => {
+          while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
+        },
+        onProgress: (p) => {
+          const doneBefore = job.batches.filter((x) => x.status === 'done').length
+          const fraction = (doneBefore + p.local) / count
+          const elapsed = (Date.now() - started) / 1000
+          const { local: _local, ...rest } = p
+          renderProgress.set(job.id, {
+            ...rest,
+            batchIndex: b.index,
+            batchCount: count,
+            fraction,
+            elapsed,
+            eta: fraction >= 0.05 ? (elapsed / fraction) * (1 - fraction) : null,
+            paused: job.status === 'paused'
+          })
+          notify()
+        }
+      })
+      b.status = 'done'
+      await updateWipeIndex({ addOutputs: [b.out], outputDir: job.outputDir })
+    } catch (err) {
+      if (signal.aborted) {
+        b.status = 'pending'
+        throw err
+      }
+      b.status = 'failed'
+      b.error = (err as Error).message.slice(0, 500)
+      throw err
+    } finally {
+      changed()
+    }
+  }
+  if (isEncrypted()) await clearRenderCache()
+  else await pruneRenderCache()
+}
+
+/** Called after unlock: loads jobs if needed and continues the queue. */
+export async function resumeQueue(): Promise<void> {
+  await loadJobs()
+  void pump()
+}
+
+export async function saveJobsNow(): Promise<void> {
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  if (unindexed.length) await updateWipeIndex({ addOutputs: unindexed.splice(0) })
+  await save()
+}

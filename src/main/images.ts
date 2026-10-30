@@ -1,0 +1,120 @@
+import path from 'node:path'
+import type { Worker } from 'node:worker_threads'
+import sharp, { type Sharp } from 'sharp'
+import createImageWorker from './workers/image-worker?nodeWorker'
+import { CPU_COUNT } from './limits'
+import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
+
+// libvips keeps its own decode cache; thousands of files would otherwise pile up in RAM.
+sharp.cache(false)
+sharp.concurrency(Math.max(1, Math.min(4, Math.floor(CPU_COUNT / 4))))
+
+export const HEIF_EXTS = ['.heic', '.heif']
+/** Image formats the bundled FFmpeg can't decode; these go through sharp/libheif first. */
+export const DECODE_EXTS = [...HEIF_EXTS, '.avif']
+
+export const extOf = (file: string): string => path.extname(file).toLowerCase()
+export const isHeif = (file: string): boolean => HEIF_EXTS.includes(extOf(file))
+
+/** Small pool of HEIC decode threads; decoding is CPU-heavy WebAssembly. */
+class HeicPool {
+  private workers: { worker: Worker; busy: boolean }[] = []
+  private queue: { req: Omit<WorkerRequest, 'id'>; resolve: (r: WorkerResponse) => void }[] = []
+  private pending = new Map<number, (r: WorkerResponse) => void>()
+  private nextId = 1
+  private idleTimer: NodeJS.Timeout | undefined
+
+  constructor(private readonly size: number) {}
+
+  run(req: Omit<WorkerRequest, 'id'>): Promise<WorkerResponse> {
+    return new Promise((resolve) => {
+      this.queue.push({ req, resolve })
+      this.pump()
+    })
+  }
+
+  private pump(): void {
+    clearTimeout(this.idleTimer)
+    while (this.queue.length) {
+      let slot = this.workers.find((w) => !w.busy)
+      if (!slot && this.workers.length < this.size) {
+        const worker = createImageWorker({})
+        slot = { worker, busy: false }
+        const s = slot
+        worker.on('message', (res: WorkerResponse) => {
+          s.busy = false
+          this.pending.get(res.id)?.(res)
+          this.pending.delete(res.id)
+          this.pump()
+        })
+        worker.on('error', () => {
+          this.workers = this.workers.filter((w) => w !== s)
+          for (const [id, cb] of this.pending) cb({ id, error: 'HEIC decoder crashed' })
+          this.pending.clear()
+          this.pump()
+        })
+        this.workers.push(slot)
+      }
+      if (!slot) return
+      const { req, resolve } = this.queue.shift()!
+      const id = this.nextId++
+      slot.busy = true
+      this.pending.set(id, resolve)
+      slot.worker.postMessage({ ...req, id })
+    }
+    // Free the WebAssembly heaps once nothing has needed them for a while.
+    if (this.workers.every((w) => !w.busy)) {
+      this.idleTimer = setTimeout(() => {
+        for (const w of this.workers) void w.worker.terminate()
+        this.workers = []
+      }, 15_000)
+    }
+  }
+}
+
+const heicPool = new HeicPool(Math.max(1, Math.min(3, Math.floor(CPU_COUNT / 4))))
+
+export interface ImageMeta {
+  width: number
+  height: number
+  /** EXIF orientation (1 = upright). */
+  orientation: number
+  hasAlpha: boolean
+}
+
+/** Reads dimensions from the file header without decoding pixels. */
+export async function imageMeta(file: string): Promise<ImageMeta> {
+  if (isHeif(file)) {
+    // libheif applies the container's rotation, so the header size is already upright.
+    const m = await sharp(file, { failOn: 'none' })
+      .metadata()
+      .catch(() => null)
+    if (m?.width && m.height) return { width: m.width, height: m.height, orientation: 1, hasAlpha: false }
+    const r = await heicPool.run({ op: 'heicInfo', file })
+    if (r.error) throw new Error(r.error)
+    return { width: r.width!, height: r.height!, orientation: 1, hasAlpha: false }
+  }
+  const m = await sharp(file, { failOn: 'none' }).metadata()
+  const orientation = m.orientation ?? 1
+  const swap = orientation >= 5 && orientation <= 8
+  return {
+    width: (swap ? m.height : m.width) ?? 0,
+    height: (swap ? m.width : m.height) ?? 0,
+    orientation,
+    hasAlpha: !!m.hasAlpha
+  }
+}
+
+/** A sharp pipeline for any supported still image, already upright. */
+export async function openImage(file: string): Promise<Sharp> {
+  if (isHeif(file)) {
+    const r = await heicPool.run({ op: 'heicDecode', file })
+    if (r.error || !r.data) throw new Error(r.error ?? 'Could not decode HEIC')
+    return sharp(Buffer.from(r.data), { raw: { width: r.width!, height: r.height!, channels: 4 } })
+  }
+  return sharp(file, { failOn: 'none', limitInputPixels: 0x3fff * 0x3fff }).rotate()
+}
+
+/** True when FFmpeg can't read the file directly or would show it sideways. */
+export const needsImagePipe = (file: string, orientation = 1): boolean =>
+  DECODE_EXTS.includes(extOf(file)) || orientation > 1

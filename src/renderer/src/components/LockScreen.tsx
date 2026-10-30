@@ -16,8 +16,8 @@ const BACKUP_LABELS: Record<BackupMethod, string> = {
 
 const WIPE_WORDS = {
   appData: 'your app data (settings, library and projects) will be erased',
-  appDataAndOutputs: 'your app data and rendered videos will be erased',
-  everything: 'your app data, rendered videos and original media files will be erased'
+  appDataAndOutputs: 'your app data, rendered videos and converted files will be erased',
+  everything: 'your app data, rendered videos, converted files and original media files will be erased'
 } as const
 
 function consequence(policy: RetryPolicy): string {

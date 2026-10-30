@@ -1,3 +1,5 @@
+import type { ConvertPreset, ConvertSettings } from './convert'
+
 export type MediaKind = 'image' | 'gif' | 'video'
 
 export type FilterName = 'none' | 'colorBoost' | 'contrastSharpen' | 'invert'
@@ -64,6 +66,16 @@ export interface MediaItem {
   filter: FilterName | 'inherit'
   /** Panel indexes this item plays in; empty means shared across Auto panels. */
   panels: number[]
+  /** File size and modification time when scanned; used to spot changed files. */
+  size?: number
+  mtime?: number
+  /** EXIF orientation for photos (1 = upright). */
+  orientation?: number
+  hasAudio?: boolean
+  /** Folder this item was scanned from, so conversions can keep its subfolders. */
+  root?: string
+  /** Set when the file couldn't be found on the last check. */
+  missing?: boolean
 }
 
 export interface AudioTrack {
@@ -71,6 +83,9 @@ export interface AudioTrack {
   path: string
   name: string
   duration: number
+  size?: number
+  mtime?: number
+  missing?: boolean
 }
 
 export interface RenderSettings {
@@ -112,7 +127,7 @@ export type RetryAction = 'wait' | 'master' | 'wipe'
 
 /**
  * appData           - vault, settings, saved library, thumbnails and known project files
- * appDataAndOutputs - plus rendered videos
+ * appDataAndOutputs - plus rendered videos and converted files
  * everything        - plus the original media used by the library and known projects
  */
 export type WipeScope = 'appData' | 'appDataAndOutputs' | 'everything'
@@ -175,6 +190,11 @@ export interface SessionData {
 export interface AppSettings {
   outputDir: string
   render: RenderSettings
+  /** How many conversions / render workers may run at once (1–4). */
+  taskConcurrency: number
+  convertPresets: ConvertPreset[]
+  /** Last used converter settings. */
+  convert: ConvertSettings
 }
 
 export interface Project {
@@ -193,19 +213,67 @@ export interface ImportResult {
   skipped: string[]
 }
 
+export interface ScanProgress {
+  scanId: number
+  /** Files seen by the folder walk so far. */
+  found: number
+  /** Files whose metadata is known (probed or from cache). */
+  probed: number
+  cached: number
+  added: number
+  skipped: number
+  failed: number
+  done: boolean
+  cancelled?: boolean
+  elapsed: number
+}
+
+/** A batch of scan results, delivered in folder order. */
+export interface ScanPage {
+  scanId: number
+  media: MediaItem[]
+  audio: AudioTrack[]
+}
+
+export interface ScanSummary {
+  scanId: number
+  added: number
+  audio: number
+  /** Unsupported, unreadable or corrupt files (first 500). */
+  skipped: string[]
+  skippedCount: number
+  cancelled: boolean
+}
+
+export interface RelinkMatch {
+  id: string
+  from: string
+  to: string | null
+  /** How the match was made: same name and size, or name only. */
+  how: 'name+size' | 'name' | null
+}
+
 export interface RenderProgress {
   batchIndex: number
   batchCount: number
-  stage: 'lanes' | 'compose' | 'done'
-  /** 0..1 across the whole batch. */
+  /**
+   * segments - encoding each clip at panel size (cached ones are reused)
+   * assemble - joining segments into one stream per panel (no re-encode)
+   * audio    - mixing the music track
+   * compose  - encoding the final video
+   */
+  stage: 'segments' | 'assemble' | 'audio' | 'compose' | 'done'
+  /** 0..1 across all videos in the job. */
   fraction: number
-  /** Seconds processed in the current step (the current panel, or the final video while composing). */
-  videoTime: number
-  videoDuration: number
-  laneIndex: number
-  laneCount: number
+  segmentsDone: number
+  segmentsTotal: number
+  segmentsCached: number
+  /** Seconds of the final video encoded so far. */
+  encodeTime: number
+  encodeDuration: number
   elapsed: number
   eta: number | null
+  paused?: boolean
 }
 
 export interface RenderResult {
@@ -238,7 +306,7 @@ export const DEFAULT_RENDER_SETTINGS: RenderSettings = {
   batchCount: 1
 }
 
-export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif']
+export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif']
 export const GIF_EXTS = ['.gif']
 export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts']
 export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma']
