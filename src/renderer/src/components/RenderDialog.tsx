@@ -52,16 +52,18 @@ export function RenderDialog({ project, onClose }: Props): React.JSX.Element {
                 </span>
               )}
               <span>
-                {progress?.stage === 'final'
-                  ? 'Adding music…'
+                {progress?.stage === 'compose'
+                  ? 'Combining panels and music…'
                   : progress
-                    ? `Frame ${progress.segmentIndex + 1} of ${progress.segmentCount}`
+                    ? progress.laneCount > 1
+                      ? `Panel ${progress.laneIndex + 1} of ${progress.laneCount}`
+                      : 'Rendering clips…'
                     : 'Starting…'}
               </span>
             </div>
             <div className="progress-times">
               <div>
-                <label>Video time</label>
+                <label>{progress?.stage === 'compose' ? 'Video time' : 'Panel time'}</label>
                 <strong>
                   {formatTime(progress?.videoTime ?? 0)} / {formatTime(progress?.videoDuration ?? 0)}
                 </strong>

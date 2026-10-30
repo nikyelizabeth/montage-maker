@@ -8,19 +8,25 @@ interface Props {
 }
 
 export function Summary({ timeline, settings, itemCount }: Props): React.JSX.Element {
-  const { mediaDuration, audioDuration, videoDuration, frames } = timeline
+  const { mediaDuration, audioDuration, videoDuration, lanes, unusedCount } = timeline
   const diff = audioDuration - mediaDuration
-  let note: string | null = null
+  const notes: string[] = []
   if (audioDuration > 0 && itemCount > 0 && Math.abs(diff) > 0.5) {
     if (settings.lengthMode === 'media') {
-      note =
+      notes.push(
         diff > 0
           ? `Music is ${formatTime(diff)} longer than the media, so it will be cut off where the video ends.`
           : `Media is ${formatTime(-diff)} longer than the music. ${settings.loopAudio ? 'Music will loop.' : 'The end will be silent.'}`
+      )
     } else if (settings.lengthMode === 'audio') {
-      note = `Item lengths are scaled ×${(audioDuration / mediaDuration).toFixed(2)} to match the music.`
+      notes.push('Every panel is stretched or shortened to end with the music.')
     }
   }
+  if (unusedCount > 0) {
+    notes.push(`${unusedCount} shared item${unusedCount === 1 ? '' : 's'} won't play because no panel is set to Auto.`)
+  }
+  const emptyPanels = lanes.filter((l) => l.mirrorOf === null && l.itemCount === 0).map((l) => `P${l.panel + 1}`)
+  if (itemCount > 0 && emptyPanels.length) notes.push(`${emptyPanels.join(', ')} ha${emptyPanels.length === 1 ? 's' : 've'} no media and will be black.`)
 
   return (
     <div className="panel summary">
@@ -38,8 +44,20 @@ export function Summary({ timeline, settings, itemCount }: Props): React.JSX.Ele
           <strong>{formatTime(videoDuration)}</strong>
         </div>
       </div>
-      <div className="muted small">{frames.length} frames</div>
-      {note && <div className="note">{note}</div>}
+      {lanes.length > 1 && (
+        <div className="panel-lengths">
+          {lanes.map((l) => (
+            <span key={l.panel} className={l.mirrorOf !== null ? 'muted' : ''}>
+              P{l.panel + 1} {l.mirrorOf !== null ? `= P${l.mirrorOf + 1}` : `${formatTime(l.passLength)} · ${l.itemCount}`}
+            </span>
+          ))}
+        </div>
+      )}
+      {notes.map((n) => (
+        <div className="note" key={n}>
+          {n}
+        </div>
+      ))}
     </div>
   )
 }

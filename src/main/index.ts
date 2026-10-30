@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { importPaths, videoThumbnail } from './importer'
 import { renderProject } from './render'
 import { loadSettings, saveSettings } from './settings'
+import { normalizeProject } from '../shared/project'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -43,6 +44,18 @@ function createWindow(): void {
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(path.join(__dirname, '../renderer/index.html'))
+
+  const projectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json'))
+  if (projectArg) {
+    win.webContents.once('did-finish-load', async () => {
+      try {
+        const project = normalizeProject(JSON.parse(await readFile(projectArg, 'utf8')))
+        win?.webContents.send('project:loaded', project)
+      } catch {
+        // Not a readable project file; start empty.
+      }
+    })
+  }
 }
 
 function registerIpc(): void {
@@ -98,7 +111,7 @@ function registerIpc(): void {
       filters: [{ name: 'Montage project', extensions: ['json'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
-    return JSON.parse(await readFile(res.filePaths[0], 'utf8')) as Project
+    return normalizeProject(JSON.parse(await readFile(res.filePaths[0], 'utf8')))
   })
 
   ipcMain.handle('render:start', async (e, project: Project): Promise<RenderResult> => {

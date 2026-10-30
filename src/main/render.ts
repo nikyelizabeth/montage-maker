@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { runFfmpeg } from './ffmpeg'
-import { buildTimeline, shuffle, type Frame } from '../shared/timeline'
+import { buildTimeline, panelGrid, shuffle, type Clip, type Lane, type Timeline } from '../shared/timeline'
 import type {
   AudioTrack,
   FilterName,
-  Layout,
+  Flip,
   MediaItem,
   Project,
   RenderProgress,
@@ -21,28 +21,24 @@ const FILTERS: Record<FilterName, string> = {
   invert: 'negate'
 }
 
-const SEGMENT_WEIGHT = 0.92
-
-function grid(layout: Layout, w: number, h: number): { cols: number; rows: number } {
-  const portrait = h > w
-  switch (layout) {
-    case 1:
-      return { cols: 1, rows: 1 }
-    case 2:
-      return portrait ? { cols: 1, rows: 2 } : { cols: 2, rows: 1 }
-    case 3:
-      return portrait ? { cols: 1, rows: 3 } : { cols: 3, rows: 1 }
-    case 4:
-      return { cols: 2, rows: 2 }
-    case 8:
-      return portrait ? { cols: 2, rows: 4 } : { cols: 4, rows: 2 }
-  }
+const FLIPS: Record<Flip, string> = {
+  none: '',
+  h: ',hflip',
+  v: ',vflip',
+  hv: ',hflip,vflip'
 }
 
+const LANE_WEIGHT = 0.85
+
 const even = (n: number): number => Math.max(2, Math.floor(n / 2) * 2)
+const sec = (n: number): string => n.toFixed(3)
+
+function encodeArgs(s: RenderSettings, crf: number): string[] {
+  return ['-r', String(s.fps), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p']
+}
 
 function inputArgs(item: MediaItem, duration: number, fps: number): string[] {
-  const t = duration.toFixed(3)
+  const t = sec(duration)
   switch (item.kind) {
     case 'image':
       return ['-loop', '1', '-framerate', String(fps), '-t', t, '-i', item.path]
@@ -53,78 +49,116 @@ function inputArgs(item: MediaItem, duration: number, fps: number): string[] {
   }
 }
 
-function segmentArgs(frame: Frame, s: RenderSettings, out: string): string[] {
-  const [W, H] = s.resolution.split('x').map(Number)
-  const { cols, rows } = grid(s.layout, W, H)
-  const cw = even(W / cols)
-  const ch = even(H / rows)
+function clipArgs(clip: Clip, s: RenderSettings, cw: number, ch: number, out: string): string[] {
+  const tail = ['-an', '-t', sec(clip.duration), ...encodeArgs(s, 18), '-video_track_timescale', '90000', out]
+  if (!clip.item) {
+    return ['-f', 'lavfi', '-i', `color=c=black:s=${cw}x${ch}:r=${s.fps}:d=${sec(clip.duration)}`, ...tail]
+  }
+  const item = clip.item
   const scale =
     s.fitMode === 'cover'
       ? `scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch}`
       : `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
   const pad = s.fitMode === 'cover' ? '' : `,pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=black`
-
-  const args: string[] = []
-  const chains: string[] = []
-  frame.items.forEach((item, i) => {
-    args.push(...inputArgs(item, frame.duration, s.fps))
-    // Filters run before padding so letterbox bars stay black (e.g. under invert).
-    const filters = [item.filter === 'inherit' ? 'none' : item.filter, frame.filter]
-      .filter((f) => f !== 'none')
-      .map((f) => `,${FILTERS[f]}`)
-      .join('')
-    chains.push(`[${i}:v]${scale},format=yuv420p${filters}${pad},setsar=1,fps=${s.fps},format=yuv420p[p${i}]`)
-  })
-
-  const n = frame.items.length
-  let graph = chains.join(';')
-  if (n === 1) {
-    graph += `;[p0]null[v]`
-  } else {
-    const layout = frame.items.map((_, i) => `${(i % cols) * cw}_${Math.floor(i / cols) * ch}`).join('|')
-    const inputs = frame.items.map((_, i) => `[p${i}]`).join('')
-    graph +=
-      `;${inputs}xstack=inputs=${n}:layout=${layout}:fill=black,` +
-      `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black[v]`
-  }
-
-  return [
-    ...args,
-    '-filter_complex', graph,
-    '-map', '[v]',
-    '-an',
-    '-t', frame.duration.toFixed(3),
-    '-r', String(s.fps),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-    '-video_track_timescale', '90000',
-    out
-  ]
+  // Filters run before padding so letterbox bars stay black (e.g. under invert).
+  const filters = [item.filter === 'inherit' ? 'none' : item.filter, clip.filter]
+    .filter((f) => f !== 'none')
+    .map((f) => `,${FILTERS[f]}`)
+    .join('')
+  const hold = clip.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${sec(clip.hold)}` : ''
+  const play = Math.max(0.05, clip.duration - clip.hold)
+  const graph = `[0:v]${scale},format=yuv420p${filters}${pad},setsar=1,fps=${s.fps},format=yuv420p${hold}[v]`
+  return [...inputArgs(item, play, s.fps), '-filter_complex', graph, '-map', '[v]', ...tail]
 }
 
-function finalArgs(listFile: string, audio: AudioTrack[], s: RenderSettings, duration: number, out: string): string[] {
-  const args = ['-f', 'concat', '-safe', '0', '-i', listFile]
+function clipKey(clip: Clip): string {
+  if (!clip.item) return `black|${sec(clip.duration)}`
+  return [clip.item.path, sec(clip.duration), sec(clip.hold), clip.item.filter, clip.filter].join('|')
+}
+
+function audioPart(
+  audio: AudioTrack[],
+  s: RenderSettings,
+  duration: number,
+  firstInput: number
+): { inputs: string[]; graph: string | null } {
   const audioLen = audio.reduce((sum, t) => sum + t.duration, 0)
-  if (audio.length === 0 || audioLen <= 0) {
-    return [...args, '-map', '0:v', '-c:v', 'copy', '-an', '-t', duration.toFixed(3), '-movflags', '+faststart', out]
-  }
+  if (audio.length === 0 || audioLen <= 0) return { inputs: [], graph: null }
 
   const repeats = s.loopAudio && audioLen < duration ? Math.ceil(duration / audioLen) : 1
   const tracks = Array.from({ length: repeats }, () => audio).flat()
-  tracks.forEach((t) => args.push('-i', t.path))
-
+  const inputs = tracks.flatMap((t) => ['-i', t.path])
   const fade = Math.min(s.audioFadeOut, duration / 2)
-  const prep = tracks.map((_, i) => `[${i + 1}:a]aformat=sample_rates=48000:channel_layouts=stereo[a${i}]`)
-  const inputs = tracks.map((_, i) => `[a${i}]`).join('')
-  let tail = `${inputs}concat=n=${tracks.length}:v=0:a=1,apad,atrim=end=${duration.toFixed(3)}`
-  if (fade > 0) tail += `,afade=t=out:st=${(duration - fade).toFixed(3)}:d=${fade.toFixed(3)}`
-  const graph = [...prep, `${tail}[aout]`].join(';')
+  const prep = tracks.map(
+    (_, i) => `[${firstInput + i}:a]aformat=sample_rates=48000:channel_layouts=stereo[a${i}]`
+  )
+  const labels = tracks.map((_, i) => `[a${i}]`).join('')
+  let tail = `${labels}concat=n=${tracks.length}:v=0:a=1,apad,atrim=end=${sec(duration)}`
+  if (fade > 0) tail += `,afade=t=out:st=${sec(duration - fade)}:d=${sec(fade)}`
+  return { inputs, graph: [...prep, `${tail}[aout]`].join(';') }
+}
 
+function composeArgs(
+  timeline: Timeline,
+  laneFiles: Map<number, string>,
+  audio: AudioTrack[],
+  s: RenderSettings,
+  out: string
+): string[] {
+  const [W, H] = s.resolution.split('x').map(Number)
+  const { cols, rows } = panelGrid(s.layout, W, H)
+  const cw = even(W / cols)
+  const ch = even(H / rows)
+  const duration = timeline.videoDuration
+  const lanes = timeline.lanes
+
+  const sources = [...laneFiles.keys()]
+  const inputIndex = new Map(sources.map((panel, i) => [panel, i]))
+  const args = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
+
+  const users = new Map<number, number[]>()
+  lanes.forEach((lane) => {
+    const src = lane.mirrorOf ?? lane.panel
+    users.set(src, [...(users.get(src) ?? []), lane.panel])
+  })
+
+  const parts: string[] = []
+  const labelFor = new Map<number, string>()
+  for (const [src, panels] of users) {
+    const input = `[${inputIndex.get(src)}:v]`
+    if (panels.length === 1) {
+      labelFor.set(panels[0], input)
+    } else {
+      parts.push(`${input}split=${panels.length}${panels.map((p) => `[s${p}]`).join('')}`)
+      panels.forEach((p) => labelFor.set(p, `[s${p}]`))
+    }
+  }
+  lanes.forEach((lane) => {
+    parts.push(
+      `${labelFor.get(lane.panel)}trim=start=${sec(lane.offset)},setpts=PTS-STARTPTS${FLIPS[lane.flip]}[p${lane.panel}]`
+    )
+  })
+
+  const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
+  if (lanes.length === 1) {
+    parts.push(`[p0]${padFull}[v]`)
+  } else {
+    const layout = lanes.map((_, i) => `${(i % cols) * cw}_${Math.floor(i / cols) * ch}`).join('|')
+    parts.push(
+      `${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`
+    )
+  }
+
+  const a = audioPart(audio, s, duration, sources.length)
+  if (a.graph) parts.push(a.graph)
   return [
     ...args,
-    '-filter_complex', graph,
-    '-map', '0:v', '-map', '[aout]',
-    '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
-    '-t', duration.toFixed(3),
+    ...a.inputs,
+    '-filter_complex', parts.join(';'),
+    '-map', '[v]',
+    ...(a.graph ? ['-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'] : ['-an']),
+    ...encodeArgs(s, 20),
+    '-t', sec(duration),
     '-movflags', '+faststart',
     out
   ]
@@ -151,12 +185,24 @@ export async function renderProject(
 
   for (let b = 0; b < batchCount; b++) {
     const media = s.shuffleEachRender ? shuffle(project.media) : project.media
-    const timeline = buildTimeline(media, project.audio, s)
-    if (timeline.frames.length === 0) throw new Error('Add at least one photo, gif or video first.')
-
-    const tmp = await mkdtemp(path.join(os.tmpdir(), 'montage-maker-'))
+    const timeline = buildTimeline(media, project.audio, project.panels, s, project.seed + b)
     const total = timeline.videoDuration
-    const report = (stage: RenderProgress['stage'], videoTime: number, local: number, segmentIndex: number): void => {
+    if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
+
+    const [W, H] = s.resolution.split('x').map(Number)
+    const { cols, rows } = panelGrid(s.layout, W, H)
+    const cw = even(W / cols)
+    const ch = even(H / rows)
+    const sourceLanes: Lane[] = timeline.lanes.filter((l) => l.mirrorOf === null)
+    const laneWork = sourceLanes.reduce((sum, l) => sum + l.length, 0) || 1
+
+    const report = (
+      stage: RenderProgress['stage'],
+      local: number,
+      laneIndex: number,
+      videoTime: number,
+      videoDuration: number
+    ): void => {
       const fraction = (b + local) / batchCount
       const elapsed = (Date.now() - started) / 1000
       onProgress({
@@ -165,36 +211,55 @@ export async function renderProject(
         stage,
         fraction,
         videoTime,
-        videoDuration: total,
-        segmentIndex,
-        segmentCount: timeline.frames.length,
+        videoDuration,
+        laneIndex,
+        laneCount: sourceLanes.length,
         elapsed,
         eta: fraction > 0.01 ? (elapsed / fraction) * (1 - fraction) : null
       })
     }
 
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'montage-maker-'))
     try {
-      const segments: string[] = []
-      for (const frame of timeline.frames) {
-        const seg = path.join(tmp, `seg_${String(frame.index).padStart(5, '0')}.mp4`)
-        await runFfmpeg(segmentArgs(frame, s, seg), {
-          signal,
-          onTime: (t) => {
-            const done = Math.min(frame.start + t, total)
-            report('segments', done, (done / total) * SEGMENT_WEIGHT, frame.index)
+      const rendered = new Map<string, string>()
+      const laneFiles = new Map<number, string>()
+      let workDone = 0
+
+      for (const [li, lane] of sourceLanes.entries()) {
+        const segments: string[] = []
+        for (const clip of lane.clips) {
+          const key = clipKey(clip)
+          let file = rendered.get(key)
+          if (!file) {
+            file = path.join(tmp, `seg_${rendered.size}.mp4`)
+            await runFfmpeg(clipArgs(clip, s, cw, ch, file), {
+              signal,
+              onTime: (t) => {
+                const local = clip.start + Math.min(t, clip.duration)
+                report('lanes', ((workDone + Math.min(t, clip.duration)) / laneWork) * LANE_WEIGHT, li, local, lane.length)
+              }
+            })
+            rendered.set(key, file)
           }
-        })
-        segments.push(seg)
-        report('segments', frame.start + frame.duration, ((frame.start + frame.duration) / total) * SEGMENT_WEIGHT, frame.index)
+          segments.push(file)
+          workDone += clip.duration
+          report('lanes', (workDone / laneWork) * LANE_WEIGHT, li, clip.start + clip.duration, lane.length)
+        }
+
+        const listFile = path.join(tmp, `lane_${lane.panel}.txt`)
+        await writeFile(listFile, segments.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'))
+        const laneFile = path.join(tmp, `lane_${lane.panel}.mp4`)
+        await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', laneFile], { signal })
+        laneFiles.set(lane.panel, laneFile)
       }
 
-      const listFile = path.join(tmp, 'list.txt')
-      await writeFile(listFile, segments.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'))
-
       const out = path.join(outputDir, outputName(b, batchCount))
-      await runFfmpeg(finalArgs(listFile, project.audio, s, total, out), {
+      await runFfmpeg(composeArgs(timeline, laneFiles, project.audio, s, out), {
         signal,
-        onTime: (t) => report('final', total, SEGMENT_WEIGHT + (Math.min(t, total) / total) * (1 - SEGMENT_WEIGHT), timeline.frames.length - 1)
+        onTime: (t) => {
+          const done = Math.min(t, total)
+          report('compose', LANE_WEIGHT + (done / total) * (1 - LANE_WEIGHT), sourceLanes.length - 1, done, total)
+        }
       })
       outputs.push(out)
     } finally {
@@ -209,8 +274,8 @@ export async function renderProject(
     fraction: 1,
     videoTime: 0,
     videoDuration: 0,
-    segmentIndex: 0,
-    segmentCount: 0,
+    laneIndex: 0,
+    laneCount: 0,
     elapsed: (Date.now() - started) / 1000,
     eta: 0
   })

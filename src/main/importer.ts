@@ -126,7 +126,8 @@ export async function importPaths(paths: string[], recursive: boolean): Promise<
       width: info?.width ?? 0,
       height: info?.height ?? 0,
       durationOverride: null,
-      filter: 'inherit'
+      filter: 'inherit',
+      panels: []
     })
   }
   return { media, audio, skipped }

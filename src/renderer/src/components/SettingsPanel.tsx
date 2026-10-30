@@ -3,7 +3,6 @@ import {
   type FilterMode,
   type FilterName,
   type FitMode,
-  type Layout,
   type LengthMode,
   type RenderSettings,
   type Resolution
@@ -13,8 +12,6 @@ interface Props {
   settings: RenderSettings
   onChange: (patch: Partial<RenderSettings>) => void
 }
-
-const LAYOUTS: Layout[] = [1, 2, 3, 4, 8]
 
 const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
   { id: 'media', label: 'Match media', hint: 'Video ends when the media ends; music fades out there.' },
@@ -88,15 +85,6 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
         {!s.videoUseNatural && <span className="muted">sec</span>}
       </label>
       <p className="hint">Per-item lengths on each card override these.</p>
-
-      <h3>Panels per frame</h3>
-      <div className="segmented">
-        {LAYOUTS.map((l) => (
-          <button key={l} className={s.layout === l ? 'active' : ''} onClick={() => onChange({ layout: l })}>
-            {l}
-          </button>
-        ))}
-      </div>
 
       <h3>Video length</h3>
       <div className="segmented">

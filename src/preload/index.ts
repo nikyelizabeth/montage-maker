@@ -15,6 +15,11 @@ const api = {
 
   saveProject: (p: Project): Promise<string | null> => ipcRenderer.invoke('project:save', p),
   openProject: (): Promise<Project | null> => ipcRenderer.invoke('project:open'),
+  onProjectLoaded: (cb: (p: Project) => void): (() => void) => {
+    const listener = (_e: unknown, p: Project): void => cb(p)
+    ipcRenderer.on('project:loaded', listener)
+    return () => ipcRenderer.removeListener('project:loaded', listener)
+  },
 
   startRender: (p: Project): Promise<RenderResult> => ipcRenderer.invoke('render:start', p),
   cancelRender: (): Promise<void> => ipcRenderer.invoke('render:cancel'),

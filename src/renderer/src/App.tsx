@@ -1,21 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { assignItems } from '../../shared/assign'
+import { newSeed, normalizePanels } from '../../shared/project'
 import { buildTimeline, shuffle } from '../../shared/timeline'
-import type { AppSettings, AudioTrack, ImportResult, MediaItem, RenderSettings } from '../../shared/types'
+import type {
+  AppSettings,
+  AssignMode,
+  AudioTrack,
+  ImportResult,
+  MediaItem,
+  PanelConfig,
+  Project,
+  RenderSettings
+} from '../../shared/types'
+import { AssignDialog } from './components/AssignDialog'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
+import { PanelsPanel } from './components/PanelsPanel'
 import { RenderDialog } from './components/RenderDialog'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Summary } from './components/Summary'
 import { TimelineView } from './components/TimelineView'
 
+interface AssignRequest {
+  ids: string[]
+  title: string
+}
+
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [media, setMedia] = useState<MediaItem[]>([])
   const [audio, setAudio] = useState<AudioTrack[]>([])
+  const [panels, setPanels] = useState<PanelConfig[]>(() => normalizePanels([], 1))
+  const [seed, setSeed] = useState(newSeed)
+  const [selectedPanel, setSelectedPanel] = useState(0)
+  const [assign, setAssign] = useState<AssignRequest | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
+  const layoutRef = useRef(1)
 
   useEffect(() => {
     window.api.getSettings().then(setSettings)
@@ -26,6 +49,13 @@ export default function App(): React.JSX.Element {
     const t = window.setTimeout(() => setNotice(null), 5000)
     return () => window.clearTimeout(t)
   }, [notice])
+
+  const layout = settings?.render.layout ?? 1
+  layoutRef.current = layout
+  useEffect(() => {
+    setPanels((p) => normalizePanels(p, layout))
+    setSelectedPanel((i) => Math.min(i, layout - 1))
+  }, [layout])
 
   const updateSettings = useCallback((next: AppSettings) => {
     setSettings(next)
@@ -40,6 +70,25 @@ export default function App(): React.JSX.Element {
     [settings, updateSettings]
   )
 
+  const loadProject = useCallback((p: Project) => {
+    setMedia(p.media)
+    setAudio(p.audio)
+    setPanels(p.panels)
+    setSeed(p.seed)
+    setSettings((prev) => {
+      if (!prev) return prev
+      const next = { ...prev, render: { ...prev.render, ...p.render } }
+      window.api.setSettings(next)
+      return next
+    })
+  }, [])
+
+  useEffect(() => window.api.onProjectLoaded(loadProject), [loadProject])
+
+  const updatePanel = useCallback((i: number, patch: Partial<PanelConfig>) => {
+    setPanels((p) => p.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  }, [])
+
   const importPaths = useCallback(async (paths: string[], recursive = true) => {
     if (paths.length === 0) return
     setBusy('Reading media…')
@@ -50,20 +99,29 @@ export default function App(): React.JSX.Element {
       const parts = [`Added ${res.media.length} media and ${res.audio.length} audio files`]
       if (res.skipped.length) parts.push(`skipped ${res.skipped.length} unsupported`)
       setNotice(parts.join(', '))
+      if (layoutRef.current > 1 && res.media.length > 0) {
+        setAssign({ ids: res.media.map((m) => m.id), title: `Add ${res.media.length} new items to panels` })
+      }
     } finally {
       setBusy(null)
     }
   }, [])
 
+  const applyAssign = (targets: number[], mode: AssignMode): void => {
+    if (!assign) return
+    setMedia((m) => assignItems(m, new Set(assign.ids), targets, mode))
+    setAssign(null)
+  }
+
   const timeline = useMemo(
-    () => (settings ? buildTimeline(media, audio, settings.render) : null),
-    [media, audio, settings]
+    () => (settings ? buildTimeline(media, audio, panels, settings.render, seed) : null),
+    [media, audio, panels, settings, seed]
   )
 
   if (!settings || !timeline) return <div className="loading">Loading…</div>
   const r = settings.render
 
-  const project = { version: 1 as const, media, audio, render: r }
+  const project: Project = { version: 2, media, audio, render: r, panels, seed }
 
   return (
     <div className="app">
@@ -73,10 +131,7 @@ export default function App(): React.JSX.Element {
           <button
             onClick={async () => {
               const p = await window.api.openProject()
-              if (!p) return
-              setMedia(p.media)
-              setAudio(p.audio)
-              updateSettings({ ...settings, render: { ...settings.render, ...p.render } })
+              if (p) loadProject(p)
             }}
           >
             Open project
@@ -112,12 +167,23 @@ export default function App(): React.JSX.Element {
             onChange={setMedia}
             onImport={importPaths}
             onShuffle={() => setMedia((m) => shuffle(m))}
+            onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length} items to panels` })}
           />
           <AudioPanel audio={audio} onChange={setAudio} onImport={importPaths} />
         </section>
 
         <aside className="right">
           <Summary timeline={timeline} settings={r} itemCount={media.length} />
+          <PanelsPanel
+            settings={r}
+            panels={panels}
+            timeline={timeline}
+            selected={Math.min(selectedPanel, layout - 1)}
+            onSelect={setSelectedPanel}
+            onSettings={updateRender}
+            onPanel={updatePanel}
+            onReroll={() => setSeed(newSeed())}
+          />
           <SettingsPanel settings={r} onChange={updateRender} />
           <button
             className="render-btn"
@@ -135,6 +201,16 @@ export default function App(): React.JSX.Element {
         <div className="toast" onClick={() => setNotice(null)}>
           {notice}
         </div>
+      )}
+      {assign && (
+        <AssignDialog
+          count={assign.ids.length}
+          layout={layout}
+          panels={panels}
+          title={assign.title}
+          onApply={applyAssign}
+          onClose={() => setAssign(null)}
+        />
       )}
       {rendering && <RenderDialog project={project} onClose={() => setRendering(false)} />}
     </div>

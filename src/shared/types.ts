@@ -14,6 +14,42 @@ export type Layout = 1 | 2 | 3 | 4 | 8
 export type FitMode = 'contain' | 'cover'
 export type Resolution = '1920x1080' | '1280x720' | '3840x2160' | '1080x1920' | '1080x1080'
 
+/**
+ * auto     - assigned items plus a share of the unassigned (shared) items
+ * assigned - only items assigned to this panel
+ * mirror   - shows another panel's lane, optionally flipped
+ */
+export type PanelSource = 'auto' | 'assigned' | 'mirror'
+export type Flip = 'none' | 'h' | 'v' | 'hv'
+
+/**
+ * independent - each panel switches when its own item ends
+ * synced      - all panels switch together; each slot lasts as long as its longest item
+ * cascade     - synced, but staggered so panel 1 switches first, then panel 2, ...
+ * random      - synced, with a random stagger per panel
+ */
+export type PanelTiming = 'independent' | 'synced' | 'cascade' | 'random'
+
+/** What a panel does when its media runs out before the video ends. */
+export type UnevenMode = 'loop' | 'hold' | 'black' | 'stretch'
+export type VideoEnd = 'longest' | 'shortest'
+export type AssignMode = 'equal' | 'blocks' | 'random' | 'copy' | 'unassign'
+
+export interface PanelConfig {
+  source: PanelSource
+  mirrorOf: number
+  flip: Flip
+  /** Null values fall back to the global settings. */
+  photoDuration: number | null
+  gifUseNatural: boolean | null
+  gifDuration: number | null
+  videoUseNatural: boolean | null
+  videoDuration: number | null
+  /** Seconds this panel runs ahead of the others, so it switches at different moments. */
+  offset: number
+  shuffle: boolean
+}
+
 export interface MediaItem {
   id: string
   path: string
@@ -26,6 +62,8 @@ export interface MediaItem {
   /** Per-item length in seconds; null uses the global setting for this kind. */
   durationOverride: number | null
   filter: FilterName | 'inherit'
+  /** Panel indexes this item plays in; empty means shared across Auto panels. */
+  panels: number[]
 }
 
 export interface AudioTrack {
@@ -44,6 +82,9 @@ export interface RenderSettings {
   videoUseNatural: boolean
   videoDuration: number
   layout: Layout
+  panelTiming: PanelTiming
+  unevenMode: UnevenMode
+  videoEnd: VideoEnd
   lengthMode: LengthMode
   loopAudio: boolean
   audioFadeOut: number
@@ -62,10 +103,13 @@ export interface AppSettings {
 }
 
 export interface Project {
-  version: 1
+  version: 2
   media: MediaItem[]
   audio: AudioTrack[]
   render: RenderSettings
+  panels: PanelConfig[]
+  /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
+  seed: number
 }
 
 export interface ImportResult {
@@ -77,14 +121,14 @@ export interface ImportResult {
 export interface RenderProgress {
   batchIndex: number
   batchCount: number
-  stage: 'segments' | 'final' | 'done'
+  stage: 'lanes' | 'compose' | 'done'
   /** 0..1 across the whole batch. */
   fraction: number
-  /** Seconds of output video processed so far in the current render. */
+  /** Seconds processed in the current step (the current panel, or the final video while composing). */
   videoTime: number
   videoDuration: number
-  segmentIndex: number
-  segmentCount: number
+  laneIndex: number
+  laneCount: number
   elapsed: number
   eta: number | null
 }
@@ -104,6 +148,9 @@ export const DEFAULT_RENDER_SETTINGS: RenderSettings = {
   videoUseNatural: true,
   videoDuration: 6,
   layout: 1,
+  panelTiming: 'independent',
+  unevenMode: 'loop',
+  videoEnd: 'longest',
   lengthMode: 'media',
   loopAudio: false,
   audioFadeOut: 2,
