@@ -1918,3 +1918,186 @@ button.link:hover {
 .modal.storage-dialog {
   width: min(680px, 94vw);
 }
+
+/* ---- Layouts (gallery, panel map, designer) ---- */
+.layout-panel h3 {
+  margin: 12px 0 6px;
+}
+.layout-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.layout-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 6px 4px;
+  font-size: 10px;
+  min-width: 66px;
+}
+.layout-choice.active {
+  border-color: var(--accent);
+  background: rgba(124, 92, 255, 0.18);
+}
+.layout-choice.dim {
+  opacity: 0.45;
+}
+.layout-choice.preset span {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-thumb rect {
+  fill: var(--muted);
+  opacity: 0.55;
+}
+.layout-choice.active .layout-thumb rect {
+  fill: var(--accent);
+  opacity: 0.9;
+}
+.segmented.small button {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+.panels .field input[type='number'] {
+  width: 56px;
+}
+.panels .field input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+}
+.hint.warn {
+  color: var(--gif);
+}
+.hint.cost {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  line-height: 1.5;
+}
+.panel-map {
+  position: relative;
+  margin: 8px auto;
+  max-width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.panel-map .panel-cell {
+  position: absolute;
+  margin: 0;
+  border-radius: 2px;
+  padding: 1px;
+  background: var(--panel-2);
+}
+.panel-map .panel-cell.active {
+  background: rgba(124, 92, 255, 0.35);
+}
+.panel-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+.panel-pick .panel-cell {
+  min-width: 64px;
+}
+.modal.layout-designer {
+  width: min(640px, 96vw);
+}
+.designer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.designer-tools > button {
+  padding: 3px 9px;
+}
+.designer-stage {
+  position: relative;
+  margin: 10px auto;
+  max-width: 100%;
+  background: #000;
+  border: 1px solid var(--border);
+  user-select: none;
+}
+.designer-panel,
+.designer-gap {
+  position: absolute;
+  margin: 0;
+  border-radius: 0;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--panel-2);
+}
+.designer-panel span {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.designer-panel.active {
+  background: rgba(124, 92, 255, 0.4);
+  border-color: var(--accent);
+  z-index: 1;
+}
+.designer-gap {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+}
+.designer-divider {
+  position: absolute;
+  z-index: 2;
+  background: transparent;
+}
+.designer-divider.vertical {
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  margin-left: -5px;
+  cursor: col-resize;
+}
+.designer-divider.horizontal {
+  left: 0;
+  right: 0;
+  height: 10px;
+  margin-top: -5px;
+  cursor: row-resize;
+}
+.designer-divider:hover,
+.designer-divider:focus-visible {
+  background: rgba(124, 92, 255, 0.6);
+  outline: none;
+}
+.preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.scene-strip .lane-label .link {
+  display: block;
+  font-size: 10px;
+  padding: 0;
+}
+.scene-strip .clip.scene {
+  margin: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.scene-strip .clip.scene.selected {
+  border-color: var(--accent);
+  background: rgba(124, 92, 255, 0.3);
+}

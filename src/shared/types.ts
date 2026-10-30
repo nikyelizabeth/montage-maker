@@ -1,5 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement } from './montage/model'
+import type { Arrangement, LayoutRef } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
 
 export type MediaKind = 'image' | 'gif' | 'video'
@@ -14,8 +14,19 @@ export type FilterMode = FilterName | 'alternate'
  */
 export type LengthMode = 'media' | 'audio' | 'loopMedia'
 
+/** Panel counts of the original layout picker; their grids turn sideways for portrait output. */
 export type Layout = 1 | 2 | 3 | 4 | 8
-export type FitMode = 'contain' | 'cover'
+export const LEGACY_LAYOUTS: readonly number[] = [1, 2, 3, 4, 8]
+/** Most panels one layout may have. */
+export const MAX_PANELS = 64
+/**
+ * contain  - Fit: the whole picture, with bars
+ * cover    - Fill: fills the panel, cropping the overflow (framing adjustable per panel)
+ * adaptive - Fill when little would be cropped, otherwise Fit
+ */
+export type FitMode = 'contain' | 'cover' | 'adaptive'
+/** What fills the bars around a fitted picture. */
+export type Letterbox = 'color' | 'blur'
 export type Resolution = '1920x1080' | '1280x720' | '3840x2160' | '1080x1920' | '1080x1080'
 
 /**
@@ -52,6 +63,46 @@ export interface PanelConfig {
   /** Seconds this panel runs ahead of the others, so it switches at different moments. */
   offset: number
   shuffle: boolean
+  /** Framing for this panel; unset uses the montage's. Output-only: never regenerates. */
+  fit?: FitMode | null
+  /** Fill framing: which part of a cropped picture stays visible, 0..1 (0.5 = centre). */
+  focusX?: number
+  focusY?: number
+}
+
+/** Settings for automatically generated scene layouts. */
+export interface AutoLayout {
+  enabled: boolean
+  /** Template ids the generator may pick from. */
+  templates: string[]
+  minPanels: number
+  maxPanels: number
+  /** Seconds per scene. */
+  sceneLength: number
+  /** Prefer templates whose panels suit this shape ('match' follows the media's own shapes). */
+  orientation: 'any' | 'landscape' | 'portrait' | 'match'
+  /** fixed: one template for every scene; changing: a new template at each scene. */
+  geometry: 'fixed' | 'changing'
+  /** A clip cut by a scene change carries on in the same panel of the next scene. */
+  continueClips: boolean
+}
+
+export const DEFAULT_AUTO_LAYOUT: AutoLayout = {
+  enabled: false,
+  templates: ['2x1', '1x2', '2x2', 'tall-2', 'big-3'],
+  minPanels: 1,
+  maxPanels: 4,
+  sceneLength: 8,
+  orientation: 'any',
+  geometry: 'changing',
+  continueClips: false
+}
+
+/** A layout saved from the designer. Kept in app settings, not the project. */
+export interface LayoutPreset {
+  id: string
+  name: string
+  layout: LayoutRef
 }
 
 export interface MediaItem {
@@ -98,7 +149,12 @@ export interface RenderSettings {
   gifMinDuration: number
   videoUseNatural: boolean
   videoDuration: number
-  layout: Layout
+  /** Panel count (1..MAX_PANELS). Without a `template`, one of the original grids. */
+  layout: number
+  /** The fixed layout's shape; unset means the original grid for `layout`. */
+  template?: LayoutRef | null
+  /** Automatic scene layouts; used instead of the fixed layout when enabled. */
+  autoLayout?: AutoLayout | null
   panelTiming: PanelTiming
   unevenMode: UnevenMode
   videoEnd: VideoEnd
@@ -110,6 +166,12 @@ export interface RenderSettings {
   resolution: Resolution
   fps: number
   fitMode: FitMode
+  /** Bars around fitted pictures: the background colour, or a blurred copy of the picture. */
+  letterbox?: Letterbox
+  /** Colour behind the panels (gutters, bars, empty space), as #rrggbb. */
+  background?: string
+  /** Space between panels, in percent of the output's shorter side. */
+  gutter?: number
   shuffleEachRender: boolean
   batchCount: number
   /** Final encode quality; mapped separately for each encoder. */
@@ -252,6 +314,8 @@ export interface AppSettings {
   /** Last used converter settings. */
   convert: ConvertSettings
   performance: PerformanceSettings
+  /** Layouts saved from the designer. */
+  layoutPresets?: LayoutPreset[]
 }
 
 /**

@@ -6,7 +6,11 @@ interface Props {
   timeline: Timeline
   audio: AudioTrack[]
   /** Scene overview row (Advanced Mode). */
-  scenes?: { id: string; label: string; start: number; duration: number }[]
+  scenes?: { id: string; label: string; start: number; duration: number; layout: string }[]
+  selectedScenes?: string[]
+  onSelectScenes?: (ids: string[]) => void
+  /** Offered for automatic layouts: new layouts for the selected scenes only. */
+  onRegenerateScenes?: (ids: string[]) => void
 }
 
 const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
@@ -99,7 +103,7 @@ const LaneCanvas = memo(function LaneCanvas({ spans, span, mirror }: { spans: Sp
   return <canvas ref={ref} className="lane-canvas" title={tip} onMouseMove={onMove} />
 })
 
-export function TimelineView({ timeline, audio, scenes }: Props): React.JSX.Element {
+export function TimelineView({ timeline, audio, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
   const span = Math.max(timeline.videoDuration, timeline.audioDuration, 1)
   const pct = (s: number): string => `${(s / span) * 100}%`
   const tickStep = [5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600].find((s) => span / s <= 12) ?? 7200
@@ -118,15 +122,40 @@ export function TimelineView({ timeline, audio, scenes }: Props): React.JSX.Elem
     <footer className="timeline">
       {scenes && (
         <div className="lane scene-strip">
-          <div className="lane-label">Scenes</div>
+          <div className="lane-label">
+            Scenes
+            {onRegenerateScenes && selectedScenes.length > 0 && (
+              <button
+                className="link"
+                title={`Pick a new layout for the ${selectedScenes.length === 1 ? 'selected scene' : `${selectedScenes.length} selected scenes`}, keeping their media and timing`}
+                onClick={() => onRegenerateScenes(selectedScenes)}
+              >
+                New layout
+              </button>
+            )}
+          </div>
           <div className="lane-track">
-            {scenes.map((s) => (
-              <div key={s.id} className="clip scene" style={{ left: pct(s.start), width: pct(s.duration) }} title={`${s.label} · ${formatTime(s.duration)}`}>
-                <span>
-                  {s.label} · {formatTime(s.duration)}
-                </span>
-              </div>
-            ))}
+            {scenes.map((s) => {
+              const on = selectedScenes.includes(s.id)
+              return (
+                <button
+                  key={s.id}
+                  className={`clip scene ${on ? 'selected' : ''}`}
+                  style={{ left: pct(s.start), width: pct(s.duration) }}
+                  title={`${s.label} · ${s.layout} · ${formatTime(s.duration)}${onSelectScenes ? '\nClick to select; Ctrl or Shift adds to the selection' : ''}`}
+                  aria-pressed={on}
+                  onClick={(e) => {
+                    if (!onSelectScenes) return
+                    const add = e.ctrlKey || e.metaKey || e.shiftKey
+                    onSelectScenes(add ? (on ? selectedScenes.filter((x) => x !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
+                  }}
+                >
+                  <span>
+                    {s.label} · {s.layout}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
       )}

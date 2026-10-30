@@ -1,7 +1,9 @@
-import { formatTime, panelGrid, type Timeline } from '../../../shared/timeline'
+import { fixedLayout, gutterPx, layoutLabel, panelRects, parseResolution } from '../../../shared/montage/layouts'
+import { formatTime, type Timeline } from '../../../shared/timeline'
 import type {
+  FitMode,
   Flip,
-  Layout,
+  LayoutPreset,
   PanelConfig,
   PanelSource,
   PanelTiming,
@@ -9,25 +11,28 @@ import type {
   UnevenMode,
   VideoEnd
 } from '../../../shared/types'
+import { framingSummary, LayoutPanel, maxPanelsShown } from './LayoutPanel'
 
 interface Props {
   settings: RenderSettings
   panels: PanelConfig[]
   timeline: Timeline
   selected: number
+  presets: LayoutPreset[]
   onSelect: (panel: number) => void
   onSettings: (patch: Partial<RenderSettings>) => void
   onPanel: (panel: number, patch: Partial<PanelConfig>) => void
+  onPresets: (presets: LayoutPreset[]) => void
   onReroll: () => void
 }
 
-const LAYOUTS: Layout[] = [1, 2, 3, 4, 8]
-
-export function panelsSummary(s: RenderSettings): string {
-  const [W, H] = s.resolution.split('x').map(Number)
-  const { cols, rows } = panelGrid(s.layout, W, H)
-  const grid = s.layout === 1 ? 'Single panel' : `${cols}×${rows} grid`
-  return s.layout === 1 ? grid : `${grid} · ${TIMINGS.find((t) => t.id === s.panelTiming)?.label ?? ''}`
+export function panelsSummary(s: RenderSettings, sceneCount = 1): string {
+  const [W, H] = parseResolution(s.resolution)
+  const framing = framingSummary(s)
+  if (s.autoLayout?.enabled) return `Automatic · ${sceneCount} scene${sceneCount === 1 ? '' : 's'} · ${framing}`
+  const label = layoutLabel(fixedLayout(s), W, H)
+  const timing = s.layout > 1 ? ` · ${TIMINGS.find((t) => t.id === s.panelTiming)?.label ?? ''}` : ''
+  return `${label} fixed${timing} · ${framing}`
 }
 
 const TIMINGS: { id: PanelTiming; label: string; hint: string }[] = [
@@ -51,6 +56,8 @@ const SOURCES: { id: PanelSource; label: string }[] = [
 ]
 
 const FLIP_LABELS: Record<Flip, string> = { none: 'No flip', h: 'Flip horizontal', v: 'Flip vertical', hv: 'Flip both' }
+
+const focusWord = (v: number, low: string, high: string): string => (v < 0.34 ? low : v > 0.66 ? high : 'centre')
 
 function OptNum({
   value,
@@ -99,50 +106,70 @@ export function PanelsPanel({
   panels,
   timeline,
   selected,
+  presets,
   onSelect,
   onSettings,
   onPanel,
+  onPresets,
   onReroll
 }: Props): React.JSX.Element {
-  const [W, H] = s.resolution.split('x').map(Number)
-  const { cols, rows } = panelGrid(s.layout, W, H)
-  const p = panels[selected]
+  const [W, H] = parseResolution(s.resolution)
+  const auto = !!s.autoLayout?.enabled
+  const count = maxPanelsShown(s)
+  const p = panels[selected] ?? panels[0]
   const lane = timeline.lanes[selected]
   const mirrorTargets = timeline.lanes.filter((l) => l.panel !== selected && panels[l.panel]?.source !== 'mirror')
   const gifNatural = p.gifUseNatural ?? s.gifUseNatural
   const videoNatural = p.videoUseNatural ?? s.videoUseNatural
+  const rects = panelRects(fixedLayout(s), W, H, gutterPx(s, W, H))
+  const maxH = 240
+  const boxW = Math.min(1, (maxH * W) / H / 320)
+
+  const cellText = (i: number): React.JSX.Element => {
+    const l = timeline.lanes[i]
+    return (
+      <>
+        <strong>P{i + 1}</strong>
+        {l && (
+          <>
+            <span>{l.mirrorOf !== null ? `mirror P${l.mirrorOf + 1}${l.flip !== 'none' ? ` (${l.flip})` : ''}` : `${l.itemCount} items`}</span>
+            {count <= 16 && <span>{formatTime(l.passLength)}</span>}
+          </>
+        )}
+      </>
+    )
+  }
 
   return (
     <div className="panels">
-      <div className="segmented" role="group" aria-label="Number of panels">
-        {LAYOUTS.map((l) => (
-          <button key={l} className={s.layout === l ? 'active' : ''} onClick={() => onSettings({ layout: l })}>
-            {l}
-          </button>
-        ))}
-      </div>
-      <div
-        className="panel-grid"
-        style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, aspectRatio: `${W} / ${H}`, maxHeight: rows > 2 ? 260 : undefined }}
-      >
-        {timeline.lanes.map((l) => (
-          <button
-            key={l.panel}
-            className={`panel-cell ${l.panel === selected ? 'active' : ''}`}
-            onClick={() => onSelect(l.panel)}
-          >
-            <strong>P{l.panel + 1}</strong>
-            <span>
-              {l.mirrorOf !== null
-                ? `mirror P${l.mirrorOf + 1}${l.flip !== 'none' ? ` (${l.flip})` : ''}`
-                : `${l.itemCount} items`}
-            </span>
-            <span>{formatTime(l.passLength)}</span>
-          </button>
-        ))}
-      </div>
+      <LayoutPanel settings={s} presets={presets} onSettings={onSettings} onPresets={onPresets} />
 
-      {s.layout > 1 && (
+      <h3>Panels</h3>
+      {auto ? (
+        <div className="panel-pick" role="group" aria-label="Panels">
+          {Array.from({ length: count }, (_, i) => (
+            <button key={i} className={`panel-cell ${i === selected ? 'active' : ''}`} onClick={() => onSelect(i)}>
+              {cellText(i)}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="panel-map" style={{ aspectRatio: `${W} / ${H}`, width: `${Math.round(boxW * 100)}%`, ['--bg' as string]: s.background ?? '#000' }}>
+          {rects.slice(0, s.layout).map((r, i) => (
+            <button
+              key={i}
+              className={`panel-cell ${i === selected ? 'active' : ''}`}
+              style={{ left: `${(r.x / W) * 100}%`, top: `${(r.y / H) * 100}%`, width: `${(r.w / W) * 100}%`, height: `${(r.h / H) * 100}%` }}
+              title={`Panel ${i + 1} · ${r.w}×${r.h}`}
+              onClick={() => onSelect(i)}
+            >
+              {cellText(i)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(s.layout > 1 || auto) && (
         <>
           <label className="field">
             <span>Switching</span>
@@ -193,7 +220,7 @@ export function PanelsPanel({
 
       <div className="panel-editor">
         <h3>Panel {selected + 1}</h3>
-        {s.layout > 1 && (
+        {s.layout > 1 && !auto && (
           <select
             value={p.source}
             onChange={(e) => {
@@ -210,7 +237,7 @@ export function PanelsPanel({
           </select>
         )}
 
-        {p.source === 'mirror' && s.layout > 1 ? (
+        {p.source === 'mirror' && s.layout > 1 && !auto ? (
           <>
             <label className="field">
               <span>Copy of</span>
@@ -267,7 +294,46 @@ export function PanelsPanel({
             ))}
           </select>
         </label>
-        {s.layout > 1 && (
+        <label className="field">
+          <span>Framing</span>
+          <select value={p.fit ?? ''} onChange={(e) => onPanel(selected, { fit: (e.target.value || null) as FitMode | null })}>
+            <option value="">Montage setting ({framingSummary(s)})</option>
+            <option value="contain">Fit</option>
+            <option value="cover">Fill</option>
+            <option value="adaptive">Adaptive</option>
+          </select>
+        </label>
+        {(p.fit ?? s.fitMode) !== 'contain' && (
+          <>
+            <label className="field">
+              <span>Keep visible</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={p.focusX ?? 0.5}
+                aria-label="Horizontal framing: left to right"
+                onChange={(e) => onPanel(selected, { focusX: Number(e.target.value) })}
+              />
+              <span className="muted">{focusWord(p.focusX ?? 0.5, 'left', 'right')}</span>
+            </label>
+            <label className="field">
+              <span />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={p.focusY ?? 0.5}
+                aria-label="Vertical framing: top to bottom"
+                onChange={(e) => onPanel(selected, { focusY: Number(e.target.value) })}
+              />
+              <span className="muted">{focusWord(p.focusY ?? 0.5, 'top', 'bottom')}</span>
+            </label>
+          </>
+        )}
+        {s.layout > 1 && !auto && (
           <label className="field">
             <span>Run ahead</span>
             <input

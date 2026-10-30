@@ -1,7 +1,9 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
-import { sceneTimeline } from '../../shared/montage/generate'
+import { montageTimeline } from '../../shared/montage/generate'
+import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
+import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
 import {
   DEFAULT_MODE_LAYOUT,
@@ -51,6 +53,11 @@ const SETTING_LABELS: Record<string, string> = {
   videoUseNatural: 'video length',
   videoDuration: 'video length',
   layout: 'layout',
+  template: 'layout',
+  autoLayout: 'automatic layout',
+  gutter: 'gap',
+  background: 'background',
+  letterbox: 'bars',
   panelTiming: 'panel timing',
   unevenMode: 'uneven panels',
   videoEnd: 'video end',
@@ -223,11 +230,12 @@ export default function App(): React.JSX.Element {
     return () => window.clearTimeout(t)
   }, [notice])
 
-  const layout = project.render.layout
-  layoutRef.current = layout
+  const layout = maxPanelsShown(project.render)
+  layoutRef.current = project.render.autoLayout?.enabled ? 1 : project.render.layout
   useEffect(() => {
     setSelectedPanel((i) => Math.min(i, layout - 1))
   }, [layout])
+  const [selectedScenes, setSelectedScenes] = useState<string[]>([])
 
   /** Merges into the latest settings (several changes can land before a re-render) and saves shortly after. */
   const patchSettings = useCallback((patch: Partial<AppSettings>) => {
@@ -405,7 +413,7 @@ export default function App(): React.JSX.Element {
     setAssign(null)
   }
 
-  const timeline = useMemo(() => sceneTimeline(project.arrangement, media), [project.arrangement, media])
+  const timeline = useMemo(() => montageTimeline(project.arrangement, media), [project.arrangement, media])
 
   const addRecent = useCallback(
     (file: string) => {
@@ -575,9 +583,19 @@ export default function App(): React.JSX.Element {
     onRender: updateRender,
     onPanel: updatePanel,
     onReroll: () => store.regenerate('Reshuffle panels', true),
-    onExport: () => setRendering(true)
+    onExport: () => setRendering(true),
+    presets: settings.layoutPresets ?? [],
+    onPresets: (layoutPresets) => patchSettings({ layoutPresets })
   }
-  const sceneStrip = project.arrangement.scenes.map((s, i) => ({ id: s.id, label: `Scene ${i + 1}`, start: s.start, duration: s.duration }))
+  const [outW, outH] = parseResolution(r.resolution)
+  const sceneStrip = project.arrangement.scenes.map((s, i) => ({
+    id: s.id,
+    label: `Scene ${i + 1}`,
+    start: s.start,
+    duration: s.duration,
+    layout: layoutLabel(s.layout, outW, outH)
+  }))
+  const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
   const content = (
     <div className="app" inert={locked} aria-hidden={locked}>
@@ -636,7 +654,16 @@ export default function App(): React.JSX.Element {
             ctx={ctx}
             layout={modeLayout}
             onLayout={setModeLayout}
-            timeline={<TimelineView timeline={timeline} audio={audio} scenes={sceneStrip} />}
+            timeline={
+              <TimelineView
+                timeline={timeline}
+                audio={audio}
+                scenes={sceneStrip}
+                selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
+                onSelectScenes={setSelectedScenes}
+                onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
+              />
+            }
           />
         ))}
 

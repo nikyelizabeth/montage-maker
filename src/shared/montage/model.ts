@@ -8,7 +8,7 @@ import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, Rend
 export type LayoutRef =
   | { kind: 'auto-grid'; count: Layout }
   | { kind: 'grid'; cols: number; rows: number }
-  | { kind: 'custom'; rects: Rect[] }
+  | { kind: 'custom'; rects: Rect[]; design?: Design; template?: string }
 
 /** Normalized rectangle: 0..1 of the output frame. */
 export interface Rect {
@@ -16,6 +16,16 @@ export interface Rect {
   y: number
   w: number
   h: number
+}
+
+/**
+ * A layout as the designer edits it: column widths and row heights (fractions summing to 1) and
+ * panels covering whole cells. Panels never overlap; the order of `cells` is the panel order.
+ */
+export interface Design {
+  cols: number[]
+  rows: number[]
+  cells: { c: number; r: number; cs: number; rs: number }[]
 }
 
 export interface ClipInstance {
@@ -29,6 +39,8 @@ export interface ClipInstance {
   /** Trailing seconds of `duration` spent frozen on the last frame. */
   hold: number
   filter: FilterName
+  /** Seconds into the source where playback starts (a clip continuing from the previous scene). */
+  in?: number
 }
 
 export interface ScenePanel {
@@ -85,6 +97,9 @@ export const OUTPUT_KEYS = [
   'resolution',
   'fps',
   'fitMode',
+  'letterbox',
+  'background',
+  'gutter',
   'quality',
   'batchCount',
   'shuffleEachRender',

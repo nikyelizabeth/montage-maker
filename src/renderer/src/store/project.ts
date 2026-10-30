@@ -1,6 +1,8 @@
 import { applyPatches, current, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer'
 import { useSyncExternalStore } from 'react'
+import { regenerateScenes } from '../../../shared/montage/auto'
 import { generateArrangement, recipeHash } from '../../../shared/montage/generate'
+import { clampPanels } from '../../../shared/montage/layouts'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
 
@@ -102,7 +104,9 @@ function trimHistory(): void {
 
 /** Keeps panels in step with the layout and regenerates the arrangement when the recipe changed. */
 function settle(d: Draft<Project>): void {
-  if (d.panels.length < d.render.layout) d.panels = normalizePanels(current(d.panels), d.render.layout)
+  const auto = d.render.autoLayout
+  const need = Math.max(d.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
+  if (d.panels.length < need) d.panels = normalizePanels(current(d.panels), need)
   if (d.arrangement.edited) return
   const now = current(d) as Project
   if (recipeHash(now) !== now.arrangement.generatedFrom) d.arrangement = generateArrangement(now) as Draft<Project['arrangement']>
@@ -177,6 +181,15 @@ export function regenerate(label: string, reseed = false): void {
   edit(label, (d) => {
     if (reseed) d.seed = newSeed()
     d.arrangement = generateArrangement(current(d) as Project) as Draft<Project['arrangement']>
+  })
+}
+
+/** New layouts for some scenes of an automatic arrangement, keeping each scene's media and timing. */
+export function regenerateSceneLayouts(ids: string[]): void {
+  if (!ids.length) return
+  edit(ids.length === 1 ? 'Regenerate scene' : `Regenerate ${ids.length} scenes`, (d) => {
+    const p = current(d) as Project
+    d.arrangement = regenerateScenes(p, p.arrangement, new Set(ids), newSeed()) as Draft<Project['arrangement']>
   })
 }
 

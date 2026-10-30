@@ -18,6 +18,8 @@ export interface Clip {
   /** Trailing seconds of `duration` spent frozen on the item's last frame. */
   hold: number
   filter: FilterName
+  /** Seconds into the source where playback starts. */
+  in?: number
 }
 
 export interface Lane {
@@ -79,7 +81,8 @@ export function audioDuration(audio: AudioTrack[]): number {
   return audio.reduce((sum, t) => sum + (t.duration || 0), 0)
 }
 
-export function panelGrid(layout: Layout, w: number, h: number): { cols: number; rows: number } {
+/** Grid of the original layout picker (turned sideways for portrait); other counts get a near-square grid. */
+export function panelGrid(layout: Layout | number, w: number, h: number): { cols: number; rows: number } {
   const portrait = h > w
   switch (layout) {
     case 1:
@@ -92,10 +95,15 @@ export function panelGrid(layout: Layout, w: number, h: number): { cols: number;
       return { cols: 2, rows: 2 }
     case 8:
       return portrait ? { cols: 2, rows: 4 } : { cols: 4, rows: 2 }
+    default: {
+      const long = Math.ceil(Math.sqrt(layout))
+      const short = Math.ceil(layout / long)
+      return portrait ? { cols: short, rows: long } : { cols: long, rows: short }
+    }
   }
 }
 
-function clipFilter(index: number, s: RenderSettings): FilterName {
+export function clipFilter(index: number, s: RenderSettings): FilterName {
   if (s.filterMode !== 'alternate') return s.filterMode
   const list = s.alternateFilters.length ? s.alternateFilters : (['none'] as FilterName[])
   return list[index % list.length]

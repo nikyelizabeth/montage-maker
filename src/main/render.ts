@@ -13,11 +13,11 @@ import { renderCacheDir } from './storage'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
-import { panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
-import type { Arrangement } from '../shared/montage/model'
-import { clipFrames } from '../shared/montage/resolve'
+import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
+import type { Arrangement, Scene } from '../shared/montage/model'
+import { barBlurRadius, clipFrames, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
-import type { AudioTrack, FilterName, Flip, MediaItem, Project, RenderProgress, RenderSettings } from '../shared/types'
+import type { AudioTrack, FilterName, FitMode, Flip, Letterbox, MediaItem, PanelConfig, Project, RenderProgress, RenderSettings } from '../shared/types'
 
 const FILTERS: Record<FilterName, string> = {
   none: 'null',
@@ -31,10 +31,29 @@ const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',
 /** Bump when segment encoding changes so old cache entries aren't reused. */
 const SEGMENT_VERSION = 2
 const SEGMENT_CRF = 18
+/** Bump when scene composites change. */
+const SCENE_VERSION = 1
 const CONCAT_CHUNK = 500
+const MIN_SEGMENT_BYTES = 1024
 const CACHE_CAP_BYTES = 8e9
+const BLACK = '#000000'
 
 const sec = (n: number): string => n.toFixed(3)
+
+/** FFmpeg colour for a #rrggbb background (black keeps its old spelling, so keys and graphs stay the same). */
+const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? 'black' : `0x${hex.slice(1)}`)
+const validColor = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : BLACK)
+
+/** How a panel's pictures are framed: its size, framing and what fills the bars. */
+interface Look {
+  cw: number
+  ch: number
+  fit: FitMode
+  focusX: number
+  focusY: number
+  letterbox: Letterbox
+  background: string
+}
 
 /** One clip encoded at panel size: exactly `frames` frames. */
 interface Segment {
@@ -44,12 +63,26 @@ interface Segment {
   frames: number
   /** Frames taken from the source before freezing on the last one. */
   play: number
+  look: Look
 }
 
 interface LanePlan {
+  scene: number
   lane: Lane
   segments: Segment[]
   frames: number
+}
+
+/** One scene ready to compose: its lanes and where each panel goes. */
+interface ScenePlan {
+  index: number
+  scene: Scene
+  timeline: Timeline
+  rects: PxRect[]
+  /** Panel -> panel whose stream it shows: itself, or the panel it mirrors when size and framing match. */
+  owner: Map<number, number>
+  frames: number
+  lanes: LanePlan[]
 }
 
 export interface BatchHooks {
@@ -71,44 +104,126 @@ export interface BatchHooks {
 
 const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
 
-/** `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. */
-function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings, cw: number, ch: number, sig: string, tag: string): string {
+/** Fit or Fill for this clip in this panel (Adaptive decided from the item's shape). */
+function clipFit(clip: Clip, look: Look): 'contain' | 'cover' {
+  if (!clip.item) return look.fit === 'cover' ? 'cover' : 'contain'
+  return resolveFit(look.fit, clip.item.width, clip.item.height, look.cw, look.ch)
+}
+
+/** Seconds into the source a clip starts at (moving media only). */
+const inPoint = (clip: Clip): number => (clip.item && clip.item.kind !== 'image' && clip.in && clip.in > 0 ? clip.in : 0)
+
+/**
+ * `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. Newer
+ * properties (framing focus, blurred or coloured bars, in point) are only added when set.
+ */
+function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings, look: Look, sig: string, tag: string): string {
+  const fit = clipFit(clip, look)
+  const extra: string[] = []
+  if (fit === 'cover' && clip.item && (look.focusX !== 0.5 || look.focusY !== 0.5)) extra.push(`focus:${look.focusX.toFixed(3)},${look.focusY.toFixed(3)}`)
+  if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
+  else if ((fit === 'contain' || !clip.item) && look.background !== BLACK) extra.push(`bg:${look.background}`)
+  if (inPoint(clip)) extra.push(`in:${inPoint(clip).toFixed(4)}`)
   const parts = [
     SEGMENT_VERSION,
     clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
     clip.filter,
     frames,
     play,
-    s.fitMode,
-    cw,
-    ch,
+    fit,
+    look.cw,
+    look.ch,
     s.fps,
     SEGMENT_CRF,
+    ...extra,
     ...(tag ? [tag] : [])
   ]
   return createHash('sha1').update(parts.join('\n')).digest('hex')
 }
 
-/** Turns clip times into whole frames so lanes with thousands of clips stay in sync. */
-function planLanes(timeline: Timeline, s: RenderSettings, cw: number, ch: number, signatures: Map<string, string>, tag: string): LanePlan[] {
-  const F = s.fps
-  return timeline.lanes
-    .filter((l) => l.mirrorOf === null)
-    .map((lane) => {
-      const segments: Segment[] = []
-      for (const clip of lane.clips) {
-        const { frames, play } = clipFrames(clip, F)
-        if (frames <= 0) continue
-        const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
-        const key = segmentKey(clip, frames, play, s, cw, ch, sig, tag)
-        segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play })
-      }
-      return { lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) }
-    })
+function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined): Look {
+  const f = panelFraming(s, cfg)
+  return { cw: rect.w, ch: rect.h, ...f, letterbox: s.letterbox === 'blur' ? 'blur' : 'color', background: validColor(s.background) }
 }
 
-async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: number, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+const sameLook = (a: Look, b: Look): boolean =>
+  a.cw === b.cw && a.ch === b.ch && a.fit === b.fit && a.focusX === b.focusX && a.focusY === b.focusY
+
+/**
+ * Lays out one scene: panel rectangles, which panels share a stream, and each stream's segments.
+ * Clip times become whole frames so lanes with thousands of clips stay in sync.
+ */
+function planScene(
+  arrangement: Arrangement,
+  index: number,
+  project: Project,
+  signatures: Map<string, string>,
+  tag: string,
+  byId: Map<string, MediaItem>
+): ScenePlan {
+  const s = project.render
   const F = s.fps
+  const [W, H] = parseResolution(s.resolution)
+  const scene = arrangement.scenes[index]
+  const timeline = sceneTimeline(arrangement, byId, index)
+  const rects = panelRects(scene.layout, W, H, gutterPx(s, W, H))
+  const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel]))
+  const laneIndex = new Map(timeline.lanes.map((l, i) => [l.panel, i]))
+  const owner = new Map<number, number>()
+  timeline.lanes.forEach((l, i) => {
+    const src = l.mirrorOf === null ? undefined : laneIndex.get(l.mirrorOf)
+    owner.set(l.panel, src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
+  })
+  const lanes: LanePlan[] = []
+  timeline.lanes.forEach((lane, i) => {
+    if (owner.get(lane.panel) !== lane.panel) return
+    // A mirror of a different size or framing gets its own stream of the source's clips.
+    const src = lane.mirrorOf === null ? lane : timeline.lanes[laneIndex.get(lane.mirrorOf)!]
+    const look = looks[i]
+    const segments: Segment[] = []
+    for (const clip of src.clips) {
+      const { frames, play } = clipFrames(clip, F)
+      if (frames <= 0) continue
+      const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
+      const key = segmentKey(clip, frames, play, s, look, sig, tag)
+      segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play, look })
+    }
+    lanes.push({ scene: index, lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) })
+  })
+  const { f0, f1 } = sceneFrames(scene, F)
+  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes }
+}
+
+/** The picture part of a segment's filter graph: scaled, framed and filtered to exactly the panel. */
+function frameGraph(item: MediaItem, clip: Clip, look: Look, filters: string): string {
+  const { cw, ch } = look
+  const fit = clipFit(clip, look)
+  if (fit === 'cover') {
+    const centred = look.focusX === 0.5 && look.focusY === 0.5
+    const crop = centred
+      ? `crop=${cw}:${ch}`
+      : `format=yuv420p,crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
+    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=yuv420p${filters}`
+  }
+  const fitted = `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
+  if (look.letterbox === 'blur') {
+    const r = barBlurRadius(cw, ch)
+    // A still is a single frame, which overlay emits without a duration and fps then drops; one cloned frame keeps it.
+    return (
+      `[0:v]format=yuv420p${filters},tpad=stop=1:stop_mode=clone,split[a][b];` +
+      // Chroma planes are half size, so half the radius blurs colour as far as brightness.
+      `[a]scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch},boxblur=${r}:2:${Math.floor(r / 2)}:2,setsar=1[bg];` +
+      `[b]${fitted},setsar=1[fg];` +
+      `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2',format=yuv420p`
+    )
+  }
+  // Filters run before padding so letterbox bars keep their colour (e.g. under invert).
+  return `[0:v]${fitted},format=yuv420p${filters},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
+}
+
+async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+  const F = s.fps
+  const { cw, ch } = seg.look
   const part = `${seg.file.slice(0, -4)}.part.mp4`
   const e = segmentEncodeArgs(enc, threads)
   const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000', part]
@@ -118,10 +233,12 @@ async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: nu
   let graph: string
 
   if (!item) {
-    input = ['-f', 'lavfi', '-i', `color=c=black:s=${cw}x${ch}:r=${F}`]
+    input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
     graph = '[0:v]format=yuv420p[v]'
   } else {
     const playSeconds = seg.play / F + 1
+    const start = inPoint(seg.clip)
+    const seek = start ? ['-ss', sec(start)] : []
     if (item.kind === 'image' && needsImagePipe(item.path, item.orientation)) {
       // HEIC/AVIF or EXIF-rotated: decode upright with sharp, piped in (no plaintext copy on disk).
       const img = await openImage(item.path)
@@ -130,22 +247,16 @@ async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: nu
     } else if (item.kind === 'image') {
       input = ['-framerate', String(F), '-i', item.path]
     } else if (item.kind === 'gif') {
-      input = ['-ignore_loop', '0', '-t', sec(playSeconds), '-i', item.path]
+      input = [...seek, '-ignore_loop', '0', '-t', sec(playSeconds), '-i', item.path]
     } else {
-      input = ['-stream_loop', '-1', '-t', sec(playSeconds), '-i', item.path]
+      input = [...seek, '-stream_loop', '-1', '-t', sec(playSeconds), '-i', item.path]
     }
-    const scale =
-      s.fitMode === 'cover'
-        ? `scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch}`
-        : `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
-    const pad = s.fitMode === 'cover' ? '' : `,pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=black`
-    // Filters run before padding so letterbox bars stay black (e.g. under invert).
     const filters = [item.filter === 'inherit' ? 'none' : item.filter, seg.clip.filter]
       .filter((f) => f !== 'none')
       .map((f) => `,${FILTERS[f as FilterName]}`)
       .join('')
     // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-    graph = `[0:v]${scale},format=yuv420p${filters}${pad},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`
+    graph = `${frameGraph(item, seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1,format=yuv420p[v]`
   }
 
   try {
@@ -207,27 +318,23 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
   return out
 }
 
-function composeArgs(
-  timeline: Timeline,
-  rects: PxRect[],
-  laneFiles: Map<number, string>,
-  audioFile: string | null,
-  s: RenderSettings,
-  out: string,
-  /** null: lay the panels out but discard the frames (times composition without encoding). */
-  enc: EncoderRef | null,
-  threads: number
-): string[] {
+/**
+ * The filter graph that lays one scene's panel streams out in the frame. The original equal grid
+ * with a black background uses the original xstack graph; other layouts, gutters and background
+ * colours overlay each panel at its rectangle on a background.
+ */
+function sceneGraph(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings): { inputs: string[]; graph: string } {
   const [W, H] = parseResolution(s.resolution)
-  const duration = Math.round(timeline.videoDuration * s.fps) / s.fps
-  const lanes = timeline.lanes
+  const lanes = sc.timeline.lanes
+  const rects = sc.rects
   const sources = [...laneFiles.keys()]
   const inputIndex = new Map(sources.map((panel, i) => [panel, i]))
-  const args = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
+  const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
+  const background = validColor(s.background)
 
   const users = new Map<number, number[]>()
   lanes.forEach((lane) => {
-    const src = lane.mirrorOf ?? lane.panel
+    const src = sc.owner.get(lane.panel) ?? lane.panel
     users.set(src, [...(users.get(src) ?? []), lane.panel])
   })
   const parts: string[] = []
@@ -245,30 +352,70 @@ function composeArgs(
     const offset = Math.round(lane.offset * s.fps)
     parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},setpts=PTS-STARTPTS${FLIPS[lane.flip]}[p${lane.panel}]`)
   })
-  const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
-  if (lanes.length === 1) parts.push(`[p0]${padFull}[v]`)
-  else {
-    // xstack's block is padded to the centre, so positions are relative to the top-left cell.
-    const x0 = Math.min(...rects.map((r) => r.x))
-    const y0 = Math.min(...rects.map((r) => r.y))
-    const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
-    parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`)
+  const plain = isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
+  if (plain) {
+    const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
+    if (lanes.length === 1) parts.push(`[p0]${padFull}[v]`)
+    else {
+      // xstack's block is padded to the centre, so positions are relative to the top-left cell.
+      const x0 = Math.min(...rects.map((r) => r.x))
+      const y0 = Math.min(...rects.map((r) => r.y))
+      const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
+      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`)
+    }
+  } else {
+    parts.push(`color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0]`)
+    lanes.forEach((lane, i) => {
+      const r = rects[i]
+      const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
+      parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${outLabel}`)
+    })
+    parts.push('[o]format=yuv420p,setsar=1[v]')
   }
+  return { inputs, graph: parts.join(';') }
+}
+
+function composeArgs(
+  sc: ScenePlan,
+  laneFiles: Map<number, string>,
+  audioFile: string | null,
+  s: RenderSettings,
+  out: string,
+  /** null: lay the panels out but discard the frames (times composition without encoding). */
+  enc: EncoderRef | null,
+  threads: number,
+  /** Scene composites: picture only, exact frame count, ready to be joined without re-encoding. */
+  composite = false
+): string[] {
+  const duration = sc.frames / s.fps
+  const { inputs, graph } = sceneGraph(sc, laneFiles, s)
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
     const sink = out
       ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0', '-t', sec(Math.min(20, duration)), out]
       : ['-t', sec(duration), '-f', 'null', '-']
-    return ['-threads', String(threads), ...args, '-filter_complex', parts.join(';'), '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
+    return ['-threads', String(threads), ...inputs, '-filter_complex', graph, '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
   }
   const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  if (composite) {
+    return [
+      ...e.pre,
+      ...inputs,
+      '-filter_complex', withSuffix(graph, e.filterSuffix),
+      '-map', '[v]', '-an',
+      '-r', String(s.fps), ...e.codec,
+      '-frames:v', String(sc.frames),
+      '-video_track_timescale', '90000',
+      out
+    ]
+  }
   return [
     ...e.pre,
-    ...args,
+    ...inputs,
     ...(audioFile ? ['-i', audioFile] : []),
-    '-filter_complex', withSuffix(parts.join(';'), e.filterSuffix),
+    '-filter_complex', withSuffix(graph, e.filterSuffix),
     '-map', '[v]',
-    ...(audioFile ? ['-map', `${sources.length}:a`, '-c:a', 'copy'] : ['-an']),
+    ...(audioFile ? ['-map', `${inputs.length / 2}:a`, '-c:a', 'copy'] : ['-an']),
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
     '-movflags', '+faststart',
@@ -291,36 +438,42 @@ export function batchArrangement(project: Project, b: number): Arrangement {
 }
 
 /** Rough bytes for the disk check: segments + panel streams in the cache/work area, plus the final file. */
-export function estimateBytes(project: Project, timeline?: Timeline): { work: number; output: number } {
+export function estimateBytes(project: Project, arrangement: Arrangement = project.arrangement): { work: number; output: number } {
   const s = project.render
   const [W, H] = parseResolution(s.resolution)
-  const t = timeline ?? sceneTimeline(project.arrangement, project.media)
   const pixelsPerSecond = W * H * s.fps
-  const output = t.videoDuration * (pixelsPerSecond * 0.08 + 192_000) / 8
-  const laneSeconds = t.lanes.reduce((n, l) => n + l.length, 0)
-  const work = (laneSeconds * pixelsPerSecond * 0.12) / 8 / Math.max(1, t.lanes.length) * 2
+  const output = (arrangement.duration * (pixelsPerSecond * 0.08 + 192_000)) / 8
+  let work = 0
+  for (const scene of arrangement.scenes) {
+    const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
+    work += ((laneSeconds * pixelsPerSecond * 0.12) / 8 / Math.max(1, scene.panels.length)) * 2
+  }
+  // Scene composites are kept in the cache too.
+  if (arrangement.scenes.length > 1) work += output
   return { work, output: output * Math.max(1, s.batchCount) }
 }
 
-/** Renders one video of a (possibly batch) render job. Writes `*.part.mp4`, validates, then renames. */
+/**
+ * Renders one video of a (possibly batch) render job. Writes `*.part.mp4`, validates, then renames.
+ * A single scene is laid out and encoded in one pass, with the music. Several scenes (automatic
+ * layouts) are each composed into a cached picture-only file, joined without re-encoding, and then
+ * given the music.
+ */
 export async function renderBatch(project: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
   const s = project.render
   const { signal } = hooks
   const arrangement = batchArrangement(project, b)
-  if (arrangement.scenes.length !== 1) throw new Error('This version can only render single-scene montages.')
-  const timeline = sceneTimeline(arrangement, project.media)
-  const total = Math.round(timeline.videoDuration * s.fps) / s.fps
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const sceneCount = arrangement.scenes.length
+  const totalFrames0 = Math.round(arrangement.duration * s.fps)
+  const total = totalFrames0 / s.fps
   if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
 
   const [W, H] = parseResolution(s.resolution)
-  const rects = panelRects(arrangement.scenes[0].layout, W, H)
-  if (rects.some((r) => r.w !== rects[0].w || r.h !== rects[0].h)) throw new Error('Panels of different sizes are not supported yet.')
-  const cw = rects[0].w
-  const ch = rects[0].h
   await mkdir(renderCacheDir(), { recursive: true })
   await markOutputDir(path.dirname(outFile))
 
-  const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, timeline)
+  const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, arrangement)
   const space = await checkSpace([
     { dir: renderCacheDir(), bytes: est.work },
     { dir: path.dirname(outFile), bytes: est.output }
@@ -344,18 +497,21 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       encodeDuration: total
     })
 
+  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId))
+
   /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
-  const prepareSegments = async (enc: EncoderRef): Promise<LanePlan[]> => {
-    const plans = planLanes(timeline, s, cw, ch, hooks.signatures, segmentCacheTag(enc))
+  const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
+    const scenes = planAll(segmentCacheTag(enc))
     const unique = new Map<string, Segment>()
-    for (const p of plans) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
+    for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
     const allSegments = [...unique.values()]
     totalFrames = allSegments.reduce((n, g) => n + g.frames, 0) || 1
     segmentsTotal = allSegments.length
     doneFrames = segmentsDone = segmentsCached = 0
     const todo: Segment[] = []
     for (const g of allSegments) {
-      if (existsSync(g.file)) {
+      // An MP4 with no frames in it is a few hundred bytes; never reuse one.
+      if (((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES) {
         segmentsDone++
         segmentsCached++
         doneFrames += g.frames
@@ -366,12 +522,13 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     report('segments', (doneFrames / totalFrames) * 0.8)
 
     const hw = enc.kind !== 'x264'
+    const biggest = Math.max(1, ...allSegments.map((g) => g.look.cw * g.look.ch))
     const want: Want = {
       lane: 'segment',
       priority: 'background',
       // A hardware encoder does the encoding itself; the CPU only decodes and filters.
       threads: hw ? Math.min(2, plan.threadsPerSegment) : plan.threadsPerSegment,
-      memMB: 100 + Math.round((cw * ch * 80) / 1048576),
+      memMB: 100 + Math.round((biggest * 80) / 1048576),
       gpu: hw ? `${enc.kind}:${enc.device}` : null,
       gpuMemMB: 200
     }
@@ -389,7 +546,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
             await hooks.waitIfPaused()
             if (stop.signal.aborted) return
             try {
-              await scheduler.run(want, () => encodeSegment(g, s, cw, ch, enc, want.threads!, stop.signal), stop.signal)
+              await scheduler.run(want, () => encodeSegment(g, s, enc, want.threads!, stop.signal), stop.signal)
               segmentsDone++
               doneFrames += g.frames
               report('segments', (doneFrames / totalFrames) * 0.8)
@@ -405,27 +562,27 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     }
     if (signal.aborted) throw new Error('cancelled')
     if (failure) throw Object.assign((failure as { err: Error }).err, { segment: (failure as { seg: Segment }).seg })
-    return plans
+    return scenes
   }
 
   let segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
-  let plans: LanePlan[]
+  let scenes: ScenePlan[]
   let t0 = Date.now()
   try {
-    plans = await prepareSegments(segEnc)
+    scenes = await prepareSegments(segEnc)
   } catch (err) {
     const seg = (err as { segment?: Segment }).segment
     if (segEnc.kind === 'x264' || !seg || signal.aborted) throw err
     // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
     const reason = shortReason((err as { detail?: string }).detail ?? err)
     const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
-    const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.frames, seg.play, s, cw, ch, sig, '')}.mp4`)
-    if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, cw, ch, CPU_ENCODER, plan.threadsPerSegment, signal)
+    const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.frames, seg.play, s, seg.look, sig, '')}.mp4`)
+    if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
     blockEncoder(segEnc.testId!, reason)
     hooks.onFallback('segments', segEnc, reason)
     // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
     segEnc = CPU_ENCODER
-    plans = await prepareSegments(segEnc)
+    scenes = await prepareSegments(segEnc)
   }
   hooks.onTiming?.('segments', Date.now() - t0)
 
@@ -433,41 +590,25 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   try {
     t0 = Date.now()
     report('assemble', 0.8)
-    const laneFiles = new Map<number, string>()
-    for (const p of plans) {
-      await hooks.waitIfPaused()
-      const laneFile = path.join(work, `lane_${p.lane.panel}.mp4`)
-      await concatCopy(p.segments.map((g) => g.file), laneFile, work, `lane_${p.lane.panel}`, signal)
-      laneFiles.set(p.lane.panel, laneFile)
+    /** Joins each stream's segments; scene composites that are already cached don't need theirs. */
+    const laneFilesFor = async (sc: ScenePlan): Promise<Map<number, string>> => {
+      const files = new Map<number, string>()
+      for (const p of sc.lanes) {
+        await hooks.waitIfPaused()
+        const name = `lane_${sc.index}_${p.lane.panel}`
+        const laneFile = path.join(work, `${name}.mp4`)
+        if (!existsSync(laneFile)) await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
+        files.set(p.lane.panel, laneFile)
+      }
+      return files
     }
 
     report('audio', 0.83)
     const audioFile = await renderAudio(project.audio, s, total, work, signal)
     hooks.onTiming?.('stitch', Date.now() - t0)
-    if (hooks.onTiming) {
-      t0 = Date.now()
-      await runFfmpeg(composeArgs(timeline, rects, laneFiles, null, s, '', null, plan.composeThreads), { signal })
-      hooks.onTiming('composeOnly', Date.now() - t0)
-      if (hooks.referenceOut) await runFfmpeg(composeArgs(timeline, rects, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
-    }
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
-    const compose = async (enc: EncoderRef): Promise<void> => {
-      report('compose', 0.85)
-      const hw = enc.kind !== 'x264'
-      // Even with a hardware encoder the CPU decodes every panel stream and lays them out.
-      const threads = plan.composeThreads
-      const want: Want = { lane: 'encode', priority: 'background', threads, memMB: 300 + Math.round((W * H * 120) / 1048576), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: 500 }
-      await scheduler.run(
-        want,
-        () =>
-          runFfmpeg(composeArgs(timeline, rects, laneFiles, audioFile, s, part, enc, threads), {
-            signal,
-            onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
-          }),
-        signal
-      )
-      // Validate before giving the file its real name.
+    const validate = async (): Promise<void> => {
       const info = await probeMedia(part).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
       if (!info?.hasVideo || !info.duration || Math.abs(info.duration - total) > tolerance + (audioFile ? 0.05 : 0)) {
@@ -479,6 +620,116 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         throw new Error('The finished video is missing its audio track.')
       }
     }
+    const encodeWant = (enc: EncoderRef): Want => {
+      const hw = enc.kind !== 'x264'
+      // Even with a hardware encoder the CPU decodes every panel stream and lays them out.
+      return { lane: 'encode', priority: 'background', threads: plan.composeThreads, memMB: 300 + Math.round((W * H * 120) / 1048576), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: 500 }
+    }
+
+    let compose: (enc: EncoderRef) => Promise<void>
+    if (sceneCount === 1) {
+      const sc = scenes[0]
+      const laneFiles = await laneFilesFor(sc)
+      if (hooks.onTiming) {
+        t0 = Date.now()
+        await runFfmpeg(composeArgs(sc, laneFiles, null, s, '', null, plan.composeThreads), { signal })
+        hooks.onTiming('composeOnly', Date.now() - t0)
+        if (hooks.referenceOut) await runFfmpeg(composeArgs(sc, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
+      }
+      compose = async (enc) => {
+        report('compose', 0.85)
+        const want = encodeWant(enc)
+        await scheduler.run(
+          want,
+          () =>
+            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!), {
+              signal,
+              onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
+            }),
+          signal
+        )
+        // Validate before giving the file its real name.
+        await validate()
+      }
+    } else {
+      compose = async (enc) => {
+        const tag = segmentCacheTag(enc) || 'x264'
+        const files: string[] = []
+        let doneSceneFrames = 0
+        for (const sc of scenes) {
+          await hooks.waitIfPaused()
+          if (sc.frames <= 0) continue
+          const key = createHash('sha1')
+            .update(
+              JSON.stringify([
+                'scene',
+                SCENE_VERSION,
+                W,
+                H,
+                s.fps,
+                s.quality ?? 'standard',
+                tag,
+                validColor(s.background),
+                sc.frames,
+                sc.rects,
+                sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
+                sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)])
+              ])
+            )
+            .digest('hex')
+          const file = path.join(renderCacheDir(), `scene_${key}.mp4`)
+          if (existsSync(file)) {
+            const now = new Date()
+            await utimes(file, now, now).catch(() => {})
+          } else {
+            const laneFiles = await laneFilesFor(sc)
+            const tmp = `${file.slice(0, -4)}.part.mp4`
+            const want = encodeWant(enc)
+            const base = doneSceneFrames / s.fps
+            try {
+              await scheduler.run(
+                want,
+                () =>
+                  runFfmpeg(composeArgs(sc, laneFiles, null, s, tmp, enc, want.threads!, true), {
+                    signal,
+                    onTime: (t) => report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, Math.min(base + t, total))
+                  }),
+                signal
+              )
+              const info = await probeMedia(tmp).catch(() => null)
+              if (!info?.hasVideo || !info.duration || Math.abs(info.duration - sc.frames / s.fps) > 2 / s.fps + 0.05) {
+                throw new Error(`Scene ${sc.index + 1} failed validation (expected ${(sc.frames / s.fps).toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+              }
+              await rename(tmp, file)
+            } catch (err) {
+              await rm(tmp, { force: true }).catch(() => {})
+              throw err
+            }
+          }
+          files.push(file)
+          doneSceneFrames += sc.frames
+          report('compose', 0.85 + (Math.min(doneSceneFrames / s.fps, total) / total) * 0.14, Math.min(doneSceneFrames / s.fps, total))
+        }
+        const joined = path.join(work, 'scenes.mp4')
+        await rm(joined, { force: true })
+        await concatCopy(files, joined, work, 'scenes', signal)
+        await runFfmpeg(
+          [
+            '-i', joined,
+            ...(audioFile ? ['-i', audioFile] : []),
+            '-map', '0:v',
+            ...(audioFile ? ['-map', '1:a'] : []),
+            '-c', 'copy',
+            '-t', sec(total),
+            '-movflags', '+faststart',
+            part
+          ],
+          { signal }
+        )
+        await validate()
+      }
+    }
+
     const finalEnc = isBlocked(plan.encoder) ? CPU_ENCODER : plan.encoder
     t0 = Date.now()
     try {
@@ -488,6 +739,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       if (finalEnc.kind === 'x264' || signal.aborted) throw err
       await rm(part, { force: true }).catch(() => {})
       // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
+      // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
       await compose(CPU_ENCODER)
       const reason = shortReason(err)
       blockEncoder(finalEnc.testId!, reason)

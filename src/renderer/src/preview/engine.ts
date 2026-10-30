@@ -1,11 +1,22 @@
-import { panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
+import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import type { Scene, ScenePanel } from '../../../shared/montage/model'
-import { clipIndexAt, decodeTime, musicPlan, outputDuration, panelFrameAt, sceneAt, sourcePanel } from '../../../shared/montage/resolve'
+import {
+  barBlurRadius,
+  clipIndexAt,
+  decodeTime,
+  musicPlan,
+  outputDuration,
+  panelFrameAt,
+  panelFraming,
+  resolveFit,
+  sceneAtFrame,
+  sourcePanel
+} from '../../../shared/montage/resolve'
 import type { MediaItem, Project, ProxyRequest } from '../../../shared/types'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { MusicPlayer } from './audio'
-import { cssFilter, paint, type PanelPaint } from './compositor'
+import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 
 export type PreviewScale = 1 | 0.5 | 0.25
@@ -43,6 +54,9 @@ export class PreviewEngine {
   private videos: VideoPool
   private project: Project | null = null
   private items = new Map<string, MediaItem>()
+  /** Panel rectangles per scene, for the current output size and gutter. */
+  private sceneRects = new WeakMap<Scene, PxRect[]>()
+  private geometry = ''
   private rects: PxRect[] = []
   private proxies = new Map<string, string | false>()
   private proxyPaths: string[] = []
@@ -85,10 +99,14 @@ export class PreviewEngine {
     const prev = this.project
     this.project = p
     if (prev?.media !== p.media) this.items = new Map(p.media.map((m) => [m.id, m]))
-    const [W, H] = parseResolution(p.render.resolution)
+    const geometry = `${p.render.resolution}|${p.render.gutter ?? 0}`
+    if (geometry !== this.geometry) {
+      this.geometry = geometry
+      this.sceneRects = new WeakMap()
+    }
     const scene = p.arrangement.scenes[0]
-    this.rects = scene ? panelRects(scene.layout, W, H) : []
-    this.videos.setPanels(scene?.panels.length ?? 0)
+    this.rects = scene ? this.rectsFor(scene) : []
+    this.videos.setPanels(Math.max(0, ...p.arrangement.scenes.map((s) => s.panels.length)))
     this.resize()
     const duration = outputDuration(p.arrangement, p.render.fps)
     this.clock.duration = duration
@@ -101,6 +119,17 @@ export class PreviewEngine {
     this.requestProxies()
     this.dirty = true
     this.emit(true)
+  }
+
+  private rectsFor(scene: Scene): PxRect[] {
+    let r = this.sceneRects.get(scene)
+    if (!r) {
+      const s = this.project!.render
+      const [W, H] = parseResolution(s.resolution)
+      r = panelRects(scene.layout, W, H, gutterPx(s, W, H))
+      this.sceneRects.set(scene, r)
+    }
+    return r
   }
 
   private resize(): void {
@@ -335,16 +364,24 @@ export class PreviewEngine {
     const p = this.project!
     const fps = p.render.fps
     const frameT = Math.max(0, Math.min(t, this.clock.duration - 1 / fps))
-    const at = sceneAt(p.arrangement, frameT)
+    const background = p.render.background ?? '#000000'
+    const at = sceneAtFrame(p.arrangement, Math.floor(frameT * fps + 1e-6), fps)
     if (!at) {
-      paint(this.g, this.scale, p.render.fitMode, [])
+      paint(this.g, this.scale, background, [])
       return true
     }
-    const { scene, local } = at
+    const { scene, local, index: sceneIndex } = at
+    this.rects = this.rectsFor(scene)
+    this.videos.idleFrom(scene.panels.length)
     let exact = true
     const panels: PanelPaint[] = scene.panels.map((panel, i) => {
-      const rect = this.rects[i]
-      const paintOf = (extra: Partial<PanelPaint>): PanelPaint => ({ rect, flip: panel.flip, frame: null, filter: 'none', ...extra })
+      const rect = this.rects[i] ?? this.rects[0]
+      const framing = panelFraming(p.render, p.panels[panel.index])
+      const paintOf = (extra: Partial<PanelPaint>, item?: MediaItem): PanelPaint => {
+        const fit = item ? resolveFit(framing.fit, item.width, item.height, rect.w, rect.h) : 'contain'
+        const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
+        return { rect, flip: panel.flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, ...extra }
+      }
       const pf = panelFrameAt(scene, panel, local, fps, (id) => this.items.get(id))
       const item = pf?.clip.sourceId ? this.items.get(pf.clip.sourceId) : undefined
       if (!pf || !item || item.missing) {
@@ -363,7 +400,7 @@ export class PreviewEngine {
         const f = this.images.get(url, rect.w * this.scale, rect.h * this.scale)
         if (f === false) return paintOf({ label: "Can't preview this photo" })
         if (!f) exact = false
-        return paintOf({ frame: f || null, filter })
+        return paintOf({ frame: f || null, filter }, item)
       }
       const url = this.proxies.get(item.path)
       if (!url) {
@@ -380,46 +417,60 @@ export class PreviewEngine {
         now: playing ? pf.sourceTime - 0.5 / fps + frac / fps : undefined,
         period: item.naturalDuration ?? undefined
       }
-      const r = this.videos.frame(i, want, this.nextVideo(scene, panel, pf.clipIndex), playing, pf.holding, fps)
+      const r = this.videos.frame(i, want, this.nextVideo(sceneIndex, panel, pf.clipIndex), playing, pf.holding, fps)
       if (!r.exact) exact = false
-      return paintOf({ frame: r.frame, filter })
+      return paintOf({ frame: r.frame, filter }, item)
     })
-    paint(this.g, this.scale, p.render.fitMode, panels)
+    paint(this.g, this.scale, background, panels)
     return exact
   }
 
-  private nextVideo(scene: Scene, panel: ScenePanel, clipIndex: number): VideoWant | null {
-    const lane = sourcePanel(scene, panel)
-    const c = lane.clips[clipIndex + 1]
+  /** The clip this panel plays next: later in its lane, or first in the same panel of the next scene. */
+  private nextVideo(sceneIndex: number, panel: ScenePanel, clipIndex: number): VideoWant | null {
+    const a = this.project!.arrangement
+    const scene = a.scenes[sceneIndex]
+    let c = sourcePanel(scene, panel).clips[clipIndex + 1]
+    if (!c) {
+      const after = a.scenes[sceneIndex + 1]
+      const p = after?.panels[scene.panels.indexOf(panel)]
+      c = p ? sourcePanel(after, p).clips[0] : undefined!
+    }
     const m = c?.sourceId ? this.items.get(c.sourceId) : undefined
     if (!c || !m || m.kind === 'image' || m.missing) return null
     const url = this.proxies.get(m.path)
-    return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration) } : null
+    return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration, c.in ?? 0) } : null
   }
 
-  /** Requests proxies and decodes photos for the next few seconds of every panel. */
+  /** Requests proxies and decodes photos for the next few seconds of every panel, into the next scene too. */
   private lookAhead(t: number): void {
     const p = this.project!
     const fps = p.render.fps
-    const at = sceneAt(p.arrangement, t)
+    const at = sceneAtFrame(p.arrangement, Math.floor(t * fps + 1e-6), fps)
     if (!at) return
-    const { scene, local } = at
-    scene.panels.forEach((panel, i) => {
-      const lane = sourcePanel(scene, panel)
-      const laneT = this.laneFrameTime(panel, local, fps)
-      let k = Math.max(0, clipIndexAt(lane.clips, laneT))
-      let photos = 0
-      for (; k < lane.clips.length && lane.clips[k].start < laneT + LOOKAHEAD; k++) {
-        const m = lane.clips[k].sourceId ? this.items.get(lane.clips[k].sourceId!) : undefined
-        if (!m || m.missing) continue
-        if (needsProxy(m) && !this.proxies.get(m.path)) this.ask(m)
-        if (m.kind === 'image' && photos < 4) {
-          const url = needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)
-          if (url) this.images.request(url, this.rects[i].w * this.scale, this.rects[i].h * this.scale)
-          photos++
+    const visit = (scene: Scene, from: number, until: number): void => {
+      const rects = this.rectsFor(scene)
+      scene.panels.forEach((panel, i) => {
+        const lane = sourcePanel(scene, panel)
+        const laneT = this.laneFrameTime(panel, from, fps)
+        let k = Math.max(0, clipIndexAt(lane.clips, laneT))
+        let photos = 0
+        for (; k < lane.clips.length && lane.clips[k].start < laneT + until; k++) {
+          const m = lane.clips[k].sourceId ? this.items.get(lane.clips[k].sourceId!) : undefined
+          if (!m || m.missing) continue
+          if (needsProxy(m) && !this.proxies.get(m.path)) this.ask(m)
+          if (m.kind === 'image' && photos < 4) {
+            const url = needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)
+            const r = rects[i] ?? rects[0]
+            if (url) this.images.request(url, r.w * this.scale, r.h * this.scale)
+            photos++
+          }
         }
-      }
-    })
+      })
+    }
+    visit(at.scene, at.local, LOOKAHEAD)
+    const left = at.scene.duration - at.local
+    const after = p.arrangement.scenes[at.index + 1]
+    if (after && left < LOOKAHEAD) visit(after, 0, LOOKAHEAD - left)
   }
 
   destroy(): void {

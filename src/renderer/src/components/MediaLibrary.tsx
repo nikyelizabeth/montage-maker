@@ -47,12 +47,13 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const [tab, setTab] = useState<Tab>('all')
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
   const [recursive, setRecursive] = useState(true)
-  const n = settings.layout
+  // Automatic layouts don't use panel assignments, so the panel tabs only appear for fixed layouts.
+  const n = settings.autoLayout?.enabled ? 1 : settings.layout
 
   const { indexOf, counts, panelCounts, sharedCount, missingIds } = useMemo(() => {
     const indexOf = new Map<string, number>()
     const counts = { image: 0, gif: 0, video: 0 }
-    const panelCounts = new Array(8).fill(0)
+    const panelCounts = new Array(n).fill(0)
     let sharedCount = 0
     const missingIds: string[] = []
     media.forEach((m, i) => {
@@ -166,11 +167,27 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
                   <button className={tab === 'shared' ? 'active' : ''} onClick={() => setTab('shared')}>
                     Shared {sharedCount.toLocaleString()}
                   </button>
-                  {Array.from({ length: n }, (_, p) => (
-                    <button key={p} className={tab === p ? 'active' : ''} onClick={() => setTab(p)}>
-                      P{p + 1} {panelCounts[p].toLocaleString()}
-                    </button>
-                  ))}
+                  {n <= 8 ? (
+                    Array.from({ length: n }, (_, p) => (
+                      <button key={p} className={tab === p ? 'active' : ''} onClick={() => setTab(p)}>
+                        P{p + 1} {panelCounts[p].toLocaleString()}
+                      </button>
+                    ))
+                  ) : (
+                    <select
+                      aria-label="Panel"
+                      className={typeof tab === 'number' ? 'active' : ''}
+                      value={typeof tab === 'number' ? String(tab) : ''}
+                      onChange={(e) => e.target.value !== '' && setTab(Number(e.target.value))}
+                    >
+                      <option value="">Panel…</option>
+                      {Array.from({ length: n }, (_, p) => (
+                        <option key={p} value={p}>
+                          P{p + 1} ({panelCounts[p].toLocaleString()})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </>
               )}
             </div>

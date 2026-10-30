@@ -1,8 +1,9 @@
 import { normalizePanels } from '../project'
 import { buildTimeline, rng, shuffle, type Clip, type Lane, type Timeline } from '../timeline'
-import type { MediaItem, Project } from '../types'
+import type { AutoLayout, MediaItem, Project } from '../types'
+import { autoArrangement } from './auto'
 import { clipId, hashString, panelId, sceneId } from './ids'
-import { legacyLayout } from './layouts'
+import { clampPanels, fixedLayout } from './layouts'
 import { isOutputKey, type Arrangement, type Recipe, type Scene, type ScenePanel } from './model'
 
 /**
@@ -10,12 +11,18 @@ import { isOutputKey, type Arrangement, type Recipe, type Scene, type ScenePanel
  * filters are left out: changing them never needs a new arrangement.
  */
 export function recipeHash(r: Recipe): string {
+  // Unset newer settings and a switched-off auto layout leave the hash as older versions made it.
   const settings = Object.entries(r.render)
-    .filter(([k]) => !isOutputKey(k as keyof Recipe['render']))
+    .filter(([k, v]) => !isOutputKey(k as keyof Recipe['render']) && v != null && !(k === 'autoLayout' && !(v as AutoLayout).enabled))
     .sort(([a], [b]) => a.localeCompare(b))
+  const auto = r.render.autoLayout
+  const count = Math.max(r.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
+  const panels = normalizePanels(r.panels, count)
+    .slice(0, count)
+    .map(({ fit: _f, focusX: _x, focusY: _y, ...rest }) => rest)
   const parts: string[] = [
     JSON.stringify(settings),
-    JSON.stringify(normalizePanels(r.panels, r.render.layout).slice(0, r.render.layout)),
+    JSON.stringify(panels),
     String(r.seed),
     r.audio.map((t) => `${t.id}:${t.duration}`).join(',')
   ]
@@ -30,10 +37,14 @@ export interface GenerateOptions {
   batch?: number
 }
 
-/** Builds an arrangement from the recipe with the original timeline generator. */
+/**
+ * Builds an arrangement from the recipe: one scene from the original timeline generator for a
+ * fixed layout, or a scene sequence for automatic layouts.
+ */
 export function generateArrangement(r: Recipe, opts: GenerateOptions = {}): Arrangement {
   const b = opts.batch ?? 0
   const media = b > 0 && r.render.shuffleEachRender ? shuffle(r.media, rng(r.seed + b)) : r.media
+  if (r.render.autoLayout?.enabled) return { ...autoArrangement(media, r, r.seed + b), generatedFrom: recipeHash(r), edited: false }
   const t = buildTimeline(media, r.audio, r.panels, r.render, r.seed + b)
   return fromTimeline(t, r, recipeHash(r))
 }
@@ -65,7 +76,7 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
     id: sceneId(0),
     start: 0,
     duration: t.videoDuration,
-    layout: legacyLayout(r.render.layout),
+    layout: fixedLayout(r.render),
     panels: t.lanes.map(toPanel)
   }
   return {
@@ -98,7 +109,8 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
         start: c.start,
         duration: c.duration,
         hold: c.hold,
-        filter: c.filter
+        filter: c.filter,
+        ...(c.in ? { in: c.in } : {})
       })
     ),
     itemCount: p.itemCount,
@@ -111,6 +123,52 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
     videoDuration: scene?.duration ?? 0,
     unusedCount: a.unusedCount
   }
+}
+
+/**
+ * The whole montage as one timeline, for overviews: with several scenes, lane i holds panel i of
+ * every scene back to back (empty where a scene has fewer panels).
+ */
+export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string, MediaItem>): Timeline {
+  if (a.scenes.length <= 1) return sceneTimeline(a, media, 0)
+  const byId = media instanceof Map ? media : new Map(media.map((m) => [m.id, m]))
+  const n = Math.max(...a.scenes.map((s) => s.panels.length))
+  const lanes: Lane[] = Array.from({ length: n }, (_, i) => ({
+    panel: i,
+    mirrorOf: null,
+    flip: 'none',
+    offset: 0,
+    length: a.duration,
+    clips: [],
+    itemCount: 0,
+    passLength: 0
+  }))
+  const counted = lanes.map(() => new Set<string>())
+  for (const scene of a.scenes) {
+    scene.panels.forEach((p, i) => {
+      const src = p.mirrorOf === null ? p : (scene.panels.find((q) => q.index === p.mirrorOf) ?? p)
+      for (const c of src.clips) {
+        const from = c.start - p.offset
+        const to = Math.min(c.start + c.duration - p.offset, scene.duration)
+        if (to <= Math.max(0, from)) continue
+        const start = scene.start + Math.max(0, from)
+        lanes[i].clips.push({
+          item: c.sourceId ? (byId.get(c.sourceId) ?? null) : null,
+          start,
+          duration: scene.start + to - start,
+          hold: Math.min(c.hold, scene.start + to - start),
+          filter: c.filter,
+          ...(c.in ? { in: c.in } : {})
+        })
+        if (c.sourceId) counted[i].add(c.sourceId)
+      }
+    })
+  }
+  lanes.forEach((l, i) => {
+    l.itemCount = counted[i].size
+    l.passLength = l.clips.reduce((s, c) => s + c.duration, 0)
+  })
+  return { lanes, mediaDuration: a.mediaDuration, audioDuration: a.audioDuration, videoDuration: a.duration, unusedCount: a.unusedCount }
 }
 
 /**

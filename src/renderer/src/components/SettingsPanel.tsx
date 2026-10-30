@@ -2,7 +2,6 @@ import {
   FILTER_LABELS,
   type FilterMode,
   type FilterName,
-  type FitMode,
   type LengthMode,
   type RenderSettings,
   type Resolution
@@ -181,7 +180,7 @@ export function FilterFields({ settings: s, onChange }: Props): React.JSX.Elemen
 
 export function outputSummary(s: RenderSettings): string {
   const res = RESOLUTIONS.find((r) => r.id === s.resolution)?.label ?? s.resolution
-  return `${res} · ${s.fps} fps · ${QUALITY_LABELS[s.quality ?? 'standard']} · ${s.fitMode === 'cover' ? 'Fill' : 'Fit'}`
+  return `${res} · ${s.fps} fps · ${QUALITY_LABELS[s.quality ?? 'standard']}`
 }
 
 export function OutputFields({ settings: s, onChange }: Props): React.JSX.Element {
@@ -217,14 +216,7 @@ export function OutputFields({ settings: s, onChange }: Props): React.JSX.Elemen
           ))}
         </select>
       </label>
-      <p className="hint">CPU and GPU encoders can produce different quality and file sizes.</p>
-      <label className="field">
-        <span>Fit</span>
-        <select value={s.fitMode} onChange={(e) => onChange({ fitMode: e.target.value as FitMode })}>
-          <option value="contain">Fit whole image (black bars)</option>
-          <option value="cover">Fill frame (crop)</option>
-        </select>
-      </label>
+      <p className="hint">CPU and GPU encoders can produce different quality and file sizes. Framing (Fit, Fill, Adaptive) is under Layout and panels.</p>
     </div>
   )
 }

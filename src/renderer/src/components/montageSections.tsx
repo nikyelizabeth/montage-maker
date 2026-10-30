@@ -1,5 +1,6 @@
 import type { Timeline } from '../../../shared/timeline'
-import type { EditorMode, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import type { EditorMode, LayoutPreset, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import { maxPanelsShown } from './LayoutPanel'
 import { PanelsPanel, panelsSummary } from './PanelsPanel'
 import {
   BatchFields,
@@ -29,6 +30,9 @@ export interface MontageCtx {
   onPanel: (i: number, patch: Partial<PanelConfig>) => void
   onReroll: () => void
   onExport: () => void
+  /** Layouts saved from the designer (app settings). */
+  presets: LayoutPreset[]
+  onPresets: (presets: LayoutPreset[]) => void
 }
 
 export interface SectionDef {
@@ -72,18 +76,20 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
     layout: {
       id: 'layout',
       title: 'Layout and panels',
-      summary: panelsSummary(s),
+      summary: panelsSummary(s, p.arrangement.scenes.length),
       warnings: notes.filter((n) => PANEL_NOTE.test(n)),
-      info: 'How many panels share the screen, how they switch, and what each panel plays. Select a panel to change its own settings.',
+      info: 'The layout (a fixed one, or automatic scenes), spacing and framing, how panels switch, and what each panel plays. Select a panel to change its own settings.',
       body: (
         <PanelsPanel
           settings={s}
           panels={p.panels}
           timeline={timeline}
-          selected={Math.min(ctx.selectedPanel, s.layout - 1)}
+          selected={Math.min(ctx.selectedPanel, maxPanelsShown(s) - 1)}
+          presets={ctx.presets}
           onSelect={ctx.onSelectPanel}
           onSettings={ctx.onRender}
           onPanel={ctx.onPanel}
+          onPresets={ctx.onPresets}
           onReroll={ctx.onReroll}
         />
       ),
@@ -141,7 +147,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       id: 'output',
       title: 'Export settings',
       summary: outputSummary(s),
-      info: 'Picture size, frame rate, quality and framing of the exported video. Changing these never reshuffles the montage.',
+      info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} />,
       open: { quick: true, advanced: true }
     },

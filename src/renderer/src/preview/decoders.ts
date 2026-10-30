@@ -158,8 +158,12 @@ export interface SyncStats {
  * Two video elements per panel: the clip on screen and the next one, preloaded and parked on its
  * first frame. The element count is fixed by the panel count, not by the number of library items.
  */
+/** Above this many panels, panels don't preload their next clip (one video element each). */
+const PRELOAD_PANELS = 16
+
 export class VideoPool {
-  private decks: Deck[][] = []
+  private decks: (Deck[] | undefined)[] = []
+  private preload = true
   private onFrame: () => void
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
 
@@ -188,9 +192,26 @@ export class VideoPool {
     return d
   }
 
+  /**
+   * Panels the montage can show at once. Elements are created when a panel first shows a video;
+   * with many panels each gets one element (no preloading of its next clip) to bound the count.
+   */
   setPanels(n: number): void {
-    while (this.decks.length < n) this.decks.push([this.make(), this.make()])
-    while (this.decks.length > n) for (const d of this.decks.pop()!) this.unload(d)
+    const preload = n <= PRELOAD_PANELS
+    if (preload !== this.preload) {
+      this.preload = preload
+      for (const pair of this.decks) while (pair && pair.length > (preload ? 2 : 1)) this.unload(pair.pop()!)
+    }
+    while (this.decks.length > n) for (const d of this.decks.pop() ?? []) this.unload(d)
+  }
+
+  private decksFor(p: number): Deck[] {
+    let pair = this.decks[p]
+    if (!pair) {
+      while (this.decks.length <= p) this.decks.push(undefined)
+      pair = this.decks[p] = this.preload ? [this.make(), this.make()] : [this.make()]
+    }
+    return pair
   }
 
   private unload(d: Deck): void {
@@ -216,13 +237,13 @@ export class VideoPool {
    * whether it is the exact frame (false while loading or seeking).
    */
   frame(p: number, want: VideoWant, next: VideoWant | null, playing: boolean, holding: boolean, fps: number): { frame: Frame | null; exact: boolean } {
-    const [a, b] = this.decks[p]
+    const [a, b] = this.decksFor(p)
     // Clip ids repeat across projects and regenerations, so a deck only matches with the same file too.
-    const holds = (d: Deck, w: VideoWant | null): boolean => !!w && d.clip === w.clip && d.url === w.url
-    let cur = holds(a, want) ? a : holds(b, want) ? b : null
+    const holds = (d: Deck | undefined, w: VideoWant | null): boolean => !!d && !!w && d.clip === w.clip && d.url === w.url
+    let cur = holds(a, want) ? a : holds(b, want) ? b! : null
     if (!cur) {
       // Reuse the element that isn't holding the next clip.
-      cur = holds(a, next) ? b : a
+      cur = b && holds(a, next) ? b : a
       cur.clip = want.clip
       if (cur.url !== want.url) {
         cur.url = want.url
@@ -231,15 +252,17 @@ export class VideoPool {
       this.seek(cur, want.time)
     }
     const other = cur === a ? b : a
-    if (next && !holds(other, next)) {
-      other.clip = next.clip
-      if (other.url !== next.url) {
-        other.url = next.url
-        other.el.src = next.url
+    if (other) {
+      if (next && !holds(other, next)) {
+        other.clip = next.clip
+        if (other.url !== next.url) {
+          other.url = next.url
+          other.el.src = next.url
+        }
+        this.seek(other, next.time)
       }
-      this.seek(other, next.time)
+      if (!other.el.paused) other.el.pause()
     }
-    if (!other.el.paused) other.el.pause()
 
     const el = cur.el
     const tol = 1 / fps
@@ -273,16 +296,21 @@ export class VideoPool {
     for (const d of this.decks[p] ?? []) if (!d.el.paused) d.el.pause()
   }
 
+  /** Panels `n` and up aren't in the current scene. */
+  idleFrom(n: number): void {
+    for (let p = n; p < this.decks.length; p++) this.idle(p)
+  }
+
   pauseAll(): void {
-    for (const pair of this.decks) for (const d of pair) if (!d.el.paused) d.el.pause()
+    for (const pair of this.decks) for (const d of pair ?? []) if (!d.el.paused) d.el.pause()
   }
 
   count(): number {
-    return this.decks.length * 2
+    return this.decks.reduce((n, pair) => n + (pair?.length ?? 0), 0)
   }
 
   destroy(): void {
-    for (const pair of this.decks) for (const d of pair) this.unload(d)
+    for (const pair of this.decks) for (const d of pair ?? []) this.unload(d)
     this.decks = []
   }
 }

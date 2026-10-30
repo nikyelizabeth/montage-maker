@@ -50,7 +50,9 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> 
     proc.on('close', (code) => {
       opts.signal?.removeEventListener('abort', onAbort)
       if (opts.signal?.aborted) return reject(new Error('cancelled'))
-      if (code === 0) resolve()
+      // ffmpeg exits normally when a filter graph produced no frames at all.
+      if (code === 0 && stderr.includes('Output file is empty')) reject(new Error(`ffmpeg produced no frames\n${stderr.trim().split('\n').slice(-6).join('\n')}`))
+      else if (code === 0) resolve()
       else reject(new Error(`ffmpeg exited with code ${code}\n${stderr.trim().split('\n').slice(-6).join('\n')}`))
     })
   })

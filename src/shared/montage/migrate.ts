@@ -1,6 +1,8 @@
 import { newSeed, normalizePanels } from '../project'
 import {
   DEFAULT_RENDER_SETTINGS,
+  LEGACY_LAYOUTS,
+  MAX_PANELS,
   type LegacyProject,
   type LegacySession,
   type MediaItem,
@@ -9,6 +11,7 @@ import {
   type SessionData
 } from '../types'
 import { generateArrangement } from './generate'
+import { clampPanels, gridForCount, panelCount } from './layouts'
 import type { Arrangement } from './model'
 
 export const PROJECT_VERSION = 3
@@ -34,14 +37,36 @@ function validArrangement(a: unknown): a is Arrangement {
  * Accepts version 1, 2 or 3 project data. Older versions get an arrangement generated from their
  * seed, which is exactly what they previewed and rendered. A stored arrangement is kept as is.
  */
+/** Repairs render settings from a file: a panel count that matches the layout, known framing values. */
+export function normalizeRender(raw: Partial<RenderSettings> | undefined): RenderSettings {
+  const render: RenderSettings = { ...DEFAULT_RENDER_SETTINGS, ...(raw ?? {}) }
+  const t = render.template
+  const validTemplate =
+    !!t &&
+    ((t.kind === 'grid' && t.cols >= 1 && t.rows >= 1 && t.cols * t.rows <= MAX_PANELS) ||
+      (t.kind === 'custom' && Array.isArray(t.rects) && t.rects.length >= 1 && t.rects.length <= MAX_PANELS) ||
+      (t.kind === 'auto-grid' && LEGACY_LAYOUTS.includes(t.count)))
+  if (!validTemplate) delete render.template
+  if (render.template) render.layout = panelCount(render.template)
+  else {
+    render.layout = clampPanels(Number(render.layout))
+    if (!LEGACY_LAYOUTS.includes(render.layout)) {
+      render.template = gridForCount(render.layout)
+      render.layout = panelCount(render.template)
+    }
+  }
+  if (!['contain', 'cover', 'adaptive'].includes(render.fitMode)) render.fitMode = 'contain'
+  return render
+}
+
 export function normalizeProject(raw: (Partial<Project> | LegacyProject) & { version?: number }): Project {
-  const render: RenderSettings = { ...DEFAULT_RENDER_SETTINGS, ...(raw.render ?? {}) }
+  const render = normalizeRender(raw.render)
   const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
   const base = {
     media,
     audio: raw.audio ?? [],
     render,
-    panels: normalizePanels(raw.panels, render.layout),
+    panels: normalizePanels(raw.panels, Math.max(render.layout, render.autoLayout?.enabled ? clampPanels(render.autoLayout.maxPanels) : 0)),
     seed: raw.seed ?? newSeed()
   }
   const stored = (raw as Partial<Project>).arrangement

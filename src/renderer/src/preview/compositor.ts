@@ -17,24 +17,70 @@ const CSS_FILTERS: Record<FilterName, string> = {
 
 export const cssFilter = (names: FilterName[]): string => names.map((n) => CSS_FILTERS[n]).filter(Boolean).join(' ') || 'none'
 
+/** Gaussian radius matching the export's `boxblur=r:2` (two box passes) for blurred bars. */
+export const blurSigma = (boxRadius: number): number => Math.sqrt(((2 * boxRadius + 1) ** 2 - 1) / 6)
+
 export interface PanelPaint {
   /** Cell in export pixels. */
   rect: PxRect
   flip: Flip
   frame: Frame | null
   filter: string
+  /** Fit or Fill for this picture (Adaptive already decided). */
+  fit: Exclude<FitMode, 'adaptive'>
+  focusX: number
+  focusY: number
+  /** Blurred bars around a fitted picture: Gaussian radius in export pixels (0 = background colour). */
+  blur: number
   /** Shown in the cell while its media isn't available. */
   label?: string
+}
+
+let scratch: OffscreenCanvas | null = null
+
+/**
+ * The blurred, cropped copy behind a fitted picture. FFmpeg's blur repeats the edge pixels, while a
+ * canvas blur fades into transparency, so the copy is first extended by its own edge pixels.
+ */
+function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: number, scale: number): void {
+  const f = p.frame!
+  const b = fitRect(f.w, f.h, w, h, 'cover')
+  const m = Math.ceil(p.blur * 3)
+  const cw = Math.ceil((w + 2 * m) * scale)
+  const ch = Math.ceil((h + 2 * m) * scale)
+  if (!scratch || scratch.width < cw || scratch.height < ch) scratch = new OffscreenCanvas(Math.max(cw, scratch?.width ?? 0), Math.max(ch, scratch?.height ?? 0))
+  const s = scratch.getContext('2d')!
+  s.setTransform(1, 0, 0, 1, 0, 0)
+  s.clearRect(0, 0, cw, ch)
+  s.setTransform(scale, 0, 0, scale, 0, 0)
+  s.imageSmoothingEnabled = true
+  s.imageSmoothingQuality = 'high'
+  // One export pixel of the source along each edge, stretched outwards.
+  const kx = b.sw / w
+  const ky = b.sh / h
+  const cols: [number, number, number, number][] = [
+    [b.sx, kx, 0, m],
+    [b.sx, b.sw, m, w],
+    [b.sx + b.sw - kx, kx, m + w, m]
+  ]
+  const rows: [number, number, number, number][] = [
+    [b.sy, ky, 0, m],
+    [b.sy, b.sh, m, h],
+    [b.sy + b.sh - ky, ky, m + h, m]
+  ]
+  for (const [sx, sw, dx, dw] of cols) for (const [sy, sh, dy, dh] of rows) s.drawImage(f.source, sx, sy, sw, sh, dx, dy, dw, dh)
+  g.filter = `${p.filter === 'none' ? '' : p.filter} blur(${(p.blur * scale).toFixed(2)}px)`.trim()
+  g.drawImage(scratch, 0, 0, cw, ch, -m, -m, cw / scale, ch / scale)
 }
 
 /**
  * Draws one montage frame. Geometry is in export pixels and scaled by `scale`, so the preview's
  * panel cells, letterboxing and crops match the exported video, just at a lower resolution.
  */
-export function paint(g: CanvasRenderingContext2D, scale: number, fit: FitMode, panels: PanelPaint[]): void {
+export function paint(g: CanvasRenderingContext2D, scale: number, background: string, panels: PanelPaint[]): void {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.filter = 'none'
-  g.fillStyle = '#000'
+  g.fillStyle = background
   g.fillRect(0, 0, g.canvas.width, g.canvas.height)
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
@@ -56,7 +102,10 @@ export function paint(g: CanvasRenderingContext2D, scale: number, fit: FitMode, 
       g.scale(1, -1)
     }
     if (p.frame) {
-      const f = fitRect(p.frame.w, p.frame.h, w, h, fit)
+      const f = fitRect(p.frame.w, p.frame.h, w, h, p.fit, p.focusX, p.focusY)
+      if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
+        blurredCover(g, p, w, h, scale)
+      }
       g.filter = p.filter
       g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
       g.filter = 'none'
