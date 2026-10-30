@@ -669,6 +669,11 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   else await pruneRenderCache()
 }
 
+/** A render is running or about to; its cached segments must stay put. */
+export function renderActive(): boolean {
+  return jobs.some((j) => j.type === 'render' && (j.status === 'running' || j.status === 'queued'))
+}
+
 /** Called after unlock: loads jobs if needed and continues the queue. */
 export async function resumeQueue(): Promise<void> {
   await loadJobs()

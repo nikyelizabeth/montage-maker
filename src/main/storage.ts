@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
@@ -222,6 +222,34 @@ export function updateWipeIndex(patch: Partial<WipeIndex> & { addProjects?: stri
     await writeFile(indexPath(), sealJson(next))
   })
   return indexQueue.catch(() => {})
+}
+
+export async function dirUsage(dir: string): Promise<{ bytes: number; files: number }> {
+  let bytes = 0
+  let files = 0
+  const walk = async (d: string): Promise<void> => {
+    for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+      const full = path.join(d, e.name)
+      if (e.isDirectory()) await walk(full)
+      else {
+        const st = await stat(full).catch(() => null)
+        if (st) {
+          bytes += st.size
+          files++
+        }
+      }
+    }
+  }
+  await walk(dir)
+  return { bytes, files }
+}
+
+export async function clearThumbnails(): Promise<void> {
+  await rm(thumbsDir(), { recursive: true, force: true }).catch(() => {})
+}
+
+export async function clearBackups(): Promise<void> {
+  await rm(backupsDir(), { recursive: true, force: true }).catch(() => {})
 }
 
 export async function removeAppData(): Promise<void> {

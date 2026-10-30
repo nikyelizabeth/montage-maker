@@ -34,6 +34,7 @@ import {
   listJobs,
   pauseJob,
   removeJob,
+  renderActive,
   resumeJob,
   resumeQueue,
   retryJob,
@@ -61,13 +62,18 @@ import { defaultSettings, loadSettings, saveSettings } from './settings'
 import {
   backupAppFile,
   backupProjectFile,
+  backupsDir,
+  clearBackups,
+  clearThumbnails,
   decryptAll,
+  dirUsage,
   encryptAll,
   isThumbnailPath,
   readAppJson,
   readProjectFile,
   readThumbnail,
   renderCacheDir,
+  thumbsDir,
   updateWipeIndex,
   writeAppJson,
   writeProjectFile
@@ -89,6 +95,8 @@ import {
   type RetryPolicy,
   type SecurityOptions,
   type SessionData,
+  type StorageInfo,
+  type StorageKind,
   type UnlockMethod
 } from '../shared/types'
 
@@ -323,6 +331,40 @@ function registerIpc(): void {
     const project = normalizeProject((await readProjectFile(res.filePaths[0])) as Partial<Project>)
     await updateWipeIndex({ addProjects: [res.filePaths[0]], media: project.media.map((m) => m.path) })
     return { project, filePath: res.filePaths[0] }
+  })
+
+  /** Only files already in the recent list can be opened this way. */
+  handle('project:openRecent', async (_e, file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    const target = str(file)
+    if (!current.ui.recent.includes(target)) return { error: 'That project is no longer in the recent list.', gone: true }
+    if (!existsSync(target)) return { error: 'That project file no longer exists.', gone: true }
+    try {
+      const project = normalizeProject((await readProjectFile(target)) as Partial<Project>)
+      await updateWipeIndex({ addProjects: [target], media: project.media.map((m) => m.path) })
+      return { project, filePath: target }
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+
+  handle('storage:info', async (): Promise<StorageInfo> => {
+    const [renderCache, thumbnails, backups, work] = await Promise.all([
+      dirUsage(renderCacheDir()),
+      dirUsage(thumbsDir()),
+      dirUsage(backupsDir()),
+      dirUsage(workRoot())
+    ])
+    return { usage: { renderCache, thumbnails, backups, work }, encrypted: isEncrypted() }
+  })
+  handle('storage:clear', async (_e, kind: StorageKind): Promise<{ ok: boolean; error?: string }> => {
+    if (kind === 'renderCache') {
+      if (renderActive()) return { ok: false, error: 'A montage is rendering. Pause it or wait for it to finish first.' }
+      await clearRenderCache()
+    } else if (kind === 'thumbnails') await clearThumbnails()
+    else if (kind === 'backups') await clearBackups()
+    else return { ok: false, error: 'Unknown item.' }
+    return { ok: true }
   })
 
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {

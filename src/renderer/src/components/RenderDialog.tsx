@@ -2,17 +2,25 @@ import { useEffect, useRef, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
 import { withoutFiles } from '../../../shared/montage/generate'
 import { formatTime } from '../../../shared/timeline'
+import { outputSummary } from './SettingsPanel'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { Project } from '../../../shared/types'
 
 interface Props {
   project: Project
   jobs: JobSummary[]
+  outputDir: string
+  onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
 }
 
-type Phase = { kind: 'checking' } | { kind: 'problems'; check: RenderCheck } | { kind: 'error'; message: string } | { kind: 'queued'; id: string }
+type Phase =
+  | { kind: 'setup' }
+  | { kind: 'checking' }
+  | { kind: 'problems'; check: RenderCheck }
+  | { kind: 'error'; message: string }
+  | { kind: 'queued'; id: string }
 
 const STAGES: Record<string, string> = {
   segments: 'Preparing clips',
@@ -24,8 +32,8 @@ const STAGES: Record<string, string> = {
 
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 
-export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React.JSX.Element {
-  const [phase, setPhase] = useState<Phase>({ kind: 'checking' })
+export function RenderDialog({ project, jobs, outputDir, onChooseOutputDir, onRelink, onClose }: Props): React.JSX.Element {
+  const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
   const [skipped, setSkipped] = useState<string[]>([])
   const started = useRef(false)
 
@@ -43,7 +51,7 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
   }
 
   useEffect(() => {
-    if (started.current) return
+    if (phase.kind !== 'checking' || started.current) return
     started.current = true
     void window.api.checkRender(project).then((check) => {
       if (check.spaceError) setPhase({ kind: 'error', message: check.spaceError })
@@ -51,7 +59,44 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
       else void enqueue([])
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project])
+  }, [project, phase.kind])
+
+  if (phase.kind === 'setup') {
+    const s = project.render
+    const videos = Math.max(1, s.batchCount)
+    return (
+      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
+          <h2 id="export-title">Export video</h2>
+          <dl className="export-facts">
+            <dt>Format</dt>
+            <dd>MP4 · H.264 video{project.audio.length ? ', AAC audio' : ''}</dd>
+            <dt>Picture</dt>
+            <dd>{outputSummary(s)}</dd>
+            <dt>Length</dt>
+            <dd>
+              {formatTime(project.arrangement.duration)}
+              {videos > 1 ? ` · ${videos} videos${s.shuffleEachRender ? ' (videos after the first are shuffled)' : ''}` : ''}
+            </dd>
+            <dt>Save to</dt>
+            <dd className="row">
+              <span className="path" title={outputDir}>
+                {outputDir}
+              </span>
+              <button onClick={onChooseOutputDir}>Change…</button>
+            </dd>
+          </dl>
+          <p className="hint">Change the picture settings under Export in the workspace. Files are never overwritten; each export gets a new name.</p>
+          <div className="modal-actions row">
+            <button onClick={onClose}>Cancel</button>
+            <button className="primary" autoFocus disabled={!project.media.length} onClick={() => setPhase({ kind: 'checking' })}>
+              {videos > 1 ? `Export ${videos} videos` : 'Export'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (phase.kind === 'checking') {
     return (

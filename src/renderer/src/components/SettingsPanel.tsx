@@ -14,10 +14,18 @@ interface Props {
   onChange: (patch: Partial<RenderSettings>) => void
 }
 
-const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
+export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
   { id: 'media', label: 'Match media', hint: 'Video ends when the media ends; music fades out there.' },
   { id: 'audio', label: 'Fit to music', hint: 'Every item is stretched or shortened so the video ends with the music.' },
   { id: 'loopMedia', label: 'Loop media', hint: 'Media repeats until the music ends.' }
+]
+
+export const RESOLUTIONS: { id: Resolution; label: string }[] = [
+  { id: '1920x1080', label: '1080p landscape' },
+  { id: '1280x720', label: '720p landscape' },
+  { id: '3840x2160', label: '4K landscape' },
+  { id: '1080x1920', label: '1080p vertical' },
+  { id: '1080x1080', label: 'Square' }
 ]
 
 function Num({
@@ -25,13 +33,15 @@ function Num({
   onChange,
   min = 0.1,
   step = 0.5,
-  disabled
+  disabled,
+  label
 }: {
   value: number
   onChange: (n: number) => void
   min?: number
   step?: number
   disabled?: boolean
+  label?: string
 }): React.JSX.Element {
   return (
     <input
@@ -40,6 +50,7 @@ function Num({
       min={min}
       step={step}
       disabled={disabled}
+      aria-label={label}
       onChange={(e) => {
         const n = Number(e.target.value)
         if (isFinite(n) && n >= min) onChange(n)
@@ -48,10 +59,19 @@ function Num({
   )
 }
 
-export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Element {
+const secs = (n: number): string => `${Number(n.toFixed(2))} s`
+
+export function itemLengthSummary(s: RenderSettings): string {
+  return [
+    `Photos ${secs(s.photoDuration)}`,
+    `GIFs ${s.gifUseNatural ? 'natural' : secs(s.gifDuration)}`,
+    `Videos ${s.videoUseNatural ? 'natural' : secs(s.videoDuration)}`
+  ].join(' · ')
+}
+
+export function ItemLengthFields({ settings: s, onChange }: Props): React.JSX.Element {
   return (
-    <div className="panel settings">
-      <h3>Item length</h3>
+    <div className="settings">
       <label className="field">
         <span>Photos</span>
         <Num value={s.photoDuration} onChange={(photoDuration) => onChange({ photoDuration })} />
@@ -66,10 +86,10 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
         {s.gifUseNatural ? (
           <>
             <span className="muted">min</span>
-            <Num value={s.gifMinDuration} min={0} onChange={(gifMinDuration) => onChange({ gifMinDuration })} />
+            <Num value={s.gifMinDuration} min={0} label="Minimum GIF length" onChange={(gifMinDuration) => onChange({ gifMinDuration })} />
           </>
         ) : (
-          <Num value={s.gifDuration} onChange={(gifDuration) => onChange({ gifDuration })} />
+          <Num value={s.gifDuration} label="GIF length" onChange={(gifDuration) => onChange({ gifDuration })} />
         )}
         <span className="muted">sec</span>
       </label>
@@ -82,15 +102,25 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
           <option value="natural">Natural length</option>
           <option value="fixed">Fixed</option>
         </select>
-        {!s.videoUseNatural && <Num value={s.videoDuration} onChange={(videoDuration) => onChange({ videoDuration })} />}
+        {!s.videoUseNatural && <Num value={s.videoDuration} label="Video length" onChange={(videoDuration) => onChange({ videoDuration })} />}
         {!s.videoUseNatural && <span className="muted">sec</span>}
       </label>
       <p className="hint">Per-item lengths on each card override these.</p>
+    </div>
+  )
+}
 
-      <h3>Video length</h3>
-      <div className="segmented">
+export function musicTimingSummary(s: RenderSettings): string {
+  const mode = LENGTH_MODES.find((m) => m.id === s.lengthMode)?.label ?? ''
+  return [mode, s.loopAudio ? 'loop music' : null, s.audioFadeOut > 0 ? `fade ${secs(s.audioFadeOut)}` : 'no fade'].filter(Boolean).join(' · ')
+}
+
+export function MusicTimingFields({ settings: s, onChange }: Props): React.JSX.Element {
+  return (
+    <div className="settings">
+      <div className="segmented" role="group" aria-label="Video length">
         {LENGTH_MODES.map((m) => (
-          <button key={m.id} className={s.lengthMode === m.id ? 'active' : ''} onClick={() => onChange({ lengthMode: m.id })}>
+          <button key={m.id} className={s.lengthMode === m.id ? 'active' : ''} aria-pressed={s.lengthMode === m.id} onClick={() => onChange({ lengthMode: m.id })}>
             {m.label}
           </button>
         ))}
@@ -105,9 +135,19 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
         <Num value={s.audioFadeOut} min={0} onChange={(audioFadeOut) => onChange({ audioFadeOut })} />
         <span className="muted">sec</span>
       </label>
+    </div>
+  )
+}
 
-      <h3>Filter</h3>
-      <select value={s.filterMode} onChange={(e) => onChange({ filterMode: e.target.value as FilterMode })}>
+export function filterSummary(s: RenderSettings): string {
+  if (s.filterMode === 'alternate') return `Alternating (${s.alternateFilters.length || 1})`
+  return s.filterMode === 'none' ? 'No filter' : FILTER_LABELS[s.filterMode]
+}
+
+export function FilterFields({ settings: s, onChange }: Props): React.JSX.Element {
+  return (
+    <div className="settings">
+      <select aria-label="Filter" value={s.filterMode} onChange={(e) => onChange({ filterMode: e.target.value as FilterMode })}>
         {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
           <option key={f} value={f}>
             {f === 'none' ? 'None' : `${FILTER_LABELS[f]} (whole video)`}
@@ -135,16 +175,26 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
           ))}
         </div>
       )}
+    </div>
+  )
+}
 
-      <h3>Output</h3>
+export function outputSummary(s: RenderSettings): string {
+  const res = RESOLUTIONS.find((r) => r.id === s.resolution)?.label ?? s.resolution
+  return `${res} · ${s.fps} fps · ${QUALITY_LABELS[s.quality ?? 'standard']} · ${s.fitMode === 'cover' ? 'Fill' : 'Fit'}`
+}
+
+export function OutputFields({ settings: s, onChange }: Props): React.JSX.Element {
+  return (
+    <div className="settings">
       <label className="field">
         <span>Size</span>
         <select value={s.resolution} onChange={(e) => onChange({ resolution: e.target.value as Resolution })}>
-          <option value="1920x1080">1080p landscape</option>
-          <option value="1280x720">720p landscape</option>
-          <option value="3840x2160">4K landscape</option>
-          <option value="1080x1920">1080p vertical</option>
-          <option value="1080x1080">Square</option>
+          {RESOLUTIONS.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="field">
@@ -175,20 +225,26 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
           <option value="cover">Fill frame (crop)</option>
         </select>
       </label>
+    </div>
+  )
+}
 
-      <h3>Batch</h3>
+export function batchSummary(s: RenderSettings): string {
+  return s.batchCount > 1 ? `${s.batchCount} videos${s.shuffleEachRender ? ', each shuffled' : ''}` : 'One video'
+}
+
+export function BatchFields({ settings: s, onChange }: Props): React.JSX.Element {
+  return (
+    <div className="settings">
       <label className="field">
         <span>Videos to make</span>
         <Num value={s.batchCount} min={1} step={1} onChange={(n) => onChange({ batchCount: Math.round(n) })} />
       </label>
       <label className="check">
-        <input
-          type="checkbox"
-          checked={s.shuffleEachRender}
-          onChange={(e) => onChange({ shuffleEachRender: e.target.checked })}
-        />
-        Randomize order for each video
+        <input type="checkbox" checked={s.shuffleEachRender} onChange={(e) => onChange({ shuffleEachRender: e.target.checked })} />
+        Randomize order for videos after the first
       </label>
+      <p className="hint">The first video matches the preview. The others use their own seed, so exporting again gives the same videos.</p>
     </div>
   )
 }

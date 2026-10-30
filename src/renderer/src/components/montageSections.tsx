@@ -1,0 +1,151 @@
+import type { Timeline } from '../../../shared/timeline'
+import type { EditorMode, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import { PanelsPanel, panelsSummary } from './PanelsPanel'
+import {
+  BatchFields,
+  batchSummary,
+  FilterFields,
+  filterSummary,
+  ItemLengthFields,
+  itemLengthSummary,
+  MusicTimingFields,
+  musicTimingSummary,
+  OutputFields,
+  outputSummary
+} from './SettingsPanel'
+import { montageNotes, Summary } from './Summary'
+import { formatTime } from '../../../shared/timeline'
+
+/** Everything the montage workspace shows, whichever mode lays it out. */
+export interface MontageCtx {
+  project: Project
+  timeline: Timeline
+  library: React.ReactNode
+  music: React.ReactNode
+  selectedPanel: number
+  onSelectPanel: (i: number) => void
+  onRender: (patch: Partial<RenderSettings>) => void
+  onPanel: (i: number, patch: Partial<PanelConfig>) => void
+  onReroll: () => void
+  onExport: () => void
+}
+
+export interface SectionDef {
+  id: string
+  title: string
+  summary?: string
+  warnings?: string[]
+  info?: React.ReactNode
+  body: React.ReactNode
+  /** Expanded until the user changes it. */
+  open: Record<EditorMode, boolean>
+}
+
+/** Every collapsible section id in either mode (for Expand all / Collapse all). */
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'filters', 'output', 'batch', 'quickAdvanced']
+
+const MUSIC_NOTE = /^Music is|The end will be silent/
+const PANEL_NOTE = /won't play|will be black/
+
+export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
+  const { project: p, timeline } = ctx
+  const s = p.render
+  const notes = montageNotes(timeline, s, p.media.length)
+  const missing = p.media.filter((m) => m.missing).length
+  const missingAudio = p.audio.filter((a) => a.missing).length
+  const kinds = { image: 0, gif: 0, video: 0 }
+  for (const m of p.media) kinds[m.kind]++
+
+  return {
+    media: {
+      id: 'media',
+      title: 'Media',
+      summary: p.media.length
+        ? `${p.media.length.toLocaleString()} items · ${kinds.image.toLocaleString()} photos · ${kinds.gif.toLocaleString()} GIFs · ${kinds.video.toLocaleString()} videos`
+        : 'No media yet',
+      warnings: missing ? [`${missing.toLocaleString()} file${missing === 1 ? ' is' : 's are'} missing. Use "Relink missing…" to find them.`] : [],
+      info: 'Photos, GIFs and videos for the montage. Drag to reorder, assign items to panels, or set a length per item.',
+      body: ctx.library,
+      open: { quick: true, advanced: true }
+    },
+    layout: {
+      id: 'layout',
+      title: 'Layout and panels',
+      summary: panelsSummary(s),
+      warnings: notes.filter((n) => PANEL_NOTE.test(n)),
+      info: 'How many panels share the screen, how they switch, and what each panel plays. Select a panel to change its own settings.',
+      body: (
+        <PanelsPanel
+          settings={s}
+          panels={p.panels}
+          timeline={timeline}
+          selected={Math.min(ctx.selectedPanel, s.layout - 1)}
+          onSelect={ctx.onSelectPanel}
+          onSettings={ctx.onRender}
+          onPanel={ctx.onPanel}
+          onReroll={ctx.onReroll}
+        />
+      ),
+      open: { quick: true, advanced: true }
+    },
+    lengths: {
+      id: 'lengths',
+      title: 'Item length',
+      summary: itemLengthSummary(s),
+      info: 'How long each photo, GIF and video stays on screen, unless a panel or the item itself says otherwise.',
+      body: <ItemLengthFields settings={s} onChange={ctx.onRender} />,
+      open: { quick: true, advanced: true }
+    },
+    music: {
+      id: 'music',
+      title: 'Music',
+      summary: p.audio.length ? `${p.audio.length} track${p.audio.length === 1 ? '' : 's'} · ${formatTime(timeline.audioDuration)} · ${musicTimingSummary(s)}` : 'No music',
+      warnings: [
+        ...(missingAudio ? [`${missingAudio} music file${missingAudio === 1 ? ' is' : 's are'} missing.`] : []),
+        ...notes.filter((n) => MUSIC_NOTE.test(n))
+      ],
+      info: 'Songs play one after another. Choose whether the video follows the media or the music, and how the music ends.',
+      body: (
+        <>
+          {ctx.music}
+          <h3>Video length</h3>
+          <MusicTimingFields settings={s} onChange={ctx.onRender} />
+        </>
+      ),
+      open: { quick: true, advanced: false }
+    },
+    overview: {
+      id: 'overview',
+      title: 'Overview',
+      summary: `${formatTime(timeline.videoDuration)} final video`,
+      warnings: [],
+      info: 'Lengths of the media, the music and the finished video, and of each panel.',
+      body: <Summary timeline={timeline} settings={s} itemCount={p.media.length} />,
+      open: { quick: true, advanced: true }
+    },
+    filters: {
+      id: 'filters',
+      title: 'Filters',
+      summary: filterSummary(s),
+      info: 'A colour filter for the whole video, or filters that alternate from item to item. Per-item filters are set on the cards.',
+      body: <FilterFields settings={s} onChange={ctx.onRender} />,
+      open: { quick: false, advanced: false }
+    },
+    output: {
+      id: 'output',
+      title: 'Export settings',
+      summary: outputSummary(s),
+      info: 'Picture size, frame rate, quality and framing of the exported video. Changing these never reshuffles the montage.',
+      body: <OutputFields settings={s} onChange={ctx.onRender} />,
+      open: { quick: true, advanced: true }
+    },
+    batch: {
+      id: 'batch',
+      title: 'Several videos',
+      summary: batchSummary(s),
+      info: 'Export more than one video from the same project, optionally with a different order in each.',
+      body: <BatchFields settings={s} onChange={ctx.onRender} />,
+      open: { quick: false, advanced: false }
+    }
+  }
+}

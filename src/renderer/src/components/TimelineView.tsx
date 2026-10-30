@@ -5,6 +5,8 @@ import type { AudioTrack } from '../../../shared/types'
 interface Props {
   timeline: Timeline
   audio: AudioTrack[]
+  /** Scene overview row (Advanced Mode). */
+  scenes?: { id: string; label: string; start: number; duration: number }[]
 }
 
 const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
@@ -97,7 +99,7 @@ const LaneCanvas = memo(function LaneCanvas({ spans, span, mirror }: { spans: Sp
   return <canvas ref={ref} className="lane-canvas" title={tip} onMouseMove={onMove} />
 })
 
-export function TimelineView({ timeline, audio }: Props): React.JSX.Element {
+export function TimelineView({ timeline, audio, scenes }: Props): React.JSX.Element {
   const span = Math.max(timeline.videoDuration, timeline.audioDuration, 1)
   const pct = (s: number): string => `${(s / span) * 100}%`
   const tickStep = [5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600].find((s) => span / s <= 12) ?? 7200
@@ -114,6 +116,20 @@ export function TimelineView({ timeline, audio }: Props): React.JSX.Element {
   let audioStart = 0
   return (
     <footer className="timeline">
+      {scenes && (
+        <div className="lane scene-strip">
+          <div className="lane-label">Scenes</div>
+          <div className="lane-track">
+            {scenes.map((s) => (
+              <div key={s.id} className="clip scene" style={{ left: pct(s.start), width: pct(s.duration) }} title={`${s.label} · ${formatTime(s.duration)}`}>
+                <span>
+                  {s.label} · {formatTime(s.duration)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="ruler">
         {ticks.map((t) => (
           <span key={t} style={{ left: pct(t) }}>

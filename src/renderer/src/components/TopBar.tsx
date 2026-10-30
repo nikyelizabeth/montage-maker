@@ -1,0 +1,228 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { JobSummary } from '../../../shared/jobs'
+import type { EditorMode } from '../../../shared/types'
+import { Menu, type MenuItem } from './Menu'
+
+export type View = 'montage' | 'convert' | 'jobs'
+export type SaveStatus = 'saved' | 'unsaved' | 'saving'
+
+interface Props {
+  view: View
+  onView: (v: View) => void
+  mode: EditorMode
+  onMode: (m: EditorMode) => void
+  jobs: JobSummary[]
+  projectName: string
+  filePath: string | null
+  status: SaveStatus
+  undoLabel: string | null
+  redoLabel: string | null
+  onUndo: () => void
+  onRedo: () => void
+  projectItems: MenuItem[]
+  settingsItems: MenuItem[]
+  /** Workspace commands (expand all...), Montage only. */
+  viewItems: MenuItem[]
+  onExport: () => void
+  exportDisabled: boolean
+  exportTitle: string
+  lockTitle: string
+  onLock: () => void
+}
+
+const ACTIVE = new Set(['running', 'queued', 'paused'])
+
+/** Average progress of unfinished jobs, 0..1. */
+function jobsProgress(jobs: JobSummary[]): number {
+  const active = jobs.filter((j) => ACTIVE.has(j.status))
+  if (!active.length) return 0
+  const sum = active.reduce((n, j) => {
+    if (j.type === 'render') return n + (j.render?.fraction ?? 0)
+    return n + (j.total ? (j.done + j.failed + j.skipped) / j.total : 0)
+  }, 0)
+  return sum / active.length
+}
+
+function Ring({ value }: { value: number }): React.JSX.Element {
+  const r = 7
+  const c = 2 * Math.PI * r
+  return (
+    <svg className="ring" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <circle cx="9" cy="9" r={r} className="ring-bg" />
+      <circle cx="9" cy="9" r={r} className="ring-fg" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform="rotate(-90 9 9)" />
+    </svg>
+  )
+}
+
+/** Groups that move into the "More" menu when the window is narrow, first to go first. */
+const HIDE_ORDER = ['view', 'lock', 'settings', 'undo', 'status'] as const
+type Collapsible = (typeof HIDE_ORDER)[number]
+const GAP = 8
+const MORE_WIDTH = 44
+
+export function TopBar(p: Props): React.JSX.Element {
+  const bar = useRef<HTMLElement>(null)
+  const widths = useRef<Partial<Record<Collapsible, number>>>({})
+  const [hidden, setHidden] = useState<Set<Collapsible>>(new Set())
+  const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
+  const montage = p.view === 'montage'
+
+  const fit = useCallback(() => {
+    const el = bar.current
+    if (!el) return
+    for (const n of el.querySelectorAll<HTMLElement>('[data-ov]')) widths.current[n.dataset.ov as Collapsible] = n.offsetWidth
+    let fixed = 0
+    let count = 0
+    for (const n of el.querySelectorAll<HTMLElement>('[data-fixed]')) {
+      fixed += n.offsetWidth
+      count++
+    }
+    const style = getComputedStyle(el)
+    const avail = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const present = HIDE_ORDER.filter((k) => k !== 'view' || montage)
+    let need = fixed + present.reduce((n, k) => n + (widths.current[k] ?? 0) + GAP, 0) + count * GAP
+    const next = new Set<Collapsible>()
+    for (const k of present) {
+      if (need + (next.size ? MORE_WIDTH : 0) <= avail) break
+      next.add(k)
+      need -= (widths.current[k] ?? 0) + GAP
+    }
+    setHidden((prev) => (prev.size === next.size && [...next].every((k) => prev.has(k)) ? prev : next))
+  }, [montage])
+
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [fit])
+  // Widths change with labels (job count, status, mode), so measure after every render.
+  useLayoutEffect(fit)
+
+  const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
+  const show = (k: Collapsible): boolean => !hidden.has(k)
+
+  const more: MenuItem[] = []
+  if (hidden.has('status')) more.push({ label: `${p.projectName} · ${statusText}`, disabled: true })
+  if (hidden.has('undo')) {
+    more.push({ label: p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo', shortcut: 'Ctrl+Z', disabled: !p.undoLabel, onSelect: p.onUndo })
+    more.push({ label: p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo', shortcut: 'Ctrl+Y', disabled: !p.redoLabel, onSelect: p.onRedo })
+  }
+  if (hidden.has('view') && montage) more.push({ label: 'View', items: p.viewItems })
+  if (hidden.has('settings')) more.push({ label: 'Settings', items: p.settingsItems })
+  if (hidden.has('lock')) more.push({ label: 'Lock', shortcut: 'Ctrl+L', title: p.lockTitle, onSelect: p.onLock })
+
+  return (
+    <header className="topbar" ref={bar}>
+      <div className="brand" data-fixed>
+        Montage Maker
+      </div>
+      <span data-fixed>
+        <Menu label="Project ▾" title="New, open and save projects" items={p.projectItems} />
+      </span>
+      <nav className="view-tabs" aria-label="Workspace" data-fixed>
+        {(['montage', 'convert', 'jobs'] as View[]).map((v) => (
+          <button
+            key={v}
+            className={p.view === v ? 'active' : ''}
+            aria-current={p.view === v ? 'page' : undefined}
+            title={v === 'montage' ? 'Build a montage' : v === 'convert' ? 'Convert files to MP4 and other formats' : 'Queued, running and finished jobs'}
+            onClick={() => p.onView(v)}
+          >
+            {v === 'montage' ? 'Montage' : v === 'convert' ? 'Convert' : 'Jobs'}
+            {v === 'jobs' && active > 0 && (
+              <span className="jobs-badge" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done`}>
+                <Ring value={jobsProgress(p.jobs)} />
+                {active}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+      {montage && (
+        <div
+          className="mode-switch"
+          role="radiogroup"
+          aria-label="Editor mode"
+          data-fixed
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+            e.preventDefault()
+            const group = e.currentTarget
+            const next: EditorMode = p.mode === 'quick' ? 'advanced' : 'quick'
+            p.onMode(next)
+            requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus())
+          }}
+        >
+          {(['quick', 'advanced'] as EditorMode[]).map((m) => (
+            <button
+              key={m}
+              role="radio"
+              data-mode={m}
+              tabIndex={p.mode === m ? 0 : -1}
+              aria-checked={p.mode === m}
+              className={p.mode === m ? 'active' : ''}
+              title={m === 'quick' ? 'Guided steps with the essentials' : 'Library, preview, properties and timeline side by side'}
+              onClick={() => p.onMode(m)}
+            >
+              {m === 'quick' ? 'Quick' : 'Advanced'}
+            </button>
+          ))}
+        </div>
+      )}
+      {montage && show('view') && (
+        <span data-ov="view">
+          <Menu label="View ▾" title="Expand, collapse and reset the workspace" items={p.viewItems} />
+        </span>
+      )}
+
+      <div className="topbar-spacer" />
+
+      {show('status') && (
+        <div className={`save-status ${p.status}`} data-ov="status" title={p.filePath ?? 'Not saved to a file yet'}>
+          <span className="project-name">{p.projectName}</span>
+          <span className="status-text">{statusText}</span>
+        </div>
+      )}
+      {show('undo') && (
+        <div className="undo-redo" data-ov="undo">
+          <button
+            className="icon-btn"
+            aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}
+            title={p.undoLabel ? `Undo ${p.undoLabel} (Ctrl+Z)` : 'Nothing to undo'}
+            disabled={!p.undoLabel}
+            onClick={p.onUndo}
+          >
+            ↶
+          </button>
+          <button
+            className="icon-btn"
+            aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}
+            title={p.redoLabel ? `Redo ${p.redoLabel} (Ctrl+Y)` : 'Nothing to redo'}
+            disabled={!p.redoLabel}
+            onClick={p.onRedo}
+          >
+            ↷
+          </button>
+        </div>
+      )}
+      {montage && (
+        <button className="export-btn" data-fixed disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>
+          Export
+        </button>
+      )}
+      {show('settings') && (
+        <span data-ov="settings">
+          <Menu label="Settings ▾" title="Performance, security, storage and preferences" items={p.settingsItems} align="right" />
+        </span>
+      )}
+      {show('lock') && (
+        <button className="lock-btn" data-ov="lock" title={p.lockTitle} onClick={p.onLock}>
+          🔒 Lock
+        </button>
+      )}
+      {hidden.size > 0 && <Menu label="⋯" ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
+    </header>
+  )
+}

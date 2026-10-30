@@ -163,9 +163,12 @@ export function load(project: Project, filePath: string | null, dirty = false): 
   emit({ project, filePath, ready: true })
 }
 
-export function markSaved(filePath: string): void {
-  savedId = topId()
-  looseDirty = false
+/** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */
+export function markSaved(filePath: string, written: Project = state.project): void {
+  if (written === state.project) {
+    savedId = topId()
+    looseDirty = false
+  } else looseDirty = true
   emit({ filePath })
 }
 

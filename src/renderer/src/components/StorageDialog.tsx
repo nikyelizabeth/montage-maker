@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { StorageInfo, StorageKind } from '../../../shared/types'
+
+interface Props {
+  onClose: () => void
+}
+
+const ROWS: { kind: StorageKind | 'work'; label: string; help: string; clear?: string }[] = [
+  {
+    kind: 'renderCache',
+    label: 'Prepared clips',
+    help: 'Clips already encoded for earlier exports, reused so exporting again is faster. Kept only while encryption is off.',
+    clear: 'Clear'
+  },
+  {
+    kind: 'thumbnails',
+    label: 'Thumbnails',
+    help: 'Library previews. They are made again when needed. Encrypted while encryption is on.',
+    clear: 'Clear'
+  },
+  {
+    kind: 'backups',
+    label: 'Project backups',
+    help: 'Copies of projects and sessions from older versions, taken before they were saved in the new format. Encrypted while encryption is on.',
+    clear: 'Delete…'
+  },
+  {
+    kind: 'work',
+    label: 'Temporary work files',
+    help: 'Used while jobs run and cleaned up automatically when they finish or the app starts.'
+  }
+]
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let v = n / 1024
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
+}
+
+/** Sizes of what the app keeps on disk, with the existing clear actions. */
+export function StorageDialog({ onClose }: Props): React.JSX.Element {
+  const [info, setInfo] = useState<StorageInfo | null>(null)
+  const [busy, setBusy] = useState<StorageKind | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [confirmBackups, setConfirmBackups] = useState(false)
+
+  const refresh = useCallback(() => void window.api.storage.info().then(setInfo), [])
+  useEffect(refresh, [refresh])
+
+  const clear = async (kind: StorageKind): Promise<void> => {
+    setBusy(kind)
+    setMessage(null)
+    const res = await window.api.storage.clear(kind)
+    setBusy(null)
+    setConfirmBackups(false)
+    if (!res.ok) setMessage(res.error ?? 'Could not clear it.')
+    refresh()
+  }
+
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="modal storage-dialog" role="dialog" aria-modal="true" aria-labelledby="storage-title">
+        <h2 id="storage-title">Storage and cache</h2>
+        {!info ? (
+          <p className="muted">Measuring…</p>
+        ) : (
+          <table className="storage-table">
+            <tbody>
+              {ROWS.map((r) => {
+                const u = info.usage[r.kind]
+                return (
+                  <tr key={r.kind}>
+                    <td>
+                      <strong>{r.label}</strong>
+                      <div className="hint">{r.help}</div>
+                    </td>
+                    <td className="num">
+                      {formatBytes(u.bytes)}
+                      <div className="hint">
+                        {u.files.toLocaleString()} file{u.files === 1 ? '' : 's'}
+                      </div>
+                    </td>
+                    <td>
+                      {r.clear && r.kind !== 'work' && (
+                        <button
+                          disabled={!u.files || busy !== null}
+                          onClick={() => (r.kind === 'backups' ? setConfirmBackups(true) : void clear(r.kind as StorageKind))}
+                        >
+                          {busy === r.kind ? 'Clearing…' : r.clear}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+        {confirmBackups && (
+          <div className="danger-box" role="alertdialog" aria-label="Delete backups">
+            Delete all project backups? They are the only copies of projects as they were before this version converted them.
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="danger" onClick={() => void clear('backups')}>
+                Delete backups
+              </button>
+              <button onClick={() => setConfirmBackups(false)} autoFocus>
+                Keep them
+              </button>
+            </div>
+          </div>
+        )}
+        {message && <p className="error">{message}</p>}
+        <div className="modal-actions">
+          <button onClick={onClose} autoFocus={!confirmBackups}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -13,6 +13,8 @@ import type {
   SecurityResult,
   SecurityState,
   SessionData,
+  StorageInfo,
+  StorageKind,
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
@@ -60,6 +62,11 @@ const api = {
   saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null } = {}): Promise<string | null> =>
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke('project:open'),
+  openRecent: (file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  storage: {
+    info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
+    clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)
+  },
   onProjectLoaded: (cb: (p: OpenedProject) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),

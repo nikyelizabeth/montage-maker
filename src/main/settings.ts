@@ -6,16 +6,45 @@ import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
-import { DEFAULT_RENDER_SETTINGS, type AppSettings } from '../shared/types'
+import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, type AppSettings, type ModeLayout, type UiPrefs } from '../shared/types'
 
 export function defaultSettings(): AppSettings {
   return {
     outputDir: path.join(app.getPath('videos'), 'Montage Maker'),
+    ui: normalizeUi(undefined),
     render: { ...DEFAULT_RENDER_SETTINGS },
     taskConcurrency: 2,
     convertPresets: [],
     convert: { ...DEFAULT_CONVERT },
     performance: { ...DEFAULT_PERFORMANCE }
+  }
+}
+
+const size = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(2000, Math.max(120, Math.round(v))) : fallback
+
+function normalizeLayout(saved: Partial<ModeLayout> | undefined): ModeLayout {
+  const d = DEFAULT_MODE_LAYOUT
+  const sections: Record<string, boolean> = {}
+  for (const [k, v] of Object.entries(saved?.sections ?? {})) if (typeof v === 'boolean') sections[k] = v
+  return {
+    sections,
+    left: size(saved?.left, d.left),
+    right: size(saved?.right, d.right),
+    bottom: size(saved?.bottom, d.bottom),
+    hidden: { ...d.hidden, ...(saved?.hidden ?? {}) }
+  }
+}
+
+export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
+  const startMode = saved?.startMode === 'quick' || saved?.startMode === 'advanced' ? saved.startMode : 'last'
+  const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
+  return {
+    mode: startMode === 'last' ? last : startMode,
+    startMode,
+    quick: normalizeLayout(saved?.quick),
+    advanced: normalizeLayout(saved?.advanced),
+    recent: Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   }
 }
 
@@ -45,6 +74,7 @@ export async function loadSettings(): Promise<AppSettings | null> {
   }
   const settings: AppSettings = {
     outputDir: saved.outputDir || base.outputDir,
+    ui: normalizeUi(saved.ui),
     render: { ...base.render, ...(saved.render ?? {}) },
     taskConcurrency: saved.taskConcurrency ?? base.taskConcurrency,
     convertPresets: Array.isArray(saved.convertPresets)

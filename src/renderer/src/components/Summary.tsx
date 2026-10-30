@@ -5,10 +5,13 @@ interface Props {
   timeline: Timeline
   settings: RenderSettings
   itemCount: number
+  /** Off when a surrounding section already lists the notes. */
+  showNotes?: boolean
 }
 
-export function Summary({ timeline, settings, itemCount }: Props): React.JSX.Element {
-  const { mediaDuration, audioDuration, videoDuration, lanes, unusedCount } = timeline
+/** Things about the current montage worth pointing out (music cut off, black panels...). */
+export function montageNotes(timeline: Timeline, settings: RenderSettings, itemCount: number): string[] {
+  const { mediaDuration, audioDuration, lanes, unusedCount } = timeline
   const diff = audioDuration - mediaDuration
   const notes: string[] = []
   if (audioDuration > 0 && itemCount > 0 && Math.abs(diff) > 0.5) {
@@ -27,9 +30,18 @@ export function Summary({ timeline, settings, itemCount }: Props): React.JSX.Ele
   }
   const emptyPanels = lanes.filter((l) => l.mirrorOf === null && l.itemCount === 0).map((l) => `P${l.panel + 1}`)
   if (itemCount > 0 && emptyPanels.length) notes.push(`${emptyPanels.join(', ')} ha${emptyPanels.length === 1 ? 's' : 've'} no media and will be black.`)
+  return notes
+}
 
+/** Notes that mean something will look wrong, as opposed to information. */
+export function montageWarnings(timeline: Timeline, settings: RenderSettings, itemCount: number): string[] {
+  return montageNotes(timeline, settings, itemCount).filter((n) => !n.startsWith('Every panel is stretched') && !n.endsWith('Music will loop.'))
+}
+
+export function Summary({ timeline, settings, itemCount, showNotes = true }: Props): React.JSX.Element {
+  const { mediaDuration, audioDuration, videoDuration, lanes } = timeline
   return (
-    <div className="panel summary">
+    <div className="summary">
       <div className="stats">
         <div>
           <label>Media</label>
@@ -53,11 +65,12 @@ export function Summary({ timeline, settings, itemCount }: Props): React.JSX.Ele
           ))}
         </div>
       )}
-      {notes.map((n) => (
-        <div className="note" key={n}>
-          {n}
-        </div>
-      ))}
+      {showNotes &&
+        montageNotes(timeline, settings, itemCount).map((n) => (
+          <div className="note" key={n}>
+            {n}
+          </div>
+        ))}
     </div>
   )
 }

@@ -201,8 +201,50 @@ export interface LegacySession {
   seed: number
 }
 
+export type EditorMode = 'quick' | 'advanced'
+
+/** Workspace layout of one mode: which sections are open and how big the regions are. */
+export interface ModeLayout {
+  /** Section id -> expanded. Missing ids use the section's default. */
+  sections: Record<string, boolean>
+  /** Advanced Mode region sizes in CSS pixels. */
+  left: number
+  right: number
+  bottom: number
+  /** Regions folded down to a thin bar. */
+  hidden: { left: boolean; right: boolean; bottom: boolean }
+}
+
+/** Interface preferences. Kept out of projects and the undo history. */
+export interface UiPrefs {
+  mode: EditorMode
+  /** Which mode new windows open in: the last one used, or always one of them. */
+  startMode: 'last' | EditorMode
+  quick: ModeLayout
+  advanced: ModeLayout
+  /** Most recently opened or saved project files, newest first. */
+  recent: string[]
+}
+
+export const DEFAULT_MODE_LAYOUT: ModeLayout = {
+  sections: {},
+  left: 420,
+  right: 340,
+  bottom: 170,
+  hidden: { left: false, right: false, bottom: false }
+}
+
+export const DEFAULT_UI: UiPrefs = {
+  mode: 'quick',
+  startMode: 'last',
+  quick: DEFAULT_MODE_LAYOUT,
+  advanced: DEFAULT_MODE_LAYOUT,
+  recent: []
+}
+
 export interface AppSettings {
   outputDir: string
+  ui: UiPrefs
   render: RenderSettings
   /** Kept for older versions; `performance` decides how much work runs at once. */
   taskConcurrency: number
@@ -225,6 +267,13 @@ export interface Project {
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
   arrangement: Arrangement
+}
+
+export type StorageKind = 'renderCache' | 'thumbnails' | 'backups'
+
+export interface StorageInfo {
+  usage: Record<StorageKind | 'work', { bytes: number; files: number }>
+  encrypted: boolean
 }
 
 export interface OpenedProject {

@@ -23,6 +23,13 @@ interface Props {
 
 const LAYOUTS: Layout[] = [1, 2, 3, 4, 8]
 
+export function panelsSummary(s: RenderSettings): string {
+  const [W, H] = s.resolution.split('x').map(Number)
+  const { cols, rows } = panelGrid(s.layout, W, H)
+  const grid = s.layout === 1 ? 'Single panel' : `${cols}×${rows} grid`
+  return s.layout === 1 ? grid : `${grid} · ${TIMINGS.find((t) => t.id === s.panelTiming)?.label ?? ''}`
+}
+
 const TIMINGS: { id: PanelTiming; label: string; hint: string }[] = [
   { id: 'independent', label: 'Independent', hint: 'Each panel switches when its own item ends.' },
   { id: 'synced', label: 'Synced', hint: 'All panels switch together; each step lasts as long as its longest item.' },
@@ -106,9 +113,8 @@ export function PanelsPanel({
   const videoNatural = p.videoUseNatural ?? s.videoUseNatural
 
   return (
-    <div className="panel panels">
-      <h3>Panels</h3>
-      <div className="segmented">
+    <div className="panels">
+      <div className="segmented" role="group" aria-label="Number of panels">
         {LAYOUTS.map((l) => (
           <button key={l} className={s.layout === l ? 'active' : ''} onClick={() => onSettings({ layout: l })}>
             {l}

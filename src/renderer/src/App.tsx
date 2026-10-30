@@ -3,17 +3,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
 import { sceneTimeline } from '../../shared/montage/generate'
 import { shuffle } from '../../shared/timeline'
-import type {
-  AppSettings,
-  AssignMode,
-  AudioTrack,
-  MediaItem,
-  OpenedProject,
-  PanelConfig,
-  RelinkMatch,
-  RenderSettings,
-  ScanProgress,
-  SecurityState
+import {
+  DEFAULT_MODE_LAYOUT,
+  type AppSettings,
+  type AssignMode,
+  type AudioTrack,
+  type EditorMode,
+  type ModeLayout,
+  type MediaItem,
+  type OpenedProject,
+  type PanelConfig,
+  type RelinkMatch,
+  type RenderSettings,
+  type ScanProgress,
+  type SecurityState
 } from '../../shared/types'
 import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
@@ -27,11 +30,16 @@ import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
-import { PanelsPanel } from './components/PanelsPanel'
 import { RenderDialog } from './components/RenderDialog'
-import { SettingsPanel } from './components/SettingsPanel'
-import { Summary } from './components/Summary'
 import { TimelineView } from './components/TimelineView'
+import { TopBar, type View } from './components/TopBar'
+import type { MenuItem } from './components/Menu'
+import { QuickView } from './components/QuickView'
+import { AdvancedView } from './components/AdvancedView'
+import { SECTION_IDS, type MontageCtx } from './components/montageSections'
+import { StorageDialog } from './components/StorageDialog'
+import { PreferencesDialog } from './components/PreferencesDialog'
+import { UnsavedDialog } from './components/UnsavedDialog'
 
 /** Undo labels for settings changes. */
 const SETTING_LABELS: Record<string, string> = {
@@ -75,11 +83,16 @@ export default function App(): React.JSX.Element {
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
-  const [view, setView] = useState<'montage' | 'convert' | 'jobs'>('montage')
+  const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
   const [showPerf, setShowPerf] = useState(false)
+  const [showStorage, setShowStorage] = useState(false)
+  const [showPrefs, setShowPrefs] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
+  const unlockedRef = useRef(false)
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -94,6 +107,7 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  unlockedRef.current = unlocked
 
   /** Flags library items whose files are gone (checked in batches in the main process). */
   const checkMissing = useCallback(async (m: MediaItem[], a: AudioTrack[]) => {
@@ -123,7 +137,9 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!unlocked) return
     if (!settings) {
-      void window.api.getSettings().then((s) => s && setSettings(s))
+      void window.api
+        .getSettings()
+        .then((s) => s && setSettings(s.ui.startMode === 'last' ? s : { ...s, ui: { ...s.ui, mode: s.ui.startMode } }))
       return
     }
     if (!sessionLoaded) {
@@ -153,15 +169,6 @@ export default function App(): React.JSX.Element {
     }, 1000)
     return () => window.clearTimeout(sessionTimer.current)
   }, [doc.revision, doc.ready, unlocked])
-
-  // The project's render settings become the defaults for the next new project.
-  useEffect(() => {
-    const s = settingsRef.current
-    if (!doc.ready || !s || s.render === project.render) return
-    setSettings({ ...s, render: project.render })
-    window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => window.api.setSettings({ ...s, render: project.render }).catch(() => {}), 400)
-  }, [project.render, doc.ready])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -220,11 +227,37 @@ export default function App(): React.JSX.Element {
     setSelectedPanel((i) => Math.min(i, layout - 1))
   }, [layout])
 
-  const updateSettings = useCallback((next: AppSettings) => {
+  /** Merges into the latest settings (several changes can land before a re-render) and saves shortly after. */
+  const patchSettings = useCallback((patch: Partial<AppSettings>) => {
+    const cur = settingsRef.current
+    if (!cur) return
+    const next = { ...cur, ...patch }
+    settingsRef.current = next
     setSettings(next)
     window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => window.api.setSettings(next).catch(() => {}), 400)
+    saveTimer.current = window.setTimeout(() => window.api.setSettings(settingsRef.current!).catch(() => {}), 400)
   }, [])
+  const updateSettings = patchSettings
+
+  const setUi = useCallback(
+    (fn: (ui: AppSettings['ui']) => AppSettings['ui']) => {
+      const ui = settingsRef.current?.ui
+      if (ui) patchSettings({ ui: fn(ui) })
+    },
+    [patchSettings]
+  )
+  const setMode = useCallback((mode: EditorMode) => setUi((ui) => ({ ...ui, mode })), [setUi])
+  const setModeLayout = useCallback(
+    (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
+    [setUi]
+  )
+
+  // The project's render settings become the defaults for the next new project.
+  useEffect(() => {
+    const s = settingsRef.current
+    if (!doc.ready || !s || s.render === project.render) return
+    patchSettings({ render: project.render })
+  }, [project.render, doc.ready, patchSettings])
 
   const updateRender = useCallback((patch: Partial<RenderSettings>) => {
     const keys = Object.keys(patch)
@@ -372,13 +405,100 @@ export default function App(): React.JSX.Element {
 
   const timeline = useMemo(() => sceneTimeline(project.arrangement, media), [project.arrangement, media])
 
-  const saveProject = async (plain: boolean): Promise<void> => {
+  const addRecent = useCallback(
+    (file: string) => {
+      const ui = settingsRef.current?.ui
+      if (ui) patchSettings({ ui: { ...ui, recent: [file, ...ui.recent.filter((f) => f !== file)].slice(0, 10) } })
+    },
+    [patchSettings]
+  )
+
+  /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
+  const saveProject = useCallback(
+    async (how: 'save' | 'saveAs' | 'plain'): Promise<boolean> => {
+      const s = store.getState()
+      setSaving(true)
+      try {
+        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: how === 'save' ? s.filePath : null })
+        if (!saved) return false
+        if (how !== 'plain') {
+          store.markSaved(saved, s.project)
+          addRecent(saved)
+        }
+        setNotice(how === 'plain' ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
+        return true
+      } catch (err) {
+        setNotice(`Couldn't save: ${(err as Error).message}`)
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+    [addRecent]
+  )
+
+  /** Runs `run` now, or after asking about unsaved changes (including a library never saved to a file). */
+  const guard = useCallback((action: string, run: () => void) => {
     const s = store.getState()
-    const saved = await window.api.saveProject(s.project, { plain, filePath: plain ? null : s.filePath })
-    if (!saved) return
-    if (!plain) store.markSaved(saved)
-    setNotice(plain ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
-  }
+    const unsaved = s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+    if (unsaved) setPending({ action, run })
+    else run()
+  }, [])
+
+  const newProject = useCallback(
+    () =>
+      guard('with a new project', () => {
+        projectLoaded.current = true
+        store.load(store.emptyProject(settingsRef.current!.render), null)
+        setSelectedPanel(0)
+      }),
+    [guard]
+  )
+  const openProject = useCallback(
+    () =>
+      guard('opening another project', async () => {
+        const opened = await window.api.openProject().catch((err: Error) => {
+          setNotice(err.message)
+          return null
+        })
+        if (!opened) return
+        loadProject(opened)
+        addRecent(opened.filePath)
+      }),
+    [guard, loadProject, addRecent]
+  )
+  const openRecent = useCallback(
+    (file: string) =>
+      guard('opening another project', async () => {
+        const res = await window.api.openRecent(file)
+        if ('error' in res) {
+          setNotice(res.error)
+          const ui = settingsRef.current?.ui
+          if (ui && res.gone) patchSettings({ ui: { ...ui, recent: ui.recent.filter((f) => f !== file) } })
+          return
+        }
+        loadProject(res)
+        addRecent(file)
+      }),
+    [guard, loadProject, addRecent, patchSettings]
+  )
+
+  const commands = useRef({ newProject, openProject, saveProject })
+  commands.current = { newProject, openProject, saveProject }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.ctrlKey || e.altKey || !unlockedRef.current) return
+      const k = e.key.toLowerCase()
+      const c = commands.current
+      if (k === 'n' && !e.shiftKey) c.newProject()
+      else if (k === 'o' && !e.shiftKey) c.openProject()
+      else if (k === 's') void c.saveProject(e.shiftKey ? 'saveAs' : 'save')
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   if (!security) return <div className="loading">Loading…</div>
   const locked = !unlocked
@@ -386,79 +506,98 @@ export default function App(): React.JSX.Element {
   const r = project.render
 
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
+  const mode = settings.ui.mode
+  const modeLayout = settings.ui[mode]
+  const projectName = doc.filePath ? doc.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '') : 'Untitled'
+
+  const recentItems: MenuItem[] = settings.ui.recent.length
+    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, onSelect: () => openRecent(f) }))
+    : [{ label: 'No recent projects', disabled: true }]
+  const projectItems: MenuItem[] = [
+    { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },
+    { label: 'Open…', shortcut: 'Ctrl+O', onSelect: openProject },
+    { label: 'Open recent', items: recentItems },
+    { separator: true, label: '' },
+    { label: 'Save', shortcut: 'Ctrl+S', onSelect: () => void saveProject('save') },
+    { label: 'Save as…', shortcut: 'Ctrl+Shift+S', onSelect: () => void saveProject('saveAs') },
+    ...(security.encrypted
+      ? [
+          {
+            label: 'Save unencrypted copy…',
+            title: "Save a normal project file that can be opened without this app's encryption",
+            onSelect: () => void saveProject('plain')
+          }
+        ]
+      : [])
+  ]
+  const settingsItems: MenuItem[] = [
+    { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
+    { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
+    { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
+    { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) }
+  ]
+  const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
+  const viewItems: MenuItem[] = [
+    { label: 'Expand all sections', onSelect: () => setAllSections(true) },
+    { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
+    { separator: true, label: '' },
+    {
+      label: 'Restore workspace',
+      title: `Reset the ${mode === 'quick' ? 'Quick' : 'Advanced'} Mode sections and region sizes`,
+      onSelect: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT }))
+    }
+  ]
+
+  const ctx: MontageCtx = {
+    project,
+    timeline,
+    library: (
+      <MediaLibrary
+        media={media}
+        settings={r}
+        scan={scan}
+        onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
+        onChange={(fn) => setMedia('Edit library', fn)}
+        onImport={importPaths}
+        onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
+        onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
+        onRelink={(ids) => void startRelink(ids)}
+      />
+    ),
+    music: <AudioPanel audio={audio} onChange={(next) => setAudio('Edit music', next)} onImport={importPaths} />,
+    selectedPanel,
+    onSelectPanel: setSelectedPanel,
+    onRender: updateRender,
+    onPanel: updatePanel,
+    onReroll: () => store.regenerate('Reshuffle panels', true),
+    onExport: () => setRendering(true)
+  }
+  const sceneStrip = project.arrangement.scenes.map((s, i) => ({ id: s.id, label: `Scene ${i + 1}`, start: s.start, duration: s.duration }))
 
   const content = (
     <div className="app" inert={locked} aria-hidden={locked}>
-      <header className="topbar">
-        <div className="brand">Montage Maker</div>
-        <nav className="view-tabs">
-          <button className={view === 'montage' ? 'active' : ''} onClick={() => setView('montage')}>
-            Montage
-          </button>
-          <button className={view === 'convert' ? 'active' : ''} onClick={() => setView('convert')}>
-            Convert
-          </button>
-          <button className={view === 'jobs' ? 'active' : ''} onClick={() => setView('jobs')}>
-            Jobs{activeJobs ? ` (${activeJobs})` : ''}
-          </button>
-        </nav>
-        <div className="topbar-actions">
-          <button
-            className="lock-btn"
-            title={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
-            onClick={lockNow}
-          >
-            🔒 Lock
-          </button>
-          <button title="Lock, recovery, retry limit and encryption" onClick={() => setShowSecurity(true)}>
-            Security…
-          </button>
-          <button title="Hardware, encoders and how much of the computer jobs may use" onClick={() => setShowPerf(true)}>
-            Performance…
-          </button>
-          <button
-            onClick={async () => {
-              const p = await window.api.openProject()
-              if (p) loadProject(p)
-            }}
-          >
-            Open project
-          </button>
-          <button title={doc.filePath ?? undefined} onClick={() => void saveProject(false)}>
-            Save project{doc.dirty ? ' •' : ''}
-          </button>
-          <button
-            onClick={async () => {
-              const saved = await window.api.saveProject(store.getState().project)
-              if (saved) {
-                store.markSaved(saved)
-                setNotice(`Saved ${saved}`)
-              }
-            }}
-          >
-            Save as…
-          </button>
-          {security.encrypted && (
-            <button
-              title="Save a normal project file that can be opened without this app's encryption"
-              onClick={() => void saveProject(true)}
-            >
-              Save unencrypted copy
-            </button>
-          )}
-          <div className="output-dir" title={settings.outputDir}>
-            <span className="muted">Saves to</span> {settings.outputDir}
-          </div>
-          <button
-            onClick={async () => {
-              const dir = await window.api.chooseOutputDir()
-              if (dir) setSettings({ ...settings, outputDir: dir })
-            }}
-          >
-            Change…
-          </button>
-        </div>
-      </header>
+      <TopBar
+        view={view}
+        onView={setView}
+        mode={mode}
+        onMode={setMode}
+        jobs={jobs}
+        projectName={projectName}
+        filePath={doc.filePath}
+        status={saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'}
+        undoLabel={doc.undoLabel}
+        redoLabel={doc.redoLabel}
+        onUndo={store.undo}
+        onRedo={store.redo}
+        projectItems={projectItems}
+        settingsItems={settingsItems}
+        viewItems={viewItems}
+        onExport={() => setRendering(true)}
+        exportDisabled={media.length === 0 || rendering}
+        exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
+        lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
+        onLock={lockNow}
+      />
 
       {view === 'convert' && (
         <ConvertView
@@ -484,48 +623,17 @@ export default function App(): React.JSX.Element {
           onUseOutputs={(id) => void useJobOutputs(id)}
         />
       )}
-      {view === 'montage' && (
-      <main className="workspace">
-        <section className="left">
-          <MediaLibrary
-            media={media}
-            settings={r}
-            scan={scan}
-            onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
-            onChange={(fn) => setMedia('Edit library', fn)}
-            onImport={importPaths}
-            onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
-            onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
-            onRelink={(ids) => void startRelink(ids)}
+      {view === 'montage' &&
+        (mode === 'quick' ? (
+          <QuickView ctx={ctx} layout={modeLayout} onLayout={setModeLayout} footer={<TimelineView timeline={timeline} audio={audio} />} />
+        ) : (
+          <AdvancedView
+            ctx={ctx}
+            layout={modeLayout}
+            onLayout={setModeLayout}
+            timeline={<TimelineView timeline={timeline} audio={audio} scenes={sceneStrip} />}
           />
-          <AudioPanel audio={audio} onChange={(next) => setAudio('Edit music', next)} onImport={importPaths} />
-        </section>
-
-        <aside className="right">
-          <Summary timeline={timeline} settings={r} itemCount={media.length} />
-          <PanelsPanel
-            settings={r}
-            panels={panels}
-            timeline={timeline}
-            selected={Math.min(selectedPanel, layout - 1)}
-            onSelect={setSelectedPanel}
-            onSettings={updateRender}
-            onPanel={updatePanel}
-            onReroll={() => store.regenerate('Reshuffle panels', true)}
-          />
-          <SettingsPanel settings={r} onChange={updateRender} />
-          <button
-            className="render-btn"
-            disabled={media.length === 0 || rendering}
-            onClick={() => setRendering(true)}
-          >
-            {r.batchCount > 1 ? `Render ${r.batchCount} videos` : 'Render MP4'}
-          </button>
-        </aside>
-      </main>
-      )}
-
-      {view === 'montage' && <TimelineView timeline={timeline} audio={audio} />}
+        ))}
 
       {notice && (
         <div className="toast" onClick={() => setNotice(null)}>
@@ -549,6 +657,11 @@ export default function App(): React.JSX.Element {
         <RenderDialog
           project={project}
           jobs={jobs}
+          outputDir={settings.outputDir}
+          onChooseOutputDir={async () => {
+            const dir = await window.api.chooseOutputDir()
+            if (dir) patchSettings({ outputDir: dir })
+          }}
           onRelink={(paths) => {
             const wanted = new Set(paths)
             void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
@@ -564,6 +677,32 @@ export default function App(): React.JSX.Element {
           quality={r.quality}
           onChange={(p) => updateSettings({ ...settings, performance: p })}
           onClose={() => setShowPerf(false)}
+        />
+      )}
+      {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
+      {showPrefs && (
+        <PreferencesDialog
+          ui={settings.ui}
+          onChange={(ui) => patchSettings({ ui })}
+          onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
+          onClose={() => setShowPrefs(false)}
+        />
+      )}
+      {pending && (
+        <UnsavedDialog
+          name={projectName}
+          action={pending.action}
+          onSave={async () => {
+            const run = pending.run
+            setPending(null)
+            if (await saveProject('save')) run()
+          }}
+          onDiscard={() => {
+            const run = pending.run
+            setPending(null)
+            run()
+          }}
+          onCancel={() => setPending(null)}
         />
       )}
     </div>
