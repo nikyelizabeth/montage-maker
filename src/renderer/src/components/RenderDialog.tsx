@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
+import { withoutFiles } from '../../../shared/montage/generate'
 import { formatTime } from '../../../shared/timeline'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { Project } from '../../../shared/types'
@@ -31,9 +32,7 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
   const enqueue = async (skip: string[]): Promise<void> => {
     const drop = new Set(skip)
     // Skipping is only ever done after the user confirms it, and only for the listed files.
-    const p: Project = drop.size
-      ? { ...project, media: project.media.filter((m) => !drop.has(m.path)), audio: project.audio.filter((a) => !drop.has(a.path)) }
-      : project
+    const p: Project = withoutFiles(project, drop)
     if (!p.media.length) {
       setPhase({ kind: 'error', message: 'Nothing left to render after skipping the missing files.' })
       return
@@ -92,7 +91,10 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
             {all.length.toLocaleString()} file{all.length === 1 ? '' : 's'} can't be used
           </h2>
           <p className="muted">
-            The montage won't be changed unless you choose to skip these. Skipping removes them from this render only;
+            The montage won't be changed unless you choose to skip these.{' '}
+            {project.arrangement.edited
+              ? 'Skipping shows black in their place in this render only, so your edited timing stays the same;'
+              : 'Skipping removes them from this render only;'}{' '}
             your library and project stay as they are.
           </p>
           <ul className="problem-list">

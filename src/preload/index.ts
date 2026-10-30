@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AppSettings,
   LockMode,
+  OpenedProject,
   Project,
   RelinkMatch,
   ScanPage,
@@ -55,13 +56,11 @@ const api = {
     ipcRenderer.invoke('media:relink', items),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
-  saveProject: (p: Project, plain = false): Promise<string | null> => ipcRenderer.invoke('project:save', p, plain),
-  openProject: (): Promise<Project | null> => ipcRenderer.invoke('project:open'),
-  onProjectLoaded: (cb: (p: Project) => void): (() => void) => {
-    const listener = (_e: unknown, p: Project): void => cb(p)
-    ipcRenderer.on('project:loaded', listener)
-    return () => ipcRenderer.removeListener('project:loaded', listener)
-  },
+  /** With `filePath` (and not `plain`) saves straight to it; otherwise asks where. */
+  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null } = {}): Promise<string | null> =>
+    ipcRenderer.invoke('project:save', p, opts),
+  openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke('project:open'),
+  onProjectLoaded: (cb: (p: OpenedProject) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
   addRenderJob: (p: Project, skippedInputs: string[]): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs),

@@ -71,6 +71,36 @@ export async function readProjectFile(file: string): Promise<unknown> {
   }
 }
 
+/** Copies of files written by older versions, taken before they're overwritten in the new format. */
+export const backupsDir = (): string => path.join(userDir(), 'backups')
+const BACKUP_KEEP = 30
+
+/**
+ * Backs up raw file bytes, encrypted while encryption is on (already-encrypted files are copied
+ * as is). Names carry only a timestamp and a generic label, never the project's name.
+ */
+async function writeBackup(buf: Buffer, label: string): Promise<string> {
+  await mkdir(backupsDir(), { recursive: true })
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const sealed = isEncryptedBuffer(buf) ? buf : isEncrypted() ? encryptBuffer(requireKey(), buf) : null
+  const out = path.join(backupsDir(), `${stamp}_${label}${sealed ? '.enc' : '.json'}`)
+  await writeFile(out, sealed ?? buf)
+  const names = (await readdir(backupsDir())).sort()
+  for (const old of names.slice(0, Math.max(0, names.length - BACKUP_KEEP))) await rm(path.join(backupsDir(), old), { force: true })
+  return out
+}
+
+export async function backupProjectFile(file: string): Promise<string | null> {
+  const buf = await readFile(file).catch(() => null)
+  return buf ? writeBackup(buf, 'project') : null
+}
+
+export async function backupAppFile(name: AppFile): Promise<string | null> {
+  const file = existsSync(encPath(name)) ? encPath(name) : plainPath(name)
+  const buf = await readFile(file).catch(() => null)
+  return buf ? writeBackup(buf, name) : null
+}
+
 /** Thumbnail cache paths: `<hash>.jpg`, or `<hash>.jpg.enc` while encryption is on. */
 /** Encrypts a freshly generated thumbnail in place when encryption is on. */
 export async function sealThumbnail(jpg: string): Promise<string> {
@@ -93,6 +123,21 @@ export async function readThumbnail(file: string): Promise<Buffer> {
 
 export const isThumbnailPath = (file: string): boolean =>
   path.resolve(path.dirname(file)).toLowerCase() === path.resolve(thumbsDir()).toLowerCase()
+
+async function convertBackups(key: Buffer, encrypt: boolean): Promise<void> {
+  for (const f of await readdir(backupsDir()).catch(() => [] as string[])) {
+    const full = path.join(backupsDir(), f)
+    if (encrypt && f.endsWith('.json')) {
+      await writeFile(`${full.slice(0, -5)}.enc`, encryptBuffer(key, await readFile(full)))
+      await rm(full, { force: true })
+    } else if (!encrypt && f.endsWith('.enc')) {
+      const plain = await readFile(full).then((b) => decryptBuffer(key, b)).catch(() => null)
+      if (!plain) continue
+      await writeFile(`${full.slice(0, -4)}.json`, plain)
+      await rm(full, { force: true })
+    }
+  }
+}
 
 async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
   for (const file of (await readWipeIndex()).projects) {
@@ -119,6 +164,7 @@ export async function encryptAll(key: Buffer): Promise<void> {
   }
   // Cached render segments are plain video; they're only kept while encryption is off.
   await rm(renderCacheDir(), { recursive: true, force: true })
+  await convertBackups(key, true)
   await convertProjects(key, true)
 }
 
@@ -135,6 +181,7 @@ export async function decryptAll(key: Buffer): Promise<void> {
     await writeFile(full.slice(0, -4), decryptBuffer(key, await readFile(full)))
     await rm(full, { force: true })
   }
+  await convertBackups(key, false)
   await convertProjects(key, false)
 }
 
@@ -183,6 +230,7 @@ export async function removeAppData(): Promise<void> {
     await rm(encPath(name), { force: true })
   }
   await rm(thumbsDir(), { recursive: true, force: true })
+  await rm(backupsDir(), { recursive: true, force: true })
   await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(indexPath(), { force: true })
 }

@@ -7,7 +7,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./test/ts-hooks.mjs --test test/*.test.ts"
   },
   "build": {
     "asarUnpack": [
@@ -25,6 +26,7 @@
     "ffmpeg-static": "^5.3.0",
     "ffprobe-static": "^3.1.0",
     "heic-decode": "^2.1.0",
+    "immer": "^11.2.9",
     "sharp": "^0.35.5"
   },
   "devDependencies": {

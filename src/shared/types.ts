@@ -1,4 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
+import type { Arrangement } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
 
 export type MediaKind = 'image' | 'gif' | 'video'
@@ -183,7 +184,17 @@ export interface SecurityResult {
   key?: string
 }
 
+/** Autosaved working state. Older versions saved `LegacySession` instead. */
 export interface SessionData {
+  version: 3
+  project: Project
+  /** Project file the session was opened from or last saved to. */
+  filePath: string | null
+  /** Changed since it was last saved to `filePath`. */
+  dirty: boolean
+}
+
+export interface LegacySession {
   media: MediaItem[]
   audio: AudioTrack[]
   panels: PanelConfig[]
@@ -201,14 +212,34 @@ export interface AppSettings {
   performance: PerformanceSettings
 }
 
+/**
+ * A montage project. `media`, `audio`, `render`, `panels` and `seed` are the recipe the
+ * arrangement is generated from; the arrangement itself is stored so reopening never reshuffles.
+ */
 export interface Project {
-  version: 2
+  version: 3
   media: MediaItem[]
   audio: AudioTrack[]
   render: RenderSettings
   panels: PanelConfig[]
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
+  arrangement: Arrangement
+}
+
+export interface OpenedProject {
+  project: Project
+  filePath: string
+}
+
+/** Version 1 and 2 project files: no stored arrangement. */
+export interface LegacyProject {
+  version?: 1 | 2
+  media?: MediaItem[]
+  audio?: AudioTrack[]
+  render?: Partial<RenderSettings>
+  panels?: PanelConfig[]
+  seed?: number
 }
 
 export interface ImportResult {

@@ -1,19 +1,21 @@
+import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
-import { newSeed, normalizePanels } from '../../shared/project'
-import { buildTimeline, shuffle } from '../../shared/timeline'
+import { sceneTimeline } from '../../shared/montage/generate'
+import { shuffle } from '../../shared/timeline'
 import type {
   AppSettings,
   AssignMode,
   AudioTrack,
   MediaItem,
+  OpenedProject,
   PanelConfig,
-  Project,
   RelinkMatch,
   RenderSettings,
   ScanProgress,
   SecurityState
 } from '../../shared/types'
+import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
 import type { JobSummary } from '../../shared/jobs'
 import { ConvertView } from './components/ConvertView'
@@ -31,6 +33,31 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { Summary } from './components/Summary'
 import { TimelineView } from './components/TimelineView'
 
+/** Undo labels for settings changes. */
+const SETTING_LABELS: Record<string, string> = {
+  photoDuration: 'photo length',
+  gifUseNatural: 'GIF length',
+  gifDuration: 'GIF length',
+  gifMinDuration: 'GIF minimum length',
+  videoUseNatural: 'video length',
+  videoDuration: 'video length',
+  layout: 'layout',
+  panelTiming: 'panel timing',
+  unevenMode: 'uneven panels',
+  videoEnd: 'video end',
+  lengthMode: 'video length mode',
+  loopAudio: 'music loop',
+  audioFadeOut: 'music fade-out',
+  filterMode: 'filter',
+  alternateFilters: 'alternating filters',
+  resolution: 'resolution',
+  fps: 'frame rate',
+  fitMode: 'framing',
+  shuffleEachRender: 'batch shuffle',
+  batchCount: 'number of videos',
+  quality: 'quality'
+}
+
 interface AssignRequest {
   ids: string[]
   title: string
@@ -38,10 +65,9 @@ interface AssignRequest {
 
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [media, setMedia] = useState<MediaItem[]>([])
-  const [audio, setAudio] = useState<AudioTrack[]>([])
-  const [panels, setPanels] = useState<PanelConfig[]>(() => normalizePanels([], 1))
-  const [seed, setSeed] = useState(newSeed)
+  const doc = store.useProjectState()
+  const project = doc.project
+  const { media, audio, panels } = project
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
   const [scan, setScan] = useState<ScanProgress | null>(null)
@@ -59,6 +85,8 @@ export default function App(): React.JSX.Element {
   const sessionTimer = useRef<number | undefined>(undefined)
   const projectLoaded = useRef(false)
   const layoutRef = useRef(1)
+  const settingsRef = useRef<AppSettings | null>(null)
+  settingsRef.current = settings
 
   useEffect(() => {
     window.api.security.get().then(setSecurity)
@@ -80,25 +108,32 @@ export default function App(): React.JSX.Element {
       })
       return changed ? next : list
     }
-    setMedia(mark)
-    setAudio(mark)
+    store.edit(
+      'Check for missing files',
+      (d) => {
+        d.media = castDraft(mark(store.getState().project.media))
+        d.audio = castDraft(mark(store.getState().project.audio))
+      },
+      { record: false, silent: true }
+    )
     if (missing.size) setNotice(`${missing.size.toLocaleString()} files are missing. Use “Relink missing…” to find them.`)
   }, [])
 
   // Settings and the saved library can only be read once the app is unlocked (they may be encrypted).
   useEffect(() => {
     if (!unlocked) return
-    if (!settings) void window.api.getSettings().then((s) => s && setSettings(s))
+    if (!settings) {
+      void window.api.getSettings().then((s) => s && setSettings(s))
+      return
+    }
     if (!sessionLoaded) {
+      setSessionLoaded(true)
       void window.api.getSession().then((s) => {
-        if (s && !projectLoaded.current) {
-          setMedia(s.media)
-          setAudio(s.audio)
-          setPanels(s.panels)
-          setSeed(s.seed)
-          void checkMissing(s.media, s.audio)
-        }
-        setSessionLoaded(true)
+        if (projectLoaded.current) return
+        if (s) {
+          store.load(s.project, s.filePath, s.dirty)
+          void checkMissing(s.project.media, s.project.audio)
+        } else store.load(store.emptyProject(settings.render), null)
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -110,13 +145,39 @@ export default function App(): React.JSX.Element {
   }, [unlocked])
 
   useEffect(() => {
-    if (!sessionLoaded || !unlocked) return
+    if (!doc.ready || !unlocked) return
     window.clearTimeout(sessionTimer.current)
     sessionTimer.current = window.setTimeout(() => {
-      window.api.setSession({ media, audio, panels, seed }).catch(() => {})
+      const s = store.getState()
+      window.api.setSession({ version: 3, project: s.project, filePath: s.filePath, dirty: s.dirty }).catch(() => {})
     }, 1000)
     return () => window.clearTimeout(sessionTimer.current)
-  }, [media, audio, panels, seed, sessionLoaded, unlocked])
+  }, [doc.revision, doc.ready, unlocked])
+
+  // The project's render settings become the defaults for the next new project.
+  useEffect(() => {
+    const s = settingsRef.current
+    if (!doc.ready || !s || s.render === project.render) return
+    setSettings({ ...s, render: project.render })
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => window.api.setSettings({ ...s, render: project.render }).catch(() => {}), 400)
+  }, [project.render, doc.ready])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.ctrlKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      // Text fields keep their own undo.
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' && !e.shiftKey) store.undo()
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) store.redo()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     let last = 0
@@ -153,10 +214,9 @@ export default function App(): React.JSX.Element {
     return () => window.clearTimeout(t)
   }, [notice])
 
-  const layout = settings?.render.layout ?? 1
+  const layout = project.render.layout
   layoutRef.current = layout
   useEffect(() => {
-    setPanels((p) => normalizePanels(p, layout))
     setSelectedPanel((i) => Math.min(i, layout - 1))
   }, [layout])
 
@@ -166,43 +226,52 @@ export default function App(): React.JSX.Element {
     saveTimer.current = window.setTimeout(() => window.api.setSettings(next).catch(() => {}), 400)
   }, [])
 
-  const updateRender = useCallback(
-    (patch: Partial<RenderSettings>) => {
-      if (settings) updateSettings({ ...settings, render: { ...settings.render, ...patch } })
-    },
-    [settings, updateSettings]
-  )
-
-  const loadProject = useCallback((p: Project) => {
-    projectLoaded.current = true
-    setMedia(p.media)
-    setAudio(p.audio)
-    setPanels(p.panels)
-    setSeed(p.seed)
-    void checkMissing(p.media, p.audio)
-    setSettings((prev) => {
-      if (!prev) return prev
-      const next = { ...prev, render: { ...prev.render, ...p.render } }
-      window.api.setSettings(next)
-      return next
+  const updateRender = useCallback((patch: Partial<RenderSettings>) => {
+    const keys = Object.keys(patch)
+    store.edit(`Change ${keys.length === 1 ? (SETTING_LABELS[keys[0]] ?? keys[0]) : 'settings'}`, (d) => Object.assign(d.render, patch), {
+      coalesce: `render:${keys.join(',')}`
     })
-  }, [checkMissing])
+  }, [])
+
+  const loadProject = useCallback(
+    ({ project: p, filePath }: OpenedProject) => {
+      projectLoaded.current = true
+      store.load(p, filePath)
+      void checkMissing(p.media, p.audio)
+    },
+    [checkMissing]
+  )
 
   useEffect(() => window.api.onProjectLoaded(loadProject), [loadProject])
 
   const updatePanel = useCallback((i: number, patch: Partial<PanelConfig>) => {
-    setPanels((p) => p.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+    store.edit(`Change panel ${i + 1}`, (d) => Object.assign(d.panels[i], patch), { coalesce: `panel:${i}:${Object.keys(patch).join(',')}` })
+  }, [])
+
+  const setMedia = useCallback((label: string, fn: (list: MediaItem[]) => MediaItem[], opts?: store.EditOptions) => {
+    const next = fn(store.getState().project.media)
+    store.edit(label, (d) => void (d.media = castDraft(next)), opts)
+  }, [])
+  const setAudio = useCallback((label: string, next: AudioTrack[]) => {
+    store.edit(label, (d) => void (d.audio = castDraft(next)))
   }, [])
 
   // Scan results arrive in pages; each page is appended in one state update.
   useEffect(() => {
     const offPage = window.api.onScanPage((p) => {
       if (p.scanId !== scanRef.current.id) return
-      if (p.media.length) {
-        scanRef.current.newIds.push(...p.media.map((m) => m.id))
-        setMedia((m) => m.concat(p.media))
+      if (p.media.length) scanRef.current.newIds.push(...p.media.map((m) => m.id))
+      if (p.media.length || p.audio.length) {
+        // All pages of one scan are one undo step.
+        store.edit(
+          'Add files',
+          (d) => {
+            if (p.media.length) d.media = castDraft(store.getState().project.media.concat(p.media))
+            if (p.audio.length) d.audio = castDraft(store.getState().project.audio.concat(p.audio))
+          },
+          { coalesce: `scan:${p.scanId}`, sticky: true }
+        )
       }
-      if (p.audio.length) setAudio((a) => a.concat(p.audio))
     })
     const offProgress = window.api.onScanProgress((p) => p.scanId === scanRef.current.id && setScan(p))
     const offDone = window.api.onScanDone((s) => {
@@ -247,8 +316,11 @@ export default function App(): React.JSX.Element {
         const p = to.get(x.id)
         return p ? { ...x, path: p, name: p.split(/[\\/]/).pop()!, missing: undefined } : x
       })
-    setMedia(fix)
-    setAudio(fix)
+    const cur = store.getState().project
+    store.edit('Relink files', (d) => {
+      d.media = castDraft(fix(cur.media))
+      d.audio = castDraft(fix(cur.audio))
+    })
     setRelinkMatches(null)
     setNotice(`Relinked ${to.size.toLocaleString()} files.`)
   }
@@ -271,7 +343,7 @@ export default function App(): React.JSX.Element {
     const to = new Map<string, string>(outs.filter((o) => classifyPath(o.out)).map((o) => [o.src, o.out]))
     const count = media.filter((m) => to.has(m.path)).length
     if (!count) return setNotice('None of these converted files replace photos, GIFs or videos in the library.')
-    setMedia((list) =>
+    setMedia('Use converted files', (list) =>
       list.map((m) => {
         const out = to.get(m.path)
         const kind = out ? classifyPath(out) : null
@@ -290,25 +362,29 @@ export default function App(): React.JSX.Element {
       })
     )
     setNotice(`${count.toLocaleString()} library items now use the converted files. The originals are untouched.`)
-  }, [media])
+  }, [media, setMedia])
 
   const applyAssign = (targets: number[], mode: AssignMode): void => {
     if (!assign) return
-    setMedia((m) => assignItems(m, new Set(assign.ids), targets, mode))
+    setMedia('Assign to panels', (m) => assignItems(m, new Set(assign.ids), targets, mode))
     setAssign(null)
   }
 
-  const timeline = useMemo(
-    () => (settings ? buildTimeline(media, audio, panels, settings.render, seed) : null),
-    [media, audio, panels, settings, seed]
-  )
+  const timeline = useMemo(() => sceneTimeline(project.arrangement, media), [project.arrangement, media])
+
+  const saveProject = async (plain: boolean): Promise<void> => {
+    const s = store.getState()
+    const saved = await window.api.saveProject(s.project, { plain, filePath: plain ? null : s.filePath })
+    if (!saved) return
+    if (!plain) store.markSaved(saved)
+    setNotice(plain ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
+  }
 
   if (!security) return <div className="loading">Loading…</div>
   const locked = !unlocked
-  if (!settings || !timeline) return locked ? <LockScreen state={security} /> : <div className="loading">Loading…</div>
-  const r = settings.render
+  if (!settings || !doc.ready) return locked ? <LockScreen state={security} /> : <div className="loading">Loading…</div>
+  const r = project.render
 
-  const project: Project = { version: 2, media, audio, render: r, panels, seed }
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
 
   const content = (
@@ -348,21 +424,24 @@ export default function App(): React.JSX.Element {
           >
             Open project
           </button>
+          <button title={doc.filePath ?? undefined} onClick={() => void saveProject(false)}>
+            Save project{doc.dirty ? ' •' : ''}
+          </button>
           <button
             onClick={async () => {
-              const saved = await window.api.saveProject(project)
-              if (saved) setNotice(`Saved ${saved}`)
+              const saved = await window.api.saveProject(store.getState().project)
+              if (saved) {
+                store.markSaved(saved)
+                setNotice(`Saved ${saved}`)
+              }
             }}
           >
-            Save project
+            Save as…
           </button>
           {security.encrypted && (
             <button
               title="Save a normal project file that can be opened without this app's encryption"
-              onClick={async () => {
-                const saved = await window.api.saveProject(project, true)
-                if (saved) setNotice(`Saved unencrypted copy to ${saved}`)
-              }}
+              onClick={() => void saveProject(true)}
             >
               Save unencrypted copy
             </button>
@@ -413,13 +492,13 @@ export default function App(): React.JSX.Element {
             settings={r}
             scan={scan}
             onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
-            onChange={setMedia}
+            onChange={(fn) => setMedia('Edit library', fn)}
             onImport={importPaths}
-            onShuffle={() => setMedia((m) => shuffle(m))}
+            onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
             onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
             onRelink={(ids) => void startRelink(ids)}
           />
-          <AudioPanel audio={audio} onChange={setAudio} onImport={importPaths} />
+          <AudioPanel audio={audio} onChange={(next) => setAudio('Edit music', next)} onImport={importPaths} />
         </section>
 
         <aside className="right">
@@ -432,7 +511,7 @@ export default function App(): React.JSX.Element {
             onSelect={setSelectedPanel}
             onSettings={updateRender}
             onPanel={updatePanel}
-            onReroll={() => setSeed(newSeed())}
+            onReroll={() => store.regenerate('Reshuffle panels', true)}
           />
           <SettingsPanel settings={r} onChange={updateRender} />
           <button

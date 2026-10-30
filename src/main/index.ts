@@ -9,6 +9,7 @@ import {
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -58,6 +59,8 @@ import {
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import {
+  backupAppFile,
+  backupProjectFile,
   decryptAll,
   encryptAll,
   isThumbnailPath,
@@ -70,7 +73,7 @@ import {
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
-import { normalizeProject } from '../shared/project'
+import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ConvertRequestItem, RenderCheck } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
@@ -81,6 +84,7 @@ import {
   VIDEO_EXTS,
   type AppSettings,
   type LockMode,
+  type OpenedProject,
   type Project,
   type RetryPolicy,
   type SecurityOptions,
@@ -114,7 +118,7 @@ async function sendPendingProject(): Promise<void> {
   pendingProjectArg = null
   try {
     const project = normalizeProject((await readProjectFile(file)) as Partial<Project>)
-    win.webContents.send('project:loaded', project)
+    win.webContents.send('project:loaded', { project, filePath: file } satisfies OpenedProject)
     await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
   } catch {
     // Not a readable project file; start empty.
@@ -179,10 +183,19 @@ function registerIpc(): void {
     return settings.outputDir
   })
 
-  handle('session:get', () => readAppJson<SessionData>('session'))
+  handle('session:get', async () => {
+    const raw = await readAppJson<unknown>('session')
+    if (!raw) return null
+    const current = (await ensureSettings()) ?? defaultSettings()
+    const session = normalizeSession(raw, current.render)
+    // The next autosave rewrites it in the new format; keep the old one first.
+    if ((raw as { version?: number }).version !== session?.version) await backupAppFile('session')
+    return session
+  })
   handle('session:set', async (_e, data: SessionData) => {
     await writeAppJson('session', data, true)
-    await updateWipeIndex({ media: [...data.media.map((m) => m.path), ...data.audio.map((a) => a.path)] })
+    const p = data.project
+    await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
 
   handle('security:get', () => getSecurityState(), true)
@@ -279,18 +292,28 @@ function registerIpc(): void {
     return relink(items, res.filePaths[0], new AbortController().signal)
   })
 
-  handle('project:save', async (_e, project: Project, plain: boolean) => {
-    const res = await dialog.showSaveDialog(win!, {
-      title: plain ? 'Save unencrypted copy' : 'Save project',
-      defaultPath: 'My Montage.montage.json',
-      filters: [{ name: 'Montage project', extensions: ['json'] }]
-    })
-    if (res.canceled || !res.filePath) return null
-    await writeProjectFile(res.filePath, project, !!plain)
-    await updateWipeIndex({ addProjects: [res.filePath], media: project.media.map((m) => m.path) })
-    return res.filePath
+  /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
+  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null } = {}) => {
+    const plain = !!opts.plain
+    let file = !plain && opts.filePath ? str(opts.filePath) : null
+    if (!file) {
+      const res = await dialog.showSaveDialog(win!, {
+        title: plain ? 'Save unencrypted copy' : 'Save project',
+        defaultPath: opts.filePath ?? 'My Montage.montage.json',
+        filters: [{ name: 'Montage project', extensions: ['json'] }]
+      })
+      if (res.canceled || !res.filePath) return null
+      file = res.filePath
+    }
+    if (existsSync(file)) {
+      const old = await readProjectFile(file).catch(() => null)
+      if (old === null || isLegacyProject(old)) await backupProjectFile(file)
+    }
+    await writeProjectFile(file, project, plain)
+    await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    return file
   })
-  handle('project:open', async () => {
+  handle('project:open', async (): Promise<OpenedProject | null> => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
       properties: ['openFile'],
@@ -299,7 +322,7 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     const project = normalizeProject((await readProjectFile(res.filePaths[0])) as Partial<Project>)
     await updateWipeIndex({ addProjects: [res.filePaths[0]], media: project.media.map((m) => m.path) })
-    return project
+    return { project, filePath: res.filePaths[0] }
   })
 
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {

@@ -12,7 +12,11 @@ import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
-import { buildTimeline, panelGrid, shuffle, type Clip, type Lane, type Timeline } from '../shared/timeline'
+import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
+import type { Arrangement } from '../shared/montage/model'
+import { clipFrames } from '../shared/montage/resolve'
+import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { AudioTrack, FilterName, Flip, MediaItem, Project, RenderProgress, RenderSettings } from '../shared/types'
 
 const FILTERS: Record<FilterName, string> = {
@@ -30,7 +34,6 @@ const SEGMENT_CRF = 18
 const CONCAT_CHUNK = 500
 const CACHE_CAP_BYTES = 8e9
 
-const even = (n: number): number => Math.max(2, Math.floor(n / 2) * 2)
 const sec = (n: number): string => n.toFixed(3)
 
 /** One clip encoded at panel size: exactly `frames` frames. */
@@ -94,12 +97,8 @@ function planLanes(timeline: Timeline, s: RenderSettings, cw: number, ch: number
     .map((lane) => {
       const segments: Segment[] = []
       for (const clip of lane.clips) {
-        const f0 = Math.round(clip.start * F)
-        const f1 = Math.round((clip.start + clip.duration) * F)
-        const frames = f1 - f0
+        const { frames, play } = clipFrames(clip, F)
         if (frames <= 0) continue
-        const hold = Math.min(frames - 1, Math.round(clip.hold * F))
-        const play = Math.max(1, frames - Math.max(0, hold))
         const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
         const key = segmentKey(clip, frames, play, s, cw, ch, sig, tag)
         segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play })
@@ -210,6 +209,7 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
 
 function composeArgs(
   timeline: Timeline,
+  rects: PxRect[],
   laneFiles: Map<number, string>,
   audioFile: string | null,
   s: RenderSettings,
@@ -218,10 +218,7 @@ function composeArgs(
   enc: EncoderRef | null,
   threads: number
 ): string[] {
-  const [W, H] = s.resolution.split('x').map(Number)
-  const { cols, rows } = panelGrid(s.layout, W, H)
-  const cw = even(W / cols)
-  const ch = even(H / rows)
+  const [W, H] = parseResolution(s.resolution)
   const duration = Math.round(timeline.videoDuration * s.fps) / s.fps
   const lanes = timeline.lanes
   const sources = [...laneFiles.keys()]
@@ -251,7 +248,10 @@ function composeArgs(
   const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
   if (lanes.length === 1) parts.push(`[p0]${padFull}[v]`)
   else {
-    const layout = lanes.map((_, i) => `${(i % cols) * cw}_${Math.floor(i / cols) * ch}`).join('|')
+    // xstack's block is padded to the centre, so positions are relative to the top-left cell.
+    const x0 = Math.min(...rects.map((r) => r.x))
+    const y0 = Math.min(...rects.map((r) => r.y))
+    const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
     parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`)
   }
   if (!enc) {
@@ -282,18 +282,19 @@ export function outputName(index: number, count: number, d = new Date()): string
   return `Montage_${stampText}${count > 1 ? `_${index + 1}` : ''}.mp4`
 }
 
-/** The timeline a batch video uses (shuffled per video when that option is on). */
-export function batchTimeline(project: Project, b: number): Timeline {
-  const s = project.render
-  const media = s.shuffleEachRender ? shuffle(project.media) : project.media
-  return buildTimeline(media, project.audio, project.panels, s, project.seed + b)
+/**
+ * The arrangement a batch video uses: the project's own (what the preview shows) for the first,
+ * then seed + batch for the rest, shuffled per video when that option is on.
+ */
+export function batchArrangement(project: Project, b: number): Arrangement {
+  return b === 0 ? project.arrangement : generateArrangement(project, { batch: b })
 }
 
 /** Rough bytes for the disk check: segments + panel streams in the cache/work area, plus the final file. */
-export function estimateBytes(project: Project): { work: number; output: number } {
+export function estimateBytes(project: Project, timeline?: Timeline): { work: number; output: number } {
   const s = project.render
-  const [W, H] = s.resolution.split('x').map(Number)
-  const t = batchTimeline(project, 0)
+  const [W, H] = parseResolution(s.resolution)
+  const t = timeline ?? sceneTimeline(project.arrangement, project.media)
   const pixelsPerSecond = W * H * s.fps
   const output = t.videoDuration * (pixelsPerSecond * 0.08 + 192_000) / 8
   const laneSeconds = t.lanes.reduce((n, l) => n + l.length, 0)
@@ -305,18 +306,21 @@ export function estimateBytes(project: Project): { work: number; output: number 
 export async function renderBatch(project: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
   const s = project.render
   const { signal } = hooks
-  const timeline = batchTimeline(project, b)
+  const arrangement = batchArrangement(project, b)
+  if (arrangement.scenes.length !== 1) throw new Error('This version can only render single-scene montages.')
+  const timeline = sceneTimeline(arrangement, project.media)
   const total = Math.round(timeline.videoDuration * s.fps) / s.fps
   if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
 
-  const [W, H] = s.resolution.split('x').map(Number)
-  const { cols, rows } = panelGrid(s.layout, W, H)
-  const cw = even(W / cols)
-  const ch = even(H / rows)
+  const [W, H] = parseResolution(s.resolution)
+  const rects = panelRects(arrangement.scenes[0].layout, W, H)
+  if (rects.some((r) => r.w !== rects[0].w || r.h !== rects[0].h)) throw new Error('Panels of different sizes are not supported yet.')
+  const cw = rects[0].w
+  const ch = rects[0].h
   await mkdir(renderCacheDir(), { recursive: true })
   await markOutputDir(path.dirname(outFile))
 
-  const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } })
+  const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, timeline)
   const space = await checkSpace([
     { dir: renderCacheDir(), bytes: est.work },
     { dir: path.dirname(outFile), bytes: est.output }
@@ -442,9 +446,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     hooks.onTiming?.('stitch', Date.now() - t0)
     if (hooks.onTiming) {
       t0 = Date.now()
-      await runFfmpeg(composeArgs(timeline, laneFiles, null, s, '', null, plan.composeThreads), { signal })
+      await runFfmpeg(composeArgs(timeline, rects, laneFiles, null, s, '', null, plan.composeThreads), { signal })
       hooks.onTiming('composeOnly', Date.now() - t0)
-      if (hooks.referenceOut) await runFfmpeg(composeArgs(timeline, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
+      if (hooks.referenceOut) await runFfmpeg(composeArgs(timeline, rects, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
     }
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
@@ -457,7 +461,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       await scheduler.run(
         want,
         () =>
-          runFfmpeg(composeArgs(timeline, laneFiles, audioFile, s, part, enc, threads), {
+          runFfmpeg(composeArgs(timeline, rects, laneFiles, audioFile, s, part, enc, threads), {
             signal,
             onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
           }),

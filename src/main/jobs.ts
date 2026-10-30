@@ -13,6 +13,8 @@ import { isEncrypted, isLocked } from './security'
 import { readAppJson, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir } from './work'
 import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
+import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
+import { normalizeProject } from '../shared/montage/migrate'
 import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import type { MediaItem, Project, RenderProgress } from '../shared/types'
@@ -124,6 +126,8 @@ export async function loadJobs(): Promise<void> {
       for (const u of job.units) if (u.status === 'running') u.status = 'pending'
       if (job.status !== 'done' && job.status !== 'cancelled') await removeParts(job)
     } else {
+      // Queued by an earlier version: give it the arrangement it would have rendered.
+      if (job.project.version !== 3) job.project = normalizeProject(job.project)
       for (const b of job.batches) if (b.status === 'running') b.status = 'pending'
     }
   }
@@ -317,7 +321,9 @@ export async function addConvertJob(
   return { ok: true, id: job.id, count: toConvert }
 }
 
-export function addRenderJob(project: Project, outputDir: string, skippedInputs: string[]): string {
+export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[]): string {
+  const p = normalizeProject(input)
+  const project = needsRegenerate(p.arrangement, p) ? { ...p, arrangement: generateArrangement(p) } : p
   const count = Math.max(1, Math.floor(project.render.batchCount))
   const job: RenderJob = {
     id: randomUUID(),

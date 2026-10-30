@@ -12,7 +12,7 @@ import { scheduler } from './scheduler'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { DEFAULT_CONVERT } from '../shared/convert'
-import { normalizeProject } from '../shared/project'
+import { normalizeProject } from '../shared/montage/migrate'
 import {
   CPU_ENCODER,
   encoderLabel,

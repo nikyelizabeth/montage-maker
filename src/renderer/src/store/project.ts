@@ -1,0 +1,189 @@
+import { applyPatches, current, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer'
+import { useSyncExternalStore } from 'react'
+import { generateArrangement, recipeHash } from '../../../shared/montage/generate'
+import { normalizePanels, newSeed } from '../../../shared/project'
+import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
+
+enablePatches()
+
+/** One undoable change. Patches reference the (frozen) state, so big arrays aren't copied. */
+interface Step {
+  id: number
+  label: string
+  patches: Patch[]
+  inverse: Patch[]
+  /** Consecutive edits with the same key merge into one step (typing, dragging, scan pages). */
+  key?: string
+  at: number
+  weight: number
+}
+
+export interface ProjectState {
+  project: Project
+  filePath: string | null
+  /** False until the autosaved session (or a new project) has been loaded. */
+  ready: boolean
+  dirty: boolean
+  undoLabel: string | null
+  redoLabel: string | null
+  /** Bumped by every change; lets callers tell edits apart cheaply. */
+  revision: number
+}
+
+export interface EditOptions {
+  /** Merge with the previous step when it has the same key and came within `COALESCE_MS` (or always for `sticky`). */
+  coalesce?: string
+  sticky?: boolean
+  /** Bookkeeping that shouldn't be undoable (missing-file flags). */
+  record?: boolean
+  /** With `record: false`: doesn't make the project unsaved. */
+  silent?: boolean
+}
+
+const MAX_STEPS = 200
+/** Rough cap on what the history keeps alive: patch count plus replaced array lengths. */
+const MAX_WEIGHT = 2_000_000
+const COALESCE_MS = 1200
+
+export function emptyProject(render: RenderSettings): Project {
+  const base = { media: [], audio: [], render, panels: normalizePanels([], render.layout), seed: newSeed() }
+  return { version: 3, ...base, arrangement: generateArrangement(base) }
+}
+
+let state: ProjectState = {
+  project: emptyProject(DEFAULT_RENDER_SETTINGS),
+  filePath: null,
+  ready: false,
+  dirty: false,
+  undoLabel: null,
+  redoLabel: null,
+  revision: 0
+}
+let past: Step[] = []
+let future: Step[] = []
+let nextId = 1
+/** Id of the newest step when last saved; undoing or redoing back to it makes the project clean again. */
+let savedId = 0
+/** Unsaved changes that aren't in the history (restored dirty session, cleared history). */
+let looseDirty = false
+const listeners = new Set<() => void>()
+
+const topId = (): number => past.at(-1)?.id ?? 0
+
+function clearHistory(): void {
+  looseDirty ||= topId() !== savedId
+  past = []
+  future = []
+  savedId = 0
+}
+
+function emit(patch: Partial<ProjectState>): void {
+  state = {
+    ...state,
+    ...patch,
+    dirty: looseDirty || topId() !== savedId,
+    undoLabel: past.at(-1)?.label ?? null,
+    redoLabel: future.at(-1)?.label ?? null,
+    revision: state.revision + 1
+  }
+  for (const l of listeners) l()
+}
+
+function weigh(patches: Patch[]): number {
+  let w = 0
+  for (const p of patches) w += 1 + (Array.isArray(p.value) ? p.value.length : 0)
+  return w
+}
+
+function trimHistory(): void {
+  let total = past.reduce((n, s) => n + s.weight, 0)
+  while (past.length > MAX_STEPS || (total > MAX_WEIGHT && past.length > 1)) total -= past.shift()!.weight
+}
+
+/** Keeps panels in step with the layout and regenerates the arrangement when the recipe changed. */
+function settle(d: Draft<Project>): void {
+  if (d.panels.length < d.render.layout) d.panels = normalizePanels(current(d.panels), d.render.layout)
+  if (d.arrangement.edited) return
+  const now = current(d) as Project
+  if (recipeHash(now) !== now.arrangement.generatedFrom) d.arrangement = generateArrangement(now) as Draft<Project['arrangement']>
+}
+
+export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions = {}): void {
+  const [next, patches, inverse] = produceWithPatches(state.project, (d) => {
+    recipe(d)
+    settle(d)
+  })
+  if (!patches.length) return
+  if (opts.record === false) {
+    // Stored steps may point into what just changed; keep them valid by dropping them.
+    if (patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
+    if (!opts.silent) looseDirty = true
+    emit({ project: next })
+    return
+  }
+  const now = Date.now()
+  const last = past.at(-1)
+  if (opts.coalesce && last?.key === opts.coalesce && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
+    last.patches = last.patches.concat(patches)
+    last.inverse = inverse.concat(last.inverse)
+    last.at = now
+    last.weight += weigh(patches) + weigh(inverse)
+    if (last.id === savedId) last.id = nextId++
+  } else {
+    past.push({ id: nextId++, label, patches, inverse, key: opts.coalesce, at: now, weight: weigh(patches) + weigh(inverse) })
+  }
+  future = []
+  trimHistory()
+  emit({ project: next })
+}
+
+function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
+  const step = from.pop()
+  if (!step) return
+  try {
+    const project = applyPatches(state.project, pick(step))
+    to.push(step)
+    emit({ project })
+  } catch {
+    // A patch no longer applies (shouldn't happen); start a clean history rather than corrupt the project.
+    clearHistory()
+    emit({})
+  }
+}
+
+export const undo = (): void => move(past, future, (s) => s.inverse)
+export const redo = (): void => move(future, past, (s) => s.patches)
+
+/** Replaces the project (open, new, session restore). History starts fresh. */
+export function load(project: Project, filePath: string | null, dirty = false): void {
+  past = []
+  future = []
+  savedId = 0
+  looseDirty = dirty
+  emit({ project, filePath, ready: true })
+}
+
+export function markSaved(filePath: string): void {
+  savedId = topId()
+  looseDirty = false
+  emit({ filePath })
+}
+
+/** Builds a fresh arrangement from the recipe, discarding hand edits (callers confirm first). */
+export function regenerate(label: string, reseed = false): void {
+  edit(label, (d) => {
+    if (reseed) d.seed = newSeed()
+    d.arrangement = generateArrangement(current(d) as Project) as Draft<Project['arrangement']>
+  })
+}
+
+export const getState = (): ProjectState => state
+
+export function subscribe(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useProjectState(): ProjectState {
+  return useSyncExternalStore(subscribe, getState)
+}

@@ -1,4 +1,4 @@
-import { DEFAULT_RENDER_SETTINGS, type MediaItem, type PanelConfig, type Project } from './types'
+import type { PanelConfig } from './types'
 
 export function defaultPanel(): PanelConfig {
   return {
@@ -25,18 +25,4 @@ export function normalizePanels(panels: PanelConfig[] | undefined, n: number): P
 
 export function newSeed(): number {
   return Math.floor(Math.random() * 2 ** 31)
-}
-
-/** Accepts version 1 or 2 project files. */
-export function normalizeProject(raw: Partial<Project> & { version?: number }): Project {
-  const render = { ...DEFAULT_RENDER_SETTINGS, ...(raw.render ?? {}) }
-  const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
-  return {
-    version: 2,
-    media,
-    audio: raw.audio ?? [],
-    render,
-    panels: normalizePanels(raw.panels, render.layout),
-    seed: raw.seed ?? newSeed()
-  }
 }
