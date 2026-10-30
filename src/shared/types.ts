@@ -269,7 +269,14 @@ export interface Project {
   arrangement: Arrangement
 }
 
-export type StorageKind = 'renderCache' | 'thumbnails' | 'backups'
+/** A file the live preview wants a proxy (small stand-in) for. */
+export interface ProxyRequest {
+  path: string
+  kind: MediaKind
+}
+export type ProxyResult = { path: string; file: string } | { path: string; error: string }
+
+export type StorageKind = 'renderCache' | 'proxies' | 'thumbnails' | 'backups'
 
 export interface StorageInfo {
   usage: Record<StorageKind | 'work', { bytes: number; files: number }>

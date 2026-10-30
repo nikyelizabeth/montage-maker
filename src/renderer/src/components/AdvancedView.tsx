@@ -117,7 +117,7 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
       {hidden.left ? <div /> : splitter('left')}
       <div className="region center">
         <header className="region-head">
-          <h2>Overview</h2>
+          <h2>Preview</h2>
         </header>
         <div className="region-body">{defs.overview.body}</div>
       </div>

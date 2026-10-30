@@ -22,6 +22,7 @@ export interface MontageCtx {
   timeline: Timeline
   library: React.ReactNode
   music: React.ReactNode
+  preview: React.ReactNode
   selectedPanel: number
   onSelectPanel: (i: number) => void
   onRender: (patch: Partial<RenderSettings>) => void
@@ -116,11 +117,16 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
     },
     overview: {
       id: 'overview',
-      title: 'Overview',
+      title: 'Preview',
       summary: `${formatTime(timeline.videoDuration)} final video`,
       warnings: [],
-      info: 'Lengths of the media, the music and the finished video, and of each panel.',
-      body: <Summary timeline={timeline} settings={s} itemCount={p.media.length} />,
+      info: 'Plays the montage as it will be exported (at a lower resolution), with the music. Below: lengths of the media, the music, the video and each panel.',
+      body: (
+        <>
+          {ctx.preview}
+          <Summary timeline={timeline} settings={s} itemCount={p.media.length} />
+        </>
+      ),
       open: { quick: true, advanced: true }
     },
     filters: {

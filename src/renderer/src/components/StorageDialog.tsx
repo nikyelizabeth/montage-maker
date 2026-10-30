@@ -13,6 +13,12 @@ const ROWS: { kind: StorageKind | 'work'; label: string; help: string; clear?: s
     clear: 'Clear'
   },
   {
+    kind: 'proxies',
+    label: 'Preview copies',
+    help: 'Small copies of videos, GIFs and some photos that the live preview plays. Made again when needed. With encryption on they are deleted when the app locks or closes.',
+    clear: 'Clear'
+  },
+  {
     kind: 'thumbnails',
     label: 'Thumbnails',
     help: 'Library previews. They are made again when needed. Encrypted while encryption is on.',

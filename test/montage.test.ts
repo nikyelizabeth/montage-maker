@@ -4,7 +4,7 @@ import { generateArrangement, needsRegenerate, recipeHash, sceneTimeline } from 
 import { panelRects } from '../src/shared/montage/layouts'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../src/shared/montage/migrate'
 import type { Recipe } from '../src/shared/montage/model'
-import { clipFrames, clipIndexAt, fitRect, panelFrameAt } from '../src/shared/montage/resolve'
+import { clipFrames, clipIndexAt, decodeTime, fitRect, musicAt, musicGain, musicPlan, panelFrameAt } from '../src/shared/montage/resolve'
 import { normalizePanels } from '../src/shared/project'
 import { buildTimeline, panelGrid, type Timeline } from '../src/shared/timeline'
 import { DEFAULT_RENDER_SETTINGS, type Layout, type MediaItem, type RenderSettings } from '../src/shared/types'
@@ -196,9 +196,9 @@ test('grid rectangles match the original xstack placement', () => {
       const rects = panelRects({ kind: 'auto-grid', count: n }, W, H)
       assert.equal(rects.length, n)
       rects.forEach((rc, i) => {
-        // xstack placed cells at (i % cols) * cw, then padded the block to the centre.
-        assert.equal(rc.x, (i % cols) * cw + Math.floor((W - cols * cw) / 2))
-        assert.equal(rc.y, Math.floor(i / cols) * ch + Math.floor((H - rows * ch) / 2))
+        // xstack placed cells at (i % cols) * cw, then pad centred the block on an even offset.
+        assert.equal(rc.x, (i % cols) * cw + Math.floor((W - cols * cw) / 4) * 2)
+        assert.equal(rc.y, Math.floor(i / cols) * ch + Math.floor((H - rows * ch) / 4) * 2)
         assert.equal(rc.w, cw)
         assert.equal(rc.h, ch)
       })
@@ -224,7 +224,7 @@ test('frame lookup follows offsets, holds and video loops', () => {
   const end = panelFrameAt(scene, p1, scene.duration - 1 / fps, fps, (id) => byId.get(id))
   assert.ok(end)
   const cf = clipFrames(last, fps)
-  if (end.clip.id === last.id && last.hold > 0) assert.ok(end.sourceTime <= (cf.play - 1) / fps + 1e-9)
+  if (end.clip.id === last.id && last.hold > 0) assert.ok(end.sourceTime < (cf.play - 0.5) / fps)
   // Videos loop within their natural length.
   for (let t = 0; t < scene.duration; t += 0.37) {
     const x = panelFrameAt(scene, p1, t, fps, (id) => byId.get(id))
@@ -246,4 +246,40 @@ test('fitRect letterboxes for contain and crops for cover', () => {
   assert.equal(v.sh, 1080)
   assert.equal(v.sw, 960)
   assert.equal(v.sx, 480)
+  // Contain keeps even sizes and floors the centring offset, like scale + pad.
+  const o = fitRect(400, 300, 426, 720, 'contain')
+  assert.equal(o.dw, 426)
+  assert.equal(o.dh, 320)
+  assert.equal(o.dy, 200)
+})
+
+test('decode times pick the source frame the fps filter picks', () => {
+  // Last source frame with round(pts * fps) <= k, i.e. pts < (k + 0.5) / fps.
+  const exportPick = (k: number, srcFps: number, fps: number): number => {
+    let m = 0
+    while (Math.round(((m + 1) * fps) / srcFps) <= k) m++
+    return m
+  }
+  const decoderPick = (t: number, srcFps: number): number => Math.floor(t * srcFps + 1e-9)
+  for (const [srcFps, fps] of [[30, 30], [30, 25], [24, 30], [60, 30], [25, 60], [29.97, 30]]) {
+    for (let k = 0; k < 200; k++) assert.equal(decoderPick(decodeTime(k, fps, null), srcFps), exportPick(k, srcFps, fps), `${srcFps}->${fps} frame ${k}`)
+  }
+  // Looping wraps at the natural length.
+  assert.ok(Math.abs(decodeTime(191, 30, 6) - (11.5 / 30 - 0.0005)) < 1e-9)
+})
+
+test('music plan places, loops, ends and fades like the export mix', () => {
+  const once = musicPlan([{ duration: 4 }, { duration: 3 }], false, 2, 10)
+  assert.deepEqual(once.parts.map((p) => [p.track, p.start]), [[0, 0], [1, 4]])
+  assert.equal(once.end, 7)
+  assert.deepEqual(musicAt(once, 5), { part: 1, offset: 1 })
+  assert.equal(musicAt(once, 8), null)
+  const looped = musicPlan([{ duration: 4 }, { duration: 3 }], true, 2, 10)
+  assert.equal(looped.end, 10)
+  assert.deepEqual(musicAt(looped, 9), { part: 2, offset: 2 })
+  assert.equal(musicGain(looped, 7), 1)
+  assert.equal(musicGain(looped, 9), 0.5)
+  assert.equal(musicGain(looped, 10), 0)
+  // The fade never takes more than half the video.
+  assert.equal(musicPlan([{ duration: 4 }], false, 6, 4).fade, 2)
 })

@@ -77,7 +77,7 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
         <aside className="quick-side">
           {section(defs.layout, <><h3>Item length</h3>{defs.lengths.body}</>, '2 · Layout and timing')}
           {section(defs.music)}
-          {section(defs.overview, undefined, '4 · Preview')}
+          {section(defs.overview)}
           <Section
             id="quickAdvanced"
             title="More options"

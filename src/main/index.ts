@@ -3,7 +3,6 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
-  net,
   powerMonitor,
   protocol,
   shell,
@@ -12,10 +11,11 @@ import {
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
+import { serveFile } from './mediaProtocol'
+import { cancelProxies, clearProxies, onProxyReady, pruneProxies, requestProxies, setWanted, type ProxyPriority, type ProxyRequest } from './proxies'
 import { checkSpace, cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -69,6 +69,7 @@ import {
   dirUsage,
   encryptAll,
   isThumbnailPath,
+  proxiesDir,
   readAppJson,
   readProjectFile,
   readThumbnail,
@@ -104,7 +105,7 @@ import {
 if (process.env['MONTAGE_USER_DATA']) app.setPath('userData', process.env['MONTAGE_USER_DATA'])
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'media', privileges: { secure: true, standard: true, supportFetchAPI: true, stream: true, bypassCSP: true } }
+  { scheme: 'media', privileges: { secure: true, standard: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } }
 ])
 
 let win: BrowserWindow | null = null
@@ -145,7 +146,9 @@ function createWindow(): void {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false
+      sandbox: false,
+      // The preview's muted video elements and music start from app controls, not page gestures.
+      autoplayPolicy: 'no-user-gesture-required'
     }
   })
 
@@ -349,22 +352,32 @@ function registerIpc(): void {
   })
 
   handle('storage:info', async (): Promise<StorageInfo> => {
-    const [renderCache, thumbnails, backups, work] = await Promise.all([
+    const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
       dirUsage(renderCacheDir()),
+      dirUsage(proxiesDir()),
       dirUsage(thumbsDir()),
       dirUsage(backupsDir()),
       dirUsage(workRoot())
     ])
-    return { usage: { renderCache, thumbnails, backups, work }, encrypted: isEncrypted() }
+    return { usage: { renderCache, proxies, thumbnails, backups, work }, encrypted: isEncrypted() }
   })
   handle('storage:clear', async (_e, kind: StorageKind): Promise<{ ok: boolean; error?: string }> => {
     if (kind === 'renderCache') {
       if (renderActive()) return { ok: false, error: 'A montage is rendering. Pause it or wait for it to finish first.' }
       await clearRenderCache()
-    } else if (kind === 'thumbnails') await clearThumbnails()
+    } else if (kind === 'proxies') await clearProxies()
+    else if (kind === 'thumbnails') await clearThumbnails()
     else if (kind === 'backups') await clearBackups()
     else return { ok: false, error: 'Unknown item.' }
     return { ok: true }
+  })
+
+  handle('preview:proxies', async (_e, reqs: ProxyRequest[], priority: ProxyPriority) => {
+    const list = (Array.isArray(reqs) ? reqs : [])
+      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video'].includes(r.kind))
+      .slice(0, 20000)
+    if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
+    return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
 
   handle('render:check', async (_e, project: Project): Promise<RenderCheck> => {
@@ -424,6 +437,9 @@ app.whenReady().then(async () => {
         settings = null
         for (const s of scans.values()) s.abort()
         void forgetMeta()
+        // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
+        if (isEncrypted()) void clearProxies()
+        else cancelProxies()
       } else {
         void sendPendingProject()
         void flushHardwareCache()
@@ -440,14 +456,25 @@ app.whenReady().then(async () => {
       app.relaunch()
       app.exit(0)
     },
-    encryptAll,
+    encryptAll: async (key) => {
+      cancelProxies()
+      await encryptAll(key)
+    },
     decryptAll
   })
   await ensureSettings()
   void cleanStaleWork()
-  // Cached segments are plain video, so with encryption on they never outlive a session.
-  if (isEncrypted()) await clearRenderCache()
-  else await removeRenderParts()
+  // Cached segments and proxies are plain video, so with encryption on they never outlive a session.
+  if (isEncrypted()) {
+    await clearRenderCache()
+    await clearProxies()
+  } else {
+    await removeRenderParts()
+    void pruneProxies()
+  }
+  onProxyReady((r) => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('preview:proxy', r)
+  })
   await initJobs(
     (summaries) => {
       if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
@@ -470,7 +497,8 @@ app.whenReady().then(async () => {
       const data = await readThumbnail(filePath).catch(() => null)
       return data ? new Response(new Uint8Array(data), { headers: { 'content-type': 'image/jpeg' } }) : new Response(null, { status: 404 })
     }
-    return net.fetch(pathToFileURL(filePath).toString())
+    if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
+    return serveFile(req, filePath)
   })
   registerIpc()
   createWindow()
@@ -485,7 +513,8 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   cancelBenchmark()
-  void Promise.all([saveJobsNow(), flushMeta()]).finally(() => {
+  const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
+  void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(() => {
     abortAllJobs()
     if (process.platform !== 'darwin') app.quit()
   })

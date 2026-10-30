@@ -1,0 +1,209 @@
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import path from 'node:path'
+import { runFfmpeg } from './ffmpeg'
+import { openImage } from './images'
+import { scheduler } from './scheduler'
+import { proxiesDir } from './storage'
+import type { ProxyRequest, ProxyResult } from '../shared/types'
+
+export type { ProxyRequest, ProxyResult }
+
+/**
+ * Small stand-ins the live preview plays instead of the originals: 540p H.264 for videos and GIFs
+ * (short GOP so seeking is quick), upright JPEGs for photos Chromium can't decode. Originals are
+ * only read. With encryption on the folder lives for one session (cleared on lock, quit and start-up).
+ */
+const VERSION = 2
+const CAP_BYTES = 6e9
+const PROXY_SHORT = 540
+const IMAGE_MAX = 1920
+/** Photo formats the preview can't decode itself. */
+const IMAGE_PROXY_EXTS = ['.heic', '.heif', '.tif', '.tiff']
+
+export type ProxyPriority = 'interactive' | 'background'
+
+export const needsProxy = (r: ProxyRequest): boolean =>
+  r.kind !== 'image' || IMAGE_PROXY_EXTS.includes(path.extname(r.path).toLowerCase())
+
+interface Pending {
+  req: ProxyRequest
+  priority: ProxyPriority
+}
+
+const queue = new Map<string, Pending>()
+const running = new Map<string, AbortController>()
+const failed = new Map<string, string>()
+let generation = 0
+let listener: ((r: ProxyResult) => void) | null = null
+const MAX_RUNNING = 2
+
+export function onProxyReady(cb: (r: ProxyResult) => void): void {
+  listener = cb
+}
+
+async function target(r: ProxyRequest): Promise<string | null> {
+  const info = await stat(r.path).catch(() => null)
+  if (!info) return null
+  const key = createHash('sha1').update(`${VERSION}|${r.path}|${info.mtimeMs}|${info.size}`).digest('hex')
+  return path.join(proxiesDir(), `${key}${r.kind === 'image' ? '.jpg' : '.mp4'}`)
+}
+
+/** Ready proxies now (marking them used); queues the rest. Results for queued ones arrive via onProxyReady. */
+export async function requestProxies(reqs: ProxyRequest[], priority: ProxyPriority): Promise<Record<string, string | null>> {
+  const ready: Record<string, string | null> = {}
+  const gen = generation
+  for (const r of reqs) {
+    if (!needsProxy(r)) continue
+    const out = await target(r)
+    if (gen !== generation) return {}
+    if (!out) {
+      ready[r.path] = null
+      continue
+    }
+    if (existsSync(out)) {
+      ready[r.path] = out
+      const now = new Date()
+      void utimes(out, now, now).catch(() => {})
+      continue
+    }
+    ready[r.path] = null
+    if (failed.has(r.path)) continue
+    const q = queue.get(r.path)
+    if (q) {
+      if (priority === 'interactive') q.priority = 'interactive'
+    } else if (!running.has(r.path)) queue.set(r.path, { req: r, priority })
+  }
+  pump()
+  return ready
+}
+
+/** Drops queued background work that is no longer wanted (running proxies finish). */
+export function setWanted(paths: Set<string>): void {
+  for (const [p, q] of queue) if (q.priority === 'background' && !paths.has(p)) queue.delete(p)
+}
+
+export function proxyQueueSize(): { queued: number; running: number } {
+  return { queued: queue.size, running: running.size }
+}
+
+function next(): Pending | null {
+  let pick: Pending | null = null
+  for (const q of queue.values()) {
+    if (q.priority === 'interactive') return q
+    pick ??= q
+  }
+  return pick
+}
+
+function pump(): void {
+  while (running.size < MAX_RUNNING) {
+    const p = next()
+    if (!p) return
+    queue.delete(p.req.path)
+    const ac = new AbortController()
+    running.set(p.req.path, ac)
+    const gen = generation
+    void make(p.req, p.priority, ac.signal)
+      .then((file): ProxyResult => ({ path: p.req.path, file }))
+      .catch((err: Error): ProxyResult => {
+        const error = ac.signal.aborted ? 'cancelled' : err.message.split('\n').slice(-1)[0].slice(0, 200)
+        if (!ac.signal.aborted) failed.set(p.req.path, error)
+        return { path: p.req.path, error }
+      })
+      .then((res) => {
+        running.delete(p.req.path)
+        if (gen === generation) listener?.(res)
+        pump()
+      })
+  }
+}
+
+/**
+ * Limits the shorter side to PROXY_SHORT, so portrait videos keep as many pixels as landscape ones.
+ * GIFs are usually small sharp-edged graphics: they are brought up to that size (as the export
+ * scales them up) rather than enlarged blurrily by the preview.
+ */
+function proxyScale(gif: boolean): string {
+  const side = (dim: string): string => (gif ? String(PROXY_SHORT) : `trunc(min(${PROXY_SHORT}\\,${dim})/2)*2`)
+  return `scale=w=if(gt(ih\\,iw)\\,${side('iw')}\\,-2):h=if(gt(ih\\,iw)\\,-2\\,${side('ih')}):flags=${gif ? 'bicubic' : 'bilinear'}`
+}
+
+async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSignal): Promise<string> {
+  const out = await target(r)
+  if (!out) throw new Error('File not found')
+  if (existsSync(out)) return out
+  await mkdir(proxiesDir(), { recursive: true })
+  const part = `${out}.part${path.extname(out)}`
+  await scheduler.run(
+    { lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 },
+    async () => {
+      try {
+        if (r.kind === 'image') {
+          const img = await openImage(r.path)
+          await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toFile(part)
+        } else {
+          // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
+          await runFfmpeg(
+            [
+              ...(r.kind === 'gif' ? ['-ignore_loop', '1'] : []),
+              '-i', r.path,
+              '-an', '-sn', '-dn',
+              '-vf', `${proxyScale(r.kind === 'gif')},format=yuv420p,setsar=1`,
+              '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', r.kind === 'gif' ? '18' : '26',
+              '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
+              '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2',
+              part
+            ],
+            { signal }
+          )
+        }
+        const info = await stat(part)
+        if (!info.size) throw new Error('empty proxy')
+        await rename(part, out)
+      } catch (err) {
+        await rm(part, { force: true }).catch(() => {})
+        throw err
+      }
+    },
+    signal
+  )
+  return out
+}
+
+/** Stops all proxy work; queued and running requests are dropped. */
+export function cancelProxies(): void {
+  generation++
+  queue.clear()
+  for (const ac of running.values()) ac.abort()
+  running.clear()
+  failed.clear()
+}
+
+export async function clearProxies(): Promise<void> {
+  cancelProxies()
+  await rm(proxiesDir(), { recursive: true, force: true }).catch(() => {})
+}
+
+/** Keeps the folder under its cap, least recently used first; removes leftovers from crashes. */
+export async function pruneProxies(capBytes = CAP_BYTES): Promise<void> {
+  const dir = proxiesDir()
+  const names = await readdir(dir).catch(() => [] as string[])
+  const list: { full: string; size: number; mtime: number }[] = []
+  for (const n of names) {
+    const full = path.join(dir, n)
+    if (n.includes('.part')) {
+      if (!running.size) await rm(full, { force: true }).catch(() => {})
+      continue
+    }
+    const st = await stat(full).catch(() => null)
+    if (st) list.push({ full, size: st.size, mtime: st.mtimeMs })
+  }
+  let total = list.reduce((n, f) => n + f.size, 0)
+  for (const f of list.sort((a, b) => a.mtime - b.mtime)) {
+    if (total <= capBytes) break
+    await rm(f.full, { force: true }).catch(() => {})
+    total -= f.size
+  }
+}

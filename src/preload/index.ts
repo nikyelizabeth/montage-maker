@@ -4,6 +4,8 @@ import type {
   LockMode,
   OpenedProject,
   Project,
+  ProxyRequest,
+  ProxyResult,
   RelinkMatch,
   ScanPage,
   ScanProgress,
@@ -63,6 +65,12 @@ const api = {
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke('project:open'),
   openRecent: (file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  preview: {
+    /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
+    proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
+      ipcRenderer.invoke('preview:proxies', items, priority),
+    onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
+  },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
     clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)

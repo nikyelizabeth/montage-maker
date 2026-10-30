@@ -41,8 +41,9 @@ export function panelRects(ref: LayoutRef, W: number, H: number): PxRect[] {
   if (grid) {
     const cw = even(W / grid.cols)
     const ch = even(H / grid.rows)
-    const x0 = Math.floor((W - cw * grid.cols) / 2)
-    const y0 = Math.floor((H - ch * grid.rows) / 2)
+    // ffmpeg's pad rounds the centring offset down to even for 4:2:0 output.
+    const x0 = Math.floor((W - cw * grid.cols) / 4) * 2
+    const y0 = Math.floor((H - ch * grid.rows) / 4) * 2
     return Array.from({ length: grid.cols * grid.rows }, (_, i) => ({
       x: x0 + (i % grid.cols) * cw,
       y: y0 + Math.floor(i / grid.cols) * ch,

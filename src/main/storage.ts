@@ -13,6 +13,7 @@ export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
 /** Cached render segments, keyed by source and settings so restarts and re-renders can reuse them. */
 export const renderCacheDir = (): string => path.join(userDir(), 'render-cache')
+export const proxiesDir = (): string => path.join(userDir(), 'proxies')
 const plainPath = (name: AppFile): string => path.join(userDir(), `${name}.json`)
 const encPath = (name: AppFile): string => path.join(userDir(), `${name}.enc`)
 const indexPath = (): string => path.join(userDir(), 'wipe-index.bin')
@@ -162,8 +163,9 @@ export async function encryptAll(key: Buffer): Promise<void> {
     await writeFile(`${full}.enc`, encryptBuffer(key, await readFile(full)))
     await rm(full, { force: true })
   }
-  // Cached render segments are plain video; they're only kept while encryption is off.
+  // Cached render segments and preview proxies are plain video; with encryption on they only last a session.
   await rm(renderCacheDir(), { recursive: true, force: true })
+  await rm(proxiesDir(), { recursive: true, force: true })
   await convertBackups(key, true)
   await convertProjects(key, true)
 }
@@ -260,5 +262,6 @@ export async function removeAppData(): Promise<void> {
   await rm(thumbsDir(), { recursive: true, force: true })
   await rm(backupsDir(), { recursive: true, force: true })
   await rm(renderCacheDir(), { recursive: true, force: true })
+  await rm(proxiesDir(), { recursive: true, force: true })
   await rm(indexPath(), { force: true })
 }

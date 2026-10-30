@@ -53,8 +53,10 @@ export function sourcePanel(scene: Scene, panel: ScenePanel): ScenePanel {
 export interface PanelFrame {
   clip: ClipInstance
   clipIndex: number
-  /** Seconds into the source media to show (already looped and held). */
+  /** Media time a decoder seeks to for this frame (already looped and held); see `decodeTime`. */
   sourceTime: number
+  /** In the clip's trailing hold, frozen on its last played frame. */
+  holding: boolean
 }
 
 /**
@@ -76,15 +78,28 @@ export function panelFrameAt(
   const clip = lane.clips[clipIndex]
   const f = clipFrames(clip, fps)
   const k = Math.min(Math.max(0, frame - f.f0), f.play - 1)
-  let sourceTime = k / fps
   const it = clip.sourceId ? item(clip.sourceId) : undefined
-  if (it && it.kind !== 'image' && it.naturalDuration && it.naturalDuration > 0) {
-    sourceTime %= it.naturalDuration
-  }
-  return { clip, clipIndex, sourceTime }
+  const sourceTime = decodeTime(k, fps, it && it.kind !== 'image' ? it.naturalDuration : null)
+  return { clip, clipIndex, sourceTime, holding: frame - f.f0 >= f.play }
 }
 
-/** Where a source of size sw x sh lands inside a cell, for contain (letterbox) or cover (crop). */
+/**
+ * Media time that shows the source frame the export uses for frame `k` of a clip. The export's
+ * fps filter rounds source timestamps to the nearest output frame, so frame k shows the last source
+ * frame before (k + ½) / fps; a decoder seeked just short of that point shows the same one.
+ * Looping media (videos, GIFs) wrap at their natural duration, as `-stream_loop` does.
+ */
+export function decodeTime(k: number, fps: number, natural: number | null): number {
+  let t = (k + 0.5) / fps
+  if (natural && natural > 0) t %= natural
+  return Math.max(0, t - 0.0005)
+}
+
+/**
+ * Where a source of size sw x sh lands inside a cw x ch cell (export pixels), for contain (letterbox)
+ * or cover (crop). Follows FFmpeg's `scale=...:force_original_aspect_ratio` rounding as used by the
+ * export, so letterbox bars come out the same size.
+ */
 export function fitRect(
   sw: number,
   sh: number,
@@ -93,14 +108,68 @@ export function fitRect(
   fit: FitMode
 ): { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number } {
   if (sw <= 0 || sh <= 0) return { sx: 0, sy: 0, sw: 0, sh: 0, dx: 0, dy: 0, dw: cw, dh: ch }
+  const tw = Math.round((ch * sw) / sh)
+  const th = Math.round((cw * sh) / sw)
   if (fit === 'cover') {
-    const scale = Math.max(cw / sw, ch / sh)
-    const vw = cw / scale
-    const vh = ch / scale
-    return { sx: (sw - vw) / 2, sy: (sh - vh) / 2, sw: vw, sh: vh, dx: 0, dy: 0, dw: cw, dh: ch }
+    // scale (increase) then a centred crop.
+    const w = Math.max(tw, cw)
+    const h = Math.max(th, ch)
+    const k = sw / w
+    return { sx: ((w - cw) / 2) * k, sy: ((h - ch) / 2) * (sh / h), sw: cw * k, sh: ch * (sh / h), dx: 0, dy: 0, dw: cw, dh: ch }
   }
-  const scale = Math.min(cw / sw, ch / sh)
-  const dw = sw * scale
-  const dh = sh * scale
-  return { sx: 0, sy: 0, sw, sh, dx: (cw - dw) / 2, dy: (ch - dh) / 2, dw, dh }
+  // scale (decrease, even sizes) then pad to the centre.
+  const dw = Math.max(2, Math.floor(Math.min(tw, cw) / 2) * 2)
+  const dh = Math.max(2, Math.floor(Math.min(th, ch) / 2) * 2)
+  return { sx: 0, sy: 0, sw, sh, dx: Math.floor((cw - dw) / 2), dy: Math.floor((ch - dh) / 2), dw, dh }
+}
+
+/** Length of the exported video: whole frames. */
+export const outputDuration = (a: Arrangement, fps: number): number => Math.round(a.duration * fps) / fps
+
+/** The music as the export mixes it: tracks back to back, repeated when looping, then silence, with a fade-out. */
+export interface MusicPlan {
+  parts: { track: number; start: number; length: number }[]
+  /** Where the music stops (it may end before the video). */
+  end: number
+  duration: number
+  fade: number
+}
+
+export function musicPlan(tracks: { duration: number }[], loop: boolean, fadeOut: number, duration: number): MusicPlan {
+  const total = tracks.reduce((n, t) => n + t.duration, 0)
+  const parts: MusicPlan['parts'] = []
+  if (total > 0) {
+    const repeats = loop && total < duration ? Math.ceil(duration / total) : 1
+    let at = 0
+    for (let r = 0; r < repeats; r++) {
+      tracks.forEach((t, i) => {
+        if (t.duration > 0) parts.push({ track: i, start: at, length: t.duration })
+        at += t.duration
+      })
+    }
+  }
+  const last = parts[parts.length - 1]
+  return { parts, end: Math.min(duration, last ? last.start + last.length : 0), duration, fade: Math.min(fadeOut, duration / 2) }
+}
+
+/** Which part plays at `t`, and how far into its track. */
+export function musicAt(plan: MusicPlan, t: number): { part: number; offset: number } | null {
+  if (t < 0 || t >= plan.end) return null
+  let lo = 0
+  let hi = plan.parts.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (plan.parts[mid].start <= t) lo = mid
+    else hi = mid - 1
+  }
+  const p = plan.parts[lo]
+  return p && t < p.start + p.length ? { part: lo, offset: t - p.start } : null
+}
+
+/** Linear fade-out over the last `fade` seconds (FFmpeg's afade default curve). */
+export function musicGain(plan: MusicPlan, t: number): number {
+  if (plan.fade <= 0) return 1
+  const from = plan.duration - plan.fade
+  if (t <= from) return 1
+  return Math.max(0, (plan.duration - t) / plan.fade)
 }

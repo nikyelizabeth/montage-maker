@@ -40,6 +40,7 @@ import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { UnsavedDialog } from './components/UnsavedDialog'
+import { PreviewPlayer } from './components/PreviewPlayer'
 
 /** Undo labels for settings changes. */
 const SETTING_LABELS: Record<string, string> = {
@@ -92,6 +93,7 @@ export default function App(): React.JSX.Element {
   const [showPrefs, setShowPrefs] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
+  const [focusPreview, setFocusPreview] = useState(false)
   const unlockedRef = useRef(false)
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -538,6 +540,8 @@ export default function App(): React.JSX.Element {
   ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   const viewItems: MenuItem[] = [
+    { label: focusPreview ? 'Leave focus' : 'Focus preview', shortcut: focusPreview ? 'Esc' : undefined, onSelect: () => setFocusPreview(!focusPreview) },
+    { separator: true, label: '' },
     { label: 'Expand all sections', onSelect: () => setAllSections(true) },
     { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
     { separator: true, label: '' },
@@ -565,6 +569,7 @@ export default function App(): React.JSX.Element {
       />
     ),
     music: <AudioPanel audio={audio} onChange={(next) => setAudio('Edit music', next)} onImport={importPaths} />,
+    preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} />,
     selectedPanel,
     onSelectPanel: setSelectedPanel,
     onRender: updateRender,
