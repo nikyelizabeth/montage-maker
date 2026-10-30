@@ -1,45 +1,106 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult } from '../../../shared/types'
 
 interface Props {
-  mode: 'pin' | 'password'
+  state: SecurityState
 }
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
 
-export function LockScreen({ mode }: Props): React.JSX.Element {
+type BackupMethod = Exclude<UnlockMethod, 'primary'>
+const BACKUP_LABELS: Record<BackupMethod, string> = {
+  recovery: 'Recovery key',
+  questions: 'Security questions',
+  master: 'Master password'
+}
+
+const WIPE_WORDS = {
+  appData: 'your app data (settings, library and projects) will be erased',
+  appDataAndOutputs: 'your app data and rendered videos will be erased',
+  everything: 'your app data, rendered videos and original media files will be erased'
+} as const
+
+function consequence(policy: RetryPolicy): string {
+  if (policy.action === 'wipe') return WIPE_WORDS[policy.wipeScope]
+  if (policy.action === 'master') return 'the app locks until you use your master password or recovery key'
+  return 'you have to wait before trying again'
+}
+
+/** Counts down a "try again in" delay. */
+function useCountdown(): [number, (s: number) => void] {
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    if (left <= 0) return
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [left])
+  return [left, setLeft]
+}
+
+export function LockScreen({ state }: Props): React.JSX.Element {
+  if (state.needsNewSecret) return <ResetScreen state={state} />
+  return <UnlockScreen state={state} />
+}
+
+function UnlockScreen({ state }: Props): React.JSX.Element {
+  const [forgot, setForgot] = useState(state.lockedOut)
+  useEffect(() => {
+    if (state.lockedOut) setForgot(true)
+  }, [state.lockedOut])
+
+  const methods = (['recovery', 'questions', 'master'] as BackupMethod[]).filter((m) =>
+    m === 'recovery' ? state.hasRecoveryKey : m === 'master' ? state.hasMaster : !state.lockedOut && state.questions.length > 0
+  )
+
+  return (
+    <div className="lock-screen">
+      <div className="lock-box">
+        <div className="lock-icon">🔒</div>
+        <div className="brand">Montage Maker</div>
+        {state.lockedOut && (
+          <div className="lock-banner">
+            Too many wrong attempts. Unlock with your master password or recovery key.
+          </div>
+        )}
+        {forgot ? (
+          <ForgotPanel methods={methods} questions={state.questions} />
+        ) : (
+          <PrimaryUnlock state={state} />
+        )}
+        {!state.lockedOut && (
+          <button className="link" onClick={() => setForgot((f) => !f)}>
+            {forgot ? `Back to ${state.mode === 'pin' ? 'PIN' : 'password'}` : `Forgot ${state.mode === 'pin' ? 'PIN' : 'password'}?`}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function PrimaryUnlock({ state }: Props): React.JSX.Element {
+  const mode = state.mode
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [retryIn, setRetryIn] = useState(0)
+  const [retryIn, setRetryIn] = useCountdown()
   const [shake, setShake] = useState(false)
   const busy = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (retryIn <= 0) return
-    const t = window.setTimeout(() => setRetryIn((n) => n - 1), 1000)
-    return () => window.clearTimeout(t)
-  }, [retryIn])
 
   const submit = useCallback(
     async (secret: string) => {
       if (busy.current || retryIn > 0 || !secret) return
       busy.current = true
-      const res = await window.api.security.unlock(secret)
+      const res = await window.api.security.unlock('primary', secret)
       busy.current = false
-      if (res.ok) return
+      if (res.ok || res.lockedOut) return
       setValue('')
       setShake(true)
       window.setTimeout(() => setShake(false), 400)
-      if (res.retryIn) {
-        setRetryIn(res.retryIn)
-        setError('Too many attempts.')
-      } else {
-        const what = mode === 'pin' ? 'PIN' : 'password'
-        setError(`Wrong ${what}.${res.attemptsLeft != null && res.attemptsLeft <= 2 ? ` ${res.attemptsLeft} tries left before a timeout.` : ''}`)
-      }
+      if (res.retryIn) setRetryIn(res.retryIn)
+      setError(res.error ?? (res.retryIn ? 'Too many attempts.' : `Wrong ${mode === 'pin' ? 'PIN' : 'password'}.`))
       inputRef.current?.focus()
     },
-    [mode, retryIn]
+    [mode, retryIn, setRetryIn]
   )
 
   const pressDigit = useCallback(
@@ -70,59 +131,287 @@ export function LockScreen({ mode }: Props): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [mode, pressDigit])
 
+  const left = state.attemptsLeft
+  const warning =
+    left !== null && left <= 3
+      ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
+      : null
+
+  return (
+    <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
+      <p className="muted">{mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}</p>
+      {mode === 'pin' ? (
+        <>
+          <div className="pin-dots">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className={i < value.length ? 'filled' : ''} />
+            ))}
+          </div>
+          <div className="keypad">
+            {KEYS.map((k, i) =>
+              k ? (
+                <button key={i} disabled={retryIn > 0} onClick={() => pressDigit(k)}>
+                  {k}
+                </button>
+              ) : (
+                <span key={i} />
+              )
+            )}
+          </div>
+        </>
+      ) : (
+        <form
+          className="password-row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit(value)
+          }}
+        >
+          <input
+            ref={inputRef}
+            type="password"
+            autoFocus
+            value={value}
+            disabled={retryIn > 0}
+            placeholder="Password"
+            onChange={(e) => {
+              setValue(e.target.value)
+              setError(null)
+            }}
+          />
+          <button type="submit" className="primary" disabled={retryIn > 0 || !value}>
+            Unlock
+          </button>
+        </form>
+      )}
+      <div className="lock-error">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
+      {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
+    </div>
+  )
+}
+
+function ForgotPanel({ methods, questions }: { methods: BackupMethod[]; questions: string[] }): React.JSX.Element {
+  const [tab, setTab] = useState<BackupMethod | null>(methods[0] ?? null)
+  useEffect(() => {
+    if (!tab || !methods.includes(tab)) setTab(methods[0] ?? null)
+  }, [methods, tab])
+
+  if (!tab) {
+    return (
+      <p className="muted forgot-empty">
+        No recovery options were set up. Montage Maker can't be unlocked without the PIN or password.
+      </p>
+    )
+  }
+  return (
+    <div className="forgot">
+      {methods.length > 1 && (
+        <div className="segmented">
+          {methods.map((m) => (
+            <button key={m} className={tab === m ? 'active' : ''} onClick={() => setTab(m)}>
+              {BACKUP_LABELS[m]}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'recovery' && <RecoveryForm />}
+      {tab === 'master' && <MasterForm />}
+      {tab === 'questions' && <QuestionsForm prompts={questions} />}
+    </div>
+  )
+}
+
+/** Shared submit/error/countdown handling for the backup forms. */
+function useBackupUnlock(method: BackupMethod, wrong: string) {
+  const [error, setError] = useState<string | null>(null)
+  const [retryIn, setRetryIn] = useCountdown()
+  const [busy, setBusy] = useState(false)
+  const submit = async (secret: string | string[]): Promise<void> => {
+    if (busy || retryIn > 0) return
+    setBusy(true)
+    const res: UnlockResult = await window.api.security.unlock(method, secret)
+    setBusy(false)
+    if (res.ok) return
+    if (res.retryIn) setRetryIn(res.retryIn)
+    setError(res.error ?? (res.retryIn ? 'Too many attempts.' : wrong))
+  }
+  const message = retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')
+  return { submit, message, disabled: busy || retryIn > 0, clear: () => setError(null) }
+}
+
+function RecoveryForm(): React.JSX.Element {
+  const [key, setKey] = useState('')
+  const { submit, message, disabled, clear } = useBackupUnlock('recovery', "That recovery key doesn't match.")
+  return (
+    <form
+      className="security-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit(key)
+      }}
+    >
+      <p className="muted">Paste the key you saved, or load the recovery key file.</p>
+      <input
+        autoFocus
+        className="mono"
+        placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+        value={key}
+        onChange={(e) => {
+          setKey(e.target.value)
+          clear()
+        }}
+      />
+      <div className="row">
+        <button
+          type="button"
+          onClick={async () => {
+            const loaded = await window.api.security.loadRecoveryKeyFile()
+            if (loaded) {
+              setKey(loaded)
+              void submit(loaded)
+            }
+          }}
+        >
+          Load key file…
+        </button>
+        <button type="submit" className="primary" disabled={disabled || !key.trim()}>
+          Unlock
+        </button>
+      </div>
+      <div className="lock-error">{message}</div>
+    </form>
+  )
+}
+
+function MasterForm(): React.JSX.Element {
+  const [value, setValue] = useState('')
+  const { submit, message, disabled, clear } = useBackupUnlock('master', 'Wrong master password.')
+  return (
+    <form
+      className="password-row"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit(value)
+      }}
+    >
+      <input
+        type="password"
+        autoFocus
+        placeholder="Master password"
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value)
+          clear()
+        }}
+      />
+      <button type="submit" className="primary" disabled={disabled || !value}>
+        Unlock
+      </button>
+      <div className="lock-error full">{message}</div>
+    </form>
+  )
+}
+
+function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
+  const [answers, setAnswers] = useState<string[]>(() => prompts.map(() => ''))
+  const { submit, message, disabled, clear } = useBackupUnlock(
+    'questions',
+    "Those answers don't match. Wrong answers count as failed attempts."
+  )
+  return (
+    <form
+      className="security-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit(answers)
+      }}
+    >
+      {prompts.map((p, i) => (
+        <label key={i} className="field">
+          <span>{p}</span>
+          <input
+            autoFocus={i === 0}
+            value={answers[i] ?? ''}
+            onChange={(e) => {
+              setAnswers((a) => a.map((v, j) => (j === i ? e.target.value : v)))
+              clear()
+            }}
+          />
+        </label>
+      ))}
+      <p className="hint">Answers aren't case-sensitive. Wrong answers count against your retry limit.</p>
+      <button type="submit" className="primary" disabled={disabled || answers.some((a) => !a.trim())}>
+        Unlock
+      </button>
+      <div className="lock-error">{message}</div>
+    </form>
+  )
+}
+
+/** After a backup unlock, the user must choose a new PIN or password before using the app. */
+function ResetScreen({ state }: Props): React.JSX.Element {
+  const [mode, setMode] = useState<Exclude<LockMode, 'off'>>(state.mode === 'password' ? 'password' : 'pin')
+  const [secret, setSecret] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const isPin = mode === 'pin'
+  const clean = (v: string): string => (isPin ? v.replace(/\D/g, '').slice(0, 4) : v)
+
+  const save = async (): Promise<void> => {
+    if (secret !== confirm) return setError("The two entries don't match.")
+    const res = await window.api.security.setPrimary('', mode, secret)
+    if (!res.ok) setError(res.error ?? 'Could not save.')
+  }
+
   return (
     <div className="lock-screen">
-      <div className={`lock-box ${shake ? 'shake' : ''}`}>
-        <div className="lock-icon">🔒</div>
-        <div className="brand">Montage Maker</div>
-        <p className="muted">{mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}</p>
-
-        {mode === 'pin' ? (
-          <>
-            <div className="pin-dots">
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className={i < value.length ? 'filled' : ''} />
-              ))}
-            </div>
-            <div className="keypad">
-              {KEYS.map((k, i) =>
-                k ? (
-                  <button key={i} disabled={retryIn > 0} onClick={() => pressDigit(k)}>
-                    {k}
-                  </button>
-                ) : (
-                  <span key={i} />
-                )
-              )}
-            </div>
-          </>
-        ) : (
-          <form
-            className="password-row"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void submit(value)
-            }}
-          >
-            <input
-              ref={inputRef}
-              type="password"
-              autoFocus
-              value={value}
-              disabled={retryIn > 0}
-              placeholder="Password"
-              onChange={(e) => {
-                setValue(e.target.value)
+      <div className="lock-box">
+        <div className="lock-icon">🔑</div>
+        <div className="brand">Choose a new {isPin ? 'PIN' : 'password'}</div>
+        <p className="muted">You unlocked with a backup method. Set a new PIN or password to continue.</p>
+        <div className="segmented">
+          {(['pin', 'password'] as const).map((m) => (
+            <button
+              key={m}
+              className={mode === m ? 'active' : ''}
+              onClick={() => {
+                setMode(m)
+                setSecret('')
+                setConfirm('')
                 setError(null)
               }}
-            />
-            <button type="submit" className="primary" disabled={retryIn > 0 || !value}>
-              Unlock
+            >
+              {m === 'pin' ? '4-digit PIN' : 'Password'}
             </button>
-          </form>
-        )}
-
-        <div className="lock-error">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
+          ))}
+        </div>
+        <form
+          className="security-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <input
+            type="password"
+            autoFocus
+            inputMode={isPin ? 'numeric' : undefined}
+            placeholder={isPin ? 'New PIN (4 digits)' : 'New password (at least 4 characters)'}
+            value={secret}
+            onChange={(e) => setSecret(clean(e.target.value))}
+          />
+          <input
+            type="password"
+            inputMode={isPin ? 'numeric' : undefined}
+            placeholder="Confirm"
+            value={confirm}
+            onChange={(e) => setConfirm(clean(e.target.value))}
+          />
+          <button type="submit" className="primary" disabled={!secret || !confirm}>
+            Save and continue
+          </button>
+          <div className="lock-error">{error ?? ''}</div>
+        </form>
       </div>
     </div>
   )

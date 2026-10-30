@@ -1,9 +1,9 @@
-import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { FFPROBE, runCapture, runFfmpeg } from './ffmpeg'
+import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -134,17 +134,18 @@ export async function importPaths(paths: string[], recursive: boolean): Promise<
 }
 
 export async function videoThumbnail(file: string): Promise<string | null> {
-  const dir = path.join(app.getPath('userData'), 'thumbs')
+  const dir = thumbsDir()
   await mkdir(dir, { recursive: true })
   const info = await stat(file).catch(() => null)
   if (!info) return null
   const key = createHash('sha1').update(`${file}|${info.mtimeMs}|${info.size}`).digest('hex')
   const out = path.join(dir, `${key}.jpg`)
-  if (existsSync(out)) return out
+  const cached = cachedThumbnail(out)
+  if (cached) return cached
   for (const seek of ['1', '0']) {
     try {
       await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '4', out])
-      if (existsSync(out)) return out
+      if (existsSync(out)) return sealThumbnail(out)
     } catch {
       // Clips shorter than the seek point produce no frame; retry from the start.
     }

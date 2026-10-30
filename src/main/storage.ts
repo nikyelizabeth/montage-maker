@@ -1,0 +1,182 @@
+import { app } from 'electron'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
+import { getDataKey, isEncrypted } from './security'
+
+/** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
+export type AppFile = 'settings' | 'session'
+const APP_FILES: AppFile[] = ['settings', 'session']
+
+export const userDir = (): string => app.getPath('userData')
+export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
+const plainPath = (name: AppFile): string => path.join(userDir(), `${name}.json`)
+const encPath = (name: AppFile): string => path.join(userDir(), `${name}.enc`)
+const indexPath = (): string => path.join(userDir(), 'wipe-index.bin')
+
+export class LockedError extends Error {
+  constructor() {
+    super('Montage Maker is locked.')
+  }
+}
+
+function requireKey(): Buffer {
+  const key = getDataKey()
+  if (!key) throw new LockedError()
+  return key
+}
+
+/** Returns null when the file doesn't exist, or is encrypted and the app is locked. */
+export async function readAppJson<T>(name: AppFile): Promise<T | null> {
+  if (existsSync(encPath(name))) {
+    const key = getDataKey()
+    if (!key) return null
+    return JSON.parse(decryptBuffer(key, await readFile(encPath(name))).toString('utf8')) as T
+  }
+  if (existsSync(plainPath(name))) return JSON.parse(await readFile(plainPath(name), 'utf8')) as T
+  return null
+}
+
+export async function writeAppJson(name: AppFile, value: unknown): Promise<void> {
+  const text = JSON.stringify(value, null, 2)
+  if (isEncrypted()) {
+    await writeFile(encPath(name), encryptBuffer(requireKey(), Buffer.from(text, 'utf8')))
+    await rm(plainPath(name), { force: true })
+  } else {
+    await writeFile(plainPath(name), text, 'utf8')
+    await rm(encPath(name), { force: true })
+  }
+}
+
+/** Writes a project file, encrypted unless encryption is off or a plain copy is requested. */
+export async function writeProjectFile(file: string, value: unknown, plain: boolean): Promise<void> {
+  const text = JSON.stringify(value, null, 2)
+  if (isEncrypted() && !plain) await writeFile(file, encryptBuffer(requireKey(), Buffer.from(text, 'utf8')))
+  else await writeFile(file, text, 'utf8')
+}
+
+export async function readProjectFile(file: string): Promise<unknown> {
+  const buf = await readFile(file)
+  if (!isEncryptedBuffer(buf)) return JSON.parse(buf.toString('utf8'))
+  const key = getDataKey()
+  if (!key) throw new Error('This project is encrypted. Turn on encryption and unlock to open it.')
+  try {
+    return JSON.parse(decryptBuffer(key, buf).toString('utf8'))
+  } catch {
+    throw new Error('This project was encrypted by a different Montage Maker setup and cannot be opened here.')
+  }
+}
+
+/** Thumbnail cache paths: `<hash>.jpg`, or `<hash>.jpg.enc` while encryption is on. */
+/** Encrypts a freshly generated thumbnail in place when encryption is on. */
+export async function sealThumbnail(jpg: string): Promise<string> {
+  if (!isEncrypted()) return jpg
+  const out = `${jpg}.enc`
+  await writeFile(out, encryptBuffer(requireKey(), await readFile(jpg)))
+  await rm(jpg, { force: true })
+  return out
+}
+
+export function cachedThumbnail(finalJpg: string): string | null {
+  if (isEncrypted()) return existsSync(`${finalJpg}.enc`) ? `${finalJpg}.enc` : null
+  return existsSync(finalJpg) ? finalJpg : null
+}
+
+export async function readThumbnail(file: string): Promise<Buffer> {
+  const buf = await readFile(file)
+  return file.endsWith('.enc') ? decryptBuffer(requireKey(), buf) : buf
+}
+
+export const isThumbnailPath = (file: string): boolean =>
+  path.resolve(path.dirname(file)).toLowerCase() === path.resolve(thumbsDir()).toLowerCase()
+
+async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
+  for (const file of (await readWipeIndex()).projects) {
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) continue
+    const enc = isEncryptedBuffer(buf)
+    if (encrypt && !enc) await writeFile(file, encryptBuffer(key, buf))
+    if (!encrypt && enc) await writeFile(file, decryptBuffer(key, buf)).catch(() => {})
+  }
+}
+
+export async function encryptAll(key: Buffer): Promise<void> {
+  for (const name of APP_FILES) {
+    if (!existsSync(plainPath(name))) continue
+    await writeFile(encPath(name), encryptBuffer(key, await readFile(plainPath(name))))
+    await rm(plainPath(name), { force: true })
+  }
+  await mkdir(thumbsDir(), { recursive: true })
+  for (const f of await readdir(thumbsDir())) {
+    if (!f.endsWith('.jpg')) continue
+    const full = path.join(thumbsDir(), f)
+    await writeFile(`${full}.enc`, encryptBuffer(key, await readFile(full)))
+    await rm(full, { force: true })
+  }
+  await convertProjects(key, true)
+}
+
+export async function decryptAll(key: Buffer): Promise<void> {
+  for (const name of APP_FILES) {
+    if (!existsSync(encPath(name))) continue
+    await writeFile(plainPath(name), decryptBuffer(key, await readFile(encPath(name))))
+    await rm(encPath(name), { force: true })
+  }
+  await mkdir(thumbsDir(), { recursive: true })
+  for (const f of await readdir(thumbsDir())) {
+    if (!f.endsWith('.jpg.enc')) continue
+    const full = path.join(thumbsDir(), f)
+    await writeFile(full.slice(0, -4), decryptBuffer(key, await readFile(full)))
+    await rm(full, { force: true })
+  }
+  await convertProjects(key, false)
+}
+
+/**
+ * Paths the wipe needs while the app is locked (so it can't use the data key).
+ * Sealed with the Windows account rather than the data key.
+ */
+export interface WipeIndex {
+  projects: string[]
+  outputs: string[]
+  media: string[]
+  outputDir: string | null
+}
+
+const emptyIndex = (): WipeIndex => ({ projects: [], outputs: [], media: [], outputDir: null })
+
+export async function readWipeIndex(): Promise<WipeIndex> {
+  try {
+    return { ...emptyIndex(), ...unsealJson<WipeIndex>(await readFile(indexPath())) }
+  } catch {
+    return emptyIndex()
+  }
+}
+
+let indexQueue: Promise<void> = Promise.resolve()
+
+/** Merges paths into the index; `media` replaces the library's media list. */
+export function updateWipeIndex(patch: Partial<WipeIndex> & { addProjects?: string[]; addOutputs?: string[] }): Promise<void> {
+  indexQueue = indexQueue.then(async () => {
+    const index = await readWipeIndex()
+    const uniq = (list: string[]): string[] => [...new Set(list)]
+    const next: WipeIndex = {
+      projects: uniq([...index.projects, ...(patch.addProjects ?? [])]),
+      outputs: uniq([...index.outputs, ...(patch.addOutputs ?? [])]),
+      media: patch.media ? uniq([...patch.media, ...index.media.filter((m) => !patch.media!.includes(m))]) : index.media,
+      outputDir: patch.outputDir ?? index.outputDir
+    }
+    await writeFile(indexPath(), sealJson(next))
+  })
+  return indexQueue.catch(() => {})
+}
+
+export async function removeAppData(): Promise<void> {
+  for (const name of APP_FILES) {
+    await rm(plainPath(name), { force: true })
+    await rm(encPath(name), { force: true })
+  }
+  await rm(thumbsDir(), { recursive: true, force: true })
+  await rm(indexPath(), { force: true })
+}

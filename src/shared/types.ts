@@ -105,16 +105,71 @@ export interface SecurityOptions {
   idleMinutes: number
 }
 
+export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'
+
+/** What happens when the PIN/password retry limit runs out. */
+export type RetryAction = 'wait' | 'master' | 'wipe'
+
+/**
+ * appData           - vault, settings, saved library, thumbnails and known project files
+ * appDataAndOutputs - plus rendered videos
+ * everything        - plus the original media used by the library and known projects
+ */
+export type WipeScope = 'appData' | 'appDataAndOutputs' | 'everything'
+
+export interface RetryPolicy {
+  /** 0 means no limit (escalating waits only). */
+  maxAttempts: number
+  action: RetryAction
+  wipeScope: WipeScope
+  requireMasterForSettings: boolean
+}
+
+export const DEFAULT_RETRY_POLICY: RetryPolicy = {
+  maxAttempts: 0,
+  action: 'wait',
+  wipeScope: 'appData',
+  requireMasterForSettings: false
+}
+
 export interface SecurityState extends SecurityOptions {
   mode: LockMode
   locked: boolean
+  /** Unlocked with a backup method; a new PIN or password must be set before continuing. */
+  needsNewSecret: boolean
+  hasMaster: boolean
+  hasRecoveryKey: boolean
+  /** Security question prompts (answers never leave the vault). */
+  questions: string[]
+  /** PIN/password attempts left before the retry action, or null when there is no limit. */
+  attemptsLeft: number | null
+  /** The retry limit was reached; only the master password or recovery key can unlock. */
+  lockedOut: boolean
+  encrypted: boolean
+  policy: RetryPolicy
 }
 
 export interface UnlockResult {
   ok: boolean
-  attemptsLeft?: number
+  attemptsLeft?: number | null
   /** Seconds until another attempt is allowed after too many failures. */
   retryIn?: number
+  lockedOut?: boolean
+  error?: string
+}
+
+export interface SecurityResult {
+  ok: boolean
+  error?: string
+  /** Newly generated recovery key (shown once). */
+  key?: string
+}
+
+export interface SessionData {
+  media: MediaItem[]
+  audio: AudioTrack[]
+  panels: PanelConfig[]
+  seed: number
 }
 
 export interface AppSettings {

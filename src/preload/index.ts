@@ -6,15 +6,23 @@ import type {
   Project,
   RenderProgress,
   RenderResult,
+  RetryPolicy,
   SecurityOptions,
+  SecurityResult,
   SecurityState,
+  SessionData,
+  UnlockMethod,
   UnlockResult
 } from '../shared/types'
 
 const api = {
-  getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+  /** Null while the settings are encrypted and the app is locked. */
+  getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
+
+  getSession: (): Promise<SessionData | null> => ipcRenderer.invoke('session:get'),
+  setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),
 
   pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
@@ -23,7 +31,7 @@ const api = {
   thumbnail: (file: string): Promise<string | null> => ipcRenderer.invoke('media:thumbnail', file),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
-  saveProject: (p: Project): Promise<string | null> => ipcRenderer.invoke('project:save', p),
+  saveProject: (p: Project, plain = false): Promise<string | null> => ipcRenderer.invoke('project:save', p, plain),
   openProject: (): Promise<Project | null> => ipcRenderer.invoke('project:open'),
   onProjectLoaded: (cb: (p: Project) => void): (() => void) => {
     const listener = (_e: unknown, p: Project): void => cb(p)
@@ -41,12 +49,25 @@ const api = {
 
   security: {
     get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
-    unlock: (secret: string): Promise<UnlockResult> => ipcRenderer.invoke('security:unlock', secret),
+    unlock: (method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> =>
+      ipcRenderer.invoke('security:unlock', method, secret),
     lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
     activity: (): Promise<void> => ipcRenderer.invoke('security:activity'),
-    setSecret: (current: string, mode: LockMode, secret: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke('security:setSecret', current, mode, secret),
+    loadRecoveryKeyFile: (): Promise<string | null> => ipcRenderer.invoke('security:loadRecoveryKeyFile'),
+    setPrimary: (auth: string, mode: LockMode, secret: string): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setPrimary', auth, mode, secret),
+    setMaster: (auth: string, value: string | null): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setMaster', auth, value),
+    newRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:newRecoveryKey', auth),
+    removeRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:removeRecoveryKey', auth),
+    saveRecoveryKey: (key: string): Promise<string | null> => ipcRenderer.invoke('security:saveRecoveryKey', key),
+    setQuestions: (auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setQuestions', auth, prompts, answers),
     setOptions: (opts: SecurityOptions): Promise<void> => ipcRenderer.invoke('security:setOptions', opts),
+    setPolicy: (auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
+    setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setEncrypted', auth, on),
     onChanged: (cb: (s: SecurityState) => void): (() => void) => {
       const listener = (_e: unknown, s: SecurityState): void => cb(s)
       ipcRenderer.on('security:changed', listener)

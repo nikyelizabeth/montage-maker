@@ -1,31 +1,28 @@
 import { app } from 'electron'
-import { readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { getDataKey, isEncrypted } from './security'
+import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_RENDER_SETTINGS, type AppSettings } from '../shared/types'
 
-const file = (): string => path.join(app.getPath('userData'), 'settings.json')
-
-function defaults(): AppSettings {
+export function defaultSettings(): AppSettings {
   return {
     outputDir: path.join(app.getPath('videos'), 'Montage Maker'),
     render: { ...DEFAULT_RENDER_SETTINGS }
   }
 }
 
-export function loadSettings(): AppSettings {
-  const base = defaults()
-  try {
-    const saved = JSON.parse(readFileSync(file(), 'utf8')) as Partial<AppSettings>
-    return {
-      outputDir: saved.outputDir || base.outputDir,
-      render: { ...base.render, ...(saved.render ?? {}) }
-    }
-  } catch {
-    return base
+/** Returns null while the settings are encrypted and the app is locked. */
+export async function loadSettings(): Promise<AppSettings | null> {
+  if (isEncrypted() && !getDataKey()) return null
+  const base = defaultSettings()
+  const saved = await readAppJson<Partial<AppSettings>>('settings').catch(() => null)
+  if (!saved) return base
+  return {
+    outputDir: saved.outputDir || base.outputDir,
+    render: { ...base.render, ...(saved.render ?? {}) }
   }
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  await writeFile(file(), JSON.stringify(settings, null, 2), 'utf8')
+  await writeAppJson('settings', settings)
 }

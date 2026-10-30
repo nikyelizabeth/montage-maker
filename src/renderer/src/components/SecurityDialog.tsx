@@ -1,156 +1,553 @@
 import { useState } from 'react'
-import type { LockMode, SecurityState } from '../../../shared/types'
+import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
   state: SecurityState
   onClose: () => void
 }
 
+type Tab = 'lock' | 'recovery' | 'protection' | 'encryption'
+type Message = { ok: boolean; text: string } | null
+
+const TAB_LABELS: Record<Tab, string> = {
+  lock: 'Lock',
+  recovery: 'Recovery',
+  protection: 'Protection',
+  encryption: 'Encryption'
+}
 const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
+const ATTEMPT_CHOICES = [0, 3, 5, 10, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: '4-digit PIN', password: 'Password' }
+const ACTION_LABELS: Record<RetryAction, string> = {
+  wait: 'Make me wait longer after each wrong try',
+  master: 'Lock permanently until the master password or recovery key is used',
+  wipe: 'Erase data'
+}
+const SCOPE_LABELS: Record<WipeScope, string> = {
+  appData: 'App data only (settings, saved library, thumbnails, project files)',
+  appDataAndOutputs: 'App data and rendered videos',
+  everything: 'Everything, including the original photos, GIFs, videos and music'
+}
+const PRESET_QUESTIONS = [
+  'What was the name of your first pet?',
+  'What city were you born in?',
+  "What was your childhood best friend's name?",
+  'What was the make of your first car?',
+  'What street did you grow up on?',
+  "What is your mother's maiden name?",
+  'What was the name of your first school?',
+  'What was your first job?'
+]
+const CUSTOM = '__custom__'
 
 export function SecurityDialog({ state, onClose }: Props): React.JSX.Element {
-  const [mode, setMode] = useState<LockMode>(state.mode)
-  const [current, setCurrent] = useState('')
-  const [secret, setSecret] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-
+  const [tab, setTab] = useState<Tab>('lock')
+  const [auth, setAuth] = useState('')
+  const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
-  const isPin = mode === 'pin'
-  const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 4)
+  const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
 
-  const save = async (): Promise<void> => {
-    if (mode !== 'off') {
-      if (isPin && !/^\d{4}$/.test(secret)) return setMessage({ ok: false, text: 'PIN must be exactly 4 digits.' })
-      if (!isPin && secret.length < 4) return setMessage({ ok: false, text: 'Password must be at least 4 characters.' })
-      if (secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
-    }
-    const res = await window.api.security.setSecret(current, mode, secret)
-    if (!res.ok) return setMessage({ ok: false, text: res.error ?? 'Could not save.' })
-    setCurrent('')
-    setSecret('')
-    setConfirm('')
-    setMessage({
-      ok: true,
-      text: mode === 'off' ? 'Lock turned off.' : `${MODE_LABELS[mode]} saved. Use the Lock button or Ctrl+L to lock.`
-    })
+  /** Runs a settings change and reports the result. */
+  const run = async (fn: () => Promise<SecurityResult>, success: string): Promise<SecurityResult> => {
+    const res = await fn()
+    setMessage(res.ok ? { ok: true, text: success } : { ok: false, text: res.error ?? 'Could not save.' })
+    return res
   }
 
-  const showSave = mode !== 'off' || hasLock
+  const ctx: TabProps = { state, auth, run, setMessage, setTab, clearAuth: () => setAuth('') }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal security" onClick={(e) => e.stopPropagation()}>
-        <h2>App lock</h2>
-        <p className="muted">
-          Currently: <strong>{MODE_LABELS[state.mode]}</strong>
-        </p>
-
-        <h3>Lock type</h3>
-        <div className="segmented">
-          {(Object.keys(MODE_LABELS) as LockMode[]).map((m) => (
+        <h2>Security</h2>
+        <div className="tabs">
+          {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
             <button
-              key={m}
-              className={mode === m ? 'active' : ''}
+              key={t}
+              className={tab === t ? 'active' : ''}
               onClick={() => {
-                setMode(m)
-                setSecret('')
-                setConfirm('')
+                setTab(t)
                 setMessage(null)
               }}
             >
-              {MODE_LABELS[m]}
+              {TAB_LABELS[t]}
             </button>
           ))}
         </div>
 
-        <form
-          className="security-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          {hasLock && (
-            <label className="field">
-              <span>Current {state.mode === 'pin' ? 'PIN' : 'password'}</span>
-              <input
-                type="password"
-                inputMode={state.mode === 'pin' ? 'numeric' : undefined}
-                value={current}
-                onChange={(e) => setCurrent(state.mode === 'pin' ? pinInput(e.target.value) : e.target.value)}
-              />
-            </label>
-          )}
-          {mode !== 'off' && (
-            <>
-              <label className="field">
-                <span>New {isPin ? 'PIN' : 'password'}</span>
-                <input
-                  type="password"
-                  inputMode={isPin ? 'numeric' : undefined}
-                  placeholder={isPin ? '4 digits' : 'at least 4 characters'}
-                  value={secret}
-                  onChange={(e) => setSecret(isPin ? pinInput(e.target.value) : e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Confirm</span>
-                <input
-                  type="password"
-                  inputMode={isPin ? 'numeric' : undefined}
-                  value={confirm}
-                  onChange={(e) => setConfirm(isPin ? pinInput(e.target.value) : e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          {showSave && (
-            <button type="submit" className="primary">
-              {mode === 'off'
-                ? 'Turn lock off'
-                : mode === state.mode
-                  ? `Change ${isPin ? 'PIN' : 'password'}`
-                  : hasLock
-                    ? `Switch to ${MODE_LABELS[mode]}`
-                    : `Set ${MODE_LABELS[mode]}`}
-            </button>
-          )}
-        </form>
-        {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
+        {hasLock && (
+          <label className="field auth-field">
+            <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
+            <input
+              type="password"
+              value={auth}
+              placeholder="Required to change security settings"
+              onChange={(e) => setAuth(e.target.value)}
+            />
+          </label>
+        )}
 
-        <h3>Auto-lock</h3>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={state.lockOnMinimize}
-            onChange={(e) => window.api.security.setOptions({ ...state, lockOnMinimize: e.target.checked })}
-          />
-          Lock when the window is minimized
-        </label>
-        <label className="field">
-          <span>Lock after inactivity</span>
-          <select
-            value={state.idleMinutes}
-            onChange={(e) => window.api.security.setOptions({ ...state, idleMinutes: Number(e.target.value) })}
-          >
-            {IDLE_CHOICES.map((m) => (
-              <option key={m} value={m}>
-                {m === 0 ? 'Never' : `${m} minute${m === 1 ? '' : 's'}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="hint">
-          The app also locks when your computer locks or goes to sleep. Auto-lock only works once a PIN or password is
-          set. Forgot it? Close the app and delete <code>%APPDATA%\montage-maker\security.json</code>.
-        </p>
+        {!hasLock && tab !== 'lock' ? (
+          <p className="hint">Set a PIN or password on the Lock tab first.</p>
+        ) : (
+          <>
+            {tab === 'lock' && <LockTab {...ctx} />}
+            {tab === 'recovery' && <RecoveryTab {...ctx} />}
+            {tab === 'protection' && <ProtectionTab {...ctx} />}
+            {tab === 'encryption' && <EncryptionTab {...ctx} />}
+          </>
+        )}
+
+        {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
 
         <div className="modal-actions">
           <button onClick={onClose}>Done</button>
         </div>
       </div>
     </div>
+  )
+}
+
+interface TabProps {
+  state: SecurityState
+  auth: string
+  run: (fn: () => Promise<SecurityResult>, success: string) => Promise<SecurityResult>
+  setMessage: (m: Message) => void
+  setTab: (t: Tab) => void
+  clearAuth: () => void
+}
+
+function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element {
+  const [mode, setMode] = useState<LockMode>(state.mode)
+  const [secret, setSecret] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const hasLock = state.mode !== 'off'
+  const isPin = mode === 'pin'
+  const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 4)
+
+  const save = async (): Promise<void> => {
+    if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
+    const res = await run(
+      () => window.api.security.setPrimary(auth, mode, secret),
+      mode === 'off'
+        ? 'Lock turned off. Recovery options, retry limits and encryption were removed.'
+        : `${MODE_LABELS[mode]} saved. Use the Lock button or Ctrl+L to lock.`
+    )
+    if (res.ok) {
+      setSecret('')
+      setConfirm('')
+    }
+  }
+
+  return (
+    <>
+      <p className="muted">
+        Currently: <strong>{MODE_LABELS[state.mode]}</strong>
+      </p>
+      <div className="segmented">
+        {(Object.keys(MODE_LABELS) as LockMode[]).map((m) => (
+          <button
+            key={m}
+            className={mode === m ? 'active' : ''}
+            onClick={() => {
+              setMode(m)
+              setSecret('')
+              setConfirm('')
+              setMessage(null)
+            }}
+          >
+            {MODE_LABELS[m]}
+          </button>
+        ))}
+      </div>
+
+      <form
+        className="security-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        {mode !== 'off' && (
+          <>
+            <label className="field">
+              <span>New {isPin ? 'PIN' : 'password'}</span>
+              <input
+                type="password"
+                inputMode={isPin ? 'numeric' : undefined}
+                placeholder={isPin ? '4 digits' : 'at least 4 characters'}
+                value={secret}
+                onChange={(e) => setSecret(isPin ? pinInput(e.target.value) : e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Confirm</span>
+              <input
+                type="password"
+                inputMode={isPin ? 'numeric' : undefined}
+                value={confirm}
+                onChange={(e) => setConfirm(isPin ? pinInput(e.target.value) : e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        {(mode !== 'off' || hasLock) && (
+          <button type="submit" className="primary">
+            {mode === 'off'
+              ? 'Turn lock off'
+              : !hasLock
+                ? `Set ${MODE_LABELS[mode]}`
+                : mode === state.mode
+                  ? `Change ${isPin ? 'PIN' : 'password'}`
+                  : `Change to ${MODE_LABELS[mode]}`}
+          </button>
+        )}
+        {mode === 'off' && state.encrypted && (
+          <p className="hint">Turning the lock off also decrypts your app files.</p>
+        )}
+      </form>
+
+      <h3>Auto-lock</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={state.lockOnMinimize}
+          onChange={(e) => window.api.security.setOptions({ ...state, lockOnMinimize: e.target.checked })}
+        />
+        Lock when the window is minimized
+      </label>
+      <label className="field">
+        <span>Lock after inactivity</span>
+        <select
+          value={state.idleMinutes}
+          onChange={(e) => window.api.security.setOptions({ ...state, idleMinutes: Number(e.target.value) })}
+        >
+          {IDLE_CHOICES.map((m) => (
+            <option key={m} value={m}>
+              {m === 0 ? 'Never' : `${m} minute${m === 1 ? '' : 's'}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">
+        The app also locks when your computer locks or goes to sleep. Auto-lock only works once a PIN or password is set.
+      </p>
+    </>
+  )
+}
+
+function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): React.JSX.Element {
+  const [newKey, setNewKey] = useState<string | null>(null)
+  const [master, setMaster] = useState('')
+  const [masterConfirm, setMasterConfirm] = useState('')
+  const [choices, setChoices] = useState<string[]>(() =>
+    [0, 1, 2].map((i) => {
+      const q = state.questions[i] ?? PRESET_QUESTIONS[i]
+      return PRESET_QUESTIONS.includes(q) ? q : CUSTOM
+    })
+  )
+  const [custom, setCustom] = useState<string[]>(() =>
+    [0, 1, 2].map((i) => (state.questions[i] && !PRESET_QUESTIONS.includes(state.questions[i]) ? state.questions[i] : ''))
+  )
+  const [answers, setAnswers] = useState(['', '', ''])
+  const prompts = choices.map((c, i) => (c === CUSTOM ? custom[i].trim() : c))
+
+  const createKey = async (): Promise<void> => {
+    const res = await run(
+      () => window.api.security.newRecoveryKey(auth),
+      'New recovery key created. Any older key no longer works.'
+    )
+    if (res.ok && res.key) setNewKey(res.key)
+  }
+
+  const saveMaster = async (): Promise<void> => {
+    if (master !== masterConfirm) return setMessage({ ok: false, text: "The two entries don't match." })
+    const res = await run(() => window.api.security.setMaster(auth, master), 'Master password saved.')
+    if (res.ok) {
+      setMaster('')
+      setMasterConfirm('')
+      clearAuth()
+    }
+  }
+
+  const saveQuestions = async (): Promise<void> => {
+    const res = await run(() => window.api.security.setQuestions(auth, prompts, answers), 'Security questions saved.')
+    if (res.ok) setAnswers(['', '', ''])
+  }
+
+  return (
+    <>
+      <h3>Recovery key</h3>
+      <p className="muted">
+        A one-time code you save somewhere safe (a file, a password manager, or printed). It unlocks the app if you
+        forget your PIN or password. {state.hasRecoveryKey ? 'A recovery key is set.' : 'No recovery key yet.'}
+      </p>
+      {newKey && (
+        <div className="recovery-key">
+          <code>{newKey}</code>
+          <p className="hint">This is the only time the key is shown. Save it now.</p>
+          <div className="row">
+            <button onClick={() => void navigator.clipboard.writeText(newKey).then(() => setMessage({ ok: true, text: 'Copied.' }))}>
+              Copy
+            </button>
+            <button
+              className="primary"
+              onClick={async () => {
+                const file = await window.api.security.saveRecoveryKey(newKey)
+                if (file) setMessage({ ok: true, text: `Saved to ${file}` })
+              }}
+            >
+              Save to file…
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row">
+        <button className="primary" onClick={() => void createKey()}>
+          {state.hasRecoveryKey ? 'Create new key' : 'Create recovery key'}
+        </button>
+        {state.hasRecoveryKey && (
+          <button
+            onClick={async () => {
+              const res = await run(() => window.api.security.removeRecoveryKey(auth), 'Recovery key removed.')
+              if (res.ok) setNewKey(null)
+            }}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+
+      <h3>Master password</h3>
+      <p className="muted">
+        A long backup password that always unlocks the app, even after a lockout.{' '}
+        {state.hasMaster ? 'A master password is set.' : 'No master password yet.'}
+      </p>
+      <form
+        className="security-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void saveMaster()
+        }}
+      >
+        <input type="password" placeholder="New master password (at least 8 characters)" value={master} onChange={(e) => setMaster(e.target.value)} />
+        <input type="password" placeholder="Confirm" value={masterConfirm} onChange={(e) => setMasterConfirm(e.target.value)} />
+        <div className="row">
+          <button type="submit" className="primary" disabled={!master}>
+            {state.hasMaster ? 'Change master password' : 'Set master password'}
+          </button>
+          {state.hasMaster && (
+            <button
+              type="button"
+              onClick={() => void run(() => window.api.security.setMaster(auth, null), 'Master password removed.')}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </form>
+
+      <h3>Security questions</h3>
+      <p className="muted">
+        Answer all three to unlock if you forget your PIN or password. Wrong answers count against the retry limit, and
+        they can't be used once the app is locked out.{' '}
+        {state.questions.length ? 'Questions are set.' : 'No questions yet.'}
+      </p>
+      <form
+        className="security-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void saveQuestions()
+        }}
+      >
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="question">
+            <select value={choices[i]} onChange={(e) => setChoices((c) => c.map((v, j) => (j === i ? e.target.value : v)))}>
+              {PRESET_QUESTIONS.map((q) => (
+                <option key={q} value={q}>
+                  {q}
+                </option>
+              ))}
+              <option value={CUSTOM}>Write my own question…</option>
+            </select>
+            {choices[i] === CUSTOM && (
+              <input
+                placeholder="Your question"
+                value={custom[i]}
+                onChange={(e) => setCustom((c) => c.map((v, j) => (j === i ? e.target.value : v)))}
+              />
+            )}
+            <input
+              placeholder="Answer"
+              value={answers[i]}
+              onChange={(e) => setAnswers((a) => a.map((v, j) => (j === i ? e.target.value : v)))}
+            />
+          </div>
+        ))}
+        <div className="row">
+          <button type="submit" className="primary" disabled={answers.some((a) => !a.trim()) || prompts.some((p) => !p)}>
+            Save questions
+          </button>
+          {state.questions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void run(() => window.api.security.setQuestions(auth, null, []), 'Security questions removed.')}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </form>
+    </>
+  )
+}
+
+function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
+  const [policy, setPolicy] = useState<RetryPolicy>(state.policy)
+  const [confirm, setConfirm] = useState('')
+  const hasBackup = state.hasMaster || state.hasRecoveryKey
+  const set = (patch: Partial<RetryPolicy>): void => setPolicy((p) => ({ ...p, ...patch }))
+  const needsDelete = policy.maxAttempts > 0 && policy.action === 'wipe' && policy.wipeScope === 'everything'
+
+  return (
+    <form
+      className="security-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void run(() => window.api.security.setPolicy(auth, policy, confirm), 'Protection settings saved.').then(
+          (r) => r.ok && setConfirm('')
+        )
+      }}
+    >
+      <label className="field">
+        <span>Wrong PIN/password attempts allowed</span>
+        <select value={policy.maxAttempts} onChange={(e) => set({ maxAttempts: Number(e.target.value) })}>
+          {ATTEMPT_CHOICES.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'No limit (just slows down)' : `${n} attempts`}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {policy.maxAttempts > 0 && (
+        <>
+          <h3>When the limit is reached</h3>
+          {(Object.keys(ACTION_LABELS) as RetryAction[]).map((a) => (
+            <label key={a} className="check">
+              <input
+                type="radio"
+                name="retry-action"
+                checked={policy.action === a}
+                disabled={a === 'master' && !hasBackup}
+                onChange={() => set({ action: a })}
+              />
+              {ACTION_LABELS[a]}
+              {a === 'master' && !hasBackup && <span className="hint"> (set a master password or recovery key first)</span>}
+            </label>
+          ))}
+
+          {policy.action === 'wipe' && (
+            <div className="danger-box">
+              <label className="field">
+                <span>What to erase</span>
+                <select value={policy.wipeScope} onChange={(e) => set({ wipeScope: e.target.value as WipeScope })}>
+                  {(Object.keys(SCOPE_LABELS) as WipeScope[]).map((s) => (
+                    <option key={s} value={s}>
+                      {SCOPE_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                After {policy.maxAttempts} wrong attempts the lock, recovery key, master password and questions are
+                destroyed and the selected files are permanently deleted (not sent to the Recycle Bin). This cannot be
+                undone.
+              </p>
+              {needsDelete && (
+                <label className="field">
+                  <span>
+                    This deletes your original media files too. Type <strong>DELETE</strong> to confirm.
+                  </span>
+                  <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                </label>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={policy.requireMasterForSettings}
+          disabled={!state.hasMaster}
+          onChange={(e) => set({ requireMasterForSettings: e.target.checked })}
+        />
+        Only allow the master password to change security settings
+        {!state.hasMaster && <span className="hint"> (set a master password first)</span>}
+      </label>
+
+      <button type="submit" className="primary" disabled={needsDelete && confirm !== 'DELETE'}>
+        Save protection settings
+      </button>
+    </form>
+  )
+}
+
+function EncryptionTab({ state, auth, run, setTab }: TabProps): React.JSX.Element {
+  const [understood, setUnderstood] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const hasBackup = state.hasMaster || state.hasRecoveryKey
+
+  const toggle = async (on: boolean): Promise<void> => {
+    setBusy(true)
+    await run(
+      () => window.api.security.setEncrypted(auth, on),
+      on ? 'Encryption is on. Your app files are now encrypted.' : 'Encryption is off. Your app files are decrypted.'
+    )
+    setBusy(false)
+  }
+
+  return (
+    <>
+      <p className="muted">
+        Encrypts your settings, saved library, thumbnails and project files with AES-256 so they can't be read without
+        unlocking the app. Rendered videos stay normal MP4s. Encryption is{' '}
+        <strong>{state.encrypted ? 'on' : 'off'}</strong>.
+      </p>
+      {state.encrypted ? (
+        <>
+          <p className="hint">
+            Saved projects are encrypted too. Use “Save unencrypted copy” in the toolbar to share a project with
+            someone else.
+          </p>
+          <button disabled={busy} onClick={() => void toggle(false)}>
+            {busy ? 'Decrypting…' : 'Turn encryption off'}
+          </button>
+        </>
+      ) : (
+        <>
+          {!hasBackup && (
+            <div className="danger-box">
+              <p>
+                With encryption on, forgetting your PIN or password without a recovery key or master password means
+                your app data can never be recovered.
+              </p>
+              <div className="row">
+                <button onClick={() => setTab('recovery')}>Set up recovery first</button>
+              </div>
+              <label className="check">
+                <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I
+                understand, turn it on anyway
+              </label>
+            </div>
+          )}
+          <button className="primary" disabled={busy || (!hasBackup && !understood)} onClick={() => void toggle(true)}>
+            {busy ? 'Encrypting…' : 'Turn encryption on'}
+          </button>
+        </>
+      )}
+    </>
   )
 }

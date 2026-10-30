@@ -42,14 +42,44 @@ export default function App(): React.JSX.Element {
   const [rendering, setRendering] = useState(false)
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
+  const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
+  const sessionTimer = useRef<number | undefined>(undefined)
+  const projectLoaded = useRef(false)
   const layoutRef = useRef(1)
 
   useEffect(() => {
-    window.api.getSettings().then(setSettings)
     window.api.security.get().then(setSecurity)
     return window.api.security.onChanged(setSecurity)
   }, [])
+
+  const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+
+  // Settings and the saved library can only be read once the app is unlocked (they may be encrypted).
+  useEffect(() => {
+    if (!unlocked) return
+    if (!settings) void window.api.getSettings().then((s) => s && setSettings(s))
+    if (!sessionLoaded) {
+      void window.api.getSession().then((s) => {
+        if (s && !projectLoaded.current) {
+          setMedia(s.media)
+          setAudio(s.audio)
+          setPanels(s.panels)
+          setSeed(s.seed)
+        }
+        setSessionLoaded(true)
+      })
+    }
+  }, [unlocked, settings, sessionLoaded])
+
+  useEffect(() => {
+    if (!sessionLoaded || !unlocked) return
+    window.clearTimeout(sessionTimer.current)
+    sessionTimer.current = window.setTimeout(() => {
+      window.api.setSession({ media, audio, panels, seed }).catch(() => {})
+    }, 1000)
+    return () => window.clearTimeout(sessionTimer.current)
+  }, [media, audio, panels, seed, sessionLoaded, unlocked])
 
   useEffect(() => {
     let last = 0
@@ -96,7 +126,7 @@ export default function App(): React.JSX.Element {
   const updateSettings = useCallback((next: AppSettings) => {
     setSettings(next)
     window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => window.api.setSettings(next), 400)
+    saveTimer.current = window.setTimeout(() => window.api.setSettings(next).catch(() => {}), 400)
   }, [])
 
   const updateRender = useCallback(
@@ -107,6 +137,7 @@ export default function App(): React.JSX.Element {
   )
 
   const loadProject = useCallback((p: Project) => {
+    projectLoaded.current = true
     setMedia(p.media)
     setAudio(p.audio)
     setPanels(p.panels)
@@ -154,9 +185,10 @@ export default function App(): React.JSX.Element {
     [media, audio, panels, settings, seed]
   )
 
-  if (!settings || !timeline || !security) return <div className="loading">Loading…</div>
+  if (!security) return <div className="loading">Loading…</div>
+  const locked = !unlocked
+  if (!settings || !timeline) return locked ? <LockScreen state={security} /> : <div className="loading">Loading…</div>
   const r = settings.render
-  const locked = security.locked && security.mode !== 'off'
 
   const project: Project = { version: 2, media, audio, render: r, panels, seed }
 
@@ -172,7 +204,7 @@ export default function App(): React.JSX.Element {
           >
             🔒 Lock
           </button>
-          <button title="App lock settings" onClick={() => setShowSecurity(true)}>
+          <button title="Lock, recovery, retry limit and encryption" onClick={() => setShowSecurity(true)}>
             Security…
           </button>
           <button
@@ -191,6 +223,17 @@ export default function App(): React.JSX.Element {
           >
             Save project
           </button>
+          {security.encrypted && (
+            <button
+              title="Save a normal project file that can be opened without this app's encryption"
+              onClick={async () => {
+                const saved = await window.api.saveProject(project, true)
+                if (saved) setNotice(`Saved unencrypted copy to ${saved}`)
+              }}
+            >
+              Save unencrypted copy
+            </button>
+          )}
           <div className="output-dir" title={settings.outputDir}>
             <span className="muted">Saves to</span> {settings.outputDir}
           </div>
@@ -267,7 +310,7 @@ export default function App(): React.JSX.Element {
   return (
     <>
       {content}
-      {locked && <LockScreen mode={security.mode as 'pin' | 'password'} />}
+      {locked && <LockScreen state={security} />}
     </>
   )
 }
