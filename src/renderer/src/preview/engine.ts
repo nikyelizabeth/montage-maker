@@ -17,7 +17,10 @@ import {
   sourcePanel
 } from '../../../shared/montage/resolve'
 import { joinAt, laneJoins, mixAt, sceneJoins, transitionDefaults, type Join, type Joins } from '../../../shared/montage/transitions'
+import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { drawTextBlock } from '../text/draw'
+import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
@@ -56,6 +59,8 @@ const needsProxy = (m: MediaItem): boolean => m.kind !== 'image' || PROXY_IMAGE_
 
 /** Moving overlay layers the preview plays at once (each keeps one video element). */
 const MAX_LAYER_VIDEOS = 8
+/** Pixels of drawn text blocks kept (about 128 MB). */
+const MAX_TEXT_PIXELS = 32_000_000
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
 /** How long the picture may lag during playback before the clock waits for it. */
@@ -98,6 +103,7 @@ export class PreviewEngine {
   private listeners = new Set<(s: PreviewState) => void>()
   private state: PreviewState = { time: 0, duration: 0, fps: 30, playing: false, buffering: false, preparing: { ready: 0, total: 0, failed: 0 } }
   private offProxy: () => void
+  private offFonts: () => void
   private settleWaiters: (() => void)[] = []
 
   constructor(canvas: HTMLCanvasElement, scale: PreviewScale) {
@@ -117,6 +123,7 @@ export class PreviewEngine {
       this.dirty = true
       this.updatePreparing()
     })
+    this.offFonts = onFontsChanged(redraw)
     this.raf = requestAnimationFrame(this.loop)
   }
 
@@ -142,6 +149,7 @@ export class PreviewEngine {
       this.events = audioEvents(p, p.arrangement, this.items)
       this.music.setEvents(this.events, audioMix(p.render), (e) => this.audioUrl(e))
     }
+    if (p.fonts?.length && prev?.fonts !== p.fonts) void loadImportedFonts(p.fonts, window.api.text.readFont)
     this.requestProxies()
     this.dirty = true
     this.emit(true)
@@ -425,7 +433,81 @@ export class PreviewEngine {
     const frac = frameT * fps - F
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
-    return picture && layers
+    const texts = this.drawTexts(F)
+    return picture && layers && texts
+  }
+
+  // ---- Texts ----
+
+  private textFrom: unknown[] = []
+  private texts: PlacedText[] = []
+  /** Blocks drawn at the export's box size (exactly what the export's PNGs hold), least recently used first. */
+  private textBitmaps = new Map<string, HTMLCanvasElement>()
+  private textPixels = 0
+
+  private placedTexts(): PlacedText[] {
+    const p = this.project!
+    const from = [p.arrangement, p.render]
+    if (from.some((v, i) => v !== this.textFrom[i])) {
+      this.textFrom = from
+      this.texts = placeTexts(p)
+    }
+    return this.texts
+  }
+
+  private textBitmap(pt: PlacedText, block: number): HTMLCanvasElement {
+    const { w, h } = pt.box
+    const s = pt.script
+    const text = s.blocks[block].text
+    const key = `${fontGeneration()}|${w}x${h}|${JSON.stringify(s.style)}|${text}`
+    let c = this.textBitmaps.get(key)
+    if (c) {
+      this.textBitmaps.delete(key)
+      this.textBitmaps.set(key, c)
+      return c
+    }
+    const [W, H] = parseResolution(this.project!.render.resolution)
+    c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    drawTextBlock(c.getContext('2d')!, text, s.style, w, h, textScale(W, H))
+    this.textBitmaps.set(key, c)
+    this.textPixels += w * h
+    for (const [k, old] of this.textBitmaps) {
+      if (this.textPixels <= MAX_TEXT_PIXELS || this.textBitmaps.size <= 1) break
+      this.textBitmaps.delete(k)
+      this.textPixels -= old.width * old.height
+    }
+    return c
+  }
+
+  /** Draws the texts showing at frame `F`; false while fonts are still loading. */
+  private drawTexts(F: number): boolean {
+    const placed = this.placedTexts()
+    if (!placed.length) return true
+    const fps = this.project!.render.fps
+    const g = this.g
+    const k = this.scale
+    for (const pt of placed) {
+      const cue = cueAt(pt.cues, F)
+      if (!cue) continue
+      const alpha = textAlpha(pt.script, F - cue.f0, cue.f1 - cue.f0, fps)
+      if (alpha <= 0) continue
+      const bmp = this.textBitmap(pt, cue.block)
+      const { box } = pt
+      g.save()
+      g.setTransform(k, 0, 0, k, 0, 0)
+      if (pt.clip) {
+        g.beginPath()
+        g.rect(pt.clip.x, pt.clip.y, pt.clip.w, pt.clip.h)
+        g.clip()
+      }
+      g.globalAlpha = Math.min(1, alpha)
+      g.imageSmoothingQuality = 'high'
+      g.drawImage(bmp, box.x, box.y, box.w, box.h)
+      g.restore()
+    }
+    return !fontsLoading()
   }
 
   private renderPicture(F: number, frac: number, playing: boolean): boolean {
@@ -443,7 +525,7 @@ export class PreviewEngine {
     this.rects = this.rectsFor(scene)
     this.videos.idleFrom(scene.panels.length)
     const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
-    paint(this.g, this.scale, background, r.paints)
+    paint(this.g, this.scale, scene.card?.color ?? background, r.paints)
     return r.exact
   }
 
@@ -468,17 +550,19 @@ export class PreviewEngine {
     this.videos.idleFrom(Math.max(A.panels.length, B.panels.length))
     this.rects = this.rectsFor(p.arrangement.scenes[actIndex])
     const [pa, pb] = aActive ? [act, still] : [still, act]
+    const bgA = A.card?.color ?? background
+    const bgB = B.card?.color ?? background
     const m = mixAt(j, F - (j.at - j.before))
     if (m.show === 'both') {
-      paint(this.g, this.scale, background, pa.paints)
+      paint(this.g, this.scale, bgA, pa.paints)
       const layer = this.layerCanvas()
-      paint(layer, this.scale, background, pb.paints)
+      paint(layer, this.scale, bgB, pb.paints)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
       this.g.globalAlpha = m.w
       this.g.drawImage(layer.canvas, 0, 0)
       this.g.globalAlpha = 1
     } else {
-      paint(this.g, this.scale, background, (m.show === 'a' ? pa : pb).paints)
+      paint(this.g, this.scale, m.show === 'a' ? bgA : bgB, (m.show === 'a' ? pa : pb).paints)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
       this.g.globalAlpha = Math.min(1, m.veil)
       this.g.fillStyle = j.color
@@ -829,6 +913,7 @@ export class PreviewEngine {
   destroy(): void {
     cancelAnimationFrame(this.raf)
     this.offProxy()
+    this.offFonts()
     this.videos.destroy()
     this.layerVideos.destroy()
     this.images.clear()

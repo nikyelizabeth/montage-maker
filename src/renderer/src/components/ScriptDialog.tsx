@@ -1,0 +1,127 @@
+import { useMemo, useState } from 'react'
+import type { TextBlock } from '../../../shared/montage/model'
+import { parseSrt, splitScript, type SplitMode } from '../../../shared/montage/text'
+import { formatTime } from '../../../shared/timeline'
+import type { Project } from '../../../shared/types'
+import { addScript, replaceBlocks } from '../store/texts'
+
+export type ScriptDialogMode = { kind: 'new' } | { kind: 'srt' } | { kind: 'replace'; id: string }
+
+const MODES: { id: SplitMode; label: string }[] = [
+  { id: 'lines', label: 'Each line' },
+  { id: 'paragraphs', label: 'Each paragraph (blank line between)' },
+  { id: 'sentences', label: 'Each sentence' },
+  { id: 'words', label: 'Every few words' }
+]
+
+const PREVIEW = 100
+
+/** Paste or open a script and see how it splits into blocks before adding it; or read a subtitle file. */
+export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialogMode; project: Project; onClose: () => void }): React.JSX.Element {
+  const replacing = mode.kind === 'replace' ? (p.arrangement.texts ?? []).find((t) => t.id === mode.id) : undefined
+  const [source, setSource] = useState(() => replacing?.blocks.map((b) => b.text).join('\n\n') ?? '')
+  const [srt, setSrt] = useState(mode.kind === 'srt')
+  const [split, setSplit] = useState<SplitMode>(replacing ? 'paragraphs' : 'lines')
+  const [n, setN] = useState(8)
+  const [name, setName] = useState(replacing?.name ?? (mode.kind === 'srt' ? 'Subtitles' : 'Script'))
+  const [error, setError] = useState('')
+  const perBlock = replacing?.perBlock ?? 3
+
+  const result = useMemo((): { blocks: Omit<TextBlock, 'id'>[]; skipped: number } => {
+    if (srt) return parseSrt(source)
+    return { blocks: splitScript(source, split, n).map((text) => ({ text })), skipped: 0 }
+  }, [source, srt, split, n])
+
+  const open = async (kind: 'txt' | 'srt'): Promise<void> => {
+    const r = await window.api.text.openScript(kind)
+    if (!r) return
+    if ('error' in r) return setError(r.error)
+    setError('')
+    setSource(r.text)
+    setSrt(kind === 'srt')
+    if (mode.kind !== 'replace') setName(r.name.replace(/\.[^.]+$/, ''))
+  }
+
+  const total = srt
+    ? result.blocks.reduce((m, b) => Math.max(m, (b.at ?? 0) + (b.duration ?? 0)), 0)
+    : result.blocks.length * perBlock + Math.max(0, result.blocks.length - 1) * (replacing?.gap ?? 0.2)
+  const apply = (): void => {
+    if (!result.blocks.length) return
+    if (replacing) replaceBlocks(replacing.id, result.blocks)
+    else addScript(name.trim() || 'Script', result.blocks)
+    onClose()
+  }
+
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="modal script-dialog" role="dialog" aria-modal="true" aria-labelledby="script-title">
+        <h2 id="script-title">{replacing ? `Replace the text of “${replacing.name}”` : srt ? 'Import subtitles' : 'Add a script'}</h2>
+        <div className="row wrap">
+          <button onClick={() => void open('txt')}>Open a text file…</button>
+          <button onClick={() => void open('srt')}>Open subtitles (.srt)…</button>
+          {!replacing && (
+            <label className="field">
+              <span>Name</span>
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+          )}
+        </div>
+        {error && <p className="warn-text small">{error}</p>}
+        <div className="script-cols">
+          <div>
+            <textarea
+              className="script-source"
+              aria-label="Script text"
+              placeholder={srt ? 'Paste SRT subtitles here, or open a file.' : 'Paste the text here, or open a file.'}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            />
+            <label className="check">
+              <input type="checkbox" checked={srt} onChange={(e) => setSrt(e.target.checked)} /> This is a subtitle file (SRT): keep its times
+            </label>
+            {!srt && (
+              <fieldset className="split-modes">
+                <legend>Split into blocks</legend>
+                {MODES.map((m) => (
+                  <label key={m.id} className="check">
+                    <input type="radio" name="split" checked={split === m.id} onChange={() => setSplit(m.id)} /> {m.label}
+                    {m.id === 'words' && split === 'words' && (
+                      <input type="number" aria-label="Words per block" min={1} max={60} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
+                    )}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+          </div>
+          <div className="script-preview" aria-live="polite">
+            <p className="small">
+              <b>{result.blocks.length.toLocaleString()}</b> block{result.blocks.length === 1 ? '' : 's'}
+              {result.blocks.length > 0 && <> · about {formatTime(total)}</>}
+              {result.skipped > 0 && <span className="warn-text"> · {result.skipped} unreadable entr{result.skipped === 1 ? 'y' : 'ies'} skipped</span>}
+            </p>
+            <ol>
+              {result.blocks.slice(0, PREVIEW).map((b, i) => (
+                <li key={i}>
+                  {b.at !== undefined && (
+                    <span className="muted small">
+                      {formatTime(b.at)}–{formatTime(b.at + (b.duration ?? 0))}{' '}
+                    </span>
+                  )}
+                  {b.text}
+                </li>
+              ))}
+            </ol>
+            {result.blocks.length > PREVIEW && <p className="muted small">…and {(result.blocks.length - PREVIEW).toLocaleString()} more.</p>}
+            {!srt && result.blocks.length > 0 && <p className="hint">Each block shows for {perBlock} s unless you give it its own length; reading speed, gaps, repeats and loops are set on the script afterwards.</p>}
+          </div>
+        </div>
+        <div className="modal-actions">
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={!result.blocks.length} onClick={apply}>
+            {replacing ? 'Replace text' : srt ? 'Import subtitles' : 'Add script'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

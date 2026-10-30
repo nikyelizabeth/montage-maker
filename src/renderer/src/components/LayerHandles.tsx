@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { layerFrames, layerItem } from '../../../shared/montage/layers'
-import type { Layer } from '../../../shared/montage/model'
+import type { Layer, TextScript } from '../../../shared/montage/model'
+import { cueAt, SAFE_AREAS, scriptCues } from '../../../shared/montage/text'
 import type { Project } from '../../../shared/types'
 import { selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { setText, useSafeAreas } from '../store/texts'
 
 interface Props {
   project: Project
@@ -12,16 +14,21 @@ interface Props {
   canvas: React.RefObject<HTMLCanvasElement | null>
 }
 
-type Drag = { kind: 'move' | 'size'; id: number; x0: number; y0: number; start: Layer; w: number; h: number; free: boolean }
+/** Something with a box on the preview: an overlay layer or a text. */
+type Boxed = { kind: 'layer'; item: Layer } | { kind: 'text'; item: TextScript }
+
+type Drag = { kind: 'move' | 'size'; id: number; x0: number; y0: number; start: Boxed; w: number; h: number }
 
 let dragIds = 0
 
 /**
- * The selected overlay's box on the preview: drag inside to move it, drag the corner to resize it
- * (Shift: without keeping its proportions). Clicking a layer that is showing selects it.
+ * The selected overlay's or text's box on the preview: drag inside to move it, drag the corner to
+ * resize it (layers keep their proportions unless Shift is held). Clicking something showing
+ * selects it (texts first, as they're drawn on top). Optional title- and action-safe guides.
  */
 export function LayerHandles({ project: p, time, canvas }: Props): React.JSX.Element | null {
   const sel = useLayerSelection()
+  const safe = useSafeAreas()
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 })
@@ -36,22 +43,26 @@ export function LayerHandles({ project: p, time, canvas }: Props): React.JSX.Ele
     return () => ro.disconnect()
   }, [canvas])
   const layers = p.arrangement.layers ?? []
-  const layer = layers.find((l) => l.id === sel && !l.hidden)
+  const texts = p.arrangement.texts ?? []
   const F = Math.floor(time * p.render.fps + 1e-6)
 
-  const showing = (l: Layer): boolean => {
-    const f = layerFrames(l, p.arrangement, p.render.fps, layerItem(p, l))
+  const showing = (b: Boxed): boolean => {
+    if (b.kind === 'text') return !!cueAt(scriptCues(b.item, p.arrangement, p.render.fps), F)
+    const f = layerFrames(b.item, p.arrangement, p.render.fps, layerItem(p, b.item))
     return !!f && F >= f.f0 && F < f.f1
   }
+  // Top first: texts (last drawn first), then layers.
+  const all: Boxed[] = [...[...texts].reverse().map((item): Boxed => ({ kind: 'text', item })), ...[...layers].reverse().map((item): Boxed => ({ kind: 'layer', item }))]
+  const selected = all.find((b) => b.item.id === sel && !b.item.hidden) ?? null
 
   const pick = (e: React.PointerEvent): void => {
     if (e.button !== 0 || !root.current) return
     const r = root.current.getBoundingClientRect()
     const fx = (e.clientX - r.left) / r.width
     const fy = (e.clientY - r.top) / r.height
-    for (let i = layers.length - 1; i >= 0; i--) {
-      const l = layers[i]
-      if (l.hidden || !showing(l)) continue
+    for (const b of all) {
+      const l = b.item
+      if (l.hidden || !showing(b)) continue
       const t = targetFraction(p, l)
       if (!t) continue
       const x = t.x + l.x * t.w
@@ -63,60 +74,73 @@ export function LayerHandles({ project: p, time, canvas }: Props): React.JSX.Ele
     }
   }
 
-  const t = layer ? targetFraction(p, layer) : null
+  const t = selected ? targetFraction(p, selected.item) : null
   const begin = (kind: Drag['kind']) => (e: React.PointerEvent): void => {
-    if (!layer || layer.locked || e.button !== 0 || !root.current || !t) return
+    if (!selected || selected.item.locked || e.button !== 0 || !root.current || !t) return
     e.stopPropagation()
     e.preventDefault()
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     const r = root.current.getBoundingClientRect()
-    drag.current = { kind, id: ++dragIds, x0: e.clientX, y0: e.clientY, start: layer, w: r.width * t.w, h: r.height * t.h, free: e.shiftKey }
+    drag.current = { kind, id: ++dragIds, x0: e.clientX, y0: e.clientY, start: selected, w: r.width * t.w, h: r.height * t.h }
   }
   const moveTo = (e: React.PointerEvent): void => {
     const d = drag.current
     if (!d) return
     const dx = (e.clientX - d.x0) / d.w
     const dy = (e.clientY - d.y0) / d.h
-    const l = d.start
-    if (d.kind === 'move') setLayer(l.id, { x: l.x + dx, y: l.y + dy }, 'Move layer', `drag:${d.id}`)
+    const l = d.start.item
+    const isText = d.start.kind === 'text'
+    const apply = (patch: Partial<Layer & TextScript>, label: string): void => {
+      if (isText) setText(l.id, patch, label.replace('layer', 'text'), `drag:${d.id}`)
+      else setLayer(l.id, patch, label, `drag:${d.id}`)
+    }
+    if (d.kind === 'move') apply({ x: l.x + dx, y: l.y + dy }, 'Move layer')
     else {
       let w = Math.max(0.01, l.w + dx)
       let h = Math.max(0.01, l.h + dy)
-      if (!e.shiftKey && l.w > 0 && l.h > 0) {
+      if (!isText && !e.shiftKey && l.w > 0 && l.h > 0) {
         const k = Math.max(w / l.w, h / l.h)
         w = l.w * k
         h = l.h * k
       }
-      setLayer(l.id, { w, h }, 'Resize layer', `drag:${d.id}`)
+      apply({ w, h }, 'Resize layer')
     }
   }
   const end = (): void => {
     drag.current = null
   }
 
+  const item = selected?.item
+  const rotation = selected?.kind === 'layer' ? selected.item.rotation : undefined
   return (
     <div className="layer-handles" ref={root} style={box} onPointerDown={pick}>
-      {layer && t && (
+      {safe && (
+        <>
+          <div className="safe-area action" style={inset(SAFE_AREAS.action)} title="Action-safe area" />
+          <div className="safe-area title" style={inset(SAFE_AREAS.title)} title="Title-safe area" />
+        </>
+      )}
+      {item && t && (
         <div
-          className={`layer-box ${layer.locked ? 'locked' : ''} ${showing(layer) ? '' : 'off-time'}`}
+          className={`layer-box ${selected!.kind === 'text' ? 'text-box' : ''} ${item.locked ? 'locked' : ''} ${showing(selected!) ? '' : 'off-time'}`}
           style={{
-            left: `${(t.x + layer.x * t.w) * 100}%`,
-            top: `${(t.y + layer.y * t.h) * 100}%`,
-            width: `${layer.w * t.w * 100}%`,
-            height: `${layer.h * t.h * 100}%`,
-            transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined
+            left: `${(t.x + item.x * t.w) * 100}%`,
+            top: `${(t.y + item.y * t.h) * 100}%`,
+            width: `${item.w * t.w * 100}%`,
+            height: `${item.h * t.h * 100}%`,
+            transform: rotation ? `rotate(${rotation}deg)` : undefined
           }}
-          title={layer.locked ? `${layer.name} (locked)` : `${layer.name}: drag to move, drag the corner to resize (Shift: free)`}
+          title={item.locked ? `${item.name} (locked)` : `${item.name}: drag to move, drag the corner to resize${selected!.kind === 'layer' ? ' (Shift: free)' : ''}`}
           onPointerDown={begin('move')}
           onPointerMove={moveTo}
           onPointerUp={end}
           onPointerCancel={end}
         >
-          {!layer.locked && (
-            <span className="layer-corner" aria-hidden onPointerDown={begin('size')} onPointerMove={moveTo} onPointerUp={end} onPointerCancel={end} />
-          )}
+          {!item.locked && <span className="layer-corner" aria-hidden onPointerDown={begin('size')} onPointerMove={moveTo} onPointerUp={end} onPointerCancel={end} />}
         </div>
       )}
     </div>
   )
 }
+
+const inset = (m: number): React.CSSProperties => ({ left: `${m * 100}%`, top: `${m * 100}%`, right: `${m * 100}%`, bottom: `${m * 100}%` })

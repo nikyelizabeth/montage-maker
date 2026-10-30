@@ -473,7 +473,11 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   const sources = [...laneFiles.keys()]
   const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
   const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
-  const background = validColor(s.background)
+  const background = validColor(sc.scene.card?.color ?? s.background)
+  if (!lanes.length) {
+    // A title card: only its background (its texts are overlaid with the others).
+    return { inputs, graph: `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0];[b0]setsar=1[v]` }
+  }
 
   const users = new Map<number, number[]>()
   lanes.forEach((lane) => {
@@ -819,7 +823,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     const audioFile = isLegacyMix(project, arrangement)
       ? await renderAudio(project.audio, s, total, work, signal)
       : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning)
-    const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work)
+    const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work, signal)
     hooks.onTiming?.('stitch', Date.now() - t0)
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
@@ -885,7 +889,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
             sc.frames,
             sc.rects,
             sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
-            sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)])
+            sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
+            ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : [])
           ])
         /** Writes a cached composite once: encoded to a part file, checked, then renamed. */
         const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[]>): Promise<void> => {

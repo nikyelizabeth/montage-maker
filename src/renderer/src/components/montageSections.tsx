@@ -1,7 +1,8 @@
 import type { Timeline } from '../../../shared/timeline'
 import { ClipInspector } from './ClipInspector'
-import type { EditorMode, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings } from '../../../shared/types'
+import type { EditorMode, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings, TextPreset } from '../../../shared/types'
 import { layersSummary, LayersPanel, layerWarnings } from './LayersPanel'
+import { TextPanel, textsSummary, textWarnings } from './TextPanel'
 import { maxPanelsShown } from './LayoutPanel'
 import { PanelsPanel, panelsSummary } from './PanelsPanel'
 import {
@@ -39,6 +40,9 @@ export interface MontageCtx {
   /** Overlay looks saved from the Layers section (app settings). */
   layerPresets: LayerPreset[]
   onLayerPresets: (presets: LayerPreset[]) => void
+  /** Text styles saved from the text inspector (app settings). */
+  textPresets: TextPreset[]
+  onTextPresets: (presets: TextPreset[]) => void
 }
 
 export interface SectionDef {
@@ -53,7 +57,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
@@ -189,6 +193,23 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       warnings: layerWarnings(p),
       info: 'Pictures, GIFs, videos and shapes laid over the montage, over the whole frame or cut to one panel. Drag the selected one on the preview to move it; drag its corner to resize.',
       body: <LayersPanel project={p} presets={ctx.layerPresets} onPresets={ctx.onLayerPresets} />,
+      open: { quick: false, advanced: false }
+    },
+    text: {
+      id: 'text',
+      title: 'Titles & text',
+      summary: textsSummary(p),
+      warnings: textWarnings(p),
+      info: 'Titles over the montage, title cards inserted as scenes of their own (the montage gets longer), and scripts or subtitles shown block by block. Fonts can be installed ones or imported files.',
+      body: <TextPanel project={p} presets={ctx.textPresets} onPresets={ctx.onTextPresets} />,
+      open: { quick: false, advanced: false }
+    },
+    quickText: {
+      id: 'text',
+      title: 'Titles',
+      summary: textsSummary(p),
+      warnings: textWarnings(p),
+      body: <TextPanel project={p} presets={ctx.textPresets} onPresets={ctx.onTextPresets} quick />,
       open: { quick: false, advanced: false }
     },
     batch: {

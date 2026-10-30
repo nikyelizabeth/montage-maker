@@ -29,6 +29,7 @@ import {
 import { checkSpace, cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
 import { probeOverlayFiles } from './overlays'
+import { closeTextWorker, FONT_EXTS, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -166,6 +167,8 @@ function createWindow(): void {
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
+  // The hidden text renderer would otherwise keep the app alive after the main window closes.
+  win.on('closed', closeTextWorker)
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -269,6 +272,31 @@ function registerIpc(): void {
   )
   handle('security:setEncrypted', (_e, auth: string, on: boolean) => setEncrypted(str(auth), !!on))
 
+  handle('fonts:pick', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Import font files',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Fonts', extensions: strip(FONT_EXTS) }]
+    })
+    return res.canceled ? [] : res.filePaths
+  })
+  handle('fonts:read', (_e, file: string) => readFontFile(str(file)).catch(() => null))
+  handle('text:openScript', async (_e, kind: 'txt' | 'srt') => {
+    const srt = kind === 'srt'
+    const res = await dialog.showOpenDialog(win!, {
+      title: srt ? 'Import subtitles' : 'Import a script',
+      properties: ['openFile'],
+      filters: [srt ? { name: 'Subtitles (SRT)', extensions: ['srt'] } : { name: 'Text', extensions: ['txt', 'md'] }]
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const file = res.filePaths[0]
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) return { error: "The file couldn't be read." }
+    if (buf.length > 5 * 1024 * 1024) return { error: 'The file is larger than 5 MB.' }
+    const utf16 = buf[0] === 0xff && buf[1] === 0xfe
+    const text = utf16 ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
+    return { name: path.basename(file), text }
+  })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
     const filters =
       kind === 'audio'
@@ -452,6 +480,7 @@ app.whenReady().then(async () => {
         settings = null
         for (const s of scans.values()) s.abort()
         void forgetMeta()
+        closeTextWorker()
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
@@ -528,6 +557,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   cancelBenchmark()
+  closeTextWorker()
   const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
   void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(() => {
     abortAllJobs()

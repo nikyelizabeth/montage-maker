@@ -595,15 +595,18 @@ export default function App(): React.JSX.Element {
     presets: settings.layoutPresets ?? [],
     onPresets: (layoutPresets) => patchSettings({ layoutPresets }),
     layerPresets: settings.layerPresets ?? [],
-    onLayerPresets: (layerPresets) => patchSettings({ layerPresets })
+    onLayerPresets: (layerPresets) => patchSettings({ layerPresets }),
+    textPresets: settings.textPresets ?? [],
+    onTextPresets: (textPresets) => patchSettings({ textPresets })
   }
   const [outW, outH] = parseResolution(r.resolution)
-  const sceneStrip = project.arrangement.scenes.map((s, i) => ({
+  let sceneNo = 0
+  const sceneStrip = project.arrangement.scenes.map((s) => ({
     id: s.id,
-    label: `Scene ${i + 1}`,
+    label: s.card ? 'Title card' : `Scene ${++sceneNo}`,
     start: s.start,
     duration: s.duration,
-    layout: layoutLabel(s.layout, outW, outH)
+    layout: s.card ? `background ${s.card.color}` : layoutLabel(s.layout, outW, outH)
   }))
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
@@ -664,7 +667,7 @@ export default function App(): React.JSX.Element {
             onLayout={setModeLayout}
             footer={
               <div className="quick-timeline">
-                <TimelineView project={project} timeline={timeline} editable={false} />
+                <TimelineView project={project} timeline={timeline} editable={false} scenes={sceneStrip} />
               </div>
             }
           />

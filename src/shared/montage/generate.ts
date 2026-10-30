@@ -6,6 +6,7 @@ import { autoArrangement } from './auto'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
 import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Scene, type ScenePanel } from './model'
+import { keepCards } from './text'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item
@@ -48,10 +49,14 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const a: Arrangement = r.render.autoLayout?.enabled
     ? { ...autoArrangement(media, r, r.seed + b), generatedFrom: recipeHash(r), edited: false }
     : fromTimeline(buildTimeline(media, r.audio, r.panels, r.render, r.seed + b), r, recipeHash(r))
-  // Edited music and overlays belong to the montage, not to the shuffle: they survive regenerating.
+  // Edited music, overlays, texts and title cards belong to the montage, not to the shuffle: they survive regenerating.
   const music = r.arrangement?.music
   const layers = r.arrangement?.layers
-  return { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}) }
+  const texts = r.arrangement?.texts
+  return keepCards(
+    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}) },
+    r.arrangement
+  )
 }
 
 function toPanel(lane: Lane): ScenePanel {

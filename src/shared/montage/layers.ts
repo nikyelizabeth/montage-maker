@@ -51,7 +51,7 @@ export function layerFrames(l: Layer, a: Arrangement, fps: number, item?: MediaI
 }
 
 /** The rectangle a layer is positioned in: the frame, or its panel in its scene. */
-export function targetRect(l: Layer, a: Arrangement, W: number, H: number, gutter: number): PxRect | null {
+export function targetRect(l: Pick<Layer, 'target' | 'scene' | 'panel'>, a: Arrangement, W: number, H: number, gutter: number): PxRect | null {
   if (l.target === 'frame') return { x: 0, y: 0, w: W, h: H }
   const scene = a.scenes.find((s) => s.id === l.scene)
   if (!scene) return null

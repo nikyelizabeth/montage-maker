@@ -1,0 +1,38 @@
+import type { TextJob, TextJobResult } from '../../../shared/types'
+import { drawTextBlock } from './draw'
+import { addFontFace, fontAvailable } from './fonts'
+
+/**
+ * The export's text renderer: a hidden window that draws text blocks into PNGs with the same code
+ * as the preview. The main process sends the blocks and the font files' bytes; nothing is logged.
+ */
+export function startTextWorker(): void {
+  const loadedFonts = new Set<string>()
+  window.api.textWorker.onJob(async (job: TextJob) => {
+    const reply = (r: Omit<TextJobResult, 'id'>): void => window.api.textWorker.done({ id: job.id, ...r })
+    try {
+      for (const f of job.fonts) {
+        const key = `${f.family}|${f.size}`
+        if (loadedFonts.has(key)) continue
+        if (await addFontFace(f.family, f.data)) loadedFonts.add(key)
+      }
+      await document.fonts.ready
+      const missing = job.families.filter((f) => !fontAvailable(f))
+      if (missing.length) return reply({ missing })
+      const images: { key: string; png: Uint8Array }[] = []
+      for (const it of job.items) {
+        const c = document.createElement('canvas')
+        c.width = it.w
+        c.height = it.h
+        drawTextBlock(c.getContext('2d')!, it.text, it.style, it.w, it.h, it.scale)
+        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+        if (!blob) throw new Error('A text image could not be made.')
+        images.push({ key: it.key, png: new Uint8Array(await blob.arrayBuffer()) })
+      }
+      reply({ images })
+    } catch (err) {
+      reply({ error: (err as Error).message || 'Text drawing failed.' })
+    }
+  })
+  window.api.textWorker.ready()
+}

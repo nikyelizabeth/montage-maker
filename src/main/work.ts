@@ -12,12 +12,16 @@ export async function makeWorkDir(prefix: string): Promise<string> {
   return mkdtemp(path.join(workRoot(), `${prefix}-`))
 }
 
-/** Removes work folders older than a day (left behind by crashes). */
+/**
+ * Removes work folders older than a day (left behind by crashes), and right away any text images a
+ * crashed export left (they show the project's text, so they only exist while a job runs).
+ */
 export async function cleanStaleWork(): Promise<void> {
   const entries = await readdir(workRoot(), { withFileTypes: true }).catch(() => [])
   const cutoff = Date.now() - 24 * 3600_000
   for (const e of entries) {
     const full = path.join(workRoot(), e.name)
+    if (e.isDirectory()) await rm(path.join(full, 'text'), { recursive: true, force: true }).catch(() => {})
     const { mtimeMs } = await stat(full).catch(() => ({ mtimeMs: Date.now() }))
     if (mtimeMs < cutoff) await rm(full, { recursive: true, force: true }).catch(() => {})
   }

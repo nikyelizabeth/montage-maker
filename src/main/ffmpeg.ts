@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
@@ -19,7 +22,23 @@ export interface RunOptions {
   onStderr?: (text: string) => void
 }
 
-export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> {
+/** Windows refuses command lines over 32,767 characters; long filter graphs go in a file instead. */
+const MAX_COMMAND = 24_000
+
+export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> {
+  const i = args.indexOf('-filter_complex')
+  if (i < 0 || args.reduce((n, a) => n + a.length + 3, 0) <= MAX_COMMAND) return runFfmpegNow(args, opts)
+  const file = path.join(os.tmpdir(), 'montage-maker-work', `graph-${randomUUID()}.txt`)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, args[i + 1])
+  try {
+    await runFfmpegNow([...args.slice(0, i), '-filter_complex_script', file, ...args.slice(i + 2)], opts)
+  } finally {
+    await rm(file, { force: true }).catch(() => {})
+  }
+}
+
+function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {

@@ -72,7 +72,14 @@ export function normalizeProject(raw: (Partial<Project> | LegacyProject) & { ver
   const stored = (raw as Partial<Project>).arrangement
   const arrangement = raw.version === PROJECT_VERSION && validArrangement(stored) ? stored : generateArrangement(base)
   const layerMedia = (raw as Partial<Project>).layerMedia
-  return { version: 3, ...base, arrangement, ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}) }
+  const fonts = (raw as Partial<Project>).fonts
+  return {
+    version: 3,
+    ...base,
+    arrangement,
+    ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
+    ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
+  }
 }
 
 /** Turns an autosaved session from any version into the current shape. */

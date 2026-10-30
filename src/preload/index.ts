@@ -18,6 +18,8 @@ import type {
   SessionData,
   StorageInfo,
   StorageKind,
+  TextJob,
+  TextJobResult,
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
@@ -74,6 +76,19 @@ const api = {
     /** Reads overlay files (size, length, transparency). */
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
+  },
+  text: {
+    /** Asks for font files; returns their paths. */
+    pickFonts: (): Promise<string[]> => ipcRenderer.invoke('fonts:pick'),
+    readFont: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('fonts:read', file),
+    /** Asks for a script (.txt) or subtitle (.srt) file and returns its text. */
+    openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind)
+  },
+  /** Used only by the hidden window that draws texts for exports. */
+  textWorker: {
+    onJob: (cb: (job: TextJob) => void): (() => void) => listen('text:job', cb),
+    done: (r: TextJobResult): void => ipcRenderer.send('text:done', r),
+    ready: (): void => ipcRenderer.send('text:ready')
   },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),

@@ -1,5 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement, Layer, LayoutRef } from './montage/model'
+import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
 import type { OutputQuality, PerformanceSettings } from './perf'
 
 export type MediaKind = 'image' | 'gif' | 'video'
@@ -386,6 +386,14 @@ export interface AppSettings {
   layoutPresets?: LayoutPreset[]
   /** Overlay looks saved from the layer inspector. */
   layerPresets?: LayerPreset[]
+  /** Text styles saved from the text inspector. */
+  textPresets?: TextPreset[]
+}
+
+export interface TextPreset {
+  id: string
+  name: string
+  style: TextStyle
 }
 
 /** A saved overlay look: placement and style, never a file. */
@@ -410,6 +418,30 @@ export interface Project {
   arrangement: Arrangement
   /** Files used by overlay layers (not part of the montage's clips). */
   layerMedia?: MediaItem[]
+  /** Font files imported for texts (installed fonts are used by name and aren't listed). */
+  fonts?: ImportedFont[]
+}
+
+/** Text blocks for the export's hidden text window to draw into PNGs. */
+export interface TextJob {
+  id: number
+  fonts: { family: string; size: number; data: Uint8Array }[]
+  /** Families the blocks use; any that isn't available fails the job instead of drawing with a fallback. */
+  families: string[]
+  items: { key: string; text: string; style: TextStyle; w: number; h: number; scale: number }[]
+}
+
+export interface TextJobResult {
+  id: number
+  images?: { key: string; png: Uint8Array }[]
+  missing?: string[]
+  error?: string
+}
+
+/** A font file the project's texts use; `family` is the name texts refer to it by. */
+export interface ImportedFont {
+  family: string
+  path: string
 }
 
 /** A file the live preview wants a proxy (small stand-in) for. */

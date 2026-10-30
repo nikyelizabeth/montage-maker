@@ -204,10 +204,11 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
 
   const scopeValue = l.target === 'frame' ? 'frame' : `${l.scene}|${l.panel}`
   const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
-  scenes.forEach((s, si) =>
+  const content = scenes.filter((s) => !s.card)
+  content.forEach((s, si) =>
     [...s.panels]
       .sort((a, b) => a.index - b.index)
-      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: scenes.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
+      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
   )
 
   return (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
+import { useSafeAreas } from '../store/texts'
 import { LayerHandles } from './LayerHandles'
 
 interface Props {
@@ -41,6 +42,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
   const [scale, setScale] = useState<PreviewScale>(0.5)
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
+  const safe = useSafeAreas()
 
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, scale)
@@ -89,7 +91,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
       <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
-        {!!project.arrangement.layers?.length && <LayerHandles project={project} time={time} canvas={canvas} />}
+        {(!!project.arrangement.layers?.length || !!project.arrangement.texts?.length || safe) && <LayerHandles project={project} time={time} canvas={canvas} />}
         {s?.buffering && (
           <div className="preview-badge" role="status">
             Buffering…

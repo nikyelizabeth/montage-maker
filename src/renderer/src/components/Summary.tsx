@@ -11,15 +11,16 @@ interface Props {
 
 /** Things about the current montage worth pointing out (music cut off, black panels...). */
 export function montageNotes(timeline: Timeline, settings: RenderSettings, itemCount: number): string[] {
-  const { mediaDuration, audioDuration, lanes, unusedCount } = timeline
-  const diff = audioDuration - mediaDuration
+  const { audioDuration, videoDuration, lanes, unusedCount } = timeline
+  // Against the final length, which includes title cards and edits.
+  const diff = audioDuration - videoDuration
   const notes: string[] = []
   if (audioDuration > 0 && itemCount > 0 && Math.abs(diff) > 0.5) {
     if (settings.lengthMode === 'media') {
       notes.push(
         diff > 0
-          ? `Music is ${formatTime(diff)} longer than the media, so it will be cut off where the video ends.`
-          : `Media is ${formatTime(-diff)} longer than the music. ${settings.loopAudio ? 'Music will loop.' : 'The end will be silent.'}`
+          ? `Music is ${formatTime(diff)} longer than the video, so it will be cut off where the video ends.`
+          : `The video is ${formatTime(-diff)} longer than the music. ${settings.loopAudio ? 'Music will loop.' : 'The end will be silent.'}`
       )
     } else if (settings.lengthMode === 'audio') {
       notes.push('Every panel is stretched or shortened to end with the music.')

@@ -92,6 +92,13 @@ export interface Scene {
   panels: ScenePanel[]
   /** How this scene takes over from the previous one; unset uses the default. */
   transition?: Transition
+  /** An inserted title card: no panels, a plain background, and texts that belong to the scene. */
+  card?: TitleCard
+}
+
+export interface TitleCard {
+  /** #rrggbb background. */
+  color: string
 }
 
 /** The resolved montage: what plays where and when. Saved so reopening never reshuffles. */
@@ -112,6 +119,83 @@ export interface Arrangement {
   music?: MusicClip[]
   /** Overlays drawn over the panels, bottom first. Kept when the arrangement is regenerated. */
   layers?: Layer[]
+  /** Titles and scripts, drawn above the overlays, bottom first. Kept when the arrangement is regenerated. */
+  texts?: TextScript[]
+}
+
+export type TextAlign = 'left' | 'center' | 'right'
+
+/** How text looks. Sizes are pixels of a 1080-line picture, scaled with the output. */
+export interface TextStyle {
+  /** Font family: installed, imported (`Project.fonts`) or a generic one such as sans-serif. */
+  font: string
+  weight: number
+  italic?: boolean
+  size: number
+  /** #rrggbb */
+  color: string
+  align: TextAlign
+  valign: 'top' | 'middle' | 'bottom'
+  /** Line spacing as a multiple of the size. */
+  lineHeight: number
+  letterSpacing?: number
+  uppercase?: boolean
+  outline?: { color: string; width: number } | null
+  shadow?: { color: string; blur: number; x: number; y: number } | null
+  /** A plate behind the text. */
+  box?: { color: string; opacity: number; padding: number; radius: number } | null
+}
+
+/** One block of a script: what shows at once. */
+export interface TextBlock {
+  id: string
+  text: string
+  /** Seconds it shows; unset follows the script's timing rule. */
+  duration?: number
+  /** Seconds from the script's start (subtitle files); unset follows the previous block. */
+  at?: number
+}
+
+/**
+ * A title or a script: blocks shown one after another in one box. Repeats are a rule (`repeat`,
+ * `loop`), never copies of the blocks.
+ */
+export interface TextScript {
+  id: string
+  name: string
+  kind: 'title' | 'script'
+  /** 'frame': on the whole picture; 'panel': on one panel of `scene`, cut off at its edges. */
+  target: 'frame' | 'panel'
+  /** Scene it belongs to (title cards, panel texts): times count from its start and stop at its end. */
+  scene?: string
+  panel?: number
+  /** Seconds from the start of the montage, or of its scene. */
+  start: number
+  /** The longest it may run (a loop fills it); unset: to the end of the montage or scene. */
+  span?: number
+  /** Box in 0..1 of the frame or panel. */
+  x: number
+  y: number
+  w: number
+  h: number
+  blocks: TextBlock[]
+  /** Seconds per block (the shortest when reading speed is set). */
+  perBlock: number
+  /** Words per minute: longer blocks stay up long enough to read. */
+  reading?: number
+  /** Seconds of nothing between blocks. */
+  gap: number
+  /** Times the whole script plays (1 = once). */
+  repeat?: number
+  /** Plays again and again until its span ends. */
+  loop?: boolean
+  /** Per block. */
+  fadeIn?: number
+  fadeOut?: number
+  opacity?: number
+  style: TextStyle
+  locked?: boolean
+  hidden?: boolean
 }
 
 export type ShapeType = 'rect' | 'ellipse' | 'triangle' | 'line' | 'arrow'

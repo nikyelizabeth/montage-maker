@@ -112,7 +112,7 @@ export function addShape(type: ShapeType): void {
 }
 
 /** The rectangle a layer is placed in, as a share of the frame (for positioning in the preview). */
-export function targetFraction(p: Project, l: Layer): { x: number; y: number; w: number; h: number } | null {
+export function targetFraction(p: Project, l: Pick<Layer, 'target' | 'scene' | 'panel'>): { x: number; y: number; w: number; h: number } | null {
   if (l.target === 'frame') return { x: 0, y: 0, w: 1, h: 1 }
   const scene = p.arrangement.scenes.find((s) => s.id === l.scene)
   const k = scene ? scene.panels.findIndex((sp) => sp.index === l.panel) : -1
