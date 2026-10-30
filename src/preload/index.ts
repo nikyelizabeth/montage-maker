@@ -17,6 +17,15 @@ import type {
 } from '../shared/types'
 import type { ConvertSettings } from '../shared/convert'
 import type { ConvertRequestItem, JobProblem, JobSummary, RenderCheck } from '../shared/jobs'
+import type {
+  BenchmarkResult,
+  BenchProgress,
+  Budget,
+  OutputQuality,
+  PerformanceSettings,
+  PerfSnapshot,
+  PerfStatus
+} from '../shared/perf'
 
 function listen<T>(channel: string, cb: (v: T) => void): () => void {
   const listener = (_e: unknown, v: T): void => cb(v)
@@ -73,7 +82,21 @@ const api = {
     cancel: (id: string): Promise<void> => ipcRenderer.invoke('jobs:cancel', id),
     retry: (id: string): Promise<void> => ipcRenderer.invoke('jobs:retry', id),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('jobs:remove', id),
+    continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
+  },
+
+  perf: {
+    hardware: (): Promise<PerfSnapshot> => ipcRenderer.invoke('perf:hardware'),
+    retest: (): Promise<void> => ipcRenderer.invoke('perf:retest'),
+    preview: (p: PerformanceSettings): Promise<Budget> => ipcRenderer.invoke('perf:preview', p),
+    status: (): Promise<PerfStatus> => ipcRenderer.invoke('perf:status'),
+    onChanged: (cb: (s: PerfSnapshot) => void): (() => void) => listen('perf:changed', cb),
+    runBenchmark: (quality: OutputQuality): Promise<BenchmarkResult> => ipcRenderer.invoke('bench:run', quality),
+    cancelBenchmark: (): Promise<void> => ipcRenderer.invoke('bench:cancel'),
+    lastBenchmark: (): Promise<BenchmarkResult | null> => ipcRenderer.invoke('bench:last'),
+    benchmarkProgress: (): Promise<BenchProgress> => ipcRenderer.invoke('bench:progress'),
+    onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
   },
 
   security: {

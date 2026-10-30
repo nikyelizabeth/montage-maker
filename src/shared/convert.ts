@@ -1,4 +1,5 @@
 import { extOf } from './filter'
+import type { OutputQuality } from './perf'
 import type { MediaItem } from './types'
 
 export type ConvertOp =
@@ -22,7 +23,9 @@ export interface ConvertSettings {
   maxWidth: number | null
   maxHeight: number | null
   allowUpscale: boolean
-  /** H.264 quality (lower is better, 18-28 is typical). */
+  /** Quality level for every video encoder (mapped per encoder). */
+  videoQuality: OutputQuality
+  /** CPU (x264) fine-tune: lower is better, 18-28 is typical. Set from `videoQuality` unless changed. */
   crf: number
   gifWidth: number
   gifFps: number
@@ -45,6 +48,7 @@ export const DEFAULT_CONVERT: ConvertSettings = {
   maxWidth: 1920,
   maxHeight: 1920,
   allowUpscale: false,
+  videoQuality: 'standard',
   crf: 20,
   gifWidth: 480,
   gifFps: 12,

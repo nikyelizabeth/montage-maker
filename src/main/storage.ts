@@ -6,8 +6,8 @@ import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson }
 import { getDataKey, isEncrypted } from './security'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark'
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
@@ -36,7 +36,8 @@ export async function readAppJson<T>(name: AppFile): Promise<T | null> {
     if (!key) return null
     return JSON.parse(decryptBuffer(key, await readFile(encPath(name))).toString('utf8')) as T
   }
-  if (existsSync(plainPath(name))) return JSON.parse(await readFile(plainPath(name), 'utf8')) as T
+  // Files edited in some Windows editors start with a byte-order mark, which JSON.parse rejects.
+  if (existsSync(plainPath(name))) return JSON.parse((await readFile(plainPath(name), 'utf8')).replace(/^\uFEFF/, '')) as T
   return null
 }
 

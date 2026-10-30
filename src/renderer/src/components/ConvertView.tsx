@@ -2,6 +2,7 @@ import { memo, useMemo, useRef, useState } from 'react'
 import { DEFAULT_CONVERT, OPS, outputExt, planUnit, sizeFactor, type ConvertOp, type ConvertSettings } from '../../../shared/convert'
 import { EMPTY_FILTER, extOf, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import type { ConvertRequestItem } from '../../../shared/jobs'
+import { QUALITY_LABELS, X264_CRF, type OutputQuality } from '../../../shared/perf'
 import { formatTime } from '../../../shared/timeline'
 import type { AppSettings, MediaItem, ScanProgress } from '../../../shared/types'
 import { useSelection } from '../selection'
@@ -68,15 +69,35 @@ function Num({
 
 function OpSettings({ s, set }: { s: ConvertSettings; set: (p: Partial<ConvertSettings>) => void }): React.JSX.Element {
   const quality = <Num label="JPEG quality" value={s.quality} min={1} max={100} onChange={(v) => set({ quality: v ?? 90 })} />
+  const videoQuality = s.videoQuality ?? 'standard'
   const crf = (
-    <Num
-      label="Video quality (CRF)"
-      title="Lower is better quality and bigger files. 18–23 looks great; 28 is small."
-      value={s.crf}
-      min={12}
-      max={35}
-      onChange={(v) => set({ crf: v ?? 20 })}
-    />
+    <>
+      <label className="field" title="Mapped to matching settings for each encoder. CPU and GPU encoders can produce different quality and file sizes.">
+        <span>Video quality</span>
+        <select
+          value={videoQuality}
+          onChange={(e) => {
+            const q = e.target.value as OutputQuality
+            set({ videoQuality: q, crf: X264_CRF[q] })
+          }}
+        >
+          {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
+            <option key={q} value={q}>
+              {QUALITY_LABELS[q]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Num
+        label="CPU fine-tune (CRF)"
+        title="Only used when the CPU (x264) encodes. Lower is better quality and bigger files; 18–23 looks great, 28 is small."
+        value={s.crf}
+        min={12}
+        max={35}
+        onChange={(v) => set({ crf: v ?? X264_CRF[videoQuality] })}
+      />
+      <p className="hint small">CPU and GPU encoders can produce different quality and file sizes.</p>
+    </>
   )
   const size = (
     <>
@@ -180,7 +201,7 @@ function describe(s: ConvertSettings): string {
       return s.imageFormat === 'png' ? 'PNG with transparency' : `JPEG quality ${s.quality}`
     case 'videoToMp4':
     case 'gifToMp4':
-      return `H.264 MP4, CRF ${s.crf}`
+      return `H.264 MP4, ${QUALITY_LABELS[s.videoQuality ?? 'standard']} quality (CPU CRF ${s.crf})`
     case 'videoToGif':
       return `${s.gifWidth}px wide, ${s.gifFps} fps, clips up to ${s.gifMaxDuration}s${s.trimDuration ? `, ${s.trimDuration}s from ${s.trimStart}s` : ''}${s.allowUpscale ? '' : ', never enlarged'}`
     case 'resizeImage':

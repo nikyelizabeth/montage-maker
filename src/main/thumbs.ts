@@ -4,7 +4,7 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { runFfmpeg } from './ffmpeg'
 import { openImage } from './images'
-import { thumbLimit } from './limits'
+import { scheduler } from './scheduler'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
 import { IMAGE_EXTS } from '../shared/types'
 
@@ -34,7 +34,8 @@ async function make(file: string): Promise<string | null> {
   const cached = cachedThumbnail(out)
   if (cached) return cached
 
-  return thumbLimit.run(async () => {
+  // Thumbnails are what the user is looking at, so they get the interactive reserve.
+  return scheduler.run({ lane: 'thumb', priority: 'interactive', threads: 1, memMB: 64 }, async () => {
     const part = `${out}.part.jpg`
     try {
       if (IMAGE_EXTS.includes(path.extname(file).toLowerCase())) {

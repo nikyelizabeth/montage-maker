@@ -21,6 +21,7 @@ import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
 import { SecurityDialog } from './components/SecurityDialog'
+import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
@@ -52,6 +53,7 @@ export default function App(): React.JSX.Element {
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
+  const [showPerf, setShowPerf] = useState(false)
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -335,6 +337,9 @@ export default function App(): React.JSX.Element {
           <button title="Lock, recovery, retry limit and encryption" onClick={() => setShowSecurity(true)}>
             Security…
           </button>
+          <button title="Hardware, encoders and how much of the computer jobs may use" onClick={() => setShowPerf(true)}>
+            Performance…
+          </button>
           <button
             onClick={async () => {
               const p = await window.api.openProject()
@@ -393,8 +398,9 @@ export default function App(): React.JSX.Element {
       {view === 'jobs' && (
         <JobsPanel
           jobs={jobs}
-          concurrency={settings.taskConcurrency}
-          onConcurrency={(n) => updateSettings({ ...settings, taskConcurrency: n })}
+          performance={settings.performance}
+          onPerformance={(p) => updateSettings({ ...settings, performance: p })}
+          onOpenPerformance={() => setShowPerf(true)}
           onAddOutputs={(id) => void addJobOutputs(id)}
           onUseOutputs={(id) => void useJobOutputs(id)}
         />
@@ -472,6 +478,15 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}
+      {showPerf && (
+        <PerformanceDialog
+          settings={settings.performance}
+          activeJobs={activeJobs}
+          quality={r.quality}
+          onChange={(p) => updateSettings({ ...settings, performance: p })}
+          onClose={() => setShowPerf(false)}
+        />
+      )}
     </div>
   )
 

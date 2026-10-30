@@ -1,5 +1,16 @@
 import type { ConvertSettings } from './convert'
+import type { Budget } from './perf'
 import type { MediaKind, Project, RenderProgress } from './types'
+
+/** Shared by both job types: how the job runs, fixed when it is queued. */
+interface JobPerf {
+  /** Encoders and limits snapshot. Jobs saved by older versions have none and run on the CPU as before. */
+  plan?: Budget
+  /** Shown when part of the job switched to the CPU, with the reason. */
+  fallback?: string
+  /** Set when the planned hardware encoder is unavailable on resume; the job waits for the user. */
+  needsCpu?: string
+}
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
 export type UnitStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
@@ -18,9 +29,11 @@ export interface ConvertUnit {
   note?: string
   /** Hash of source size/mtime + settings when done; work is reused only if it still matches. */
   sig?: string
+  /** Source width × height when known, for memory estimates. */
+  pixels?: number
 }
 
-export interface ConvertJob {
+export interface ConvertJob extends JobPerf {
   id: string
   type: 'convert'
   title: string
@@ -43,7 +56,7 @@ export interface RenderBatch {
   error?: string
 }
 
-export interface RenderJob {
+export interface RenderJob extends JobPerf {
   id: string
   type: 'render'
   title: string
@@ -83,6 +96,12 @@ export interface JobSummary {
   destRoot?: string
   outputs: string[]
   render?: RenderProgress
+  /** e.g. "Clips: CPU (x264) · Final encode: NVIDIA NVENC on RTX 4080". */
+  stages?: string
+  /** Files or clips worked on at once for this job. */
+  workers?: number
+  fallback?: string
+  needsCpu?: string
 }
 
 export interface JobProblem {

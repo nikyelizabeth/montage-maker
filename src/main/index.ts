@@ -17,11 +17,16 @@ import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { checkSpace, cleanStaleWork, workRoot } from './work'
 import { checkInputs, clearRenderCache, estimateBytes, removeRenderParts } from './render'
+import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
+import { detectHardware, flushHardwareCache, getHardware } from './hardware'
+import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
 import {
   abortAllJobs,
+  activeEncoders,
   addConvertJob,
   addRenderJob,
   cancelJob,
+  continueOnCpu,
   initJobs,
   jobOutputs,
   jobProblems,
@@ -68,6 +73,7 @@ import { wipe } from './wipe'
 import { normalizeProject } from '../shared/project'
 import type { ConvertSettings } from '../shared/convert'
 import type { ConvertRequestItem, RenderCheck } from '../shared/jobs'
+import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -327,6 +333,19 @@ function registerIpc(): void {
   handle('jobs:cancel', (_e, id: string) => cancelJob(str(id)), true)
   handle('jobs:retry', (_e, id: string) => retryJob(str(id)))
   handle('jobs:remove', (_e, id: string) => removeJob(str(id)))
+  handle('jobs:continueOnCpu', (_e, id: string) => continueOnCpu(str(id)))
+
+  // Hardware details aren't secret, but they're only shown while unlocked like everything else.
+  handle('perf:hardware', () => ({ hardware: getHardware(), budget: currentBudget() }))
+  handle('perf:retest', () => {
+    void detectHardware(true)
+  })
+  handle('perf:preview', (_e, p: PerformanceSettings) => previewBudget(p))
+  handle('perf:status', () => perfStatus(activeEncoders()))
+  handle('bench:run', (_e, quality: OutputQuality) => runBenchmark(['high', 'standard', 'small'].includes(quality) ? quality : 'standard'))
+  handle('bench:cancel', () => cancelBenchmark(), true)
+  handle('bench:last', () => lastBenchmark())
+  handle('bench:progress', () => benchProgress())
 
   handle('shell:openPath', (_e, p: string) => shell.openPath(p))
   handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
@@ -342,10 +361,15 @@ app.whenReady().then(async () => {
         void forgetMeta()
       } else {
         void sendPendingProject()
-        void ensureSettings().then(() => resumeQueue())
+        void flushHardwareCache()
+        void ensureSettings().then(() => {
+          void loadBenchmarkHint()
+          return resumeQueue()
+        })
       }
     },
     onWipe: async (scope) => {
+      cancelBenchmark()
       abortAllJobs()
       await wipe(scope)
       app.relaunch()
@@ -359,8 +383,17 @@ app.whenReady().then(async () => {
   // Cached segments are plain video, so with encryption on they never outlive a session.
   if (isEncrypted()) await clearRenderCache()
   else await removeRenderParts()
-  await initJobs((summaries) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
+  await initJobs(
+    (summaries) => {
+      if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
+    },
+    () => settings?.taskConcurrency ?? 2
+  )
+  onPerfChange((budget, hardware) => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('perf:changed', { hardware, budget })
+  })
+  initBenchmark((p) => {
+    if (win && !win.isDestroyed()) win.webContents.send('bench:progress', p)
   })
   // Locking the computer or sleeping always locks the app when a lock is set.
   powerMonitor.on('lock-screen', lock)
@@ -376,12 +409,17 @@ app.whenReady().then(async () => {
   })
   registerIpc()
   createWindow()
+  // Encoder tests run in the background after the window is up; until they finish everything uses the CPU.
+  void detectHardware().then(() => {
+    if (!isLocked()) void loadBenchmarkHint()
+  })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
 app.on('window-all-closed', () => {
+  cancelBenchmark()
   void Promise.all([saveJobsNow(), flushMeta()]).finally(() => {
     abortAllJobs()
     if (process.platform !== 'darwin') app.quit()

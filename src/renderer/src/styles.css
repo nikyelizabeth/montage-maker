@@ -1303,6 +1303,98 @@ button.link:hover {
 .card.compact {
   cursor: pointer;
 }
+
+/* ---------- performance ---------- */
+.modal.perf-dialog {
+  width: 760px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.perf-dialog section {
+  margin-bottom: 14px;
+}
+.perf-dialog h3 {
+  margin: 14px 0 6px;
+}
+.gpu-box {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+.gpu-box .pill {
+  margin-left: 6px;
+}
+.test-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.test-list li {
+  padding: 2px 0;
+}
+.test-list li.unavailable {
+  opacity: 0.6;
+}
+.mode-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+.mode-option span {
+  display: flex;
+  flex-direction: column;
+}
+.custom-box {
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+  margin: 8px 0;
+}
+.perf-field {
+  display: grid;
+  grid-template-columns: 170px 160px 1fr;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.perf-dialog .check {
+  display: block;
+  margin: 6px 0;
+}
+.budget-box {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  line-height: 1.6;
+}
+.warn-text {
+  color: var(--gif);
+}
+.bench-table {
+  font-size: 11px;
+}
+.bench-table td {
+  padding: 3px 10px 3px 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+.bench-table td:first-child {
+  white-space: normal;
+  max-width: 150px;
+}
+.bench-summary {
+  padding-left: 18px;
+}
+.perf-strip {
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  border-radius: 6px;
+  line-height: 1.6;
+}
 .card.compact .thumb {
   height: 90px;
 }

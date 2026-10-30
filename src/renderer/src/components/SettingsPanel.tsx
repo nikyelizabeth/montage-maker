@@ -7,6 +7,7 @@ import {
   type RenderSettings,
   type Resolution
 } from '../../../shared/types'
+import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
 
 interface Props {
   settings: RenderSettings
@@ -156,6 +157,17 @@ export function SettingsPanel({ settings: s, onChange }: Props): React.JSX.Eleme
           ))}
         </select>
       </label>
+      <label className="field" title="Mapped to matching settings for each encoder. CPU and GPU encoders can produce different quality and file sizes.">
+        <span>Quality</span>
+        <select value={s.quality ?? 'standard'} onChange={(e) => onChange({ quality: e.target.value as OutputQuality })}>
+          {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
+            <option key={q} value={q}>
+              {QUALITY_LABELS[q]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">CPU and GPU encoders can produce different quality and file sizes.</p>
       <label className="field">
         <span>Fit</span>
         <select value={s.fitMode} onChange={(e) => onChange({ fitMode: e.target.value as FitMode })}>

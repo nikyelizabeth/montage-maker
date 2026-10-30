@@ -1,25 +1,37 @@
 import { copyFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { videoEncodeArgs } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, openImage } from './images'
-import { threadsPerTask } from './limits'
 import { outputExt, planUnit, type ConvertSettings } from '../shared/convert'
+import { qualityFromCrf, type EncoderRef } from '../shared/perf'
 import type { MediaItem } from '../shared/types'
 
 const even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
 
+/** How one unit is encoded: decided by the job's plan (and any fallback). */
+export interface ConvertContext {
+  encoder: EncoderRef
+  threads: number
+  /** Decode and scale on the GPU where it pays off (verified CUDA decoder with NVENC). */
+  hwDecode: boolean
+}
+
+/** Ops whose output is encoded with the video encoder (so a hardware encoder can apply). */
+export const VIDEO_ENCODE_OPS: ConvertSettings['op'][] = ['videoToMp4', 'gifToMp4', 'resizeVideo']
+
+// Shorter or smaller sources gain nothing from GPU decoding: copying frames to and from the GPU costs more.
+const HW_DECODE_MIN_SECONDS = 20
+const HW_DECODE_MIN_PIXELS = 1280 * 720
+
 /** `scale` that fits inside the box, never enlarging unless allowed. */
-function fitScale(w: number | null, h: number | null, upscale: boolean): string {
+function fitScale(w: number | null, h: number | null, upscale: boolean, filter = 'scale'): string {
   const W = w ?? 100000
   const H = h ?? 100000
   const tw = upscale ? `${W}` : `min(iw\\,${W})`
   const th = upscale ? `${H}` : `min(ih\\,${H})`
-  return `scale=w='${tw}':h='${th}':force_original_aspect_ratio=decrease:force_divisible_by=2`
+  return `${filter}=w='${tw}':h='${th}':force_original_aspect_ratio=decrease:force_divisible_by=2`
 }
-
-const H264 = (s: ConvertSettings): string[] => [
-  '-c:v', 'libx264', '-preset', 'medium', '-crf', String(s.crf), '-pix_fmt', 'yuv420p', '-threads', String(threadsPerTask())
-]
 
 /** Path of the temporary file a unit writes before it is validated and renamed. */
 export const partPath = (out: string): string => {
@@ -51,25 +63,63 @@ async function convertImage(src: string, part: string, s: ConvertSettings): Prom
   return undefined
 }
 
-async function convertAv(item: MediaItem, part: string, s: ConvertSettings, signal: AbortSignal): Promise<string | undefined> {
+/** True when this source can be decoded and scaled entirely on an NVIDIA GPU, and is big enough to benefit. */
+async function gpuDecodable(src: string, signal: AbortSignal): Promise<boolean> {
+  const p = await probeMedia(src, signal).catch(() => null)
+  return (
+    !!p &&
+    (p.videoCodec === 'h264' || p.videoCodec === 'hevc') &&
+    p.pixFmt === 'yuv420p' &&
+    p.rotation === 0 &&
+    p.width * p.height >= HW_DECODE_MIN_PIXELS &&
+    (p.duration ?? 0) >= HW_DECODE_MIN_SECONDS
+  )
+}
+
+async function convertAv(item: MediaItem, part: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
   const src = item.path
-  const T = ['-threads', String(threadsPerTask())]
+  const T = ['-threads', String(ctx.threads)]
+  const enc = (): ReturnType<typeof videoEncodeArgs> =>
+    videoEncodeArgs(ctx.encoder, { quality: s.videoQuality ?? qualityFromCrf(s.crf), crf: s.crf, preset: 'medium', threads: ctx.threads })
+  const audio = ['-c:a', 'aac', '-b:a', '160k']
+
+  if (ctx.hwDecode && ctx.encoder.kind === 'nvenc' && (s.op === 'videoToMp4' || s.op === 'resizeVideo') && (await gpuDecodable(src, signal))) {
+    const scale =
+      s.op === 'resizeVideo' ? `${fitScale(s.maxWidth, s.maxHeight, s.allowUpscale, 'scale_cuda')}:format=yuv420p` : 'scale_cuda=w=trunc(iw/2)*2:h=trunc(ih/2)*2:format=yuv420p'
+    // Frames stay on the GPU, so the CPU pixel-format option is left out.
+    const codec = enc().codec.filter((a, i, all) => a !== '-pix_fmt' && all[i - 1] !== '-pix_fmt')
+    try {
+      await runFfmpeg(
+        ['-hwaccel', 'cuda', '-hwaccel_device', String(ctx.encoder.device), '-hwaccel_output_format', 'cuda', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', scale, ...codec, ...audio, '-movflags', '+faststart', part],
+        { signal }
+      )
+      return undefined
+    } catch (err) {
+      if (signal.aborted) throw err
+      // Some files decode differently than their probe suggests; decode on the CPU instead.
+      await rm(part, { force: true })
+    }
+  }
+
   switch (s.op) {
-    case 'videoToMp4':
+    case 'videoToMp4': {
+      const e = enc()
+      await runFfmpeg([...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', even + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part], { signal })
+      return undefined
+    }
+    case 'gifToMp4': {
+      const e = enc()
+      await runFfmpeg([...e.pre, '-i', src, '-vf', even + e.filterSuffix, ...e.codec, '-an', '-movflags', '+faststart', part], { signal })
+      return undefined
+    }
+    case 'resizeVideo': {
+      const e = enc()
       await runFfmpeg(
-        ['-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', even, ...H264(s), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],
+        [...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', fitScale(s.maxWidth, s.maxHeight, s.allowUpscale) + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part],
         { signal }
       )
       return undefined
-    case 'gifToMp4':
-      await runFfmpeg(['-i', src, '-vf', even, ...H264(s), '-an', '-movflags', '+faststart', part], { signal })
-      return undefined
-    case 'resizeVideo':
-      await runFfmpeg(
-        ['-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', fitScale(s.maxWidth, s.maxHeight, s.allowUpscale), ...H264(s), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],
-        { signal }
-      )
-      return undefined
+    }
     case 'videoToGif': {
       const plan = planUnit(item, s)
       const length = plan.ok ? plan.length : undefined
@@ -120,14 +170,14 @@ async function validate(part: string, s: ConvertSettings, expected?: number | nu
 }
 
 /** Converts one file: writes `*.part`, validates it, then renames it into place. */
-export async function convertOne(item: MediaItem, out: string, s: ConvertSettings, signal: AbortSignal): Promise<string | undefined> {
+export async function convertOne(item: MediaItem, out: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
   const plan = planUnit(item, s)
   if (!plan.ok) throw Object.assign(new Error(plan.reason), { skip: true })
   const part = partPath(out)
   await rm(part, { force: true })
   try {
     const image = item.kind === 'image'
-    const note = image ? await convertImage(item.path, part, s) : await convertAv(item, part, s, signal)
+    const note = image ? await convertImage(item.path, part, s) : await convertAv(item, part, s, ctx, signal)
     if (signal.aborted) throw new Error('cancelled')
     await validate(part, s, image ? null : (plan.length ?? item.naturalDuration))
     await rename(part, out)

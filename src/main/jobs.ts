@@ -2,14 +2,19 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { convertOne, partPath } from './convert'
-import { setTaskConcurrency, taskLimit } from './limits'
+import { convertOne, partPath, VIDEO_ENCODE_OPS, type ConvertContext } from './convert'
+import { blockedEncoders, blockEncoder, isBlocked, shortReason } from './encoders'
+import { hardwareReady } from './hardware'
+import { CPU_COUNT } from './limits'
+import { budgetFor } from './performance'
 import { checkInputs, clearRenderCache, outputName, pruneRenderCache, renderBatch } from './render'
+import { scheduler } from './scheduler'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir } from './work'
 import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
 import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
+import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import type { MediaItem, Project, RenderProgress } from '../shared/types'
 
 const LOW_DISK_BYTES = 300e6
@@ -72,9 +77,36 @@ async function removeParts(job: ConvertJob): Promise<void> {
   }
 }
 
-export async function initJobs(notify: (s: JobSummary[]) => void): Promise<void> {
+let oldTaskConcurrency: () => number = () => 2
+
+/** `taskConcurrency` comes from settings, for jobs queued by versions without performance modes. */
+export async function initJobs(notify: (s: JobSummary[]) => void, taskConcurrency: () => number): Promise<void> {
   onChange = notify
+  oldTaskConcurrency = taskConcurrency
   await loadJobs()
+}
+
+/** Exactly how older versions ran jobs: CPU encoding, workers from "N at a time", threads split across them. */
+function legacyPlan(): Budget {
+  const w = Math.min(4, Math.max(1, oldTaskConcurrency() || 2))
+  const seg = Math.min(6, w + 1)
+  return {
+    mode: 'custom',
+    workers: w,
+    segmentWorkers: seg,
+    threads: CPU_COUNT,
+    threadsPerWorker: Math.max(2, Math.floor(CPU_COUNT / w)),
+    threadsPerSegment: Math.max(1, Math.floor(CPU_COUNT / seg)),
+    composeThreads: Math.min(16, CPU_COUNT),
+    scan: 6,
+    thumbs: 3,
+    heicWorkers: Math.max(1, Math.min(3, Math.floor(CPU_COUNT / 4))),
+    memoryMB: 8192,
+    encoder: CPU_ENCODER,
+    segmentEncoder: CPU_ENCODER,
+    hwDecode: false,
+    notes: ['Queued by an earlier version of the app: runs on the CPU, as it did then.']
+  }
 }
 
 /** Loads saved jobs once the app is unlocked. Interrupted jobs come back paused. */
@@ -83,6 +115,7 @@ export async function loadJobs(): Promise<void> {
   const stored = await readAppJson<Job[]>('jobs').catch(() => null)
   jobs = Array.isArray(stored) ? stored : []
   for (const job of jobs) {
+    job.plan ??= legacyPlan()
     if (job.status === 'running' || job.status === 'queued') {
       job.status = 'paused'
       job.interrupted = true
@@ -119,7 +152,15 @@ function summarize(job: Job): JobSummary {
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
     error: job.error,
-    interrupted: job.interrupted
+    interrupted: job.interrupted,
+    stages: !job.plan
+      ? undefined
+      : job.type === 'convert' && !VIDEO_ENCODE_OPS.includes(job.settings.op)
+        ? 'Processing: CPU (no video encoding in this conversion)'
+        : stageLabel(job.plan, job.type),
+    workers: job.type === 'render' ? job.plan?.segmentWorkers : job.plan?.workers,
+    fallback: job.fallback,
+    needsCpu: job.needsCpu
   }
   if (job.type === 'convert') {
     let done = 0, failed = 0, skipped = 0, runningCount = 0
@@ -251,7 +292,8 @@ export async function addConvertJob(
     const base = path.basename(it.path, path.extname(it.path))
     const out = reserve(dir, base, outputExt(settings, it.path), taken)
     if (path.resolve(out).toLowerCase() === path.resolve(it.path).toLowerCase()) continue
-    units.push({ src: it.path, out, kind: it.kind, duration: it.naturalDuration, hasAudio: it.hasAudio, status: 'pending' })
+    const pixels = it.width && it.height ? it.width * it.height : undefined
+    units.push({ src: it.path, out, kind: it.kind, duration: it.naturalDuration, hasAudio: it.hasAudio, status: 'pending', pixels })
     bytes += (it.size ?? 0) * sizeFactor(settings)
   }
   if (!toConvert) return { ok: false, error: 'None of the selected files can be converted with this preset.' }
@@ -266,7 +308,8 @@ export async function addConvertJob(
     createdAt: Date.now(),
     settings,
     destRoot,
-    units
+    units,
+    plan: budgetFor({ units: toConvert })
   }
   jobs.push(job)
   changed()
@@ -285,7 +328,8 @@ export function addRenderJob(project: Project, outputDir: string, skippedInputs:
     project,
     outputDir,
     batches: Array.from({ length: count }, (_, index) => ({ index, status: 'pending' })),
-    skippedInputs
+    skippedInputs,
+    plan: budgetFor({ units: project.media.length })
   }
   jobs.push(job)
   changed()
@@ -348,15 +392,72 @@ export function removeJob(id: string): void {
   changed()
 }
 
-export function setConcurrency(n: number): void {
-  setTaskConcurrency(n)
+/** Encoders the running job is using right now, for the status display. */
+export function activeEncoders(): EncoderRef[] {
+  const job = running && jobs.find((j) => j.id === running!.id)
+  if (!job?.plan || job.status !== 'running') return []
+  if (job.type === 'convert') {
+    if (!VIDEO_ENCODE_OPS.includes(job.settings.op)) return []
+    return job.plan.hwMinSeconds && job.plan.encoder.kind !== 'x264' ? [CPU_ENCODER, job.plan.encoder] : [job.plan.encoder]
+  }
+  return [job.plan.segmentEncoder, job.plan.encoder]
+}
+
+/** The planned hardware encoder failed or disappeared: the user chose to finish this job on the CPU. */
+export function continueOnCpu(id: string): void {
+  const job = jobs.find((j) => j.id === id)
+  if (!job?.plan || !job.needsCpu) return
+  job.fallback = `Continuing on the CPU: ${job.needsCpu}`
+  job.plan = { ...job.plan, encoder: CPU_ENCODER, segmentEncoder: CPU_ENCODER, hwDecode: false }
+  job.needsCpu = undefined
+  resumeJob(id)
+}
+
+/** Switches the rest of this job to the CPU after a hardware failure, and records why. */
+function applyFallback(job: Job, from: EncoderRef, reason: string): void {
+  if (!job.plan) return
+  const swap = (e: EncoderRef): EncoderRef => (e.testId && e.testId === from.testId ? CPU_ENCODER : e)
+  job.plan = { ...job.plan, encoder: swap(job.plan.encoder), segmentEncoder: swap(job.plan.segmentEncoder), hwDecode: false }
+  // Files already in flight may fail too; the first failure's reason is the one reported.
+  if (!job.fallback?.includes(encoderLabel(from))) {
+    job.fallback = `Switched to the CPU: ${encoderLabel(from)} failed (${reason.replace(/\.$/, '')}). Work already finished is kept.`
+  }
+  changed()
+}
+
+/** Why a job's planned hardware encoder can't be used now, or null when it can. */
+async function planProblem(job: Job): Promise<string | null> {
+  const plan = job.plan
+  if (!plan) return null
+  const used = [plan.encoder, plan.segmentEncoder].filter((e) => e.kind !== 'x264')
+  if (!used.length) return null
+  const hw = await hardwareReady()
+  for (const e of used) {
+    if (isBlocked(e)) {
+      const why = blockedEncoders().find((b) => b.id === e.testId)?.reason
+      return `${encoderLabel(e)} failed earlier in this session${why ? ` (${why.replace(/\.$/, '')})` : ''}.`
+    }
+    const t = hw.tests.find((x) => x.id === e.testId)
+    if (!t?.ok) return `${encoderLabel(e)} is not available on this computer now${t?.reason ? ` (${t.reason.replace(/\.$/, '')})` : ''}.`
+  }
+  return null
 }
 
 // ---------- running ----------
 
+let held = false
+
+/** Keeps queued jobs waiting (while the benchmark runs). Returns false if a job is already running. */
+export function holdQueue(on: boolean): boolean {
+  if (on && running) return false
+  held = on
+  if (!on) void pump()
+  return true
+}
+
 /** Runs queued jobs one at a time (each job runs its own units in parallel, bounded). */
 async function pump(): Promise<void> {
-  if (running || frozen || isLocked()) return
+  if (running || frozen || held || isLocked()) return
   const job = jobs.find((j) => j.status === 'queued')
   if (!job) return
   const abort = new AbortController()
@@ -366,6 +467,14 @@ async function pump(): Promise<void> {
   job.interrupted = undefined
   changed()
   try {
+    // Never switch encoders silently: if the planned one is gone, wait for the user.
+    const problem = await planProblem(job)
+    if (problem) {
+      job.status = 'paused'
+      job.needsCpu = problem
+      return
+    }
+    scheduler.setJobBudget(job.plan ?? null)
     if (job.type === 'convert') await runConvert(job, abort.signal)
     else await runRender(job, abort.signal)
   } catch (err) {
@@ -375,6 +484,7 @@ async function pump(): Promise<void> {
       job.error = message
     }
   } finally {
+    scheduler.setJobBudget(null)
     running = null
     rates.delete(job.id)
     renderProgress.delete(job.id)
@@ -409,6 +519,46 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   rates.set(job.id, { started: Date.now(), doneAtStart: job.units.filter((u) => u.status !== 'pending').length })
   changed()
 
+  const plan = job.plan ?? legacyPlan()
+  const encodes = VIDEO_ENCODE_OPS.includes(job.settings.op)
+  const memFor = (u: ConvertUnit): number => {
+    if (u.kind === 'image') return u.pixels ? 50 + Math.round((u.pixels * 12) / 1048576) : 150
+    if (job.settings.op === 'extractAudio') return 60
+    if (job.settings.op === 'videoToGif') return 250
+    return u.pixels ? 150 + Math.round((u.pixels * 64) / 1048576) : 300
+  }
+
+  /** One file with the planned encoder; after a hardware failure, exactly one retry on the CPU. */
+  const convertUnit = async (u: ConvertUnit, item: MediaItem): Promise<string | undefined> => {
+    const minSecs = job.plan!.hwMinSeconds ?? 0
+    const longEnough = !minSecs || (item.naturalDuration ?? 0) >= minSecs
+    const enc = encodes && u.kind !== 'image' && longEnough && !isBlocked(job.plan!.encoder) ? job.plan!.encoder : CPU_ENCODER
+    const hw = enc.kind !== 'x264'
+    // Decoding and scaling still run on the CPU unless GPU decoding applies, so the thread share is the same.
+    const ctx: ConvertContext = { encoder: enc, threads: plan.threadsPerWorker, hwDecode: hw && job.plan!.hwDecode }
+    const want = { lane: 'work' as const, priority: 'background' as const, threads: ctx.threads, memMB: memFor(u), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: ctx.hwDecode ? 500 : 300 }
+    return scheduler.run(
+      want,
+      async () => {
+        if (job.status !== 'running') throw new Error('cancelled')
+        u.status = 'running'
+        changed()
+        try {
+          return await convertOne(item, u.out, job.settings, ctx, signal)
+        } catch (err) {
+          if (signal.aborted || !hw || (err as { skip?: boolean }).skip) throw err
+          const reason = shortReason(err)
+          // If the CPU fails as well, the file itself is the problem and the encoder stays in use.
+          await convertOne(item, u.out, job.settings, { encoder: CPU_ENCODER, threads: plan.threadsPerWorker, hwDecode: false }, signal)
+          blockEncoder(enc.testId!, reason)
+          applyFallback(job, enc, reason)
+          return `encoded on the CPU because ${encoderLabel(enc)} failed`
+        }
+      },
+      signal
+    )
+  }
+
   let next = 0
   const pending = job.units.filter((u) => u.status === 'pending')
   const worker = async (): Promise<void> => {
@@ -420,37 +570,32 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
         changed()
         return
       }
-      await taskLimit.run(async () => {
-        if (job.status !== 'running') return
-        u.status = 'running'
-        changed()
-        try {
-          const sig = await sourceSig(u.src, job.settings)
-          if (!sig) throw Object.assign(new Error('Source file is missing'), { skip: false })
-          await markOutputDir(path.dirname(u.out)).catch(() => {})
-          const item: MediaItem = {
-            id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration,
-            width: 0, height: 0, durationOverride: null, filter: 'inherit', panels: [], hasAudio: u.hasAudio
-          }
-          u.note = await convertOne(item, u.out, job.settings, signal)
-          u.sig = sig
-          u.status = 'done'
-          u.error = undefined
-          unindexed.push(u.out)
-        } catch (err) {
-          if (signal.aborted) {
-            u.status = 'pending'
-            return
-          }
-          const e = err as Error & { skip?: boolean }
-          u.status = e.skip ? 'skipped' : 'failed'
-          u.error = e.message.split('\n')[0].slice(0, 300)
+      try {
+        const sig = await sourceSig(u.src, job.settings)
+        if (!sig) throw Object.assign(new Error('Source file is missing'), { skip: false })
+        await markOutputDir(path.dirname(u.out)).catch(() => {})
+        const item: MediaItem = {
+          id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration,
+          width: 0, height: 0, durationOverride: null, filter: 'inherit', panels: [], hasAudio: u.hasAudio
         }
-        changed()
-      }, signal).catch(() => {})
+        u.note = await convertUnit(u, item)
+        u.sig = sig
+        u.status = 'done'
+        u.error = undefined
+        unindexed.push(u.out)
+      } catch (err) {
+        if (signal.aborted || job.status !== 'running') {
+          u.status = 'pending'
+          return
+        }
+        const e = err as Error & { skip?: boolean }
+        u.status = e.skip ? 'skipped' : 'failed'
+        u.error = e.message.split('\n')[0].slice(0, 300)
+      }
+      changed()
     }
   }
-  await Promise.all(Array.from({ length: Math.max(1, taskLimit.size) }, worker))
+  await Promise.all(Array.from({ length: Math.max(1, plan.workers) }, worker))
   // Resumed while the workers were winding down: run again for what's left.
   if (job.status === 'running' && job.units.some((u) => u.status === 'pending')) {
     job.status = 'queued'
@@ -478,6 +623,8 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
       await renderBatch(job.project, b.index, b.out, {
         signal,
         signatures: check.signatures,
+        plan: job.plan ?? legacyPlan(),
+        onFallback: (_stage, from, reason) => applyFallback(job, from, reason),
         waitIfPaused: async () => {
           while (job.status === 'paused' && !signal.aborted) await new Promise((r) => setTimeout(r, 300))
         },

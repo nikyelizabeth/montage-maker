@@ -50,20 +50,6 @@ export class Semaphore {
 
 export const CPU_COUNT = Math.max(1, os.availableParallelism?.() ?? os.cpus().length)
 
-/** Metadata probes (ffprobe processes / image header reads). */
-export const probeLimit = new Semaphore(6)
-/** Library thumbnails, kept separate so browsing stays responsive while jobs run. */
-export const thumbLimit = new Semaphore(3)
-/** Heavy work: conversions and render segments. Adjustable in settings. */
-export const taskLimit = new Semaphore(2)
-
-/** x264/filter threads per heavy ffmpeg process so parallel tasks don't oversubscribe the CPU. */
-export const threadsPerTask = (): number => Math.max(2, Math.floor(CPU_COUNT / taskLimit.size))
-
-export function setTaskConcurrency(n: number): void {
-  taskLimit.setLimit(Math.min(4, Math.max(1, n)))
-}
-
 /** Runs `fn` over `items` with at most `limit` in flight, stopping early on abort. */
 export async function mapLimit<T, R>(
   items: T[],

@@ -3,8 +3,8 @@ import { opendir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { probeMedia } from './ffmpeg'
 import { imageMeta } from './images'
-import { probeLimit } from './limits'
 import { getMeta, putMeta, type CachedKind, type MetaEntry } from './metaCache'
+import { scheduler } from './scheduler'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -90,7 +90,7 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal): P
   const hit = await getMeta(file, size, mtime)
   if (hit) return { meta: hit, cached: true, size, mtime }
 
-  const meta = await probeLimit.run(async (): Promise<MetaEntry> => {
+  const meta = await scheduler.run({ lane: 'probe', priority: 'normal', memMB: kind === 'image' ? 20 : 30 }, async (): Promise<MetaEntry> => {
     const base = { size, mtime, kind, duration: null, width: 0, height: 0, orientation: 1, hasAudio: false, hasAlpha: false }
     try {
       if (kind === 'image') {

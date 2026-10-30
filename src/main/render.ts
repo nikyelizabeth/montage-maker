@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { blockEncoder, isBlocked, segmentCacheTag, segmentEncodeArgs, shortReason, videoEncodeArgs, withSuffix } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
-import { CPU_COUNT, mapLimit, Semaphore, taskLimit } from './limits'
+import { mapLimit } from './limits'
 import { getMeta, putMeta } from './metaCache'
 import { classify } from './scan'
+import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
+import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { buildTimeline, panelGrid, shuffle, type Clip, type Lane, type Timeline } from '../shared/timeline'
 import type { AudioTrack, FilterName, Flip, MediaItem, Project, RenderProgress, RenderSettings } from '../shared/types'
 
@@ -53,11 +56,20 @@ export interface BatchHooks {
   onProgress: (p: Omit<RenderProgress, 'batchIndex' | 'batchCount' | 'fraction' | 'elapsed' | 'eta'> & { local: number }) => void
   /** Source path -> "size|mtime" captured by the pre-render check. */
   signatures: Map<string, string>
+  /** Encoders and limits fixed when the job was queued. */
+  plan: Budget
+  /** A hardware encoder failed and the stage finished on the CPU instead. */
+  onFallback: (stage: 'segments' | 'final', from: EncoderRef, reason: string) => void
+  /** Benchmark only: time each stage, plus a composition pass whose frames are discarded. */
+  onTiming?: (stage: 'segments' | 'stitch' | 'composeOnly' | 'final', ms: number) => void
+  /** Benchmark only: also write a lossless 20 s composite here, after timing. */
+  referenceOut?: string
 }
 
 const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
 
-function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings, cw: number, ch: number, sig: string): string {
+/** `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. */
+function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings, cw: number, ch: number, sig: string, tag: string): string {
   const parts = [
     SEGMENT_VERSION,
     clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
@@ -68,13 +80,14 @@ function segmentKey(clip: Clip, frames: number, play: number, s: RenderSettings,
     cw,
     ch,
     s.fps,
-    SEGMENT_CRF
+    SEGMENT_CRF,
+    ...(tag ? [tag] : [])
   ]
   return createHash('sha1').update(parts.join('\n')).digest('hex')
 }
 
 /** Turns clip times into whole frames so lanes with thousands of clips stay in sync. */
-function planLanes(timeline: Timeline, s: RenderSettings, cw: number, ch: number, signatures: Map<string, string>): LanePlan[] {
+function planLanes(timeline: Timeline, s: RenderSettings, cw: number, ch: number, signatures: Map<string, string>, tag: string): LanePlan[] {
   const F = s.fps
   return timeline.lanes
     .filter((l) => l.mirrorOf === null)
@@ -88,18 +101,18 @@ function planLanes(timeline: Timeline, s: RenderSettings, cw: number, ch: number
         const hold = Math.min(frames - 1, Math.round(clip.hold * F))
         const play = Math.max(1, frames - Math.max(0, hold))
         const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
-        const key = segmentKey(clip, frames, play, s, cw, ch, sig)
+        const key = segmentKey(clip, frames, play, s, cw, ch, sig, tag)
         segments.push({ key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, frames, play })
       }
       return { lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) }
     })
 }
 
-async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: number, threads: number, signal: AbortSignal): Promise<void> {
+async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: number, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const F = s.fps
   const part = `${seg.file.slice(0, -4)}.part.mp4`
-  const out = ['-an', '-frames:v', String(seg.frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(SEGMENT_CRF)]
-  out.push('-pix_fmt', 'yuv420p', '-r', String(F), '-threads', String(threads), '-video_track_timescale', '90000', part)
+  const e = segmentEncodeArgs(enc, threads)
+  const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000', part]
   const item = seg.clip.item
   let input: string[]
   let stdin: Buffer | undefined
@@ -137,7 +150,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: nu
   }
 
   try {
-    await runFfmpeg([...input, '-filter_complex', graph, '-map', '[v]', ...out], { signal, input: stdin })
+    await runFfmpeg([...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out], { signal, input: stdin })
     const info = await stat(part)
     if (!info.size) throw new Error('empty segment')
     await rename(part, seg.file)
@@ -145,7 +158,8 @@ async function encodeSegment(seg: Segment, s: RenderSettings, cw: number, ch: nu
     await rm(part, { force: true }).catch(() => {})
     if (signal.aborted) throw new Error('cancelled')
     const name = item ? path.basename(item.path) : 'black filler'
-    throw new Error(`Couldn't read ${name}: ${(err as Error).message.split('\n').slice(-1)[0]}`)
+    const what = enc.kind === 'x264' ? `Couldn't read ${name}` : `Couldn't prepare ${name} with ${encoderLabel(enc)}`
+    throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message })
   }
 }
 
@@ -175,7 +189,11 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
   const normalized = new Map<string, string>()
   await mapLimit(distinct, 2, async (p, i) => {
     const out = path.join(work, `track_${i}.wav`)
-    await taskLimit.run(() => runFfmpeg(['-i', p, '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', out], { signal }), signal)
+    await scheduler.run(
+      { lane: 'work', priority: 'background', threads: 1, memMB: 100 },
+      () => runFfmpeg(['-i', p, '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', out], { signal }),
+      signal
+    )
     normalized.set(p, out)
   }, signal)
   const repeats = s.loopAudio && audioLen < duration ? Math.ceil(duration / audioLen) : 1
@@ -190,7 +208,16 @@ async function renderAudio(audio: AudioTrack[], s: RenderSettings, duration: num
   return out
 }
 
-function composeArgs(timeline: Timeline, laneFiles: Map<number, string>, audioFile: string | null, s: RenderSettings, out: string): string[] {
+function composeArgs(
+  timeline: Timeline,
+  laneFiles: Map<number, string>,
+  audioFile: string | null,
+  s: RenderSettings,
+  out: string,
+  /** null: lay the panels out but discard the frames (times composition without encoding). */
+  enc: EncoderRef | null,
+  threads: number
+): string[] {
   const [W, H] = s.resolution.split('x').map(Number)
   const { cols, rows } = panelGrid(s.layout, W, H)
   const cw = even(W / cols)
@@ -227,14 +254,22 @@ function composeArgs(timeline: Timeline, laneFiles: Map<number, string>, audioFi
     const layout = lanes.map((_, i) => `${(i % cols) * cw}_${Math.floor(i / cols) * ch}`).join('|')
     parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`)
   }
+  if (!enc) {
+    // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
+    const sink = out
+      ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0', '-t', sec(Math.min(20, duration)), out]
+      : ['-t', sec(duration), '-f', 'null', '-']
+    return ['-threads', String(threads), ...args, '-filter_complex', parts.join(';'), '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
+  }
+  const e = videoEncodeArgs(enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
   return [
+    ...e.pre,
     ...args,
     ...(audioFile ? ['-i', audioFile] : []),
-    '-filter_complex', parts.join(';'),
+    '-filter_complex', withSuffix(parts.join(';'), e.filterSuffix),
     '-map', '[v]',
     ...(audioFile ? ['-map', `${sources.length}:a`, '-c:a', 'copy'] : ['-an']),
-    '-r', String(s.fps), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-    '-threads', String(Math.min(16, CPU_COUNT)),
+    '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
     '-movflags', '+faststart',
     out
@@ -288,73 +323,111 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   ])
   if (space) throw new Error(space)
 
-  const plans = planLanes(timeline, s, cw, ch, hooks.signatures)
-  const unique = new Map<string, Segment>()
-  for (const p of plans) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
-  const allSegments = [...unique.values()]
-  const totalFrames = allSegments.reduce((n, g) => n + g.frames, 0) || 1
-
+  const plan = hooks.plan
   let doneFrames = 0
   let segmentsDone = 0
   let segmentsCached = 0
+  let segmentsTotal = 0
+  let totalFrames = 1
   const report = (stage: RenderProgress['stage'], local: number, encodeTime = 0): void =>
     hooks.onProgress({
       stage,
       local,
       segmentsDone,
-      segmentsTotal: allSegments.length,
+      segmentsTotal,
       segmentsCached,
       encodeTime,
       encodeDuration: total
     })
 
-  // Segments: reuse cached ones, encode the rest in parallel with bounded processes and threads.
-  const todo: Segment[] = []
-  for (const g of allSegments) {
-    if (existsSync(g.file)) {
-      segmentsDone++
-      segmentsCached++
-      doneFrames += g.frames
-      const now = new Date()
-      await utimes(g.file, now, now).catch(() => {})
-    } else todo.push(g)
-  }
-  report('segments', (doneFrames / totalFrames) * 0.8)
+  /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
+  const prepareSegments = async (enc: EncoderRef): Promise<LanePlan[]> => {
+    const plans = planLanes(timeline, s, cw, ch, hooks.signatures, segmentCacheTag(enc))
+    const unique = new Map<string, Segment>()
+    for (const p of plans) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
+    const allSegments = [...unique.values()]
+    totalFrames = allSegments.reduce((n, g) => n + g.frames, 0) || 1
+    segmentsTotal = allSegments.length
+    doneFrames = segmentsDone = segmentsCached = 0
+    const todo: Segment[] = []
+    for (const g of allSegments) {
+      if (existsSync(g.file)) {
+        segmentsDone++
+        segmentsCached++
+        doneFrames += g.frames
+        const now = new Date()
+        await utimes(g.file, now, now).catch(() => {})
+      } else todo.push(g)
+    }
+    report('segments', (doneFrames / totalFrames) * 0.8)
 
-  const workers = Math.max(1, Math.min(6, taskLimit.size + 1))
-  const threads = Math.max(1, Math.floor(CPU_COUNT / workers))
-  const segLimit = new Semaphore(workers)
-  // One failure stops the remaining segment encodes instead of letting them run on.
-  const stop = new AbortController()
-  const onAbort = (): void => stop.abort()
-  signal.addEventListener('abort', onAbort, { once: true })
-  let firstError: Error | null = null
-  try {
-    await Promise.all(
-      todo.map((g) =>
-        segLimit
-          .run(async () => {
+    const hw = enc.kind !== 'x264'
+    const want: Want = {
+      lane: 'segment',
+      priority: 'background',
+      // A hardware encoder does the encoding itself; the CPU only decodes and filters.
+      threads: hw ? Math.min(2, plan.threadsPerSegment) : plan.threadsPerSegment,
+      memMB: 100 + Math.round((cw * ch * 80) / 1048576),
+      gpu: hw ? `${enc.kind}:${enc.device}` : null,
+      gpuMemMB: 200
+    }
+    // One failure stops the remaining segment encodes instead of letting them run on.
+    const stop = new AbortController()
+    const onAbort = (): void => stop.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    let failure: { seg: Segment; err: Error } | null = null
+    let next = 0
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(Math.max(1, plan.segmentWorkers), todo.length) }, async () => {
+          while (next < todo.length && !stop.signal.aborted) {
+            const g = todo[next++]
             await hooks.waitIfPaused()
-            if (stop.signal.aborted) throw new Error('cancelled')
-            await encodeSegment(g, s, cw, ch, threads, stop.signal)
-            segmentsDone++
-            doneFrames += g.frames
-            report('segments', (doneFrames / totalFrames) * 0.8)
-          }, stop.signal)
-          .catch((err: Error) => {
-            if (!firstError && err.message !== 'cancelled') firstError = err
-            stop.abort()
-          })
+            if (stop.signal.aborted) return
+            try {
+              await scheduler.run(want, () => encodeSegment(g, s, cw, ch, enc, want.threads!, stop.signal), stop.signal)
+              segmentsDone++
+              doneFrames += g.frames
+              report('segments', (doneFrames / totalFrames) * 0.8)
+            } catch (err) {
+              if (!failure && (err as Error).message !== 'cancelled') failure = { seg: g, err: err as Error }
+              stop.abort()
+            }
+          }
+        })
       )
-    )
-  } finally {
-    signal.removeEventListener('abort', onAbort)
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
+    if (signal.aborted) throw new Error('cancelled')
+    if (failure) throw Object.assign((failure as { err: Error }).err, { segment: (failure as { seg: Segment }).seg })
+    return plans
   }
-  if (signal.aborted) throw new Error('cancelled')
-  if (firstError) throw firstError
+
+  let segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  let plans: LanePlan[]
+  let t0 = Date.now()
+  try {
+    plans = await prepareSegments(segEnc)
+  } catch (err) {
+    const seg = (err as { segment?: Segment }).segment
+    if (segEnc.kind === 'x264' || !seg || signal.aborted) throw err
+    // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
+    const reason = shortReason((err as { detail?: string }).detail ?? err)
+    const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
+    const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.frames, seg.play, s, cw, ch, sig, '')}.mp4`)
+    if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, cw, ch, CPU_ENCODER, plan.threadsPerSegment, signal)
+    blockEncoder(segEnc.testId!, reason)
+    hooks.onFallback('segments', segEnc, reason)
+    // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
+    segEnc = CPU_ENCODER
+    plans = await prepareSegments(segEnc)
+  }
+  hooks.onTiming?.('segments', Date.now() - t0)
 
   const work = await makeWorkDir('render')
   try {
+    t0 = Date.now()
     report('assemble', 0.8)
     const laneFiles = new Map<number, string>()
     for (const p of plans) {
@@ -366,24 +439,55 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
 
     report('audio', 0.83)
     const audioFile = await renderAudio(project.audio, s, total, work, signal)
+    hooks.onTiming?.('stitch', Date.now() - t0)
+    if (hooks.onTiming) {
+      t0 = Date.now()
+      await runFfmpeg(composeArgs(timeline, laneFiles, null, s, '', null, plan.composeThreads), { signal })
+      hooks.onTiming('composeOnly', Date.now() - t0)
+      if (hooks.referenceOut) await runFfmpeg(composeArgs(timeline, laneFiles, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
+    }
 
     const part = `${outFile.slice(0, -4)}.part.mp4`
-    report('compose', 0.85)
-    await runFfmpeg(composeArgs(timeline, laneFiles, audioFile, s, part), {
-      signal,
-      onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
-    })
-
-    // Validate before giving the file its real name.
-    const info = await probeMedia(part).catch(() => null)
-    const tolerance = 2 / s.fps + 0.05
-    if (!info?.hasVideo || !info.duration || Math.abs(info.duration - total) > tolerance + (audioFile ? 0.05 : 0)) {
-      await rm(part, { force: true })
-      throw new Error(`The finished video failed validation (expected ${total.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+    const compose = async (enc: EncoderRef): Promise<void> => {
+      report('compose', 0.85)
+      const hw = enc.kind !== 'x264'
+      // Even with a hardware encoder the CPU decodes every panel stream and lays them out.
+      const threads = plan.composeThreads
+      const want: Want = { lane: 'encode', priority: 'background', threads, memMB: 300 + Math.round((W * H * 120) / 1048576), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: 500 }
+      await scheduler.run(
+        want,
+        () =>
+          runFfmpeg(composeArgs(timeline, laneFiles, audioFile, s, part, enc, threads), {
+            signal,
+            onTime: (t) => report('compose', 0.85 + (Math.min(t, total) / total) * 0.15, Math.min(t, total))
+          }),
+        signal
+      )
+      // Validate before giving the file its real name.
+      const info = await probeMedia(part).catch(() => null)
+      const tolerance = 2 / s.fps + 0.05
+      if (!info?.hasVideo || !info.duration || Math.abs(info.duration - total) > tolerance + (audioFile ? 0.05 : 0)) {
+        await rm(part, { force: true })
+        throw new Error(`The finished video failed validation (expected ${total.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+      }
+      if (audioFile && !info.hasAudio) {
+        await rm(part, { force: true })
+        throw new Error('The finished video is missing its audio track.')
+      }
     }
-    if (audioFile && !info.hasAudio) {
-      await rm(part, { force: true })
-      throw new Error('The finished video is missing its audio track.')
+    const finalEnc = isBlocked(plan.encoder) ? CPU_ENCODER : plan.encoder
+    t0 = Date.now()
+    try {
+      await compose(finalEnc)
+      hooks.onTiming?.('final', Date.now() - t0)
+    } catch (err) {
+      if (finalEnc.kind === 'x264' || signal.aborted) throw err
+      await rm(part, { force: true }).catch(() => {})
+      // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
+      await compose(CPU_ENCODER)
+      const reason = shortReason(err)
+      blockEncoder(finalEnc.testId!, reason)
+      hooks.onFallback('final', finalEnc, reason)
     }
     await rename(part, outFile)
     report('done', 1, total)

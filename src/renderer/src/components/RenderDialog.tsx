@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PerfStrip } from './PerfStrip'
 import { formatTime } from '../../../shared/timeline'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { Project } from '../../../shared/types'
@@ -195,8 +196,14 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
                 <strong>{job?.eta != null ? `~${formatTime(job.eta)}` : '…'}</strong>
               </div>
             </div>
+            <PerfStrip job={job ?? null} />
+            {job?.needsCpu && <p className="warn-text small">Waiting for you: {job.needsCpu}</p>}
             <div className="modal-actions">
-              {job?.status === 'paused' ? (
+              {job?.needsCpu ? (
+                <button className="primary" onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
+                  Continue on CPU
+                </button>
+              ) : job?.status === 'paused' ? (
                 <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
               ) : (
                 <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
@@ -234,6 +241,8 @@ export function RenderDialog({ project, jobs, onRelink, onClose }: Props): React
                 </ul>
               </>
             )}
+            {job.stages && <p className="muted small">{job.stages}</p>}
+            {job.fallback && <p className="warn-text small">{job.fallback}</p>}
             {job.error && <pre className="error">{job.error}</pre>}
             <div className="modal-actions">
               {job.status === 'failed' && <button onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}

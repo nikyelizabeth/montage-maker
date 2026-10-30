@@ -3,6 +3,7 @@ import type { Worker } from 'node:worker_threads'
 import sharp, { type Sharp } from 'sharp'
 import createImageWorker from './workers/image-worker?nodeWorker'
 import { CPU_COUNT } from './limits'
+import type { Budget } from '../shared/perf'
 import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
 
 // libvips keeps its own decode cache; thousands of files would otherwise pile up in RAM.
@@ -24,7 +25,13 @@ class HeicPool {
   private nextId = 1
   private idleTimer: NodeJS.Timeout | undefined
 
-  constructor(private readonly size: number) {}
+  constructor(private size: number) {}
+
+  /** Takes effect as workers are created; busy workers above the new size finish their current file. */
+  setSize(n: number): void {
+    this.size = Math.max(1, n)
+    this.pump()
+  }
 
   run(req: Omit<WorkerRequest, 'id'>): Promise<WorkerResponse> {
     return new Promise((resolve) => {
@@ -73,6 +80,12 @@ class HeicPool {
 }
 
 const heicPool = new HeicPool(Math.max(1, Math.min(3, Math.floor(CPU_COUNT / 4))))
+
+/** HEIC decoders and libvips threads follow the performance budget. */
+export function applyImageBudget(b: Budget): void {
+  heicPool.setSize(b.heicWorkers)
+  sharp.concurrency(Math.max(1, Math.min(4, Math.floor(b.threads / 4))))
+}
 
 export interface ImageMeta {
   width: number

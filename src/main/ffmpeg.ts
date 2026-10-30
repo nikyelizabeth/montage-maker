@@ -84,6 +84,9 @@ export interface ProbeInfo {
   hasAudio: boolean
   videoCodec: string | null
   audioCodec: string | null
+  pixFmt: string | null
+  /** Display rotation in degrees (0, 90, 180, 270). */
+  rotation: number
 }
 
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
@@ -108,7 +111,9 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
     hasVideo: !!video,
     hasAudio: !!audio,
     videoCodec: video?.codec_name ?? null,
-    audioCodec: audio?.codec_name ?? null
+    audioCodec: audio?.codec_name ?? null,
+    pixFmt: (video?.pix_fmt as string | undefined) ?? null,
+    rotation
   }
 }
 

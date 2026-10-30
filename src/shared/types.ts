@@ -1,4 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
+import type { OutputQuality, PerformanceSettings } from './perf'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -110,6 +111,8 @@ export interface RenderSettings {
   fitMode: FitMode
   shuffleEachRender: boolean
   batchCount: number
+  /** Final encode quality; mapped separately for each encoder. */
+  quality: OutputQuality
 }
 
 export type LockMode = 'off' | 'pin' | 'password'
@@ -190,11 +193,12 @@ export interface SessionData {
 export interface AppSettings {
   outputDir: string
   render: RenderSettings
-  /** How many conversions / render workers may run at once (1–4). */
+  /** Kept for older versions; `performance` decides how much work runs at once. */
   taskConcurrency: number
   convertPresets: ConvertPreset[]
   /** Last used converter settings. */
   convert: ConvertSettings
+  performance: PerformanceSettings
 }
 
 export interface Project {
@@ -303,7 +307,8 @@ export const DEFAULT_RENDER_SETTINGS: RenderSettings = {
   fps: 30,
   fitMode: 'contain',
   shuffleEachRender: false,
-  batchCount: 1
+  batchCount: 1,
+  quality: 'standard'
 }
 
 export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif']

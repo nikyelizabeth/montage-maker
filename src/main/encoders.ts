@@ -1,0 +1,151 @@
+import { knownFailure, qsvDeviceArgs } from './hardware'
+import { X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+
+/**
+ * FFmpeg arguments per encoder. Quality is mapped separately for each encoder: CPU (x264) CRF values
+ * are never reused for hardware encoders, whose scales mean something different.
+ *
+ * NVENC values were matched to x264 by SSIM on test footage (NVENC files come out about 20–25% larger
+ * at similar quality). Quick Sync and AMF values are reasonable starting points but have not been
+ * tuned on real hardware.
+ */
+const NVENC_CQ: Record<OutputQuality, number> = { high: 23, standard: 25, small: 28 }
+const QSV_GLOBAL_QUALITY: Record<OutputQuality, number> = { high: 22, standard: 25, small: 28 }
+const AMF_QP: Record<OutputQuality, number> = { high: 20, standard: 23, small: 26 }
+/** Intermediate montage segments are re-encoded later, so they're kept at high quality. */
+const SEGMENT_NVENC_CQ = 21
+
+export interface EncodeArgs {
+  /** Global/input options placed before the inputs (device setup, decoder threads). */
+  pre: string[]
+  /** Appended to the end of the video filter chain (uploads frames for encoders that need it). */
+  filterSuffix: string
+  /** Output video codec options. */
+  codec: string[]
+}
+
+export interface EncodeOptions {
+  quality: OutputQuality
+  /** CPU fine-tune: overrides the x264 CRF for the quality level (converter presets). */
+  crf?: number
+  preset: 'veryfast' | 'medium'
+  threads: number
+}
+
+const QSV_UPLOAD = ',format=nv12,hwupload=extra_hw_frames=64'
+
+export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures = true): EncodeArgs {
+  const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
+  const decodeThreads = ['-threads', String(o.threads)]
+  switch (e.kind) {
+    case 'nvenc':
+      return {
+        pre: decodeThreads,
+        filterSuffix: '',
+        codec: inject(e, [
+          '-c:v', 'h264_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq',
+          '-rc', 'vbr', '-cq', String(NVENC_CQ[o.quality]), '-b:v', '0', '-spatial-aq', '1', '-pix_fmt', 'yuv420p'
+        ])
+      }
+    case 'qsv':
+      return {
+        pre: [...decodeThreads, ...qsvDeviceArgs(e.device)],
+        filterSuffix: e.device >= 0 ? QSV_UPLOAD : '',
+        codec: inject(e, ['-c:v', 'h264_qsv', '-preset', 'medium', '-global_quality', String(QSV_GLOBAL_QUALITY[o.quality]), ...(e.device >= 0 ? [] : ['-pix_fmt', 'nv12'])])
+      }
+    case 'amf': {
+      const qp = String(AMF_QP[o.quality])
+      return {
+        pre: decodeThreads,
+        filterSuffix: '',
+        codec: inject(e, ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', qp, '-qp_p', qp, '-qp_b', qp, '-pix_fmt', 'yuv420p'])
+      }
+    }
+    default:
+      return {
+        pre: [],
+        filterSuffix: '',
+        codec: ['-c:v', 'libx264', '-preset', o.preset, '-crf', String(o.crf ?? X264_CRF[o.quality]), '-pix_fmt', 'yuv420p', '-threads', String(o.threads)]
+      }
+  }
+}
+
+/** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
+export function segmentEncodeArgs(e: EncoderRef, threads: number): EncodeArgs {
+  const args = rawSegmentArgs(e, threads)
+  return { ...args, codec: e.kind === 'x264' ? args.codec : injectFailure(e, args.codec) }
+}
+
+function rawSegmentArgs(e: EncoderRef, threads: number): EncodeArgs {
+  if (e.kind === 'x264') {
+    return { pre: [], filterSuffix: '', codec: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', String(threads)] }
+  }
+  if (e.kind === 'nvenc') {
+    return {
+      pre: ['-threads', String(threads)],
+      filterSuffix: '',
+      codec: ['-c:v', 'h264_nvenc', '-gpu', String(e.device), '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', String(SEGMENT_NVENC_CQ), '-b:v', '0', '-pix_fmt', 'yuv420p']
+    }
+  }
+  return videoEncodeArgs(e, { quality: 'high', preset: 'veryfast', threads }, false)
+}
+
+/** Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU. */
+export function segmentCacheTag(e: EncoderRef): string {
+  if (e.kind === 'x264') return ''
+  const { codec } = rawSegmentArgs(e, 1)
+  // The device number doesn't change the output format, so it's left out of the key.
+  const i = codec.indexOf('-gpu')
+  return `${e.kind}|${(i >= 0 ? [...codec.slice(0, i), ...codec.slice(i + 2)] : codec).join(' ')}`
+}
+
+/** Puts the encoder's upload step (if any) at the end of a filter graph whose output is labelled `[v]`. */
+export function withSuffix(graph: string, suffix: string): string {
+  return suffix ? graph.replace(/\[v\]$/, `${suffix}[v]`) : graph
+}
+
+// ---------- session state ----------
+
+/** Encoders that failed during this session; later work goes straight to the CPU. */
+const blocked = new Map<string, string>()
+const blockListeners = new Set<() => void>()
+
+export function blockEncoder(testId: string, reason: string): void {
+  if (blocked.has(testId)) return
+  blocked.set(testId, reason)
+  for (const cb of blockListeners) cb()
+}
+
+export const isBlocked = (e: EncoderRef): boolean => !!e.testId && blocked.has(e.testId)
+export const blockedEncoders = (): { id: string; reason: string }[] => [...blocked].map(([id, reason]) => ({ id, reason }))
+export const onBlockedChange = (cb: () => void): void => void blockListeners.add(cb)
+
+/** Plain-language reason when FFmpeg's error is recognised, otherwise its first useful line; for job notes. */
+export function shortReason(err: unknown): string {
+  const text = String((err as Error)?.message ?? err)
+  const known = knownFailure(text)
+  if (known) return known
+  const lines = text.split('\n').map((l) => l.replace(/^\[[^\]]+\]\s*/, '').trim()).filter(Boolean)
+  const line = lines.find((l) => /error|fail|cannot|not|invalid|no /i.test(l) && !/^ffmpeg exited/i.test(l)) ?? lines[lines.length - 1] ?? 'unknown error'
+  return line.slice(0, 200)
+}
+
+// ---------- test-only failure injection ----------
+
+/**
+ * MONTAGE_HW_FAIL=nvenc:after=N makes every NVENC encode after the first N fail for real, by pointing
+ * FFmpeg at a GPU that doesn't exist. Only honoured with a throwaway data folder (MONTAGE_USER_DATA).
+ */
+const failSpec = ((): { kind: string; after: number } | null => {
+  const v = process.env['MONTAGE_USER_DATA'] ? process.env['MONTAGE_HW_FAIL'] : undefined
+  const m = v ? /^(nvenc|qsv|amf)(?::after=(\d+))?$/.exec(v.trim()) : null
+  return m ? { kind: m[1], after: Number(m[2] ?? 0) } : null
+})()
+let hwEncodes = 0
+
+function injectFailure(e: EncoderRef, codec: string[]): string[] {
+  if (!failSpec || failSpec.kind !== e.kind) return codec
+  if (++hwEncodes <= failSpec.after) return codec
+  const i = codec.indexOf('-gpu')
+  return i >= 0 ? [...codec.slice(0, i), '-gpu', '97', ...codec.slice(i + 2)] : [...codec, '-gpu', '97']
+}

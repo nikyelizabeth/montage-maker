@@ -1,11 +1,14 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
+import { PerfStrip } from './PerfStrip'
 import { formatTime } from '../../../shared/timeline'
 import type { JobProblem, JobSummary } from '../../../shared/jobs'
+import { encoderLabel, MODE_LABELS, type Budget, type PerfMode, type PerformanceSettings } from '../../../shared/perf'
 
 interface Props {
   jobs: JobSummary[]
-  concurrency: number
-  onConcurrency: (n: number) => void
+  performance: PerformanceSettings
+  onPerformance: (p: PerformanceSettings) => void
+  onOpenPerformance: () => void
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
 }
@@ -65,14 +68,32 @@ const JobRow = memo(function JobRow({
           <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
         )}
       </div>
+      {job.status === 'running' ? (
+        <PerfStrip job={job} />
+      ) : (
+        <>
+          {job.stages && <p className="muted small">{job.stages}</p>}
+          {job.fallback && <p className="warn-text small">{job.fallback}</p>}
+        </>
+      )}
+      {job.needsCpu && (
+        <p className="warn-text small">
+          Waiting for you: {job.needsCpu} Continuing on the CPU keeps everything already finished and redoes only what used that encoder.
+        </p>
+      )}
       {job.error && <p className="error small">{job.error}</p>}
       <div className="job-actions">
+        {job.needsCpu && (
+          <button className="primary" onClick={() => window.api.jobs.continueOnCpu(job.id)}>
+            Continue on CPU
+          </button>
+        )}
         {job.status === 'running' && (
           <button title="Stops after the files currently being converted" onClick={() => window.api.jobs.pause(job.id)}>
             Pause
           </button>
         )}
-        {(job.status === 'paused' || (job.status === 'failed' && job.type === 'convert')) && (
+        {!job.needsCpu && (job.status === 'paused' || (job.status === 'failed' && job.type === 'convert')) && (
           <button onClick={() => window.api.jobs.resume(job.id)}>Resume</button>
         )}
         {active && (
@@ -131,22 +152,41 @@ const JobRow = memo(function JobRow({
   )
 })
 
-export function JobsPanel({ jobs, concurrency, onConcurrency, onAddOutputs, onUseOutputs }: Props): React.JSX.Element {
+export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance, onAddOutputs, onUseOutputs }: Props): React.JSX.Element {
   const ordered = [...jobs].reverse()
+  const [budget, setBudget] = useState<Budget | null>(null)
+  useEffect(() => {
+    void window.api.perf.preview(performance).then(setBudget)
+    return window.api.perf.onChanged(() => void window.api.perf.preview(performance).then(setBudget))
+  }, [performance])
+
   return (
     <div className="jobs-panel">
       <div className="jobs-toolbar">
         <h2>Jobs</h2>
-        <label title="How many files are converted (or render workers used) at the same time. Lower keeps the computer responsive.">
-          Work on
-          <select value={concurrency} onChange={(e) => onConcurrency(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n} at a time
+        <label title="Same setting as in Performance…. Applies to jobs added from now on.">
+          Performance
+          <select
+            value={performance.mode}
+            onChange={(e) => {
+              const mode = e.target.value as PerfMode
+              if (mode === 'custom') onOpenPerformance()
+              else onPerformance({ ...performance, mode })
+            }}
+          >
+            {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABELS[m].label}
               </option>
             ))}
           </select>
         </label>
+        {budget && (
+          <span className="small">
+            {budget.workers} file{budget.workers === 1 ? '' : 's'} / {budget.segmentWorkers} clips at a time · {encoderLabel(budget.encoder)}
+          </span>
+        )}
+        <button onClick={onOpenPerformance}>Details…</button>
         <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
       </div>
       {ordered.length === 0 && <p className="muted">No jobs yet. Conversions and renders show up here.</p>}
