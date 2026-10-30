@@ -97,6 +97,26 @@ export interface RenderSettings {
   batchCount: number
 }
 
+export type LockMode = 'off' | 'pin' | 'password'
+
+export interface SecurityOptions {
+  lockOnMinimize: boolean
+  /** Lock after this many minutes without mouse or keyboard input in the app; 0 disables. */
+  idleMinutes: number
+}
+
+export interface SecurityState extends SecurityOptions {
+  mode: LockMode
+  locked: boolean
+}
+
+export interface UnlockResult {
+  ok: boolean
+  attemptsLeft?: number
+  /** Seconds until another attempt is allowed after too many failures. */
+  retryIn?: number
+}
+
 export interface AppSettings {
   outputDir: string
   render: RenderSettings

@@ -1,5 +1,15 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { AppSettings, ImportResult, Project, RenderProgress, RenderResult } from '../shared/types'
+import type {
+  AppSettings,
+  ImportResult,
+  LockMode,
+  Project,
+  RenderProgress,
+  RenderResult,
+  SecurityOptions,
+  SecurityState,
+  UnlockResult
+} from '../shared/types'
 
 const api = {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
@@ -27,6 +37,21 @@ const api = {
     const listener = (_e: unknown, p: RenderProgress): void => cb(p)
     ipcRenderer.on('render:progress', listener)
     return () => ipcRenderer.removeListener('render:progress', listener)
+  },
+
+  security: {
+    get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
+    unlock: (secret: string): Promise<UnlockResult> => ipcRenderer.invoke('security:unlock', secret),
+    lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
+    activity: (): Promise<void> => ipcRenderer.invoke('security:activity'),
+    setSecret: (current: string, mode: LockMode, secret: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('security:setSecret', current, mode, secret),
+    setOptions: (opts: SecurityOptions): Promise<void> => ipcRenderer.invoke('security:setOptions', opts),
+    onChanged: (cb: (s: SecurityState) => void): (() => void) => {
+      const listener = (_e: unknown, s: SecurityState): void => cb(s)
+      ipcRenderer.on('security:changed', listener)
+      return () => ipcRenderer.removeListener('security:changed', listener)
+    }
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

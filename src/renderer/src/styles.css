@@ -661,6 +661,110 @@ button.primary {
   background: rgba(124, 92, 255, 0.12);
 }
 
+.lock-btn {
+  border-color: var(--accent);
+}
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-content: center;
+  background: radial-gradient(circle at 50% 30%, #1d1a33, var(--bg) 70%);
+}
+.lock-box {
+  width: 300px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.lock-box .brand {
+  font-size: 20px;
+}
+.lock-icon {
+  font-size: 36px;
+}
+.lock-box.shake {
+  animation: shake 0.35s;
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+.pin-dots {
+  display: flex;
+  gap: 14px;
+  margin: 10px 0 16px;
+}
+.pin-dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-2);
+}
+.pin-dots span.filled {
+  background: var(--accent-2);
+}
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 10px;
+}
+.keypad button {
+  height: 56px;
+  font-size: 20px;
+  border-radius: 50%;
+  width: 56px;
+  justify-self: center;
+}
+.password-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  width: 100%;
+}
+.password-row input {
+  flex: 1;
+  padding: 8px 10px;
+}
+.password-row .primary {
+  margin-left: 0;
+}
+.lock-error {
+  color: var(--danger);
+  min-height: 18px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.modal.security .field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.modal.security .field > span:first-child {
+  width: 150px;
+}
+.security-form {
+  margin-top: 10px;
+}
+.security-form .primary {
+  margin: 4px 0 0;
+}
+.modal.security code {
+  font-size: 11px;
+}
+
 .toast {
   position: fixed;
   bottom: 110px;

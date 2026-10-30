@@ -10,8 +10,11 @@ import type {
   MediaItem,
   PanelConfig,
   Project,
-  RenderSettings
+  RenderSettings,
+  SecurityState
 } from '../../shared/types'
+import { LockScreen } from './components/LockScreen'
+import { SecurityDialog } from './components/SecurityDialog'
 import { AssignDialog } from './components/AssignDialog'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
@@ -37,12 +40,45 @@ export default function App(): React.JSX.Element {
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [rendering, setRendering] = useState(false)
+  const [security, setSecurity] = useState<SecurityState | null>(null)
+  const [showSecurity, setShowSecurity] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const layoutRef = useRef(1)
 
   useEffect(() => {
     window.api.getSettings().then(setSettings)
+    window.api.security.get().then(setSecurity)
+    return window.api.security.onChanged(setSecurity)
   }, [])
+
+  useEffect(() => {
+    let last = 0
+    const ping = (): void => {
+      const now = Date.now()
+      if (now - last < 5000) return
+      last = now
+      void window.api.security.activity()
+    }
+    const events = ['mousemove', 'mousedown', 'keydown', 'wheel'] as const
+    events.forEach((e) => window.addEventListener(e, ping, { passive: true }))
+    return () => events.forEach((e) => window.removeEventListener(e, ping))
+  }, [])
+
+  const lockNow = useCallback(() => {
+    if (security?.mode === 'off') setShowSecurity(true)
+    else void window.api.security.lock()
+  }, [security?.mode])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked) {
+        e.preventDefault()
+        lockNow()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lockNow, security?.locked])
 
   useEffect(() => {
     if (!notice) return
@@ -118,16 +154,27 @@ export default function App(): React.JSX.Element {
     [media, audio, panels, settings, seed]
   )
 
-  if (!settings || !timeline) return <div className="loading">Loading…</div>
+  if (!settings || !timeline || !security) return <div className="loading">Loading…</div>
   const r = settings.render
+  const locked = security.locked && security.mode !== 'off'
 
   const project: Project = { version: 2, media, audio, render: r, panels, seed }
 
-  return (
-    <div className="app">
+  const content = (
+    <div className="app" inert={locked} aria-hidden={locked}>
       <header className="topbar">
         <div className="brand">Montage Maker</div>
         <div className="topbar-actions">
+          <button
+            className="lock-btn"
+            title={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
+            onClick={lockNow}
+          >
+            🔒 Lock
+          </button>
+          <button title="App lock settings" onClick={() => setShowSecurity(true)}>
+            Security…
+          </button>
           <button
             onClick={async () => {
               const p = await window.api.openProject()
@@ -213,6 +260,14 @@ export default function App(): React.JSX.Element {
         />
       )}
       {rendering && <RenderDialog project={project} onClose={() => setRendering(false)} />}
+      {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}
     </div>
+  )
+
+  return (
+    <>
+      {content}
+      {locked && <LockScreen mode={security.mode as 'pin' | 'password'} />}
+    </>
   )
 }

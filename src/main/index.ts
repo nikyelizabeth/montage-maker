@@ -1,9 +1,30 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  powerMonitor,
+  protocol,
+  shell,
+  type IpcMainInvokeEvent
+} from 'electron'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { importPaths, videoThumbnail } from './importer'
 import { renderProject } from './render'
+import {
+  getSecurityState,
+  initSecurity,
+  isLocked,
+  lock,
+  lockOnMinimizeEnabled,
+  noteActivity,
+  setOptions,
+  setSecret,
+  unlock
+} from './security'
 import { loadSettings, saveSettings } from './settings'
 import { normalizeProject } from '../shared/project'
 import {
@@ -12,8 +33,10 @@ import {
   IMAGE_EXTS,
   VIDEO_EXTS,
   type AppSettings,
+  type LockMode,
   type Project,
-  type RenderResult
+  type RenderResult,
+  type SecurityOptions
 } from '../shared/types'
 
 protocol.registerSchemesAsPrivileged([
@@ -42,6 +65,10 @@ function createWindow(): void {
     }
   })
 
+  win.on('minimize', () => {
+    if (lockOnMinimizeEnabled()) lock()
+  })
+
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(path.join(__dirname, '../renderer/index.html'))
 
@@ -58,13 +85,36 @@ function createWindow(): void {
   }
 }
 
-function registerIpc(): void {
-  ipcMain.handle('settings:get', () => settings)
-  ipcMain.handle('settings:set', async (_e, next: AppSettings) => {
-    settings = next
-    await saveSettings(settings)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
+
+function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!allowWhenLocked && isLocked()) throw new Error('Montage Maker is locked.')
+    return fn(e, ...args)
   })
-  ipcMain.handle('settings:chooseOutputDir', async () => {
+}
+
+function registerIpc(): void {
+  handle('settings:get', () => settings, true)
+  handle(
+    'settings:set',
+    async (_e, next: AppSettings) => {
+      settings = next
+      await saveSettings(settings)
+    },
+    true
+  )
+
+  handle('security:get', () => getSecurityState(), true)
+  handle('security:unlock', (_e, secret: string) => unlock(String(secret ?? '')), true)
+  handle('security:lock', () => lock(), true)
+  handle('security:activity', () => noteActivity(), true)
+  handle('security:setSecret', (_e, current: string, mode: LockMode, secret: string) =>
+    setSecret(String(current ?? ''), mode, String(secret ?? ''))
+  )
+  handle('security:setOptions', (_e, opts: SecurityOptions) => setOptions(opts))
+  handle('settings:chooseOutputDir', async () => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Choose output folder',
       defaultPath: settings.outputDir,
@@ -76,7 +126,7 @@ function registerIpc(): void {
     return settings.outputDir
   })
 
-  ipcMain.handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
+  handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
     const filters =
       kind === 'audio'
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]
@@ -87,14 +137,14 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters })
     return res.canceled ? [] : res.filePaths
   })
-  ipcMain.handle('media:pickFolder', async () => {
+  handle('media:pickFolder', async () => {
     const res = await dialog.showOpenDialog(win!, { properties: ['openDirectory'] })
     return res.canceled ? [] : res.filePaths
   })
-  ipcMain.handle('media:import', (_e, paths: string[], recursive: boolean) => importPaths(paths, recursive))
-  ipcMain.handle('media:thumbnail', (_e, file: string) => videoThumbnail(file))
+  handle('media:import', (_e, paths: string[], recursive: boolean) => importPaths(paths, recursive))
+  handle('media:thumbnail', (_e, file: string) => videoThumbnail(file))
 
-  ipcMain.handle('project:save', async (_e, project: Project) => {
+  handle('project:save', async (_e, project: Project) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save project',
       defaultPath: 'My Montage.montage.json',
@@ -104,7 +154,7 @@ function registerIpc(): void {
     await writeFile(res.filePath, JSON.stringify(project, null, 2), 'utf8')
     return res.filePath
   })
-  ipcMain.handle('project:open', async () => {
+  handle('project:open', async () => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
       properties: ['openFile'],
@@ -114,7 +164,7 @@ function registerIpc(): void {
     return normalizeProject(JSON.parse(await readFile(res.filePaths[0], 'utf8')))
   })
 
-  ipcMain.handle('render:start', async (e, project: Project): Promise<RenderResult> => {
+  handle('render:start', async (e, project: Project): Promise<RenderResult> => {
     if (renderAbort) return { ok: false, error: 'A render is already running.', outputs: [] }
     renderAbort = new AbortController()
     try {
@@ -127,14 +177,18 @@ function registerIpc(): void {
       renderAbort = null
     }
   })
-  ipcMain.handle('render:cancel', () => renderAbort?.abort())
+  handle('render:cancel', () => renderAbort?.abort())
 
-  ipcMain.handle('shell:openPath', (_e, p: string) => shell.openPath(p))
-  ipcMain.handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+  handle('shell:openPath', (_e, p: string) => shell.openPath(p))
+  handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
 }
 
 app.whenReady().then(() => {
   settings = loadSettings()
+  initSecurity((state) => win?.webContents.send('security:changed', state))
+  // Locking the computer or sleeping always locks the app when a lock is set.
+  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('suspend', lock)
   protocol.handle('media', (req) => {
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     return net.fetch(pathToFileURL(filePath).toString())
