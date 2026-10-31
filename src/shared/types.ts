@@ -5,7 +5,7 @@ import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
-import type { LibrarySort } from './library'
+import type { LibrarySort, PrepPolicy } from './library'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -479,6 +479,8 @@ export interface AppSettings {
   filterPresets?: FilterPreset[]
   /** Library folder; unset uses the default (Documents, or the test data folder). */
   libraryDir?: string
+  /** Background preparation of Library items; unset means Balanced. */
+  preparation?: PrepPolicy
 }
 
 export interface FilterPreset {

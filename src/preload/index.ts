@@ -26,7 +26,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
-import type { ImportProgress, LibraryOp, LibrarySnapshot, OpResult } from '../shared/library'
+import type { DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
@@ -192,8 +192,20 @@ const api = {
     /** Picks the Library folder (opens a Library found there; nothing is moved). */
     chooseDir: (): Promise<string | null> => ipcRenderer.invoke('library:chooseDir'),
     op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
-    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean): Promise<number> =>
-      ipcRenderer.invoke('library:import', paths, how, folderId, recursive),
+    /** `dupes` 'skip' leaves out files whose exact content is already in that area. */
+    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep'): Promise<number> =>
+      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes),
+    setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
+    /** Queues these items again (including ones that need attention), first in line. */
+    prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
+    prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
+    setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
+    /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */
+    findDuplicates: (scope: string[] | null): Promise<DuplicateGroup[]> => ipcRenderer.invoke('library:findDuplicates', scope),
+    cancelDuplicates: (): Promise<void> => ipcRenderer.invoke('library:cancelDuplicates'),
+    onDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:dupProgress', cb),
+    /** Groups of identical files among these paths (a project's sources). */
+    pathDuplicates: (paths: string[]): Promise<string[][]> => ipcRenderer.invoke('library:pathDuplicates', paths),
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
     checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),

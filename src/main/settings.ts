@@ -128,7 +128,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
             ...(p.audio ? { audio: cleanAudio(exportFormat(p.format).container, p.audio) } : {})
           }))
       : [],
-    ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined })
+    ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
+    preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined
   }
   setPerformance(settings.performance)
   return settings

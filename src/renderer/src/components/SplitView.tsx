@@ -25,6 +25,7 @@ import {
   type SplitOutput,
   type SplitSettings
 } from '../../../shared/split'
+import { reportPlaying } from '../store/playback'
 import { editSplit, getSplit, openSplitFile, patchSplit, useSplit } from '../store/split'
 import { mediaUrl } from '../util'
 import { timeRange } from './ExportEstimate'
@@ -148,6 +149,12 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
     setTime(0)
     setPlaying(false)
   }, [file])
+
+  useEffect(() => {
+    const me = {}
+    reportPlaying(me, playing)
+    return () => reportPlaying(me, false)
+  }, [playing])
 
   // The playhead follows playback smoothly.
   useEffect(() => {

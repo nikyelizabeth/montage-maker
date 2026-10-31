@@ -64,7 +64,8 @@ import {
   retryJob,
   saveJobsNow,
   addSplitJob,
-  splitEstimate
+  splitEstimate,
+  jobsRunning
 } from './jobs'
 import { probeSplitSource } from './split'
 import { cleanSplitSettings } from '../shared/split'
@@ -85,9 +86,22 @@ import {
   runOp,
   snapshot as librarySnapshot,
   startImport,
+  findDuplicates,
+  findPathDuplicates,
+  forgetPathHashes,
   type ImportHow
 } from './library/service'
-import type { LibraryOp } from '../shared/library'
+import {
+  configurePreparation,
+  forgetSteps,
+  kickPreparation,
+  prepareNow,
+  prioritize,
+  setPlaybackActive,
+  setPrepPolicy,
+  stopPreparation
+} from './library/prepare'
+import { PREP_POLICIES, type LibraryOp, type PrepPolicy } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -186,8 +200,16 @@ let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWi
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
+const prepPause = (): 'locked' | 'job' | null => (isLocked() ? 'locked' : jobsRunning() ? 'job' : null)
+
 async function ensureSettings(): Promise<AppSettings | null> {
-  if (!settings) settings = await loadSettings()
+  if (!settings) {
+    settings = await loadSettings()
+    if (settings) {
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause })
+      if (!isLocked()) kickPreparation()
+    }
+  }
   return settings
 }
 
@@ -284,7 +306,7 @@ function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
-    const next = { ...incoming, libraryDir: settings?.libraryDir }
+    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
@@ -454,6 +476,7 @@ function registerIpc(): void {
     if (!current) return null
     settings = { ...current, libraryDir: res.filePaths[0] }
     await saveSettings(settings)
+    stopPreparation()
     libraryDirChanged()
     return res.filePaths[0]
   })
@@ -461,11 +484,53 @@ function registerIpc(): void {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
   })
-  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean) => {
+  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep') => {
     if (how !== 'reference' && how !== 'copy') throw new Error('Choose reference or copy.')
-    return startImport(paths.map(str), how, folderId ? str(folderId) : null, !!recursive, 'import', (p) => {
-      if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
-    })
+    return startImport(
+      paths.map(str),
+      how,
+      folderId ? str(folderId) : null,
+      !!recursive,
+      'import',
+      (p) => {
+        if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
+      },
+      dupes === 'keep' ? 'keep' : 'skip'
+    )
+  })
+  handle('library:setPolicy', async (_e, p: PrepPolicy) => {
+    if (!PREP_POLICIES.some((x) => x.id === p)) throw new Error('Unknown preparation setting.')
+    const current = await ensureSettings()
+    if (current) {
+      current.preparation = p
+      await saveSettings(current)
+    }
+    await setPrepPolicy(p)
+  })
+  handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:playing', (_e, on: boolean) => setPlaybackActive(!!on))
+  let dupSearch: AbortController | null = null
+  handle('library:findDuplicates', async (e, scope: string[] | null) => {
+    dupSearch?.abort()
+    const ac = (dupSearch = new AbortController())
+    try {
+      return await findDuplicates(Array.isArray(scope) ? scope.map(str) : null, ac.signal, (done, total) => {
+        if (!e.sender.isDestroyed()) e.sender.send('library:dupProgress', { done, total })
+      })
+    } finally {
+      if (dupSearch === ac) dupSearch = null
+    }
+  })
+  handle('library:cancelDuplicates', () => dupSearch?.abort(), true)
+  handle('library:pathDuplicates', async (_e, paths: string[]) => {
+    dupSearch?.abort()
+    const ac = (dupSearch = new AbortController())
+    try {
+      return await findPathDuplicates((Array.isArray(paths) ? paths : []).map(str), ac.signal)
+    } finally {
+      if (dupSearch === ac) dupSearch = null
+    }
   })
   handle('library:cancelImport', (_e, id: number) => cancelImport(Number(id)), true)
   handle('library:checkMissing', () => checkLibraryMissing())
@@ -541,9 +606,13 @@ function registerIpc(): void {
     if (kind === 'renderCache') {
       if (renderActive()) return { ok: false, error: 'An export that is rendering or paused still uses these clips. Let it finish, or remove it in Jobs, first.' }
       await clearRenderCache()
-    } else if (kind === 'proxies') await clearProxies()
-    else if (kind === 'thumbnails') await clearThumbnails()
-    else if (kind === 'backups') await clearBackups()
+    } else if (kind === 'proxies') {
+      await clearProxies()
+      await forgetSteps(['proxy', 'wave'])
+    } else if (kind === 'thumbnails') {
+      await clearThumbnails()
+      await forgetSteps(['thumb'])
+    } else if (kind === 'backups') await clearBackups()
     else return { ok: false, error: 'Unknown item.' }
     return { ok: true }
   })
@@ -722,7 +791,9 @@ app.whenReady().then(async () => {
   configureLibrary(() => settings?.libraryDir)
   onLibraryChange(() => {
     if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('library:changed')
+    if (!isLocked()) kickPreparation()
   })
+  configurePreparation({ policy: 'balanced', pauseReason: prepPause })
   // Finished exports are listed in the Library (as references to the files) when there is one.
   onJobDone((id, type) => {
     if (type === 'render') void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
@@ -737,14 +808,20 @@ app.whenReady().then(async () => {
         void forgetMeta()
         forgetPerfHistory()
         closeTextWorker()
+        stopPreparation()
+        forgetPathHashes()
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
       } else {
         void sendPendingProject()
         void flushHardwareCache()
-        void ensureSettings().then(() => {
+        void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause })
+          // With encryption on, preview copies and sound outlines last one session.
+          if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
+          kickPreparation()
           return resumeQueue()
         })
       }

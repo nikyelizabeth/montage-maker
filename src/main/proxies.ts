@@ -90,6 +90,27 @@ export async function requestProxies(reqs: ProxyRequest[], priority: ProxyPriori
   return ready
 }
 
+/**
+ * Makes one preview copy now, at background priority (Library preparation), and waits for it.
+ * Returns null when none is needed or the preview is already making it.
+ */
+export async function prepareProxy(r: ProxyRequest, signal: AbortSignal): Promise<string | null> {
+  if (!needsProxy(r)) return null
+  const key = proxyKey(r)
+  if (running.has(key) || queue.has(key)) return null
+  const ac = new AbortController()
+  const stop = (): void => ac.abort()
+  signal.addEventListener('abort', stop, { once: true })
+  running.set(key, ac)
+  try {
+    return await make(r, 'background', ac.signal)
+  } finally {
+    running.delete(key)
+    signal.removeEventListener('abort', stop)
+    pump()
+  }
+}
+
 /** Drops queued background work that is no longer wanted (running proxies finish). */
 export function setWanted(paths: Set<string>): void {
   for (const [k, q] of queue) if (q.priority === 'background' && !paths.has(q.req.path)) queue.delete(k)

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_QUERY,
+  PREP_POLICIES,
   assetTitle,
   captureOf,
   folderPath,
@@ -9,6 +10,7 @@ import {
   usesOf,
   type AssetKind,
   type AssetView,
+  type DuplicateGroup,
   type Folder,
   type LibraryOp,
   type LibraryPlace,
@@ -42,6 +44,10 @@ interface Props {
   onAddToProject?: (assets: AssetView[]) => void
   onNotice: (msg: string) => void
   picker?: LibraryPicker
+  /** Paths of the files the open project uses (for finding identical ones). */
+  projectFiles?: () => string[]
+  /** Points the project's items at one file for each set of identical files (keys are lower-case paths). */
+  onUseOneFile?: (to: Record<string, string>) => void
 }
 
 type Entry = { type: 'head'; id: string; label: string; count: number } | { type: 'asset'; id: string; a: AssetView }
@@ -78,7 +84,7 @@ interface PromptState {
   resolve: (v: string | null) => void
 }
 
-export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker }: Props): React.JSX.Element {
+export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, projectFiles, onUseOneFile }: Props): React.JSX.Element {
   const lib = useLibrary()
   const { running, last } = useImports()
   const [promptState, setPrompt] = useState<PromptState | null>(null)
@@ -93,6 +99,7 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker }
     if (!last || picker) return
     const parts = [`${last.cancelled ? 'Import stopped. ' : ''}Imported ${last.added.toLocaleString()} file${last.added === 1 ? '' : 's'}`]
     if (last.already) parts.push(`${last.already.toLocaleString()} already in the Library`)
+    if (last.duplicates) parts.push(`${last.duplicates.toLocaleString()} exact duplicate${last.duplicates === 1 ? '' : 's'} of items already there skipped`)
     if (last.skipped) parts.push(`${last.skipped.toLocaleString()} not supported or unreadable`)
     if (last.failed) parts.push(`${last.failed.toLocaleString()} failed`)
     onNotice(parts.join(', ') + (last.error ? `. ${last.error}` : '.'))
@@ -103,7 +110,18 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker }
   if (!lib.exists) return <NoLibrary lib={lib} />
   return (
     <>
-      <Browser lib={lib} prefs={prefs} onPrefs={onPrefs} onAddToProject={onAddToProject} onNotice={onNotice} picker={picker} running={running} last={last} />
+      <Browser
+        lib={lib}
+        prefs={prefs}
+        onPrefs={onPrefs}
+        onAddToProject={onAddToProject}
+        onNotice={onNotice}
+        picker={picker}
+        running={running}
+        last={last}
+        projectFiles={projectFiles}
+        onUseOneFile={onUseOneFile}
+      />
       {promptState && (
         <PromptDialog
           {...promptState}
@@ -185,8 +203,9 @@ interface BrowserProps extends Omit<Props, 'onNotice'> {
   last: ReturnType<typeof useImports>['last']
 }
 
-function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last }: BrowserProps): React.JSX.Element {
+function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last, projectFiles, onUseOneFile }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
+  const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
   const [removeAsk, setRemoveAsk] = useState<AssetView[] | null>(null)
   const [dropActive, setDropActive] = useState(false)
@@ -208,6 +227,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     return pickerAccept ? found.filter(pickerAccept) : found
   }, [lib, query, pickerAccept])
   const selection = useSelection(list)
+
+  // What's on screen first: preparation does the top of the current list before the rest.
+  useEffect(() => {
+    if (picker) return
+    const t = setTimeout(() => {
+      const ids = list.slice(0, 80).flatMap((a) => (a.prep === 'queued' ? [a.id] : []))
+      if (ids.length) void window.api.library.prioritize(ids)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [list, picker])
+
   const sel = (): AssetView[] => {
     const ids = new Set(selection.ids())
     return list.filter((a) => ids.has(a.id))
@@ -256,10 +286,10 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     [op, picker]
   )
 
-  const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean): Promise<void> => {
+  const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean, dupes: 'skip' | 'keep'): Promise<void> => {
     if (!paths.length) return
     try {
-      await window.api.library.import(paths, how, folderId, rec)
+      await window.api.library.import(paths, how, folderId, rec, dupes)
     } catch (err) {
       onNotice((err as Error).message)
     }
@@ -315,6 +345,20 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
       : []),
     { separator: true, label: '' },
     { label: 'Show in Explorer', disabled: selection.count !== 1 || !sel()[0]?.path, onSelect: () => sel()[0]?.path && void window.api.showItem(sel()[0].path!) },
+    {
+      label: 'Prepare again now',
+      disabled: lib.prep.policy === 'pause',
+      title:
+        lib.prep.policy === 'pause'
+          ? 'Background preparation is paused; choose another setting first'
+          : 'Reads the files again and remakes what the preparation setting asks for (also retries items that need attention)',
+      onSelect: () => void window.api.library.prepareNow(selection.ids())
+    },
+    {
+      label: 'Find exact duplicates of these…',
+      onSelect: () => setDupOpen({ type: 'ids', ids: selection.ids(), label: `The ${selection.count.toLocaleString()} selected item${selection.count === 1 ? '' : 's'}` })
+    },
+    { separator: true, label: '' },
     { label: 'Remove from Library…', onSelect: () => setRemoveAsk(sel()) }
   ]
 
@@ -412,6 +456,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
                   Add to project
                 </button>
               )}
+              <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
+                Find duplicates…
+              </button>
               <Menu label="Selected ▾" title="Favourites, tags, titles, folders, collections and removal" items={selectionItems} align="right" />
             </>
           )}
@@ -476,17 +523,29 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
             />
           </div>
         )}
+        {!picker && <PrepLine lib={lib} onShowAttention={() => setQuery((q) => ({ ...q, status: 'attention' }))} />}
         {!picker && <StorageLine lib={lib} onNotice={onNotice} />}
       </section>
+      {dupOpen && (
+        <DuplicatesDialog
+          lib={lib}
+          initial={dupOpen}
+          place={place.type === 'folder' || place.type === 'collection' ? { type: 'ids', ids: list.map((a) => a.id), label: `“${placeTitle(lib, place)}”` } : null}
+          projectFiles={projectFiles}
+          onUseOneFile={onUseOneFile}
+          onNotice={onNotice}
+          onClose={() => setDupOpen(null)}
+        />
+      )}
       {importAsk && importAsk.paths.length > 0 && (
         <ImportDialog
           count={importAsk.paths.length}
           folder={folderName}
           lib={lib}
-          onChoose={(how) => {
+          onChoose={(how, dupes) => {
             const { paths, recursive: rec } = importAsk
             setImportAsk(null)
-            void startImport(paths, how, rec)
+            void startImport(paths, how, rec, dupes)
           }}
           onCancel={() => setImportAsk(null)}
         />
@@ -904,6 +963,7 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
             {p.phase === 'scanning' ? 'Looking through files…' : 'Copying and checking…'} {p.found.toLocaleString()} found · {p.added.toLocaleString()} imported
             {p.bytesTotal ? ` · ${formatBytes(p.bytesDone)} of ${formatBytes(p.bytesTotal)}` : ''}
             {p.already ? ` · ${p.already.toLocaleString()} already in the Library` : ''}
+            {p.duplicates ? ` · ${p.duplicates.toLocaleString()} exact duplicates skipped` : ''}
             {p.failed ? ` · ${p.failed.toLocaleString()} failed` : ''}
           </span>
           {p.bytesTotal > 0 && <progress max={p.bytesTotal} value={p.bytesDone} aria-label="Copy progress" />}
@@ -992,7 +1052,20 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
   )
 }
 
-function ImportDialog({ count, folder, lib, onChoose, onCancel }: { count: number; folder: string | null; lib: LibrarySnapshot; onChoose: (how: 'reference' | 'copy') => void; onCancel: () => void }): React.JSX.Element {
+function ImportDialog({
+  count,
+  folder,
+  lib,
+  onChoose,
+  onCancel
+}: {
+  count: number
+  folder: string | null
+  lib: LibrarySnapshot
+  onChoose: (how: 'reference' | 'copy', dupes: 'skip' | 'keep') => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const [dupes, setDupes] = useState<'skip' | 'keep'>('skip')
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="lib-import-title">
@@ -1001,11 +1074,11 @@ function ImportDialog({ count, folder, lib, onChoose, onCancel }: { count: numbe
         </h2>
         <p>How should the Library keep them?</p>
         <div className="choice-grid">
-          <button className="choice" onClick={() => onChoose('reference')}>
+          <button className="choice" onClick={() => onChoose('reference', dupes)}>
             <strong>Leave them where they are</strong>
             <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
           </button>
-          <button className="choice" onClick={() => onChoose('copy')}>
+          <button className="choice" onClick={() => onChoose('copy', dupes)}>
             <strong>Copy them into the Library</strong>
             <span className="muted small">
               Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
@@ -1013,6 +1086,18 @@ function ImportDialog({ count, folder, lib, onChoose, onCancel }: { count: numbe
             </span>
           </button>
         </div>
+        <fieldset className="lib-dupes">
+          <legend>Files whose exact content is already in the Library</legend>
+          <label className="check small">
+            <input type="radio" name="lib-dupes" checked={dupes === 'skip'} onChange={() => setDupes('skip')} />
+            Skip them (the item already there is kept)
+          </label>
+          <label className="check small">
+            <input type="radio" name="lib-dupes" checked={dupes === 'keep'} onChange={() => setDupes('keep')} />
+            Import them anyway (keep both)
+          </label>
+          <span className="muted small">Only files the same size as something already there are read to compare.</span>
+        </fieldset>
         <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>
         <div className="modal-actions row">
           <button onClick={onCancel} autoFocus>
@@ -1074,6 +1159,295 @@ function RemoveDialog({ assets, lib, onConfirm, onCancel }: { assets: AssetView[
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function PrepLine({ lib, onShowAttention }: { lib: LibrarySnapshot; onShowAttention: () => void }): React.JSX.Element {
+  const counts = useMemo(() => {
+    const c = { queued: 0, processing: 0, attention: 0 }
+    for (const a of lib.assets) if (a.prep !== 'ready') c[a.prep]++
+    return c
+  }, [lib.assets])
+  const left = counts.queued + counts.processing
+  const { policy, paused } = lib.prep
+  const status =
+    policy === 'pause'
+      ? left
+        ? `Paused: ${left.toLocaleString()} waiting.`
+        : 'Paused.'
+      : !left
+        ? 'Everything is prepared.'
+        : paused === 'job'
+          ? `Waiting while a job runs: ${left.toLocaleString()} to prepare.`
+          : paused === 'playing'
+            ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
+            : `Preparing in the background: ${left.toLocaleString()} left.`
+  return (
+    <div className="lib-prep muted small row" aria-live="off">
+      <label className="row" title={PREP_POLICIES.find((p) => p.id === policy)?.help}>
+        Preparation
+        <select value={policy} onChange={(e) => void window.api.library.setPolicy(e.target.value as typeof policy)} aria-label="Background preparation">
+          {PREP_POLICIES.map((p) => (
+            <option key={p.id} value={p.id} title={p.help}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <InfoTip topic="library-preparation">
+        Items are read in the background so the Library can show their details, thumbnails and sound outlines (and, with “Prepare for editing”, the small preview copies). It
+        waits while an export, conversion or split runs and while the preview plays. Items can be used in projects before they're prepared.{' '}
+        {PREP_POLICIES.map((p) => `${p.label}: ${p.help}`).join(' ')}
+      </InfoTip>
+      <span>{status}</span>
+      {counts.attention > 0 && (
+        <button className="link small warn" onClick={onShowAttention} title="Show the items that could not be prepared">
+          {counts.attention.toLocaleString()} need{counts.attention === 1 ? 's' : ''} attention
+        </button>
+      )}
+    </div>
+  )
+}
+
+type DupScope = { type: 'all' } | { type: 'ids'; ids: string[]; label: string } | { type: 'project' }
+
+function DuplicatesDialog({
+  lib,
+  initial,
+  place,
+  projectFiles,
+  onUseOneFile,
+  onNotice,
+  onClose
+}: {
+  lib: LibrarySnapshot
+  initial: DupScope
+  place: Extract<DupScope, { type: 'ids' }> | null
+  projectFiles?: () => string[]
+  onUseOneFile?: (to: Record<string, string>) => void
+  onNotice: (m: string) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const scopes: { key: string; label: string; scope: DupScope }[] = [
+    { key: 'all', label: 'Everything in the Library that is unlocked', scope: { type: 'all' } },
+    ...(place ? [{ key: 'place', label: `Items in ${place.label}`, scope: place }] : []),
+    ...(initial.type === 'ids' && initial !== place ? [{ key: 'selected', label: initial.label, scope: initial }] : []),
+    ...(projectFiles && onUseOneFile ? [{ key: 'project', label: 'Files the open project uses', scope: { type: 'project' } as DupScope }] : [])
+  ]
+  const [key, setKey] = useState(initial.type === 'ids' ? (initial === place ? 'place' : 'selected') : initial.type)
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [groups, setGroups] = useState<DuplicateGroup[] | null>(null)
+  const [fileGroups, setFileGroups] = useState<string[][] | null>(null)
+  const [keep, setKeep] = useState<Record<number, string>>({})
+  const [confirm, setConfirm] = useState<number | null>(null)
+  const byId = useMemo(() => new Map(lib.assets.map((a) => [a.id, a])), [lib.assets])
+
+  useEffect(() => window.api.library.onDuplicateProgress(setProgress), [])
+  useEffect(() => () => void window.api.library.cancelDuplicates(), [])
+
+  const run = async (): Promise<void> => {
+    const scope = scopes.find((s) => s.key === key)?.scope ?? { type: 'all' }
+    setBusy(true)
+    setGroups(null)
+    setFileGroups(null)
+    setKeep({})
+    setProgress(null)
+    try {
+      if (scope.type === 'project') setFileGroups(await window.api.library.pathDuplicates(projectFiles?.() ?? []))
+      else setGroups(await window.api.library.findDuplicates(scope.type === 'ids' ? scope.ids : null))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Items that left the Library (merged, removed, locked) drop out of the results.
+  const shown = (groups ?? []).map((g, i) => ({ g, i, members: g.ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])) })).filter((x) => x.members.length > 1 && !x.members.every((a) => a.keepDuplicate))
+  const reclaimable = (members: AssetView[], kept: string): number => members.reduce((n, a) => n + (a.id !== kept && a.storage.type === 'object' ? a.size : 0), 0)
+  const total = shown.reduce((n, x) => n + reclaimable(x.members, keep[x.i] ?? x.members[0].id), 0)
+
+  const merge = async (i: number, members: AssetView[]): Promise<void> => {
+    const kept = keep[i] ?? members[0].id
+    const r = await window.api.library.op({ op: 'consolidate', keep: kept, remove: members.filter((a) => a.id !== kept).map((a) => a.id) })
+    setConfirm(null)
+    if (r.error) onNotice(r.error)
+    else onNotice(`Kept one item; ${(members.length - 1).toLocaleString()} taken out of the Library.`)
+  }
+
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="modal lib-dup-modal" role="dialog" aria-modal="true" aria-labelledby="lib-dup-title">
+        <h2 id="lib-dup-title">Find exact duplicates</h2>
+        <p className="muted small">
+          Files count as duplicates only when their content is byte-for-byte the same (same size, same SHA-256). Using one file several times in a timeline is not a
+          duplicate. Locked areas are not searched. Nothing is removed unless you choose to.
+        </p>
+        <div className="row">
+          <label className="row">
+            Look in
+            <select value={key} onChange={(e) => setKey(e.target.value)} disabled={busy}>
+              {scopes.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" onClick={() => void run()} disabled={busy}>
+            {busy ? 'Comparing…' : 'Find'}
+          </button>
+          {busy && (
+            <button className="link" onClick={() => void window.api.library.cancelDuplicates()}>
+              cancel
+            </button>
+          )}
+        </div>
+        {busy && progress && progress.total > 0 && (
+          <div className="row small">
+            <progress max={progress.total} value={progress.done} aria-label="Reading files to compare" />
+            {formatBytes(progress.done)} of {formatBytes(progress.total)} read (only files that share a size are read)
+          </div>
+        )}
+        {groups && (
+          <div className="lib-dup-list">
+            {shown.length === 0 ? (
+              <p>No exact duplicates found.</p>
+            ) : (
+              <p>
+                {shown.length.toLocaleString()} set{shown.length === 1 ? '' : 's'} of identical files. Keeping one of each frees {formatBytes(total)} inside the Library (files outside it
+                are only taken off the list; they stay where they are).
+              </p>
+            )}
+            {shown.map(({ g, i, members }) => {
+              const kept = keep[i] ?? members[0].id
+              const others = members.filter((a) => a.id !== kept)
+              const uses = usesOf(lib, others.map((a) => a.id))
+              const domains = new Set(members.map((a) => a.domain))
+              return (
+                <div key={i} className="lib-dup-group">
+                  <div className="row">
+                    <strong>
+                      {members.length} identical files · {formatBytes(g.size)} each
+                    </strong>
+                    <span className="muted small">frees {formatBytes(reclaimable(members, kept))}</span>
+                  </div>
+                  <table className="lib-dup-table">
+                    <tbody>
+                      {members.map((a) => (
+                        <tr key={a.id}>
+                          <td>
+                            <label className="check small">
+                              <input type="radio" name={`dup-${i}`} checked={kept === a.id} onChange={() => setKeep((k) => ({ ...k, [i]: a.id }))} />
+                              keep
+                            </label>
+                          </td>
+                          <td title={a.originalName}>
+                            {assetTitle(a)}
+                            {a.title && <span className="muted small"> ({a.originalName})</span>}
+                          </td>
+                          <td className="muted small" title={whereOf(a)}>
+                            {whereOf(a)}
+                          </td>
+                          <td className="muted small">{a.domain ? 'Protected' : 'Unencrypted'}</td>
+                          <td className="muted small">{usesOf(lib, [a.id]).length ? `in ${usesOf(lib, [a.id]).length} known project(s)` : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {confirm === i ? (
+                    <div className="danger-box" role="alertdialog" aria-label="Take the others out">
+                      Keep “{assetTitle(byId.get(kept)!)}” and take {others.length.toLocaleString()} out of the Library? Their favourite mark, tags, title and collections move to
+                      the one kept.
+                      Copies inside the Library move to its “removed” folder until you empty it; files outside it stay where they are.
+                      {uses.length > 0 && (
+                        <div className="warn">
+                          Known projects use the ones taken out: {uses.map((u) => u.name).join(', ')}. They keep working while those files exist
+                          {others.some((a) => a.storage.type === 'object') ? ', but copies moved to “removed” show as missing there until restored' : ''}.
+                        </div>
+                      )}
+                      <div className="row" style={{ marginTop: 8 }}>
+                        <button className="danger" onClick={() => void merge(i, members)}>
+                          Keep one, take the others out
+                        </button>
+                        <button onClick={() => setConfirm(null)} autoFocus>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="row">
+                      <button
+                        onClick={() => void window.api.library.op({ op: 'keepDuplicates', ids: members.map((a) => a.id), keep: true })}
+                        title="They're meant to be separate; stop listing them as duplicates"
+                      >
+                        Keep all
+                      </button>
+                      <button
+                        disabled={domains.size > 1}
+                        title={domains.size > 1 ? 'They are in different protection areas, which are never merged' : 'Keep the chosen one; the others leave the Library'}
+                        onClick={() => setConfirm(i)}
+                      >
+                        Keep one…
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {fileGroups && (
+          <ProjectDuplicates
+            groups={fileGroups}
+            onUse={(to) => {
+              onUseOneFile?.(to)
+              onNotice('The project now uses one file for each set of identical files (Undo brings the old paths back).')
+              setFileGroups(null)
+            }}
+          />
+        )}
+        <div className="modal-actions row">
+          <button onClick={onClose} autoFocus={!groups && !fileGroups}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ProjectDuplicates({ groups, onUse }: { groups: string[][]; onUse: (to: Record<string, string>) => void }): React.JSX.Element {
+  const [choice, setChoice] = useState<Record<number, string>>({})
+  if (!groups.length) return <p>No identical files among the files this project uses.</p>
+  return (
+    <div className="lib-dup-list">
+      <p>
+        The project uses {groups.length.toLocaleString()} set{groups.length === 1 ? '' : 's'} of identical files. You can point every use at one file of each set (no file
+        is moved or deleted; clips, timing and titles stay as they are).
+      </p>
+      {groups.map((g, i) => (
+        <div key={i} className="lib-dup-group">
+          {g.map((p) => (
+            <label key={p} className="check small" title={p}>
+              <input type="radio" name={`pdup-${i}`} checked={(choice[i] ?? g[0]) === p} onChange={() => setChoice((c) => ({ ...c, [i]: p }))} />
+              {p}
+            </label>
+          ))}
+        </div>
+      ))}
+      <button
+        onClick={() => {
+          const to: Record<string, string> = {}
+          groups.forEach((g, i) => {
+            const target = choice[i] ?? g[0]
+            for (const p of g) if (p !== target) to[p.toLowerCase()] = target
+          })
+          onUse(to)
+        }}
+      >
+        Use the chosen file for each set
+      </button>
     </div>
   )
 }

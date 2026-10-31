@@ -3645,6 +3645,71 @@ button.strip-label {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lib-prep {
+  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.lib-prep select {
+  margin-left: 6px;
+}
+.lib-dupes {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 8px 0;
+}
+.lib-dupes label {
+  display: block;
+}
+.lib-dup-modal {
+  width: min(880px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.lib-dup-list {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  margin-top: 8px;
+}
+.lib-dup-group {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lib-dup-group > .row {
+  gap: 8px;
+}
+.lib-dup-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.lib-dup-table td {
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-dup-table td:first-child {
+  width: 64px;
+}
+.lib-dup-table td:nth-child(4) {
+  width: 96px;
+}
+.lib-dup-table td:nth-child(5) {
+  width: 140px;
+}
+.storage-library h3 {
+  margin: 12px 0 4px;
+  font-size: 1em;
+}
 .busy.column {
   display: flex;
   flex-direction: column;

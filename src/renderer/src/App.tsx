@@ -52,6 +52,7 @@ import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, refreshLibrary, useLibraryTitles } from './store/library'
 import type { AssetView } from '../../shared/library'
+import { displayTitle } from '../../shared/titles'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { onMonitor, setMonitor } from './preview/monitor'
 
@@ -461,6 +462,7 @@ export default function App(): React.JSX.Element {
         if (tracks.length) d.audio = castDraft(store.getState().project.audio.concat(tracks))
       })
       void window.api.library.op({ op: 'touch', ids: assets.map((a) => a.id) })
+      void window.api.library.prioritize(assets.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
       const counted = (n: number, one: string, many: string): string => (n ? `${n.toLocaleString()} ${n === 1 ? one : many}` : '')
       setNotice(
         `Added ${counted(items.length, 'item', 'items')}${items.length && tracks.length ? ' and ' : ''}${counted(tracks.length, 'music track', 'music tracks')} from the Library.`
@@ -469,6 +471,25 @@ export default function App(): React.JSX.Element {
     },
     []
   )
+
+  const projectFiles = useCallback(() => {
+    const p = store.getState().project
+    return [...new Set([...p.media, ...p.audio].map((m) => m.path))]
+  }, [])
+
+  // Identical files: every use points at the chosen one. Titles stay as shown; it's one undoable edit.
+  const useOneFile = useCallback((to: Record<string, string>) => {
+    store.edit('Use one file for identical files', (d) => {
+      for (const m of [...d.media, ...d.audio]) {
+        const next = to[m.path.toLowerCase()]
+        if (!next) continue
+        if (!m.title) m.title = displayTitle({ name: '', assetId: m.assetId }) || m.name
+        m.path = next
+        m.name = next.split(/[\\/]/).pop() || next
+        delete m.assetId
+      }
+    })
+  }, [])
 
   const applyAssign = (targets: number[], mode: AssignMode): void => {
     if (!assign) return
@@ -771,6 +792,8 @@ export default function App(): React.JSX.Element {
           onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
           onAddToProject={(assets) => addAssets(assets)}
           onNotice={setNotice}
+          projectFiles={projectFiles}
+          onUseOneFile={useOneFile}
         />
       )}
       {picker && (

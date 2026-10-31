@@ -1,24 +1,29 @@
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   applyOp,
+  duplicateGroups,
+  duplicateSizes,
   recordUse,
+  sourceKey,
   type Asset,
+  type DuplicateGroup,
   type AssetView,
   type ImportProgress,
   type LibraryOp,
   type LibrarySnapshot,
-  type OpResult
+  type OpResult,
+  type PrepStatus
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { CHANNEL } from '../channel'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
-import { copyVerified } from './copy'
+import { copyVerified, hashFile } from './copy'
 import { LibraryStore } from './store'
 
 let store: LibraryStore | null = null
@@ -44,7 +49,7 @@ export function onLibraryChange(fn: () => void): () => void {
 }
 
 let notifyTimer: NodeJS.Timeout | null = null
-function notify(): void {
+export function notify(): void {
   if (notifyTimer) return
   notifyTimer = setTimeout(() => {
     notifyTimer = null
@@ -95,9 +100,36 @@ export function libraryDirChanged(): void {
 
 const keyFor = (d: string): Buffer | null => keyring.keyFor(d)
 
-function assetPath(s: LibraryStore, a: Asset): string | null {
+/** The file to read for an asset; null for encrypted copies (they're read through the access layer). */
+export function assetPath(s: LibraryStore, a: Asset): string | null {
   if (a.storage.type === 'reference') return a.storage.path
   return a.storage.encrypted ? null : s.objectPath(a.storage.object)
+}
+
+/**
+ * Makes sure an asset has a content hash for its current bytes (hashing a reference again if the
+ * file changed). Encrypted copies are hashed from the plaintext when imported, never later from
+ * their encrypted bytes. Returns false when it can't be hashed now.
+ */
+export async function ensureHash(s: LibraryStore, a: Asset, signal?: AbortSignal, onBytes?: (n: number) => void): Promise<boolean> {
+  if (a.storage.type === 'object') {
+    if (a.sha256) return true
+    if (a.storage.encrypted) return false
+  }
+  const file = assetPath(s, a)
+  if (!file) return false
+  const st = await stat(file).catch(() => null)
+  if (!st) return false
+  const key = sourceKey({ size: st.size, mtimeMs: st.mtimeMs })
+  if (a.sha256 && (a.storage.type === 'object' || a.hashSource === key)) return true
+  if (key !== sourceKey(a)) {
+    a.size = st.size
+    a.mtimeMs = Math.round(st.mtimeMs)
+    a.version += 1
+  }
+  a.sha256 = await hashFile(file, signal, onBytes)
+  if (a.storage.type === 'reference') a.hashSource = key
+  return true
 }
 
 /** Where a project should read an asset from (null while its area is locked or it needs decrypting). */
@@ -111,12 +143,17 @@ export async function resolveAsset(id: string): Promise<string | null> {
   return null
 }
 
+let prepStatus: () => PrepStatus = () => ({ policy: 'balanced', paused: null })
+export function setPrepStatusSource(fn: () => PrepStatus): void {
+  prepStatus = fn
+}
+
 export async function snapshot(): Promise<LibrarySnapshot> {
   const s = await currentLibrary()
   const root = libraryDir()
   const free = await freeBytes(root).catch(() => null)
   if (!s) {
-    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0 }
+    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus() }
   }
   const view = s.view((d) => keyring.isUnlocked(d))
   const domainOf = new Map<string, string | null>()
@@ -124,10 +161,10 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   const assets: AssetView[] = view.assets.map((a) => ({ ...a, path: assetPath(s, a), domain: domainOf.get(a.id) ?? null }))
   const stored = view.assets.reduce((n, a) => n + (a.storage.type === 'object' ? a.size : 0), 0)
   const removedCount = (await readdir(s.removedDir).catch(() => [])).length
-  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, assets, free, stored, removedCount }
+  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, assets, free, stored, removedCount, prep: prepStatus() }
 }
 
-async function saveChanged(s: LibraryStore, changed: (string | null)[]): Promise<void> {
+export async function saveChanged(s: LibraryStore, changed: (string | null)[]): Promise<void> {
   for (const d of new Set(changed)) await s.saveIndex(d, keyFor)
   if (changed.length) notify()
 }
@@ -198,6 +235,8 @@ export async function relinkAssets(ids: string[], folder: string): Promise<{ fou
     a.storage = { type: 'reference', path: p }
     a.version += 1
     delete a.missing
+    delete a.prepError
+    a.prep = 'queued'
     changed.push(ix.domain)
   }
   await saveChanged(s, changed)
@@ -232,16 +271,20 @@ function toAsset(item: MediaItem | AudioTrack, storage: Asset['storage'], folder
     importedAt: new Date().toISOString(),
     duration: media ? media.naturalDuration : (item as AudioTrack).duration,
     ...(media ? { width: media.width, height: media.height, orientation: media.orientation, hasAudio: media.hasAudio } : { hasAudio: true }),
-    prep: 'ready',
+    prep: 'queued',
     version: 1,
     origin
   }
 }
 
+export type ImportDuplicates = 'skip' | 'keep'
+
 /**
  * Imports files and folders (with subfolders when `recursive`). References only record where the
  * files are; copies are written into the Library one at a time, each verified before it's listed.
  * Originals are only read. The index is saved as it goes, so an interruption keeps what finished.
+ * With `dupes` 'skip', a file whose exact content is already in that area is not imported again
+ * (only files of a size already present are hashed to find out).
  */
 export async function startImport(
   paths: string[],
@@ -249,7 +292,8 @@ export async function startImport(
   folderId: string | null,
   recursive: boolean,
   origin: Asset['origin'],
-  onProgress: (p: ImportProgress) => void
+  onProgress: (p: ImportProgress) => void,
+  dupes: ImportDuplicates = 'skip'
 ): Promise<number> {
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
@@ -261,8 +305,21 @@ export async function startImport(
   const id = nextImport++
   const abort = new AbortController()
   imports.set(id, abort)
-  const p: ImportProgress = { id, phase: 'scanning', found: 0, added: 0, already: 0, failed: 0, skipped: 0, bytesDone: 0, bytesTotal: 0, cancelled: false, failedPaths: [] }
+  const p: ImportProgress = { id, phase: 'scanning', found: 0, added: 0, already: 0, duplicates: 0, failed: 0, skipped: 0, bytesDone: 0, bytesTotal: 0, cancelled: false, failedPaths: [] }
   const known = new Set(ix.assets.flatMap((a) => (a.storage.type === 'reference' ? [a.storage.path.toLowerCase()] : [])))
+  const bySize = new Map<number, Asset[]>()
+  const listSize = (a: Asset): void => {
+    if (!a.missing) bySize.set(a.size, [...(bySize.get(a.size) ?? []), a])
+  }
+  ix.assets.forEach(listSize)
+  /** True when the file's exact content is already in this area (hashing only on a size match). */
+  const isDuplicate = async (file: string, size: number): Promise<{ dup: boolean; sha256?: string }> => {
+    const same = bySize.get(size)
+    if (dupes === 'keep' || !same?.length) return { dup: false }
+    const sha256 = await hashFile(file, abort.signal)
+    for (const a of same) if ((await ensureHash(s, a, abort.signal)) && a.sha256 === sha256) return { dup: true, sha256 }
+    return { dup: false, sha256 }
+  }
   let chain = Promise.resolve()
   let lastSave = Date.now()
   const fail = (file: string): void => {
@@ -275,29 +332,51 @@ export async function startImport(
     await s.saveIndex(null)
     notify()
   }
+  const push = (a: Asset): void => {
+    ix.assets.push(a)
+    listSize(a)
+    p.added++
+  }
   const add = (item: MediaItem | AudioTrack): void => {
+    const size = item.size ?? 0
     if (how === 'reference') {
       if (known.has(item.path.toLowerCase())) {
         p.already++
         return
       }
       known.add(item.path.toLowerCase())
-      ix.assets.push(toAsset(item, { type: 'reference', path: item.path }, folderId, origin))
-      p.added++
+      if (dupes === 'keep' || !bySize.has(size)) {
+        push(toAsset(item, { type: 'reference', path: item.path }, folderId, origin))
+        return
+      }
+      chain = chain.then(async () => {
+        if (abort.signal.aborted) return
+        try {
+          const d = await isDuplicate(item.path, size)
+          if (d.dup) p.duplicates++
+          else push({ ...toAsset(item, { type: 'reference', path: item.path }, folderId, origin, d.sha256), ...(d.sha256 ? { hashSource: sourceKey({ size, mtimeMs: item.mtime ?? 0 }) } : {}) })
+        } catch {
+          if (!abort.signal.aborted) fail(item.path)
+        }
+      })
       return
     }
-    p.bytesTotal += item.size ?? 0
+    p.bytesTotal += size
     chain = chain.then(async () => {
       if (abort.signal.aborted) return
       p.phase = 'copying'
       const object = LibraryStore.newObjectName(path.extname(item.path))
       try {
+        if ((await isDuplicate(item.path, size)).dup) {
+          p.duplicates++
+          p.bytesTotal -= size
+          return
+        }
         const r = await copyVerified(item.path, s.objectPath(object), {
           signal: abort.signal,
           onBytes: (n) => (p.bytesDone += n)
         })
-        ix.assets.push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256))
-        p.added++
+        push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256))
         await save()
       } catch {
         if (!abort.signal.aborted) fail(item.path)
@@ -337,5 +416,74 @@ export async function startImport(
 export async function addOutputs(files: string[], origin: Asset['origin']): Promise<void> {
   const s = await currentLibrary()
   if (!s || !files.length) return
-  await startImport(files, 'reference', null, false, origin, () => {})
+  await startImport(files, 'reference', null, false, origin, () => {}, 'keep')
+}
+
+/**
+ * Exact duplicates among the accessible Library items (locked areas are never read). Only items
+ * sharing a size are hashed; hashes are saved in each item's own index, so a protected area's
+ * fingerprints stay encrypted. `scope` limits results to groups that include one of those items.
+ */
+export async function findDuplicates(scope: string[] | null, signal: AbortSignal, onProgress: (done: number, total: number) => void): Promise<DuplicateGroup[]> {
+  const s = await currentLibrary()
+  if (!s) return []
+  const all = s.openIndexes().flatMap((ix) => ix.assets.map((a) => ({ ix, a })))
+  const sizes = duplicateSizes(all.map((x) => x.a))
+  const scopeSet = scope ? new Set(scope) : undefined
+  const scopeSizes = scopeSet ? new Set(all.filter((x) => scopeSet.has(x.a.id)).map((x) => x.a.size)) : null
+  const todo = all.filter((x) => sizes.has(x.a.size) && (!scopeSizes || scopeSizes.has(x.a.size)))
+  const total = todo.reduce((n, x) => n + (x.a.sha256 ? 0 : x.a.size), 0)
+  let done = 0
+  const changed = new Set<string | null>()
+  let last = 0
+  try {
+    for (const { ix, a } of todo) {
+      if (signal.aborted) break
+      const before = a.sha256
+      const ok = await ensureHash(s, a, signal, (n) => {
+        done += n
+        if (Date.now() - last > 250) {
+          last = Date.now()
+          onProgress(done, total)
+        }
+      }).catch(() => false)
+      if (ok && a.sha256 !== before) changed.add(ix.domain)
+    }
+  } finally {
+    await saveChanged(s, [...changed])
+  }
+  onProgress(total, total)
+  return signal.aborted ? [] : duplicateGroups(all.map((x) => x.a), scopeSet)
+}
+
+const pathHashes = new Map<string, string>()
+
+/** Forgets fingerprints of project files (kept in memory only; on lock). */
+export const forgetPathHashes = (): void => pathHashes.clear()
+
+/**
+ * Exact duplicates among files a project uses (by path), for "use one file for all of them".
+ * Size first, then SHA-256; fingerprints are kept in memory for this session only.
+ */
+export async function findPathDuplicates(paths: string[], signal: AbortSignal): Promise<string[][]> {
+  const unique = [...new Map(paths.map((p) => [p.toLowerCase(), p])).values()]
+  const info = await Promise.all(unique.map(async (p) => ({ p, st: await stat(p).catch(() => null) })))
+  const bySize = new Map<number, { p: string; key: string }[]>()
+  for (const { p, st } of info) if (st?.isFile() && st.size > 0) bySize.set(st.size, [...(bySize.get(st.size) ?? []), { p, key: `${p}|${st.size}|${Math.round(st.mtimeMs)}` }])
+  const groups = new Map<string, string[]>()
+  for (const [size, list] of bySize) {
+    if (list.length < 2) continue
+    for (const { p, key } of list) {
+      if (signal.aborted) return []
+      let h = pathHashes.get(key)
+      if (!h) {
+        h = await hashFile(p, signal).catch(() => undefined)
+        if (!h) continue
+        pathHashes.set(key, h)
+      }
+      const g = `${size}|${h}`
+      groups.set(g, [...(groups.get(g) ?? []), p])
+    }
+  }
+  return [...groups.values()].filter((g) => g.length > 1)
 }

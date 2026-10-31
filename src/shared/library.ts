@@ -87,6 +87,111 @@ export type AssetStorage =
 
 export type PrepState = 'queued' | 'processing' | 'ready' | 'attention'
 
+/**
+ * How much background preparation the Library does. Basic: file details and thumbnails. Balanced:
+ * also sound outlines. Prepare for editing: also preview copies. Pause: nothing until resumed.
+ */
+export type PrepPolicy = 'basic' | 'balanced' | 'editing' | 'pause'
+export type PrepStep = 'meta' | 'thumb' | 'wave' | 'proxy'
+export const PREP_VERSION = 1
+export const PREP_POLICIES: { id: PrepPolicy; label: string; help: string }[] = [
+  { id: 'basic', label: 'Basic', help: 'File details and thumbnails only.' },
+  { id: 'balanced', label: 'Balanced', help: 'File details, thumbnails and sound outlines (waveforms).' },
+  { id: 'editing', label: 'Prepare for editing', help: 'Also makes the small preview copies the live preview plays, so editing is smooth from the start. Uses more disk space.' },
+  { id: 'pause', label: 'Pause', help: 'Nothing is prepared in the background until you choose another setting. Items can still be used.' }
+]
+
+export interface Prepared {
+  v: number
+  steps: PrepStep[]
+  /** `size|mtime` of the source when prepared. */
+  source: string
+  /** The asset's version when prepared (a relink changes it). */
+  version: number
+}
+
+const PROXY_IMAGE = /\.(heic|heif|tif|tiff)$/i
+
+/** The steps a policy asks for on this asset (Pause asks for none). */
+export function stepsFor(policy: PrepPolicy, a: Pick<Asset, 'kind' | 'hasAudio' | 'originalName'>): PrepStep[] {
+  if (policy === 'pause') return []
+  const steps: PrepStep[] = ['meta']
+  if (a.kind !== 'audio') steps.push('thumb')
+  if (policy === 'basic') return steps
+  if (a.kind === 'audio' || (a.kind === 'video' && a.hasAudio)) steps.push('wave')
+  if (policy === 'editing' && (a.kind === 'video' || a.kind === 'gif' || (a.kind === 'image' && PROXY_IMAGE.test(a.originalName)))) steps.push('proxy')
+  return steps
+}
+
+export const sourceKey = (a: Pick<Asset, 'size' | 'mtimeMs'>): string => `${a.size}|${Math.round(a.mtimeMs)}`
+
+/** Steps still to do under a policy; everything when the pipeline or the source changed since. */
+export function stepsNeeded(policy: PrepPolicy, a: Asset): PrepStep[] {
+  const want = stepsFor(policy, a)
+  const p = a.prepared
+  if (!p || p.v !== PREP_VERSION || p.source !== sourceKey(a) || p.version !== a.version) return want
+  return want.filter((s) => !p.steps.includes(s))
+}
+
+/**
+ * Queues assets that need work under a policy and marks finished ones ready. Items that need
+ * attention stay so until retried. Returns the domains whose index changed.
+ */
+export function requeue(indexes: DomainIndex[], policy: PrepPolicy, ids?: Set<string>): (string | null)[] {
+  const changed = new Set<string | null>()
+  // Paused: what's waiting stays waiting (and is shown as such).
+  if (policy === 'pause') return []
+  for (const ix of indexes) {
+    for (const a of ix.assets) {
+      if (ids && !ids.has(a.id)) continue
+      if (a.prep === 'attention' && !ids) continue
+      const next: PrepState = a.missing ? 'attention' : stepsNeeded(policy, a).length ? 'queued' : 'ready'
+      if (next === 'attention' && a.prep !== 'attention') a.prepError = 'The file is missing.'
+      if (next !== 'attention') delete a.prepError
+      if (a.prep !== next) {
+        a.prep = next
+        changed.add(ix.domain)
+      }
+    }
+  }
+  return [...changed]
+}
+
+/** Sizes shared by two or more present assets: the only ones worth hashing for exact duplicates. */
+export function duplicateSizes(assets: Asset[]): Set<number> {
+  const seen = new Map<number, number>()
+  for (const a of assets) if (!a.missing && a.size > 0) seen.set(a.size, (seen.get(a.size) ?? 0) + 1)
+  return new Set([...seen].filter(([, n]) => n > 1).map(([s]) => s))
+}
+
+export interface DuplicateGroup {
+  /** Asset ids with the same size and content hash, kept first. */
+  ids: string[]
+  size: number
+}
+
+/**
+ * Exact duplicates among hashed assets: same size and SHA-256 of the content (never of encrypted
+ * bytes). Groups everyone has marked "keep" are left out; `scope` limits groups to ones touching it.
+ */
+export function duplicateGroups(assets: Asset[], scope?: Set<string>): DuplicateGroup[] {
+  const by = new Map<string, Asset[]>()
+  for (const a of assets) {
+    if (!a.sha256 || a.missing) continue
+    const k = `${a.size}|${a.sha256}`
+    by.set(k, [...(by.get(k) ?? []), a])
+  }
+  const groups: DuplicateGroup[] = []
+  for (const list of by.values()) {
+    if (list.length < 2 || list.every((a) => a.keepDuplicate)) continue
+    if (scope && !list.some((a) => scope.has(a.id))) continue
+    // A copy kept inside the Library first, then the oldest import.
+    list.sort((a, b) => Number(b.storage.type === 'object') - Number(a.storage.type === 'object') || a.importedAt.localeCompare(b.importedAt))
+    groups.push({ ids: list.map((a) => a.id), size: list[0].size })
+  }
+  return groups.sort((a, b) => b.size * b.ids.length - a.size * a.ids.length)
+}
+
 export type AssetOrigin = 'import' | 'export' | 'convert' | 'split'
 
 export interface Asset {
@@ -117,6 +222,13 @@ export interface Asset {
   hasAudio?: boolean
   prep: PrepState
   prepError?: string
+  /** Preparation steps done, for which pipeline version and which state of the source file. */
+  prepared?: Prepared
+  /** The source state (`size|mtime`) `sha256` was computed from; a reference that changed is hashed again. */
+  hashSource?: string
+  /** The user said these exact duplicates are meant to be kept; they're no longer listed as duplicates. */
+  keepDuplicate?: boolean
+  codec?: string
   /** Increments whenever the asset's bytes change (relink, replace); caches are keyed by it. */
   version: number
   missing?: boolean
@@ -309,6 +421,11 @@ export function migrateIndex(raw: unknown, domain: string | null): { index: Doma
   ix.assets = ix.assets.map((a) => {
     const fixed = { ...defaults, ...a } as Asset
     if (Object.keys(fixed).length !== Object.keys(a).length) changed = true
+    // Work interrupted by a crash or quit starts again.
+    if (fixed.prep === 'processing') {
+      fixed.prep = 'queued'
+      changed = true
+    }
     return fixed
   })
   ix.version = INDEX_VERSION
@@ -335,6 +452,9 @@ export type LibraryOp =
   | { op: 'removeFromCollection'; id: string; assetIds: string[] }
   | { op: 'remove'; ids: string[] }
   | { op: 'touch'; ids: string[] }
+  /** Keeps one of a set of exact duplicates and takes the others out, moving their organisation to it. */
+  | { op: 'consolidate'; keep: string; remove: string[] }
+  | { op: 'keepDuplicates'; ids: string[]; keep: boolean }
 
 export interface OpResult {
   /** Domains whose index changed (null = the unencrypted one). */
@@ -522,7 +642,39 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
         changed.add(ix.domain)
       }
       return res()
+    case 'keepDuplicates':
+      for (const { ix, a } of assetsById(op.ids)) {
+        if (op.keep) a.keepDuplicate = true
+        else delete a.keepDuplicate
+        changed.add(ix.domain)
+      }
+      return res()
+    case 'consolidate': {
+      const [kept] = assetsById([op.keep])
+      const others = assetsById(op.remove.filter((id) => id !== op.keep))
+      if (!kept || others.length !== new Set(op.remove.filter((id) => id !== op.keep)).size) return res({ error: 'Some of these items are locked or no longer exist.' })
+      if (others.some(({ ix }) => ix !== kept.ix)) return res({ error: 'Items in different protection areas are never merged. Move them into the same area first.' })
+      if (others.some(({ a }) => !a.sha256 || a.sha256 !== kept.a.sha256 || a.size !== kept.a.size)) return res({ error: 'Only exact duplicates can be merged.' })
+      const k = kept.a
+      const gone = new Set(others.map(({ a }) => a.id))
+      for (const { a } of others) {
+        k.favorite ||= a.favorite
+        k.tags = [...new Set([...k.tags, ...a.tags])]
+        if (!k.title && a.title) k.title = a.title
+      }
+      delete k.keepDuplicate
+      for (const c of kept.ix.collections) if (c.assetIds.some((id) => gone.has(id))) c.assetIds = [...new Set(c.assetIds.map((id) => (gone.has(id) ? k.id : id)))]
+      changed.add(kept.ix.domain)
+      return applyOpInto(indexes, { op: 'remove', ids: [...gone] }, newId, now, changed, removed)
+    }
   }
+}
+
+function applyOpInto(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now: string, changed: Set<string | null>, removed: Asset[]): OpResult {
+  const r = applyOp(indexes, op, newId, now)
+  for (const d of r.changed) changed.add(d)
+  removed.push(...r.removed)
+  return { ...r, changed: [...changed], removed }
 }
 
 /**
@@ -597,6 +749,13 @@ export interface LibrarySnapshot {
   stored: number
   /** Files taken out of the Library that are kept until emptied. */
   removedCount: number
+  prep: PrepStatus
+}
+
+export interface PrepStatus {
+  policy: PrepPolicy
+  /** Why background preparation is waiting, if it is. */
+  paused: 'job' | 'playing' | null
 }
 
 export interface ImportProgress {
@@ -606,6 +765,8 @@ export interface ImportProgress {
   added: number
   /** Already in the Library (the same file referenced before). */
   already: number
+  /** Skipped because the exact same content is already in that area. */
+  duplicates: number
   failed: number
   /** Not photos, GIFs, videos or sound, or unreadable. */
   skipped: number
@@ -697,9 +858,8 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
   else if (q.status === 'attention') list = list.filter((a) => a.prep === 'attention')
   else if (q.status === 'missing') list = list.filter((a) => a.missing)
   else if (q.status === 'duplicates') {
-    const count = new Map<string, number>()
-    for (const a of view.assets) if (a.sha256) count.set(a.sha256, (count.get(a.sha256) ?? 0) + 1)
-    list = list.filter((a) => a.sha256 && count.get(a.sha256)! > 1)
+    const dup = new Set(duplicateGroups(view.assets).flatMap((g) => g.ids))
+    list = list.filter((a) => dup.has(a.id))
   }
   if (q.protection !== 'all') {
     const isProt = (a: Asset): boolean => (a.storage.type === 'object' && a.storage.encrypted) || ('domain' in a && !!(a as unknown as AssetView).domain)

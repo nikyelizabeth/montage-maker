@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PREP_POLICIES, type LibrarySnapshot } from '../../../shared/library'
 import type { StorageInfo, StorageKind } from '../../../shared/types'
+import { useLibrary } from '../store/library'
 
 interface Props {
   onClose: () => void
@@ -49,12 +51,34 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
 }
 
+function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
+  const c = { queued: 0, processing: 0, ready: 0, attention: 0 }
+  for (const a of lib.assets) c[a.prep]++
+  const policy = PREP_POLICIES.find((p) => p.id === lib.prep.policy)
+  return (
+    <div className="storage-library">
+      <h3>Library</h3>
+      <p className="hint">
+        {formatBytes(lib.stored)} of copies kept inside the Library folder
+        {lib.removedCount > 0 ? `; ${lib.removedCount.toLocaleString()} removed cop${lib.removedCount === 1 ? 'y' : 'ies'} waiting in its “removed” folder` : ''}. Files added by
+        reference stay where they are and aren't counted.
+      </p>
+      <p className="hint">
+        Background preparation: <strong>{policy?.label}</strong>. {c.ready.toLocaleString()} ready, {(c.queued + c.processing).toLocaleString()} waiting
+        {c.attention ? `, ${c.attention.toLocaleString()} need attention` : ''}. Clearing thumbnails or preview copies here puts the items back in the queue; they're made again in
+        the background as the preparation setting allows (or when they're needed).
+      </p>
+    </div>
+  )
+}
+
 /** Sizes of what the app keeps on disk, with the existing clear actions. */
 export function StorageDialog({ onClose }: Props): React.JSX.Element {
   const [info, setInfo] = useState<StorageInfo | null>(null)
   const [busy, setBusy] = useState<StorageKind | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmBackups, setConfirmBackups] = useState(false)
+  const lib = useLibrary()
 
   const refresh = useCallback(() => void window.api.storage.info().then(setInfo), [])
   useEffect(refresh, [refresh])
@@ -108,6 +132,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
             </tbody>
           </table>
         )}
+        {lib?.exists && <LibraryStorage lib={lib} />}
         {confirmBackups && (
           <div className="danger-box" role="alertdialog" aria-label="Delete backups">
             Delete all project backups? They are the only copies of projects as they were before this version converted them.

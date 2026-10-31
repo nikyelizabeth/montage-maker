@@ -6,12 +6,13 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 /** SHA-256 of a file, read in a stream (bounded memory). */
-export async function hashFile(file: string, signal?: AbortSignal): Promise<string> {
+export async function hashFile(file: string, signal?: AbortSignal, onBytes?: (n: number) => void): Promise<string> {
   const h = createHash('sha256')
   await pipeline(createReadStream(file, { highWaterMark: 1 << 20 }), async function* (src: AsyncIterable<Buffer>) {
     for await (const chunk of src) {
       if (signal?.aborted) throw new Error('Cancelled.')
       h.update(chunk)
+      onBytes?.(chunk.length)
     }
   })
   return h.digest('hex')

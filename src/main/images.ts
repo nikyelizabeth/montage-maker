@@ -118,6 +118,22 @@ export async function imageMeta(file: string): Promise<ImageMeta> {
   }
 }
 
+/**
+ * When a photo was taken, from its EXIF dates (the earliest one, so an edit date doesn't win over
+ * the original). Null when there is none or it can't be read.
+ */
+export async function imageCaptureDate(file: string): Promise<string | null> {
+  const m = await sharp(file, { failOn: 'none' })
+    .metadata()
+    .catch(() => null)
+  if (!m?.exif) return null
+  const dates = [...m.exif.toString('latin1').matchAll(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/g)]
+    .map(([, y, mo, d, h, mi, s]) => `${y}-${mo}-${d}T${h}:${mi}:${s}`)
+    .filter((t) => !t.startsWith('0000') && !isNaN(Date.parse(t)))
+    .sort()
+  return dates[0] ?? null
+}
+
 /** A sharp pipeline for any supported still image, already upright. */
 export async function openImage(file: string): Promise<Sharp> {
   if (isHeif(file)) {

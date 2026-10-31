@@ -121,6 +121,8 @@ export interface ProbeInfo {
   rotation: number
   /** The picture stores transparency (an alpha pixel format, or WebM's separate alpha). */
   alpha: boolean
+  /** Recording date from the container's tags, when present (ISO text). */
+  created?: string | null
 }
 
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
@@ -151,6 +153,7 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
     audioBits: audio ? audioBits(audio) : null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
     rotation,
+    created: (data.format?.tags?.creation_time as string | undefined) ?? (video?.tags as { creation_time?: string } | undefined)?.creation_time ?? null,
     alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')
   }
 }

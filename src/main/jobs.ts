@@ -274,6 +274,9 @@ function splitRemaining(j: SplitJob): Range | null {
   return { low: j.estimate.time.low * f, mid: j.estimate.time.mid * f, high: j.estimate.time.high * f }
 }
 
+/** True while an export, conversion or split is running (background preparation waits meanwhile). */
+export const jobsRunning = (): boolean => jobs.some((j) => j.status === 'running')
+
 /** Summaries, with each queued export's waiting time: the queue runs one job at a time, in order. */
 export function listJobs(): JobSummary[] {
   const out = jobs.map(summarize)
