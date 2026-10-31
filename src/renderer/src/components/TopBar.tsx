@@ -1,9 +1,18 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
-import type { EditorMode } from '../../../shared/types'
+import type { EditorMode, Project } from '../../../shared/types'
 import { Menu, type MenuItem } from './Menu'
+import { ToolbarEstimate } from './ToolbarEstimate'
+import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
-export type View = 'montage' | 'convert' | 'jobs'
+export type View = 'montage' | 'convert' | 'split' | 'jobs'
+
+const VIEW_LABELS: Record<View, { label: string; title: string }> = {
+  montage: { label: 'Montage', title: 'Build a montage' },
+  convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
+  split: { label: 'Split / Trim', title: 'Cut a video or sound file into parts, or save From/To extracts' },
+  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' }
+}
 export type SaveStatus = 'saved' | 'unsaved' | 'saving'
 
 interface Props {
@@ -24,6 +33,11 @@ interface Props {
   /** Workspace commands (expand all...), Montage only. */
   viewItems: MenuItem[]
   onExport: () => void
+  /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
+  onEstimate: () => void
+  project: Project
+  mixerOpen: boolean
+  onMixer: () => void
   exportDisabled: boolean
   exportTitle: string
   lockTitle: string
@@ -54,8 +68,8 @@ function Ring({ value }: { value: number }): React.JSX.Element {
   )
 }
 
-/** Groups that move into the "More" menu when the window is narrow, first to go first. */
-const HIDE_ORDER = ['view', 'lock', 'settings', 'undo', 'status'] as const
+/** Groups that move into the "More" menu when the window is narrow, first to go first ("estimate" shortens instead). */
+const HIDE_ORDER = ['view', 'lock', 'settings', 'estimate', 'undo', 'status'] as const
 type Collapsible = (typeof HIDE_ORDER)[number]
 const GAP = 8
 const MORE_WIDTH = 44
@@ -66,6 +80,7 @@ export function TopBar(p: Props): React.JSX.Element {
   const [hidden, setHidden] = useState<Set<Collapsible>>(new Set())
   const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
   const montage = p.view === 'montage'
+  const hasEstimate = montage || p.view === 'split'
 
   const fit = useCallback(() => {
     const el = bar.current
@@ -79,7 +94,7 @@ export function TopBar(p: Props): React.JSX.Element {
     }
     const style = getComputedStyle(el)
     const avail = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    const present = HIDE_ORDER.filter((k) => k !== 'view' || montage)
+    const present = HIDE_ORDER.filter((k) => (k === 'view' ? montage : k === 'estimate' ? hasEstimate : true))
     let need = fixed + present.reduce((n, k) => n + (widths.current[k] ?? 0) + GAP, 0) + count * GAP
     const next = new Set<Collapsible>()
     for (const k of present) {
@@ -88,7 +103,7 @@ export function TopBar(p: Props): React.JSX.Element {
       need -= (widths.current[k] ?? 0) + GAP
     }
     setHidden((prev) => (prev.size === next.size && [...next].every((k) => prev.has(k)) ? prev : next))
-  }, [montage])
+  }, [montage, hasEstimate])
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -122,15 +137,15 @@ export function TopBar(p: Props): React.JSX.Element {
         <Menu label="Project ▾" title="New, open and save projects" items={p.projectItems} />
       </span>
       <nav className="view-tabs" aria-label="Workspace" data-fixed>
-        {(['montage', 'convert', 'jobs'] as View[]).map((v) => (
+        {(['montage', 'convert', 'split', 'jobs'] as View[]).map((v) => (
           <button
             key={v}
             className={p.view === v ? 'active' : ''}
             aria-current={p.view === v ? 'page' : undefined}
-            title={v === 'montage' ? 'Build a montage' : v === 'convert' ? 'Convert files to MP4 and other formats' : 'Queued, running and finished jobs'}
+            title={VIEW_LABELS[v].title}
             onClick={() => p.onView(v)}
           >
-            {v === 'montage' ? 'Montage' : v === 'convert' ? 'Convert' : 'Jobs'}
+            {VIEW_LABELS[v].label}
             {v === 'jobs' && active > 0 && (
               <span className="jobs-badge" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done`}>
                 <Ring value={jobsProgress(p.jobs)} />
@@ -206,6 +221,27 @@ export function TopBar(p: Props): React.JSX.Element {
             ↷
           </button>
         </div>
+      )}
+      {montage && (
+        <button
+          className={`mixer-btn${p.mixerOpen ? ' active' : ''}`}
+          data-fixed
+          aria-pressed={p.mixerOpen}
+          title="Levels, mute and solo, EQ, loudness and listening volume (playback keeps going)"
+          onClick={p.onMixer}
+        >
+          Mixer
+        </button>
+      )}
+      {montage && (
+        <span {...(show('estimate') ? { 'data-ov': 'estimate' } : { 'data-fixed': true })}>
+          <ToolbarEstimate project={p.project} verb="export" short={!show('estimate')} onOpen={p.onEstimate} />
+        </span>
+      )}
+      {p.view === 'split' && (
+        <span {...(show('estimate') ? { 'data-ov': 'estimate' } : { 'data-fixed': true })}>
+          <SplitToolbarEstimate short={!show('estimate')} />
+        </span>
       )}
       {montage && (
         <button className="export-btn" data-fixed disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>

@@ -41,7 +41,7 @@ function project(layers: Layer[], layerMedia: MediaItem[], over: Partial<Recipe[
   const media = Array.from({ length: 8 }, (_, i) => item(`m${i}`, 'image', { width: 1920, height: 1080 }))
   const r: Recipe = { media, audio: [], render: { ...DEFAULT_RENDER_SETTINGS, fps: FPS, resolution: '1280x720', layout: 4, photoDuration: 2, ...over }, panels: normalizePanels([], 8), seed: 5 }
   const a = generateArrangement(r)
-  return { version: 3, ...r, arrangement: { ...a, layers }, layerMedia } as Project
+  return { version: 4, ...r, arrangement: { ...a, layers }, layerMedia } as Project
 }
 
 const base: Layer = { id: 'L1', name: 'a', target: 'frame', start: 1, duration: 2, x: 0.1, y: 0.2, w: 0.25, h: 0.25 }

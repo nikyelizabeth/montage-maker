@@ -3,14 +3,20 @@ import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from 
 import { recipeHash } from '../../../shared/montage/generate'
 import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
-import { laneJoins, sceneJoins, transitionDefaults } from '../../../shared/montage/transitions'
+import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
+import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
+import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { FILTER_LABELS, type MediaItem, type Project, type RenderSettings } from '../../../shared/types'
+import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
+import { displayTitle, titleTip } from '../../../shared/titles'
+import { ContextMenu, TitlePrompt } from './ContextMenu'
+import type { MenuItem } from './Menu'
 
 interface SceneInfo {
   id: string
@@ -71,6 +77,10 @@ interface JoinMark {
   to: number
   label: string
   short: boolean
+  /** Block key of the clip it leads into, whose "Transition in" is this boundary (editable lanes only). */
+  select?: string
+  /** The scene it leads into (scene row). */
+  scene?: string
 }
 
 interface Model {
@@ -84,8 +94,7 @@ interface Model {
   joins: JoinMark[]
 }
 
-const joinLabel = (kind: string, frames: number, fps: number): string =>
-  `${kind === 'fade' ? 'Fade through colour' : 'Cross-dissolve'} ${(frames / fps).toFixed(2)} s`
+const joinLabel = (kind: TransitionKind, frames: number, fps: number): string => `${TRANSITION_LABELS[kind]} ${(frames / fps).toFixed(2)} s`
 
 function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSettings): Model {
   const rowCount = Math.max(1, ...a.scenes.map((sc) => sc.panels.length))
@@ -95,10 +104,13 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
   const mirrors = new Set<number>()
   const joins: JoinMark[] = []
   const fps = s.fps
-  const defaults = transitionDefaults(s)
-  const sj = sceneJoins(a, fps, defaults.scenes)
-  for (const j of sj.joins) joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
-  for (const i of sj.short) joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true })
+  const sj = sceneJoins(a, fps, CUT)
+  for (const j of sj.joins) {
+    joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false, scene: a.scenes[j.index].id })
+  }
+  for (const i of sj.short) {
+    joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true, scene: a.scenes[i].id })
+  }
   a.scenes.forEach((scene, si) => {
     for (const p of scene.panels) {
       const src = sourcePanel(scene, p)
@@ -106,19 +118,20 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
       if (mirror && a.scenes.length === 1) mirrors.add(p.index)
       const from = p.offset
       const to = p.offset + scene.duration
-      const lj = laneJoins(src.clips, fps, defaults.clips)
+      const lj = laneJoins(src.clips, fps, CUT)
       const inScene = (t: number): boolean => t > from + 1e-9 && t < to - 1e-9
+      const into = (i: number): string | undefined => (mirror ? undefined : `${scene.id}/${p.id}/${src.clips[i].id}`)
       for (const j of lj.joins) {
         const t = j.at / fps
         if (!inScene(t)) continue
         const at = scene.start + t - from
-        joins.push({ row: p.index, at, from: at - j.before / fps, to: at + j.after / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
+        joins.push({ row: p.index, at, from: at - j.before / fps, to: at + j.after / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false, select: into(j.index) })
       }
       for (const i of lj.short) {
         const t = src.clips[i].start
         if (!inScene(t)) continue
         const at = scene.start + t - from
-        joins.push({ row: p.index, at, from: at, to: at, label: 'Too short for the transition: plays as a cut', short: true })
+        joins.push({ row: p.index, at, from: at, to: at, label: 'Too short for the transition: plays as a cut', short: true, select: into(i) })
       }
       let end = 0
       for (const c of src.clips) {
@@ -194,7 +207,7 @@ type Drag =
   | { kind: 'scrub' }
   | { kind: 'press'; block: Block; x: number; y: number; ctrl: boolean; shift: boolean }
   | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
-  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null }
+  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
 
@@ -205,7 +218,8 @@ let dragIds = 0
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
 export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
-  const a = project.arrangement
+  // Effects resolved (memoized): blocks show each clip's own filter and transition.
+  const a = effectiveArrangement(project)
   const fps = project.render.fps
   const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   const model = useMemo(() => buildModel(a, media, project.render), [a, media, project.render])
@@ -219,6 +233,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -337,7 +353,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillStyle = 'rgba(0,0,0,0.38)'
           c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
         }
-        if (b.clip.filter && b.clip.filter !== 'none') {
+        if (b.clip.look?.length || b.clip.dynamic) {
           c.fillStyle = 'rgba(255,255,255,0.55)'
           c.fillRect(x, y + 2, w, 2)
         }
@@ -358,7 +374,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.beginPath()
           c.rect(x + 3, y, w - 6, rowH)
           c.clip()
-          c.fillText(`${marks}${b.item?.name ?? 'black'}`, x + 4, y + rowH / 2)
+          c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
           c.restore()
         }
       }
@@ -569,7 +585,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.rect(x + 2, my, w - 4, MUSIC_H)
         c.clip()
         c.fillStyle = col.text
-        c.fillText(`${muted ? '🔇 ' : ''}${track?.name ?? 'Missing track'}`, x + 4, my + 9)
+        c.fillText(`${muted ? '🔇 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
         c.restore()
       }
     })
@@ -688,7 +704,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const item = l.clip.sourceId ? media.get(l.clip.sourceId) : undefined
     const refs = allRefs(a, (_s, _p, c) => {
       if (how === 'source') return c.sourceId === l.clip.sourceId
-      if (how === 'filter') return c.filter === l.clip.filter
+      if (how === 'filter') return lookKey(c.look) === lookKey(l.clip.look)
       const other = c.sourceId ? media.get(c.sourceId) : undefined
       return (other?.kind ?? null) === (item?.kind ?? null)
     })
@@ -798,7 +814,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (showScenes && y < headerH) {
       const t = timeAt(x)
-      const s = a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
+      const into = joinNear(x, y, -1)?.scene
+      const s = into ? a.scenes.find((sc) => sc.id === into) : a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
       if (s && onSelectScenes) {
         const on = selectedScenes.includes(s.id)
         const add = e.ctrlKey || e.metaKey || e.shiftKey
@@ -821,7 +838,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         if (original) {
           if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
           holdLength.current = duration
-          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null }
+          // At a transition, a click without dragging selects the boundary instead.
+          const join = joinNear(x, y, r)?.select
+          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null, x, join }
           return
         }
       }
@@ -870,16 +889,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
       tip = hit
         ? [
-            track?.name ?? 'Missing track',
+            track ? titleTip(track, hit.m.clip) : 'Missing track',
             `${formatTime(hit.m.start)} · ${hit.m.clip.duration.toFixed(2)}s from ${formatTime(hit.m.clip.in)} in the track`,
             hit.m.crossfade > 0 ? `Crossfades in over ${hit.m.crossfade.toFixed(2)}s` : '',
-            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes' : ''
+            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes · right-click to rename' : 'Right-click to rename'
           ]
             .filter(Boolean)
             .join('\n')
         : 'Click or drag to move the playhead'
     } else if (join) {
-      tip = join.label
+      tip = [
+        join.label,
+        editable && join.select ? 'Click to edit this transition: it is the "Transition in" of the clip after it. Drag to trim.' : '',
+        join.scene && onSelectScenes ? 'Click to select the scene it leads into.' : ''
+      ]
+        .filter(Boolean)
+        .join('\n')
     } else if (r >= 0 && x > LABEL_W) {
       const b = blockAt(model.rows[r], timeAt(x))
       const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
@@ -891,9 +916,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const near = editable && b.ref && ((!b.early && Math.abs(xOf(b.x0) - x) <= EDGE_PX) || (!b.cut && Math.abs(xOf(b.x1) - x) <= EDGE_PX))
         cursor = near ? 'ew-resize' : editable && b.ref ? 'grab' : 'default'
         tip = [
-          `${b.item?.name ?? 'Black'}`,
+          b.item ? titleTip(b.item, c) : 'Black',
           `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
-          c.filter && c.filter !== 'none' ? `Filter: ${FILTER_LABELS[c.filter]}` : '',
+          c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
+          c.dynamic ? `Flashing filters (${c.dynamic.options.length} looks)` : '',
           c.flip ? `Flipped (${c.flip})` : '',
           c.crop ? 'Cropped' : '',
           b.cut ? 'Cut off at the end of its scene' : '',
@@ -926,6 +952,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       Object.assign(d, moveTarget(x, y))
       el.style.cursor = d.target ? 'grabbing' : 'no-drop'
     } else if (d.kind === 'trim') {
+      if (d.join) {
+        if (Math.abs(x - d.x) < DRAG_PX) return
+        d.join = undefined
+      }
       const b = d.block
       const edgeT = d.edge === 'end' ? b.x1 : b.x0
       const s = snapTime(timeAt(x), e.altKey, b)
@@ -962,15 +992,88 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       setView((v) => ({ ...v }))
     }
     if (!d) return
+    const { x, y } = local(e)
     if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
+    else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
     else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
     else if (d.kind === 'marquee' && !d.moved) {
       if (!d.base.size) clearSelection()
       seek(d.t0)
     }
-    const { x, y } = local(e)
     hover(x, y)
     requestDraw()
+  }
+
+  // ---- Right-click: titles ----
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    const el = scroller.current!
+    const rect = el.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const at = { x: e.clientX, y: e.clientY }
+    const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
+      setPrompt({ ...at, heading, value, placeholder, hint, onApply })
+    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+      const hit = musicAt(x)
+      const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
+      if (!hit || !track) return
+      const piece = hit.m.clip
+      if (editable) {
+        selectMusic(piece.id)
+        clearSelection()
+      }
+      const items: MenuItem[] = []
+      if (editable)
+        items.push({
+          label: 'Title this piece of music…',
+          onSelect: () => ask('Title of this piece of music', piece.title ?? '', displayTitle(track), `Only this piece. File: ${track.name}`, (t) => renameMusicClip(piece.id, t))
+        })
+      items.push({
+        label: `Rename “${displayTitle(track)}” in this project…`,
+        onSelect: () => ask('Title of the track', track.title ?? '', track.name, `Shown wherever the track is used. The file keeps its name (${track.name}).`, (t) => renameTracks(new Map([[track.id, t]])))
+      })
+      if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
+      setMenu({ ...at, items })
+      return
+    }
+    if (x < LABEL_W) return
+    const r = rowAt(y)
+    const b = r >= 0 ? blockAt(model.rows[r], timeAt(x)) : null
+    const item = b?.item
+    if (!b || !item) return
+    let refs: ClipRef[] = []
+    if (b.ref && editable) {
+      const keys = getSelection().keys
+      if (keys.has(b.key)) refs = allRefs(a).filter((ref) => keys.has(refKey(ref)))
+      else {
+        setSelection([b.key], b.key)
+        refs = [b.ref]
+      }
+    }
+    const raw = store.getState().project.arrangement
+    const own = refs.map((ref) => locate(raw, ref)?.clip.title ?? '')
+    const same = own.every((t) => t === own[0])
+    const items: MenuItem[] = []
+    if (refs.length)
+      items.push({
+        label: refs.length === 1 ? 'Title this clip…' : `Title the ${refs.length.toLocaleString()} selected clips…`,
+        onSelect: () =>
+          ask(
+            refs.length === 1 ? 'Title of this clip' : `Title of ${refs.length.toLocaleString()} clips`,
+            same ? own[0] : '',
+            displayTitle(item),
+            `Only ${refs.length === 1 ? 'this use' : 'these uses'} of the file. File: ${item.name}`,
+            (t) => renameClips(refs, t)
+          )
+      })
+    items.push({
+      label: `Rename “${displayTitle(item)}” in this project…`,
+      onSelect: () => ask('Title of the file', item.title ?? '', item.name, `Shown wherever the file is used. The file keeps its name (${item.name}).`, (t) => renameMedia(new Map([[item.id, t]])))
+    })
+    if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
+    if (editable && b.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => selectMatching('source') })
+    setMenu({ ...at, items })
   }
 
   // ---- Keys (while the timeline has focus) ----
@@ -1103,10 +1206,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerCancel={onPointerUp}
           onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
           onKeyDown={onKeyDown}
+          onContextMenu={onContextMenu}
         >
           <div style={{ width: contentW, height: contentH }} />
         </div>
       </div>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
     </footer>
   )
 }

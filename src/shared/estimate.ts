@@ -13,13 +13,13 @@ import type { EncoderKind, OutputQuality } from './perf'
  * Bump when the export pipeline changes how long stages take or how much they write: earlier
  * measurements then count as "from an older version" (still used, with less confidence).
  */
-export const ESTIMATE_PIPELINE = 1
+export const ESTIMATE_PIPELINE = 2
 
 /**
  * Bump when the built-in rates below change: a record stores measured ÷ predicted, so records
  * made against other rates would correct the wrong number and are dropped.
  */
-export const ESTIMATE_RATES = 2
+export const ESTIMATE_RATES = 3
 
 /** Stages in the order the pipeline runs them (one after another; see `stageOverlap`). */
 export type StageId = 'prepare' | 'assemble' | 'audio' | 'overlays' | 'compose' | 'finalize'
@@ -59,6 +59,9 @@ export interface BatchWorkload {
   container: Container
   video: VideoCodecId
   audioCodec: AudioCodecId
+  /** Encoded audio bits per second and their spread (unset in older records: the codec's old default). */
+  audioBps?: number
+  audioSpread?: number
   quality: OutputQuality
   segEncoder: EncoderKind
   finalEncoder: EncoderKind
@@ -78,6 +81,12 @@ export interface BatchWorkload {
     /** Fresh segments with blurred bars or colour filters (extra filtering per frame). */
     blurred: number
     filtered: number
+    /** Megapixel-frames of fresh filtered segments, weighted by how heavy their looks are (`lookCost`). */
+    filterMpf?: number
+    /** Megapixel-frames of fresh shaped transitions (zoomed and mixed through a mask). */
+    shapedMpf?: number
+    /** Mask frames the app generates for them, once per style and size (one thread, in the app itself). */
+    maskMpf?: number
     /** Megapixel-frames read from fresh video segments, by source codec ('unknown' when not recorded). */
     codecs: Record<string, number>
     /** Megapixel-frames of every segment, by kind (panel streams are copied from all of them). */
@@ -97,13 +106,24 @@ export interface BatchWorkload {
     panelFrames: number
     /** FFmpeg processes started for composition. */
     passes: number
+    /** Megapixel-frames of whole-picture filters (weighted by `lookCost`) in the composed scenes. */
+    frameMpf?: number
   }
   /** After composing: single pass (nothing more), copy (join + copy the music in), or one more encode (overlays or a cut over joined scenes). */
   final: 'single' | 'copy' | 'reencode'
+  /** Equal-part exports: parts the picture is cut into, each then given its sound and checked. */
+  parts?: number
   /** Megapixel-frames of every composite (cached or not), for the joined scenes file. */
   joinedMpf: number
-  overlays: { layers: number; moving: number; textImages: number; mpf: number }
-  audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number }
+  /**
+   * `moving`: layers not drawn as a still image (moving media and animated presets).
+   * `chains`: overlay steps in the final graph once merged (each costs a little on every frame);
+   * `blendMpf`: pixels blended with the picture beneath (per blend mode, over its layers' bounds); `presetMpf`: animated
+   * preset loops still to draw (not in the render cache).
+   */
+  overlays: { layers: number; moving: number; textImages: number; mpf: number; chains?: number; blendMpf?: number; presetMpf?: number }
+  /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
+  audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
 }
 
 /** How the job runs: limits fixed by the performance plan. */
@@ -140,6 +160,15 @@ const R = {
   /** Per panel per frame: decoder hand-off, scaling setup and one overlay step (filter thread). */
   panelFrame: 0.00004,
   overlay: 0.004,
+  /** Per overlay step per frame, shown or not (filter thread; 192 steps measured 0.13–0.15 ms each). */
+  chainFrame: 0.00015,
+  /** Extra per megapixel-frame blended (one pass per group of layers blending one way): the picture beneath cut out, converted, blended. */
+  blend: 0.005,
+  /** Drawing a preset loop in the hidden window and storing it (seconds per megapixel-frame, one at a time). */
+  preset: 0.017,
+  /** Shaped transition handles: zoom and masked mix (core-seconds per MPF); mask generation (seconds per MPF, one thread). */
+  shaped: 0.006,
+  mask: 0.064,
   /** Per FFmpeg composition process. */
   passOverhead: 0.6,
   /** Copying files (concat without re-encoding): bytes per second, plus per process. */
@@ -153,9 +182,14 @@ const R = {
   audioEvent: 0.03,
   /** Seconds per second of montage, per mixing process. */
   audioMix: 0.002,
-  audioEncode: { aac: 0.003, opus: 0.004, pcm: 0.0005 } as Record<AudioCodecId, number>,
-  validate: 0.5
+  audioEncode: { aac: 0.003, opus: 0.004, pcm: 0.0005, mp3: 0.004, flac: 0.002 } as Record<AudioCodecId, number>,
+  validate: 0.5,
+  /** One part of an equal-part export: its sound cut and encoded, muxed with its picture, checked twice. */
+  partMux: 0.6
 }
+
+/** Parts muxed at once. */
+export const PART_WORKERS = 3
 
 /** Final encode per megapixel-frame: [CPU core-seconds, hardware-encoder seconds]. */
 const ENCODE: Record<string, [number, number]> = {
@@ -188,10 +222,14 @@ export interface StagePrior {
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
-/** Built-in time for each stage of one output file. */
+/** Filter-thread seconds of the overlay steps in the final graph. */
+const overlayFilter = (w: BatchWorkload): number =>
+  w.overlays.mpf * R.overlay + (w.overlays.chains ?? 0) * w.montageFrames * R.chainFrame + (w.overlays.blendMpf ?? 0) * R.blend
+
 /** The part of a stage's built-in time that doesn't grow with length (starting FFmpeg for each pass). */
 export const fixedSeconds = (w: BatchWorkload, stage: StageId): number => (stage === 'compose' ? w.compose.passes * R.passOverhead : 0)
 
+/** Built-in time for each stage of one output file. */
 export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   const out: StagePrior[] = []
   const hwSeg = w.segEncoder !== 'x264'
@@ -218,10 +256,11 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     }
     const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
     const avgMpf = count ? freshMpf / count : 0
-    cpu += w.segments.blurred * avgMpf * R.blur + w.segments.filtered * avgMpf * R.filter
+    cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped
     const workers = Math.max(1, m.segmentWorkers)
     const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
-    const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers) : 0
+    const masks = (w.segments.maskMpf ?? 0) * R.mask
+    const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers, masks) : 0
     out.push({
       stage: 'prepare',
       key: `prepare|${w.segEncoder}`,
@@ -248,7 +287,8 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const secs = w.montageFrames / w.fps
     let seconds = 0
     if (a.mode === 'tracks') seconds = a.inputs * R.audioProbe + a.trackSeconds * 0.004 + secs * (R.audioMix + R.audioEncode[w.audioCodec])
-    else if (a.mode === 'mix') seconds = a.inputs * R.audioProbe + a.events * R.audioEvent + (a.partials + a.sums) * secs * R.audioMix + secs * (R.audioMix + R.audioEncode[w.audioCodec]) + secs * 0.001
+    else if (a.mode === 'mix')
+      seconds = a.inputs * R.audioProbe + a.events * R.audioEvent + (a.partials + a.sums + (a.measure ? 1 : 0)) * secs * R.audioMix + secs * (R.audioMix + R.audioEncode[w.audioCodec]) + secs * 0.001
     out.push({
       stage: 'audio',
       key: `audio|${w.audioCodec}`,
@@ -260,11 +300,15 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   {
     const o = w.overlays
     const stills = o.layers - o.moving
+    const presets = (o.presetMpf ?? 0) * R.preset
     out.push({
       stage: 'overlays',
       key: 'overlays',
-      seconds: (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage,
-      detail: o.layers || o.textImages ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}` : 'No overlays or text.'
+      seconds: (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage + presets,
+      detail:
+        o.layers || o.textImages
+          ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}${presets ? '; animated presets to draw (each look once, then reused)' : ''}`
+          : 'No overlays or text.'
     })
   }
   // Composition and the final encode run in one FFmpeg process: decoders and the encoder use several
@@ -274,7 +318,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
     const q = QUALITY_TIME[w.quality]
     const encodeMpf = c.encodeMpf
-    const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (w.multiScene ? 0 : w.overlays.mpf * R.overlay)
+    const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (c.frameMpf ?? 0) * R.filter + (w.multiScene ? 0 : overlayFilter(w))
     const parallel = c.inMpf * R.laneDecode + encodeMpf * encCpu * q
     const gpu = encodeMpf * encGpu
     const cores = usableCores(m.cores, m.composeThreads)
@@ -307,9 +351,17 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
       const cores = usableCores(m.cores, m.composeThreads)
       const decode = w.joinedMpf * R.laneDecode
-      const filter = w.overlays.mpf * R.overlay + outMpf * 0.001
+      const filter = overlayFilter(w) + outMpf * 0.001
       seconds += R.passOverhead + Math.max(filter, (decode + outMpf * encCpu * QUALITY_TIME[w.quality]) / cores, outMpf * encGpu)
-      detail = 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+      detail = w.parts
+        ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
+        : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+    }
+    if (w.parts) {
+      // Each part: its sound encoded and muxed with its picture (copied), then checked; a few at a time.
+      const bytes = (outMpf * videoBpp(w, null).mid * 1e6) / 8
+      seconds += (w.parts * R.partMux) / Math.min(PART_WORKERS, w.parts) + (bytes * 2) / R.copyBps
+      detail += ` Then ${w.parts} parts are given their sound and checked.`
     }
     out.push({ stage: 'finalize', key: `finalize|${w.final}|${w.video}|${w.finalEncoder}`, seconds, detail })
   }
@@ -435,7 +487,8 @@ const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0
 const QUALITY_BPP: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's ProRes target rates at 1920×1080, 29.97 fps. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
-export const AUDIO_BPS: Record<AudioCodecId, number> = { aac: 192_000, pcm: 48_000 * 2 * 24, opus: 160_000 }
+export const AUDIO_BPS: Record<AudioCodecId, number> = { aac: 192_000, pcm: 48_000 * 2 * 24, opus: 160_000, mp3: 192_000, flac: 48_000 * 2 * 24 * 0.6 }
+export const audioBps = (w: Pick<BatchWorkload, 'audioCodec' | 'audioBps'>): number => w.audioBps ?? AUDIO_BPS[w.audioCodec] ?? 192_000
 /** Container overhead: index and headers, roughly. */
 const CONTAINER_OVERHEAD: Record<Container, number> = { mp4: 0.004, mov: 0.004, mkv: 0.006, webm: 0.006 }
 /** Bytes per megapixel-frame of a prepared segment (x264 CRF 18 veryfast or NVENC, panel size). */
@@ -474,14 +527,27 @@ export function priorVideoBytes(w: BatchWorkload): number {
   return (w.outFrames * w.W * w.H * videoBpp(w, null).mid) / 8
 }
 
+/** Average frames' worth of extra bytes each forced keyframe costs (measured 2.3 on mixed footage; stills cost more). */
+const PART_KEYFRAME_COST = { low: 1, mid: 2.3, high: 5 }
+/** Default keyframe spacing of the encoders used (x264, NVENC, QSV, AMF). */
+const NATURAL_GOP = 250
+
+/** Picture size multiplier for equal-part exports: every part starts on a keyframe. */
+export function partKeyframeFactor(w: Pick<BatchWorkload, 'parts' | 'outFrames' | 'video'>): Range {
+  if (!w.parts || w.video === 'prores') return { low: 1, mid: 1, high: 1 }
+  const extra = Math.max(0, w.parts - Math.ceil(w.outFrames / NATURAL_GOP)) / Math.max(1, w.outFrames)
+  return { low: 1 + extra * PART_KEYFRAME_COST.low, mid: 1 + extra * PART_KEYFRAME_COST.mid, high: 1 + extra * PART_KEYFRAME_COST.high }
+}
+
 /** Final file size of one output. */
 export function fileSize(w: BatchWorkload, f: Factor | null): SizeEstimate {
   const px = w.outFrames * w.W * w.H
   const bpp = videoBpp(w, w.video === 'prores' ? null : f)
-  const audioBytes = w.audio.mode === 'none' ? 0 : (AUDIO_BPS[w.audioCodec] * (w.outFrames / w.fps)) / 8
-  const audioSpread = w.audioCodec === 'opus' ? 0.15 : 0.03
+  const audioBytes = w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8
+  const audioSpread = w.audioSpread ?? (w.audioCodec === 'opus' ? 0.15 : 0.03)
   const over = 1 + CONTAINER_OVERHEAD[w.container]
-  const videoBytes = { low: (px * bpp.low) / 8, mid: (px * bpp.mid) / 8, high: (px * bpp.high) / 8 }
+  const k = partKeyframeFactor(w)
+  const videoBytes = { low: (px * bpp.low * k.low) / 8, mid: (px * bpp.mid * k.mid) / 8, high: (px * bpp.high * k.high) / 8 }
   return {
     low: (videoBytes.low + audioBytes * (1 - audioSpread)) * over,
     mid: (videoBytes.mid + audioBytes) * over,
@@ -532,7 +598,7 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
   const secs = w.montageFrames / w.fps
   const a = w.audio
   if (a.mode !== 'none') {
-    const encoded = (AUDIO_BPS[w.audioCodec] * secs) / 8
+    const encoded = (audioBps(w) * secs) / 8
     // Tracks are decoded to 16-bit WAV; mixes are summed in 32-bit float partials, all kept until the file is done.
     const raw = a.mode === 'tracks' ? a.trackSeconds * 48000 * 2 * 2 : (a.partials + a.sums) * secs * 48000 * 2 * 4
     items.push({ role: 'work', label: 'Sound work files', bytes: { low: raw + encoded * 0.9, mid: raw + encoded, high: raw + encoded * 1.2 + 1e6 } })
@@ -543,7 +609,16 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
     items.push({ role: 'work', label: 'Overlay and text images', bytes: { low: n * per * 0.2, mid: n * per * 0.5, high: n * per + 1e6 } })
   }
   if (w.multiScene) items.push({ role: 'work', label: 'Joined scenes', bytes: scale(bpp, (w.joinedMpf * 1e6) / 8) })
-  items.push({ role: 'output', label: 'Finished video (written as .part, renamed when checked)', bytes: { low: size.low, mid: size.mid, high: size.high } })
+  if (w.parts) {
+    // The picture cut into parts waits in the work folder (with the sound as 32-bit float) until every part is muxed.
+    const wav = (w.outFrames / w.fps) * 48000 * 2 * 4
+    items.push({ role: 'work', label: 'Picture parts and sound before muxing', bytes: add(size.videoBytes, fixed(wav)) })
+  }
+  items.push({
+    role: 'output',
+    label: w.parts ? `${w.parts} finished parts (each written as .part, renamed when checked; finished parts are kept)` : 'Finished video (written as .part, renamed when checked)',
+    bytes: { low: size.low, mid: size.mid, high: size.high + (w.parts ? (w.parts - 1) * 64 * 1024 : 0) }
+  })
   return items
 }
 

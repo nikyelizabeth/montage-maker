@@ -6,15 +6,17 @@ import {
   type LegacyProject,
   type LegacySession,
   type MediaItem,
+  type FilterName,
   type Project,
   type RenderSettings,
   type SessionData
 } from '../types'
+import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
 import { clampPanels, gridForCount, panelCount } from './layouts'
-import type { Arrangement } from './model'
+import type { Arrangement, ClipInstance, Scene } from './model'
 
-export const PROJECT_VERSION = 3
+export const PROJECT_VERSION = 4
 
 /** Files written by an older version (they get backed up before being overwritten). */
 export function isLegacyProject(raw: unknown): boolean {
@@ -59,7 +61,7 @@ export function normalizeRender(raw: Partial<RenderSettings> | undefined): Rende
   return render
 }
 
-export function normalizeProject(raw: (Partial<Project> | LegacyProject) & { version?: number }): Project {
+export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | LegacyProject) & { version?: number }): Project {
   const render = normalizeRender(raw.render)
   const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
   const base = {
@@ -70,16 +72,62 @@ export function normalizeProject(raw: (Partial<Project> | LegacyProject) & { ver
     seed: raw.seed ?? newSeed()
   }
   const stored = (raw as Partial<Project>).arrangement
-  const arrangement = raw.version === PROJECT_VERSION && validArrangement(stored) ? stored : generateArrangement(base)
+  let arrangement: Arrangement
+  if (raw.version === PROJECT_VERSION && validArrangement(stored)) arrangement = stored
+  else if (raw.version === 3 && validArrangement(stored)) arrangement = upgradeEffects(stored, render)
+  else arrangement = generateArrangement(base)
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   return {
-    version: 3,
+    version: 4,
     ...base,
     arrangement,
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
   }
+}
+
+/**
+ * Version 3 stored each clip's filter and transition, and each scene's transition, on the item.
+ * Version 4 keeps them as effect settings: the project's filter setting becomes its filter rule
+ * (with the alternating filters' picks saved, so nothing changes), and anything a clip or scene
+ * had of its own becomes its override. Mutates `render` (adds `effects`); returns the arrangement.
+ */
+export function upgradeEffects(a: Arrangement, render: RenderSettings): Arrangement {
+  const fx = projectEffects(render)
+  render.effects = { ...(render.effects ?? {}), ...fx }
+  const rule = fx.filter.mode === 'override' ? fx.filter.value : undefined
+  const cycle = rule?.pick === 'cycle' ? rule : undefined
+  const picks: Record<string, number> = {}
+  const projectFilter = (rule?.options[0]?.[0]?.name ?? 'none') as FilterName
+  const scenes = a.scenes.map((scene): Scene => {
+    const { transition: st, ...restScene } = scene
+    const sceneOut: Scene = { ...restScene }
+    if (st) setScope(sceneOut, 'sceneTransition', transitionScope(st))
+    sceneOut.panels = scene.panels.map((panel) => ({
+      ...panel,
+      clips: panel.clips.map((clip): ClipInstance => {
+        const { transition: ct, ...rest } = clip
+        const out: ClipInstance = { ...rest, filter: 'none' }
+        if (ct) setScope(out, 'transition', transitionScope(ct))
+        if (!clip.sourceId) return out
+        const baked = clip.filter ?? 'none'
+        if (cycle) {
+          const i = cycle.options.findIndex((o) => o[0]?.name === baked)
+          if (i >= 0) {
+            picks[clip.id] = i
+            return out
+          }
+        } else if (baked === projectFilter) return out
+        setScope(out, 'filter', filterScope(baked))
+        return out
+      })
+    }))
+    return sceneOut
+  })
+  const next: Arrangement = { ...a, scenes }
+  if (cycle && Object.keys(picks).length) next.fx = { picks: { [scopeKey('filter', 'project')]: { rule: ruleHash(cycle), at: picks } } }
+  return next
 }
 
 /** Turns an autosaved session from any version into the current shape. */

@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { audioEvents, audioMix, MIN_MUSIC } from '../../../shared/montage/audio'
-import { sceneAt } from '../../../shared/montage/resolve'
-import { laneJoins, sceneJoins, transitionDefaults } from '../../../shared/montage/transitions'
+import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
+import { TRANSITION_HELP, TRANSITION_LABELS, txParams, txSettings } from '../../../shared/montage/txmath'
+import { effectiveArrangement } from '../../../shared/montage/effects'
 import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type PanelConfig, type Project, type RenderSettings, type Transition, type TransitionKind } from '../../../shared/types'
 import { activePreview, usePreviewState } from '../preview/active'
 import { MAX_PANEL_CHANNELS } from '../preview/audio'
 import { placedMusic, removeSelectedMusic, resetMusic, setMusicClip, splitMusicAt, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
+import { renameMusicClip, renameTracks } from '../store/titles'
+import { displayTitle } from '../../../shared/titles'
+import { TitleFields } from './TitleEdit'
+import { EqEditor } from './EqEditor'
+import { cleanEq } from '../../../shared/montage/eq'
+import { setMixerOpen } from '../store/mixer'
 
-const KIND_LABELS: Record<TransitionKind, string> = { cut: 'Cut', dissolve: 'Cross-dissolve', fade: 'Fade through colour' }
 const DEFAULT_LENGTH = 0.5
 
 export const transitionText = (t: Transition): string =>
-  t.kind === 'cut' ? 'Cut' : `${KIND_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}`
+  t.kind === 'cut' ? 'Cut' : `${TRANSITION_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}`
 
 /**
  * A transition: kind, length and (for fades) colour. `allowDefault` adds "Default", which stores
@@ -51,89 +57,72 @@ export function TransitionPicker({
             </option>
           )}
           {allowDefault && <option value="default">Default ({allowDefault})</option>}
-          {(Object.keys(KIND_LABELS) as TransitionKind[]).map((k) => (
-            <option key={k} value={k}>
-              {KIND_LABELS[k]}
+          {(Object.keys(TRANSITION_LABELS) as TransitionKind[]).map((k) => (
+            <option key={k} value={k} title={TRANSITION_HELP[k]}>
+              {TRANSITION_LABELS[k]}
             </option>
           ))}
         </select>
       </label>
-      {value && value.kind !== 'cut' && !mixed && (
-        <label className="field slider">
-          <span>Length</span>
+      {value && !mixed && <p className="muted small">{TRANSITION_HELP[value.kind]}</p>}
+      {value && value.kind !== 'cut' && !mixed && <TransitionSettings value={value} onChange={onChange} />}
+    </div>
+  )
+}
+
+function TransitionSettings({ value, onChange }: { value: Transition; onChange: (t: Transition, coalesce?: boolean) => void }): React.JSX.Element {
+  const uses = txSettings(value.kind)
+  const p = txParams(value)
+  return (
+    <>
+      <label className="field slider">
+        <span>Length</span>
+        <input type="range" min={0.1} max={3} step={0.05} value={value.duration} onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)} />
+        <span className="value">{value.duration.toFixed(2)} s</span>
+        {uses.color && (
           <input
-            type="range"
-            min={0.1}
-            max={3}
-            step={0.05}
-            value={value.duration}
-            onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)}
+            type="color"
+            aria-label="Fade colour"
+            title="Fade colour"
+            value={value.color ?? '#000000'}
+            onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
           />
-          <span className="value">{value.duration.toFixed(2)} s</span>
-          {value.kind === 'fade' && (
-            <input
-              type="color"
-              aria-label="Fade colour"
-              title="Fade colour"
-              value={value.color ?? '#000000'}
-              onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
-            />
-          )}
+        )}
+      </label>
+      {uses.direction && (
+        <label className="field">
+          <span>Direction</span>
+          <select value={value.direction ?? 'cw'} onChange={(e) => onChange({ ...value, direction: e.target.value as 'cw' | 'ccw' })}>
+            <option value="cw">Clockwise</option>
+            <option value="ccw">Anticlockwise</option>
+          </select>
         </label>
       )}
-    </div>
+      {uses.intensity && (
+        <label className="field slider">
+          <span>Intensity</span>
+          <input type="range" min={0} max={1} step={0.05} value={p.intensity} onChange={(e) => onChange({ ...value, intensity: Number(e.target.value) }, true)} />
+          <span className="value">{Math.round(p.intensity * 100)}%</span>
+        </label>
+      )}
+      {uses.softness && (
+        <label className="field slider">
+          <span>Softness</span>
+          <input type="range" min={0} max={1} step={0.05} value={p.softness} onChange={(e) => onChange({ ...value, softness: Number(e.target.value) }, true)} />
+          <span className="value">{Math.round(p.softness * 100)}%</span>
+        </label>
+      )}
+    </>
   )
 }
 
 /** Joins whose transition is longer than the clips or scenes allow (they play as cuts). */
 export function shortTransitions(p: Project): { clips: number; scenes: number } {
   const fps = p.render.fps
-  const def = transitionDefaults(p.render)
+  const a = effectiveArrangement(p)
   let clips = 0
-  for (const scene of p.arrangement.scenes) for (const panel of scene.panels) if (panel.mirrorOf === null) clips += laneJoins(panel.clips, fps, def.clips).short.length
-  return { clips, scenes: sceneJoins(p.arrangement, fps, def.scenes).short.length }
-}
-
-export function transitionsSummary(s: RenderSettings): string {
-  const d = transitionDefaults(s)
-  return `Clips: ${transitionText(d.clips)} · Scenes: ${transitionText(d.scenes)}`
-}
-
-export function TransitionFields({ project: p, onChange }: { project: Project; onChange: (patch: Partial<RenderSettings>) => void }): React.JSX.Element {
-  const d = transitionDefaults(p.render)
-  const preview = usePreviewState()
-  const scenes = p.arrangement.scenes
-  const at = scenes.length > 1 ? sceneAt(p.arrangement, preview?.time ?? 0) : null
-  const set = (patch: Partial<typeof d>): void => onChange({ transitions: { ...d, ...patch } })
-  return (
-    <div className="settings">
-      <TransitionPicker label="Between clips" value={d.clips} onChange={(t) => set({ clips: t ?? CUT })} />
-      {scenes.length > 1 && <TransitionPicker label="Between scenes" value={d.scenes} onChange={(t) => set({ scenes: t ?? CUT })} />}
-      {at && at.index > 0 && (
-        <TransitionPicker
-          label={`Into scene ${at.index + 1}`}
-          allowDefault={transitionText(d.scenes)}
-          value={at.scene.transition ?? null}
-          onChange={(t, coalesce) =>
-            store.edit(
-              `Transition into scene ${at.index + 1}`,
-              (dr) => {
-                const s = dr.arrangement.scenes[at.index]
-                if (t) s.transition = { ...t }
-                else delete s.transition
-                dr.arrangement.edited = true
-              },
-              coalesce ? { coalesce: `scene-transition:${at.scene.id}` } : {}
-            )
-          }
-        />
-      )}
-      <p className="hint">
-        Transitions are centred on each join, so nothing moves and the video keeps its length. Set a different one for single clips in Clips, and for a scene at the playhead
-        here.
-      </p>
-    </div>
-  )
+  for (const scene of a.scenes) for (const panel of scene.panels) if (panel.mirrorOf === null) clips += laneJoins(panel.clips, fps, CUT).short.length
+  return { clips, scenes: sceneJoins(a, fps, CUT).short.length }
 }
 
 // ---------- Sound ----------
@@ -215,6 +204,8 @@ export function mixSummary(p: Project): string {
     m.panelsMute ? 'Video sound off' : `Video sound ${dbText(m.panelsGain)}`,
     m.musicMute ? 'Music off' : `Music ${dbText(m.musicGain)}`,
     m.master ? `Master ${dbText(m.master)}` : '',
+    m.eq && !m.eq.bypass ? 'Master EQ' : '',
+    m.normalize ? `Normalized to ${m.normalize.target} LUFS` : '',
     m.limiter ? 'Limiter' : ''
   ]
     .filter(Boolean)
@@ -239,7 +230,7 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
         }
     return [...out].sort((a, b) => a - b)
   }, [p.arrangement, items])
-  const heard = useMemo(() => audioEvents(p, p.arrangement, items).length, [p, items])
+  const heard = useMemo(() => audioEvents(p, effectiveArrangement(p), items).length, [p, items])
   const isDefault = JSON.stringify(m) === JSON.stringify(DEFAULT_AUDIO_MIX)
   return (
     <div className="settings mix">
@@ -284,10 +275,10 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
         {p.audio.map((t, k) => (
           <DbSlider
             key={t.id}
-            label={t.name}
+            label={displayTitle(t)}
             value={t.gain ?? 0}
             onChange={(gain) =>
-              store.edit(`Volume of ${t.name}`, (d) => {
+              store.edit(`Volume of ${displayTitle(t)}`, (d) => {
                 if (gain) d.audio[k].gain = gain
                 else delete d.audio[k].gain
               }, { coalesce: `track-gain:${t.id}` })
@@ -320,7 +311,11 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       <MusicClipFields project={p} />
       <p className="hint">
         {heard ? `${heard.toLocaleString()} sound piece${heard === 1 ? '' : 's'} in the mix.` : 'Nothing is heard.'} Levels apply clip → panel → all panels → master, and
-        music clip → track → music → master. The preview and the export use the same values.
+        music clip → track → music → master. The preview and the export use the same values.{' '}
+        <button className="link" onClick={() => setMixerOpen(true)}>
+          Open the mixer
+        </button>{' '}
+        for EQ, loudness, single tracks and the listening volume.
         {!isDefault && (
           <>
             {' '}
@@ -386,9 +381,21 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
     <fieldset>
       <legend>Music clip</legend>
       <p className="muted small">
-        {track?.name ?? 'Missing track'} · from {c.in.toFixed(2)} s for {c.duration.toFixed(2)} s · starts at {start.toFixed(2)} s
+        {track ? displayTitle(track, c) : 'Missing track'} · from {c.in.toFixed(2)} s for {c.duration.toFixed(2)} s · starts at {start.toFixed(2)} s
       </p>
+      {track && (
+        <TitleFields
+          file={track.name}
+          sourceTitle={track.title}
+          useTitle={c.title}
+          useLabel="piece of music"
+          sourceLabel="track"
+          onSource={(text) => renameTracks(new Map([[track.id, text]]))}
+          onUse={(text) => renameMusicClip(c.id, text)}
+        />
+      )}
       <DbSlider label="Volume" value={c.gain ?? 0} onChange={(gain) => setMusicClip(c.id, { gain: gain || undefined }, 'Music clip volume', `music:${c.id}:gain`)} />
+      <EqEditor value={c.eq} target="this piece" onChange={(eq, k) => setMusicClip(c.id, { eq: cleanEq(eq) ?? undefined }, 'Music clip EQ', k ? `music:${c.id}:${k}` : undefined)} />
       {num('Fade in', c.fadeIn, 'fadeIn', c.duration)}
       {num('Fade out', c.fadeOut, 'fadeOut', c.duration)}
       {at > 0 && num('Crossfade in', c.crossfade ?? audioMix(p.render).autoCrossfade, 'crossfade', Math.max(MIN_MUSIC, c.duration / 2))}

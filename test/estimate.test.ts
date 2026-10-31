@@ -151,6 +151,28 @@ test('more panels means more composition work, and the GPU encoder is not always
   assert.notEqual(gpu.split?.bound, 'gpu', 'laying out the picture on the CPU sets the pace for a fast GPU encoder')
 })
 
+test('effects cost time where they run: filters and transitions in preparation, presets in overlays, blends and composition filters in composing', () => {
+  const at = (w: BatchWorkload, stage: string): number => priorStages(w, machine).find((s) => s.stage === stage)!.seconds
+  const base = workload()
+  const filterMpf = 100 * 60 * 0.92
+  // A heavy look (sharpen) costs more than a simple one on the same clips.
+  const simple = workload({ segments: { ...base.segments, filtered: 100, filterMpf } })
+  const heavy = workload({ segments: { ...base.segments, filtered: 100, filterMpf: filterMpf * 2.5 } })
+  assert.ok(at(heavy, 'prepare') > at(simple, 'prepare') && at(simple, 'prepare') > at(base, 'prepare'))
+  // Mask generation runs on one thread: a lot of it sets the length of preparation by itself.
+  const masks = workload({ segments: { ...base.segments, shapedMpf: 500, maskMpf: 5000 } })
+  assert.ok(at(masks, 'prepare') >= 5000 * 0.064 - 1e-9)
+  // Preset loops still to draw make the overlays stage longer; drawn ones (cached) don't.
+  const overlays = { layers: 3, moving: 0, textImages: 0, mpf: 2000 }
+  const toDraw = workload({ overlays: { ...overlays, presetMpf: 750 } })
+  assert.ok(at(toDraw, 'overlays') - at(workload({ overlays }), 'overlays') > 10)
+  // Blending layers and many overlay steps cost composing time; so does a whole-picture filter.
+  const plain = at(workload({ overlays: { ...overlays, chains: 3 } }), 'compose')
+  assert.ok(at(workload({ overlays: { ...overlays, chains: 3, blendMpf: 2000 } }), 'compose') > plain)
+  assert.ok(at(workload({ overlays: { ...overlays, chains: 2000 } }), 'compose') > plain)
+  assert.ok(at(workload({ compose: { ...base.compose, frameMpf: 9000 * 2.07 * 2.5 } }), 'compose') > at(base, 'compose'))
+})
+
 test('file size: ProRes and PCM are predictable, quality-based codecs give a wide range', () => {
   const prores = fileSize(workload({ video: 'prores', audioCodec: 'pcm', container: 'mov', format: 'mov-prores' }), null)
   assert.equal(prores.kind, 'fixed')

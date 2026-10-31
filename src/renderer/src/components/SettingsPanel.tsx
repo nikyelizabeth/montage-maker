@@ -1,11 +1,4 @@
-import {
-  FILTER_LABELS,
-  type FilterMode,
-  type FilterName,
-  type LengthMode,
-  type RenderSettings,
-  type Resolution
-} from '../../../shared/types'
+import type { LengthMode, RenderSettings, Resolution } from '../../../shared/types'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
 
 interface Props {
@@ -134,46 +127,6 @@ export function MusicTimingFields({ settings: s, onChange }: Props): React.JSX.E
         <Num value={s.audioFadeOut} min={0} onChange={(audioFadeOut) => onChange({ audioFadeOut })} />
         <span className="muted">sec</span>
       </label>
-    </div>
-  )
-}
-
-export function filterSummary(s: RenderSettings): string {
-  if (s.filterMode === 'alternate') return `Alternating (${s.alternateFilters.length || 1})`
-  return s.filterMode === 'none' ? 'No filter' : FILTER_LABELS[s.filterMode]
-}
-
-export function FilterFields({ settings: s, onChange }: Props): React.JSX.Element {
-  return (
-    <div className="settings">
-      <select aria-label="Filter" value={s.filterMode} onChange={(e) => onChange({ filterMode: e.target.value as FilterMode })}>
-        {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
-          <option key={f} value={f}>
-            {f === 'none' ? 'None' : `${FILTER_LABELS[f]} (whole video)`}
-          </option>
-        ))}
-        <option value="alternate">Alternate filters per frame</option>
-      </select>
-      {s.filterMode === 'alternate' && (
-        <div className="checks">
-          {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
-            <label key={f} className="check">
-              <input
-                type="checkbox"
-                checked={s.alternateFilters.includes(f)}
-                onChange={(e) =>
-                  onChange({
-                    alternateFilters: e.target.checked
-                      ? (Object.keys(FILTER_LABELS) as FilterName[]).filter((x) => x === f || s.alternateFilters.includes(x))
-                      : s.alternateFilters.filter((x) => x !== f)
-                  })
-                }
-              />
-              {FILTER_LABELS[f]}
-            </label>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

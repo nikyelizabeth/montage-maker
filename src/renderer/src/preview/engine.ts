@@ -1,7 +1,8 @@
-import { audioEvents, audioMix, type AudioEvent } from '../../../shared/montage/audio'
+import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
-import { clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
-import type { Arrangement, ClipInstance, Layer, Scene, ScenePanel } from '../../../shared/montage/model'
+import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
+import type { Arrangement, BlendMode, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
+import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import {
   barBlurRadius,
   clipFrames,
@@ -16,16 +17,21 @@ import {
   sceneFrames,
   sourcePanel
 } from '../../../shared/montage/resolve'
-import { joinAt, laneJoins, mixAt, sceneJoins, transitionDefaults, type Join, type Joins } from '../../../shared/montage/transitions'
+import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
+import type { ShapedKind } from '../../../shared/montage/txmath'
+import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
+import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
-import { proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
-import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
+import { measuredLufs, onLoudness } from './loudness'
+import { blurSigma, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
+import { transitionGL } from './transitiongl'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -33,6 +39,8 @@ interface Shot {
   clipIndex: number
   item?: MediaItem
   holding: boolean
+  /** Frame of the clip shown (0 .. its last played frame), which drives flashing filters. */
+  k?: number
   want?: VideoWant
   url?: string | false
 }
@@ -63,6 +71,8 @@ const MAX_LAYER_VIDEOS = 8
 const MAX_TEXT_PIXELS = 32_000_000
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
+/** Canvas composite operations matching the export's blends ('lighter' adds light weighted by alpha). */
+export const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
 /** How long the picture may lag during playback before the clock waits for it. */
 const STALL_MS = 250
 
@@ -104,6 +114,7 @@ export class PreviewEngine {
   private state: PreviewState = { time: 0, duration: 0, fps: 30, playing: false, buffering: false, preparing: { ready: 0, total: 0, failed: 0 } }
   private offProxy: () => void
   private offFonts: () => void
+  private offLoudness: () => void
   private settleWaiters: (() => void)[] = []
 
   constructor(canvas: HTMLCanvasElement, scale: PreviewScale) {
@@ -124,11 +135,14 @@ export class PreviewEngine {
       this.updatePreparing()
     })
     this.offFonts = onFontsChanged(redraw)
+    this.offLoudness = onLoudness(() => this.updateNormalize())
     this.raf = requestAnimationFrame(this.loop)
   }
 
-  setProject(p: Project): void {
+  setProject(raw: Project): void {
     const prev = this.project
+    // Effects resolved once per change (memoized), so drawing never resolves them per frame.
+    const p: Project = { ...raw, arrangement: effectiveArrangement(raw) }
     this.project = p
     if (prev?.media !== p.media) this.items = new Map(p.media.map((m) => [m.id, m]))
     const geometry = `${p.render.resolution}|${p.render.gutter ?? 0}`
@@ -148,6 +162,7 @@ export class PreviewEngine {
       this.eventsFrom = from
       this.events = audioEvents(p, p.arrangement, this.items)
       this.music.setEvents(this.events, audioMix(p.render), (e) => this.audioUrl(e))
+      this.updateNormalize()
     }
     if (p.fonts?.length && prev?.fonts !== p.fonts) void loadImportedFonts(p.fonts, window.api.text.readFont)
     this.requestProxies()
@@ -182,6 +197,21 @@ export class PreviewEngine {
     this.images.cancelQueued()
     this.resize()
     this.dirty = true
+  }
+
+  /**
+   * Rapid-flashing filters only flash in the preview once asked to (never on their own); until
+   * then each clip shows its first look.
+   */
+  private flashing = false
+
+  setFlashing(on: boolean): void {
+    this.flashing = on
+    this.dirty = true
+  }
+
+  get isFlashing(): boolean {
+    return this.flashing
   }
 
   /** Every item the arrangement shows that needs a proxy, requested in the background. */
@@ -232,6 +262,28 @@ export class PreviewEngine {
   /** Peak levels for the meters (since the last call). */
   levels(): MixLevels & { dropped: number } {
     return { ...this.music.levels(), dropped: this.music.dropped }
+  }
+
+  /** Peak levels of the mixer's visible channels (see `AudioMixer.channelLevels`). */
+  channelLevels(ids: string[]): Record<string, number> {
+    return this.music.channelLevels(ids)
+  }
+
+  /** What a loudness measurement of the current mix is filed under; null while normalization is off. */
+  loudnessKey: string | null = null
+
+  /** Applies the measured normalization gain when this exact mix has been measured. */
+  private updateNormalize(): void {
+    const p = this.project
+    const mix = p ? audioMix(p.render) : null
+    if (!p || !mix?.normalize) {
+      this.loudnessKey = null
+      this.music.setNormalize(0)
+      return
+    }
+    this.loudnessKey = loudnessKey(this.events, mix, outputDuration(p.arrangement, p.render.fps))
+    const lufs = measuredLufs(this.loudnessKey)
+    this.music.setNormalize(lufs === undefined ? 0 : normalizeGain(lufs, mix.normalize.target))
   }
 
   private ask(m: MediaItem): void {
@@ -526,7 +578,15 @@ export class PreviewEngine {
     this.videos.idleFrom(scene.panels.length)
     const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
     paint(this.g, this.scale, scene.card?.color ?? background, r.paints)
+    this.filterScene(this.g, scene)
     return r.exact
+  }
+
+  /** The scene's whole-picture filters (before overlays and texts, as in the export). */
+  private filterScene(g: CanvasRenderingContext2D, scene: Scene): void {
+    if (!scene.frameLook?.length) return
+    const [W, H] = parseResolution(this.project!.render.resolution)
+    filterFrame(g, scene.frameLook, W, H)
   }
 
   /**
@@ -553,16 +613,30 @@ export class PreviewEngine {
     const bgA = A.card?.color ?? background
     const bgB = B.card?.color ?? background
     const m = mixAt(j, F - (j.at - j.before))
-    if (m.show === 'both') {
+    if (m.show === 'both' || m.show === 'shaped') {
       paint(this.g, this.scale, bgA, pa.paints)
+      this.filterScene(this.g, A)
       const layer = this.layerCanvas()
       paint(layer, this.scale, bgB, pb.paints)
+      this.filterScene(layer, B)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
-      this.g.globalAlpha = m.w
-      this.g.drawImage(layer.canvas, 0, 0)
-      this.g.globalAlpha = 1
+      const c = this.canvas
+      const [W, H] = parseResolution(p.render.resolution)
+      const whole = { x: 0, y: 0, w: c.width, h: c.height }
+      const out =
+        m.show === 'shaped'
+          ? transitionGL()?.run(c, c.width, c.height, whole, layer.canvas, c.width, c.height, whole, c.width, c.height, { kind: j.kind as ShapedKind, params: j.params!, p: m.p, w: W, h: H, flip: 'none' })
+          : null
+      if (out) this.g.drawImage(out.canvas, out.x, out.y, out.w, out.h, 0, 0, c.width, c.height)
+      else {
+        // Without WebGL2 a shaped transition shows as a crossfade.
+        this.g.globalAlpha = m.show === 'both' ? m.w : m.p
+        this.g.drawImage(layer.canvas, 0, 0)
+        this.g.globalAlpha = 1
+      }
     } else {
       paint(this.g, this.scale, m.show === 'a' ? bgA : bgB, (m.show === 'a' ? pa : pb).paints)
+      this.filterScene(this.g, m.show === 'a' ? A : B)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
       this.g.globalAlpha = Math.min(1, m.veil)
       this.g.fillStyle = j.color
@@ -634,6 +708,7 @@ export class PreviewEngine {
   private drawLayers(F: number, frac: number, playing: boolean): boolean {
     const placed = this.placedLayers()
     const used = new Set<number>()
+    const drawn = new Set<string>()
     let exact = true
     if (placed.length) {
       const fps = this.project!.render.fps
@@ -646,7 +721,10 @@ export class PreviewEngine {
         const alpha = layerAlpha(l, kf, pl.f1 - pl.f0, fps)
         const { box, item } = pl
         let src: CanvasImageSource | null = null
-        if (l.shape && !item) {
+        if (l.preset) {
+          src = this.presetFrame(l.id, l.preset, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)), presetPhase(l.preset, F, fps))
+          drawn.add(l.id)
+        } else if (l.shape && !item) {
           src = this.shapeImage(l, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)))
           if (!src) exact = false
         } else if (item) {
@@ -679,6 +757,14 @@ export class PreviewEngine {
           g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
           g.clip()
         }
+        const masks = pl.masks?.filter((m) => F >= m.f0 && F < m.f1)
+        if (masks?.length) {
+          g.beginPath()
+          g.rect(0, 0, this.canvas.width / k, this.canvas.height / k)
+          for (const m of masks) g.rect(m.rect.x, m.rect.y, m.rect.w, m.rect.h)
+          g.clip('evenodd')
+        }
+        g.globalCompositeOperation = COMPOSITE[blendOf(l)]
         g.globalAlpha = Math.min(1, alpha)
         g.translate(box.x + box.w / 2, box.y + box.h / 2)
         if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
@@ -687,7 +773,24 @@ export class PreviewEngine {
       }
     }
     for (const slot of this.layerSlots.values()) if (!used.has(slot)) this.layerVideos.idle(slot)
+    for (const id of this.presetCanvases.keys()) if (!drawn.has(id)) this.presetCanvases.delete(id)
     return exact
+  }
+
+  /** Preset overlays are drawn live, one canvas per layer, with the export's own drawing code. */
+  private presetCanvases = new Map<string, { c: OffscreenCanvas; key: string }>()
+
+  private presetFrame(id: string, p: OverlayPreset, w: number, h: number, phase: number): OffscreenCanvas {
+    let e = this.presetCanvases.get(id)
+    if (!e || e.c.width !== w || e.c.height !== h) this.presetCanvases.set(id, (e = { c: new OffscreenCanvas(w, h), key: '' }))
+    const key = `${presetKey(p)}|${phase}`
+    if (e.key !== key) {
+      const g = e.c.getContext('2d')!
+      g.clearRect(0, 0, w, h)
+      drawPreset(g, p, w, h, phase)
+      e.key = key
+    }
+    return e.c
   }
 
   private askLayer(m: MediaItem): void {
@@ -708,7 +811,7 @@ export class PreviewEngine {
 
   private checkTransitions(): void {
     const s = this.project!.render
-    const key = `${s.fps}|${JSON.stringify(transitionDefaults(s))}`
+    const key = String(s.fps)
     if (key === this.transitionsKey) return
     this.transitionsKey = key
     this.sceneJoinCache = null
@@ -719,7 +822,7 @@ export class PreviewEngine {
     this.checkTransitions()
     const p = this.project!
     if (this.sceneJoinCache?.a !== p.arrangement) {
-      this.sceneJoinCache = { a: p.arrangement, joins: sceneJoins(p.arrangement, p.render.fps, transitionDefaults(p.render).scenes) }
+      this.sceneJoinCache = { a: p.arrangement, joins: sceneJoins(p.arrangement, p.render.fps, CUT) }
     }
     return this.sceneJoinCache.joins
   }
@@ -729,7 +832,7 @@ export class PreviewEngine {
     let j = this.laneJoinCache.get(lane)
     if (!j) {
       const p = this.project!
-      j = laneJoins(lane.clips, p.render.fps, transitionDefaults(p.render).clips)
+      j = laneJoins(lane.clips, p.render.fps, CUT)
       this.laneJoinCache.set(lane, j)
     }
     return j
@@ -748,13 +851,14 @@ export class PreviewEngine {
     const k = L - f.f0
     const holding = k >= f.play || k < 0
     if (!item || item.missing) return { clip, clipIndex: ci, holding }
-    if (item.kind === 'image') return { clip, clipIndex: ci, item, holding }
+    const shown = Math.max(0, Math.min(k, f.play - 1))
+    if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
     const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
     const url = this.proxies.get(item.path)
     const want: VideoWant | undefined = url
       ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
       : undefined
-    return { clip, clipIndex: ci, item, holding, want, url }
+    return { clip, clipIndex: ci, item, holding, want, url, k: shown }
   }
 
   /**
@@ -812,6 +916,7 @@ export class PreviewEngine {
       const [pa, pb] = L < j.at ? [actPaint, stillPaint] : [stillPaint, actPaint]
       const m = mixAt(j, L - (j.at - j.before))
       if (m.show === 'both') paints.push(pa, { ...pb, alpha: m.w })
+      else if (m.show === 'shaped') paints.push(pa, { ...pb, shaped: { kind: j.kind as ShapedKind, params: j.params!, p: m.p, w: rect.w, h: rect.h, flip: panel.flip } })
       else paints.push({ ...(m.show === 'a' ? pa : pb), veil: { color: j.color, alpha: m.veil } })
     })
     return { paints, exact, videos }
@@ -838,7 +943,13 @@ export class PreviewEngine {
       return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
-    const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, shot.clip.filter])
+    const d = shot.clip.dynamic
+    const steps: FilterStep[] = [
+      ...(item.filter !== 'inherit' && item.filter !== 'none' ? [{ name: item.filter }] : []),
+      ...(shot.clip.look ?? []),
+      ...(d ? (d.options[dynamicIndex(d, this.flashing ? (shot.k ?? 0) : 0)] ?? []) : [])
+    ]
+    const fx = { filter: cssFilter(steps), steps }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
@@ -848,7 +959,7 @@ export class PreviewEngine {
       }
       const f = this.images.get(url, rect.w * this.scale, rect.h * this.scale)
       if (f === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
-      return { paint: paintOf({ frame: f || null, filter }, item), exact: !!f, video: false }
+      return { paint: paintOf({ frame: f || null, ...fx }, item), exact: !!f, video: false }
     }
     if (!shot.want) {
       if (shot.url === undefined) this.ask(item)
@@ -859,7 +970,7 @@ export class PreviewEngine {
       deck.kind === 'still'
         ? this.videos.still(i, shot.want, fps)
         : this.videos.frame(i, shot.want, deck.kind === 'active' ? deck.next : null, deck.kind === 'active' && deck.playing, deck.kind !== 'active' || shot.holding, fps)
-    return { paint: paintOf({ frame: r.frame, filter }, item), exact: r.exact, video: deck.kind !== 'still' }
+    return { paint: paintOf({ frame: r.frame, ...fx }, item), exact: r.exact, video: deck.kind !== 'still' }
   }
 
   /** The clip this panel plays next: later in its lane, or first in the same panel of the next scene. */
@@ -914,6 +1025,7 @@ export class PreviewEngine {
     cancelAnimationFrame(this.raf)
     this.offProxy()
     this.offFonts()
+    this.offLoudness()
     this.videos.destroy()
     this.layerVideos.destroy()
     this.images.clear()

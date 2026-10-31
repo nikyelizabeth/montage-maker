@@ -1,14 +1,45 @@
 import { useMemo, useRef, useState } from 'react'
-import { locate } from '../../../shared/montage/edit'
+import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
+import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
-import { transitionDefaults } from '../../../shared/montage/transitions'
-import { FILTER_LABELS, type FilterName, type Flip, type Transition } from '../../../shared/types'
-import { TransitionPicker, transitionText } from './SoundAndTransitions'
-import { applyFields, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
-import { useProjectState } from '../store/project'
-import { useSelection } from '../store/selection'
+import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
+import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import { EqEditor } from './EqEditor'
+import { renameClips, renameMedia } from '../store/titles'
+import { TitleFields } from './TitleEdit'
+import { applyFields, applyToRefs, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { reshuffleEffects, useProjectState } from '../store/project'
+import { getSelection, useSelection } from '../store/selection'
+import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
+import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
+import { OverlayRuleFields } from './OverlayRuleFields'
+
+/** The effect picks a clip scope covers. */
+function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
+  if (scope === 'all') return { kind: 'project' }
+  const focus = (getSelection().anchor ?? [...getSelection().keys][0] ?? '').split('/')
+  if (scope === 'scene' && focus[0]) return { kind: 'scene', scene: focus[0] }
+  if (scope === 'panel' && focus[1]) return { kind: 'panel', scene: focus[0], panel: focus[1] }
+  return { kind: 'clips', clips: clips.map((c) => c.id) }
+}
 
 const FLIP_LABELS: Record<Flip, string> = { none: 'None', h: 'Horizontal', v: 'Vertical', hv: 'Both' }
+const OVER_KIND: Record<LayerOverClip['kind'], string> = { frame: 'whole frame', panel: 'this panel', clip: 'this clip', rule: 'repeated in panels' }
+
+type ClipCategory = 'filter' | 'transition' | 'overlay'
+
+/** A clip-scope card's values across the clips: their own settings, what applies, and what they inherit. */
+function clipCard<T>(located: Located[], render: Parameters<typeof effectiveAt>[0], cat: ClipCategory) {
+  const own = commonValue(located.map((l) => l.clip.effects?.[cat] as Scoped<T> | undefined), (v) => JSON.stringify(v ?? null))
+  const effective = commonValue(located.map((l) => effectiveAt<T>(render, cat, l.scene, l.panel, l.clip)))
+  const inherited = commonValue(located.map((l) => effectiveAt<T>(render, cat, l.scene, l.panel)))
+  return {
+    own,
+    effective: (effective ?? 'mixed') as Effective<Scoped<T>> | 'mixed',
+    inherited: inherited as Effective<Scoped<T>> | 'mixed' | undefined
+  }
+}
+
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 const MIXED = '__mixed'
 
@@ -20,7 +51,7 @@ function common<T>(list: T[], key: (v: T) => string): string {
 }
 
 /** Bulk changes to timeline clips: the selection, its panel or scene, or the whole montage. */
-export function ClipInspector(): React.JSX.Element {
+export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const { project } = useProjectState()
   const selection = useSelection()
   const [scope, setScope] = useState<Scope>('selected')
@@ -32,14 +63,24 @@ export function ClipInspector(): React.JSX.Element {
 
   const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   // scopeRefs reads the selection store, so the selection is a dependency too.
-  const clips = useMemo(
+  const located = useMemo(
     () =>
       scopeRefs(scope, project)
-        .map((r) => locate(project.arrangement, r)?.clip)
-        .filter((c): c is ClipInstance => !!c),
+        .map((r) => locate(project.arrangement, r))
+        .filter((l): l is Located => !!l),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scope, project, selection]
+    [scope, project.arrangement, selection]
   )
+  const clips = useMemo(() => located.map((l) => l.clip), [located])
+  const cards = useMemo(
+    () => ({
+      filter: clipCard<FilterRule>(located, project.render, 'filter'),
+      transition: clipCard<TransitionRule>(located, project.render, 'transition'),
+      overlay: clipCard<OverlayRule>(located, project.render, 'overlay')
+    }),
+    [located, project.render]
+  )
+  const uses = useMemo(() => (scope === 'selected' ? otherUses(project) : 0), [scope, project, selection]) // eslint-disable-line react-hooks/exhaustive-deps
   const photos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'image')
 
   if (!selection.keys.size && scope !== 'all')
@@ -50,14 +91,28 @@ export function ClipInspector(): React.JSX.Element {
       </p>
     )
 
-  const filter = common(clips, (c) => c.filter ?? 'none')
   const flip = common(clips, (c) => c.flip ?? 'none')
   const cropKey = common(clips, (c) => JSON.stringify(c.crop ?? FULL))
   const crop: Rect = cropKey && cropKey !== MIXED ? (JSON.parse(cropKey) as Rect) : (clips.find((c) => c.crop)?.crop ?? FULL)
   const photoLen = common(photos, (c) => c.duration.toFixed(2))
-  const transition = common(clips, (c) => JSON.stringify(c.transition ?? null))
   const videos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'video')
   const gain = common(videos, (c) => String(c.gain ?? 0))
+  const eqKey = common(videos, (c) => JSON.stringify(c.eq ?? null))
+  const videoRefs = (): ClipRef[] =>
+    scopeRefs(scope).filter((r) => {
+      const id = locate(project.arrangement, r)?.clip.sourceId
+      return !!id && media.get(id)?.kind === 'video'
+    })
+  const setRule =
+    (cat: ClipCategory) =>
+    (v: Scoped<FilterRule> | Scoped<TransitionRule> | Scoped<OverlayRule> | null, coalesce?: boolean): void => {
+      applyFields(scope, { rules: { [cat]: v } }, CATEGORY_TITLES[cat], coalesce ? key(cat) : undefined)
+    }
+  const mask = common(clips, (c) => String(!!c.overlayMask))
+  const sources = [...new Set(clips.map((c) => c.sourceId).filter((id): id is string => !!id))].map((id) => media.get(id)).filter((m): m is MediaItem => !!m)
+  const titles = common(clips, (c) => c.title ?? '')
+  const useTitle = titles === MIXED ? 'mixed' : titles || undefined
+  const effective = clips.length === 1 ? layersOverClip(project, effectiveArrangement(project), clips[0].id) : null
 
   const setCrop = (patch: Partial<Rect>): void => {
     applyFields(scope, { crop: { ...crop, ...patch } }, 'Crop', key('crop'))
@@ -80,6 +135,17 @@ export function ClipInspector(): React.JSX.Element {
         {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
         {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}. Changes are one undo step each.
       </p>
+      {scope === 'selected' && sources.length > 0 && (
+        <TitleFields
+          file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
+          sourceTitle={sources.length === 1 ? sources[0].title : null}
+          useTitle={useTitle}
+          useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
+          sourceLabel="file"
+          onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
+          onUse={(text) => renameClips(scopeRefs(scope), text)}
+        />
+      )}
 
       <label className="field">
         <span>Photo length (s)</span>
@@ -102,22 +168,6 @@ export function ClipInspector(): React.JSX.Element {
       </label>
 
       <label className="field">
-        <span>Filter</span>
-        <select value={filter} onChange={(e) => applyFields(scope, { filter: e.target.value as FilterName }, 'Filter')}>
-          {filter === MIXED && (
-            <option value={MIXED} disabled>
-              Mixed
-            </option>
-          )}
-          {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
-            <option key={f} value={f}>
-              {FILTER_LABELS[f]}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="field">
         <span>Flip</span>
         <select value={flip} onChange={(e) => applyFields(scope, { flip: e.target.value as Flip }, 'Flip')}>
           {flip === MIXED && (
@@ -133,13 +183,94 @@ export function ClipInspector(): React.JSX.Element {
         </select>
       </label>
 
-      <TransitionPicker
-        label="Transition in"
-        allowDefault={transitionText(transitionDefaults(project.render).clips)}
-        mixed={transition === MIXED}
-        value={transition && transition !== MIXED ? (JSON.parse(transition) as Transition | null) : null}
-        onChange={(t, coalesce) => applyFields(scope, { transition: t }, 'Transition', coalesce ? key('transition') : undefined)}
-      />
+      <ScopeCard<FilterRule>
+        title={CATEGORY_TITLES.filter}
+        help={CATEGORY_HELP.filter}
+        level="clip"
+        {...cards.filter}
+        text={filterRuleText}
+        fresh={freshFilter}
+        onChange={setRule('filter')}
+      >
+        {(rule, set) => <FilterRuleFields rule={rule} onChange={set} canAppend saved={saved} onSaved={onSaved} />}
+      </ScopeCard>
+
+      <ScopeCard<TransitionRule>
+        title="Transition into the clip"
+        help={CATEGORY_HELP.transition}
+        level="clip"
+        {...cards.transition}
+        text={transitionRuleText}
+        fresh={freshTransition}
+        offLabel="Hard cut"
+        onChange={setRule('transition')}
+      >
+        {(rule, set) => <TransitionRuleFields rule={rule} onChange={set} />}
+      </ScopeCard>
+
+      <ScopeCard<OverlayRule>
+        title={CATEGORY_TITLES.overlay}
+        help={CATEGORY_HELP.overlay}
+        level="clip"
+        {...cards.overlay}
+        text={overlayRuleText}
+        fresh={() => ({ pick: 'single', options: [[{ preset: { kind: 'circles' }, blend: 'screen' }]] })}
+        onChange={setRule('overlay')}
+      >
+        {(rule, set) => <OverlayRuleFields value={{ mode: 'override', value: rule }} bare canAppend onChange={(v, c) => v?.mode === 'override' && v.value && set(v.value, c)} />}
+      </ScopeCard>
+
+      <div className="row wrap">
+        <button
+          disabled={!usesPicks(project)}
+          title="New random and cycling filter and transition choices for these clips. Clips with their own fixed setting keep it. Undo brings the old choices back."
+          onClick={() => reshuffleEffects(reshuffleScope(scope, clips), `Reshuffle effects (${SCOPE_LABELS[scope].toLowerCase()})`)}
+        >
+          Reshuffle effects
+        </button>
+        {scope === 'selected' && (
+          <button
+            disabled={!uses}
+            title="Edits change only the selected clips. This copies their filter, transition, overlays, flip and crop to every other clip that shows the same photo or video."
+            onClick={() => applyToSource()}
+          >
+            Apply to all occurrences of this source{uses ? ` (${uses.toLocaleString()} more)` : ''}
+          </button>
+        )}
+      </div>
+
+      <fieldset className="overlay-fields">
+        <legend>Whole-frame overlays</legend>
+        <label className="check" title="Whole-frame overlays are drawn once over every panel together; this cuts them away over this clip's panel while the clip shows.">
+          <input
+            type="checkbox"
+            checked={mask === 'true'}
+            ref={(el) => {
+              if (el) el.indeterminate = mask === MIXED
+            }}
+            onChange={(e) => applyFields(scope, { overlayMask: e.target.checked }, e.target.checked ? 'Mask whole-frame overlays' : 'Unmask whole-frame overlays')}
+          />{' '}
+          Mask whole-frame overlays over this clip
+        </label>
+        {effective && (
+          <>
+            <p className="muted small">Showing over this clip (top first):</p>
+            {effective.length ? (
+              <ul className="effective-layers small">
+                {effective.map((e) => (
+                  <li key={e.id} className={e.masked ? 'muted' : ''}>
+                    {e.name} <span className="muted">· {OVER_KIND[e.kind]}</span>
+                    {e.masked && <span className="muted"> · masked over this panel</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">None.</p>
+            )}
+          </>
+        )}
+      </fieldset>
+
       {videos.length > 0 && (
         <label className="field slider">
           <span>Volume</span>
@@ -157,6 +288,16 @@ export function ClipInspector(): React.JSX.Element {
           />
           <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
         </label>
+      )}
+      {videos.length > 0 && (
+        <div onPointerDown={touch} onKeyDown={touch}>
+          <EqEditor
+            value={eqKey === MIXED ? null : (JSON.parse(eqKey || 'null') as Eq | null)}
+            mixed={eqKey === MIXED}
+            target={videos.length === 1 ? 'this clip' : `${videos.length.toLocaleString()} video clips`}
+            onChange={(eq, c) => applyToRefs(videoRefs(), { eq }, 'Clip EQ', c ? key(c) : undefined)}
+          />
+        </div>
       )}
 
       <fieldset className="crop-fields">

@@ -1,12 +1,14 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
+import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
+import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
+import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
-export type FilterName = 'none' | 'colorBoost' | 'contrastSharpen' | 'invert'
+export type FilterName = 'none' | 'contrastSharpen' | 'colorBoost' | 'sepia' | 'invert' | 'vignette' | 'bwContrast' | 'warm' | 'cool' | 'chromatic'
 export type FilterMode = FilterName | 'alternate'
 
 /**
@@ -75,9 +77,11 @@ export interface PanelConfig {
   gain?: number
   mute?: boolean
   solo?: boolean
+  /** EQ of this panel's sound (applied to each of its clips after the clip's own EQ). */
+  eq?: Eq | null
 }
 
-export type TransitionKind = 'cut' | 'dissolve' | 'fade'
+export type TransitionKind = 'cut' | 'dissolve' | 'fade' | 'spiral' | 'pulseZoom' | 'radialWipe' | 'breathe' | 'tunnel' | 'lumaWipe' | 'lumaWipeInverse'
 
 /** How one picture gives way to the next. Fades go through `color` (#rrggbb, black by default). */
 export interface Transition {
@@ -85,6 +89,12 @@ export interface Transition {
   /** Seconds, centred on the join; neither clip's timing changes. */
   duration: number
   color?: string
+  /** Sweep direction of the radial wipe and the spiral (clockwise by default). */
+  direction?: 'cw' | 'ccw'
+  /** 0..1 (0.5 by default): zoom amount, or the spiral's number of turns. */
+  intensity?: number
+  /** 0..1 (0.3 by default): width of a wipe's edge, or of a pulse zoom's crossfade. */
+  softness?: number
 }
 
 export const CUT: Transition = { kind: 'cut', duration: 0 }
@@ -95,6 +105,29 @@ export interface TransitionDefaults {
   clips: Transition
   /** Between scenes of an automatic layout. */
   scenes: Transition
+}
+
+export type EqBandType = 'lowshelf' | 'peaking' | 'highshelf' | 'highpass' | 'lowpass'
+
+/** One equalizer band (an RBJ biquad: FFmpeg's filter of the same name and Web Audio's BiquadFilterNode). */
+export interface EqBand {
+  type: EqBandType
+  /** Hz. */
+  freq: number
+  /** dB (shelves and peaking only). */
+  gain: number
+  /** Width of a peaking band, resonance of a pass filter (linear Q). Shelves have a fixed slope. */
+  q: number
+}
+
+/**
+ * An equalizer: one band list, edited by both the basic (bass / mid / treble) and the advanced
+ * view, so the two can't stack. `output` is a gain in dB after the bands.
+ */
+export interface Eq {
+  bands: EqBand[]
+  bypass?: boolean
+  output?: number
 }
 
 /**
@@ -115,6 +148,10 @@ export interface AudioMix {
   sharedOnce: boolean
   /** Seconds consecutive music clips overlap and crossfade (0 = off). */
   autoCrossfade: number
+  /** Master EQ (after the sum, before the master gain). */
+  eq?: Eq | null
+  /** Loudness normalization of the whole mix to `target` LUFS (one measured gain, before the master gain). Off when unset. */
+  normalize?: { target: number } | null
 }
 
 export const DEFAULT_AUDIO_MIX: AudioMix = {
@@ -167,7 +204,10 @@ export interface LayoutPreset {
 export interface MediaItem {
   id: string
   path: string
+  /** File name (from the path); kept when a title is given. */
   name: string
+  /** Title shown in this project instead of the file name (see `displayTitle`). */
+  title?: string
   kind: MediaKind
   /** Natural playback length for gifs and videos, null for stills or unknown. */
   naturalDuration: number | null
@@ -197,13 +237,21 @@ export interface MediaItem {
 export interface AudioTrack {
   id: string
   path: string
+  /** File name (from the path); kept when a title is given. */
   name: string
+  /** Title shown in this project instead of the file name (see `displayTitle`). */
+  title?: string
   duration: number
   size?: number
   mtime?: number
   missing?: boolean
   /** Track gain in dB (between its clips' gain and the music gain). */
   gain?: number
+  mute?: boolean
+  /** EQ of every piece of this track (after the piece's own EQ). */
+  eq?: Eq | null
+  /** Narration is listed apart in the mixer; it plays on the music track like any other. */
+  role?: 'narration'
 }
 
 export interface RenderSettings {
@@ -243,10 +291,17 @@ export interface RenderSettings {
   quality: OutputQuality
   /** Container and codecs of the exported video; unset is MP4 H.264 + AAC, as before. */
   format?: ExportFormatId
+  /** Audio encoding of the export; unset (or not valid for the format) is the format's own default, as before. */
+  audioQuality?: AudioQuality | null
   /** Unset: cuts everywhere, as before. */
   transitions?: TransitionDefaults | null
   /** Unset: music only, at full level, as before. */
   audioMix?: AudioMix | null
+  /**
+   * Project-wide effects (filters, transitions). Unset categories follow the older `filterMode`,
+   * `alternateFilters` and `transitions` settings. Output-only.
+   */
+  effects?: EffectScopes | null
 }
 
 export type LockMode = 'off' | 'pin' | 'password'
@@ -359,7 +414,12 @@ export interface UiPrefs {
   advanced: ModeLayout
   /** Most recently opened or saved project files, newest first. */
   recent: string[]
+  /** Listening volume of the preview (dB). Never part of a project or an export. */
+  monitor?: { db: number; mute: boolean }
 }
+
+/** The listening volume's lowest setting; at or below it the preview is silent. */
+export const MONITOR_MIN_DB = -40
 
 export const DEFAULT_MODE_LAYOUT: ModeLayout = {
   sections: {},
@@ -394,6 +454,14 @@ export interface AppSettings {
   /** Text styles saved from the text inspector. */
   textPresets?: TextPreset[]
   exportPresets?: ExportPreset[]
+  /** Filter looks (one filter or several in order) saved from the effect editors. */
+  filterPresets?: FilterPreset[]
+}
+
+export interface FilterPreset {
+  id: string
+  name: string
+  steps: { name: FilterName; strength?: number }[]
 }
 
 /** Saved output choices from the Export dialog. */
@@ -404,6 +472,8 @@ export interface ExportPreset {
   quality: OutputQuality
   resolution: Resolution
   fps: number
+  /** Unset in presets saved before audio settings existed: the format's default. */
+  audio?: AudioQuality
 }
 
 export interface TextPreset {
@@ -416,7 +486,7 @@ export interface TextPreset {
 export interface LayerPreset {
   id: string
   name: string
-  look: Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'fadeIn' | 'fadeOut' | 'shape'>
+  look: Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'fadeIn' | 'fadeOut' | 'shape' | 'preset' | 'blend'>
 }
 
 /**
@@ -424,7 +494,7 @@ export interface LayerPreset {
  * arrangement is generated from; the arrangement itself is stored so reopening never reshuffles.
  */
 export interface Project {
-  version: 3
+  version: 4
   media: MediaItem[]
   audio: AudioTrack[]
   render: RenderSettings
@@ -451,6 +521,24 @@ export interface TextJobResult {
   id: number
   images?: { key: string; png: Uint8Array }[]
   missing?: string[]
+  error?: string
+}
+
+/** Frames [from, from + count) of an n-frame loop of an overlay preset at w×h, for the export. */
+export interface OverlayJob {
+  id: number
+  preset: OverlayPreset
+  w: number
+  h: number
+  n: number
+  from: number
+  count: number
+}
+
+export interface OverlayJobResult {
+  id: number
+  /** Raw RGBA, straight alpha. */
+  frames?: Uint8Array[]
   error?: string
 }
 
@@ -609,7 +697,13 @@ export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.op
 
 export const FILTER_LABELS: Record<FilterName, string> = {
   none: 'None',
-  colorBoost: 'Color boost',
   contrastSharpen: 'Contrast + sharpen',
-  invert: 'Inverted colors'
+  colorBoost: 'Color boost',
+  sepia: 'Sepia',
+  invert: 'Inverted colors',
+  vignette: 'Vignette',
+  bwContrast: 'B&W high contrast',
+  warm: 'Warm grade',
+  cool: 'Cool grade',
+  chromatic: 'Chromatic aberration'
 }

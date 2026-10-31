@@ -1,12 +1,30 @@
-import type { TextJob, TextJobResult } from '../../../shared/types'
+import { drawPreset } from '../../../shared/montage/overlayPresets'
+import type { OverlayJob, TextJob, TextJobResult } from '../../../shared/types'
 import { drawTextBlock } from './draw'
 import { addFontFace, fontAvailable } from './fonts'
 
 /**
- * The export's text renderer: a hidden window that draws text blocks into PNGs with the same code
- * as the preview. The main process sends the blocks and the font files' bytes; nothing is logged.
+ * The export's drawing window: a hidden window that draws text blocks into PNGs, and overlay
+ * presets into raw frames, with the same code as the preview. The main process sends the blocks
+ * and the font files' bytes; nothing is logged.
  */
 export function startTextWorker(): void {
+  window.api.textWorker.onOverlay((job: OverlayJob) => {
+    try {
+      const c = new OffscreenCanvas(job.w, job.h)
+      const g = c.getContext('2d', { willReadFrequently: true })!
+      const frames: Uint8Array[] = []
+      for (let i = 0; i < job.count; i++) {
+        g.clearRect(0, 0, job.w, job.h)
+        drawPreset(g, job.preset, job.w, job.h, (job.from + i) / job.n)
+        const d = g.getImageData(0, 0, job.w, job.h).data
+        frames.push(new Uint8Array(d.buffer, d.byteOffset, d.byteLength))
+      }
+      window.api.textWorker.overlayDone({ id: job.id, frames })
+    } catch (err) {
+      window.api.textWorker.overlayDone({ id: job.id, error: (err as Error).message || 'Overlay drawing failed.' })
+    }
+  })
   const loadedFonts = new Set<string>()
   window.api.textWorker.onJob(async (job: TextJob) => {
     const reply = (r: Omit<TextJobResult, 'id'>): void => window.api.textWorker.done({ id: job.id, ...r })

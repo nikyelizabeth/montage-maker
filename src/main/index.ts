@@ -9,8 +9,9 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
@@ -26,7 +27,10 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
-import { cleanStaleWork, workRoot } from './work'
+import { cleanStaleWork, makeWorkDir, workRoot } from './work'
+import { measureMix } from './mix'
+import { effectiveArrangement } from '../shared/montage/effects'
+import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
@@ -56,8 +60,12 @@ import {
   resumeJob,
   resumeQueue,
   retryJob,
-  saveJobsNow
+  saveJobsNow,
+  addSplitJob,
+  splitEstimate
 } from './jobs'
+import { probeSplitSource } from './split'
+import { cleanSplitSettings } from '../shared/split'
 import {
   getSecurityState,
   initSecurity,
@@ -101,6 +109,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
+import { MAX_PARTS } from '../shared/parts'
 import type { ConvertRequestItem, EstimateReply, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
@@ -120,8 +129,24 @@ import {
   type UnlockMethod
 } from '../shared/types'
 
-// Lets tests run against a throwaway data folder.
-if (process.env['MONTAGE_USER_DATA']) app.setPath('userData', process.env['MONTAGE_USER_DATA'])
+// Each build channel has its own data folder; tests can point at a throwaway one instead.
+app.setName(APP_TITLE)
+app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
+// A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
+const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
+if (!firstInstance) app.exit(0)
+app.on('second-instance', (_e, argv) => {
+  const file = argv.slice(1).find((a) => a.toLowerCase().endsWith('.json'))
+  if (file) {
+    pendingProjectArg = file
+    void sendPendingProject()
+  }
+  if (win) {
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  }
+})
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { secure: true, standard: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } }
@@ -132,6 +157,7 @@ let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
 const estimating = new Map<number, AbortController>()
+const measuring = new Map<number, AbortController>()
 let sampling: AbortController | null = null
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
@@ -162,7 +188,7 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#0f1115',
-    title: 'Montage Maker',
+    title: APP_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -173,6 +199,7 @@ function createWindow(): void {
     }
   })
 
+  win.on('page-title-updated', (e) => e.preventDefault())
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
@@ -214,7 +241,11 @@ function exportRequest(v: unknown): ExportRequest {
           }))
         : undefined,
     name: str(r.name).slice(0, 200),
-    collision: r.collision === 'replace' ? 'replace' : 'number'
+    collision: r.collision === 'replace' ? 'replace' : 'number',
+    split:
+      scope === 'range' && r.split?.mode === 'equal'
+        ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
+        : undefined
   }
 }
 
@@ -334,6 +365,7 @@ function registerIpc(): void {
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]
         : [
             { name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) },
+            { name: 'Audio (added to the music)', extensions: strip(AUDIO_EXTS) },
             { name: 'All files', extensions: ['*'] }
           ]
     const res = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters })
@@ -450,6 +482,24 @@ function registerIpc(): void {
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
   handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
+  handle('audio:measure', async (e, raw: Project): Promise<Loudness | { error: string }> => {
+    measuring.get(e.sender.id)?.abort()
+    const abort = new AbortController()
+    measuring.set(e.sender.id, abort)
+    let work: string | null = null
+    try {
+      const project = normalizeProject(raw)
+      const a = effectiveArrangement(project)
+      const fps = project.render.fps
+      work = await makeWorkDir('loudness')
+      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal)
+    } catch (err) {
+      return { error: abort.signal.aborted ? 'Cancelled.' : (err as Error).message.split('\n')[0] }
+    } finally {
+      if (measuring.get(e.sender.id) === abort) measuring.delete(e.sender.id)
+      if (work) await rm(work, { recursive: true, force: true }).catch(() => {})
+    }
+  })
   handle('layers:probe', async (_e, paths: string[]) =>
     probeOverlayFiles((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string').slice(0, 200))
   )
@@ -511,6 +561,51 @@ function registerIpc(): void {
   handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     return addConvertJob(items, s, current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null)
+  })
+  handle('split:pick', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Open a video or sound file to split or trim',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Videos and sound', extensions: strip([...VIDEO_EXTS, ...AUDIO_EXTS]) },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle('split:chooseDir', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save the pieces in…', properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle('split:probe', async (_e, file: string) => {
+    try {
+      const src = await probeSplitSource(str(file))
+      if (!src.streams.some((s) => s.type === 'video' || s.type === 'audio')) return { error: 'This file has no video or sound.' }
+      return { source: src }
+    } catch {
+      return { error: 'The file can’t be read as video or sound.' }
+    }
+  })
+  /** One split estimate per window at a time, like export estimates. */
+  handle('split:estimate', async (e, file: string, raw: unknown, token: number) => {
+    const key = -e.sender.id
+    estimating.get(key)?.abort()
+    const abort = new AbortController()
+    estimating.set(key, abort)
+    try {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const reply = await splitEstimate(str(file), cleanSplitSettings(raw), current.outputDir, abort.signal)
+      return abort.signal.aborted ? { token, stale: true } : { token, ...reply }
+    } catch (err) {
+      if (abort.signal.aborted) return { token, stale: true }
+      return { token, error: (err as Error).message.split('\n')[0] }
+    } finally {
+      if (estimating.get(key) === abort) estimating.delete(key)
+    }
+  })
+  handle('jobs:addSplit', async (_e, file: string, raw: unknown) => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    return addSplitJob(str(file), cleanSplitSettings(raw), current.outputDir)
   })
   handle('convert:chooseDestination', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })

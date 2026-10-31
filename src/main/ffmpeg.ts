@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 
@@ -16,8 +17,8 @@ export interface RunOptions {
   signal?: AbortSignal
   /** Called with seconds of output written, parsed from `-progress pipe:1`. */
   onTime?: (seconds: number) => void
-  /** Written to stdin (for `-i pipe:0` inputs). */
-  input?: Buffer
+  /** Written to stdin (for `-i pipe:0` inputs); chunks are produced as ffmpeg reads them. */
+  input?: Buffer | Iterable<Uint8Array> | AsyncIterable<Uint8Array>
   /** The end of ffmpeg's log after a successful run (e.g. for `volumedetect`). */
   onStderr?: (text: string) => void
 }
@@ -47,7 +48,8 @@ function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
     })
     if (opts.input) {
       proc.stdin!.on('error', () => {})
-      proc.stdin!.end(opts.input)
+      if (Buffer.isBuffer(opts.input)) proc.stdin!.end(opts.input)
+      else Readable.from(opts.input, { objectMode: false }).on('error', () => proc.kill('SIGKILL')).pipe(proc.stdin!)
     }
     let stderr = ''
     let buffered = ''
@@ -110,6 +112,10 @@ export interface ProbeInfo {
   hasAudio: boolean
   videoCodec: string | null
   audioCodec: string | null
+  /** First audio stream: sample rate, channels and bits per sample (32 for float), when known. */
+  sampleRate: number | null
+  channels: number | null
+  audioBits: number | null
   pixFmt: string | null
   /** Display rotation in degrees (0, 90, 180, 270). */
   rotation: number
@@ -140,6 +146,9 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
     hasAudio: !!audio,
     videoCodec: video?.codec_name ?? null,
     audioCodec: audio?.codec_name ?? null,
+    sampleRate: Number(audio?.sample_rate) || null,
+    channels: Number(audio?.channels) || null,
+    audioBits: audio ? audioBits(audio) : null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
     rotation,
     alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')
@@ -147,6 +156,17 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
 }
 
 const ALPHA_FMT = /^(yuva|rgba|bgra|argb|abgr|gbrap|ya[18]|pal8)/
+
+/** Bits per sample of a lossless or PCM stream; null for lossy codecs, which have no fixed depth. */
+function audioBits(s: Record<string, unknown>): number | null {
+  if (!/^(pcm_|flac$|alac$|wavpack$|ape$|tta$|truehd$)/.test(String(s.codec_name ?? ''))) return null
+  const raw = Number(s.bits_per_raw_sample) || Number(s.bits_per_sample)
+  if (raw) return raw
+  const fmt = String(s.sample_fmt ?? '')
+  if (/^(flt|dbl)/.test(fmt)) return 32
+  if (/^s16/.test(fmt)) return 16
+  return /^s32/.test(fmt) ? 24 : null
+}
 
 /**
  * Input options that keep a video's transparency: FFmpeg's own VP8/VP9 decoders drop the alpha

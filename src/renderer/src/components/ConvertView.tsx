@@ -1,11 +1,25 @@
 import { memo, useMemo, useRef, useState } from 'react'
-import { DEFAULT_CONVERT, OPS, outputExt, planUnit, sizeFactor, type ConvertOp, type ConvertSettings } from '../../../shared/convert'
+import { AUDIO_CODECS, AUDIO_FILE_FORMATS, audioSummary, type AudioFileFormat } from '../../../shared/audioQuality'
+import {
+  audioSeconds,
+  convertAudio,
+  DEFAULT_CONVERT,
+  OPS,
+  outputExt,
+  planUnit,
+  unitBytes,
+  type ConvertOp,
+  type ConvertSettings,
+  type ConvertSource
+} from '../../../shared/convert'
 import { EMPTY_FILTER, extOf, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import type { ConvertRequestItem } from '../../../shared/jobs'
 import { QUALITY_LABELS, X264_CRF, type OutputQuality } from '../../../shared/perf'
 import { formatTime } from '../../../shared/timeline'
-import type { AppSettings, MediaItem, ScanProgress } from '../../../shared/types'
+import { displayTitle, titleTip } from '../../../shared/titles'
+import type { AppSettings, AudioTrack, MediaItem, ScanProgress } from '../../../shared/types'
 import { useSelection } from '../selection'
+import { AudioQualityPicker } from './AudioQualityPicker'
 import { FilterBar } from './FilterBar'
 import { ScanStatus } from './MediaLibrary'
 import { Thumb } from './Thumb'
@@ -13,6 +27,8 @@ import { VirtualGrid } from './VirtualGrid'
 
 interface Props {
   media: MediaItem[]
+  /** The project's music files: inputs for audio conversion. */
+  audio: AudioTrack[]
   settings: AppSettings
   scan: ScanProgress | null
   onSettings: (s: AppSettings) => void
@@ -67,7 +83,7 @@ function Num({
   )
 }
 
-function OpSettings({ s, set }: { s: ConvertSettings; set: (p: Partial<ConvertSettings>) => void }): React.JSX.Element {
+function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<ConvertSettings>) => void; quick: boolean }): React.JSX.Element {
   const quality = <Num label="JPEG quality" value={s.quality} min={1} max={100} onChange={(v) => set({ quality: v ?? 90 })} />
   const videoQuality = s.videoQuality ?? 'standard'
   const crf = (
@@ -179,17 +195,31 @@ function OpSettings({ s, set }: { s: ConvertSettings; set: (p: Partial<ConvertSe
           {crf}
         </>
       )
-    case 'extractAudio':
+    case 'extractAudio': {
+      const q = convertAudio(s)
+      const name = AUDIO_CODECS[q.codec].label.replace(/ \(.*\)$/, '')
       return (
-        <label className="field">
-          <span>Audio format</span>
-          <select value={s.audioFormat} onChange={(e) => set({ audioFormat: e.target.value as ConvertSettings['audioFormat'] })}>
-            <option value="m4a">M4A (AAC; copied without re-encoding when possible)</option>
-            <option value="mp3">MP3</option>
-            <option value="wav">WAV (uncompressed)</option>
-          </select>
-        </label>
+        <>
+          <label className="field">
+            <span>Audio format</span>
+            <select value={s.audioFormat} onChange={(e) => set({ audioFormat: e.target.value as AudioFileFormat })}>
+              {AUDIO_FILE_FORMATS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <AudioQualityPicker container={s.audioFormat} value={q} quick={quick} source="files" onChange={(next) => set({ audioQuality: next })} />
+          {q.codec !== 'pcm' && (
+            <label className="check small" title="Fastest and loses nothing, but the bitrate above doesn't apply to those files">
+              <input type="checkbox" checked={s.audioCopy !== false} onChange={(e) => set({ audioCopy: e.target.checked })} />
+              Copy the sound unchanged when it is already {name}
+            </label>
+          )}
+        </>
       )
+    }
   }
 }
 
@@ -208,38 +238,56 @@ function describe(s: ConvertSettings): string {
     case 'resizeVideo':
       return `fit inside ${s.maxWidth ?? 'any'}×${s.maxHeight ?? 'any'}${s.allowUpscale ? '' : ', never enlarged'}`
     case 'extractAudio':
-      return s.audioFormat.toUpperCase()
+      return `${s.audioFormat.toUpperCase()} · ${audioSummary(convertAudio(s))}${convertAudio(s).codec !== 'pcm' && s.audioCopy !== false ? ' (copied when already in that codec)' : ''}`
   }
 }
 
 interface Plan {
-  ok: MediaItem[]
-  skipped: Map<string, MediaItem[]>
+  ok: ConvertSource[]
+  skipped: Map<string, ConvertSource[]>
   bytes: number
   seconds: number
+  /** Rough processing time, for audio conversions (other conversions depend too much on the pictures). */
+  work: number
 }
 
-function makePlan(items: MediaItem[], s: ConvertSettings): Plan {
-  const ok: MediaItem[] = []
-  const skipped = new Map<string, MediaItem[]>()
+function makePlan(items: ConvertSource[], s: ConvertSettings): Plan {
+  const ok: ConvertSource[] = []
+  const skipped = new Map<string, ConvertSource[]>()
   let bytes = 0
   let seconds = 0
+  let work = 0
   for (const m of items) {
     const p = planUnit(m, s)
     if (p.ok) {
       ok.push(m)
-      bytes += (m.size ?? 0) * sizeFactor(s)
+      bytes += unitBytes(m, s)
       seconds += p.length ?? m.naturalDuration ?? 0
+      if (s.op === 'extractAudio') work += audioSeconds(s, m.naturalDuration ?? 0)
     } else {
       const list = skipped.get(p.reason) ?? []
       list.push(m)
       skipped.set(p.reason, list)
     }
   }
-  return { ok, skipped, bytes, seconds }
+  return { ok, skipped, bytes, seconds, work }
 }
 
-const toRequest = (m: MediaItem): ConvertRequestItem => ({
+const audioSource = (t: AudioTrack): ConvertSource => ({
+  id: `audio:${t.id}`,
+  path: t.path,
+  name: t.name,
+  title: t.title,
+  missing: t.missing,
+  kind: 'audio',
+  naturalDuration: t.duration,
+  hasAudio: true,
+  size: t.size,
+  width: 0,
+  height: 0
+})
+
+const toRequest = (m: ConvertSource): ConvertRequestItem => ({
   path: m.path,
   root: m.root,
   kind: m.kind,
@@ -250,7 +298,7 @@ const toRequest = (m: MediaItem): ConvertRequestItem => ({
   height: m.height
 })
 
-export function ConvertView({ media, settings, scan, onSettings, onImport, onCancelScan, onQueued }: Props): React.JSX.Element {
+export function ConvertView({ media, audio, settings, scan, onSettings, onImport, onCancelScan, onQueued }: Props): React.JSX.Element {
   const s = settings.convert
   const set = (patch: Partial<ConvertSettings>): void => onSettings({ ...settings, convert: { ...s, ...patch } })
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
@@ -260,11 +308,12 @@ export function ConvertView({ media, settings, scan, onSettings, onImport, onCan
   const [error, setError] = useState<string | null>(null)
   const [presetName, setPresetName] = useState('')
 
+  const items = useMemo<ConvertSource[]>(() => (audio.length ? [...media, ...audio.map(audioSource)] : media), [media, audio])
   const visible = useMemo(() => {
-    const match = makeMatcher(filter)
+    const match = makeMatcher<ConvertSource>(filter)
     const accepts = OPS[s.op].accepts
-    return media.filter((m) => match(m) && (!onlyEligible || accepts(m)))
-  }, [media, filter, onlyEligible, s.op])
+    return items.filter((m) => match(m) && (!onlyEligible || accepts(m)))
+  }, [items, filter, onlyEligible, s.op])
 
   const selection = useSelection(visible)
   const live = useRef(selection)
@@ -364,7 +413,7 @@ export function ConvertView({ media, settings, scan, onSettings, onImport, onCan
         </label>
         <p className="muted small">{OPS[s.op].description}</p>
         <div className="convert-settings">
-          <OpSettings s={s} set={set} />
+          <OpSettings s={s} set={set} quick={settings.ui.mode === 'quick'} />
         </div>
 
         <h3>Save to</h3>
@@ -426,6 +475,7 @@ export function ConvertView({ media, settings, scan, onSettings, onImport, onCan
               <p>
                 <strong>{plan.ok.length.toLocaleString()}</strong> of {selection.count.toLocaleString()} selected will be converted
                 {plan.bytes > 0 ? <span className="muted"> · ~{mb(plan.bytes)} of output</span> : null}
+                {plan.work > 0 ? <span className="muted"> · about {formatTime(Math.max(1, plan.work))} of work</span> : null}
               </p>
               {plan.skipped.size > 0 && (
                 <ul className="skip-reasons small">
@@ -469,7 +519,7 @@ export function ConvertView({ media, settings, scan, onSettings, onImport, onCan
                   <th>Files</th>
                   <td>
                     {(confirm.sample ? Math.min(SAMPLE_SIZE, plan.ok.length) : plan.ok.length).toLocaleString()} will be converted
-                    {plan.seconds > 0 && !confirm.sample ? ` (${formatTime(plan.seconds)} of video)` : ''}
+                    {plan.seconds > 0 && !confirm.sample ? ` (${formatTime(plan.seconds)} of ${s.op === 'extractAudio' ? 'sound' : 'video'})` : ''}
                   </td>
                 </tr>
                 <tr>
@@ -524,7 +574,7 @@ const ConvertCard = memo(function ConvertCard({
   selected,
   onClick
 }: {
-  item: MediaItem
+  item: ConvertSource
   selected: boolean
   onClick: (e: React.MouseEvent, id: string) => void
 }) {
@@ -537,11 +587,17 @@ const ConvertCard = memo(function ConvertCard({
   return (
     <div className={`card compact ${selected ? 'selected' : ''} ${item.missing ? 'is-missing' : ''}`} onClick={(e) => onClick(e, item.id)}>
       <div className="thumb">
-        <Thumb file={item.path} kind={item.kind} missing={item.missing} />
+        {item.kind === 'audio' ? (
+          <span className="audio-thumb" aria-label="Audio file">
+            ♪
+          </span>
+        ) : (
+          <Thumb file={item.path} kind={item.kind} missing={item.missing} />
+        )}
       </div>
       <div className="card-body">
-        <div className="name" title={item.path}>
-          {item.name}
+        <div className="name" title={titleTip(item)}>
+          {displayTitle(item)}
         </div>
         <div className="muted small">{info.join(' · ')}</div>
       </div>

@@ -20,11 +20,15 @@ import type {
   StorageKind,
   TextJob,
   TextJobResult,
+  OverlayJob,
+  OverlayJobResult,
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
+import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
+import type { Loudness } from '../shared/montage/audio'
 import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
@@ -74,6 +78,8 @@ const api = {
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
+    /** Mixes the project's sound in the work folder and measures its loudness (for normalization in the preview). */
+    measureLoudness: (p: Project): Promise<Loudness | { error: string }> => ipcRenderer.invoke('audio:measure', p),
     /** Reads overlay files (size, length, transparency). */
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
@@ -89,7 +95,9 @@ const api = {
   textWorker: {
     onJob: (cb: (job: TextJob) => void): (() => void) => listen('text:job', cb),
     done: (r: TextJobResult): void => ipcRenderer.send('text:done', r),
-    ready: (): void => ipcRenderer.send('text:ready')
+    ready: (): void => ipcRenderer.send('text:ready'),
+    onOverlay: (cb: (job: OverlayJob) => void): (() => void) => listen('overlay:job', cb),
+    overlayDone: (r: OverlayJobResult): void => ipcRenderer.send('overlay:done', r)
   },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
@@ -125,6 +133,15 @@ const api = {
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
+  },
+
+  split: {
+    pick: (): Promise<string | null> => ipcRenderer.invoke('split:pick'),
+    chooseDir: (): Promise<string | null> => ipcRenderer.invoke('split:chooseDir'),
+    probe: (file: string): Promise<{ source: SplitSource } | { error: string }> => ipcRenderer.invoke('split:probe', file),
+    /** One at a time per window: a newer request makes the older one reply `stale`. */
+    estimate: (file: string, s: SplitSettings, token: number): Promise<SplitEstimateReply> => ipcRenderer.invoke('split:estimate', file, s, token),
+    add: (file: string, s: SplitSettings): Promise<{ ok: boolean; error?: string; id?: string }> => ipcRenderer.invoke('jobs:addSplit', file, s)
   },
 
   perf: {

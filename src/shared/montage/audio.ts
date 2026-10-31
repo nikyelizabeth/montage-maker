@@ -1,8 +1,9 @@
-import { DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type MediaItem, type Project } from '../types'
+import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type Eq, type EqBand, type MediaItem, type Project } from '../types'
+import { activeBands, eqOutputDb } from './eq'
 import type { Arrangement, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
-import { laneJoins, NO_JOINS, sceneJoins, transitionDefaults, trimsOf, type Joins } from './transitions'
+import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -13,11 +14,63 @@ import { laneJoins, NO_JOINS, sceneJoins, transitionDefaults, trimsOf, type Join
 /** Below this a gain is silence. */
 const SILENT_DB = -60
 
+/** Bands of two EQs in order (inner first), or undefined when neither changes anything. */
+function chainEq(inner: Eq | null | undefined, outer: Eq | null | undefined): EqBand[] | undefined {
+  const bands = [...activeBands(inner), ...activeBands(outer)]
+  return bands.length ? bands : undefined
+}
+
 export const dbToGain = (db: number): number => (db <= SILENT_DB ? 0 : Math.pow(10, db / 20))
 export const gainToDb = (g: number): number => (g > 0 ? 20 * Math.log10(g) : -Infinity)
 
 export function audioMix(s: { audioMix?: Partial<AudioMix> | null }): AudioMix {
   return { ...DEFAULT_AUDIO_MIX, ...(s.audioMix ?? {}) }
+}
+
+/** Loudness targets offered for normalization (integrated LUFS). */
+export const LOUDNESS_TARGETS = [
+  { lufs: -14, label: '-14 LUFS (streaming sites)' },
+  { lufs: -16, label: '-16 LUFS (podcasts, mobile)' },
+  { lufs: -23, label: '-23 LUFS (broadcast)' }
+]
+
+export interface Loudness {
+  /** What was measured (see `loudnessKey`). */
+  key: string
+  /** Integrated loudness of the mix after the master EQ, before any gain; null when silent. */
+  lufs: number | null
+}
+
+/** Largest boost normalization applies to a quiet mix (dB). */
+export const MAX_NORMALIZE_BOOST = 20
+
+/** The one gain normalization applies, in dB (rounded so the preview and the export use the same number). */
+export function normalizeGain(lufs: number | null, target: number): number {
+  if (lufs === null) return 0
+  return Math.round(Math.max(-40, Math.min(MAX_NORMALIZE_BOOST, target - lufs)) * 100) / 100
+}
+
+/** 53-bit string hash (cyrb53). */
+function hash(s: string): string {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+
+/**
+ * What a loudness measurement depends on: every event, the master EQ and the length (not the master
+ * gain or limiter, which come after normalization). The preview only uses a measurement whose key matches.
+ */
+export function loudnessKey(events: AudioEvent[], mix: AudioMix, duration: number): string {
+  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null])
+  return hash(JSON.stringify([ev, activeBands(mix.eq), Math.round(duration * 1000)]))
 }
 
 /** A linear fade (FFmpeg `afade`'s default curve): `in` rises from silence, `out` falls to it. Seconds from the event start. */
@@ -40,9 +93,11 @@ export interface AudioEvent {
   duration: number
   /** The source's length when it loops (a clip longer than its video), else null. */
   loop: number | null
-  /** Linear gain from the clip, its panel or track and its group; the master comes after. */
+  /** Linear gain from the clip, its panel or track and its group (EQ output gains included); the master comes after. */
   gain: number
   fades: Fade[]
+  /** EQ bands in order (the clip's, then its panel's or track's), applied before the gain and fades. */
+  eq?: EqBand[]
 }
 
 export function fadeGain(fades: Fade[], t: number): number {
@@ -178,8 +233,10 @@ export function isLegacyMix(project: Pick<Project, 'audio' | 'render' | 'panels'
     m.musicGain === 0 &&
     m.master === 0 &&
     !m.limiter &&
+    !m.eq &&
+    !m.normalize &&
     !(m.autoCrossfade > 0) &&
-    project.audio.every((t) => !t.gain) &&
+    project.audio.every((t) => !t.gain && !t.mute && !t.eq) &&
     !a.layers?.some((l) => l.sound && !l.hidden)
   )
 }
@@ -211,7 +268,7 @@ function take(taken: [number, number][], a: number, b: number): void {
   }
 }
 
-/** Every sound event of an arrangement, ordered by start time. */
+/** Every sound event of an arrangement (with effects resolved: `effectiveArrangement`), ordered by start time. */
 export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media' | 'layerMedia'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
   const s = project.render
   const F = s.fps
@@ -226,11 +283,11 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
   // Video sound.
   if (!mix.panelsMute) {
     const byId = mediaById ?? new Map(project.media.map((m) => [m.id, m]))
-    const sj = sceneJoins(a, F, transitionDefaults(s).scenes)
+    const sj = sceneJoins(a, F, CUT)
     const sceneTrims = trimsOf(sj.joins)
     const laneCache = new Map<object, Joins>()
     const sharedTaken = new Map<string, [number, number][]>()
-    const defClip = transitionDefaults(s).clips
+    const defClip = CUT
     a.scenes.forEach((scene, si) => {
       const { f0: sf0, f1: sf1 } = sceneFrames(scene, F)
       const sceneLen = sf1 - sf0
@@ -251,7 +308,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         }
         const trims = trimsOf(joins.joins)
         const offF = Math.round(p.offset * F)
-        const panelDb = (cfg?.gain ?? 0) + mix.panelsGain
+        const panelDb = (cfg?.gain ?? 0) + mix.panelsGain + eqOutputDb(cfg?.eq)
         lane.clips.forEach((clip, ci) => {
           const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
@@ -259,7 +316,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           const w0 = Math.max(f0, offF)
           const w1 = Math.min(f0 + play, offF + sceneLen)
           if (w1 <= w0) return
-          const gain = dbToGain((clip.gain ?? 0) + panelDb)
+          const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
           if (gain <= 0) return
           const at = (sf0 + w0 - offF) / F
           const duration = (w1 - w0) / F
@@ -282,6 +339,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
             gain,
             fades
           }
+          const eq = chainEq(clip.eq, cfg?.eq)
+          if (eq) base.eq = eq
           if (!mix.sharedOnce) {
             events.push({ ...base, fades: withEnd(at, duration, fades) })
             return
@@ -310,18 +369,19 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
     const tl = musicTimeline(clips, mix.autoCrossfade)
     clips.forEach((c, i) => {
       const track = tracks.get(c.sourceId)
-      if (!track || track.missing) return
+      if (!track || track.missing || track.mute) return
       const at = tl[i].start
       if (at >= total) return
       const duration = Math.min(c.duration, total - at)
       if (duration <= 1e-4) return
-      const gain = dbToGain((c.gain ?? 0) + (track.gain ?? 0) + mix.musicGain)
+      const gain = dbToGain((c.gain ?? 0) + eqOutputDb(c.eq) + (track.gain ?? 0) + eqOutputDb(track.eq) + mix.musicGain)
       if (gain <= 0) return
       const fades: Fade[] = []
       const fadeIn = Math.max(c.fadeIn ?? 0, tl[i].crossfade)
       const fadeOut = Math.max(c.fadeOut ?? 0, tl[i + 1]?.crossfade ?? 0)
       if (fadeIn > 0) fades.push({ type: 'in', start: 0, length: Math.min(fadeIn, c.duration) })
       if (fadeOut > 0) fades.push({ type: 'out', start: c.duration - Math.min(fadeOut, c.duration), length: Math.min(fadeOut, c.duration) })
+      const eq = chainEq(c.eq, track.eq)
       events.push({
         channel: 'music',
         key: `music:${c.id}`,
@@ -331,7 +391,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         duration,
         loop: null,
         gain,
-        fades: withEnd(at, duration, fades)
+        fades: withEnd(at, duration, fades),
+        ...(eq ? { eq } : {})
       })
     })
   }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readdir, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
@@ -11,8 +11,9 @@ import { overlayPaths } from './overlays'
 import { describeBatch, formatEncoderNow, sampleBatch, type BatchStats } from './render'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
-import { workRoot } from './work'
+import { testFree, workRoot } from './work'
 import {
+  audioBps,
   BASIS_LABELS,
   CRITICAL_FREE,
   batchSpace,
@@ -25,6 +26,7 @@ import {
   fixedSeconds,
   overallStatus,
   priorStages,
+  partKeyframeFactor,
   priorVideoBytes,
   SEG_KINDS,
   SEGMENT_BYTES_PER_MPF,
@@ -41,7 +43,9 @@ import {
   type SpaceItem,
   type Volume
 } from '../shared/estimate'
-import { formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import { audioSummary } from '../shared/audioQuality'
+import { exportAudio, exportRange, formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import type { RenderPart } from '../shared/jobs'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -133,9 +137,8 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
     if (ms === undefined || stats.fellBack.includes(p.stage) || prior < 0.15 || ms < 150) continue
     records.push({ ...tag, key: p.key, prior, actual: ms / 1000 })
   }
-  const audio = w.audio.mode === 'none' ? 0 : (192_000 * (w.outFrames / w.fps)) / 8
-  const video = stats.outputBytes - (w.audioCodec === 'pcm' ? (48000 * 2 * 3 * w.outFrames) / w.fps : w.audioCodec === 'opus' ? audio * (160 / 192) : audio)
-  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
+  const video = stats.outputBytes - (w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8)
+  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video / partKeyframeFactor(w).mid })
   const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
   if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
   await addRecords(records)
@@ -209,22 +212,6 @@ async function signaturesFor(paths: string[], signal: AbortSignal): Promise<{ ma
 
 // ---------- drives ----------
 
-/**
- * Test only: `MONTAGE_TEST_DISK` names a JSON file like {"C:": 2e9, "D:": "unavailable"} that
- * overrides free space per drive (re-read on every check). Honoured only with a throwaway data folder.
- */
-function testFree(name: string): number | null | undefined {
-  const file = process.env['MONTAGE_USER_DATA'] ? process.env['MONTAGE_TEST_DISK'] : undefined
-  if (!file || !existsSync(file)) return undefined
-  try {
-    const v = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[name.toUpperCase()]
-    if (v === 'unavailable') return null
-    return typeof v === 'number' ? v : undefined
-  } catch {
-    return undefined
-  }
-}
-
 export interface DriveInfo {
   id: string
   name: string
@@ -252,6 +239,7 @@ export interface SnapshotBatch {
   index: number
   out?: string
   panel?: PanelFile
+  parts?: RenderPart[]
 }
 
 export interface ExportSnapshot {
@@ -314,19 +302,19 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       await yieldNow()
       if (signal.aborted) throw new Error('cancelled')
       const p = b.panel ? panelProject(r.project, b.panel) : r.project
-      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf })
+      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf, parts: b.parts?.length })
     }
   }
   const machine = machineFor(plan)
-  const range = snap.request?.scope === 'range' ? snap.request.range : undefined
+  const range = exportRange(snap.request)
   const count = snap.batches.length
   const workloads: BatchWorkload[] = []
   for (const b of snap.batches) {
     await yieldNow()
     if (signal.aborted) throw new Error('cancelled')
-    const label = b.panel ? `Panel ${b.panel.panel + 1}` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
+    const label = b.panel ? `Panel ${b.panel.panel + 1}` : b.parts ? `${b.parts.length} parts` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
     const p = b.panel ? panelProject(project, b.panel) : project
-    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf }))
+    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf, parts: b.parts?.length }))
   }
   await yieldNow()
   if (signal.aborted) throw new Error('cancelled')
@@ -391,6 +379,12 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   if (w0 && w0.finalEncoder !== 'x264' && compose?.split?.bound === 'filter' && compose.mid > 5) {
     notes.push(`The graphics card encodes, but laying out ${w0.panels > 1 ? `${w0.panels} panels` : 'the picture'} runs on the CPU and sets the pace.`)
   }
+  const parts = snap.batches[0]?.parts
+  if (parts && w0) {
+    notes.push(
+      `${parts.length.toLocaleString('en-US')} parts of about ${(w0.outFrames / parts.length / w0.fps).toFixed(1)} s each: the picture is composed once, then each part gets its sound and is checked on its own. Finished parts are kept if the export stops.`
+    )
+  }
   if (workloads.some((w) => w.segments.shared > 0)) {
     notes.push(
       aheadRenders.length
@@ -406,7 +400,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     W: w0?.W ?? 0,
     H: w0?.H ?? 0,
     fps: project.render.fps,
-    formatLabel: fmt.label,
+    formatLabel: `${fmt.label.replace(/ \+ .*$/, '')} + ${audioSummary(exportAudio(project.render))}`,
     encoderLabel: formatEncoderLabel(fmt, finalEnc.encoder),
     qualityDetail: qualityDetail(fmt, project.render.quality ?? 'standard', finalEnc.encoder.kind),
     outputs: snap.batches.map((b) => (b.out ? path.basename(b.out) : '')),
@@ -476,7 +470,7 @@ export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, r
   const bad = needs.find((n) => n.status === 'insufficient')
   if (!bad) return null
   const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`)
-  return `Not enough disk space on ${bad.name}: at least ${size(bad.need.low)} is needed with ${size(CRITICAL_FREE)} left over, and ${size(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free.`
+  return `Not enough disk space on ${bad.name} (at least ${size(bad.need.low)} is needed with ${size(CRITICAL_FREE)} left over, and ${size(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free).`
 }
 
 /** Space items for one workload with the current measurements (for checks during a job). */

@@ -1,7 +1,8 @@
 import type { LayerPreset, MediaItem, Project } from '../types'
 import { gutterPx, panelRects, parseResolution, type PxRect } from './layouts'
-import type { Arrangement, Layer, ShapeStyle } from './model'
-import { sceneFrames } from './resolve'
+import type { Arrangement, BlendMode, ClipInstance, Layer, Scene, ShapeStyle } from './model'
+import { OVERLAY_PRESETS } from './overlayPresets'
+import { clipFrames, sceneFrames } from './resolve'
 
 /**
  * Overlay layers, worked out the same way for the preview and the export: which frames show a
@@ -18,9 +19,63 @@ export interface PlacedLayer {
   f1: number
   /** Box in output pixels before rotation. */
   box: PxRect
-  /** Panel rectangle a panel layer is cut off at. */
+  /** Panel rectangle a panel or clip layer is cut off at. */
   clip: PxRect | null
   item?: MediaItem
+  /**
+   * Whole-frame layers: panel rectangles cut out of the layer for frames [f0, f1) (clips set to
+   * mask whole-frame overlays). Output pixels and frames.
+   */
+  masks?: OverlayMask[]
+  /** Made by an overlay rule for this clip (not in `arrangement.layers`). */
+  rule?: { clip: string }
+}
+
+export interface OverlayMask {
+  rect: PxRect
+  f0: number
+  f1: number
+}
+
+/** Blend of a layer; unset is normal. */
+export const blendOf = (l: Pick<Layer, 'blend'>): BlendMode => l.blend ?? 'normal'
+
+/** Where a clip shows: its scene, its panel's position in the scene and its output frames [f0, f1). */
+export interface ClipPlace {
+  scene: Scene
+  /** Index into `scene.panels` (and the scene's panel rectangles). */
+  k: number
+  clip: ClipInstance
+  f0: number
+  f1: number
+}
+
+/** The scene and panel position of a clip (not in a mirror panel), or null. */
+export function clipPanel(a: Arrangement, id: string): { scene: Scene; k: number } | null {
+  for (const scene of a.scenes) {
+    const k = scene.panels.findIndex((p) => p.mirrorOf === null && p.clips.some((c) => c.id === id))
+    if (k >= 0) return { scene, k }
+  }
+  return null
+}
+
+/** Every clip's place, by clip id (mirror panels show their source's clips and add none). */
+export function clipPlaces(a: Arrangement, fps: number): Map<string, ClipPlace> {
+  const out = new Map<string, ClipPlace>()
+  for (const scene of a.scenes) {
+    const sf = sceneFrames(scene, fps)
+    scene.panels.forEach((panel, k) => {
+      if (panel.mirrorOf !== null) return
+      const off = Math.round(panel.offset * fps)
+      for (const clip of panel.clips) {
+        const cf = clipFrames(clip, fps)
+        const f0 = sf.f0 + Math.max(0, cf.f0 - off)
+        const f1 = Math.min(sf.f1, sf.f0 + cf.f0 + cf.frames - off)
+        if (f1 > f0) out.set(clip.id, { scene, k, clip, f0, f1 })
+      }
+    })
+  }
+  return out
 }
 
 export const layerItem = (p: Pick<Project, 'layerMedia'>, l: Layer): MediaItem | undefined =>
@@ -33,11 +88,15 @@ export function clipLength(l: Layer, item: MediaItem | undefined): number | null
 }
 
 /** Output frames [f0, f1) the layer shows on, or null (scene gone, nothing left, hidden past its clip). */
-export function layerFrames(l: Layer, a: Arrangement, fps: number, item?: MediaItem): { f0: number; f1: number } | null {
+export function layerFrames(l: Layer, a: Arrangement, fps: number, item?: MediaItem, places?: Map<string, ClipPlace>): { f0: number; f1: number } | null {
   const total = Math.round(a.duration * fps)
   let lo = 0
   let hi = total
-  if (l.scene !== undefined) {
+  if (l.target === 'clip') {
+    const at = l.clip ? (places ?? clipPlaces(a, fps)).get(l.clip) : undefined
+    if (!at) return null
+    ;({ f0: lo, f1: hi } = at)
+  } else if (l.scene !== undefined) {
     const scene = a.scenes.find((s) => s.id === l.scene)
     if (!scene) return null
     ;({ f0: lo, f1: hi } = sceneFrames(scene, fps))
@@ -51,8 +110,19 @@ export function layerFrames(l: Layer, a: Arrangement, fps: number, item?: MediaI
 }
 
 /** The rectangle a layer is positioned in: the frame, or its panel in its scene. */
-export function targetRect(l: Pick<Layer, 'target' | 'scene' | 'panel'>, a: Arrangement, W: number, H: number, gutter: number): PxRect | null {
+export function targetRect(
+  l: Pick<Layer, 'target' | 'scene' | 'panel' | 'clip'>,
+  a: Arrangement,
+  W: number,
+  H: number,
+  gutter: number,
+  places?: Map<string, ClipPlace>
+): PxRect | null {
   if (l.target === 'frame') return { x: 0, y: 0, w: W, h: H }
+  if (l.target === 'clip') {
+    const at = l.clip ? (places?.get(l.clip) ?? clipPanel(a, l.clip)) : null
+    return at ? (panelRects(at.scene.layout, W, H, gutter)[at.k] ?? null) : null
+  }
   const scene = a.scenes.find((s) => s.id === l.scene)
   if (!scene) return null
   const k = scene.panels.findIndex((p) => p.index === l.panel)
@@ -79,23 +149,87 @@ export function rotatedSize(w: number, h: number, deg: number): { w: number; h: 
   return { w: Math.ceil(Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))), h: Math.ceil(Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) }
 }
 
-/** Every layer that shows somewhere, bottom first. */
+/**
+ * Every layer that shows somewhere, bottom first: overlays repeated inside panels by overlay rules
+ * (resolved arrangements only), then the project's layers in their order. Whole-frame layers carry
+ * the panel masks of clips set to mask them.
+ */
 export function placeLayers(p: Pick<Project, 'layerMedia' | 'render' | 'arrangement'>, a: Arrangement = p.arrangement): PlacedLayer[] {
   const layers = a.layers ?? []
-  if (!layers.length) return []
+  const ruled = a.scenes.some((s) => s.panels.some((sp) => sp.clips.some((c) => c.overlays?.length || c.overlayMask)))
+  if (!layers.length && !ruled) return []
+  const fps = p.render.fps
   const [W, H] = parseResolution(p.render.resolution)
   const gutter = gutterPx(p.render, W, H)
+  const places = ruled || layers.some((l) => l.target === 'clip') ? clipPlaces(a, fps) : new Map<string, ClipPlace>()
   const out: PlacedLayer[] = []
+  const masks: OverlayMask[] = []
+  for (const at of places.values()) {
+    const rect = panelRects(at.scene.layout, W, H, gutter)[at.k]
+    if (!rect) continue
+    if (at.clip.overlayMask) masks.push({ rect, f0: at.f0, f1: at.f1 })
+    at.clip.overlays?.forEach((look, i) => {
+      const layer: Layer = {
+        id: `rule:${at.clip.id}:${i}`,
+        name: OVERLAY_PRESETS[look.preset.kind]?.label ?? 'Overlay',
+        preset: look.preset,
+        target: 'clip',
+        clip: at.clip.id,
+        start: 0,
+        duration: (at.f1 - at.f0) / fps,
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        ...(look.opacity !== undefined ? { opacity: look.opacity } : {}),
+        ...(look.blend ? { blend: look.blend } : {})
+      }
+      out.push({ layer, index: -1, f0: at.f0, f1: at.f1, box: { ...rect }, clip: rect, rule: { clip: at.clip.id } })
+    })
+  }
   layers.forEach((layer, index) => {
     if (layer.hidden) return
     const item = layerItem(p, layer)
-    if (layer.sourceId ? !item || item.missing : !layer.shape) return
-    const frames = layerFrames(layer, a, p.render.fps, item)
-    const t = frames && targetRect(layer, a, W, H, gutter)
+    if (layer.sourceId ? !item || item.missing : !layer.shape && !layer.preset) return
+    const frames = layerFrames(layer, a, fps, item, places)
+    const t = frames && targetRect(layer, a, W, H, gutter, places)
     if (!frames || !t) return
-    out.push({ layer, index, ...frames, box: layerBox(layer, t), clip: layer.target === 'panel' ? t : null, item })
+    const pl: PlacedLayer = { layer, index, ...frames, box: layerBox(layer, t), clip: layer.target === 'frame' ? null : t, item }
+    if (layer.target === 'frame') {
+      const mine = masks.filter((m) => m.f0 < frames.f1 && m.f1 > frames.f0)
+      if (mine.length) pl.masks = mine
+    }
+    out.push(pl)
   })
   return out
+}
+
+/** One overlay showing over a clip, for the inspector's effective-layer list. */
+export interface LayerOverClip {
+  id: string
+  name: string
+  /** frame: drawn once over the whole picture; panel / clip: a layer cut to this panel; rule: repeated in panels by an overlay rule. */
+  kind: 'frame' | 'panel' | 'clip' | 'rule'
+  /** A whole-frame layer this clip's mask cuts away over its panel. */
+  masked: boolean
+}
+
+/** The overlays showing at some point while clip `id` shows, top first. `a` should be resolved (`effectiveArrangement`). */
+export function layersOverClip(p: Pick<Project, 'layerMedia' | 'render' | 'arrangement'>, a: Arrangement, id: string): LayerOverClip[] {
+  const at = clipPlaces(a, p.render.fps).get(id)
+  if (!at) return []
+  const panel = at.scene.panels[at.k]
+  return placeLayers(p, a)
+    .filter((pl) => {
+      if (pl.f0 >= at.f1 || pl.f1 <= at.f0) return false
+      const l = pl.layer
+      if (pl.rule) return pl.rule.clip === id
+      if (l.target === 'clip') return l.clip === id
+      if (l.target === 'panel') return l.scene === at.scene.id && l.panel === panel.index
+      return true
+    })
+    .map((pl) => ({ id: pl.layer.id, name: pl.layer.name, kind: pl.rule ? 'rule' : pl.layer.target, masked: pl.layer.target === 'frame' && !!at.clip.overlayMask }) as LayerOverClip)
+    .reverse()
 }
 
 /** Opacity of frame `k` (0-based) of a layer showing for `n` frames: its opacity, faded in and out. */
@@ -189,7 +323,7 @@ export const shapeScale = (W: number, H: number): number => Math.min(W, H) / 108
 // ---------- Edits (pure: each returns a new layer list) ----------
 
 /** What linked copies share. Timing, scope, lock, visibility and name stay per copy. */
-export const LOOK_KEYS = ['sourceId', 'shape', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'fadeIn', 'fadeOut', 'in', 'end', 'sound', 'gain'] as const satisfies readonly (keyof Layer)[]
+export const LOOK_KEYS = ['sourceId', 'shape', 'preset', 'blend', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'fadeIn', 'fadeOut', 'in', 'end', 'sound', 'gain'] as const satisfies readonly (keyof Layer)[]
 
 const isLook = (k: string): boolean => (LOOK_KEYS as readonly string[]).includes(k)
 
@@ -291,8 +425,19 @@ function corner(aspect: number, targetAspect: number, cx: 0 | 1, cy: 0 | 1): Pic
 
 /** A preset's look applied to a layer (the file stays). */
 export function presetLook(p: LayerPreset, l: Layer): Partial<Layer> {
-  const look: Partial<Layer> = { x: p.look.x, y: p.look.y, w: p.look.w, h: p.look.h, rotation: p.look.rotation, opacity: p.look.opacity, fadeIn: p.look.fadeIn, fadeOut: p.look.fadeOut }
+  const look: Partial<Layer> = {
+    x: p.look.x,
+    y: p.look.y,
+    w: p.look.w,
+    h: p.look.h,
+    rotation: p.look.rotation,
+    opacity: p.look.opacity,
+    fadeIn: p.look.fadeIn,
+    fadeOut: p.look.fadeOut,
+    blend: p.look.blend
+  }
   if (l.shape && p.look.shape) look.shape = p.look.shape
+  if (l.preset && p.look.preset) look.preset = p.look.preset
   return look
 }
 

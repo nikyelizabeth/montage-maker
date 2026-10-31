@@ -1,5 +1,8 @@
-import type { FilterName, Flip, MediaItem, Transition } from '../types'
-import type { Arrangement, ClipInstance, Rect, Scene, ScenePanel } from './model'
+import { cleanTitle } from '../titles'
+import type { Eq, FilterName, Flip, MediaItem, Transition } from '../types'
+import { cleanEq } from './eq'
+import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
+import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 
 /**
  * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
@@ -141,6 +144,7 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
   return found.map((l) => {
     const copy: ClipInstance = structuredCloneClip(l.clip)
     copy.id = freshId(l.panel, l.clip.id)
+    copyPicks(a, l.clip.id, copy.id)
     const at = l.panel.clips.findIndex((c) => c.id === l.clip.id)
     l.panel.clips.splice(at + 1, 0, copy)
     return { scene: l.scene.id, panel: l.panel.id, clip: copy.id }
@@ -150,7 +154,7 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
 const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
   ...c,
   ...(c.crop ? { crop: { ...c.crop } } : {}),
-  ...(c.transition ? { transition: { ...c.transition } } : {})
+  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {})
 })
 
 /** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
@@ -186,7 +190,10 @@ export function moveClips(a: Arrangement, refs: ClipRef[], target: MoveTarget): 
   const taken = new Set<string>()
   const placed = clips.map((c) => {
     const copy = structuredCloneClip(c)
-    if (dest.clips.some((d) => d.id === copy.id) || taken.has(copy.id)) copy.id = freshId(dest, copy.id, taken)
+    if (dest.clips.some((d) => d.id === copy.id) || taken.has(copy.id)) {
+      copy.id = freshId(dest, copy.id, taken)
+      copyPicks(a, c.id, copy.id)
+    }
     taken.add(copy.id)
     return copy
   })
@@ -234,9 +241,10 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
   const play = c.duration - c.hold
   const second = structuredCloneClip(c)
   second.id = freshId(l.panel, c.id)
+  copyPicks(a, c.id, second.id)
   second.duration = Math.round((c.duration - at) * fps) / fps
   // The halves play on seamlessly, whatever the default transition.
-  second.transition = { kind: 'cut', duration: 0 }
+  setScope(second, 'transition', { mode: 'off' })
   if (at < play - 1e-9) {
     second.hold = c.hold
     setIn(second, (c.in ?? 0) + at, item)
@@ -253,25 +261,55 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
 }
 
 export interface ClipFields {
-  filter?: FilterName
+  /** 'inherit': follow the panel, scene and project. */
+  filter?: FilterName | 'inherit'
   flip?: Flip
   crop?: Rect | null
-  /** Null: use the default transition. */
+  /** Null: follow the panel, scene and project. */
   transition?: Transition | null
   /** dB; 0 removes it. */
   gain?: number
+  /** Overlay presets inside the clip's panel: null follows the panel, scene and project; [] is none. */
+  overlay?: OverlayLook[] | null
+  overlayMask?: boolean
+  /** Whole effect settings per category (null: Reset to inherited). */
+  rules?: ClipRules
+  /** This use's title; null or empty shows the media's title again. */
+  title?: string | null
+  /** The clip's EQ; null (or an EQ that changes nothing) removes it. */
+  eq?: Eq | null
+}
+
+export interface ClipRules {
+  filter?: Scoped<FilterRule> | null
+  transition?: Scoped<TransitionRule> | null
+  overlay?: Scoped<OverlayRule> | null
 }
 
 export function setClipFields(c: ClipInstance, f: ClipFields): void {
-  if (f.transition !== undefined) {
-    if (f.transition) c.transition = { ...f.transition }
-    else delete c.transition
+  if (f.rules) for (const [k, v] of Object.entries(f.rules) as ['filter' | 'transition' | 'overlay', Scoped<never> | null][]) putScope(c, k, v ? (JSON.parse(JSON.stringify(v)) as Scoped<never>) : null)
+  if (f.overlay !== undefined)
+    setScope(c, 'overlay', f.overlay === null ? null : f.overlay.length ? { mode: 'override', value: { pick: 'stack', options: [f.overlay] } } : { mode: 'off' })
+  if (f.overlayMask !== undefined) {
+    if (f.overlayMask) c.overlayMask = true
+    else delete c.overlayMask
   }
+  if (f.title !== undefined) {
+    const t = f.title ? cleanTitle(f.title) : undefined
+    if (t) c.title = t
+    else delete c.title
+  }
+  if (f.transition !== undefined) setScope(c, 'transition', f.transition ? transitionScope(f.transition) : null)
   if (f.gain !== undefined) {
     if (f.gain) c.gain = Math.max(-60, Math.min(24, f.gain))
     else delete c.gain
   }
-  if (f.filter !== undefined) c.filter = f.filter
+  if (f.eq !== undefined) {
+    const eq = cleanEq(f.eq)
+    if (eq) c.eq = eq
+    else delete c.eq
+  }
+  if (f.filter !== undefined) setScope(c, 'filter', f.filter === 'inherit' ? null : filterScope(f.filter))
   if (f.flip !== undefined) {
     if (f.flip === 'none') delete c.flip
     else c.flip = f.flip

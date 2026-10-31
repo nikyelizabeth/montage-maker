@@ -151,7 +151,7 @@ test('version 2 projects migrate to the arrangement they always rendered', () =>
   const v2 = { version: 2 as const, media: r.media, audio: r.audio, render: r.render, panels: r.panels, seed: r.seed }
   assert.equal(isLegacyProject(v2), true)
   const p = normalizeProject(JSON.parse(JSON.stringify(v2)))
-  assert.equal(p.version, 3)
+  assert.equal(p.version, 4)
   assert.equal(isLegacyProject(p), false)
   sameClips(sceneTimeline(p.arrangement, p.media), buildTimeline(r.media, r.audio, r.panels, r.render, r.seed))
   // Version 1 files (no panels/seed) still open.

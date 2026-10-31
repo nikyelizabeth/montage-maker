@@ -1,21 +1,34 @@
+import type { FilterStep } from '../../../shared/montage/effects'
+import { strengthOf } from '../../../shared/montage/filters'
 import type { PxRect } from '../../../shared/montage/layouts'
 import { fitRect } from '../../../shared/montage/resolve'
 import type { FilterName, FitMode, Flip } from '../../../shared/types'
 import type { Frame } from './decoders'
+import { filterGL, type FilterGL } from './filtergl'
+import { transitionGL, type ShapedFrame } from './transitiongl'
 
 /**
- * Canvas equivalents of the export's FFmpeg filters (`render.ts` FILTERS). `eq` and CSS filters use
- * the same contrast/saturation maths; `eq` brightness is additive, approximated here, and the
- * export's extra sharpening isn't reproduced.
+ * CSS approximations of the filters, used only where WebGL2 isn't available (the WebGL pass in
+ * `filtergl.ts` matches the export). Sharpening, the vignette and colour fringes have no CSS form.
  */
-const CSS_FILTERS: Record<FilterName, string> = {
-  none: '',
-  colorBoost: 'saturate(1.6) contrast(1.08) brightness(1.04)',
-  contrastSharpen: 'contrast(1.3) saturate(1.1)',
-  invert: 'invert(1)'
+const CSS_FILTERS: Record<FilterName, (s: number) => string> = {
+  none: () => '',
+  colorBoost: (s) => `saturate(${1 + 0.6 * s}) contrast(${1 + 0.08 * s}) brightness(${1 + 0.04 * s})`,
+  contrastSharpen: (s) => `contrast(${1 + 0.3 * s}) saturate(${1 + 0.1 * s})`,
+  sepia: (s) => `sepia(${s})`,
+  invert: (s) => `invert(${s})`,
+  vignette: () => '',
+  bwContrast: (s) => `grayscale(${s}) contrast(${1 + 0.6 * s})`,
+  warm: (s) => `sepia(${0.2 * s}) saturate(${1 + 0.15 * s})`,
+  cool: (s) => `hue-rotate(${-12 * s}deg) saturate(${1 + 0.05 * s})`,
+  chromatic: () => ''
 }
 
-export const cssFilter = (names: FilterName[]): string => names.map((n) => CSS_FILTERS[n]).filter(Boolean).join(' ') || 'none'
+export const cssFilter = (steps: FilterStep[]): string =>
+  steps
+    .map((f) => CSS_FILTERS[f.name]?.(strengthOf(f)) ?? '')
+    .filter(Boolean)
+    .join(' ') || 'none'
 
 /** Gaussian radius matching the export's `boxblur=r:2` (two box passes) for blurred bars. */
 export const blurSigma = (boxRadius: number): number => Math.sqrt(((2 * boxRadius + 1) ** 2 - 1) / 6)
@@ -25,7 +38,10 @@ export interface PanelPaint {
   rect: PxRect
   flip: Flip
   frame: Frame | null
+  /** CSS form of `steps` (without WebGL2). */
   filter: string
+  /** Filters of the picture, in order (drawn through the WebGL pass). */
+  steps?: FilterStep[]
   /** Fit or Fill for this picture (Adaptive already decided). */
   fit: Exclude<FitMode, 'adaptive'>
   focusX: number
@@ -40,6 +56,8 @@ export interface PanelPaint {
   alpha?: number
   /** A fade: the cell covered by this colour at this opacity. */
   veil?: { color: string; alpha: number }
+  /** A shaped transition: this cell mixed over the one drawn before it (whole cells, as the export's handles are). */
+  shaped?: ShapedFrame
 }
 
 /** The part of the frame a panel draws from, in frame pixels. */
@@ -56,12 +74,21 @@ let scratch: OffscreenCanvas | null = null
  * The blurred, cropped copy behind a fitted picture. FFmpeg's blur repeats the edge pixels, while a
  * canvas blur fades into transparency, so the copy is first extended by its own edge pixels.
  */
-function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: number, scale: number): void {
+function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: number, scale: number, gl: FilterGL | null): void {
   const f = p.frame!
   const src = sourceRegion(p)
-  const b = fitRect(src.w, src.h, w, h, 'cover')
+  let b = fitRect(src.w, src.h, w, h, 'cover')
   b.sx += src.x
   b.sy += src.y
+  let source: CanvasImageSource = f.source
+  let css = p.filter === 'none' ? '' : p.filter
+  // The export filters the cell-sized copy, then blurs it.
+  const out = gl && p.steps?.length ? gl.run(f.source, f.w, f.h, { x: b.sx, y: b.sy, w: b.sw, h: b.sh }, Math.ceil(w * scale), Math.ceil(h * scale), p.steps, w, h) : null
+  if (out) {
+    source = out.canvas
+    b = { ...b, sx: out.x, sy: out.y, sw: out.w, sh: out.h }
+    css = ''
+  }
   const m = Math.ceil(p.blur * 3)
   const cw = Math.ceil((w + 2 * m) * scale)
   const ch = Math.ceil((h + 2 * m) * scale)
@@ -85,9 +112,10 @@ function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: 
     [b.sy, b.sh, m, h],
     [b.sy + b.sh - ky, ky, m + h, m]
   ]
-  for (const [sx, sw, dx, dw] of cols) for (const [sy, sh, dy, dh] of rows) s.drawImage(f.source, sx, sy, sw, sh, dx, dy, dw, dh)
-  g.filter = `${p.filter === 'none' ? '' : p.filter} blur(${(p.blur * scale).toFixed(2)}px)`.trim()
+  for (const [sx, sw, dx, dw] of cols) for (const [sy, sh, dy, dh] of rows) s.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh)
+  g.filter = `${css} blur(${(p.blur * scale).toFixed(2)}px)`.trim()
   g.drawImage(scratch, 0, 0, cw, ch, -m, -m, cw / scale, ch / scale)
+  g.filter = 'none'
 }
 
 /**
@@ -102,55 +130,114 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
   for (const p of panels) {
-    const { x, y, w, h } = p.rect
-    g.save()
-    g.setTransform(scale, 0, 0, scale, 0, 0)
-    g.beginPath()
-    g.rect(x, y, w, h)
-    g.clip()
-    if (p.alpha !== undefined) {
-      // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
-      g.globalAlpha = p.alpha
-      g.fillStyle = background
-      g.fillRect(x, y, w, h)
+    if (p.shaped) paintShaped(g, scale, background, p, p.shaped)
+    else paintPanel(g, scale, background, p)
+  }
+}
+
+let shapedLayer: CanvasRenderingContext2D | null = null
+
+/** The incoming cell drawn on its own, then mixed with the outgoing one already on `g`. */
+function paintShaped(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint, f: ShapedFrame): void {
+  const c = g.canvas
+  if (!shapedLayer) shapedLayer = document.createElement('canvas').getContext('2d', { alpha: false })!
+  const l = shapedLayer
+  if (l.canvas.width !== c.width || l.canvas.height !== c.height) {
+    l.canvas.width = c.width
+    l.canvas.height = c.height
+  }
+  const { x, y, w, h } = p.rect
+  l.setTransform(scale, 0, 0, scale, 0, 0)
+  l.fillStyle = background
+  l.fillRect(x, y, w, h)
+  l.imageSmoothingEnabled = true
+  l.imageSmoothingQuality = 'high'
+  paintPanel(l, scale, background, p)
+  const r = { x: Math.round(x * scale), y: Math.round(y * scale), w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) }
+  const out = transitionGL()?.run(c, c.width, c.height, r, l.canvas, c.width, c.height, r, r.w, r.h, f)
+  g.save()
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  // Without WebGL2 a crossfade stands in.
+  if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, r.x, r.y, r.w, r.h)
+  else {
+    g.globalAlpha = f.p
+    g.drawImage(l.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+  }
+  g.restore()
+}
+
+function paintPanel(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint): void {
+  const { x, y, w, h } = p.rect
+  g.save()
+  g.setTransform(scale, 0, 0, scale, 0, 0)
+  g.beginPath()
+  g.rect(x, y, w, h)
+  g.clip()
+  if (p.alpha !== undefined) {
+    // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
+    g.globalAlpha = p.alpha
+    g.fillStyle = background
+    g.fillRect(x, y, w, h)
+  }
+  g.translate(x, y)
+  // The export flips the whole padded cell (after letterboxing).
+  if (p.flip === 'h' || p.flip === 'hv') {
+    g.translate(w, 0)
+    g.scale(-1, 1)
+  }
+  if (p.flip === 'v' || p.flip === 'hv') {
+    g.translate(0, h)
+    g.scale(1, -1)
+  }
+  if (p.frame) {
+    const src = sourceRegion(p)
+    const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
+    f.sx += src.x
+    f.sy += src.y
+    const gl = p.steps?.length ? filterGL() : null
+    if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
+      blurredCover(g, p, w, h, scale, gl)
     }
-    g.translate(x, y)
-    // The export flips the whole padded cell (after letterboxing).
-    if (p.flip === 'h' || p.flip === 'hv') {
-      g.translate(w, 0)
-      g.scale(-1, 1)
-    }
-    if (p.flip === 'v' || p.flip === 'hv') {
-      g.translate(0, h)
-      g.scale(1, -1)
-    }
-    if (p.frame) {
-      const src = sourceRegion(p)
-      const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
-      f.sx += src.x
-      f.sy += src.y
-      if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
-        blurredCover(g, p, w, h, scale)
-      }
+    const out = gl
+      ? gl.run(p.frame.source, p.frame.w, p.frame.h, { x: f.sx, y: f.sy, w: f.sw, h: f.sh }, Math.max(1, Math.round(f.dw * scale)), Math.max(1, Math.round(f.dh * scale)), p.steps!, f.dw, f.dh)
+      : null
+    if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, f.dx, f.dy, f.dw, f.dh)
+    else {
       g.filter = p.filter
       g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
       g.filter = 'none'
     }
-    if (p.veil && p.veil.alpha > 0) {
-      g.globalAlpha = Math.min(1, p.veil.alpha)
-      g.fillStyle = p.veil.color
-      g.fillRect(0, 0, w, h)
-    }
-    g.restore()
-    if (p.label && !p.frame) {
-      g.save()
-      g.setTransform(scale, 0, 0, scale, 0, 0)
-      g.fillStyle = 'rgba(255,255,255,0.55)'
-      g.font = `${Math.max(12, Math.round(h / 18))}px Segoe UI, sans-serif`
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      g.fillText(p.label, x + w / 2, y + h / 2)
-      g.restore()
-    }
   }
+  if (p.veil && p.veil.alpha > 0) {
+    g.globalAlpha = Math.min(1, p.veil.alpha)
+    g.fillStyle = p.veil.color
+    g.fillRect(0, 0, w, h)
+  }
+  g.restore()
+  if (p.label && !p.frame) {
+    g.save()
+    g.setTransform(scale, 0, 0, scale, 0, 0)
+    g.fillStyle = 'rgba(255,255,255,0.55)'
+    g.font = `${Math.max(12, Math.round(h / 18))}px Segoe UI, sans-serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(p.label, x + w / 2, y + h / 2)
+    g.restore()
+  }
+}
+
+/** Whole-picture filters over everything drawn on `g` so far; W x H is the export size. */
+export function filterFrame(g: CanvasRenderingContext2D, steps: FilterStep[], W: number, H: number): void {
+  if (!steps.length) return
+  const c = g.canvas
+  g.save()
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.globalAlpha = 1
+  const out = filterGL()?.run(c, c.width, c.height, { x: 0, y: 0, w: c.width, h: c.height }, c.width, c.height, steps, W, H)
+  if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, 0, 0, c.width, c.height)
+  else {
+    g.filter = cssFilter(steps)
+    g.drawImage(c, 0, 0)
+  }
+  g.restore()
 }

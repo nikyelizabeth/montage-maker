@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportEstimatePanel } from './ExportEstimate'
+import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
+import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
+import { PartList } from './PartList'
+import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
   EXPORT_FORMATS,
+  exportAudio,
   exportFormat,
   formatAvailability,
   formatTestId,
@@ -33,6 +39,8 @@ interface Props {
   onClose: () => void
   /** Quick Mode: the estimate's details stay brief. */
   quick: boolean
+  /** Opened from the toolbar estimate: the estimate details start open. */
+  openDetails?: boolean
 }
 
 type Orientation = 'landscape' | 'vertical' | 'square'
@@ -71,21 +79,18 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const a = project.arrangement
   const fmt = exportFormat(s.format)
   const [perf, setPerf] = useState<PerfSnapshot | null>(null)
-  const [scope, setScope] = useState<ExportScope>('full')
-  const [range, setRange] = useState(() => {
-    const picked = a.scenes.filter((x) => selectedScenes.includes(x.id))
-    return picked.length
-      ? { start: Math.min(...picked.map((x) => x.start)), end: Math.max(...picked.map((x) => x.start + x.duration)) }
-      : { start: 0, end: a.duration }
-  })
+  const draft = useExportDraft()
+  const { scope, split, countText, name, collision } = draft
+  const setScope = (v: ExportScope): void => editExportDraft({ scope: v })
+  const setRange = (v: { start: number; end: number }): void => editExportDraft({ range: v })
+  const setSplit = (v: PartSplit): void => editExportDraft({ split: v })
+  const setCountText = (v: string): void => editExportDraft({ countText: v })
+  const setPanels = (v: PanelFile[]): void => editExportDraft({ panels: v })
+  const setPicked = (v: number[]): void => editExportDraft({ picked: v })
+  const setName = (v: string): void => editExportDraft({ name: v })
+  const setCollision = (v: ExportRequest['collision']): void => editExportDraft({ collision: v })
   const content = a.scenes.find((x) => !x.card)
   const panelProblem = panelFilesProblem(project)
-  const [panels, setPanels] = useState<PanelFile[]>(() =>
-    (content?.panels ?? []).map((p) => ({ panel: p.index, sound: 'both', overlays: true }))
-  )
-  const [picked, setPicked] = useState<number[]>(() => (content?.panels ?? []).map((p) => p.index))
-  const [name, setName] = useState('')
-  const [collision, setCollision] = useState<ExportRequest['collision']>('number')
   const [targets, setTargets] = useState<ExportTargets | null>(null)
   const [presetName, setPresetName] = useState<string | null>(null)
   const [space, setSpace] = useState<SpaceStatus | null>(null)
@@ -95,20 +100,26 @@ export function ExportSetup(props: Props): React.JSX.Element {
     return window.api.perf.onChanged(setPerf)
   }, [])
 
+  // Selected scenes set the range, as they always have; otherwise the last range chosen for this project stays.
+  useEffect(() => {
+    const chosen = a.scenes.filter((x) => selectedScenes.includes(x.id))
+    if (chosen.length) setRange({ start: Math.min(...chosen.map((x) => x.start)), end: Math.max(...chosen.map((x) => x.start + x.duration)) })
+    setExportDialogOpen(true)
+    return () => setExportDialogOpen(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const tests = perf?.hardware.formatTests
   const testing = !perf || perf.hardware.state !== 'ready' || !!perf.hardware.formatsTesting
   const availability = useMemo(() => new Map(EXPORT_FORMATS.map((f) => [f.id, formatAvailability(f, tests, testing)])), [tests, testing])
   const current = availability.get(fmt.id)!
   const shown = EXPORT_FORMATS.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
 
-  const rangeOk = range.end > range.start + 0.05 && range.start >= 0 && range.end <= a.duration + 0.001
-  const request: ExportRequest = {
-    scope,
-    range: scope === 'range' ? range : undefined,
-    panels: scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined,
-    name,
-    collision
-  }
+  const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem } = resolveExport(project, draft)
+  const spans = useMemo(
+    () => (equal && !splitProblem ? partSpans(usesRange ? Math.max(0, Math.round(range.start * s.fps)) : 0, usesRange ? Math.round(range.end * s.fps) : totalFrames, split.count) : []),
+    [equal, splitProblem, usesRange, range.start, range.end, s.fps, totalFrames, split.count]
+  )
   const requestKey = JSON.stringify([request, fmt.id, outputDir, s.batchCount])
 
   useEffect(() => {
@@ -128,25 +139,25 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [W, H] = parseResolution(s.resolution)
   const quality = s.quality ?? 'standard'
 
-  const blocked =
-    !project.media.length ||
-    !current.ok ||
-    (scope === 'range' && !rangeOk) ||
-    (scope === 'panels' && (!!panelProblem || !request.panels?.length)) ||
-    !targets ||
-    !!targets.error
+  const blocked = !!problem || !current.ok || !targets || !!targets.error
   const files = targets?.files ?? []
+  const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
-  const applyPreset = (p: ExportPreset): void => onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps })
+  const audio = exportAudio(s)
+  const applyPreset = (p: ExportPreset): void =>
+    onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(p.format).container) })
   const savePreset = (): void => {
     const n = (presetName ?? '').trim()
     if (!n) return
-    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps }
+    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps, audio }
     onPresets([...presets.filter((p) => p.name !== next.name), next])
     setPresetName(null)
   }
-  const matching = presets.find((p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps)
+  const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
+  const matching = presets.find(
+    (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container))
+  )
 
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
@@ -260,6 +271,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
               ))}
             </select>
           </label>
+          <h3>Sound</h3>
+          <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
         </section>
 
         <section>
@@ -282,6 +295,70 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </p>
           )}
           {scope === 'range' && (
+            <div className="segmented small" role="group" aria-label="One file or equal parts">
+              <button className={!equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'single' })}>
+                One file (From/To)
+              </button>
+              <button className={equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'equal' })}>
+                Split into equal parts
+              </button>
+            </div>
+          )}
+          {equal && (
+            <div className="export-split">
+              <div className="row">
+                <div className="segmented small" role="group" aria-label="What to split">
+                  <button className={split.over === 'all' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'all' })}>
+                    Whole montage
+                  </button>
+                  <button className={split.over === 'range' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'range' })}>
+                    From/To range
+                  </button>
+                </div>
+                <label className="field">
+                  <span>Parts</span>
+                  <input
+                    className="part-count"
+                    inputMode="numeric"
+                    value={countText}
+                    aria-invalid={!!splitProblem}
+                    onChange={(e) => {
+                      setCountText(e.target.value)
+                      const n = Number(e.target.value.trim())
+                      setSplit({ ...split, count: e.target.value.trim() && Number.isFinite(n) ? n : NaN })
+                    }}
+                  />
+                </label>
+                {PART_SHORTCUTS.map((n) => (
+                  <button
+                    key={n}
+                    className={split.count === n ? 'active' : ''}
+                    onClick={() => {
+                      setCountText(String(n))
+                      setSplit({ ...split, count: n })
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              {splitProblem ? (
+                <p className="warn-text small">{splitProblem}</p>
+              ) : (
+                <p className="muted small">
+                  {split.count.toLocaleString()} files of about {partTime(splitFrames / split.count / s.fps)} each ({formatTime(splitFrames / s.fps)} in all). Parts differ by at most one
+                  frame; nothing restarts or fades at a part boundary.{s.batchCount > 1 ? ' From the first video.' : ''}
+                </p>
+              )}
+              {!splitProblem && (
+                <details className="part-details">
+                  <summary>Show the parts</summary>
+                  <PartList spans={spans} names={files.length === spans.length ? files.map(base) : []} fps={s.fps} />
+                </details>
+              )}
+            </div>
+          )}
+          {usesRange && (
             <div className="row export-range">
               <label className="field">
                 <span>From (s)</span>
@@ -293,7 +370,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               </label>
               <span className="muted small">
                 {rangeOk ? `${formatTime(range.end - range.start)} of ${formatTime(a.duration)}` : `Choose a part between 0 and ${formatTime(a.duration)}.`}
-                {s.batchCount > 1 ? ' · from the first video' : ''}
+                {s.batchCount > 1 && !equal ? ' · from the first video' : ''}
               </span>
             </div>
           )}
@@ -373,6 +450,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           quick={props.quick}
           onStatus={setSpace}
           onChooseOutputDir={props.onChooseOutputDir}
+          openDetails={props.openDetails}
         />
 
         <div className="modal-actions row">
@@ -384,7 +462,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             title={space === 'insufficient' ? 'There isn’t enough disk space for this export (see above).' : undefined}
             onClick={() => props.onExport(request)}
           >
-            {files.length > 1 ? `Export ${files.length} files` : 'Export'}
+            {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}
           </button>
         </div>
       </div>

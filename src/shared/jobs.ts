@@ -1,8 +1,9 @@
-import type { ConvertSettings } from './convert'
+import type { ConvertKind, ConvertSettings } from './convert'
 import type { Basis, ExportEstimate, Range, StageId } from './estimate'
 import type { ExportRequest, PanelFile } from './exportFormats'
 import type { Budget } from './perf'
-import type { MediaKind, Project, RenderProgress } from './types'
+import type { SplitSettings, SplitSource } from './split'
+import type { Project, RenderProgress } from './types'
 
 /** Shared by both job types: how the job runs, fixed when it is queued. */
 interface JobPerf {
@@ -21,7 +22,7 @@ export type UnitStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 
 export interface ConvertUnit {
   src: string
-  kind: MediaKind
+  kind: ConvertKind
   duration: number | null
   hasAudio?: boolean
   /** Final output path (reserved when the job is created so names never collide). */
@@ -60,7 +61,19 @@ export interface RenderBatch {
   error?: string
   /** Per-panel exports: which panel this file holds and what goes into it. */
   panel?: PanelFile
+  /** Equal-part exports: every part's file and frames [f0, f1) of the montage (`out` is the first part's file). */
+  parts?: RenderPart[]
 }
+
+export interface RenderPart {
+  out: string
+  f0: number
+  f1: number
+  status: 'pending' | 'done'
+}
+
+/** Every file a render batch writes. */
+export const batchOutputs = (b: Pick<RenderBatch, 'out' | 'parts'>): string[] => (b.parts ? b.parts.map((p) => p.out) : b.out ? [b.out] : [])
 
 export interface RenderJob extends JobPerf {
   id: string
@@ -111,7 +124,45 @@ export interface JobMeasurement {
   freeLow: Record<string, number | null>
 }
 
-export type Job = ConvertJob | RenderJob
+/** One piece of a Split / Trim job: seconds of the source asked for, and where the cut really lands. */
+export interface SplitUnit {
+  out: string
+  start: number
+  end: number
+  at: number
+  to: number
+  status: UnitStatus
+  error?: string
+  /** Video frames (or sound seconds) found in the finished piece. */
+  frames?: number
+  seconds?: number
+}
+
+export interface SplitJob extends JobPerf {
+  id: string
+  type: 'split'
+  title: string
+  status: JobStatus
+  createdAt: number
+  startedAt?: number
+  finishedAt?: number
+  error?: string
+  interrupted?: boolean
+  source: SplitSource
+  settings: SplitSettings
+  /** What runs: copying or re-encoding (may differ from the choice, with the reason shown when queued). */
+  copy: boolean
+  /** Re-encoding: the encoder's label, e.g. "CPU (x264)". */
+  encoder?: string
+  destRoot: string
+  units: SplitUnit[]
+  estimate?: { time: Range; size: Range }
+  /** The estimate's built-in seconds (before measurements), compared with the real time to learn. */
+  builtIn?: number
+  spacePaused?: boolean
+}
+
+export type Job = ConvertJob | RenderJob | SplitJob
 
 /** What the UI receives: counts only, never the full unit list or project. */
 export interface JobSummary {
@@ -147,6 +198,8 @@ export interface JobSummary {
   measured?: JobMeasurement[]
   /** Paused because a drive ran low; the output folder can be changed before resuming. */
   spacePaused?: boolean
+  /** Split / Trim jobs: pieces are copied (true) or re-encoded. */
+  copy?: boolean
 }
 
 export interface JobProblem {
@@ -160,7 +213,7 @@ export interface JobProblem {
 export interface ConvertRequestItem {
   path: string
   root?: string
-  kind: MediaKind
+  kind: ConvertKind
   naturalDuration: number | null
   hasAudio?: boolean
   size?: number

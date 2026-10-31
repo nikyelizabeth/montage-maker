@@ -24,12 +24,16 @@ import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
 import type { JobSummary } from '../../shared/jobs'
 import { ConvertView } from './components/ConvertView'
+import { SplitView } from './components/SplitView'
+import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
 import { SecurityDialog } from './components/SecurityDialog'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
+import { TitlesDialog } from './components/TitlesDialog'
+import { renameAdded } from './store/titles'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
@@ -43,6 +47,9 @@ import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
+import { MixerPanel } from './components/MixerPanel'
+import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { onMonitor, setMonitor } from './preview/monitor'
 
 /** Undo labels for settings changes. */
 const SETTING_LABELS: Record<string, string> = {
@@ -88,12 +95,14 @@ export default function App(): React.JSX.Element {
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
   const [scan, setScan] = useState<ScanProgress | null>(null)
-  const scanRef = useRef<{ id: number; newIds: string[] }>({ id: 0, newIds: [] })
+  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[] }>({ id: 0, newIds: [] })
+  /** Files the last scan added, until they are titled or the offer is dismissed. */
+  const [added, setAdded] = useState<{ media: string[]; audio: string[]; open: boolean } | null>(null)
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Unsaved changes brought back from the last session's autosave. */
   const [recovered, setRecovered] = useState<{ filePath: string | null; savedAt: number | null } | null>(null)
-  const [rendering, setRendering] = useState(false)
+  const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
@@ -261,6 +270,21 @@ export default function App(): React.JSX.Element {
     [patchSettings]
   )
   const setMode = useCallback((mode: EditorMode) => setUi((ui) => ({ ...ui, mode })), [setUi])
+
+  // The listening volume lives in the UI preferences, never in the project.
+  const savedMonitor = settings?.ui.monitor
+  useEffect(() => {
+    if (savedMonitor) setMonitor(savedMonitor)
+  }, [savedMonitor])
+  useEffect(
+    () =>
+      onMonitor((m) => {
+        const cur = settingsRef.current?.ui.monitor
+        if (cur?.db !== m.db || cur?.mute !== m.mute) setUi((ui) => ({ ...ui, monitor: m }))
+      }),
+    [setUi]
+  )
+  const mixerOpen = useMixerOpen()
   const setModeLayout = useCallback(
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
@@ -309,6 +333,7 @@ export default function App(): React.JSX.Element {
     const offPage = window.api.onScanPage((p) => {
       if (p.scanId !== scanRef.current.id) return
       if (p.media.length) scanRef.current.newIds.push(...p.media.map((m) => m.id))
+      if (p.audio.length) (scanRef.current.newAudio ??= []).push(...p.audio.map((t) => t.id))
       if (p.media.length || p.audio.length) {
         // All pages of one scan are one undo step.
         store.edit(
@@ -325,8 +350,10 @@ export default function App(): React.JSX.Element {
     const offDone = window.api.onScanDone((s) => {
       if (s.scanId !== scanRef.current.id) return
       const ids = scanRef.current.newIds
+      const newAudio = scanRef.current.newAudio ?? []
       scanRef.current = { id: 0, newIds: [] }
       setScan(null)
+      setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
       setNotice(parts.join(', '))
@@ -592,13 +619,15 @@ export default function App(): React.JSX.Element {
       if (project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) return
       store.regenerate('Reshuffle panels', true)
     },
-    onExport: () => setRendering(true),
+    onExport: () => setRendering({ details: false }),
     presets: settings.layoutPresets ?? [],
     onPresets: (layoutPresets) => patchSettings({ layoutPresets }),
     layerPresets: settings.layerPresets ?? [],
     onLayerPresets: (layerPresets) => patchSettings({ layerPresets }),
     textPresets: settings.textPresets ?? [],
-    onTextPresets: (textPresets) => patchSettings({ textPresets })
+    onTextPresets: (textPresets) => patchSettings({ textPresets }),
+    filterPresets: settings.filterPresets ?? [],
+    onFilterPresets: (filterPresets) => patchSettings({ filterPresets })
   }
   const [outW, outH] = parseResolution(r.resolution)
   let sceneNo = 0
@@ -629,8 +658,12 @@ export default function App(): React.JSX.Element {
         projectItems={projectItems}
         settingsItems={settingsItems}
         viewItems={viewItems}
-        onExport={() => setRendering(true)}
-        exportDisabled={media.length === 0 || rendering}
+        onExport={() => setRendering({ details: false })}
+        onEstimate={() => !rendering && setRendering({ details: true })}
+        project={project}
+        mixerOpen={mixerOpen}
+        onMixer={() => setMixerOpen(!mixerOpen)}
+        exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
         onLock={lockNow}
@@ -639,11 +672,20 @@ export default function App(): React.JSX.Element {
       {view === 'convert' && (
         <ConvertView
           media={media}
+          audio={audio}
           settings={settings}
           scan={scan}
           onSettings={updateSettings}
           onImport={importPaths}
           onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
+          onQueued={(msg) => {
+            setNotice(msg)
+            setView('jobs')
+          }}
+        />
+      )}
+      {view === 'split' && (
+        <SplitView
           onQueued={(msg) => {
             setNotice(msg)
             setView('jobs')
@@ -658,6 +700,10 @@ export default function App(): React.JSX.Element {
           onOpenPerformance={() => setShowPerf(true)}
           onAddOutputs={(id) => void addJobOutputs(id)}
           onUseOutputs={(id) => void useJobOutputs(id)}
+          onOpenSplit={(file) => {
+            setView('split')
+            void openSplitFile(file)
+          }}
         />
       )}
       {view === 'montage' &&
@@ -691,6 +737,26 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
+      {view === 'montage' && mixerOpen && <MixerPanel />}
+      {added && !added.open && (
+        <div className="recovery-bar added-bar" role="status">
+          <span>
+            Added {(added.media.length + added.audio.length).toLocaleString()} file{added.media.length + added.audio.length === 1 ? '' : 's'}. Titles can be shown instead of file names.
+          </span>
+          <button onClick={() => setAdded({ ...added, open: true })}>Give them titles…</button>
+          <button className="icon" aria-label="Dismiss" onClick={() => setAdded(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+      {added?.open && (
+        <TitlesDialog
+          media={((ids) => media.filter((m) => ids.has(m.id)))(new Set(added.media))}
+          audio={((ids) => audio.filter((t) => ids.has(t.id)))(new Set(added.audio))}
+          onApply={renameAdded}
+          onClose={() => setAdded(null)}
+        />
+      )}
       {recovered && (
         <div className="recovery-bar" role="status">
           <span>
@@ -751,7 +817,13 @@ export default function App(): React.JSX.Element {
             void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
           }}
           onClose={() => setRendering(false)}
+          onOpenSplit={(file) => {
+            setRendering(false)
+            setView('split')
+            void openSplitFile(file)
+          }}
           quick={mode === 'quick'}
+          openDetails={rendering.details}
         />
       )}
       {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}

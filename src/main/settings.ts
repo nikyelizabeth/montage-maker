@@ -1,17 +1,19 @@
 import { app } from 'electron'
 import path from 'node:path'
+import { OUTPUT_FOLDER } from './channel'
 import { CPU_COUNT } from './limits'
 import { currentBudget, setPerformance } from './performance'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
 import { exportFormat } from '../shared/exportFormats'
+import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
-import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, type AppSettings, type ModeLayout, type UiPrefs } from '../shared/types'
+import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, MONITOR_MIN_DB, type AppSettings, type ModeLayout, type UiPrefs } from '../shared/types'
 
 export function defaultSettings(): AppSettings {
   return {
-    outputDir: path.join(app.getPath('videos'), 'Montage Maker'),
+    outputDir: path.join(app.getPath('videos'), OUTPUT_FOLDER),
     ui: normalizeUi(undefined),
     render: { ...DEFAULT_RENDER_SETTINGS },
     taskConcurrency: 2,
@@ -45,7 +47,10 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     startMode,
     quick: normalizeLayout(saved?.quick),
     advanced: normalizeLayout(saved?.advanced),
-    recent: Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
+    recent: Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent],
+    ...(saved?.monitor && Number.isFinite(saved.monitor.db)
+      ? { monitor: { db: Math.min(0, Math.max(MONITOR_MIN_DB, saved.monitor.db)), mute: !!saved.monitor.mute } }
+      : {})
   }
 }
 
@@ -92,7 +97,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
             format: exportFormat(p.format).id,
             quality: p.quality === 'high' || p.quality === 'small' ? p.quality : 'standard',
             resolution: p.resolution,
-            fps: Number(p.fps) || 30
+            fps: Number(p.fps) || 30,
+            ...(p.audio ? { audio: cleanAudio(exportFormat(p.format).container, p.audio) } : {})
           }))
       : []
   }

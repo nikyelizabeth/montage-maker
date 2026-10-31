@@ -1,3 +1,5 @@
+import type { FilterStep } from './montage/effects'
+import type { DynamicLook } from './montage/filters'
 import { normalizePanels } from './project'
 import type {
   AudioTrack,
@@ -18,7 +20,12 @@ export interface Clip {
   duration: number
   /** Trailing seconds of `duration` spent frozen on the item's last frame. */
   hold: number
+  /** Always 'none' from project version 4: see `look`. */
   filter: FilterName
+  /** The clip's resolved filters, in order (from `effectiveArrangement`). */
+  look?: FilterStep[]
+  /** Rapid-flashing filters (from `effectiveArrangement`). */
+  dynamic?: DynamicLook
   /** Seconds into the source where playback starts. */
   in?: number
   /** Mirrors the clip inside its panel. */
@@ -108,12 +115,6 @@ export function panelGrid(layout: Layout | number, w: number, h: number): { cols
       return portrait ? { cols: short, rows: long } : { cols: long, rows: short }
     }
   }
-}
-
-export function clipFilter(index: number, s: RenderSettings): FilterName {
-  if (s.filterMode !== 'alternate') return s.filterMode
-  const list = s.alternateFilters.length ? s.alternateFilters : (['none'] as FilterName[])
-  return list[index % list.length]
 }
 
 /** Resolves each panel's mirror source; invalid mirrors (self, chained, out of range) act as Auto. */
@@ -220,7 +221,7 @@ export function buildTimeline(
         clips[clips.length - 1].duration += d
         break
       }
-      clips.push({ item: list[k % list.length], start: t, duration: d, hold: 0, filter: clipFilter(k, s) })
+      clips.push({ item: list[k % list.length], start: t, duration: d, hold: 0, filter: 'none' })
       t += d
     }
     return clips

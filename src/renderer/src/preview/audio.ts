@@ -1,6 +1,8 @@
 import { dbToGain, fadeGain, type AudioEvent } from '../../../shared/montage/audio'
-import type { AudioMix } from '../../../shared/types'
+import { activeBands, eqOutputDb, webAudioBand } from '../../../shared/montage/eq'
+import type { AudioMix, EqBand } from '../../../shared/types'
 import type { SyncStats } from './decoders'
+import { getMonitor, monitorGain, onMonitor, type Monitor } from './monitor'
 
 /** Corrections smaller than this are inaudible drift; larger ones re-seek. */
 const MAX_DRIFT = 0.06
@@ -11,6 +13,10 @@ export const MAX_PANEL_CHANNELS = 16
 
 interface Deck {
   el: HTMLAudioElement
+  src: MediaElementAudioSourceNode
+  /** The event's EQ, between the source and the gain. */
+  eq: BiquadFilterNode[]
+  eqKey: string
   gain: GainNode
   /** Event key this element is prepared for. */
   key: string | null
@@ -20,7 +26,35 @@ interface Deck {
 interface Channel {
   events: AudioEvent[]
   decks: Deck[]
+  /** This channel's own sum (meters tap it), into its group. */
   bus: GainNode
+}
+
+const eqKeys = new WeakMap<object, string>()
+/** A stable string for a band list (cached per list). */
+function bandsKey(bands: EqBand[] | undefined): string {
+  if (!bands?.length) return ''
+  let k = eqKeys.get(bands)
+  if (k === undefined) {
+    k = JSON.stringify(bands)
+    eqKeys.set(bands, k)
+  }
+  return k
+}
+
+/** Biquads for `bands`, connected in a row; returns the first and last (or null for none). */
+function biquads(ctx: BaseAudioContext, bands: EqBand[]): BiquadFilterNode[] {
+  const out = bands.map((b) => {
+    const f = ctx.createBiquadFilter()
+    const w = webAudioBand(b)
+    f.type = w.type
+    f.frequency.value = w.frequency
+    f.Q.value = w.Q
+    f.gain.value = w.gain
+    return f
+  })
+  for (let i = 1; i < out.length; i++) out[i - 1].connect(out[i])
+  return out
 }
 
 export interface MixLevels {
@@ -34,37 +68,49 @@ export interface MixLevels {
 
 /**
  * The preview's sound: the shared event list (`audioEvents`, also what the export mixes) played
- * through streaming audio elements, two per channel, each with its own gain for the event's level
- * and fades. Music and panel sound go through their own meters into the master gain, an optional
- * limiter and the output. Events start at the clock time plus the output latency, so what is heard
- * lines up with the picture.
+ * through streaming audio elements, two per channel, each with the event's EQ and its own gain for
+ * the event's level and fades. Each channel has its own bus (for its meter) into its group (music,
+ * video sound, overlay sound); the groups are summed, then go through the master EQ, the master
+ * gain (with normalization), an optional limiter and the meters, and last the monitor volume,
+ * which only changes what is heard here. Events start at the clock time plus the output latency,
+ * so what is heard lines up with the picture.
  */
 export class AudioMixer {
   private ctx: AudioContext
   private channels = new Map<string, Channel>()
   private music: GainNode
   private panels: GainNode
+  private overlays: GainNode
+  private sum: GainNode
+  private masterEq: BiquadFilterNode[] = []
+  private masterEqKey = ''
   private master: GainNode
   private limiter: DynamicsCompressorNode
-  private meters: { music: AnalyserNode; panels: AnalyserNode; pre: AnalyserNode; post: AnalyserNode }
+  private out: GainNode
+  private monitor: GainNode
+  private meters: { music: AnalyserNode; panels: AnalyserNode; overlays: AnalyserNode; pre: AnalyserNode; post: AnalyserNode }
+  /** Meters of single channels, made when the mixer shows them. */
+  private channelMeters = new Map<string, AnalyserNode>()
   private limiting = false
+  private masterDb = 0
+  private normalizeDb = 0
   private buf = new Float32Array(2048)
   private urlOf: (e: AudioEvent) => string | null = () => null
+  private offMonitor: () => void
   /** Panel channels left out of the preview (over MAX_PANEL_CHANNELS). */
   dropped = 0
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx
-    const analyser = (): AnalyserNode => {
-      const a = ctx.createAnalyser()
-      a.fftSize = 2048
-      return a
-    }
-    this.meters = { music: analyser(), panels: analyser(), pre: analyser(), post: analyser() }
+    this.meters = { music: this.analyser(), panels: this.analyser(), overlays: this.analyser(), pre: this.analyser(), post: this.analyser() }
     this.music = ctx.createGain()
     this.panels = ctx.createGain()
+    this.overlays = ctx.createGain()
+    this.sum = ctx.createGain()
     this.master = ctx.createGain()
+    this.out = ctx.createGain()
+    this.monitor = ctx.createGain()
     this.limiter = ctx.createDynamicsCompressor()
     // As close to the export's `alimiter` (-1 dBFS ceiling) as Web Audio gets.
     this.limiter.threshold.value = -1
@@ -72,31 +118,76 @@ export class AudioMixer {
     this.limiter.ratio.value = 20
     this.limiter.attack.value = 0.003
     this.limiter.release.value = 0.05
-    this.music.connect(this.meters.music)
-    this.music.connect(this.master)
-    this.panels.connect(this.meters.panels)
-    this.panels.connect(this.master)
-    this.master.connect(this.meters.pre)
+    for (const [group, meter] of [
+      [this.music, this.meters.music],
+      [this.panels, this.meters.panels],
+      [this.overlays, this.meters.overlays]
+    ] as const) {
+      group.connect(meter)
+      group.connect(this.sum)
+    }
+    this.sum.connect(this.master)
     this.route(false)
-    this.meters.post.connect(ctx.destination)
+    this.out.connect(this.meters.post)
+    this.out.connect(this.monitor)
+    this.monitor.connect(ctx.destination)
+    this.applyMonitor(getMonitor())
+    this.offMonitor = onMonitor((m) => this.applyMonitor(m))
   }
 
+  private analyser(): AnalyserNode {
+    const a = this.ctx.createAnalyser()
+    a.fftSize = 2048
+    return a
+  }
+
+  private applyMonitor(m: Monitor): void {
+    this.monitor.gain.setTargetAtTime(monitorGain(m), this.ctx.currentTime, 0.02)
+  }
+
+  /** sum → master EQ → master gain → (limiter) → out, with the clip meter after the master gain. */
   private route(limit: boolean): void {
+    this.sum.disconnect()
+    for (const f of this.masterEq) f.disconnect()
     this.master.disconnect()
     this.limiter.disconnect()
+    if (this.masterEq.length) {
+      this.sum.connect(this.masterEq[0])
+      this.masterEq[this.masterEq.length - 1].connect(this.master)
+    } else this.sum.connect(this.master)
+    for (let i = 1; i < this.masterEq.length; i++) this.masterEq[i - 1].connect(this.masterEq[i])
     this.master.connect(this.meters.pre)
     if (limit) {
       this.master.connect(this.limiter)
-      this.limiter.connect(this.meters.post)
-    } else this.master.connect(this.meters.post)
+      this.limiter.connect(this.out)
+    } else this.master.connect(this.out)
     this.limiting = limit
+  }
+
+  private applyMaster(): void {
+    this.master.gain.setTargetAtTime(dbToGain(this.masterDb + this.normalizeDb), this.ctx.currentTime, 0.01)
+  }
+
+  /** The normalization gain (dB) measured for the current mix, or 0. */
+  setNormalize(db: number): void {
+    if (db === this.normalizeDb) return
+    this.normalizeDb = db
+    this.applyMaster()
   }
 
   /** New events (the arrangement or the mix changed). `urlOf` gives a playable URL, or null while it isn't ready. */
   setEvents(events: AudioEvent[], mix: AudioMix, urlOf: (e: AudioEvent) => string | null): void {
     this.urlOf = urlOf
-    this.master.gain.setTargetAtTime(dbToGain(mix.master), this.ctx.currentTime, 0.01)
-    if (mix.limiter !== this.limiting) this.route(mix.limiter)
+    this.masterDb = mix.master + eqOutputDb(mix.eq)
+    this.applyMaster()
+    const eqBands = activeBands(mix.eq)
+    const eqKey = JSON.stringify(eqBands)
+    if (eqKey !== this.masterEqKey) {
+      for (const f of this.masterEq) f.disconnect()
+      this.masterEq = biquads(this.ctx, eqBands)
+      this.masterEqKey = eqKey
+      this.route(mix.limiter)
+    } else if (mix.limiter !== this.limiting) this.route(mix.limiter)
     const byChannel = new Map<string, AudioEvent[]>()
     for (const e of events) {
       const list = byChannel.get(e.channel)
@@ -118,9 +209,12 @@ export class AudioMixer {
       if (!list) continue
       let ch = this.channels.get(id)
       if (!ch) {
-        const bus = id === 'music' ? this.music : this.panels
+        const bus = this.ctx.createGain()
+        bus.connect(id === 'music' ? this.music : id.startsWith('overlay:') ? this.overlays : this.panels)
         ch = { events: [], decks: [this.makeDeck(bus), this.makeDeck(bus)], bus }
         this.channels.set(id, ch)
+        const meter = this.channelMeters.get(id)
+        if (meter) bus.connect(meter)
       }
       ch.events = list
     }
@@ -132,9 +226,24 @@ export class AudioMixer {
     el.crossOrigin = 'anonymous'
     const gain = this.ctx.createGain()
     gain.gain.value = 0
-    this.ctx.createMediaElementSource(el).connect(gain)
+    const src = this.ctx.createMediaElementSource(el)
+    src.connect(gain)
     gain.connect(bus)
-    return { el, gain, key: null, url: null }
+    return { el, src, eq: [], eqKey: '', gain, key: null, url: null }
+  }
+
+  /** Puts the event's EQ between the deck's source and its gain. */
+  private setDeckEq(d: Deck, bands: EqBand[] | undefined): void {
+    const key = bandsKey(bands)
+    if (key === d.eqKey) return
+    d.src.disconnect()
+    for (const f of d.eq) f.disconnect()
+    d.eq = bands?.length ? biquads(this.ctx, bands) : []
+    d.eqKey = key
+    if (d.eq.length) {
+      d.src.connect(d.eq[0])
+      d.eq[d.eq.length - 1].connect(d.gain)
+    } else d.src.connect(d.gain)
   }
 
   private unload(d: Deck): void {
@@ -216,6 +325,7 @@ export class AudioMixer {
   private play(d: Deck, e: AudioEvent, t: number, playing: boolean, music: boolean): boolean {
     const el = d.el
     const want = this.sourceTime(e, t)
+    this.setDeckEq(d, e.eq)
     d.gain.gain.setTargetAtTime(e.gain * fadeGain(e.fades, t - e.at), this.ctx.currentTime, 0.01)
     // A file can decode slightly shorter than its probed length: silence rather than restart it.
     if (!e.loop && (el.ended || (el.duration > 0 && want >= el.duration - 0.005))) {
@@ -270,14 +380,38 @@ export class AudioMixer {
     return { music: this.peak(this.meters.music), panels: this.peak(this.meters.panels), master: this.peak(this.meters.post), clipping: pre >= 1 }
   }
 
+  /**
+   * Peak levels of the channels the mixer shows: 'master', 'music', 'panels', 'overlays', or one
+   * channel ('panel:<i>', 'overlay:<id>'). Single-channel meters are made on first use.
+   */
+  channelLevels(ids: string[]): Record<string, number> {
+    const out: Record<string, number> = {}
+    for (const id of ids) {
+      if (id === 'master') out[id] = this.peak(this.meters.post)
+      else if (id === 'music' || id === 'panels' || id === 'overlays') out[id] = this.peak(this.meters[id])
+      else {
+        let m = this.channelMeters.get(id)
+        if (!m) {
+          m = this.analyser()
+          this.channelMeters.set(id, m)
+          this.channels.get(id)?.bus.connect(m)
+        }
+        out[id] = this.peak(m)
+      }
+    }
+    return out
+  }
+
   pause(): void {
     for (const ch of this.channels.values()) for (const d of ch.decks) d.el.pause()
   }
 
   destroy(): void {
+    this.offMonitor()
     for (const ch of this.channels.values()) for (const d of ch.decks) this.unload(d)
     this.channels.clear()
     this.master.disconnect()
     this.limiter.disconnect()
+    this.monitor.disconnect()
   }
 }

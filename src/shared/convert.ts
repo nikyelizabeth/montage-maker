@@ -1,6 +1,16 @@
+import { audioBitrate, cleanAudio, type AudioFileFormat, type AudioQuality, type AudioSource } from './audioQuality'
 import { extOf } from './filter'
 import type { OutputQuality } from './perf'
-import type { MediaItem } from './types'
+import type { MediaItem, MediaKind } from './types'
+
+/** Convert also takes audio files (the project's music tracks), which are not library media. */
+export type ConvertKind = MediaKind | 'audio'
+
+/** One file Convert can work on: a library item, or an audio file seen the same way. */
+export type ConvertSource = Pick<MediaItem, 'path' | 'name' | 'title' | 'missing' | 'naturalDuration' | 'hasAudio' | 'size' | 'width' | 'height' | 'root'> & {
+  id: string
+  kind: ConvertKind
+}
 
 export type ConvertOp =
   | 'heicToJpeg'
@@ -33,7 +43,11 @@ export interface ConvertSettings {
   gifMaxDuration: number
   trimStart: number
   trimDuration: number | null
-  audioFormat: 'm4a' | 'mp3' | 'wav'
+  audioFormat: AudioFileFormat
+  /** Audio encoding; unset or not valid for `audioFormat` is that format's default. */
+  audioQuality?: AudioQuality | null
+  /** Copy the sound unchanged when it is already in the target codec and no rate or channel change is asked for. */
+  audioCopy?: boolean
   /** Null uses `<output folder>/Converted/<preset>_<date>`. */
   destination: string | null
   /** Recreate the source subfolders under the destination. */
@@ -56,6 +70,7 @@ export const DEFAULT_CONVERT: ConvertSettings = {
   trimStart: 0,
   trimDuration: null,
   audioFormat: 'm4a',
+  audioCopy: true,
   destination: null,
   keepFolders: true
 }
@@ -72,7 +87,7 @@ interface OpInfo {
   label: string
   short: string
   description: string
-  accepts: (m: MediaItem) => boolean
+  accepts: (m: ConvertSource) => boolean
   acceptsLabel: string
 }
 
@@ -127,12 +142,24 @@ export const OPS: Record<ConvertOp, OpInfo> = {
     acceptsLabel: 'videos'
   },
   extractAudio: {
-    label: 'Extract audio',
+    label: 'Audio: extract or convert',
     short: 'Audio',
-    description: 'Saves the soundtrack of each video as M4A, MP3 or WAV.',
-    accepts: (m) => m.kind === 'video',
-    acceptsLabel: 'videos'
+    description: 'Saves the sound of videos, or converts audio files, as MP3, M4A (AAC), WAV or FLAC.',
+    accepts: (m) => m.kind === 'video' || m.kind === 'audio',
+    acceptsLabel: 'videos and audio files'
   }
+}
+
+/** The audio settings Convert will use: valid for the chosen file format. */
+export const convertAudio = (s: Pick<ConvertSettings, 'audioFormat' | 'audioQuality'>): AudioQuality => cleanAudio(s.audioFormat, s.audioQuality)
+
+/** Source codec names (FFprobe) that are already in each target codec. */
+const SAME_CODEC: Record<AudioQuality['codec'], string[]> = { aac: ['aac'], mp3: ['mp3'], flac: ['flac'], opus: ['opus'], pcm: [] }
+
+/** True when the sound can be copied as it is instead of re-encoded. */
+export function canCopyAudio(s: Pick<ConvertSettings, 'audioFormat' | 'audioQuality' | 'audioCopy'>, sourceCodec: string | null): boolean {
+  const q = convertAudio(s)
+  return s.audioCopy !== false && !!sourceCodec && SAME_CODEC[q.codec].includes(sourceCodec) && q.rate == null && q.channels == null && q.depth == null
 }
 
 /** Output extension (with dot) for a source under these settings. */
@@ -160,7 +187,7 @@ export function outputExt(s: ConvertSettings, src: string): string {
 export type UnitPlan = { ok: true; length?: number } | { ok: false; reason: string }
 
 /** Decides up front whether a file will be converted, so skips are shown before starting. */
-export function planUnit(m: MediaItem, s: ConvertSettings): UnitPlan {
+export function planUnit(m: ConvertSource, s: ConvertSettings): UnitPlan {
   const op = OPS[s.op]
   if (m.missing) return { ok: false, reason: 'File is missing' }
   if (!op.accepts(m)) return { ok: false, reason: `Not one of: ${op.acceptsLabel}` }
@@ -178,6 +205,18 @@ export function planUnit(m: MediaItem, s: ConvertSettings): UnitPlan {
     return { ok: true, length }
   }
   return { ok: true }
+}
+
+/** Expected output bytes of one file: from the audio settings for audio output, else relative to the source. */
+export function unitBytes(m: Pick<ConvertSource, 'size' | 'naturalDuration'>, s: ConvertSettings, src: AudioSource = {}): number {
+  if (s.op === 'extractAudio' && m.naturalDuration) return (audioBitrate(convertAudio(s), { rate: src.rate ?? 48000, channels: src.channels ?? 2, bits: src.bits ?? 16 }).bps * m.naturalDuration) / 8
+  return (m.size ?? 0) * sizeFactor(s)
+}
+
+/** Rough seconds to convert one file's sound: decoding plus encoding, per second of audio. */
+export function audioSeconds(s: ConvertSettings, duration: number): number {
+  const encode = { aac: 0.003, opus: 0.004, mp3: 0.004, pcm: 0.0005, flac: 0.002 }[convertAudio(s).codec]
+  return 0.15 + duration * (0.002 + encode)
 }
 
 /** Rough output size relative to the source, used for the disk-space check. */

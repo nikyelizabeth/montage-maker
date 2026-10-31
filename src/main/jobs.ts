@@ -7,7 +7,7 @@ import { blockedEncoders, blockEncoder, isBlocked, shortReason } from './encoder
 import { hardwareReady } from './hardware'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
-import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch } from './render'
+import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch, videoFrames } from './render'
 import {
   driveOf,
   estimateFor,
@@ -26,13 +26,17 @@ import { scheduler } from './scheduler'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir, workRoot } from './work'
-import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
-import { cleanFileName, exportSuffixes, formatOf, panelFilesProblem, panelProject, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
+import { OPS, outputExt, planUnit, stamp, unitBytes, type ConvertSettings, type ConvertSource } from '../shared/convert'
+import { cleanFileName, exportRange, exportSuffixes, formatOf, panelFilesProblem, panelProject, splitCount, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
+import { partsProblem, partSpans } from '../shared/parts'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
-import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobEstimate, JobMeasurement, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
+import { batchOutputs, type ConvertJob, type ConvertRequestItem, type ConvertUnit, type Job, type JobEstimate, type JobMeasurement, type JobProblem, type JobSummary, type RenderBatch, type RenderJob, type SplitJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
-import type { MediaItem, Project, RenderProgress } from '../shared/types'
+import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, splitEncoder } from './split'
+import { mainVideo, outputInfo, type SplitSettings } from '../shared/split'
+import { untitled } from '../shared/titles'
+import type { Project, RenderProgress } from '../shared/types'
 
 const LOW_DISK_BYTES = 300e6
 
@@ -82,9 +86,10 @@ async function save(): Promise<void> {
 }
 
 /** Deletes this job's unfinished `*.part.*` files (the saved record can lag the disk by a second). */
-async function removeParts(job: ConvertJob): Promise<void> {
-  const parts = new Set(job.units.filter((u) => u.status === 'pending' && u.out).map((u) => partPath(u.out).toLowerCase()))
-  const dirs = new Set(job.units.filter((u) => u.out).map((u) => path.dirname(u.out)))
+async function removeParts(job: ConvertJob | SplitJob): Promise<void> {
+  const units: { out: string; status: string }[] = job.units
+  const parts = new Set(units.filter((u) => u.status === 'pending' && u.out).map((u) => partPath(u.out).toLowerCase()))
+  const dirs = new Set(units.filter((u) => u.out).map((u) => path.dirname(u.out)))
   for (const dir of dirs) {
     const names = await readdir(dir).catch(() => [] as string[])
     for (const n of names) {
@@ -137,12 +142,12 @@ export async function loadJobs(): Promise<void> {
       job.status = 'paused'
       job.interrupted = true
     }
-    if (job.type === 'convert') {
+    if (job.type === 'convert' || job.type === 'split') {
       for (const u of job.units) if (u.status === 'running') u.status = 'pending'
       if (job.status !== 'done' && job.status !== 'cancelled') await removeParts(job)
     } else {
       // Queued by an earlier version: give it the arrangement it would have rendered.
-      if (job.project.version !== 3) job.project = normalizeProject(job.project)
+      if (job.project.version !== 4) job.project = normalizeProject(job.project)
       for (const b of job.batches) if (b.status === 'running') b.status = 'pending'
     }
   }
@@ -174,6 +179,10 @@ function summarize(job: Job): JobSummary {
     interrupted: job.interrupted,
     stages: !job.plan
       ? undefined
+      : job.type === 'split'
+        ? job.copy
+          ? 'Copying: nothing is re-encoded'
+          : `Re-encoding: ${job.encoder ?? 'CPU'}`
       : job.type === 'convert' && !VIDEO_ENCODE_OPS.includes(job.settings.op)
         ? 'Processing: CPU (no video encoding in this conversion)'
         : job.type === 'render' && (job.finalEncoder || job.project.render.format)
@@ -202,24 +211,67 @@ function summarize(job: Job): JobSummary {
     }
     return { ...base, total, done, failed, skipped, running: runningCount, eta, destRoot: job.destRoot, outputs: [] }
   }
+  if (job.type === 'split') {
+    let done = 0, failed = 0, runningCount = 0
+    for (const u of job.units) {
+      if (u.status === 'done') done++
+      else if (u.status === 'failed') failed++
+      else if (u.status === 'running') runningCount++
+    }
+    return {
+      ...base,
+      total: job.units.length,
+      done,
+      failed,
+      skipped: 0,
+      running: runningCount,
+      eta: job.status === 'running' ? splitRemaining(job)?.mid ?? null : null,
+      destRoot: job.destRoot,
+      outputs: job.units.filter((u) => u.status === 'done').map((u) => u.out),
+      spacePaused: job.spacePaused,
+      copy: job.copy
+    }
+  }
   const p = renderProgress.get(job.id)
-  const done = job.batches.filter((b) => b.status === 'done').length
-  const failed = job.batches.filter((b) => b.status === 'failed').length
+  // Counted in files: an equal-part export counts its parts.
+  const files = (b: RenderBatch): number => b.parts?.length ?? 1
+  const doneFiles = (b: RenderBatch): string[] =>
+    b.parts ? b.parts.filter((x) => x.status === 'done').map((x) => x.out) : b.out && b.status === 'done' ? [b.out] : []
+  const outputs = job.batches.flatMap(doneFiles)
+  const failed = job.batches.filter((b) => b.status === 'failed').reduce((n, b) => n + files(b) - doneFiles(b).length, 0)
   return {
     ...base,
-    total: job.batches.length,
-    done,
+    total: job.batches.reduce((n, b) => n + files(b), 0),
+    done: outputs.length,
     failed,
     skipped: 0,
     running: job.batches.filter((b) => b.status === 'running').length,
     eta: job.status === 'running' ? (p?.eta ?? null) : null,
     destRoot: job.outputDir,
-    outputs: job.batches.filter((b) => b.out && b.status === 'done').map((b) => b.out!),
+    outputs,
     render: job.status === 'running' || job.status === 'paused' ? p : undefined,
     estimate: job.estimate,
     measured: job.measured,
     spacePaused: job.spacePaused
   }
+}
+
+const splitStarts = new Map<string, { started: number; secondsAtStart: number }>()
+const pieceSeconds = (j: SplitJob, done: boolean): number => j.units.reduce((n, u) => n + (!done || u.status === 'done' ? u.to - u.at : 0), 0)
+
+/** A split job's remaining time: from its own speed once a piece is done, from its estimate before. */
+function splitRemaining(j: SplitJob): Range | null {
+  const total = pieceSeconds(j, false)
+  const done = pieceSeconds(j, true)
+  const left = total - done
+  const r = splitStarts.get(j.id)
+  if (j.status === 'running' && r && done > r.secondsAtStart && Date.now() - r.started > 2000) {
+    const mid = (((Date.now() - r.started) / 1000) * left) / (done - r.secondsAtStart)
+    return { low: mid * 0.8, mid, high: mid * 1.3 }
+  }
+  if (!j.estimate) return null
+  const f = total > 0 ? left / total : 0
+  return { low: j.estimate.time.low * f, mid: j.estimate.time.mid * f, high: j.estimate.time.high * f }
 }
 
 /** Summaries, with each queued export's waiting time: the queue runs one job at a time, in order. */
@@ -231,8 +283,13 @@ export function listJobs(): JobSummary[] {
   jobs.forEach((j, i) => {
     if (j.status !== 'running' && j.status !== 'queued') return
     const s = out[i]
-    const left: Range | null = j.type === 'render' ? (j.estimate || s.eta != null ? remainingRange(j) : null) : s.eta != null ? { low: s.eta * 0.7, mid: s.eta, high: s.eta * 1.5 } : null
-    if (j.type === 'render') {
+    const left: Range | null =
+      j.type === 'render'
+        ? j.estimate || s.eta != null ? remainingRange(j) : null
+        : j.type === 'split'
+          ? splitRemaining(j)
+          : s.eta != null ? { low: s.eta * 0.7, mid: s.eta, high: s.eta * 1.5 } : null
+    if (j.type === 'render' || j.type === 'split') {
       s.timing = {
         waiting: j.status === 'queued' ? { ...ahead } : null,
         processing: left,
@@ -270,6 +327,12 @@ export function jobProblems(id: string, limit = 1000): JobProblem[] {
     return job.batches
       .filter((b) => b.status === 'failed')
       .map((b) => ({ src: `Video ${b.index + 1}`, status: b.status, error: b.error }))
+  }
+  if (job.type === 'split') {
+    return job.units
+      .filter((u) => u.status === 'failed')
+      .slice(0, limit)
+      .map((u) => ({ src: u.out, status: u.status, error: u.error }))
   }
   return job.units
     .filter((u) => u.status === 'failed' || u.status === 'skipped' || u.note)
@@ -309,7 +372,7 @@ export async function addConvertJob(
   const destRoot = settings.destination ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
   const taken = new Set<string>()
   const units: ConvertUnit[] = []
-  const asItem = (it: ConvertRequestItem): MediaItem => ({
+  const asItem = (it: ConvertRequestItem): ConvertSource => ({
     id: '',
     path: it.path,
     name: path.basename(it.path),
@@ -317,10 +380,8 @@ export async function addConvertJob(
     naturalDuration: it.naturalDuration,
     width: it.width,
     height: it.height,
-    durationOverride: null,
-    filter: 'inherit',
-    panels: [],
-    hasAudio: it.hasAudio
+    hasAudio: it.hasAudio,
+    size: it.size
   })
   let bytes = 0
   let toConvert = 0
@@ -343,7 +404,7 @@ export async function addConvertJob(
     if (path.resolve(out).toLowerCase() === path.resolve(it.path).toLowerCase()) continue
     const pixels = it.width && it.height ? it.width * it.height : undefined
     units.push({ src: it.path, out, kind: it.kind, duration: it.naturalDuration, hasAudio: it.hasAudio, status: 'pending', pixels })
-    bytes += (it.size ?? 0) * sizeFactor(settings)
+    bytes += unitBytes(asItem(it), settings)
   }
   if (!toConvert) return { ok: false, error: 'None of the selected files can be converted with this preset.' }
   const space = await checkSpace([{ dir: destRoot, bytes }])
@@ -368,12 +429,16 @@ export async function addConvertJob(
 
 const samePath = (a: string, b: string): boolean => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
 
-/** Output paths that queued or running render jobs will write. */
+/** Output paths that queued or running render and split jobs will write. */
 function reservedOutputs(): string[] {
   return jobs.flatMap((j) =>
-    j.type === 'render' && j.status !== 'done' && j.status !== 'cancelled' && j.status !== 'failed'
-      ? j.batches.filter((b) => b.out && b.status !== 'done').map((b) => b.out!)
-      : []
+    j.status === 'done' || j.status === 'cancelled' || (j.status === 'failed' && j.type === 'render')
+      ? []
+      : j.type === 'render'
+        ? j.batches.filter((b) => b.status !== 'done').flatMap((b) => (b.parts ? b.parts.filter((x) => x.status !== 'done').map((x) => x.out) : b.out ? [b.out] : []))
+        : j.type === 'split'
+          ? j.units.filter((u) => u.status !== 'done').map((u) => u.out)
+          : []
   )
 }
 
@@ -391,6 +456,13 @@ export function exportTargets(project: Project, outputDir: string, req: ExportRe
   const busy = (f: string): boolean => existsSync(f) || existsSync(partFile(f)) || reserved.some((r) => samePath(r, f))
   const files: string[] = []
   const existing: string[] = []
+  if (splitCount(req) && req.collision === 'number') {
+    // Parts are numbered as one set: "Name (2)_part_001_of_004" … when any of them is taken.
+    for (let n = 1; ; n++) {
+      const set = suffixes.map((sfx) => path.join(outputDir, `${base}${n > 1 ? ` (${n})` : ''}${sfx}${fmt.ext}`))
+      if (!set.some(busy)) return { files: set, existing }
+    }
+  }
   for (const sfx of suffixes) {
     let f = path.join(outputDir, `${base}${sfx}${fmt.ext}`)
     if (req.collision === 'replace') {
@@ -403,6 +475,46 @@ export function exportTargets(project: Project, outputDir: string, req: ExportRe
     files.push(f)
   }
   return { files, existing }
+}
+
+/** The plan, output names and estimate of a split as set up now (names skip what queued jobs will write). */
+export async function splitEstimate(file: string, s: SplitSettings, outputDir: string, signal?: AbortSignal): Promise<Awaited<ReturnType<typeof estimateSplitJob>>> {
+  const src = await probeSplitSource(file, signal)
+  return estimateSplitJob(src, s, outputDir, reservedOutputs(), signal)
+}
+
+/** Queues a Split / Trim job. The source is probed again here, so the job cuts exactly the file on disk now. */
+export async function addSplitJob(file: string, s: SplitSettings, outputDir: string): Promise<{ ok: boolean; error?: string; id?: string }> {
+  const src = await probeSplitSource(file).catch(() => null)
+  if (!src) return { ok: false, error: 'The file can’t be read as video or sound.' }
+  const r = await estimateSplitJob(src, s, outputDir, reservedOutputs())
+  if (r.plan.problem) return { ok: false, error: r.plan.problem }
+  if (r.targets.error) return { ok: false, error: r.targets.error }
+  const destRoot = path.dirname(r.targets.files[0])
+  const space = await checkSpace([{ dir: destRoot, bytes: r.estimate?.size.high ?? 0 }])
+  if (space) return { ok: false, error: space }
+  const n = r.plan.planned.length
+  const what = s.mode === 'ranges' ? `${n} extract${n === 1 ? '' : 's'}` : n === 1 ? 'trim' : `${n} parts`
+  const job: SplitJob = {
+    id: randomUUID(),
+    type: 'split',
+    title: `Split / Trim · ${what} · ${r.plan.method.copy ? 'copied' : outputInfo(src, s.output)?.kind === 'audio' ? 'sound re-encoded' : 're-encoded'}`,
+    status: 'queued',
+    createdAt: Date.now(),
+    source: src,
+    settings: s,
+    copy: r.plan.method.copy,
+    encoder: r.encoder ?? undefined,
+    destRoot,
+    units: r.plan.planned.map((p, i) => ({ out: r.targets.files[i], start: p.start, end: p.end, at: p.at, to: p.to, status: 'pending' })),
+    estimate: r.estimate ? { time: r.estimate.time, size: r.estimate.size } : undefined,
+    builtIn: r.builtIn ?? undefined,
+    plan: budgetFor({ units: n })
+  }
+  jobs.push(job)
+  changed()
+  void pump()
+  return { ok: true, id: job.id }
 }
 
 /**
@@ -420,27 +532,42 @@ export function renderSnapshot(input: Project, outputDir: string, request?: Expo
       if (problem) throw new Error(problem)
       if (!request.panels?.length) throw new Error('Choose at least one panel to export.')
     }
-    if (request.scope === 'range' && !(request.range && request.range.end > request.range.start)) throw new Error('The range is empty.')
+    const parts = splitCount(request)
+    const range = exportRange(request)
+    if (request.scope === 'range' && !(parts && !range) && !(range && range.end > range.start)) throw new Error('The range is empty.')
     const targets = exportTargets(project, outputDir, request)
     if (targets.error) throw new Error(targets.error)
-    batches = targets.files.map((out, i) => ({
-      index: request.scope === 'full' ? i : 0,
-      out,
-      ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
-    }))
+    if (parts) {
+      const fps = project.render.fps
+      const total = Math.round(project.arrangement.duration * fps)
+      const f0 = range ? Math.max(0, Math.min(total, Math.round(range.start * fps))) : 0
+      const f1 = range ? Math.max(0, Math.min(total, Math.round(range.end * fps))) : total
+      const problem = partsProblem(parts, f1 - f0)
+      if (problem) throw new Error(problem)
+      const spans = partSpans(f0, f1, parts)
+      batches = [{ index: 0, out: targets.files[0], parts: spans.map((p, i) => ({ out: targets.files[i], f0: p.f0, f1: p.f1, status: 'pending' as const })) }]
+    } else {
+      batches = targets.files.map((out, i) => ({
+        index: request.scope === 'full' ? i : 0,
+        out,
+        ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
+      }))
+    }
     const n = batches.length
     title =
       request.scope === 'panels'
         ? `Montage · ${n} panel file${n > 1 ? 's' : ''}`
-        : request.scope === 'range'
-          ? 'Montage · part'
-          : n > 1 ? `Montage · ${n} videos` : 'Montage video'
+        : parts
+          ? `Montage · ${parts} part${parts > 1 ? 's' : ''}`
+          : request.scope === 'range'
+            ? 'Montage · From/To range'
+            : n > 1 ? `Montage · ${n} videos` : 'Montage video'
   } else {
     const count = Math.max(1, Math.floor(project.render.batchCount))
     batches = Array.from({ length: count }, (_, index) => ({ index }))
     title = count > 1 ? `Montage · ${count} videos` : 'Montage video'
   }
-  const id = createHash('sha1').update(JSON.stringify([project, outputDir, request ?? null, batches])).digest('hex')
+  const id = createHash('sha1').update(JSON.stringify([untitled(project), outputDir, request ?? null, batches])).digest('hex')
   return { project, outputDir, batches, request, id, title }
 }
 
@@ -467,7 +594,7 @@ export function addRenderJob(input: Project, outputDir: string, skippedInputs: s
     createdAt: Date.now(),
     project,
     outputDir,
-    batches: snap.batches.map((b) => ({ ...b, status: 'pending' })),
+    batches: snap.batches.map((b) => ({ ...b, ...(b.parts ? { parts: b.parts.map((p) => ({ ...p })) } : {}), status: 'pending' })),
     skippedInputs,
     plan: budgetFor({ units: project.media.length }),
     ...(request ? { export: request } : {})
@@ -497,6 +624,16 @@ export function queueAhead(id?: string): QueueAhead {
   for (const j of jobs) {
     if (j.id === id) break
     if (j.status !== 'running' && j.status !== 'queued') continue
+    if (j.type === 'split') {
+      const left = splitRemaining(j)
+      if (left) {
+        time.low += left.low
+        time.mid += left.mid
+        time.high += left.high
+      }
+      if (j.estimate) outputs.push({ dir: j.destRoot, bytes: j.estimate.size.mid * (1 - j.units.filter((u) => u.status === 'done').length / Math.max(1, j.units.length)) })
+      continue
+    }
     if (j.type === 'convert') {
       const eta = j.status === 'running' ? summarize(j).eta : null
       if (eta) {
@@ -513,8 +650,8 @@ export function queueAhead(id?: string): QueueAhead {
     j.batches.forEach((b, i) => {
       if (b.status !== 'done' && j.estimate?.batches[i]) outputs.push({ dir: b.out ? path.dirname(b.out) : j.outputDir, bytes: j.estimate.batches[i].size.mid })
     })
-    const pending = j.batches.filter((b) => b.status !== 'done').map((b) => ({ index: b.index, panel: b.panel }))
-    if (pending.length) renders.push({ project: j.project, batches: pending, range: j.export?.scope === 'range' ? j.export.range : undefined, plan: j.plan ?? legacyPlan() })
+    const pending = j.batches.filter((b) => b.status !== 'done').map((b) => ({ index: b.index, panel: b.panel, parts: b.parts }))
+    if (pending.length) renders.push({ project: j.project, batches: pending, range: exportRange(j.export), plan: j.plan ?? legacyPlan() })
   }
   return { time, outputs, renders }
 }
@@ -545,17 +682,22 @@ export async function changeJobOutputDir(id: string, dir: string): Promise<void>
     for (let i = 0; i < 300 && running?.id === id; i++) await new Promise((r) => setTimeout(r, 100))
     if (running?.id === id) throw new Error('The export is still stopping. Try again in a moment.')
   }
-  const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => b.out && samePath(b.out, r)))
+  const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => batchOutputs(b).some((o) => samePath(o, r))))
   const taken: string[] = []
-  for (const b of job.batches) {
-    if (b.status === 'done' || !b.out) continue
-    const ext = path.extname(b.out)
-    const base = path.basename(b.out, ext)
+  const moved = (out: string): string => {
+    const ext = path.extname(out)
+    const base = path.basename(out, ext)
     let f = path.join(dir, `${base}${ext}`)
     const busy = (x: string): boolean => existsSync(x) || existsSync(partFile(x)) || reserved.some((r) => samePath(r, x)) || taken.some((t) => samePath(t, x))
     for (let n = 2; busy(f); n++) f = path.join(dir, `${base} (${n})${ext}`)
     taken.push(f)
-    b.out = f
+    return f
+  }
+  for (const b of job.batches) {
+    if (b.status === 'done' || !b.out) continue
+    // Finished parts stay where they are; the rest are written in the new folder.
+    if (b.parts) for (const p of b.parts) if (p.status !== 'done') p.out = moved(p.out)
+    b.out = b.parts ? b.parts[0].out : moved(b.out)
   }
   job.outputDir = dir
   await updateWipeIndex({ outputDir: dir })
@@ -578,7 +720,7 @@ export function resumeJob(id: string): void {
     // A job still finishing its current unit simply carries on.
     job.status = running?.id === id ? 'running' : 'queued'
     job.error = undefined
-    if (job.type === 'render') job.spacePaused = undefined
+    if (job.type !== 'convert') job.spacePaused = undefined
     changed()
     void pump()
   }
@@ -596,7 +738,7 @@ export async function cancelJob(id: string): Promise<void> {
 export function retryJob(id: string): void {
   const job = jobs.find((j) => j.id === id)
   if (!job) return
-  if (job.type === 'convert') {
+  if (job.type === 'convert' || job.type === 'split') {
     for (const u of job.units) {
       if (u.status === 'failed') {
         u.status = 'pending'
@@ -626,6 +768,7 @@ export function activeEncoders(): EncoderRef[] {
     if (!VIDEO_ENCODE_OPS.includes(job.settings.op)) return []
     return job.plan.hwMinSeconds && job.plan.encoder.kind !== 'x264' ? [CPU_ENCODER, job.plan.encoder] : [job.plan.encoder]
   }
+  if (job.type === 'split') return job.copy || !job.encoder ? [] : [/^CPU/.test(job.encoder) ? CPU_ENCODER : job.plan.encoder]
   return [job.plan.segmentEncoder, job.plan.encoder]
 }
 
@@ -655,7 +798,8 @@ function applyFallback(job: Job, from: EncoderRef, reason: string): void {
 async function planProblem(job: Job): Promise<string | null> {
   const plan = job.plan
   if (!plan) return null
-  const used = [plan.encoder, plan.segmentEncoder].filter((e) => e.kind !== 'x264')
+  if (job.type === 'split' && (job.copy || /^CPU/.test(job.encoder ?? 'CPU'))) return null
+  const used = (job.type === 'split' ? [plan.encoder] : [plan.encoder, plan.segmentEncoder]).filter((e) => e.kind !== 'x264')
   if (!used.length) return null
   const hw = await hardwareReady()
   for (const e of used) {
@@ -702,6 +846,7 @@ async function pump(): Promise<void> {
     }
     scheduler.setJobBudget(job.plan ?? null)
     if (job.type === 'convert') await runConvert(job, abort.signal)
+    else if (job.type === 'split') await runSplit(job, abort.signal)
     else await runRender(job, abort.signal)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -713,6 +858,7 @@ async function pump(): Promise<void> {
     scheduler.setJobBudget(null)
     running = null
     rates.delete(job.id)
+    splitStarts.delete(job.id)
     renderProgress.delete(job.id)
     // Read through a function: controls change the status while the job awaits.
     const status = (): Job['status'] => job.status
@@ -755,7 +901,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   }
 
   /** One file with the planned encoder; after a hardware failure, exactly one retry on the CPU. */
-  const convertUnit = async (u: ConvertUnit, item: MediaItem): Promise<string | undefined> => {
+  const convertUnit = async (u: ConvertUnit, item: ConvertSource): Promise<string | undefined> => {
     const minSecs = job.plan!.hwMinSeconds ?? 0
     const longEnough = !minSecs || (item.naturalDuration ?? 0) >= minSecs
     const enc = encodes && u.kind !== 'image' && longEnough && !isBlocked(job.plan!.encoder) ? job.plan!.encoder : CPU_ENCODER
@@ -800,10 +946,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
         const sig = await sourceSig(u.src, job.settings)
         if (!sig) throw Object.assign(new Error('Source file is missing'), { skip: false })
         await markOutputDir(path.dirname(u.out)).catch(() => {})
-        const item: MediaItem = {
-          id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration,
-          width: 0, height: 0, durationOverride: null, filter: 'inherit', panels: [], hasAudio: u.hasAudio
-        }
+        const item: ConvertSource = { id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration, width: 0, height: 0, hasAudio: u.hasAudio }
         u.note = await convertUnit(u, item)
         u.sig = sig
         u.status = 'done'
@@ -829,6 +972,123 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   }
 }
 
+/** Copies are limited by the disk: two at a time keeps it busy without making it seek between many files. */
+const COPY_WORKERS = 2
+
+async function runSplit(job: SplitJob, signal: AbortSignal): Promise<void> {
+  const src = job.source
+  const st = await stat(src.path).catch(() => null)
+  if (!st) throw new Error('The source file is missing. Put it back (same name and folder) and resume, or remove this job.')
+  if (st.size !== src.size || Math.round(st.mtimeMs) !== src.mtimeMs) {
+    throw new Error('The source file changed since this job was queued, so the planned cuts may no longer match it. Remove this job and set up the split again.')
+  }
+  await markOutputDir(job.destRoot)
+  job.spacePaused = undefined
+  for (const u of job.units) {
+    if (u.status === 'done' && !existsSync(u.out)) u.status = 'pending'
+    else if (u.status === 'pending') {
+      // Pieces get their name only after they are checked, so one made since queueing is finished.
+      const out = await stat(u.out).catch(() => null)
+      if (out && out.mtimeMs >= job.createdAt) {
+        u.status = 'done'
+        unindexed.push(u.out)
+      }
+    }
+  }
+  const fresh = job.units.every((u) => u.status === 'pending')
+  const started = Date.now()
+  splitStarts.set(job.id, { started, secondsAtStart: pieceSeconds(job, true) })
+  changed()
+
+  const plan = job.plan ?? legacyPlan()
+  let enc = job.copy ? CPU_ENCODER : splitEncoder(src, job.settings, plan.encoder)
+  if (isBlocked(enc)) enc = CPU_ENCODER
+  const v = mainVideo(src)
+  const pixels = v?.width && v.height ? v.width * v.height : 0
+  const threads = job.copy ? 1 : plan.threadsPerWorker
+  const pending = job.units.filter((u) => u.status === 'pending')
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < pending.length && job.status === 'running' && !signal.aborted) {
+      const u = pending[next++]
+      if ((await freeBytes(job.destRoot)) < LOW_DISK_BYTES) {
+        job.status = 'paused'
+        job.spacePaused = true
+        job.error = 'Paused: the destination drive is almost full. Finished pieces are kept; free up space, then resume.'
+        changed()
+        return
+      }
+      const hw = enc.kind !== 'x264'
+      const want = {
+        lane: 'work' as const,
+        priority: 'background' as const,
+        threads,
+        memMB: job.copy ? 100 : 150 + Math.round((pixels * 64) / 1048576),
+        gpu: hw ? `${enc.kind}:${enc.device}` : null,
+        gpuMemMB: 300
+      }
+      try {
+        const res = await scheduler.run(
+          want,
+          async () => {
+            if (job.status !== 'running') throw new Error('cancelled')
+            u.status = 'running'
+            changed()
+            const piece = { index: 0, start: u.start, end: u.end, at: u.at, to: u.to }
+            const used = enc
+            try {
+              return await runPiece(src, job.settings, piece, job.copy, used, threads, u.out, signal)
+            } catch (err) {
+              if (signal.aborted || used.kind === 'x264') throw err
+              const reason = shortReason(err)
+              // If the CPU fails as well, the piece itself is the problem and the encoder stays in use.
+              const r = await runPiece(src, job.settings, piece, job.copy, CPU_ENCODER, threads, u.out, signal)
+              blockEncoder(used.testId!, reason)
+              applyFallback(job, used, reason)
+              enc = CPU_ENCODER
+              job.encoder = 'CPU (x264 / x265)'
+              return r
+            }
+          },
+          signal
+        )
+        u.frames = res.frames
+        u.seconds = res.seconds
+        u.status = 'done'
+        u.error = undefined
+        unindexed.push(u.out)
+      } catch (err) {
+        if (signal.aborted || job.status !== 'running') {
+          u.status = 'pending'
+          return
+        }
+        u.status = 'failed'
+        u.error = (err as Error).message.split('\n').slice(0, 2).join(' ').slice(0, 300)
+      }
+      changed()
+    }
+  }
+  const workers = Math.max(1, Math.min(pending.length, job.copy ? COPY_WORKERS : plan.workers))
+  await Promise.all(Array.from({ length: workers }, worker))
+  if (job.status === 'running' && job.units.some((u) => u.status === 'pending')) {
+    job.status = 'queued'
+    return
+  }
+  const failed = job.units.filter((u) => u.status === 'failed').length
+  if (job.status !== 'running') return
+  if (failed) {
+    job.status = 'failed'
+    job.error = `${failed} of ${job.units.length} pieces failed. Finished pieces are kept; Retry redoes only the failed ones.`
+    return
+  }
+  if (fresh && !job.fallback) {
+    let bytes = 0
+    for (const u of job.units) bytes += (await stat(u.out).catch(() => null))?.size ?? 0
+    const hardware = !job.copy && !!job.encoder && !/^CPU/.test(job.encoder)
+    await recordSplitRun(job.copy, hardware, bytes, (Date.now() - started) / 1000, job.builtIn ?? 0)
+  }
+}
+
 /** Stops a render before a video starts because it can't fit; the job pauses instead of failing. */
 class SpaceStop extends Error {}
 
@@ -842,6 +1102,7 @@ function liveStages(stages: { stage: StageId; mid: number }[], multiScene: boole
 const MONITOR_MS = 3000
 
 async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
+  const begun = Date.now()
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
   if (unexpected.length) {
@@ -857,7 +1118,8 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     ? { ...job.project, layerMedia: job.project.layerMedia.map((m) => (bad.has(m.path) ? { ...m, missing: true } : m)) }
     : job.project
   const plan = (): Budget => job.plan ?? legacyPlan()
-  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < started - 1000)
+  // Checking thousands of inputs takes a while; that alone isn't a resume.
+  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < begun - 1000)
   job.spacePaused = undefined
   let pausedMs = 0
   let lastEta: number | null = null
@@ -866,8 +1128,14 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   /** Later videos' estimates scale with how an encoder switch changed this one's. */
   let laterScale = 1
   for (const b of job.batches) {
-    if (b.status === 'done' && b.out && existsSync(b.out)) continue
+    if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o))) continue
     if (job.status !== 'running') return
+    // Finished parts are checked again (still there, every frame) before they are kept; any other part is made again.
+    if (b.parts) {
+      for (const p of b.parts) {
+        if (p.status === 'done' && (await videoFrames(p.out, signal)) !== p.f1 - p.f0) p.status = 'pending'
+      }
+    }
     b.status = 'running'
     b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), formatOf(job.project.render).ext))
     changed()
@@ -924,7 +1192,15 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
         signal,
         signatures: check.signatures,
         plan: plan(),
-        range: job.export?.scope === 'range' ? job.export.range : undefined,
+        range: exportRange(job.export),
+        parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),
+        onPart: async (i) => {
+          const p = b.parts![i]
+          p.status = 'done'
+          // Recorded at once, so a crash later in the export never loses track of a finished part.
+          await updateWipeIndex({ addOutputs: [p.out], outputDir: job.outputDir })
+          changed()
+        },
         beforeStart: async (w) => {
           workload = w
           for (const d of await Promise.all(dirs.map((x) => driveOf(x)))) {
@@ -1033,7 +1309,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
         }
       })
       b.status = 'done'
-      await updateWipeIndex({ addOutputs: [b.out], outputDir: job.outputDir })
+      await updateWipeIndex({ addOutputs: batchOutputs(b), outputDir: job.outputDir })
     } catch (err) {
       if (err instanceof SpaceStop) {
         b.status = 'pending'

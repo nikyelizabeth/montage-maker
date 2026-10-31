@@ -1,6 +1,7 @@
-import { CUT, type RenderSettings, type Transition, type TransitionDefaults } from '../types'
+import { CUT, type RenderSettings, type Transition, type TransitionDefaults, type TransitionKind } from '../types'
 import type { Arrangement } from './model'
 import { clipFrames, sceneFrames } from './resolve'
+import { isShaped, txParams, txProgress, type TxParams } from './txmath'
 
 /**
  * Transitions sit centred on a join: `before` frames of the outgoing picture and `after` frames of
@@ -16,9 +17,11 @@ export interface Join {
   at: number
   before: number
   after: number
-  kind: 'dissolve' | 'fade'
+  kind: Exclude<TransitionKind, 'cut'>
   /** Fade colour, #rrggbb. */
   color: string
+  /** Settings of a shaped kind (not set for dissolves and fades). */
+  params?: TxParams
 }
 
 export interface Joins {
@@ -68,7 +71,8 @@ function plan(spans: { f0: number; frames: number; t: Transition | undefined }[]
       continue
     }
     const t = cur.t!
-    joins.push({ index: i, at: cur.f0, ...span, kind: t.kind === 'fade' ? 'fade' : 'dissolve', color: validColor(t.color) })
+    const kind = t.kind === 'fade' || isShaped(t.kind) ? t.kind : 'dissolve'
+    joins.push({ index: i, at: cur.f0, ...span, kind, color: validColor(t.color), ...(isShaped(kind) ? { params: txParams(t) } : {}) })
     usedHead = span.after
   }
   return { joins, short }
@@ -119,13 +123,14 @@ export function trimsOf(joins: Join[]): (index: number) => { head: number; tail:
 
 /**
  * How frame `k` of a transition (0 .. before + after - 1) is drawn. `both`: the incoming picture
- * over the outgoing one at weight `w`. Otherwise one picture under a veil of the fade colour.
- * The export's blend expressions use exactly these weights.
+ * over the outgoing one at weight `w`. `a`/`b`: one picture under a veil of the fade colour.
+ * `shaped`: a shaped kind (`txmath.ts`) at progress `p`. The export uses exactly these weights.
  */
-export type Mix = { show: 'both'; w: number } | { show: 'a' | 'b'; veil: number }
+export type Mix = { show: 'both'; w: number } | { show: 'a' | 'b'; veil: number } | { show: 'shaped'; p: number }
 
 export function mixAt(j: Join, k: number): Mix {
   const n = j.before + j.after
+  if (isShaped(j.kind)) return { show: 'shaped', p: txProgress(k, n) }
   if (j.kind === 'dissolve') return { show: 'both', w: (k + 1) / (n + 1) }
   if (k < j.before) return { show: 'a', veil: (k + 1) / j.before }
   return { show: 'b', veil: 1 - (k - j.before + 1) / (j.after + 1) }

@@ -1,4 +1,6 @@
+import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
+import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
 import { defaultPanel } from './project'
 import type { Project, RenderSettings } from './types'
@@ -10,7 +12,7 @@ import type { Project, RenderSettings } from './types'
 
 export type ExportFormatId = 'mp4-h264' | 'mp4-hevc' | 'mov-prores' | 'mkv-h264' | 'mkv-hevc' | 'webm-vp9' | 'mp4-av1'
 export type VideoCodecId = 'h264' | 'hevc' | 'prores' | 'vp9' | 'av1'
-export type AudioCodecId = 'aac' | 'pcm' | 'opus'
+export type AudioCodecId = AudioCodec
 export type Container = 'mp4' | 'mov' | 'mkv' | 'webm'
 
 export interface ExportFormat {
@@ -40,6 +42,9 @@ export function exportFormat(id: string | undefined | null): ExportFormat {
 }
 
 export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exportFormat(s.format)
+
+/** The export's audio encoding: the chosen settings when the format's container can hold them, else the format's default. */
+export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>): AudioQuality => cleanAudio(formatOf(s).container, s.audioQuality)
 
 /** Which encoders can make each video codec. AV1 has no CPU encoder here (too slow to offer). */
 export function codecEncoders(video: VideoCodecId): EncoderKind[] {
@@ -100,13 +105,20 @@ const BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, 
 const QUALITY_FACTOR: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's target rates at 1920×1080, 29.97 fps, in bits per second. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
-const AUDIO_BPS: Record<AudioCodecId, number> = { aac: 192_000, pcm: 48_000 * 2 * 24, opus: 160_000 }
-
 /** A rough output size in bytes. Only an estimate: real sizes depend on the pictures. */
-export function estimateOutputBytes(f: ExportFormat, q: OutputQuality, W: number, H: number, fps: number, seconds: number, withAudio: boolean): number {
+export function estimateOutputBytes(
+  f: ExportFormat,
+  q: OutputQuality,
+  W: number,
+  H: number,
+  fps: number,
+  seconds: number,
+  withAudio: boolean,
+  audio: AudioQuality = cleanAudio(f.container, null)
+): number {
   const pixelsPerSecond = W * H * fps
   const video = f.video === 'prores' ? (PRORES_BPS[PRORES_PROFILE[q]] * pixelsPerSecond) / (1920 * 1080 * 29.97) : pixelsPerSecond * BPP[f.video] * QUALITY_FACTOR[q]
-  return (Math.max(0, seconds) * (video + (withAudio ? AUDIO_BPS[f.audio] : 0))) / 8
+  return (Math.max(0, seconds) * (video + (withAudio ? audioBitrate(audio, MIX_SOURCE).bps : 0))) / 8
 }
 
 // ---------- format tests ----------
@@ -171,6 +183,17 @@ export interface ExportRequest {
   name: string
   /** `number`: never touch existing files. `replace`: overwrite a previous export with the same name. */
   collision: 'number' | 'replace'
+  /** `range` scope: one file, or the whole montage or the range cut into equal parts. */
+  split?: PartSplit
+}
+
+/** Number of equal parts the request makes (0: not split). */
+export const splitCount = (req: ExportRequest | undefined): number => (req?.scope === 'range' && req.split?.mode === 'equal' ? req.split.count : 0)
+
+/** Seconds of the montage the request covers, or undefined for all of it. */
+export function exportRange(req: ExportRequest | undefined): { start: number; end: number } | undefined {
+  if (req?.scope !== 'range') return undefined
+  return splitCount(req) && req.split!.over === 'all' ? undefined : req.range
 }
 
 export interface ExportTargets {
@@ -194,6 +217,8 @@ export function cleanFileName(name: string): string {
 /** One output per entry: the suffix added to the name ('' for a single file). */
 export function exportSuffixes(req: ExportRequest, batchCount: number): string[] {
   if (req.scope === 'panels') return (req.panels ?? []).map((p) => `_P${p.panel + 1}`)
+  const parts = splitCount(req)
+  if (parts) return Array.from({ length: parts }, (_, i) => partSuffix(i, parts))
   if (req.scope === 'range') return ['']
   const n = Math.max(1, Math.floor(batchCount))
   return n > 1 ? Array.from({ length: n }, (_, i) => `_${i + 1}`) : ['']

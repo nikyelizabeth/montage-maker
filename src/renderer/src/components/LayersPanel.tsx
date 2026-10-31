@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { projectEffects } from '../../../shared/montage/effects'
 import {
+  clipPlaces,
   copyToAllPanels,
   duplicateLayer,
   layerItem,
@@ -10,10 +12,15 @@ import {
   transparencyNote
 } from '../../../shared/montage/layers'
 import { parseResolution } from '../../../shared/montage/layouts'
-import type { Layer, LayerEnd, ShapeStyle, ShapeType } from '../../../shared/montage/model'
+import type { BlendMode, Layer, LayerEnd, OverlayPreset, OverlayPresetKind, ShapeStyle, ShapeType } from '../../../shared/montage/model'
+import { OVERLAY_PRESETS, PRESET_KINDS, PRESET_LOOP } from '../../../shared/montage/overlayPresets'
+import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
-import { addLayerFiles, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import * as store from '../store/project'
+import { useSelection } from '../store/selection'
+import { BLEND_LABELS, OverlayRuleFields } from './OverlayRuleFields'
 
 const SHAPES: { type: ShapeType; label: string }[] = [
   { type: 'rect', label: 'Rectangle' },
@@ -39,6 +46,7 @@ export function layerWarnings(p: Project): string[] {
 }
 
 function kindIcon(p: Project, l: Layer): string {
+  if (l.preset) return '✦'
   if (l.shape) return '◆'
   const m = layerItem(p, l)
   return m?.kind === 'video' ? '🎞' : m?.kind === 'gif' ? 'GIF' : '🖼'
@@ -79,6 +87,34 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
               {s.label}
             </option>
           ))}
+        </select>
+        <select
+          aria-label="Add an animated preset"
+          value=""
+          onChange={(e) => {
+            const v = e.target.value
+            const saved = presets.find((x) => x.id === v && x.look.preset)
+            if (saved) addPreset(saved.look.preset!, saved.look, saved.name)
+            else if (v) addPreset({ kind: v as OverlayPresetKind })
+          }}
+        >
+          <option value="">Add an animated preset…</option>
+          {PRESET_KINDS.map((k) => (
+            <option key={k} value={k} title={OVERLAY_PRESETS[k].help}>
+              {OVERLAY_PRESETS[k].label}
+            </option>
+          ))}
+          {presets.some((x) => x.look.preset) && (
+            <optgroup label="Saved">
+              {presets
+                .filter((x) => x.look.preset)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </optgroup>
+          )}
         </select>
       </div>
       {failed.length > 0 && (
@@ -131,6 +167,8 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
                   {l.name}
                   {l.link && <span className="muted small"> · linked</span>}
                   {l.target === 'panel' && <span className="muted small"> · panel {(l.panel ?? 0) + 1}</span>}
+                  {l.target === 'clip' && <span className="muted small"> · one clip</span>}
+                  {l.blend && l.blend !== 'normal' && <span className="muted small"> · {BLEND_LABELS[l.blend].split(' ')[0].toLowerCase()}</span>}
                 </span>
                 {problem && (
                   <span className="warn-text small" title={problem}>
@@ -143,6 +181,26 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
         </ul>
       )}
       {layer && <LayerInspector key={layer.id} project={p} layer={layer} presets={presets} onPresets={onPresets} />}
+      <h4>Repeated inside panels</h4>
+      <p className="hint">
+        The layers above are each drawn once: a whole-frame layer covers every panel together. Presets set here are drawn again inside each panel, once per clip, and clips can
+        change or switch them off (Clips → Overlays).
+      </p>
+      <OverlayRuleFields
+        value={projectEffects(p.render).overlay}
+        onChange={(v, coalesce) =>
+          store.edit(
+            'Overlays inside panels',
+            (d) => {
+              const fx = { ...(d.render.effects ?? {}) }
+              if (v && v.mode !== 'off') fx.overlay = v
+              else delete fx.overlay
+              d.render.effects = fx
+            },
+            coalesce ? { coalesce: 'overlay-rule' } : {}
+          )
+        }
+      />
     </div>
   )
 }
@@ -160,8 +218,17 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   const t = targetFraction(p, l)
   const targetAspect = t ? (t.w * W) / (t.h * H) : W / H
   const sourceAspect = item && item.width > 0 && item.height > 0 ? item.width / item.height : null
-  const span = l.target === 'panel' ? (scene?.duration ?? 0) : p.arrangement.duration
+  const selection = useSelection()
+  const places = clipPlaces(p.arrangement, p.render.fps)
+  const own = l.target === 'clip' && l.clip ? places.get(l.clip) : undefined
+  const selectedClip = selection.keys.size === 1 ? [...selection.keys][0].split('/')[2] : undefined
+  const span = l.target === 'clip' ? (own ? (own.f1 - own.f0) / p.render.fps : 0) : l.target === 'panel' ? (scene?.duration ?? 0) : p.arrangement.duration
   const problem = layerProblem(p, l)
+  const clipName = (id: string): string => {
+    const c = places.get(id)?.clip
+    const m = c?.sourceId ? p.media.find((x) => x.id === c.sourceId) : undefined
+    return m ? displayTitle(m, c) : id
+  }
 
   const setSize = (key: 'w' | 'h', v: number): void => {
     const patch: Partial<Layer> = { [key]: v }
@@ -202,7 +269,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
     </label>
   )
 
-  const scopeValue = l.target === 'frame' ? 'frame' : `${l.scene}|${l.panel}`
+  const scopeValue = l.target === 'frame' ? 'frame' : l.target === 'clip' ? `clip|${l.clip}` : `${l.scene}|${l.panel}`
   const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
   const content = scenes.filter((s) => !s.card)
   content.forEach((s, si) =>
@@ -210,6 +277,8 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
       .sort((a, b) => a.index - b.index)
       .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
   )
+  if (l.target === 'clip' && l.clip) scopeOptions.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
+  if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) scopeOptions.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
 
   return (
     <div className="layer-inspector">
@@ -225,10 +294,15 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           disabled={locked}
           onChange={(e) => {
             const v = e.target.value
-            if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined }, 'Layer over the whole frame')
-            else {
+            if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined, clip: undefined }, 'Layer over the whole frame')
+            else if (v.startsWith('clip|')) {
+              const id = v.slice(5)
+              const at = places.get(id)
+              const len = at ? (at.f1 - at.f0) / p.render.fps : l.duration
+              set({ target: 'clip', clip: id, scene: undefined, panel: undefined, start: 0, duration: sec(len) }, 'Layer on one clip')
+            } else {
               const [sceneId, panel] = v.split('|')
-              set({ target: 'panel', scene: sceneId, panel: Number(panel) }, 'Layer in one panel')
+              set({ target: 'panel', scene: sceneId, panel: Number(panel), clip: undefined }, 'Layer in one panel')
             }
           }}
         >
@@ -240,6 +314,14 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         </select>
       </label>
       {l.target === 'panel' && <p className="hint">Cut off at the panel's edges. Times count from the start of its scene.</p>}
+      {l.target === 'clip' && (
+        <p className="hint">
+          Follows its clip when the clip is moved or trimmed, cut off at its panel's edges. Times count from the start of the clip, and it ends with the clip at the latest.
+        </p>
+      )}
+      {l.target === 'frame' && (
+        <p className="hint">Drawn once over the whole picture. To keep it off one clip, select that clip and turn on “Mask whole-frame overlays” under Clips → Overlays.</p>
+      )}
 
       <h4>Timing</h4>
       <div className="grid2">
@@ -251,7 +333,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           disabled={locked}
           onClick={() => {
             const now = activePreview()?.now() ?? 0
-            const base = l.target === 'panel' ? (scene?.start ?? 0) : 0
+            const base = l.target === 'clip' ? (own ? own.f0 / p.render.fps : 0) : l.target === 'panel' ? (scene?.start ?? 0) : 0
             set({ start: Math.max(0, Math.round((now - base) * p.render.fps) / p.render.fps) }, 'Layer starts at the playhead')
           }}
         >
@@ -328,7 +410,19 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
       {slider('Fade in', l.fadeIn ?? 0, 0, 3, 0.05, `${(l.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Layer fade in', 'fadeIn'))}
       {slider('Fade out', l.fadeOut ?? 0, 0, 3, 0.05, `${(l.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Layer fade out', 'fadeOut'))}
 
+      <label className="field">
+        <span>Blend</span>
+        <select value={l.blend ?? 'normal'} disabled={locked} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
+          {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
+            <option key={b} value={b}>
+              {BLEND_LABELS[b]}
+            </option>
+          ))}
+        </select>
+      </label>
+
       {l.shape && <ShapeFields shape={l.shape} locked={locked} onChange={(shape, coalesce) => set({ shape }, 'Shape style', coalesce ? 'shape' : undefined)} />}
+      {l.preset && <PresetFields preset={l.preset} locked={locked} onChange={(preset, coalesce) => set({ preset }, 'Preset settings', coalesce ? 'preset' : undefined)} />}
 
       {item?.kind === 'video' && (
         <>
@@ -430,9 +524,21 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         <input type="text" placeholder="Preset name" aria-label="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
         <button
           disabled={!presetName.trim()}
-          title="Saves position, size, rotation, opacity, fades and shape style for use in any project"
+          title="Saves position, size, rotation, opacity, fades, blend, and the shape style or animated preset settings, for use in any project"
           onClick={() => {
-            const look: LayerPreset['look'] = { x: l.x, y: l.y, w: l.w, h: l.h, rotation: l.rotation, opacity: l.opacity, fadeIn: l.fadeIn, fadeOut: l.fadeOut, shape: l.shape }
+            const look: LayerPreset['look'] = {
+              x: l.x,
+              y: l.y,
+              w: l.w,
+              h: l.h,
+              rotation: l.rotation,
+              opacity: l.opacity,
+              fadeIn: l.fadeIn,
+              fadeOut: l.fadeOut,
+              shape: l.shape,
+              preset: l.preset,
+              blend: l.blend
+            }
             const name = presetName.trim()
             onPresets([...presets.filter((x) => x.name !== name), { id: `lp-${Date.now().toString(36)}`, name, look }])
             setPresetName('')
@@ -458,6 +564,59 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         )}
       </div>
     </div>
+  )
+}
+
+function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; locked: boolean; onChange: (p: OverlayPreset, coalesce?: boolean) => void }): React.JSX.Element {
+  const info = OVERLAY_PRESETS[p.kind]
+  return (
+    <>
+      <h4>Animated preset</h4>
+      <label className="field">
+        <span>Preset</span>
+        <select value={p.kind} disabled={locked} onChange={(e) => onChange({ ...p, kind: e.target.value as OverlayPresetKind, color: undefined })}>
+          {PRESET_KINDS.map((k) => (
+            <option key={k} value={k} title={OVERLAY_PRESETS[k].help}>
+              {OVERLAY_PRESETS[k].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">{info.help}</p>
+      {info.color && (
+        <label className="field">
+          <span>Colour</span>
+          <input type="color" value={p.color ?? info.color} disabled={locked} onChange={(e) => onChange({ ...p, color: e.target.value }, true)} />
+        </label>
+      )}
+      <label className="field slider">
+        <span>Intensity</span>
+        <input type="range" min={0} max={1} step={0.05} value={p.intensity ?? 0.5} disabled={locked} onChange={(e) => onChange({ ...p, intensity: Number(e.target.value) }, true)} />
+        <span className="value">{Math.round((p.intensity ?? 0.5) * 100)}%</span>
+      </label>
+      <label className="field slider">
+        <span>Speed</span>
+        <input
+          type="range"
+          min={-2}
+          max={2}
+          step={0.25}
+          value={Math.log2(p.speed ?? 1)}
+          disabled={locked}
+          onChange={(e) => {
+            const v = 2 ** Number(e.target.value)
+            onChange({ ...p, speed: v === 1 ? undefined : v }, true)
+          }}
+        />
+        <span className="value">{(p.speed ?? 1).toFixed(2)}×</span>
+      </label>
+      <div className="row wrap">
+        <button disabled={locked} title="Another random placement of the same preset" onClick={() => onChange({ ...p, seed: (p.seed ?? 0) + 1 })}>
+          Vary
+        </button>
+      </div>
+      <p className="hint">The animation loops every {(PRESET_LOOP / (p.speed ?? 1)).toFixed(2)} s on the montage's clock, so a layer may come in partway through a loop. Drawn by this app; no outside pictures are used.</p>
+    </>
   )
 }
 

@@ -133,10 +133,9 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
               {section(defs.layers)}
               {section(defs.text)}
               {section(defs.layout)}
-              {section(defs.transitions)}
+              {section(defs.effects)}
               {section(defs.sound)}
               {section(defs.lengths)}
-              {section(defs.filters)}
               {section(defs.output)}
               {section(defs.batch)}
             </div>

@@ -1,0 +1,145 @@
+import { useSyncExternalStore } from 'react'
+import type { ExportEstimate } from '../../../shared/estimate'
+import { panelFilesProblem, type ExportRequest, type ExportScope, type PanelFile } from '../../../shared/exportFormats'
+import { partsProblem, type PartSplit } from '../../../shared/parts'
+import type { Project } from '../../../shared/types'
+
+/**
+ * What the export dialog is set to. The toolbar estimate reads the same settings, so both describe the
+ * export that would actually be queued. Kept per project file while the app runs; never saved in the project.
+ */
+export interface ExportDraft {
+  scope: ExportScope
+  /** null: the whole montage (the dialog starts from the selected scenes when there are any). */
+  range: { start: number; end: number } | null
+  split: PartSplit
+  countText: string
+  /** null: every panel, with music and panel sound and its overlays. */
+  panels: PanelFile[] | null
+  picked: number[] | null
+  name: string
+  collision: ExportRequest['collision']
+}
+
+const DEFAULT_DRAFT: ExportDraft = {
+  scope: 'full',
+  range: null,
+  split: { mode: 'single', count: 2, over: 'all' },
+  countText: '2',
+  panels: null,
+  picked: null,
+  name: '',
+  collision: 'number'
+}
+
+let draft = DEFAULT_DRAFT
+let owner: string | null = null
+const saved = new Map<string, ExportDraft>()
+const listeners = new Set<() => void>()
+const emit = (): void => {
+  for (const l of listeners) l()
+}
+const subscribe = (l: () => void): (() => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/** A project was opened or created: its own settings come back, a new or unsaved one starts from the defaults. */
+export function switchExportDraft(filePath: string | null): void {
+  if (owner) saved.set(owner, draft)
+  owner = filePath
+  draft = (filePath && saved.get(filePath)) || DEFAULT_DRAFT
+  shared = { ...EMPTY_ESTIMATE }
+  emit()
+}
+
+/** The project was saved (perhaps to a new file): its settings go with it. */
+export function adoptExportDraft(filePath: string): void {
+  owner = filePath
+}
+
+export function editExportDraft(patch: Partial<ExportDraft>): void {
+  draft = { ...draft, ...patch }
+  emit()
+}
+
+export const getExportDraft = (): ExportDraft => draft
+export const useExportDraft = (): ExportDraft => useSyncExternalStore(subscribe, getExportDraft)
+
+export interface ResolvedExport {
+  request: ExportRequest
+  range: { start: number; end: number }
+  equal: boolean
+  usesRange: boolean
+  totalFrames: number
+  /** Frames being split (the range, or the whole montage). */
+  splitFrames: number
+  panels: PanelFile[]
+  picked: number[]
+  rangeOk: boolean
+  splitProblem: string | null
+  /** Why this export can't be queued as set up, if it can't. */
+  problem: string | null
+}
+
+/** The request the dialog would queue, with what makes it invalid. Output names and format checks come from the dialog. */
+export function resolveExport(project: Project, d: ExportDraft): ResolvedExport {
+  const a = project.arrangement
+  const s = project.render
+  const range = d.range ?? { start: 0, end: a.duration }
+  const content = a.scenes.find((x) => !x.card)
+  const panels = d.panels ?? (content?.panels ?? []).map((p) => ({ panel: p.index, sound: 'both' as const, overlays: true }))
+  const picked = d.picked ?? (content?.panels ?? []).map((p) => p.index)
+  const rangeOk = range.end > range.start + 0.05 && range.start >= 0 && range.end <= a.duration + 0.001
+  const equal = d.scope === 'range' && d.split.mode === 'equal'
+  const usesRange = d.scope === 'range' && !(equal && d.split.over === 'all')
+  const totalFrames = Math.round(a.duration * s.fps)
+  const splitFrames = usesRange ? Math.max(0, Math.min(totalFrames, Math.round(range.end * s.fps)) - Math.max(0, Math.round(range.start * s.fps))) : totalFrames
+  const splitProblem = equal ? partsProblem(d.split.count, splitFrames) : null
+  const chosen = d.scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined
+  const request: ExportRequest = {
+    scope: d.scope,
+    range: usesRange ? range : undefined,
+    panels: chosen,
+    name: d.name,
+    collision: d.collision,
+    ...(equal ? { split: d.split } : {})
+  }
+  const panelProblem = d.scope === 'panels' ? (panelFilesProblem(project) ?? (chosen?.length ? null : 'Choose at least one panel.')) : null
+  const problem = !project.media.length
+    ? 'Add media first.'
+    : usesRange && !rangeOk
+      ? `Choose a part between 0 and the end of the montage.`
+      : (splitProblem ?? panelProblem)
+  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem }
+}
+
+// ---------- The latest estimate (from the dialog while it is open, otherwise from the toolbar) ----------
+
+export interface SharedEstimate {
+  est: ExportEstimate | null
+  error: string | null
+  busy: boolean
+  /** When `est` was worked out. */
+  at: number
+}
+
+const EMPTY_ESTIMATE: SharedEstimate = { est: null, error: null, busy: false, at: 0 }
+let shared: SharedEstimate = { ...EMPTY_ESTIMATE }
+
+export function publishEstimate(patch: Partial<SharedEstimate>): void {
+  shared = { ...shared, ...patch, ...(patch.est !== undefined ? { at: Date.now() } : {}) }
+  emit()
+}
+
+export const useSharedEstimate = (): SharedEstimate => useSyncExternalStore(subscribe, () => shared)
+
+let dialogOpen = false
+/** While the export dialog is open it runs the estimate; the toolbar shows that one instead of making its own. */
+export function setExportDialogOpen(v: boolean): void {
+  if (v === dialogOpen) return
+  dialogOpen = v
+  emit()
+}
+export const useExportDialogOpen = (): boolean => useSyncExternalStore(subscribe, () => dialogOpen)
+export const isExportDialogOpen = (): boolean => dialogOpen

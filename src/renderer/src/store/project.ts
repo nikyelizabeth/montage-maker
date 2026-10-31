@@ -1,10 +1,12 @@
 import { applyPatches, current, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer'
 import { useSyncExternalStore } from 'react'
 import { regenerateScenes } from '../../../shared/montage/auto'
+import { reshuffle, resolvedFor, storePicks, usesPicks, type ReshuffleScope } from '../../../shared/montage/effects'
 import { generateArrangement, recipeHash } from '../../../shared/montage/generate'
 import { clampPanels } from '../../../shared/montage/layouts'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
+import { adoptExportDraft, switchExportDraft } from './exportRequest'
 
 enablePatches()
 
@@ -49,7 +51,7 @@ const COALESCE_MS = 1200
 
 export function emptyProject(render: RenderSettings): Project {
   const base = { media: [], audio: [], render, panels: normalizePanels([], render.layout), seed: newSeed() }
-  return { version: 3, ...base, arrangement: generateArrangement(base) }
+  return { version: 4, ...base, arrangement: generateArrangement(base) }
 }
 
 let state: ProjectState = {
@@ -112,12 +114,31 @@ function settle(d: Draft<Project>): void {
   if (recipeHash(now) !== now.arrangement.generatedFrom) d.arrangement = generateArrangement(now) as Draft<Project['arrangement']>
 }
 
+/**
+ * Random and cycling effects save what they picked, so nothing reshuffles later. Runs only when
+ * the scenes or effect settings changed; the picks join the same undo step.
+ */
+function settlePicks(prev: Project, next: Project): readonly [Project, Patch[], Patch[]] | null {
+  const a = next.arrangement
+  if (a.scenes === prev.arrangement.scenes && a.fx === prev.arrangement.fx && next.render === prev.render && next.seed === prev.seed) return null
+  if (!usesPicks(next)) return null
+  const r = resolvedFor(next, a)
+  if (!r.made.length && !r.stale.length) return null
+  return produceWithPatches(next, (d) => void storePicks(d.arrangement as Project['arrangement'], r.made, r.stale))
+}
+
 export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions = {}): void {
-  const [next, patches, inverse] = produceWithPatches(state.project, (d) => {
+  let [next, patches, inverse] = produceWithPatches(state.project, (d) => {
     recipe(d)
     settle(d)
   })
   if (!patches.length) return
+  const picked = settlePicks(state.project, next)
+  if (picked && picked[1].length) {
+    next = picked[0]
+    patches = patches.concat(picked[1])
+    inverse = picked[2].concat(inverse)
+  }
   if (opts.record === false) {
     // Stored steps may point into what just changed; keep them valid by dropping them.
     if (patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
@@ -164,7 +185,10 @@ export function load(project: Project, filePath: string | null, dirty = false): 
   future = []
   savedId = 0
   looseDirty = dirty
-  emit({ project, filePath, ready: true })
+  // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).
+  const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
+  switchExportDraft(filePath)
+  emit({ project: picked ? picked[0] : project, filePath, ready: true })
 }
 
 /** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */
@@ -173,6 +197,7 @@ export function markSaved(filePath: string, written: Project = state.project): v
     savedId = topId()
     looseDirty = false
   } else looseDirty = true
+  adoptExportDraft(filePath)
   emit({ filePath })
 }
 
@@ -190,6 +215,15 @@ export function regenerateSceneLayouts(ids: string[]): void {
   edit(ids.length === 1 ? 'Regenerate scene' : `Regenerate ${ids.length} scenes`, (d) => {
     const p = current(d) as Project
     d.arrangement = regenerateScenes(p, p.arrangement, new Set(ids), newSeed()) as Draft<Project['arrangement']>
+  })
+}
+
+/** New random and cycle effect picks inside a scope (undoable); manual settings stay. */
+export function reshuffleEffects(scope: ReshuffleScope, label = 'Reshuffle effects'): void {
+  edit(label, (d) => {
+    const p = current(d) as Project
+    const r = reshuffle(p.arrangement, p.render, p.seed, scope, newSeed())
+    storePicks(d.arrangement as Project['arrangement'], r.made, r.stale)
   })
 }
 

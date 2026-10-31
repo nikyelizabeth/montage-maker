@@ -1,27 +1,28 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { AUDIO_OUT } from './encoders'
+import { audioOut } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { mapLimit } from './limits'
-import type { AudioCodecId } from '../shared/exportFormats'
+import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
 import { scheduler } from './scheduler'
-import { audioEvents, audioMix, dbToGain, type AudioEvent, type Fade } from '../shared/montage/audio'
+import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent, type Fade, type Loudness } from '../shared/montage/audio'
+import { activeBands, ffmpegBand } from '../shared/montage/eq'
 import type { Arrangement } from '../shared/montage/model'
 import type { Project } from '../shared/types'
+import { integratedLufs, masterFilters } from './mixGraph'
 
 /**
  * The export's sound: every event of `audioEvents` (the list the preview plays) cut from its
- * source, given its gain and fades, placed at its sample and summed without normalising. Events
- * are mixed in groups into 32-bit float partials, the partials are summed, then the master gain and
- * the optional limiter are applied and the result is encoded to AAC.
+ * source, through its EQ, given its gain and fades, placed at its sample and summed without
+ * normalising. Events are mixed in groups into 32-bit float partials and the partials are summed;
+ * then come the master EQ, the master gain (with the measured normalization gain, when on) and the
+ * optional limiter, and the result is encoded.
  */
 
 const RATE = 48000
 /** Inputs per FFmpeg process. */
 const GROUP = 32
-/** The limiter keeps peaks below -1 dBFS (AAC adds a little overshoot of its own). */
-const LIMIT = 0.891
 
 const num = (n: number): string => n.toFixed(6)
 
@@ -48,6 +49,7 @@ function eventChain(e: AudioEvent, input: number, label: string): string {
     `aresample=${RATE}`,
     'aformat=sample_fmts=fltp:channel_layouts=stereo',
     `atrim=end_sample=${samples}`,
+    ...(e.eq ?? []).map(ffmpegBand),
     `volume=${num(e.gain)}:precision=float`,
     ...fades,
     `adelay=delays=${Math.max(0, Math.round(e.at * RATE))}S:all=1`
@@ -68,6 +70,45 @@ async function hasSound(file: string, signal: AbortSignal): Promise<boolean> {
   return (await probeMedia(file, signal).catch(() => null))?.hasAudio ?? false
 }
 
+const WANT = { lane: 'work' as const, priority: 'background' as const, threads: 2, memMB: 300 }
+
+/** The events that are heard: those whose files have sound. */
+async function heardEvents(all: AudioEvent[], signal: AbortSignal): Promise<AudioEvent[]> {
+  const paths = [...new Set(all.map((e) => e.path))]
+  const sound = new Map<string, boolean>()
+  await mapLimit(paths, 4, async (p) => {
+    sound.set(p, await hasSound(p, signal))
+  }, signal)
+  return all.filter((e) => sound.get(e.path) && e.gain > 0 && e.duration > 0)
+}
+
+/** Integrated loudness (LUFS) of `file` through `filters`, or null when it is silent. */
+async function measureLoudness(file: string, filters: string[], signal: AbortSignal): Promise<number | null> {
+  let log = ''
+  await scheduler.run(WANT, () =>
+    runFfmpeg(['-i', file, '-af', [...filters, 'ebur128=framelog=quiet'].join(','), '-f', 'null', '-'], {
+      signal,
+      onStderr: (t) => {
+        log = t
+      }
+    }), signal)
+  return integratedLufs(log)
+}
+
+/**
+ * Measures the montage's loudness as normalization sees it (the summed sound through the master EQ)
+ * for the preview, which then plays the same gain the export will use.
+ */
+export async function measureMix(project: Project, a: Arrangement, duration: number, work: string, signal: AbortSignal): Promise<Loudness> {
+  const mix = audioMix(project.render)
+  const all = audioEvents(project, a)
+  const key = loudnessKey(all, mix, duration)
+  const events = await heardEvents(all, signal)
+  if (!events.length) return { key, lufs: null }
+  const sum = await sumEvents(events, Math.round(duration * RATE), work, signal)
+  return { key, lufs: await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal) }
+}
+
 /**
  * Mixes the montage's sound into `work/audio.m4a`. Returns null when nothing is heard. Calls
  * `onWarning` when the result would clip.
@@ -79,22 +120,50 @@ export async function mixAudio(
   work: string,
   signal: AbortSignal,
   onWarning?: (text: string) => void,
-  codec: AudioCodecId = 'aac',
+  quality: AudioQuality = defaultAudio('mp4'),
   /** Only this part (seconds of the montage) is kept. */
   range?: { start: number; end: number }
 ): Promise<string | null> {
   const mix = audioMix(project.render)
-  const all = audioEvents(project, a)
-  const paths = [...new Set(all.map((e) => e.path))]
-  const sound = new Map<string, boolean>()
-  await mapLimit(paths, 4, async (p) => {
-    sound.set(p, await hasSound(p, signal))
-  }, signal)
-  const events = all.filter((e) => sound.get(e.path) && e.gain > 0 && e.duration > 0)
+  const events = await heardEvents(audioEvents(project, a), signal)
   if (!events.length) return null
-  const total = Math.round(duration * RATE)
+  const sum = await sumEvents(events, Math.round(duration * RATE), work, signal)
 
-  const want = { lane: 'work' as const, priority: 'background' as const, threads: 2, memMB: 300 }
+  let normalizeDb = 0
+  if (mix.normalize) {
+    const lufs = await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal)
+    normalizeDb = normalizeGain(lufs, mix.normalize.target)
+  }
+  const master = masterFilters(mix, normalizeDb)
+  if (range) master.push(`atrim=start=${num(range.start)}:end=${num(range.end)}`, 'asetpts=PTS-STARTPTS')
+  // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
+  master.push('afade=t=in:d=0.02')
+  const enc = audioOut(quality)
+  const out = path.join(work, enc.file)
+  await scheduler.run(WANT, () => runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }), signal)
+  // Measured on the encoded file: that is what plays.
+  let log = ''
+  await runFfmpeg(['-i', out, '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'], {
+    signal,
+    onStderr: (t) => {
+      log = t
+    }
+  })
+  const peak = peakDb(log)
+  if (peak !== null && peak > -0.1) {
+    const db = peak >= 0.05 ? `peaks at +${peak.toFixed(1)} dB` : 'peaks at full scale'
+    onWarning?.(
+      mix.limiter
+        ? `The sound distorts (${db}) even with the limiter: lower the levels.`
+        : `The sound distorts (${db}): lower the levels${mix.normalize ? ', lower the normalization target' : ''} or turn on the limiter.`
+    )
+  }
+  return out
+}
+
+/** Every event placed and summed into one 32-bit float WAV of exactly `total` samples. */
+async function sumEvents(events: AudioEvent[], total: number, work: string, signal: AbortSignal): Promise<string> {
+  const want = WANT
   const partials: string[] = []
   for (let g = 0; g * GROUP < events.length; g++) {
     const group = events.slice(g * GROUP, (g + 1) * GROUP)
@@ -124,32 +193,7 @@ export async function mixAudio(
     level = next
     round++
   }
-
-  const master = [`volume=${num(dbToGain(mix.master))}:precision=float`]
-  if (mix.limiter) master.push(`alimiter=limit=${LIMIT}:level=0:latency=1:attack=5:release=50`)
-  if (range) master.push(`atrim=start=${num(range.start)}:end=${num(range.end)}`, 'asetpts=PTS-STARTPTS')
-  // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
-  master.push('afade=t=in:d=0.02')
-  const out = path.join(work, AUDIO_OUT[codec].file)
-  await scheduler.run(want, () => runFfmpeg(['-i', level[0], '-af', master.join(','), ...AUDIO_OUT[codec].args, out], { signal }), signal)
-  // Measured on the encoded file: that is what plays.
-  let log = ''
-  await runFfmpeg(['-i', out, '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'], {
-    signal,
-    onStderr: (t) => {
-      log = t
-    }
-  })
-  const peak = peakDb(log)
-  if (peak !== null && peak > -0.1) {
-    const db = peak >= 0.05 ? `peaks at +${peak.toFixed(1)} dB` : 'peaks at full scale'
-    onWarning?.(
-      mix.limiter
-        ? `The sound distorts (${db}) even with the limiter: lower the levels.`
-        : `The sound distorts (${db}): lower the levels or turn on the limiter.`
-    )
-  }
-  return out
+  return level[0]
 }
 
 /** The overall peak from an `astats` log, in dBFS. */

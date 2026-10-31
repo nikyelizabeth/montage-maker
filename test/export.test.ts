@@ -41,7 +41,7 @@ function project(over: Partial<Recipe['render']> = {}): Project {
     panels: normalizePanels([], 8),
     seed: 3
   }
-  return { version: 3, ...r, arrangement: generateArrangement(r) } as Project
+  return { version: 4, ...r, arrangement: generateArrangement(r) } as Project
 }
 
 test('formats: unknown or unset ids fall back to MP4 H.264, the previous output', () => {

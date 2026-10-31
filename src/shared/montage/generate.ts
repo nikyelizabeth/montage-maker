@@ -21,7 +21,7 @@ export function recipeHash(r: Recipe): string {
   const count = Math.max(r.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
   const panels = normalizePanels(r.panels, count)
     .slice(0, count)
-    .map(({ fit: _f, focusX: _x, focusY: _y, gain: _g, mute: _m, solo: _s, ...rest }) => rest)
+    .map(({ fit: _f, focusX: _x, focusY: _y, gain: _g, mute: _m, solo: _s, eq: _e, ...rest }) => rest)
   const parts: string[] = [
     JSON.stringify(settings),
     JSON.stringify(panels),
@@ -53,10 +53,35 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const music = r.arrangement?.music
   const layers = r.arrangement?.layers
   const texts = r.arrangement?.texts
-  return keepCards(
-    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}) },
+  // So do effect settings of scenes and panels (by id) and saved effect picks.
+  const fx = r.arrangement?.fx
+  const kept = keepCards(
+    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}) },
     r.arrangement
   )
+  return r.arrangement ? keepScopes(kept, r.arrangement) : kept
+}
+
+/** Scene and panel effect settings (and panel links) carried over to a new arrangement by id. */
+function keepScopes(a: Arrangement, old: Arrangement): Arrangement {
+  const scenes = new Map(old.scenes.filter((s) => s.effects || s.panels.some((p) => p.effects || p.link)).map((s) => [s.id, s]))
+  if (!scenes.size) return a
+  return {
+    ...a,
+    scenes: a.scenes.map((s) => {
+      const o = scenes.get(s.id)
+      if (!o) return s
+      const panels = new Map(o.panels.map((p) => [p.id, p]))
+      return {
+        ...s,
+        ...(o.effects ? { effects: o.effects } : {}),
+        panels: s.panels.map((p) => {
+          const q = panels.get(p.id)
+          return q && (q.effects || q.link) ? { ...p, ...(q.effects ? { effects: q.effects } : {}), ...(q.link ? { link: q.link } : {}) } : p
+        })
+      }
+    })
+  }
 }
 
 function toPanel(lane: Lane): ScenePanel {
@@ -101,11 +126,13 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic'> => ({
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),
-  ...(c.transition ? { transition: c.transition } : {})
+  ...(c.transition ? { transition: c.transition } : {}),
+  ...(c.look?.length ? { look: c.look } : {}),
+  ...(c.dynamic ? { dynamic: c.dynamic } : {})
 })
 
 /**

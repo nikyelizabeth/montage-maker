@@ -5,6 +5,7 @@ import { formatTime } from '../../../shared/timeline'
 import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
+import { publishEstimate } from '../store/exportRequest'
 
 interface Props {
   project: Project
@@ -14,6 +15,8 @@ interface Props {
   quick: boolean
   onStatus: (status: SpaceStatus | null) => void
   onChooseOutputDir: () => void
+  /** Opened from the toolbar estimate: start with the details shown. */
+  openDetails?: boolean
 }
 
 const DEBOUNCE_MS = 450
@@ -132,11 +135,12 @@ function CacheReview({ onChanged }: { onChanged: () => void }): React.JSX.Elemen
  * Time, size and disk space for the export as it is set up now. Recalculated (debounced, in the main
  * process) when the settings change; a newer request makes older answers stale, and they are dropped.
  */
-export function ExportEstimatePanel({ project, request, inputKey, quick, onStatus, onChooseOutputDir }: Props): React.JSX.Element {
+export function ExportEstimatePanel({ project, request, inputKey, quick, onStatus, onChooseOutputDir, openDetails }: Props): React.JSX.Element {
   const [est, setEst] = useState<ExportEstimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [details, setDetails] = useState(false)
+  const [details, setDetails] = useState(!!openDetails)
+  const detailsRef = useRef<HTMLButtonElement>(null)
   const [review, setReview] = useState(false)
   const [tick, setTick] = useState(0)
   const [sampling, setSampling] = useState<{ step: string; fraction: number } | null>(null)
@@ -148,6 +152,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
   useEffect(() => {
     const mine = ++token.current
     setBusy(true)
+    publishEstimate({ busy: true })
     const t = window.setTimeout(() => {
       const { project: p, request: r } = latest.current
       void window.api.estimateExport(p, r, mine).then((reply) => {
@@ -157,10 +162,12 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
           setError(reply.error)
           setEst(null)
           onStatus(null)
+          publishEstimate({ busy: false, est: null, error: reply.error })
         } else {
           setError(null)
           setEst(reply.estimate)
           onStatus(reply.estimate.status)
+          publishEstimate({ busy: false, est: reply.estimate, error: null })
         }
       })
     }, tick ? 0 : DEBOUNCE_MS)
@@ -172,6 +179,14 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
     const t = window.setInterval(() => setTick((n) => n + 1), REFRESH_MS)
     return () => window.clearInterval(t)
   }, [])
+
+  const shownDetails = useRef(false)
+  useEffect(() => {
+    if (!openDetails || !est || shownDetails.current) return
+    shownDetails.current = true
+    detailsRef.current?.scrollIntoView({ block: 'start' })
+    detailsRef.current?.focus({ preventScroll: true })
+  }, [openDetails, est])
 
   useEffect(() => window.api.onSampleProgress((p) => setSampling((s) => (s ? p : s))), [])
   // Closing the dialog stops a sample that is still running.
@@ -209,7 +224,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
   const finishAt = new Date(Date.now() + ((est.waiting?.mid ?? 0) + est.time.mid) * 1000)
 
   return (
-    <section className={`export-estimate${busy ? ' updating' : ''}`} aria-live="polite" aria-busy={busy}>
+    <section className={`export-estimate${busy ? ' updating' : ''}`} aria-busy={busy}>
       <h3>
         Estimate{' '}
         <InfoTip topic="how exact the estimate is">
@@ -328,7 +343,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
         </div>
       )}
 
-      <button className="link" aria-expanded={details} onClick={() => setDetails(!details)}>
+      <button ref={detailsRef} className="link" aria-expanded={details} onClick={() => setDetails(!details)}>
         {details ? '▾' : '▸'} Estimate details
       </button>
       {details && <EstimateDetails est={est} quick={quick} />}
