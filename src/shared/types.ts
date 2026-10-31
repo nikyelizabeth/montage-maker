@@ -1,5 +1,6 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
+import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
 import type { StageId } from './estimate'
@@ -247,6 +248,11 @@ export interface RenderSettings {
   transitions?: TransitionDefaults | null
   /** Unset: music only, at full level, as before. */
   audioMix?: AudioMix | null
+  /**
+   * Project-wide effects (filters, transitions). Unset categories follow the older `filterMode`,
+   * `alternateFilters` and `transitions` settings. Output-only.
+   */
+  effects?: EffectScopes | null
 }
 
 export type LockMode = 'off' | 'pin' | 'password'
@@ -424,7 +430,7 @@ export interface LayerPreset {
  * arrangement is generated from; the arrangement itself is stored so reopening never reshuffles.
  */
 export interface Project {
-  version: 3
+  version: 4
   media: MediaItem[]
   audio: AudioTrack[]
   render: RenderSettings

@@ -1,12 +1,21 @@
 import { useMemo, useRef, useState } from 'react'
 import { locate } from '../../../shared/montage/edit'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
-import { transitionDefaults } from '../../../shared/montage/transitions'
+import { scopeFilter, scopeTransition, usesPicks, type ReshuffleScope } from '../../../shared/montage/effects'
 import { FILTER_LABELS, type FilterName, type Flip, type Transition } from '../../../shared/types'
-import { TransitionPicker, transitionText } from './SoundAndTransitions'
+import { TransitionPicker } from './SoundAndTransitions'
 import { applyFields, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
-import { useProjectState } from '../store/project'
-import { useSelection } from '../store/selection'
+import { reshuffleEffects, useProjectState } from '../store/project'
+import { getSelection, useSelection } from '../store/selection'
+
+/** The effect picks a clip scope covers. */
+function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
+  if (scope === 'all') return { kind: 'project' }
+  const focus = (getSelection().anchor ?? [...getSelection().keys][0] ?? '').split('/')
+  if (scope === 'scene' && focus[0]) return { kind: 'scene', scene: focus[0] }
+  if (scope === 'panel' && focus[1]) return { kind: 'panel', scene: focus[0], panel: focus[1] }
+  return { kind: 'clips', clips: clips.map((c) => c.id) }
+}
 
 const FLIP_LABELS: Record<Flip, string> = { none: 'None', h: 'Horizontal', v: 'Vertical', hv: 'Both' }
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
@@ -50,12 +59,12 @@ export function ClipInspector(): React.JSX.Element {
       </p>
     )
 
-  const filter = common(clips, (c) => c.filter ?? 'none')
+  const filter = common(clips, (c) => scopeFilter(c.effects?.filter) ?? (c.effects?.filter ? 'custom' : 'inherit'))
   const flip = common(clips, (c) => c.flip ?? 'none')
   const cropKey = common(clips, (c) => JSON.stringify(c.crop ?? FULL))
   const crop: Rect = cropKey && cropKey !== MIXED ? (JSON.parse(cropKey) as Rect) : (clips.find((c) => c.crop)?.crop ?? FULL)
   const photoLen = common(photos, (c) => c.duration.toFixed(2))
-  const transition = common(clips, (c) => JSON.stringify(c.transition ?? null))
+  const transition = common(clips, (c) => JSON.stringify(scopeTransition(c.effects?.transition)))
   const videos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'video')
   const gain = common(videos, (c) => String(c.gain ?? 0))
 
@@ -103,12 +112,18 @@ export function ClipInspector(): React.JSX.Element {
 
       <label className="field">
         <span>Filter</span>
-        <select value={filter} onChange={(e) => applyFields(scope, { filter: e.target.value as FilterName }, 'Filter')}>
+        <select value={filter} onChange={(e) => applyFields(scope, { filter: e.target.value as FilterName | 'inherit' }, 'Filter')}>
           {filter === MIXED && (
             <option value={MIXED} disabled>
               Mixed
             </option>
           )}
+          {filter === 'custom' && (
+            <option value="custom" disabled>
+              Custom
+            </option>
+          )}
+          <option value="inherit">Inherit (panel, scene or project)</option>
           {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
             <option key={f} value={f}>
               {FILTER_LABELS[f]}
@@ -133,9 +148,17 @@ export function ClipInspector(): React.JSX.Element {
         </select>
       </label>
 
+      <button
+        disabled={!usesPicks(project)}
+        title="New random and cycling filter and transition choices for these clips. Clips with their own fixed setting keep it. Undo brings the old choices back."
+        onClick={() => reshuffleEffects(reshuffleScope(scope, clips), `Reshuffle effects (${SCOPE_LABELS[scope].toLowerCase()})`)}
+      >
+        Reshuffle effects
+      </button>
+
       <TransitionPicker
         label="Transition in"
-        allowDefault={transitionText(transitionDefaults(project.render).clips)}
+        allowDefault="inherited"
         mixed={transition === MIXED}
         value={transition && transition !== MIXED ? (JSON.parse(transition) as Transition | null) : null}
         onChange={(t, coalesce) => applyFields(scope, { transition: t }, 'Transition', coalesce ? key('transition') : undefined)}

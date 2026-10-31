@@ -1,4 +1,5 @@
 import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
+import type { EffectScopes, EffectState, FilterStep } from './effects'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -38,6 +39,7 @@ export interface ClipInstance {
   duration: number
   /** Trailing seconds of `duration` spent frozen on the last frame. */
   hold: number
+  /** Version 3 projects: the clip's filter. From version 4 always 'none'; filters come from `effects`. */
   filter: FilterName
   /** Seconds into the source where playback starts (a continued, split or trimmed clip). */
   in?: number
@@ -45,8 +47,15 @@ export interface ClipInstance {
   flip?: Flip
   /** Part of the source picture to use, 0..1 of its width and height. */
   crop?: Rect
-  /** How this clip takes over from the previous one in its panel; unset uses the default. */
+  /**
+   * Resolved only (`effectiveArrangement`): how this clip takes over from the previous one.
+   * Version 3 projects stored it here; it is now the clip's transition override in `effects`.
+   */
   transition?: Transition
+  /** Resolved only: the filters this clip gets, in order. */
+  look?: FilterStep[]
+  /** This clip's own effect settings (overrides of its panel, scene and project). */
+  effects?: EffectScopes
   /** Sound level of this clip in dB (videos). */
   gain?: number
 }
@@ -82,6 +91,10 @@ export interface ScenePanel {
   clips: ClipInstance[]
   itemCount: number
   passLength: number
+  /** Effect settings of this panel in this scene (panels of other scenes are separate unless linked). */
+  effects?: EffectScopes
+  /** Panels of different scenes sharing a link id are edited together. */
+  link?: string
 }
 
 export interface Scene {
@@ -90,8 +103,10 @@ export interface Scene {
   duration: number
   layout: LayoutRef
   panels: ScenePanel[]
-  /** How this scene takes over from the previous one; unset uses the default. */
+  /** Resolved only: how this scene takes over from the previous one (version 3 stored it here). */
   transition?: Transition
+  /** Effect settings of this scene (overrides of the project's). */
+  effects?: EffectScopes
   /** An inserted title card: no panels, a plain background, and texts that belong to the scene. */
   card?: TitleCard
 }
@@ -121,6 +136,8 @@ export interface Arrangement {
   layers?: Layer[]
   /** Titles and scripts, drawn above the overlays, bottom first. Kept when the arrangement is regenerated. */
   texts?: TextScript[]
+  /** Saved random and cycle picks of effects. Kept when the arrangement is regenerated. */
+  fx?: EffectState
 }
 
 export type TextAlign = 'left' | 'center' | 'right'
@@ -284,7 +301,8 @@ export const OUTPUT_KEYS = [
   'loopAudio',
   'audioFadeOut',
   'transitions',
-  'audioMix'
+  'audioMix',
+  'effects'
 ] as const satisfies readonly (keyof RenderSettings)[]
 
 export type OutputKey = (typeof OUTPUT_KEYS)[number]

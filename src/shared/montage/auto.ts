@@ -1,5 +1,5 @@
 import { normalizePanels } from '../project'
-import { audioDuration, clipFilter, itemDuration, rng } from '../timeline'
+import { audioDuration, itemDuration, rng } from '../timeline'
 import { DEFAULT_AUTO_LAYOUT, type AutoLayout, type MediaItem, type PanelConfig, type RenderSettings } from '../types'
 import { clipId, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout, gridForCount, panelCount, panelRects, parseResolution, templateById } from './layouts'
@@ -120,8 +120,7 @@ function fillScene(
   cfgs: PanelConfig[],
   scale: number,
   carryIn: (Carry | null)[],
-  continueClips: boolean,
-  filterIndex: { k: number }
+  continueClips: boolean
 ): FillResult {
   const lanes: DraftClip[][] = Array.from({ length: n }, () => [])
   const t = Array(n).fill(0)
@@ -135,7 +134,7 @@ function fillScene(
       t[i] = len
       return
     }
-    lanes[i].push({ item, start: t[i], duration: dur, hold: 0, in: inPoint, filter: clipFilter(filterIndex.k++, s) })
+    lanes[i].push({ item, start: t[i], duration: dur, hold: 0, in: inPoint, filter: 'none' })
     if (dur < d - 1e-6 && continueClips && item.kind !== 'image' && d - dur >= SLIVER) carry[i] = { item, in: inPoint + dur, rest: d - dur }
     t[i] += dur
   }
@@ -260,7 +259,6 @@ export function autoArrangement(media: MediaItem[], r: Recipe, seed: number): Om
   const sceneLen = Math.max(MIN_SCENE, o.sceneLength || DEFAULT_AUTO_LAYOUT.sceneLength)
   const byMusic = audioLen > 0 && usable.length > 0 && s.lengthMode !== 'media'
   const feed = new Feed(usable, byMusic)
-  const filterIndex = { k: 0 }
   const scenes: Scene[] = []
   let carry: (Carry | null)[] = []
   let prev: string | null = null
@@ -297,7 +295,7 @@ export function autoArrangement(media: MediaItem[], r: Recipe, seed: number): Om
     plan.forEach((c, i) => {
       const end = i === count - 1 ? audioLen : ((i + 1) * audioLen) / count
       const len = end - start
-      const f = fillScene(c.n, len, feed, s, cfgs, scale, carry, o.continueClips, filterIndex)
+      const f = fillScene(c.n, len, feed, s, cfgs, scale, carry, o.continueClips)
       finishLanes(f.lanes, len, s)
       scenes.push(toScene(i, start, len, c.layout, f.lanes, cfgs))
       carry = f.carry
@@ -309,7 +307,7 @@ export function autoArrangement(media: MediaItem[], r: Recipe, seed: number): Om
   let start = 0
   while (!feed.done || carry.some((c) => c)) {
     const c = choose()
-    const f = fillScene(c.n, sceneLen, feed, s, cfgs, 1, carry, o.continueClips, filterIndex)
+    const f = fillScene(c.n, sceneLen, feed, s, cfgs, 1, carry, o.continueClips)
     const len = feed.done && !f.carry.some((x) => x) ? f.length : sceneLen
     if (len < SLIVER && scenes.length) break
     finishLanes(f.lanes, len, s)
@@ -337,7 +335,6 @@ export function regenerateScenes(r: Recipe, a: Arrangement, ids: Set<string>, se
   const choices = autoChoices(s)
   const rand = rng(seed)
   const byId = new Map(r.media.map((m) => [m.id, m]))
-  const filterIndex = { k: seed % 997 }
   const scenes = a.scenes.map((sc) => {
     if (!ids.has(sc.id)) return sc
     const clips = sc.panels.flatMap((p) => p.clips.map((c) => ({ c, p: p.index }))).sort((x, y) => x.c.start - y.c.start || x.p - y.p)
@@ -354,7 +351,7 @@ export function regenerateScenes(r: Recipe, a: Arrangement, ids: Set<string>, se
     const feed = new Feed(items, true)
     const c = pick(choices, o, rand, (n) => feed.peek(n), current)
     const cfgs = normalizePanels(r.panels, c.n)
-    const f = fillScene(c.n, sc.duration, feed, s, cfgs, 1, [], false, filterIndex)
+    const f = fillScene(c.n, sc.duration, feed, s, cfgs, 1, [], false)
     finishLanes(f.lanes, sc.duration, s)
     const next = toScene(0, sc.start, sc.duration, c.layout, f.lanes, cfgs)
     // Fresh clip ids, so the preview never mistakes a new clip for the one it replaced.
@@ -362,6 +359,7 @@ export function regenerateScenes(r: Recipe, a: Arrangement, ids: Set<string>, se
     return {
       ...next,
       id: sc.id,
+      ...(sc.effects ? { effects: sc.effects } : {}),
       panels: next.panels.map((p) => ({ ...p, clips: p.clips.map((cl, k) => ({ ...cl, id: `${tag}.${clipId(p.id, k)}` })) }))
     }
   })

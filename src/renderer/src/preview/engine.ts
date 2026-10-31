@@ -16,9 +16,10 @@ import {
   sceneFrames,
   sourcePanel
 } from '../../../shared/montage/resolve'
-import { joinAt, laneJoins, mixAt, sceneJoins, transitionDefaults, type Join, type Joins } from '../../../shared/montage/transitions'
+import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
+import { effectiveArrangement } from '../../../shared/montage/effects'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
-import { proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
@@ -127,8 +128,10 @@ export class PreviewEngine {
     this.raf = requestAnimationFrame(this.loop)
   }
 
-  setProject(p: Project): void {
+  setProject(raw: Project): void {
     const prev = this.project
+    // Effects resolved once per change (memoized), so drawing never resolves them per frame.
+    const p: Project = { ...raw, arrangement: effectiveArrangement(raw) }
     this.project = p
     if (prev?.media !== p.media) this.items = new Map(p.media.map((m) => [m.id, m]))
     const geometry = `${p.render.resolution}|${p.render.gutter ?? 0}`
@@ -708,7 +711,7 @@ export class PreviewEngine {
 
   private checkTransitions(): void {
     const s = this.project!.render
-    const key = `${s.fps}|${JSON.stringify(transitionDefaults(s))}`
+    const key = String(s.fps)
     if (key === this.transitionsKey) return
     this.transitionsKey = key
     this.sceneJoinCache = null
@@ -719,7 +722,7 @@ export class PreviewEngine {
     this.checkTransitions()
     const p = this.project!
     if (this.sceneJoinCache?.a !== p.arrangement) {
-      this.sceneJoinCache = { a: p.arrangement, joins: sceneJoins(p.arrangement, p.render.fps, transitionDefaults(p.render).scenes) }
+      this.sceneJoinCache = { a: p.arrangement, joins: sceneJoins(p.arrangement, p.render.fps, CUT) }
     }
     return this.sceneJoinCache.joins
   }
@@ -729,7 +732,7 @@ export class PreviewEngine {
     let j = this.laneJoinCache.get(lane)
     if (!j) {
       const p = this.project!
-      j = laneJoins(lane.clips, p.render.fps, transitionDefaults(p.render).clips)
+      j = laneJoins(lane.clips, p.render.fps, CUT)
       this.laneJoinCache.set(lane, j)
     }
     return j
@@ -838,7 +841,7 @@ export class PreviewEngine {
       return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
-    const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, shot.clip.filter])
+    const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, ...(shot.clip.look ?? []).map((f) => f.name)])
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }

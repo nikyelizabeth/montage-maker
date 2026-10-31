@@ -21,6 +21,7 @@ import { renderCacheDir } from './storage'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { effectiveArrangement, lookKey } from '../shared/montage/effects'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
 import { barBlurRadius, clipFrames, croppedSize, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
@@ -30,12 +31,11 @@ import {
   fadeOutExpr,
   laneJoins,
   sceneJoins,
-  transitionDefaults,
   trimsOf,
   type Join
 } from '../shared/montage/transitions'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
-import type { AudioTrack, FilterName, FitMode, Flip, Letterbox, MediaItem, PanelConfig, Project, RenderProgress, RenderSettings } from '../shared/types'
+import { CUT, type AudioTrack, type FilterName, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
 
 const FILTERS: Record<FilterName, string> = {
   none: 'null',
@@ -223,7 +223,7 @@ function segmentKey(
   const parts = [
     SEGMENT_VERSION,
     clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
-    clip.filter,
+    lookKey(clip.look),
     frames,
     play,
     fit,
@@ -286,7 +286,7 @@ function planScene(
     const add = (clip: Clip, frames: number, play: number): void => {
       segments.push(make(clip, frames, play))
     }
-    const { joins } = laneJoins(src.clips, F, transitionDefaults(s).clips)
+    const { joins } = laneJoins(src.clips, F, CUT)
     const trims = trimsOf(joins)
     const joinInto = new Map(joins.map((j) => [j.index, j]))
     src.clips.forEach((clip, ci) => {
@@ -437,7 +437,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     } else {
       input = [...seek, '-stream_loop', '-1', '-t', sec(playSeconds), '-i', item.path]
     }
-    const filters = [item.filter === 'inherit' ? 'none' : item.filter, seg.clip.filter]
+    const filters = [item.filter === 'inherit' ? 'none' : item.filter, ...(seg.clip.look ?? []).map((f) => f.name)]
       .filter((f) => f !== 'none')
       .map((f) => `,${FILTERS[f as FilterName]}`)
       .join('')
@@ -775,7 +775,7 @@ function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderS
     if (!k) keys.set(sc, (k = sceneKeyOf(sc, s, W, H, tag, fmt)))
     return k
   }
-  const sj = sceneJoins(arrangement, s.fps, transitionDefaults(s).scenes)
+  const sj = sceneJoins(arrangement, s.fps, CUT)
   const sceneTrims = trimsOf(sj.joins)
   const joinInto = new Map(sj.joins.map((j) => [j.index, j]))
   const out: CompositePlan[] = []
@@ -838,7 +838,7 @@ function countFresh(acc: FreshWork, g: Segment, codecOf: (file: string) => strin
     }
   } else if (item) c.srcMpf += (item.width * item.height) / 1e6
   if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') acc.blurred++
-  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || g.clip.filter !== 'none')) acc.filtered++
+  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || !!g.clip.look?.length)) acc.filtered++
 }
 
 export interface DescribeContext {
@@ -1246,7 +1246,7 @@ export async function sampleBatch(
  * then seed + batch for the rest, shuffled per video when that option is on.
  */
 export function batchArrangement(project: Project, b: number): Arrangement {
-  return b === 0 ? project.arrangement : generateArrangement(project, { batch: b })
+  return b === 0 ? effectiveArrangement(project) : effectiveArrangement(project, generateArrangement(project, { batch: b }), b)
 }
 
 /** Rough bytes for the disk check: segments + panel streams in the cache/work area, plus the final file. */

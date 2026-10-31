@@ -13,6 +13,7 @@ import {
   syncMusic,
   trimMusic
 } from '../src/shared/montage/audio'
+import { effectiveArrangement } from '../src/shared/montage/effects'
 import { generateArrangement, recipeHash } from '../src/shared/montage/generate'
 import type { Arrangement, MusicClip, Recipe } from '../src/shared/montage/model'
 import { musicPlan } from '../src/shared/montage/resolve'
@@ -48,7 +49,7 @@ function project(over: Partial<RenderSettings> = {}, n = 4, audio: AudioTrack[] 
     panels: normalizePanels([], 64),
     seed: 3
   }
-  return { version: 3, ...r, arrangement: generateArrangement(r) } as Project
+  return { version: 4, ...r, arrangement: generateArrangement(r) } as Project
 }
 
 test('transition spans are centred and at least a frame each side', () => {
@@ -179,7 +180,7 @@ test('video sound: off by default, panel gain/mute/solo, mirrors heard once', ()
   assert.ok(evS.length > 0 && evS.every((e) => e.channel === 'panel:1'))
   // Clip transitions fade the sound out and in around the join.
   const tr = { ...on, render: { ...on.render, transitions: { clips: { kind: 'dissolve' as const, duration: 1 }, scenes: { kind: 'cut' as const, duration: 0 } } } }
-  const evT = audioEvents(tr, tr.arrangement).filter((e) => e.channel === 'panel:0')
+  const evT = audioEvents(tr, effectiveArrangement(tr)).filter((e) => e.channel === 'panel:0')
   assert.deepEqual(evT[1].fades[0], { type: 'in', start: 0, length: 0.5 })
   assert.equal(evT[0].fades[0].type, 'out')
 })

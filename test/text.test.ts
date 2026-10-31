@@ -39,7 +39,7 @@ function project(texts: TextScript[] = [], over: Partial<Recipe['render']> = {})
   const media = Array.from({ length: 40 }, (_, i) => item(`m${i}`))
   const r: Recipe = { media, audio: [], render: { ...DEFAULT_RENDER_SETTINGS, fps: FPS, resolution: '1280x720', layout: 4, photoDuration: 2, ...over }, panels: normalizePanels([], 8), seed: 5 }
   const a = generateArrangement(r)
-  return { version: 3, ...r, arrangement: { ...a, ...(texts.length ? { texts } : {}) } } as Project
+  return { version: 4, ...r, arrangement: { ...a, ...(texts.length ? { texts } : {}) } } as Project
 }
 
 const script = (over: Partial<TextScript> = {}): TextScript => ({

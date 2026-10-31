@@ -142,7 +142,7 @@ export async function loadJobs(): Promise<void> {
       if (job.status !== 'done' && job.status !== 'cancelled') await removeParts(job)
     } else {
       // Queued by an earlier version: give it the arrangement it would have rendered.
-      if (job.project.version !== 3) job.project = normalizeProject(job.project)
+      if (job.project.version !== 4) job.project = normalizeProject(job.project)
       for (const b of job.batches) if (b.status === 'running') b.status = 'pending'
     }
   }

@@ -4,7 +4,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 
 ## Phase A
 - [x] A0 Spec, checklist, handoff; separate stable/dev identity and data folders
-- [ ] A1 Effect scopes (project, scene, panel in scene, clip) and stable randomization; project v4 migration
+- [x] A1 Effect scopes (project, scene, panel in scene, clip) and stable randomization; project v4 migration
 - [ ] A2 Filters (10 + None, strengths, single/stack/random/cycle, dynamic mode off by default)
 - [ ] A3 Transitions (10 kinds, pools, weights, every Nth, probability, boundary editing, clamping)
 - [ ] A4 Overlay presets (11 procedural), clip target, blend modes, pools, inheritance

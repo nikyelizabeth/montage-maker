@@ -233,7 +233,9 @@ test('crop, flip and filter fields', () => {
   const c = a.scenes[0].panels[0].clips[0]
   setClipFields(c, { flip: 'h', filter: 'invert', crop: { x: 0.9, y: -1, w: 0.5, h: 0.01 } })
   assert.equal(c.flip, 'h')
-  assert.equal(c.filter, 'invert')
+  assert.deepEqual(c.effects?.filter, { mode: 'override', value: { pick: 'single', options: [[{ name: 'invert' }]] } })
+  setClipFields(c, { filter: 'inherit' })
+  assert.equal(c.effects, undefined)
   assert.deepEqual(c.crop, { x: 0.5, y: 0, w: 0.5, h: 0.05 })
   setClipFields(c, { flip: 'none', crop: { x: 0, y: 0, w: 1, h: 1 } })
   assert.equal(c.flip, undefined)

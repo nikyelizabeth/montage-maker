@@ -1,8 +1,8 @@
-import { DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type MediaItem, type Project } from '../types'
+import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type MediaItem, type Project } from '../types'
 import type { Arrangement, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
-import { laneJoins, NO_JOINS, sceneJoins, transitionDefaults, trimsOf, type Joins } from './transitions'
+import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -211,7 +211,7 @@ function take(taken: [number, number][], a: number, b: number): void {
   }
 }
 
-/** Every sound event of an arrangement, ordered by start time. */
+/** Every sound event of an arrangement (with effects resolved: `effectiveArrangement`), ordered by start time. */
 export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media' | 'layerMedia'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
   const s = project.render
   const F = s.fps
@@ -226,11 +226,11 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
   // Video sound.
   if (!mix.panelsMute) {
     const byId = mediaById ?? new Map(project.media.map((m) => [m.id, m]))
-    const sj = sceneJoins(a, F, transitionDefaults(s).scenes)
+    const sj = sceneJoins(a, F, CUT)
     const sceneTrims = trimsOf(sj.joins)
     const laneCache = new Map<object, Joins>()
     const sharedTaken = new Map<string, [number, number][]>()
-    const defClip = transitionDefaults(s).clips
+    const defClip = CUT
     a.scenes.forEach((scene, si) => {
       const { f0: sf0, f1: sf1 } = sceneFrames(scene, F)
       const sceneLen = sf1 - sf0

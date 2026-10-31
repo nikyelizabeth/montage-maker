@@ -3,9 +3,10 @@ import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from 
 import { recipeHash } from '../../../shared/montage/generate'
 import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
-import { laneJoins, sceneJoins, transitionDefaults } from '../../../shared/montage/transitions'
+import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
+import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { FILTER_LABELS, type MediaItem, type Project, type RenderSettings } from '../../../shared/types'
+import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
@@ -95,8 +96,7 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
   const mirrors = new Set<number>()
   const joins: JoinMark[] = []
   const fps = s.fps
-  const defaults = transitionDefaults(s)
-  const sj = sceneJoins(a, fps, defaults.scenes)
+  const sj = sceneJoins(a, fps, CUT)
   for (const j of sj.joins) joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
   for (const i of sj.short) joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true })
   a.scenes.forEach((scene, si) => {
@@ -106,7 +106,7 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
       if (mirror && a.scenes.length === 1) mirrors.add(p.index)
       const from = p.offset
       const to = p.offset + scene.duration
-      const lj = laneJoins(src.clips, fps, defaults.clips)
+      const lj = laneJoins(src.clips, fps, CUT)
       const inScene = (t: number): boolean => t > from + 1e-9 && t < to - 1e-9
       for (const j of lj.joins) {
         const t = j.at / fps
@@ -205,7 +205,8 @@ let dragIds = 0
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
 export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
-  const a = project.arrangement
+  // Effects resolved (memoized): blocks show each clip's own filter and transition.
+  const a = effectiveArrangement(project)
   const fps = project.render.fps
   const media = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   const model = useMemo(() => buildModel(a, media, project.render), [a, media, project.render])
@@ -337,7 +338,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillStyle = 'rgba(0,0,0,0.38)'
           c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
         }
-        if (b.clip.filter && b.clip.filter !== 'none') {
+        if (b.clip.look?.length) {
           c.fillStyle = 'rgba(255,255,255,0.55)'
           c.fillRect(x, y + 2, w, 2)
         }
@@ -688,7 +689,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const item = l.clip.sourceId ? media.get(l.clip.sourceId) : undefined
     const refs = allRefs(a, (_s, _p, c) => {
       if (how === 'source') return c.sourceId === l.clip.sourceId
-      if (how === 'filter') return c.filter === l.clip.filter
+      if (how === 'filter') return lookKey(c.look) === lookKey(l.clip.look)
       const other = c.sourceId ? media.get(c.sourceId) : undefined
       return (other?.kind ?? null) === (item?.kind ?? null)
     })
@@ -893,7 +894,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         tip = [
           `${b.item?.name ?? 'Black'}`,
           `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
-          c.filter && c.filter !== 'none' ? `Filter: ${FILTER_LABELS[c.filter]}` : '',
+          c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
           c.flip ? `Flipped (${c.flip})` : '',
           c.crop ? 'Cropped' : '',
           b.cut ? 'Cut off at the end of its scene' : '',

@@ -1,11 +1,5 @@
-import {
-  FILTER_LABELS,
-  type FilterMode,
-  type FilterName,
-  type LengthMode,
-  type RenderSettings,
-  type Resolution
-} from '../../../shared/types'
+import { FILTER_LABELS, type FilterName, type LengthMode, type RenderSettings, type Resolution } from '../../../shared/types'
+import { filterScope, projectEffects, scopeFilter, type FilterRule, type Scoped } from '../../../shared/montage/effects'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
 
 interface Props {
@@ -139,35 +133,39 @@ export function MusicTimingFields({ settings: s, onChange }: Props): React.JSX.E
 }
 
 export function filterSummary(s: RenderSettings): string {
-  if (s.filterMode === 'alternate') return `Alternating (${s.alternateFilters.length || 1})`
-  return s.filterMode === 'none' ? 'No filter' : FILTER_LABELS[s.filterMode]
+  const f = projectEffects(s).filter
+  const one = scopeFilter(f)
+  if (one) return one === 'none' ? 'No filter' : FILTER_LABELS[one]
+  return `Alternating (${f.value?.options.length ?? 0})`
 }
 
 export function FilterFields({ settings: s, onChange }: Props): React.JSX.Element {
+  const scoped = projectEffects(s).filter
+  const one = scopeFilter(scoped)
+  const list = one ? s.alternateFilters : (scoped.value?.options.map((o) => o[0]?.name ?? 'none') ?? [])
+  const set = (filter: Scoped<FilterRule>): void => onChange({ effects: { ...(s.effects ?? {}), filter } })
+  const cycle = (names: FilterName[]): Scoped<FilterRule> => ({ mode: 'override', value: { pick: 'cycle', options: names.map((name) => [{ name }]) } })
   return (
     <div className="settings">
-      <select aria-label="Filter" value={s.filterMode} onChange={(e) => onChange({ filterMode: e.target.value as FilterMode })}>
+      <select aria-label="Filter" value={one ?? 'alternate'} onChange={(e) => set(e.target.value === 'alternate' ? cycle(list.length ? list : ['colorBoost']) : filterScope(e.target.value as FilterName))}>
         {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
           <option key={f} value={f}>
             {f === 'none' ? 'None' : `${FILTER_LABELS[f]} (whole video)`}
           </option>
         ))}
-        <option value="alternate">Alternate filters per frame</option>
+        <option value="alternate">Alternate filters per clip</option>
       </select>
-      {s.filterMode === 'alternate' && (
+      {!one && (
         <div className="checks">
           {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
             <label key={f} className="check">
               <input
                 type="checkbox"
-                checked={s.alternateFilters.includes(f)}
-                onChange={(e) =>
-                  onChange({
-                    alternateFilters: e.target.checked
-                      ? (Object.keys(FILTER_LABELS) as FilterName[]).filter((x) => x === f || s.alternateFilters.includes(x))
-                      : s.alternateFilters.filter((x) => x !== f)
-                  })
-                }
+                checked={list.includes(f)}
+                onChange={(e) => {
+                  const next = e.target.checked ? (Object.keys(FILTER_LABELS) as FilterName[]).filter((x) => x === f || list.includes(x)) : list.filter((x) => x !== f)
+                  set(next.length ? cycle(next) : filterScope('none'))
+                }}
               />
               {FILTER_LABELS[f]}
             </label>
