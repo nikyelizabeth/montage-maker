@@ -66,7 +66,9 @@ import {
 } from './jobs'
 import { probeSplitSource } from './split'
 import { cleanSplitSettings } from '../shared/split'
+import { keyring } from './keyring'
 import {
+  getDataKey,
   getSecurityState,
   initSecurity,
   isEncrypted,
@@ -644,6 +646,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  keyring.setAppKeySource(getDataKey)
   initSecurity({
     onChange: (state) => {
       win?.webContents.send('security:changed', state)
@@ -730,6 +733,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  keyring.lockAll()
   cancelBenchmark()
   sampling?.abort()
   closeTextWorker()

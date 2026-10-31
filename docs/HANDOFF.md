@@ -10,6 +10,7 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - The original `%APPDATA%\Montage Maker` folder is used by neither build.
   - `MONTAGE_USER_DATA` still overrides the data folder (tests).
 - Test harness (outside the repo): `%TEMP%\mm-test` scripts; isolated data `%TEMP%\mm-big\cmp`; outputs only in `%TEMP%\mm-big\out-cmp`.
+  - Phase C: `restart-dev.ps1` starts the `develop` worktree (reusing the main checkout's Electron binary, same version) with data in `%TEMP%\mm-c\data` unless `MM_DATA` says otherwise.
 
 ## Completed
 - A0: spec saved, checklist, this handoff, channel identity.
@@ -104,6 +105,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - B2: packaging and release (`package.json` `build`, `scripts/dist.mjs`, [RELEASE-1.1.0.md](RELEASE-1.1.0.md)).
   - Version 1.1.0. `npm run dist:stable` builds the stable channel and packages an NSIS installer (per-user, folder can be chosen, keeps app data on uninstall) and a zip into `dist\`. `npm run dist` packages the development identity into `dist-dev\`: app id `com.montagemaker.app.dev`, product name "Montage Maker Dev" (its own install folder, uninstall entry, shortcuts, data, work and output folders).
   - `phase-a` merged into `master`, tagged `v1.1.0`; branch `stable/1.1` at the tag; Phase C goes on branch `develop` in the worktree `..\montage-maker-dev` (development identity by default; never package it with `dist:stable`).
+- C1: protection data model, keyring and chunked encryption (no UI yet; nothing on disk changes for existing users).
+  - `src/main/chunked.ts`, format `MMENC2` for large files: a 48-byte header (magic, version, chunk size, 16-byte domain id, 16-byte random file id, 7-byte random nonce prefix) authenticated with every chunk; 64 KiB AES-256-GCM chunks whose nonce is prefix + chunk number + last-chunk flag; a key per file from HKDF-SHA256(domain key, file id). Whole-buffer and streaming forms (bounded memory, `.part` then rename, cancellable), a random-access reader that decrypts only the chunks a range needs and checks the last chunk when opening, and decryption to a file for staging. `MMENC1` (app files, projects) is unchanged and still used.
+  - `src/main/keyring.ts`: protection domains (Library, folder, project) each with a random 256-bit key, wrapped by the password and optionally by a recovery key that opens that domain only. Wraps are bound to their domain id and store their scrypt cost, calibrated once per run (here N = 2^18, r = 8: one unlock 0.98 s). Changing a password rewraps the same key (files need no re-encryption); recovery sets a new password and keeps the recovery key valid; a new recovery key replaces the old one. A domain inside another needs the outer one open, but opening the outer one never opens it. Keys live only in memory; locking tells listeners (to stop streams) and then zeroes the key. These wraps are not tied to the Windows account, so a Library can be backed up and moved.
+  - The existing vault is the App domain: the keyring asks `security.getDataKey()` for it, so its lock, wraps, recovery and wipe scopes are exactly as before. Quitting zeroes every Library key.
+  - `src/shared/library.ts`: Library mode (unencrypted / mixed / encrypted), folders with protection none / inherit / shared / separate and the domain holding their contents, assets with stable ids (reference or Library object, original name, Library title, size, date, hash, favourite, tags, preparation state, version, origin, machine metadata kept apart for later), collections of asset ids, known project uses, recent items. Rules: a child can never be weaker than its parent; inherit resolves upward; the five protection states of spec 29. Merging the open indexes leaves out everything in a locked area (All media, favourites, recent items, collection members, project uses), showing only its neutral label.
+  - `src/main/library/store.ts`: `library.json` (mode, protected-area labels and key wraps only), `index-plain.json`, one MMENC2-encrypted `index-<domain>.bin` per protected area, `objects/` with random names. Migrations only add missing fields, back the old file up into `backups/` first, and refuse files from a newer version. The Library folder is created only when asked for.
+  - Projects: media items and music tracks have an optional `assetId` (absent unless added from the Library).
+  - `writeAtomic` and the recovery-key helpers moved to `atomic.ts` / `recoverykey.ts` (no behaviour change) so the new modules run under the unit tests without Electron.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -228,6 +237,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
     - `Montage Maker Setup 1.1.0.exe`, 232.5 MB, SHA-256 `9127EEE1A46ACF6DE158BBB18AEB2959C6F0793E0C2F16A23BB13545596B2E2B`
     - `Montage Maker 1.1.0 win-x64.zip`, 296.4 MB, SHA-256 `985941834CB1DF9B642C37C422A5A3B45A0D1AF33A4253306E741ECA77AB4091`
     - Smoke test: the extracted zip started as "Montage Maker" 1.1.0; the installer installed silently to a disposable folder, the installed app exported the A4 project in 36.2 s with picture and sound MD5 identical to the earlier packaged runs, and it uninstalled cleanly (no files, shortcut or uninstall entry left; no `%APPDATA%\Montage Maker Stable`; `Videos\Montage Maker` still empty).
+- C1: typecheck clean, 193/193 tests (28 new), build succeeds; the development app starts and opens its last project as before.
+  - `test/chunked.test.ts` (12): round trips at 0, 1, chunk−1, chunk, chunk+1 and several chunks; fresh ciphertext each time; a changed byte in the first, a middle and the last chunk; two chunks swapped; a middle chunk removed; cut at a chunk boundary (final chunk missing), inside the last chunk and to the bare header; appended bytes, an appended chunk and another file's chunk spliced in; every header field changed; wrong key; random-access ranges across chunk edges; a cut file refused on open; a locked domain refused; a cancelled encryption leaves no file.
+  - `test/keyring.test.ts` (10): password only, wrap bound to its domain, rewrap on password change with old ciphertext still readable, recovery scoped to its own domain (and accepted lower-case with spaces), replaced recovery key, nested separate domain, lock zeroes the key after listeners run (even if one throws), App domain from the vault, verify without unlocking, calibration bounds.
+  - `test/library.test.ts` (6): inherit resolution, no weaker children, locked areas absent from every list, protection states, additive migrations refusing newer versions, and the store: protected index encrypted (no file name or title readable in it or in `library.json`), locked index refused and invisible, backup taken before a migration.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -287,5 +300,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Raw MP3/AAC/AC3 copies read from the start of the file for each piece, so late pieces of very long raw sound files take longer than their length suggests.
 - The middle pieces of the 600 s test file read 60.011 s of sound because that file was made by joining copies; not caused by the split.
 
+- C1:
+  - Locked keys are zeroed in JavaScript buffers; copies made inside Node's crypto or by the garbage collector can't be cleared from here.
+  - The scrypt cost is calibrated on the machine that sets a password; a much slower PC opening the same Library takes proportionally longer (2^18 needs 256 MB of memory while unlocking).
+  - Folder and asset ids in the unencrypted index and collection membership by id are visible without a password (counts and structure, not names); a locked area's label, existence and key wraps are in `library.json`.
+
 ## Next steps
-- Phase A and B are done. Phase C (spec sections 18–35) is planned only and waits for your instruction; when started, it is developed on `develop` in `..\montage-maker-dev` with the development identity.
+- Phase C is in progress on `develop` (C1 done). Next: C2, the Library tab.

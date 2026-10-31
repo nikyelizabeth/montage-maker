@@ -232,11 +232,15 @@ export interface MediaItem {
   alpha?: boolean
   /** Overlay videos: the video codec (explains missing transparency). */
   codec?: string
+  /** Library asset this item uses (stable across projects); absent for files added from disk. */
+  assetId?: string
 }
 
 export interface AudioTrack {
   id: string
   path: string
+  /** Library asset this track uses; absent for files added from disk. */
+  assetId?: string
   /** File name (from the path); kept when a title is given. */
   name: string
   /** Title shown in this project instead of the file name (see `displayTitle`). */

@@ -1,0 +1,155 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import {
+  emptyIndex,
+  mergeIndexes,
+  migrateIndex,
+  migrateManifest,
+  newManifest,
+  type DomainIndex,
+  type LibraryManifest,
+  type LibraryMode,
+  type LibraryView
+} from '../../shared/library'
+import { writeAtomic } from '../atomic'
+import { decryptChunked, encryptChunked } from '../chunked'
+
+const MANIFEST = 'library.json'
+const PLAIN_INDEX = 'index-plain.json'
+const PLAIN = '<plain>'
+
+export type KeyLookup = (domain: string) => Buffer | null
+
+const hexId = (domain: string): Buffer => Buffer.from(domain, 'hex')
+
+/**
+ * A Library folder on disk:
+ *   library.json        unencrypted: mode, protected-area stubs (labels and key wraps)
+ *   index-plain.json    unencrypted folders, assets, collections
+ *   index-<domain>.bin  each protected area's index, MMENC2-encrypted with that area's key
+ *   objects/xx/<name>   files kept inside the Library, under random names (encrypted or not)
+ *   backups/            copies of library.json and indexes taken before any migration
+ */
+export class LibraryStore {
+  readonly root: string
+  manifest: LibraryManifest
+  private indexes = new Map<string, DomainIndex>()
+
+  private constructor(root: string, manifest: LibraryManifest) {
+    this.root = root
+    this.manifest = manifest
+  }
+
+  static exists(root: string): boolean {
+    return existsSync(path.join(root, MANIFEST))
+  }
+
+  /** Creates a new Library (refusing to replace an existing one). */
+  static async create(root: string, mode: LibraryMode = 'plain'): Promise<LibraryStore> {
+    if (LibraryStore.exists(root)) throw new Error('A Library already exists in this folder.')
+    await mkdir(path.join(root, 'objects'), { recursive: true })
+    const s = new LibraryStore(root, newManifest(mode))
+    s.indexes.set(PLAIN, emptyIndex(null))
+    await s.saveManifest()
+    await s.saveIndex(null)
+    return s
+  }
+
+  /** Opens an existing Library, upgrading its files (after backing them up) when they're older. */
+  static async open(root: string): Promise<LibraryStore> {
+    const file = path.join(root, MANIFEST)
+    const { manifest, changed } = migrateManifest(JSON.parse(await readFile(file, 'utf8')))
+    const s = new LibraryStore(root, manifest)
+    if (changed) {
+      await s.backup(MANIFEST)
+      await s.saveManifest()
+    }
+    await s.loadIndex(null, () => null)
+    return s
+  }
+
+  private indexFile(domain: string | null): string {
+    return path.join(this.root, domain ? `index-${domain}.bin` : PLAIN_INDEX)
+  }
+
+  private async backup(name: string): Promise<void> {
+    const dir = path.join(this.root, 'backups')
+    await mkdir(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    await copyFile(path.join(this.root, name), path.join(dir, `${stamp}-${name}`))
+  }
+
+  async saveManifest(): Promise<void> {
+    await writeAtomic(path.join(this.root, MANIFEST), JSON.stringify(this.manifest, null, 2))
+  }
+
+  /** Loads a domain's index (the unencrypted one when `domain` is null). Missing means empty. */
+  async loadIndex(domain: string | null, keyFor: KeyLookup): Promise<DomainIndex> {
+    const file = this.indexFile(domain)
+    let ix: DomainIndex
+    if (!existsSync(file)) ix = emptyIndex(domain)
+    else {
+      let text: string
+      if (domain) {
+        const key = keyFor(domain)
+        if (!key) throw new Error('This area is locked.')
+        text = decryptChunked(key, await readFile(file)).toString('utf8')
+      } else text = await readFile(file, 'utf8')
+      const m = migrateIndex(JSON.parse(text), domain)
+      ix = m.index
+      if (m.changed) {
+        await this.backup(path.basename(file))
+        this.indexes.set(domain ?? PLAIN, ix)
+        await this.saveIndex(domain, keyFor)
+      }
+    }
+    this.indexes.set(domain ?? PLAIN, ix)
+    return ix
+  }
+
+  async saveIndex(domain: string | null, keyFor?: KeyLookup): Promise<void> {
+    const ix = this.indexes.get(domain ?? PLAIN)
+    if (!ix) throw new Error('That index is not open.')
+    const text = JSON.stringify(ix)
+    if (!domain) return writeAtomic(this.indexFile(null), text)
+    const key = keyFor?.(domain)
+    if (!key) throw new Error('This area is locked.')
+    await writeAtomic(this.indexFile(domain), encryptChunked(key, hexId(domain), Buffer.from(text, 'utf8')))
+  }
+
+  /** Forgets a domain's index from memory (on lock). */
+  unloadIndex(domain: string): void {
+    this.indexes.delete(domain)
+  }
+
+  index(domain: string | null): DomainIndex | undefined {
+    return this.indexes.get(domain ?? PLAIN)
+  }
+
+  openIndexes(): DomainIndex[] {
+    return [...this.indexes.values()]
+  }
+
+  view(isUnlocked: (domain: string) => boolean): LibraryView {
+    return mergeIndexes(
+      this.openIndexes().filter((ix) => !ix.domain || isUnlocked(ix.domain)),
+      this.manifest,
+      isUnlocked
+    )
+  }
+
+  /** A fresh random object name; says nothing about the file it will hold. */
+  static newObjectName(): string {
+    return randomBytes(16).toString('hex')
+  }
+
+  objectPath(name: string): string {
+    return path.join(this.root, 'objects', name.slice(0, 2), name)
+  }
+
+  static newId(): string {
+    return randomUUID()
+  }
+}
