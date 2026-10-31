@@ -3,7 +3,7 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md).
 
 ## Where things are
-- Branch `phase-a` (from `master` at `cbb0dcb`, the export-estimate work).
+- Release 1.1.0: `master` and `stable/1.1` at tag `v1.1.0`; Phase A was developed on `phase-a` (from `master` at `cbb0dcb`). Phase C: branch `develop`, worktree `..\montage-maker-dev`.
 - Build channels: `MM_CHANNEL=stable` at build time makes the stable build; anything else is the development build.
   - Stable: data in `%APPDATA%\Montage Maker Stable`, work folder `%TEMP%\montage-maker-work-stable`, default output `Videos\Montage Maker`.
   - Development: `%APPDATA%\Montage Maker Dev`, `%TEMP%\montage-maker-work-dev`, `Videos\Montage Maker Dev`, window title "Montage Maker Dev".
@@ -101,6 +101,9 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Split / Trim Fast copies of MP4/MOV with B-frames started with an empty lead-in (the B-frame delay, up to 0.2 s on a phone clip), so variable-frame-rate pieces failed the length check. Copies with a picture now shift timestamps by exactly the cut (`-output_ts_offset`); MP4/MOV keep the small negative times in edit lists, so the picture starts where the source has its first frame after the cut and the sound exactly at the cut. Other containers shift so nothing is negative (Matroska: the B-frame delay, as before). Sound-only copies are unchanged.
   - A transition kind this version doesn't know (a hand-edited or newer file) could reach the shaped-transition code and fail; it now plays as a cross-dissolve, in export, preview and timeline alike.
   - The test-only free-space override (`MONTAGE_TEST_DISK`) now also applies to the space checks during jobs (`freeBytes`), not only to estimates, so the low-space pause can be tested. Disk-space messages no longer print "C::".
+- B2: packaging and release (`package.json` `build`, `scripts/dist.mjs`, [RELEASE-1.1.0.md](RELEASE-1.1.0.md)).
+  - Version 1.1.0. `npm run dist:stable` builds the stable channel and packages an NSIS installer (per-user, folder can be chosen, keeps app data on uninstall) and a zip into `dist\`. `npm run dist` packages the development identity into `dist-dev\`: app id `com.montagemaker.app.dev`, product name "Montage Maker Dev" (its own install folder, uninstall entry, shortcuts, data, work and output folders).
+  - `phase-a` merged into `master`, tagged `v1.1.0`; branch `stable/1.1` at the tag; Phase C goes on branch `develop` in the worktree `..\montage-maker-dev` (development identity by default; never package it with `dist:stable`).
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -216,6 +219,11 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Collisions: "replace" and "add a number" verified in A9 and A11; in B1 every rerun used "replace" and only replaced files after their new versions were checked.
   - Existing Quick / Advanced workflows, save / reopen, undo / redo (the real-media project, a disposable copy): opened through the Project menu; Advanced showed the Effects scope bar with the filter cycle summary; turning filters Off marked it Unsaved, Undo ("Undo Filters on clips (montage)") brought back the cycle and Saved, Redo turned them off again; saved and reopened: filters Off with the cycle kept for turning back on, 17 items. Quick showed the five steps with thumbnails (HEIC included).
   - Earlier stages, not rerun in B1: large synthetic projects and high panel counts (A1, A5: 5,000+ clips, 64 panels), multi-scene layouts (A3, A9), effect scopes and overrides (A1, A5), randomization stability (A1), short transitions (A3), overlay trim / move timing (A4) and split (unit test above), audio routing / EQ / sync / mute / solo and listening-volume isolation (A7), toolbar scaling (A10).
+- B2: 165/165 tests and typecheck clean before packaging. Stable packages built (installer 232.5 MB, zip 296.4 MB; unsigned, default icon). Packaged tests used isolated data (`MONTAGE_USER_DATA`) and wrote only to `%TEMP%\mm-big\out-cmp-pkg`:
+  - Extracted zip: app name "Montage Maker", version 1.1.0, packaged, window title "Montage Maker"; the bundle contains the stable folder names and not the development title. Export of the A4 overlay test project (10 s, 1080p, NVENC): done in 34.9 s against a rough 14–55 s, 300 frames, overlays drawn (checked on a frame). Split / Trim of a disposable MP4: Fast 4 parts 0.36 s (0.5–1.7 s estimated), Precise 4 parts 3.8 s on NVENC (2–6.6 s). A HEIC photo's thumbnail was made. Hardware detection as in the development build.
+  - Silent per-user install (`/S /D=` a disposable folder): files in that folder, desktop and Start-menu shortcuts, an HKCU uninstall entry "Montage Maker 1.1.0" with `/currentuser`. The installed copy's export of the same project: 38.8 s, picture and sound MD5 identical to the zip copy's.
+  - The development package installed beside it as a separate entry ("Montage Maker Dev 1.1.0", its own folder); both ran at the same time with their own window titles; the stable install was untouched.
+  - Both uninstalled silently: install folders empty, shortcuts and uninstall entries gone; the isolated data folders kept. `%APPDATA%\Montage Maker Stable` was never created, `Videos\Montage Maker` (empty, from 1.0) was not touched; the packaged runs used `%TEMP%\montage-maker-work-stable`, which was empty afterwards.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -266,9 +274,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - The CPU fallback was triggered with the test switch, not a real hardware failure. Only NVENC on one RTX 4080 was used.
   - Once, after switching to Quick view, the export dialog was open without being asked for; it did not happen again in three attempts and the cause is unknown.
   - The two HEIC photos were prepared without error, but frames showing them were not compared (they fall outside the 0–12 s range).
+- B2 (packaging):
+  - Builds are unsigned (SmartScreen warns) and use the default Electron icon; no auto-update.
+  - The installer's pages (including the folder choice) were not clicked through by hand; the folder choice was tested with `/D=` in a silent install. The zip was tested from one extracted folder only.
+  - The packaged builds were tested with isolated data, so the default stable data folder was checked from the bundle and the code, not by running against it.
+  - The released artifacts are rebuilt from the `v1.1.0` tag; the tests above ran on a build of the same source made just before the commit.
 - ffprobe reports the last mov_text sample of a piece as longer than it is; the sample table in the file is correct.
 - Raw MP3/AAC/AC3 copies read from the start of the file for each piece, so late pieces of very long raw sound files take longer than their length suggests.
 - The middle pieces of the 600 s test file read 60.011 s of sound because that file was made by joining copies; not caused by the split.
 
 ## Next steps
-- B2: package 1.1.0 (NSIS + zip, stable channel), packaged tests, tag, stable branch, development worktree, release notes. STOP after B2.
+- Phase A and B are done. Phase C (spec sections 18–35) is planned only and waits for your instruction; when started, it is developed on `develop` in `..\montage-maker-dev` with the development identity.

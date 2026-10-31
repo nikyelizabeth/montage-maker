@@ -18,7 +18,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 
 ## Phase B
 - [x] B1 Verification matrix (spec section 16), estimated vs actual
-- [ ] B2 Packaged 1.1.0 (NSIS + zip), tag, stable branch, dev worktree, release notes
+- [x] B2 Packaged 1.1.0 (NSIS + zip), tag, stable branch, dev worktree, release notes
 
 ## Phase C (planned only; not started until requested)
 - [ ] C1 Protection/data model and migrations
