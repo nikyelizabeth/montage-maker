@@ -7,12 +7,14 @@ import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
 import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
 import { placeLayers } from '../shared/montage/layers'
+import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts } from '../shared/montage/text'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
+import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
@@ -22,7 +24,7 @@ import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
-import { ffDynamic, ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
+import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
 import { barBlurRadius, clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
@@ -35,7 +37,7 @@ import {
   trimsOf,
   type Join
 } from '../shared/montage/transitions'
-import { isShaped } from '../shared/montage/txmath'
+import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import { CUT, type AudioTrack, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
@@ -856,7 +858,14 @@ interface FreshWork {
   codecs: Record<string, number>
   blurred: number
   filtered: number
+  filterMpf: number
+  shapedMpf: number
+  maskMpf: number
+  /** Mask styles already counted (they are generated once per style and size). */
+  masks: Set<string>
 }
+
+const freshWork = (): FreshWork => ({ fresh: emptyClasses(), codecs: {}, blurred: 0, filtered: 0, filterMpf: 0, shapedMpf: 0, maskMpf: 0, masks: new Set() })
 
 function countFresh(acc: FreshWork, g: Segment, codecOf: (file: string) => string | undefined): void {
   const k = segKind(g)
@@ -873,7 +882,21 @@ function countFresh(acc: FreshWork, g: Segment, codecOf: (file: string) => strin
     }
   } else if (item) c.srcMpf += (item.width * item.height) / 1e6
   if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') acc.blurred++
-  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || !!g.clip.look?.length || !!g.clip.dynamic)) acc.filtered++
+  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || !!g.clip.look?.length || !!g.clip.dynamic)) {
+    acc.filtered++
+    acc.filterMpf += segMpf(g) * lookCost(segmentSteps(g.clip), g.clip.dynamic)
+  }
+  const j = g.join?.j
+  if (j && isShaped(j.kind) && j.params) {
+    acc.shapedMpf += segMpf(g)
+    const mask = txShape(j.kind as ShapedKind, j.params).mask
+    const n = j.before + j.after
+    const style = `${g.look.cw}x${g.look.ch}/${n}/${mask.js}`
+    if (readsPixels(mask) && !acc.masks.has(style)) {
+      acc.masks.add(style)
+      acc.maskMpf += (g.look.cw * g.look.ch * n) / 1e6
+    }
+  }
 }
 
 export interface DescribeContext {
@@ -921,7 +944,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   }
   const kindOf = segKind
   const mpf = segMpf
-  const work: FreshWork = { fresh: emptyClasses(), codecs: {}, blurred: 0, filtered: 0 }
+  const work = freshWork()
   const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
   let cached = 0
   let shared = 0
@@ -942,7 +965,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     ctx.produced.add(name)
     countFresh(work, g, ctx.codecOf)
   }
-  const { fresh, codecs, blurred, filtered } = work
+  const { fresh, codecs, blurred, filtered, filterMpf, shapedMpf, maskMpf } = work
 
   // Panel streams are only joined for scenes that are composed now.
   const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
@@ -950,8 +973,9 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const placed = placeLayers({ ...project, arrangement }, arrangement)
   const texts = placeTexts({ ...project, arrangement }, arrangement)
   const hasOverlays = placed.length > 0 || texts.length > 0
-  const compose = { composites: 1, cached: 0, layoutMpf: 0, inMpf: 0, encodeMpf: 0, panelFrames: 0, passes: 0 }
+  const compose = { composites: 1, cached: 0, layoutMpf: 0, inMpf: 0, encodeMpf: 0, panelFrames: 0, passes: 0, frameMpf: 0 }
   const px = (W * H) / 1e6
+  const frameCost = (sc: ScenePlan): number => px * lookCost(sc.scene.frameLook)
   const lanePx = (sc: ScenePlan): number => sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
   let joinedMpf = 0
   if (arrangement.scenes.length === 1) {
@@ -963,6 +987,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     compose.inMpf = frames * lanePx(sc)
     compose.encodeMpf = outFrames * px
     compose.panelFrames = frames * sc.lanes.length
+    compose.frameMpf = frames * frameCost(sc)
   } else {
     const plans = compositePlan(arrangement, scenes, s, fmt, ctx.finalEncoder)
     compose.composites = plans.length
@@ -980,6 +1005,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       compose.encodeMpf += c.frames * px
       compose.inMpf += c.frames * involved.reduce((n, sc) => n + lanePx(sc), 0)
       compose.panelFrames += c.frames * involved.reduce((n, sc) => n + sc.lanes.length, 0)
+      compose.frameMpf += c.frames * involved.reduce((n, sc) => n + frameCost(sc), 0)
     }
   }
   let laneFiles = 0
@@ -1025,6 +1051,15 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const overlayMpf =
     placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 +
     texts.reduce((n, t) => n + t.box.w * t.box.h * (t.cues[t.cues.length - 1].f1 - t.cues[0].f0), 0) / 1e6
+  const blendMpf = blendedMpf(placed)
+  let presetMpf = 0
+  for (const l of placed) {
+    if (!l.layer.preset) continue
+    const name = presetClipName(l.layer.preset, l.box.w, l.box.h, F)
+    if (have(name)) continue
+    ctx.produced.add(name)
+    presetMpf += (l.box.w * l.box.h * presetLoopFrames(l.layer.preset, F)) / 1e6
+  }
   const content = arrangement.scenes.filter((x) => !x.card)
   return {
     label: ctx.label,
@@ -1044,12 +1079,21 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     multiScene: arrangement.scenes.length > 1,
     panels: Math.max(1, ...content.map((x) => x.panels.length)),
     streams: Math.max(1, ...scenes.map((sc) => sc.lanes.length)),
-    segments: { total: unique.size, cached, shared, fresh, blurred, filtered, codecs, allMpf },
+    segments: { total: unique.size, cached, shared, fresh, blurred, filtered, filterMpf, shapedMpf, maskMpf, codecs, allMpf },
     lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
     compose,
     final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut ? 'reencode' : 'copy',
     joinedMpf,
-    overlays: { layers: placed.length, moving: placed.filter((l) => l.item && l.item.kind !== 'image').length, textImages, mpf: overlayMpf },
+    overlays: {
+      layers: placed.length,
+      // Not drawn as a still: moving media, and presets (their loops count in presetMpf, once per look).
+      moving: placed.filter((l) => (l.item && l.item.kind !== 'image') || l.layer.preset).length,
+      textImages,
+      mpf: overlayMpf,
+      chains: chainCount(placed, F) + texts.length,
+      blendMpf,
+      presetMpf
+    },
     audio
   }
 }
@@ -1128,7 +1172,7 @@ export async function sampleBatch(
   }
   if (signal.aborted) throw new Error('cancelled')
 
-  const work: FreshWork = { fresh: emptyClasses(), codecs: {}, blurred: 0, filtered: 0 }
+  const work = freshWork()
   for (const g of picked.todo) countFresh(work, g, codecOf)
   const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
   for (const g of [...picked.todo, ...picked.reused]) allMpf[segKind(g)] += segMpf(g)
@@ -1168,7 +1212,19 @@ export async function sampleBatch(
     multiScene: false,
     panels: Math.max(1, ...content.map((x) => x.panels.length)),
     streams: sc.lanes.length,
-    segments: { total: picked.todo.length + picked.reused.length, cached: picked.reused.length, shared: 0, fresh: work.fresh, blurred: work.blurred, filtered: work.filtered, codecs: work.codecs, allMpf },
+    segments: {
+      total: picked.todo.length + picked.reused.length,
+      cached: picked.reused.length,
+      shared: 0,
+      fresh: work.fresh,
+      blurred: work.blurred,
+      filtered: work.filtered,
+      filterMpf: work.filterMpf,
+      shapedMpf: work.shapedMpf,
+      maskMpf: work.maskMpf,
+      codecs: work.codecs,
+      allMpf
+    },
     lanes: { files: sc.lanes.length, entries, mpfByKind: laneMpf, maxSegments, maxMpf },
     compose: { composites: 1, cached: 0, layoutMpf: f1 * px, inMpf: f1 * lanePx, encodeMpf: f1 * px, panelFrames: f1 * sc.lanes.length, passes: 1 },
     final: 'single',

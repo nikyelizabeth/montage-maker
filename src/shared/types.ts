@@ -406,6 +406,14 @@ export interface AppSettings {
   /** Text styles saved from the text inspector. */
   textPresets?: TextPreset[]
   exportPresets?: ExportPreset[]
+  /** Filter looks (one filter or several in order) saved from the effect editors. */
+  filterPresets?: FilterPreset[]
+}
+
+export interface FilterPreset {
+  id: string
+  name: string
+  steps: { name: FilterName; strength?: number }[]
 }
 
 /** Saved output choices from the Export dialog. */

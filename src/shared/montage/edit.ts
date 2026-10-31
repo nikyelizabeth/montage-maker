@@ -1,5 +1,5 @@
 import type { FilterName, Flip, MediaItem, Transition } from '../types'
-import { copyPicks, filterScope, setScope, transitionScope, type EffectScopes } from './effects'
+import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 
 /**
@@ -270,9 +270,18 @@ export interface ClipFields {
   /** Overlay presets inside the clip's panel: null follows the panel, scene and project; [] is none. */
   overlay?: OverlayLook[] | null
   overlayMask?: boolean
+  /** Whole effect settings per category (null: Reset to inherited). */
+  rules?: ClipRules
+}
+
+export interface ClipRules {
+  filter?: Scoped<FilterRule> | null
+  transition?: Scoped<TransitionRule> | null
+  overlay?: Scoped<OverlayRule> | null
 }
 
 export function setClipFields(c: ClipInstance, f: ClipFields): void {
+  if (f.rules) for (const [k, v] of Object.entries(f.rules) as ['filter' | 'transition' | 'overlay', Scoped<never> | null][]) putScope(c, k, v ? (JSON.parse(JSON.stringify(v)) as Scoped<never>) : null)
   if (f.overlay !== undefined)
     setScope(c, 'overlay', f.overlay === null ? null : f.overlay.length ? { mode: 'override', value: { pick: 'stack', options: [f.overlay] } } : { mode: 'off' })
   if (f.overlayMask !== undefined) {

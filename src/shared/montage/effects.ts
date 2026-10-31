@@ -637,6 +637,34 @@ export function setScope<K extends EffectCategory>(holder: { effects?: EffectSco
   holder.effects = { ...(holder.effects ?? {}), [category]: value }
 }
 
+/**
+ * Like `setScope`, but Inherit and Off keep the scope's own rule (unused while they're set) so
+ * switching back to Override brings it back; null (Reset) forgets it. Mutates the holder.
+ */
+export function putScope<K extends EffectCategory>(holder: { effects?: EffectScopes }, category: K, value: EffectScopes[K] | null): void {
+  if (!value || (value.mode === 'inherit' && !value.value)) return setScope(holder, category, null)
+  holder.effects = { ...(holder.effects ?? {}), [category]: value }
+}
+
+/**
+ * Links panels of different scenes so their effects are edited together; they take the first
+ * panel's effects. A null link unlinks them. Mutates `a`.
+ */
+export function setPanelLink(a: Arrangement, refs: { scene: string; panel: string }[], link: string | null): void {
+  const panels = refs.map((r) => a.scenes.find((s) => s.id === r.scene)?.panels.find((p) => p.id === r.panel)).filter((p): p is ScenePanel => !!p && p.mirrorOf === null)
+  const first = panels[0]
+  for (const p of panels) {
+    if (!link) {
+      delete p.link
+      continue
+    }
+    p.link = link
+    if (p === first) continue
+    if (first.effects) p.effects = JSON.parse(JSON.stringify(first.effects)) as EffectScopes
+    else delete p.effects
+  }
+}
+
 /** Panels linked to this one across scenes (same `link`), itself included. */
 export function linkedPanels(a: Arrangement, scene: string, panel: string): { scene: Scene; panel: ScenePanel }[] {
   const sc = a.scenes.find((s) => s.id === scene)

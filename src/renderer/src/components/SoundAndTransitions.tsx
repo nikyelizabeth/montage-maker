@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { audioEvents, audioMix, MIN_MUSIC } from '../../../shared/montage/audio'
-import { sceneAt } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_HELP, TRANSITION_LABELS, txParams, txSettings } from '../../../shared/montage/txmath'
-import { effectiveArrangement, projectEffects, scopeTransition, setScope, transitionScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
+import { effectiveArrangement } from '../../../shared/montage/effects'
 import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type PanelConfig, type Project, type RenderSettings, type Transition, type TransitionKind } from '../../../shared/types'
 import { activePreview, usePreviewState } from '../preview/active'
 import { MAX_PANEL_CHANNELS } from '../preview/audio'
@@ -118,54 +117,6 @@ export function shortTransitions(p: Project): { clips: number; scenes: number } 
   let clips = 0
   for (const scene of a.scenes) for (const panel of scene.panels) if (panel.mirrorOf === null) clips += laneJoins(panel.clips, fps, CUT).short.length
   return { clips, scenes: sceneJoins(a, fps, CUT).short.length }
-}
-
-const ruleText = (s: Scoped<TransitionRule>): string => {
-  const one = scopeTransition(s)
-  if (one) return transitionText(one)
-  const n = s.value?.options.length ?? 0
-  return `${s.value?.pick === 'cycle' ? 'Cycle' : 'Random'} (${n})`
-}
-
-export function transitionsSummary(s: RenderSettings): string {
-  const d = projectEffects(s)
-  return `Clips: ${ruleText(d.transition)} · Scenes: ${ruleText(d.sceneTransition)}`
-}
-
-export function TransitionFields({ project: p, onChange }: { project: Project; onChange: (patch: Partial<RenderSettings>) => void }): React.JSX.Element {
-  const d = projectEffects(p.render)
-  const preview = usePreviewState()
-  const scenes = p.arrangement.scenes
-  const at = scenes.length > 1 ? sceneAt(p.arrangement, preview?.time ?? 0) : null
-  const set = (category: 'transition' | 'sceneTransition', t: Transition): void => onChange({ effects: { ...(p.render.effects ?? {}), [category]: transitionScope(t) } })
-  return (
-    <div className="settings">
-      <TransitionPicker label="Between clips" value={scopeTransition(d.transition)} mixed={!scopeTransition(d.transition)} onChange={(t) => set('transition', t ?? CUT)} />
-      {scenes.length > 1 && (
-        <TransitionPicker label="Between scenes" value={scopeTransition(d.sceneTransition)} mixed={!scopeTransition(d.sceneTransition)} onChange={(t) => set('sceneTransition', t ?? CUT)} />
-      )}
-      {at && at.index > 0 && (
-        <TransitionPicker
-          label={`Into scene ${at.index + 1}`}
-          allowDefault={ruleText(d.sceneTransition)}
-          value={scopeTransition(at.scene.effects?.sceneTransition)}
-          onChange={(t, coalesce) =>
-            store.edit(
-              `Transition into scene ${at.index + 1}`,
-              (dr) => {
-                setScope(dr.arrangement.scenes[at.index], 'sceneTransition', t ? transitionScope(t) : null)
-              },
-              coalesce ? { coalesce: `scene-transition:${at.scene.id}` } : {}
-            )
-          }
-        />
-      )}
-      <p className="hint">
-        Transitions are centred on each join, so nothing moves and the video keeps its length. Set a different one for single clips in Clips, and for a scene at the playhead
-        here.
-      </p>
-    </div>
-  )
 }
 
 // ---------- Sound ----------

@@ -1,16 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, openImage } from './images'
+import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, type Timed } from './overlayMerge'
 import { classify } from './scan'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
-import { presetKey, presetLoopFrames } from '../shared/montage/overlayPresets'
+import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
 
@@ -79,15 +80,15 @@ export async function prepareOverlays(
   const s = project.render
   const F = s.fps
   const [W, H] = parseResolution(s.resolution)
-  const chains: Chain[] = []
+  let chains: Chain[] = []
   const clips = new Map<string, Promise<string>>()
   for (const pl of placed) {
     let preset: string | undefined
     if (pl.layer.preset) {
       const p = pl.layer.preset
-      const key = createHash('sha1').update(['overlay', 'png', presetKey(p), pl.box.w, pl.box.h, F].join('|')).digest('hex').slice(0, 24)
-      let file = clips.get(key)
-      if (!file) clips.set(key, (file = presetClip(p, pl.box.w, pl.box.h, F, key, signal)))
+      const name = presetClipName(p, pl.box.w, pl.box.h, F)
+      let file = clips.get(name)
+      if (!file) clips.set(name, (file = presetClip(p, pl.box.w, pl.box.h, F, name, signal)))
       preset = await file
     }
     const r = await layerInput(pl, F, W, H, work, preset)
@@ -111,6 +112,7 @@ export async function prepareOverlays(
     }
   }
   if (!chains.length) return null
+  chains = mergeChains(chains)
   // A preset clip is opened once however many layers show it (overlay rules repeat one in every
   // panel); each layer takes the frames of its own time from the shared loop.
   const inputs: string[] = []
@@ -139,27 +141,51 @@ export async function prepareOverlays(
         const outs = sh.users.map((i) => `[ols${i}]`).join('')
         parts.push(`[${base + sh.k}:v]setpts=PTS-STARTPTS,fps=${F},${sh.users.length > 1 ? `split=${sh.users.length}` : 'null'}${outs}`)
       }
-      let cur = inLabel
-      chains.forEach((c, i) => {
+      const index = new Map(chains.map((c, i) => [c, i]))
+      const laid = (c: Chain): string => {
+        const i = index.get(c)!
         parts.push(`${c.chain(typeof c.input === 'string' ? `[ols${i}]` : `[${base + at[i]}:v]`)}[ol${i}]`)
-        const next = i === chains.length - 1 ? '[olv]' : `[olb${i}]`
-        // `n` isn't the main picture's frame number inside overlay; times half a frame either side are exact.
-        const on = `between(t\\,${n6((c.f0 - 0.5) / F)}\\,${n6((c.f1 - 0.5) / F)})`
-        let top = `[ol${i}]`
+        return `[ol${i}]`
+      }
+      // `n` isn't the main picture's frame number inside overlay, so the times are used.
+      const shown = (c: Timed): string => shownAt(spansOf(c), F)
+      const groups = blendGroups(chains)
+      let cur = inLabel
+      groups.forEach((group, g) => {
+        const next = g === groups.length - 1 ? '[olv]' : `[olb${g}]`
+        let c: Timed & { blend: BlendMode } = group[0]
+        let top: string
+        if (group.length === 1) top = laid(group[0])
+        else {
+          // Chains that don't touch, drawn on one transparent canvas over their bounds.
+          const x = Math.min(...group.map((m) => m.x))
+          const y = Math.min(...group.map((m) => m.y))
+          const w = Math.max(...group.map((m) => m.x + m.w)) - x
+          const h = Math.max(...group.map((m) => m.y + m.h)) - y
+          c = { x, y, w, h, f0: Math.min(...group.map((m) => m.f0)), f1: Math.max(...group.map((m) => m.f1)), blend: c.blend }
+          top = `[olq${g}_0]`
+          parts.push(`color=c=black@0:s=${w}x${h}:r=${F},format=rgba,trim=start_frame=${c.f0}:end_frame=${c.f1}${top}`)
+          group.forEach((m, j) => {
+            const into = `[olq${g}_${j + 1}]`
+            parts.push(`${top}${laid(m)}overlay=x=${m.x - x}:y=${m.y - y}:eof_action=pass:repeatlast=0:format=rgb:enable='${shown(m)}'${into}`)
+            top = into
+          })
+        }
+        const on = shown(c)
         if (c.blend !== 'normal') {
           // The picture under the layer, blended with the layer's colour in RGB, then laid back
           // through the layer's own transparency: under × (1 − a) + blend(under, layer) × a.
-          parts.push(`${cur}split[olu${i}][olk${i}]`)
-          cur = `[olu${i}]`
-          parts.push(`[olk${i}]trim=start_frame=${c.f0}:end_frame=${c.f1},crop=${c.w}:${c.h}:${c.x}:${c.y},format=gbrp[olr${i}]`)
-          parts.push(`[ol${i}]split[olc${i}][ola${i}]`, `[ola${i}]alphaextract[olm${i}]`, `[olc${i}]format=gbrp[olg${i}]`)
+          parts.push(`${cur}split[olu${g}][olk${g}]`)
+          cur = `[olu${g}]`
+          parts.push(`[olk${g}]trim=start_frame=${c.f0}:end_frame=${c.f1},crop=${c.w}:${c.h}:${c.x}:${c.y},format=gbrp[olr${g}]`)
+          parts.push(`${top}split[olc${g}][ola${g}]`, `[ola${g}]alphaextract[olm${g}]`, `[olc${g}]format=gbrp[olg${g}]`)
           if (c.blend === 'add') {
             // Canvas 'lighter': the layer's light weighted by its transparency, added (clipped at white).
-            parts.push(`[olg${i}][olm${i}]alphamerge,premultiply=inplace=1,format=gbrp[olp${i}]`, `[olr${i}][olp${i}]blend=all_mode=addition,format=rgba[olx${i}]`)
+            parts.push(`[olg${g}][olm${g}]alphamerge,premultiply=inplace=1,format=gbrp[olp${g}]`, `[olr${g}][olp${g}]blend=all_mode=addition:enable='${on}',format=rgba[olx${g}]`)
           } else {
-            parts.push(`[olr${i}][olg${i}]blend=all_mode=${c.blend},format=gbrap[olx0${i}]`, `[olx0${i}][olm${i}]alphamerge,format=rgba[olx${i}]`)
+            parts.push(`[olr${g}][olg${g}]blend=all_mode=${c.blend}:enable='${on}',format=gbrap[olx0${g}]`, `[olx0${g}][olm${g}]alphamerge,format=rgba[olx${g}]`)
           }
-          top = `[olx${i}]`
+          top = `[olx${g}]`
         }
         parts.push(`${cur}${top}overlay=x=${c.x}:y=${c.y}:eof_action=pass:repeatlast=0:enable='${on}'${next}`)
         cur = next
@@ -171,17 +197,11 @@ export async function prepareOverlays(
 }
 
 /** One overlay input laid at (x, y), `w`×`h` after rotation and cutting, for frames [f0, f1). */
-interface Chain {
+interface Chain extends Timed {
   /** Its own input arguments, or a preset clip shared with other layers (looped, frame n at time n). */
   input: string[] | string
   /** The chain from the input's label. */
   chain: (src: string) => string
-  x: number
-  y: number
-  w: number
-  h: number
-  f0: number
-  f1: number
   blend: BlendMode
 }
 
@@ -191,14 +211,14 @@ interface Chain {
  * than QuickTime Animation: canvas gradients are dithered, which run-length coding cannot shrink
  * (a 1080p VHS loop was 870 MB as Animation, 250 MB as PNG).
  */
-async function presetClip(p: OverlayPreset, w: number, h: number, F: number, key: string, signal: AbortSignal): Promise<string> {
-  const file = path.join(renderCacheDir(), `overlay_${key}.mov`)
+async function presetClip(p: OverlayPreset, w: number, h: number, F: number, name: string, signal: AbortSignal): Promise<string> {
+  const file = path.join(renderCacheDir(), name)
   if (((await stat(file).catch(() => null))?.size ?? 0) > 0) {
     const now = new Date()
     await utimes(file, now, now).catch(() => {})
     return file
   }
-  const part = path.join(renderCacheDir(), `overlay_${key}.part.mov`)
+  const part = path.join(renderCacheDir(), name.replace(/\.mov$/, '.part.mov'))
   const n = presetLoopFrames(p, F)
   await mkdir(renderCacheDir(), { recursive: true })
   try {
@@ -240,6 +260,30 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
   const steps: string[] = []
   let input: string[] | string
   const moving = item && item.kind !== 'image'
+  const merge = preset ? mergeKey(pl, F) : null
+  if (preset && merge) {
+    // Times stay the loop's (frame n at time n): layers differing only in time share one chain.
+    input = preset
+    steps.push('format=rgba', 'setsar=1')
+    if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
+    if (crop) steps.push(crop.slice(1))
+    const op = l.opacity ?? 1
+    if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
+    const c: Chain = {
+      input,
+      chain: (src) => `${src}trim=start_frame=${c.f0}:end_frame=${c.f1},${steps.join(',')}`,
+      x,
+      y,
+      w,
+      h,
+      f0: pl.f0,
+      f1: pl.f1,
+      blend,
+      merge,
+      spans: [[pl.f0, pl.f1]]
+    }
+    return c
+  }
   if (preset) {
     // The loop runs on the montage's clock (as in the preview), so the layer starts mid-loop.
     input = preset

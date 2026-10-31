@@ -842,6 +842,7 @@ function liveStages(stages: { stage: StageId; mid: number }[], multiScene: boole
 const MONITOR_MS = 3000
 
 async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
+  const begun = Date.now()
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
   if (unexpected.length) {
@@ -857,7 +858,8 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
     ? { ...job.project, layerMedia: job.project.layerMedia.map((m) => (bad.has(m.path) ? { ...m, missing: true } : m)) }
     : job.project
   const plan = (): Budget => job.plan ?? legacyPlan()
-  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < started - 1000)
+  // Checking thousands of inputs takes a while; that alone isn't a resume.
+  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < begun - 1000)
   job.spacePaused = undefined
   let pausedMs = 0
   let lastEta: number | null = null

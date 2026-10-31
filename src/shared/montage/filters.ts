@@ -113,6 +113,15 @@ export function ffLook(steps: FilterStep[], w: number, h: number, enable?: strin
   return fs.map((f) => `,${enable ? withEnable(f, enable) : f}`).join('')
 }
 
+/** Rough export cost per pixel of filters, relative to one simple colour filter (for estimates). */
+const COST: Partial<Record<FilterName, number>> = { contrastSharpen: 2.5, chromatic: 2, vignette: 1.5 }
+
+/** Relative export cost of a look (0 for none); a flashing look costs about its average option. */
+export function lookCost(steps: FilterStep[] | undefined, dynamic?: DynamicLook): number {
+  if (dynamic?.options.length) return dynamic.options.reduce((n, o) => n + lookCost(o), 0) / dynamic.options.length
+  return (steps ?? []).reduce((n, s) => n + (s.name === 'none' || strengthOf(s) <= 0 ? 0 : (COST[s.name] ?? 1)), 0)
+}
+
 /** Whether a look keeps the original pipeline (one original filter at full strength, or nothing). */
 export function originalLook(steps: FilterStep[]): boolean {
   return steps.every((f) => f.name === 'none' || (ORIGINAL.has(f.name) && strengthOf(f) === 1)) && steps.filter((f) => f.name !== 'none').length <= 1

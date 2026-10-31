@@ -13,13 +13,13 @@ import type { EncoderKind, OutputQuality } from './perf'
  * Bump when the export pipeline changes how long stages take or how much they write: earlier
  * measurements then count as "from an older version" (still used, with less confidence).
  */
-export const ESTIMATE_PIPELINE = 1
+export const ESTIMATE_PIPELINE = 2
 
 /**
  * Bump when the built-in rates below change: a record stores measured ÷ predicted, so records
  * made against other rates would correct the wrong number and are dropped.
  */
-export const ESTIMATE_RATES = 2
+export const ESTIMATE_RATES = 3
 
 /** Stages in the order the pipeline runs them (one after another; see `stageOverlap`). */
 export type StageId = 'prepare' | 'assemble' | 'audio' | 'overlays' | 'compose' | 'finalize'
@@ -78,6 +78,12 @@ export interface BatchWorkload {
     /** Fresh segments with blurred bars or colour filters (extra filtering per frame). */
     blurred: number
     filtered: number
+    /** Megapixel-frames of fresh filtered segments, weighted by how heavy their looks are (`lookCost`). */
+    filterMpf?: number
+    /** Megapixel-frames of fresh shaped transitions (zoomed and mixed through a mask). */
+    shapedMpf?: number
+    /** Mask frames the app generates for them, once per style and size (one thread, in the app itself). */
+    maskMpf?: number
     /** Megapixel-frames read from fresh video segments, by source codec ('unknown' when not recorded). */
     codecs: Record<string, number>
     /** Megapixel-frames of every segment, by kind (panel streams are copied from all of them). */
@@ -97,12 +103,20 @@ export interface BatchWorkload {
     panelFrames: number
     /** FFmpeg processes started for composition. */
     passes: number
+    /** Megapixel-frames of whole-picture filters (weighted by `lookCost`) in the composed scenes. */
+    frameMpf?: number
   }
   /** After composing: single pass (nothing more), copy (join + copy the music in), or one more encode (overlays or a cut over joined scenes). */
   final: 'single' | 'copy' | 'reencode'
   /** Megapixel-frames of every composite (cached or not), for the joined scenes file. */
   joinedMpf: number
-  overlays: { layers: number; moving: number; textImages: number; mpf: number }
+  /**
+   * `moving`: layers not drawn as a still image (moving media and animated presets).
+   * `chains`: overlay steps in the final graph once merged (each costs a little on every frame);
+   * `blendMpf`: pixels blended with the picture beneath (per blend mode, over its layers' bounds); `presetMpf`: animated
+   * preset loops still to draw (not in the render cache).
+   */
+  overlays: { layers: number; moving: number; textImages: number; mpf: number; chains?: number; blendMpf?: number; presetMpf?: number }
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number }
 }
 
@@ -140,6 +154,15 @@ const R = {
   /** Per panel per frame: decoder hand-off, scaling setup and one overlay step (filter thread). */
   panelFrame: 0.00004,
   overlay: 0.004,
+  /** Per overlay step per frame, shown or not (filter thread; 192 steps measured 0.13–0.15 ms each). */
+  chainFrame: 0.00015,
+  /** Extra per megapixel-frame blended (one pass per group of layers blending one way): the picture beneath cut out, converted, blended. */
+  blend: 0.005,
+  /** Drawing a preset loop in the hidden window and storing it (seconds per megapixel-frame, one at a time). */
+  preset: 0.017,
+  /** Shaped transition handles: zoom and masked mix (core-seconds per MPF); mask generation (seconds per MPF, one thread). */
+  shaped: 0.006,
+  mask: 0.064,
   /** Per FFmpeg composition process. */
   passOverhead: 0.6,
   /** Copying files (concat without re-encoding): bytes per second, plus per process. */
@@ -188,10 +211,14 @@ export interface StagePrior {
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
-/** Built-in time for each stage of one output file. */
+/** Filter-thread seconds of the overlay steps in the final graph. */
+const overlayFilter = (w: BatchWorkload): number =>
+  w.overlays.mpf * R.overlay + (w.overlays.chains ?? 0) * w.montageFrames * R.chainFrame + (w.overlays.blendMpf ?? 0) * R.blend
+
 /** The part of a stage's built-in time that doesn't grow with length (starting FFmpeg for each pass). */
 export const fixedSeconds = (w: BatchWorkload, stage: StageId): number => (stage === 'compose' ? w.compose.passes * R.passOverhead : 0)
 
+/** Built-in time for each stage of one output file. */
 export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   const out: StagePrior[] = []
   const hwSeg = w.segEncoder !== 'x264'
@@ -218,10 +245,11 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     }
     const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
     const avgMpf = count ? freshMpf / count : 0
-    cpu += w.segments.blurred * avgMpf * R.blur + w.segments.filtered * avgMpf * R.filter
+    cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped
     const workers = Math.max(1, m.segmentWorkers)
     const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
-    const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers) : 0
+    const masks = (w.segments.maskMpf ?? 0) * R.mask
+    const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers, masks) : 0
     out.push({
       stage: 'prepare',
       key: `prepare|${w.segEncoder}`,
@@ -260,11 +288,15 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   {
     const o = w.overlays
     const stills = o.layers - o.moving
+    const presets = (o.presetMpf ?? 0) * R.preset
     out.push({
       stage: 'overlays',
       key: 'overlays',
-      seconds: (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage,
-      detail: o.layers || o.textImages ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}` : 'No overlays or text.'
+      seconds: (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage + presets,
+      detail:
+        o.layers || o.textImages
+          ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}${presets ? '; animated presets to draw (each look once, then reused)' : ''}`
+          : 'No overlays or text.'
     })
   }
   // Composition and the final encode run in one FFmpeg process: decoders and the encoder use several
@@ -274,7 +306,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
     const q = QUALITY_TIME[w.quality]
     const encodeMpf = c.encodeMpf
-    const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (w.multiScene ? 0 : w.overlays.mpf * R.overlay)
+    const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (c.frameMpf ?? 0) * R.filter + (w.multiScene ? 0 : overlayFilter(w))
     const parallel = c.inMpf * R.laneDecode + encodeMpf * encCpu * q
     const gpu = encodeMpf * encGpu
     const cores = usableCores(m.cores, m.composeThreads)
@@ -307,7 +339,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
       const cores = usableCores(m.cores, m.composeThreads)
       const decode = w.joinedMpf * R.laneDecode
-      const filter = w.overlays.mpf * R.overlay + outMpf * 0.001
+      const filter = overlayFilter(w) + outMpf * 0.001
       seconds += R.passOverhead + Math.max(filter, (decode + outMpf * encCpu * QUALITY_TIME[w.quality]) / cores, outMpf * encGpu)
       detail = 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
     }

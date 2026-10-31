@@ -148,6 +148,43 @@ export function applyFields(scope: Scope, fields: ClipFields, label: string, coa
   return refs.length
 }
 
+/**
+ * Copies the effects, flip and crop of each selected clip to every other use of its media in the
+ * montage (an explicit action; ordinary edits change only the selected instances). With several
+ * selected clips of the same media, the first one is copied. Returns how many clips changed.
+ */
+export function applyToSource(): number {
+  const a = store.getState().project.arrangement
+  const from = new Map<string, ClipInstance>()
+  for (const r of selectedRefs()) {
+    const c = locate(a, r)?.clip
+    if (c?.sourceId && !from.has(c.sourceId)) from.set(c.sourceId, c)
+  }
+  const refs = allRefs(a, (_s, _p, c) => !!c.sourceId && from.has(c.sourceId) && from.get(c.sourceId) !== c)
+  if (!refs.length) return 0
+  editClips(`Copy effects to every use of ${from.size === 1 ? 'this media' : `${from.size} media items`} (${plural(refs.length, 'clip')})`, (d) => {
+    for (const r of refs) {
+      const c = locate(d as Arrangement, r)?.clip
+      const src = c?.sourceId ? from.get(c.sourceId) : undefined
+      if (!c || !src) continue
+      setClipFields(c, {
+        rules: { filter: src.effects?.filter ?? null, transition: src.effects?.transition ?? null, overlay: src.effects?.overlay ?? null },
+        flip: src.flip ?? 'none',
+        crop: src.crop ?? null
+      })
+    }
+  })
+  return refs.length
+}
+
+/** Clips elsewhere in the montage that use the same media as the selection. */
+export function otherUses(project: Project = store.getState().project): number {
+  const a = project.arrangement
+  const keys = new Set(selectedRefs().map(refKey))
+  const ids = new Set(selectedRefs().map((r) => locate(a, r)?.clip.sourceId).filter((s): s is string => !!s))
+  return ids.size ? allRefs(a, (_s, _p, c) => !!c.sourceId && ids.has(c.sourceId)).filter((r) => !keys.has(refKey(r))).length : 0
+}
+
 /** New length for the photos in a scope (videos and GIFs are trimmed on the timeline instead). */
 export function setPhotoDurations(scope: Scope, seconds: number, coalesce?: string): number {
   const media = new Map(store.getState().project.media.map((m) => [m.id, m]))

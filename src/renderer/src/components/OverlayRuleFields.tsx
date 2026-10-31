@@ -1,6 +1,7 @@
 import type { OverlayRule, Scoped } from '../../../shared/montage/effects'
 import type { BlendMode, OverlayLook, OverlayPresetKind } from '../../../shared/montage/model'
 import { OVERLAY_PRESETS, PRESET_KINDS } from '../../../shared/montage/overlayPresets'
+import { EffectSample } from './EffectSample'
 
 export const BLEND_LABELS: Record<BlendMode, string> = { normal: 'Normal', screen: 'Screen (lighten)', multiply: 'Multiply (darken)', add: 'Add (glow)', overlay: 'Overlay (contrast)' }
 
@@ -39,7 +40,20 @@ function ruleOf(mode: Exclude<Mode, 'off'>, looks: OverlayLook[], prev: OverlayR
  * An overlay rule: presets repeated inside every panel, one appearance per clip. Off, one preset,
  * a layered combination, or a random or cycling pick with weights and frequency.
  */
-export function OverlayRuleFields({ value, onChange, inheritLabel }: { value: Scoped<OverlayRule> | undefined; onChange: (v: Scoped<OverlayRule> | null, coalesce?: boolean) => void; inheritLabel?: string }): React.JSX.Element {
+export function OverlayRuleFields({
+  value,
+  onChange,
+  inheritLabel,
+  bare,
+  canAppend
+}: {
+  value: Scoped<OverlayRule> | undefined
+  onChange: (v: Scoped<OverlayRule> | null, coalesce?: boolean) => void
+  inheritLabel?: string
+  /** Inside a scope card, which sets Inherit and Off itself: only the kinds of rule are offered. */
+  bare?: boolean
+  canAppend?: boolean
+}): React.JSX.Element {
   const rule = value?.mode === 'override' ? value.value : undefined
   const mode: Mode | 'inherit' = !value || value.mode === 'inherit' ? 'inherit' : value.mode === 'off' || !rule ? 'off' : (rule.pick as Mode)
   const looks = looksOf(rule)
@@ -66,7 +80,7 @@ export function OverlayRuleFields({ value, onChange, inheritLabel }: { value: Sc
           }}
         >
           {inheritLabel && <option value="inherit">{inheritLabel}</option>}
-          {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
+          {(Object.keys(MODE_LABELS) as Mode[]).filter((m) => !bare || m !== 'off').map((m) => (
             <option key={m} value={m}>
               {MODE_LABELS[m]}
             </option>
@@ -141,9 +155,12 @@ export function OverlayRuleFields({ value, onChange, inheritLabel }: { value: Sc
               </li>
             ))}
           </ul>
-          {mode !== 'single' && (
-            <button onClick={() => setLooks([...looks, lookOf(PRESET_KINDS[looks.length % PRESET_KINDS.length])], rule.weights ? [...rule.weights, 1] : undefined)}>Add a preset</button>
-          )}
+          <div className="row wrap">
+            {mode !== 'single' && (
+              <button onClick={() => setLooks([...looks, lookOf(PRESET_KINDS[looks.length % PRESET_KINDS.length])], rule.weights ? [...rule.weights, 1] : undefined)}>Add a preset</button>
+            )}
+            <EffectSample sample={{ kind: 'overlay', looks: mode === 'single' ? looks.slice(0, 1) : picks ? looks.slice(0, 1) : looks }} label={picks ? 'Sample (first preset)' : 'Sample'} />
+          </div>
           <div className="grid2">
             <label className="field" title="1: every clip. 3: every third clip of each panel (the others get none).">
               <span>On every Nth clip</span>
@@ -169,7 +186,7 @@ export function OverlayRuleFields({ value, onChange, inheritLabel }: { value: Sc
               <input type="checkbox" checked={!!rule.noRepeat} onChange={(e) => set({ ...rule, noRepeat: e.target.checked || undefined })} /> Never the same preset twice in a row
             </label>
           )}
-          {inheritLabel && (
+          {(inheritLabel || canAppend) && (
             <label className="check">
               <input type="checkbox" checked={!!rule.append} onChange={(e) => set({ ...rule, append: e.target.checked || undefined })} /> Add to the inherited overlays (instead of
               replacing them)

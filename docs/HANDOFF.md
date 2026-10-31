@@ -40,6 +40,16 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Overlay rules ("Repeated inside panels" in the Overlays card; project scope for now): a preset, a layered stack, a random pick or a cycle, with weights, every Nth clip, chance, one pick per clip or per scene, and no immediate repeats. They follow the A1 scopes (Replace / Add / Off) and keep their picks like filters do. Clips override them with "Inside the panel" in the clip inspector.
   - "Mask whole-frame overlays over this clip" cuts the clip's panel out of whole-frame layers while it shows (export: transparent box; preview: clip path).
   - The clip inspector lists every overlay showing over a single selected clip, top first, with where it comes from and whether it is masked.
+- A5: effect controls (`src/renderer/src/components/EffectsPanel.tsx`, `EffectRules.tsx`, `EffectSample.tsx`), export overlay merging (`src/main/overlayMerge.ts`), estimator cost terms.
+  - One "Effects" section replaces the old Transitions and Filters sections. Advanced has a scope bar (Whole montage / Scene / Panel in a scene); Quick shows compact cards for the montage filter, clip transition and (with several scenes) scene transition.
+  - Each category is a card with a badge saying where the effective value comes from ("Set here", "From project / scene / panel", "Mixed") and Inherit / Override / Off / Reset; at montage scope it is On / Off. Switching to Inherit or Off keeps the overridden value, so switching back restores it.
+  - Filter rules: single, stack, random, cycle; weighted look pools; every Nth / chance; per clip, scene or interval; no repeats; Add to inherited; built-in looks (Vintage, Punchy, Noir, Warm glow, Cold glitch) and saved looks (kept in settings). Flashing has a warning, its interval, and a separate "Show flashing in the preview" switch (off by default).
+  - Transition rules: single / random / cycle with weights, every Nth, chance, no repeats. Overlay rules use the same card at every scope.
+  - Scene and panel scopes: the scene follows the selection or the playhead; panels can be linked with the same-numbered panel of every scene (or one other panel), and edits apply to all linked panels; Reshuffle per scope.
+  - Clip inspector: three scope cards (filters, transition into the clip, overlays inside the panel) for one or many selected clips, with Mixed shown when they differ; "Apply to all occurrences of this source" copies a clip's effects, flip and crop to every use of the same file as one undo step.
+  - Samples: a small canvas drawn only while open, at the real look: filters split original/filtered (WebGL, CSS fallback), transitions animated at their real length, overlay presets live.
+  - Export: preset layers that differ only in when they show are one FFmpeg chain enabled at each of their times, and layers blending the same way that don't touch are drawn on one transparent canvas and blended once. Neither ever changes what is on top. The estimator counts merged chains and blended pixels per blend mode, and filter, shaped-transition and mask costs where they run.
+  - Jobs no longer report "Resumed" just because checking thousands of inputs took a while.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -69,24 +79,35 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Loop continuity in the drawn clips, all eleven presets at 720p: the change from the last frame back to the first is no larger than each preset's largest frame-to-frame change and close to its median (for example 6.82 against a median of 6.81, 14.04 against 14.11). Old VHS is near 0 at the wrap because its band is off screen there, and so are the steps either side.
   - After moving loops to the montage clock (one input per preset clip, split to its layers), preview and export still matched at all four frames (RGB 1.4–3.1).
   - In the app: the Overlays card lists the presets with blend and target tags; the clip inspector showed "VHS · whole frame · masked over this panel" and "Circles · repeated in panels" for the masked clip; choosing Hearts under "Inside the panel" replaced Circles in the list and in the preview.
+- A5: typecheck clean (also with unused-code checks), 125/125 tests (new: `putScope` keep/reset, panel linking across scenes, clip rules through `setClipFields`, effects in the estimate, and four in `test/overlayMerge.test.ts`: merging by key, stacking kept, blend groups, which layers can merge), build succeeds.
+  - In the app (dev build, isolated data): Quick compact cards; filter sample (sepia on the right half); spiral transition sample animating; scene badges; a panel override inverting panel 1 and its mirror; Inherit → Override → Off → Override → Reset giving the right states each time; a single clip showing "From project", a duplicate plus Select matching showing Mixed, and after "Apply to all occurrences" both showing "Set here / Inverted colors"; flashing off by default with its warning, the preview switch working.
+  - Performance with 5,000 media, 64 panels, 5,646 clips (`a5-perf` test project: random filter, transition and overlay rules everywhere): load 328 ms; effect edits 141–217 ms from click to paint; selecting a clip 50 ms; switching to Whole montage 91 ms; Override on all clips 554 ms, Reset 437 ms.
+  - Export of that project (47.7 s, 1280×720, 30 fps, outputs in the disposable folder only): preparing 13,708 segments took 459 s (estimated 893). Compose then never got going: one chain per rule layer made a 1.3 MB graph of about 19,000 filters (2,858 overlays, 1,923 blends), with no frame after several minutes; the job was cancelled.
+    - Merging chains by key: 192 overlays, 128 blends, about 1,350 filters; compose 374 s.
+    - Blend groups as well: compose 68 s, then 72 s on a rerun (11 s with the overlay rule off). A synthetic graph of the same shape: 195 → 25 ms per frame; the canvas result matched one-blend-per-layer to within 1 level (PSNR 66 dB). A frame of the real export looked the same before and after.
+    - Estimate from built-in rates only (no records), after recalibrating the per-chain rate from these runs: 75 s total / 56 s compose against 95 s / 72 s actual.
+  - A false "Resumed" note seen during the first run did not appear after the fix.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
-- Scene/panel effect scopes, panel linking and Reshuffle for scenes/panels exist in the model and store; their controls arrive with the effect UI (A5). Clip Reshuffle is in the clip inspector now.
-- A2 filter strength, mode, flashing, composition effects and saved stacks have no full controls yet (A5); the existing filter dropdowns still work.
 - The spec lists nine filters plus None (the plan said ten); nine were built.
 - Preview approximates contrast + sharpen and chromatic edges (numbers above). The CSS fallback when WebGL2 is unavailable was not tested.
 - Reuse of segments cached before A2 is argued from unchanged FFmpeg strings and keys, not tested against an old cache.
 - Composition effects cannot flash. The per-frame cost of flashing on long clips was not measured.
-- A3 transition pools, rules and scene/panel transition controls have no full UI yet (A5); the project and clip transition dropdowns work with all kinds.
 - Cycling transition rules restart in each panel lane, so panels cycle in step rather than continuing one shared sequence.
 - Zoom transitions differ from the preview by up to 5 RGB levels on average at moved edges, because the export stores colour at half resolution (4:2:0).
 - Colour applies only to Fade through colour. Mask generation runs in the main process (yielding between frames); a 4K spiral would cost about 0.5 s per frame once per style per export (estimated from 1080p, not measured). Not measured in a very long project with many distinct transition styles.
 - The forward luma wipe was checked in the harness and unit tests but not compared frame by frame in an end-to-end export.
-- Overlay rules have project-scope controls only; scene and panel rule controls come with the effect UI (A5). Rule pools hold presets only, not your own overlay files.
+- Rule pools hold presets only, not your own overlay files.
 - Rule overlays and clip masks don't carry into mirror panels (the mirror shows the whole-frame layers unmasked and no rule overlay).
-- A full-frame 1080p Old VHS loop is still about 250 MB in the cache (4K about four times that, estimated); the cache cap removes old clips first. Exports with hundreds of rule layers (one per clip in a 5,000-clip project) have not been timed yet; that is part of the A5 performance check.
+- A full-frame 1080p Old VHS loop is still about 250 MB in the cache (4K about four times that, estimated); the cache cap removes old clips first.
 - Blend modes differ slightly from the preview where colours are extreme (the export blends after 4:2:0 conversion of the picture beneath). Not measured separately from the figures above.
 - The preview draws presets live rather than from the cached clip; on slow machines a full-frame preset at full preview size may cost frame rate (not measured).
+- Rule overlays in the 64-panel stress project still cost about 40 ms per frame in the export (compose 68–72 s against 11 s without them). Drawing them into the panel streams before layout would be cheaper; not attempted.
+- The model's built-in estimate was about 20% low for that export; after one export, records correct it. Earlier history records were made against other rates and are dropped (`ESTIMATE_RATES` 3).
+- Effect samples: the CSS fallback (no WebGL2) was not tested; an overlay pool's sample shows its first preset only.
+- Each effect card has an (i) help tip; the help text was reviewed in the code, not with a user.
+- Effect editing was timed in the dev build with the test harness, not on a slower machine.
+
 ## Next steps
-- A5 effect UI (Quick/Advanced), badges, previews, help, performance at 5,000 clips / 64 panels, estimator cost terms for filters, transitions and overlays.
+- A6 display titles, then A7–A11, then B1 verification matrix and B2 packaging (STOP after B2).

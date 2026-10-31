@@ -71,7 +71,7 @@ const MAX_TEXT_PIXELS = 32_000_000
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
 /** Canvas composite operations matching the export's blends ('lighter' adds light weighted by alpha). */
-const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
+export const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
 /** How long the picture may lag during playback before the clock waits for it. */
 const STALL_MS = 250
 

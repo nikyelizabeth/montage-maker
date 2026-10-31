@@ -2704,3 +2704,121 @@ button.link:hover {
 .cache-review li > button {
   flex-shrink: 0;
 }
+
+/* Effects: scope cards, source badges, samples */
+.effects-panel .scope-bar {
+  margin-bottom: 8px;
+}
+.scope-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px 8px;
+  margin: 8px 0;
+}
+.scope-card legend {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 4px;
+}
+.scope-card.mode-override {
+  border-color: var(--accent);
+}
+.scope-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+  min-width: 0;
+}
+.scope-effective {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-badge {
+  flex: none;
+  font-size: 10px;
+  border-radius: 9px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.fx-badge.src-project {
+  border-color: var(--photo);
+  color: var(--photo);
+}
+.fx-badge.src-scene {
+  border-color: var(--video);
+  color: var(--video);
+}
+.fx-badge.src-panel {
+  border-color: var(--gif);
+  color: var(--gif);
+}
+.fx-badge.src-clip {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+.fx-badge.src-mixed {
+  border-style: dashed;
+}
+.scope-card .segmented {
+  margin-bottom: 6px;
+}
+.scope-card .segmented button {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.look-pool,
+.tx-pool,
+.tx-one {
+  padding-left: 18px;
+  margin: 6px 0;
+}
+.tx-one {
+  list-style: none;
+  padding-left: 0;
+}
+.look-pool > li,
+.tx-pool > li {
+  border-left: 2px solid var(--border);
+  padding-left: 6px;
+  margin-bottom: 8px;
+}
+.step-row {
+  margin: 4px 0;
+}
+.more-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.effect-sample {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.effect-sample-canvas {
+  width: 240px;
+  height: 135px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #000;
+}
+.flashing {
+  border-top: 1px dashed var(--border);
+  margin-top: 6px;
+  padding-top: 4px;
+}
+.panel-link {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px 8px;
+  margin: 8px 0;
+}
+.panel-link legend {
+  font-size: 12px;
+  padding: 0 4px;
+}

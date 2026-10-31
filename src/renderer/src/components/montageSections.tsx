@@ -1,15 +1,16 @@
 import type { Timeline } from '../../../shared/timeline'
 import { ClipInspector } from './ClipInspector'
-import type { EditorMode, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings, TextPreset } from '../../../shared/types'
+import type { EditorMode, FilterPreset, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings, TextPreset } from '../../../shared/types'
 import { layersSummary, LayersPanel, layerWarnings } from './LayersPanel'
 import { TextPanel, textsSummary, textWarnings } from './TextPanel'
 import { maxPanelsShown } from './LayoutPanel'
 import { PanelsPanel, panelsSummary } from './PanelsPanel'
+import { projectEffects } from '../../../shared/montage/effects'
+import { filterRuleText, transitionRuleText } from './EffectRules'
+import { EffectsPanel } from './EffectsPanel'
 import {
   BatchFields,
   batchSummary,
-  FilterFields,
-  filterSummary,
   ItemLengthFields,
   itemLengthSummary,
   MusicTimingFields,
@@ -17,7 +18,7 @@ import {
   OutputFields,
   outputSummary
 } from './SettingsPanel'
-import { mixSummary, MixFields, TransitionFields, transitionsSummary, transitionWarnings } from './SoundAndTransitions'
+import { mixSummary, MixFields, transitionWarnings } from './SoundAndTransitions'
 import { montageNotes, Summary } from './Summary'
 import { formatTime } from '../../../shared/timeline'
 
@@ -43,6 +44,9 @@ export interface MontageCtx {
   /** Text styles saved from the text inspector (app settings). */
   textPresets: TextPreset[]
   onTextPresets: (presets: TextPreset[]) => void
+  /** Filter looks saved from the effect editors (app settings). */
+  filterPresets: FilterPreset[]
+  onFilterPresets: (presets: FilterPreset[]) => void
 }
 
 export interface SectionDef {
@@ -57,7 +61,21 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'transitions', 'sound', 'filters', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'quickAdvanced']
+
+/** Montage-wide effects, plus how many scenes, panels and clips set their own. */
+function effectsSummary(p: Project): string {
+  const fx = projectEffects(p.render)
+  let own = 0
+  for (const sc of p.arrangement.scenes) {
+    if (sc.effects) own++
+    for (const pa of sc.panels) {
+      if (pa.effects) own++
+      for (const c of pa.clips) if (c.effects) own++
+    }
+  }
+  return `Filters: ${filterRuleText(fx.filter)} · Transitions: ${transitionRuleText(fx.transition)}${own ? ` · ${own.toLocaleString()} local override${own === 1 ? '' : 's'}` : ''}`
+}
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
@@ -145,12 +163,21 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       ),
       open: { quick: true, advanced: true }
     },
-    filters: {
-      id: 'filters',
-      title: 'Filters',
-      summary: filterSummary(s),
-      info: 'A colour filter for the whole video, or filters that alternate from item to item. Per-item filters are set on the cards.',
-      body: <FilterFields settings={s} onChange={ctx.onRender} />,
+    effects: {
+      id: 'effects',
+      title: 'Effects',
+      summary: effectsSummary(p),
+      warnings: transitionWarnings(p),
+      info: 'Filters, transitions and overlays repeated inside panels, for the whole montage, one scene, or one panel in a scene. Single clips are set in Clips. The narrowest setting wins; badges show where each one comes from.',
+      body: <EffectsPanel project={p} saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
+      open: { quick: false, advanced: false }
+    },
+    quickEffects: {
+      id: 'effects',
+      title: 'Effects',
+      summary: effectsSummary(p),
+      warnings: transitionWarnings(p),
+      body: <EffectsPanel project={p} compact saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: false }
     },
     output: {
@@ -160,15 +187,6 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} />,
       open: { quick: true, advanced: true }
-    },
-    transitions: {
-      id: 'transitions',
-      title: 'Transitions',
-      summary: transitionsSummary(s),
-      warnings: transitionWarnings(p),
-      info: 'How one clip gives way to the next, and one scene to the next: a cut, a cross-dissolve, a fade through a colour, or a shaped transition (wipes, spiral, zooms). Nothing moves in time; a transition longer than its clips allow plays as a cut.',
-      body: <TransitionFields project={p} onChange={ctx.onRender} />,
-      open: { quick: false, advanced: false }
     },
     sound: {
       id: 'sound',
@@ -183,7 +201,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Clips',
       summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline',
       info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
-      body: <ClipInspector />,
+      body: <ClipInspector saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: true }
     },
     layers: {

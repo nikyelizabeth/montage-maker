@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { duplicateClips, removeClips, settleEdits, type ClipRef } from '../src/shared/montage/edit'
+import { duplicateClips, removeClips, setClipFields, settleEdits, type ClipRef } from '../src/shared/montage/edit'
 import {
   common,
   effectiveAt,
   effectiveArrangement,
   filterScope,
+  linkedPanels,
   lookKey,
+  putScope,
+  setPanelLink,
+  usesPicks,
   reshuffle,
   resolveEffects,
   setScope,
@@ -20,7 +24,7 @@ import { generateArrangement } from '../src/shared/montage/generate'
 import { normalizeProject } from '../src/shared/montage/migrate'
 import type { Arrangement } from '../src/shared/montage/model'
 import { normalizePanels } from '../src/shared/project'
-import { DEFAULT_RENDER_SETTINGS, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
+import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
 
 function media(n: number): MediaItem[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -195,4 +199,51 @@ test('version 3 projects become version 4 with the same filters and transitions'
   const again = normalizeProject(JSON.parse(JSON.stringify(v4)))
   assert.deepEqual(again.arrangement, v4.arrangement)
   assert.deepEqual(looks(effectiveArrangement(again)), looks(eff))
+})
+
+test("Inherit and Off keep a scope's own rule for later; Reset forgets it", () => {
+  const p = project({ layout: 2, effects: { filter: filterScope('colorBoost') } })
+  const panel = p.arrangement.scenes[0].panels[0]
+  const own: Scoped<FilterRule> = { mode: 'override', value: { pick: 'single', options: [[{ name: 'sepia', strength: 0.4 }]] } }
+  putScope(panel, 'filter', own)
+  assert.equal(looks(effectiveArrangement(p))[panel.clips[0].id], 'sepia:0.400')
+  putScope(panel, 'filter', { mode: 'inherit', value: own.value })
+  const inherit = { ...p, arrangement: structuredClone(p.arrangement) }
+  assert.equal(looks(effectiveArrangement(inherit))[panel.clips[0].id], 'colorBoost', 'a kept rule does nothing while the scope inherits')
+  assert.equal(effectiveAt(p.render, 'filter', p.arrangement.scenes[0], panel).source, 'project')
+  assert.equal(usesPicks({ ...p, arrangement: p.arrangement }), false)
+  putScope(panel, 'filter', { mode: 'off', value: own.value })
+  assert.equal(looks(effectiveArrangement({ ...p, arrangement: structuredClone(p.arrangement) }))[panel.clips[0].id], 'none')
+  assert.deepEqual(panel.effects?.filter?.value, own.value)
+  putScope(panel, 'filter', null)
+  assert.equal(panel.effects, undefined)
+})
+
+test("linking panels across scenes is explicit; linked panels take the first one's effects", () => {
+  const p = project({ autoLayout: { ...DEFAULT_AUTO_LAYOUT, enabled: true, templates: ['2x1'], minPanels: 2, maxPanels: 2, sceneLength: 4 } }, 30)
+  const scenes = p.arrangement.scenes.filter((s) => s.panels.length)
+  assert.ok(scenes.length > 1)
+  const [a, b] = scenes
+  const pa = a.panels[0]
+  const pb = b.panels[0]
+  assert.equal(linkedPanels(p.arrangement, a.id, pa.id).length, 1, 'same position in another scene is not the same panel')
+  setScope(pa, 'filter', filterScope('invert'))
+  setPanelLink(p.arrangement, [{ scene: a.id, panel: pa.id }, { scene: b.id, panel: pb.id }], 'L1')
+  assert.equal(linkedPanels(p.arrangement, a.id, pa.id).length, 2)
+  assert.deepEqual(pb.effects?.filter, pa.effects?.filter)
+  assert.notEqual(pb.effects, pa.effects, 'a copy, not shared objects')
+  setPanelLink(p.arrangement, [{ scene: b.id, panel: pb.id }], null)
+  assert.equal(pb.link, undefined)
+  assert.equal(linkedPanels(p.arrangement, a.id, pa.id).length, 1)
+})
+
+test('clip rules set whole effect settings on clips; null resets them', () => {
+  const p = project({ layout: 2 })
+  const c = p.arrangement.scenes[0].panels[0].clips[0]
+  const rule: Scoped<TransitionRule> = { mode: 'override', value: { pick: 'random', options: [{ kind: 'dissolve', duration: 0.4 }, { kind: 'spiral', duration: 0.6 }], every: 2 } }
+  setClipFields(c, { rules: { transition: rule } })
+  assert.deepEqual(c.effects?.transition, rule)
+  assert.notEqual(c.effects?.transition, rule)
+  setClipFields(c, { rules: { transition: null } })
+  assert.equal(c.effects, undefined)
 })

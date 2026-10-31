@@ -8,7 +8,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] A2 Filters (9 + None as listed in the spec, strengths, single/stack/random/cycle, dynamic mode off by default, composition effects); their full controls are part of A5
 - [x] A3 Transitions (10 kinds, pools, weights, every Nth, probability, boundary editing, clamping)
 - [x] A4 Overlay presets (11 procedural), clip target, blend modes, pools, inheritance
-- [ ] A5 Effect UI (Quick/Advanced), multi-select, previews, help, performance, estimator terms
+- [x] A5 Effect UI (Quick/Advanced), multi-select, previews, help, performance, estimator terms
 - [ ] A6 Display titles
 - [ ] A7 Mixer, EQ, normalization/limiter, monitor volume
 - [ ] A8 Audio quality (export, Convert, Split / Trim)

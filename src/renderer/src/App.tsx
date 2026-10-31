@@ -598,7 +598,9 @@ export default function App(): React.JSX.Element {
     layerPresets: settings.layerPresets ?? [],
     onLayerPresets: (layerPresets) => patchSettings({ layerPresets }),
     textPresets: settings.textPresets ?? [],
-    onTextPresets: (textPresets) => patchSettings({ textPresets })
+    onTextPresets: (textPresets) => patchSettings({ textPresets }),
+    filterPresets: settings.filterPresets ?? [],
+    onFilterPresets: (filterPresets) => patchSettings({ filterPresets })
   }
   const [outW, outH] = parseResolution(r.resolution)
   let sceneNo = 0
