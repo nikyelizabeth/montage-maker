@@ -4,6 +4,8 @@ import { ExportEstimatePanel } from './ExportEstimate'
 import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
+import { PART_SHORTCUTS, partsProblem, partSpans, partTime, type PartSplit } from '../../../shared/parts'
+import { PartList } from './PartList'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
   EXPORT_FORMATS,
@@ -87,6 +89,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
     (content?.panels ?? []).map((p) => ({ panel: p.index, sound: 'both', overlays: true }))
   )
   const [picked, setPicked] = useState<number[]>(() => (content?.panels ?? []).map((p) => p.index))
+  const [split, setSplit] = useState<PartSplit>({ mode: 'single', count: 2, over: 'all' })
+  const [countText, setCountText] = useState('2')
   const [name, setName] = useState('')
   const [collision, setCollision] = useState<ExportRequest['collision']>('number')
   const [targets, setTargets] = useState<ExportTargets | null>(null)
@@ -105,12 +109,24 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const shown = EXPORT_FORMATS.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
 
   const rangeOk = range.end > range.start + 0.05 && range.start >= 0 && range.end <= a.duration + 0.001
+  const equal = scope === 'range' && split.mode === 'equal'
+  const usesRange = scope === 'range' && !(equal && split.over === 'all')
+  const totalFrames = Math.round(a.duration * s.fps)
+  const splitFrames = usesRange
+    ? Math.max(0, Math.min(totalFrames, Math.round(range.end * s.fps)) - Math.max(0, Math.round(range.start * s.fps)))
+    : totalFrames
+  const splitProblem = equal ? partsProblem(split.count, splitFrames) : null
+  const spans = useMemo(
+    () => (equal && !splitProblem ? partSpans(usesRange ? Math.max(0, Math.round(range.start * s.fps)) : 0, usesRange ? Math.round(range.end * s.fps) : totalFrames, split.count) : []),
+    [equal, splitProblem, usesRange, range.start, range.end, s.fps, totalFrames, split.count]
+  )
   const request: ExportRequest = {
     scope,
-    range: scope === 'range' ? range : undefined,
+    range: usesRange ? range : undefined,
     panels: scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined,
     name,
-    collision
+    collision,
+    ...(equal ? { split } : {})
   }
   const requestKey = JSON.stringify([request, fmt.id, outputDir, s.batchCount])
 
@@ -134,11 +150,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const blocked =
     !project.media.length ||
     !current.ok ||
-    (scope === 'range' && !rangeOk) ||
+    (usesRange && !rangeOk) ||
+    !!splitProblem ||
     (scope === 'panels' && (!!panelProblem || !request.panels?.length)) ||
     !targets ||
     !!targets.error
   const files = targets?.files ?? []
+  const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
   const audio = exportAudio(s)
@@ -292,6 +310,70 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </p>
           )}
           {scope === 'range' && (
+            <div className="segmented small" role="group" aria-label="One file or equal parts">
+              <button className={!equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'single' })}>
+                One file (From/To)
+              </button>
+              <button className={equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'equal' })}>
+                Split into equal parts
+              </button>
+            </div>
+          )}
+          {equal && (
+            <div className="export-split">
+              <div className="row">
+                <div className="segmented small" role="group" aria-label="What to split">
+                  <button className={split.over === 'all' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'all' })}>
+                    Whole montage
+                  </button>
+                  <button className={split.over === 'range' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'range' })}>
+                    From/To range
+                  </button>
+                </div>
+                <label className="field">
+                  <span>Parts</span>
+                  <input
+                    className="part-count"
+                    inputMode="numeric"
+                    value={countText}
+                    aria-invalid={!!splitProblem}
+                    onChange={(e) => {
+                      setCountText(e.target.value)
+                      const n = Number(e.target.value.trim())
+                      setSplit({ ...split, count: e.target.value.trim() && Number.isFinite(n) ? n : NaN })
+                    }}
+                  />
+                </label>
+                {PART_SHORTCUTS.map((n) => (
+                  <button
+                    key={n}
+                    className={split.count === n ? 'active' : ''}
+                    onClick={() => {
+                      setCountText(String(n))
+                      setSplit({ ...split, count: n })
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              {splitProblem ? (
+                <p className="warn-text small">{splitProblem}</p>
+              ) : (
+                <p className="muted small">
+                  {split.count.toLocaleString()} files of about {partTime(splitFrames / split.count / s.fps)} each ({formatTime(splitFrames / s.fps)} in all). Parts differ by at most one
+                  frame; nothing restarts or fades at a part boundary.{s.batchCount > 1 ? ' From the first video.' : ''}
+                </p>
+              )}
+              {!splitProblem && (
+                <details className="part-details">
+                  <summary>Show the parts</summary>
+                  <PartList spans={spans} names={files.length === spans.length ? files.map(base) : []} fps={s.fps} />
+                </details>
+              )}
+            </div>
+          )}
+          {usesRange && (
             <div className="row export-range">
               <label className="field">
                 <span>From (s)</span>
@@ -303,7 +385,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               </label>
               <span className="muted small">
                 {rangeOk ? `${formatTime(range.end - range.start)} of ${formatTime(a.duration)}` : `Choose a part between 0 and ${formatTime(a.duration)}.`}
-                {s.batchCount > 1 ? ' · from the first video' : ''}
+                {s.batchCount > 1 && !equal ? ' · from the first video' : ''}
               </span>
             </div>
           )}
@@ -394,7 +476,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             title={space === 'insufficient' ? 'There isn’t enough disk space for this export (see above).' : undefined}
             onClick={() => props.onExport(request)}
           >
-            {files.length > 1 ? `Export ${files.length} files` : 'Export'}
+            {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}
           </button>
         </div>
       </div>

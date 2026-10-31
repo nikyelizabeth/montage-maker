@@ -111,6 +111,8 @@ export interface BatchWorkload {
   }
   /** After composing: single pass (nothing more), copy (join + copy the music in), or one more encode (overlays or a cut over joined scenes). */
   final: 'single' | 'copy' | 'reencode'
+  /** Equal-part exports: parts the picture is cut into, each then given its sound and checked. */
+  parts?: number
   /** Megapixel-frames of every composite (cached or not), for the joined scenes file. */
   joinedMpf: number
   /**
@@ -181,8 +183,13 @@ const R = {
   /** Seconds per second of montage, per mixing process. */
   audioMix: 0.002,
   audioEncode: { aac: 0.003, opus: 0.004, pcm: 0.0005, mp3: 0.004, flac: 0.002 } as Record<AudioCodecId, number>,
-  validate: 0.5
+  validate: 0.5,
+  /** One part of an equal-part export: its sound cut and encoded, muxed with its picture, checked twice. */
+  partMux: 0.6
 }
+
+/** Parts muxed at once. */
+export const PART_WORKERS = 3
 
 /** Final encode per megapixel-frame: [CPU core-seconds, hardware-encoder seconds]. */
 const ENCODE: Record<string, [number, number]> = {
@@ -346,7 +353,15 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       const decode = w.joinedMpf * R.laneDecode
       const filter = overlayFilter(w) + outMpf * 0.001
       seconds += R.passOverhead + Math.max(filter, (decode + outMpf * encCpu * QUALITY_TIME[w.quality]) / cores, outMpf * encGpu)
-      detail = 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+      detail = w.parts
+        ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
+        : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+    }
+    if (w.parts) {
+      // Each part: its sound encoded and muxed with its picture (copied), then checked; a few at a time.
+      const bytes = (outMpf * videoBpp(w, null).mid * 1e6) / 8
+      seconds += (w.parts * R.partMux) / Math.min(PART_WORKERS, w.parts) + (bytes * 2) / R.copyBps
+      detail += ` Then ${w.parts} parts are given their sound and checked.`
     }
     out.push({ stage: 'finalize', key: `finalize|${w.final}|${w.video}|${w.finalEncoder}`, seconds, detail })
   }
@@ -512,6 +527,18 @@ export function priorVideoBytes(w: BatchWorkload): number {
   return (w.outFrames * w.W * w.H * videoBpp(w, null).mid) / 8
 }
 
+/** Average frames' worth of extra bytes each forced keyframe costs (measured 2.3 on mixed footage; stills cost more). */
+const PART_KEYFRAME_COST = { low: 1, mid: 2.3, high: 5 }
+/** Default keyframe spacing of the encoders used (x264, NVENC, QSV, AMF). */
+const NATURAL_GOP = 250
+
+/** Picture size multiplier for equal-part exports: every part starts on a keyframe. */
+export function partKeyframeFactor(w: Pick<BatchWorkload, 'parts' | 'outFrames' | 'video'>): Range {
+  if (!w.parts || w.video === 'prores') return { low: 1, mid: 1, high: 1 }
+  const extra = Math.max(0, w.parts - Math.ceil(w.outFrames / NATURAL_GOP)) / Math.max(1, w.outFrames)
+  return { low: 1 + extra * PART_KEYFRAME_COST.low, mid: 1 + extra * PART_KEYFRAME_COST.mid, high: 1 + extra * PART_KEYFRAME_COST.high }
+}
+
 /** Final file size of one output. */
 export function fileSize(w: BatchWorkload, f: Factor | null): SizeEstimate {
   const px = w.outFrames * w.W * w.H
@@ -519,7 +546,8 @@ export function fileSize(w: BatchWorkload, f: Factor | null): SizeEstimate {
   const audioBytes = w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8
   const audioSpread = w.audioSpread ?? (w.audioCodec === 'opus' ? 0.15 : 0.03)
   const over = 1 + CONTAINER_OVERHEAD[w.container]
-  const videoBytes = { low: (px * bpp.low) / 8, mid: (px * bpp.mid) / 8, high: (px * bpp.high) / 8 }
+  const k = partKeyframeFactor(w)
+  const videoBytes = { low: (px * bpp.low * k.low) / 8, mid: (px * bpp.mid * k.mid) / 8, high: (px * bpp.high * k.high) / 8 }
   return {
     low: (videoBytes.low + audioBytes * (1 - audioSpread)) * over,
     mid: (videoBytes.mid + audioBytes) * over,
@@ -581,7 +609,16 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
     items.push({ role: 'work', label: 'Overlay and text images', bytes: { low: n * per * 0.2, mid: n * per * 0.5, high: n * per + 1e6 } })
   }
   if (w.multiScene) items.push({ role: 'work', label: 'Joined scenes', bytes: scale(bpp, (w.joinedMpf * 1e6) / 8) })
-  items.push({ role: 'output', label: 'Finished video (written as .part, renamed when checked)', bytes: { low: size.low, mid: size.mid, high: size.high } })
+  if (w.parts) {
+    // The picture cut into parts waits in the work folder (with the sound as 32-bit float) until every part is muxed.
+    const wav = (w.outFrames / w.fps) * 48000 * 2 * 4
+    items.push({ role: 'work', label: 'Picture parts and sound before muxing', bytes: add(size.videoBytes, fixed(wav)) })
+  }
+  items.push({
+    role: 'output',
+    label: w.parts ? `${w.parts} finished parts (each written as .part, renamed when checked; finished parts are kept)` : 'Finished video (written as .part, renamed when checked)',
+    bytes: { low: size.low, mid: size.mid, high: size.high + (w.parts ? (w.parts - 1) * 64 * 1024 : 0) }
+  })
   return items
 }
 

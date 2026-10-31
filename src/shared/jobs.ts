@@ -60,7 +60,19 @@ export interface RenderBatch {
   error?: string
   /** Per-panel exports: which panel this file holds and what goes into it. */
   panel?: PanelFile
+  /** Equal-part exports: every part's file and frames [f0, f1) of the montage (`out` is the first part's file). */
+  parts?: RenderPart[]
 }
+
+export interface RenderPart {
+  out: string
+  f0: number
+  f1: number
+  status: 'pending' | 'done'
+}
+
+/** Every file a render batch writes. */
+export const batchOutputs = (b: Pick<RenderBatch, 'out' | 'parts'>): string[] => (b.parts ? b.parts.map((p) => p.out) : b.out ? [b.out] : [])
 
 export interface RenderJob extends JobPerf {
   id: string

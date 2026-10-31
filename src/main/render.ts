@@ -2,15 +2,16 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { audioOut, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioBitrate, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
-import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
+import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
+import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
+import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts } from '../shared/montage/text'
-import { probeMedia, runFfmpeg } from './ffmpeg'
+import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
@@ -144,6 +145,13 @@ export interface BatchHooks {
   beforeStart?: (w: BatchWorkload) => Promise<void>
   /** Measured stage times and sizes once the video is finished, for later estimates. */
   onStats?: (s: BatchStats) => void
+  /**
+   * Equal-part exports: every part of the split in order (frames of the montage), finished ones
+   * marked. The picture is composed once from the first unfinished part to the last; `range` is unused.
+   */
+  parts?: { f0: number; f1: number; out: string; done: boolean }[]
+  /** A part was written, checked and given its name (`index` into `parts`). */
+  onPart?: (index: number) => Promise<void> | void
 }
 
 export interface BatchStats {
@@ -630,7 +638,9 @@ function composeArgs(
   /** Overlay layers laid over the finished picture (single-scene montages). */
   overlays?: OverlayPlan | null,
   /** Only these frames go into the file (finished files only). */
-  cut?: Cut
+  cut?: Cut,
+  /** Output options and file replacing the finished file's (equal parts: the segment muxer). */
+  sink?: string[]
 ): string[] {
   const fmt = formatOf(s)
   const duration = (cut ? cut.f1 - cut.f0 : sc.frames) / s.fps
@@ -672,8 +682,7 @@ function composeArgs(
     ...(audioFile ? ['-map', `${lanes + (withOverlays ? overlays.count : 0)}:a`, '-c:a', 'copy'] : ['-an']),
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
-    ...containerArgs(fmt),
-    out
+    ...(sink ?? [...containerArgs(fmt), out])
   ]
 }
 
@@ -920,6 +929,8 @@ export interface DescribeContext {
   finalEncoder: EncoderRef
   /** Source video codec from the metadata cache, when it was recorded. */
   codecOf: (file: string) => string | undefined
+  /** Equal-part exports: the number of parts this output is cut into. */
+  parts?: number
 }
 
 /**
@@ -1091,7 +1102,8 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     segments: { total: unique.size, cached, shared, fresh, blurred, filtered, filterMpf, shapedMpf, maskMpf, codecs, allMpf },
     lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
     compose,
-    final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut ? 'reencode' : 'copy',
+    final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut || ctx.parts ? 'reencode' : 'copy',
+    ...(ctx.parts ? { parts: ctx.parts } : {}),
     joinedMpf,
     overlays: {
       layers: placed.length,
@@ -1381,7 +1393,15 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   const total = totalFrames0 / s.fps
   if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
   const fmt = formatOf(s)
-  const cut = cutFor(totalFrames0, s.fps, hooks.range)
+  const split = hooks.parts?.length ? hooks.parts.map((p, index) => ({ ...p, index })) : null
+  const unfinished = split?.filter((p) => !p.done) ?? []
+  if (split && !unfinished.length) return
+  /** Equal parts: frames from the first unfinished part to the end of the last, and the parts in them. */
+  const span = split ? { f0: unfinished[0].f0, f1: unfinished[unfinished.length - 1].f1 } : null
+  if (span && span.f1 > totalFrames0) throw new Error('The parts no longer fit the montage (its length changed).')
+  const spanParts = split && span ? split.filter((p) => p.f0 >= span.f0 && p.f1 <= span.f1) : []
+  const range = span ? { start: span.f0 / s.fps, end: span.f1 / s.fps } : hooks.range
+  const cut = cutFor(totalFrames0, s.fps, range)
   /** Seconds that go into the file. */
   const outLen = cut ? (cut.f1 - cut.f0) / s.fps : total
   const audioRange = cut ? { start: cut.f0 / s.fps, end: cut.f1 / s.fps } : undefined
@@ -1395,8 +1415,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   if (hooks.beforeStart || hooks.onStats) {
     const cacheNames = new Set(await readdir(renderCacheDir()).catch(() => [] as string[]))
     const codecs = await metaCodecs()
-    workload = describeBatch(project, b, hooks.range, {
-      label: path.basename(outFile),
+    workload = describeBatch(project, b, range, {
+      label: split ? `${spanParts.length} parts` : path.basename(outFile),
+      parts: split ? spanParts.length : undefined,
       signatures: hooks.signatures,
       cacheNames,
       produced: new Set(),
@@ -1593,9 +1614,11 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     setPhase('audio', 0)
     report('audio', 0.83)
     const audioQ = exportAudio(s)
+    // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
+    const mixQ: AudioQuality = split ? { codec: 'pcm', depth: 32 } : audioQ
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, audioQ, audioRange)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, audioQ, audioRange)
+      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange)
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)
@@ -1604,24 +1627,63 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     if (stats) stats.ms.overlays = Date.now() - a0
     hooks.onTiming?.('stitch', Date.now() - t0)
 
-    const validate = async (): Promise<void> => {
-      const info = await probeMedia(part).catch(() => null)
+    /** Checks a finished file (removed when it fails); `frames`: its exact number of video frames. */
+    const validate = async (file = part, len = outLen, frames?: number): Promise<void> => {
+      const what = split ? 'The finished part' : 'The finished video'
+      const fail = async (msg: string): Promise<never> => {
+        await rm(file, { force: true })
+        throw new Error(msg)
+      }
+      const info = await probeMedia(file).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
-      if (!info?.hasVideo || !info.duration || Math.abs(info.duration - outLen) > tolerance + (audioFile ? 0.05 : 0)) {
-        await rm(part, { force: true })
-        throw new Error(`The finished video failed validation (expected ${outLen.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
+      if (!info?.hasVideo || !info.duration || Math.abs(info.duration - len) > tolerance + (audioFile ? 0.05 : 0)) {
+        await fail(`${what} failed validation (expected ${len.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
       }
-      if (info.videoCodec !== PROBE_NAMES[fmt.video]) {
-        await rm(part, { force: true })
-        throw new Error(`The finished video has the wrong video codec (${info.videoCodec ?? 'none'} instead of ${PROBE_NAMES[fmt.video]}).`)
+      if (info!.videoCodec !== PROBE_NAMES[fmt.video]) await fail(`${what} has the wrong video codec (${info!.videoCodec ?? 'none'} instead of ${PROBE_NAMES[fmt.video]}).`)
+      if (audioFile && !info!.hasAudio) await fail(`${what} is missing its audio track.`)
+      if (audioFile && info!.audioCodec !== probeCodec(audioQ, MIX_SOURCE)) {
+        await fail(`${what} has the wrong audio codec (${info!.audioCodec ?? 'none'} instead of ${probeCodec(audioQ, MIX_SOURCE)}).`)
       }
-      if (audioFile && !info.hasAudio) {
-        await rm(part, { force: true })
-        throw new Error('The finished video is missing its audio track.')
+      if (frames !== undefined) {
+        const n = await videoFrames(file, signal)
+        if (n !== frames) await fail(`${what} has ${n} frames instead of ${frames}.`)
       }
-      if (audioFile && info.audioCodec !== probeCodec(audioQ, MIX_SOURCE)) {
-        await rm(part, { force: true })
-        throw new Error(`The finished video has the wrong audio codec (${info.audioCodec ?? 'none'} instead of ${probeCodec(audioQ, MIX_SOURCE)}).`)
+    }
+
+    // Equal parts: the encoder puts a key frame on the first frame of every part and the segment muxer
+    // starts a new file there, timestamps from zero; each piece is checked frame for frame.
+    const segExt = compositeExt(fmt)
+    const segName = /^piece_\d{5}\.\w+$/
+    const pieces = async (): Promise<string[]> => (await readdir(work)).filter((f) => segName.test(f)).sort().map((f) => path.join(work, f))
+    const splitSink = (enc: EncoderRef): string[] => {
+      const all = split!
+      const rel = spanParts.slice(1).map((p) => p.f0 - span!.f0)
+      const codec = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: 1 }, false).codec
+      return [
+        '-force_key_frames', keyframeExpr(all[all.length - 1].f1 - all[0].f0, all.length, span!.f0 - all[0].f0),
+        ...forcedIdrArgs(codec),
+        '-f', 'segment',
+        '-segment_format', segExt === '.mkv' ? 'matroska' : segExt === '.mov' ? 'mov' : 'mp4',
+        ...(rel.length ? ['-segment_frames', rel.join(',')] : ['-segment_time', '999999999']),
+        '-reset_timestamps', '1',
+        ...(segExt === '.mkv' ? [] : ['-segment_format_options', 'video_track_timescale=90000']),
+        path.join(work, `piece_%05d${segExt}`)
+      ]
+    }
+    const clearPieces = async (): Promise<void> => {
+      for (const f of await pieces()) await rm(f, { force: true })
+    }
+    const checkPieces = async (): Promise<void> => {
+      const files = await pieces()
+      let problem = files.length !== spanParts.length ? `${files.length} pieces instead of ${spanParts.length}` : ''
+      for (let j = 0; !problem && j < files.length; j++) {
+        const n = await videoFrames(files[j], signal)
+        const want = spanParts[j].f1 - spanParts[j].f0
+        if (n !== want) problem = `part ${spanParts[j].index + 1} has ${n} frames instead of ${want}`
+      }
+      if (problem) {
+        await clearPieces()
+        throw new Error(`The picture didn't split exactly at the part boundaries (${problem}).`)
       }
     }
     const encodeWant = (enc: EncoderRef): Want => {
@@ -1648,10 +1710,11 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         setPhase('compose', 0)
         report('compose', 0.85)
         const want = encodeWant(enc)
+        if (split) await clearPieces()
         await scheduler.run(
           want,
           () =>
-            runFfmpeg(composeArgs(sc, laneFiles, audioFile, s, part, enc, want.threads!, false, undefined, overlays, cut), {
+            runFfmpeg(composeArgs(sc, laneFiles, split ? null : audioFile, s, part, enc, want.threads!, false, undefined, overlays, cut, split ? splitSink(enc) : undefined), {
               signal,
               onTime: (t) => {
                 setPhase('compose', Math.min(t, outLen) / outLen)
@@ -1664,7 +1727,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         const f0 = Date.now()
         setPhase('finalize', 0)
         // Validate before giving the file its real name.
-        await validate()
+        await (split ? checkPieces() : validate())
         finalizeMs += Date.now() - f0
       }
     } else {
@@ -1741,12 +1804,15 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         const joined = path.join(work, `scenes${ext}`)
         await rm(joined, { force: true })
         await concatCopy(files, joined, work, 'scenes', signal)
-        if (overlays || cut) {
-          // Overlays span scenes, so they are laid over the joined picture (one more encode); a range is cut there too.
+        if (overlays || cut || split) {
+          // Overlays span scenes, so they are laid over the joined picture (one more encode); a range is cut there too,
+          // and equal parts get their key frames there.
           const want = encodeWant(enc)
           const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! })
           const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1) : '[0:v]null[v]', cut), e.filterSuffix)
           const extra = overlays ? overlays.inputs : []
+          const withAudio = audioFile && !split
+          if (split) await clearPieces()
           await scheduler.run(
             want,
             () =>
@@ -1755,14 +1821,13 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
                   ...e.pre,
                   '-i', joined,
                   ...extra,
-                  ...(audioFile ? ['-i', audioFile] : []),
+                  ...(withAudio ? ['-i', audioFile] : []),
                   '-filter_complex', graph,
                   '-map', '[v]',
-                  ...(audioFile ? ['-map', `${1 + (overlays?.count ?? 0)}:a`, '-c:a', 'copy'] : ['-an']),
+                  ...(withAudio ? ['-map', `${1 + (overlays?.count ?? 0)}:a`, '-c:a', 'copy'] : ['-an']),
                   '-r', String(s.fps), ...e.codec,
                   '-t', sec(outLen),
-                  ...containerArgs(fmt),
-                  part
+                  ...(split ? splitSink(enc) : [...containerArgs(fmt), part])
                 ],
                 {
                   signal,
@@ -1789,10 +1854,54 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
             { signal }
           )
         }
-        await validate()
+        await (split ? checkPieces() : validate())
         if (stats) stats.workBytes = Math.max(stats.workBytes, await dirBytes(work))
         finalizeMs += Date.now() - f0
       }
+    }
+
+    /** Equal parts: each unfinished piece gets its own samples of the mix, then is checked and named, a few at a time. */
+    const finishParts = async (): Promise<void> => {
+      const files = await pieces()
+      const todo = spanParts.map((p, j) => ({ p, file: files[j] })).filter((x) => !x.p.done)
+      let muxed = 0
+      let failed = false
+      setPhase('finalize', 0)
+      await mapLimit(
+        todo,
+        PART_WORKERS,
+        async ({ p, file }) => {
+          await hooks.waitIfPaused()
+          if (failed || signal.aborted) throw new Error('cancelled')
+          const tmp = partFile(p.out)
+          const { s0, s1 } = partSamples(p.f0, p.f1, span!.f0, s.fps, MIX_SOURCE.rate!)
+          try {
+            await runFfmpeg(
+              [
+                '-i', file,
+                ...(audioFile ? ['-i', audioFile] : []),
+                '-map', '0:v', '-c:v', 'copy',
+                ...(audioFile ? ['-map', '1:a', '-af', `atrim=start_sample=${s0}:end_sample=${s1},asetpts=N/SR/TB`, ...audioEncodeArgs(audioQ, MIX_SOURCE)] : ['-an']),
+                ...containerArgs(fmt),
+                tmp
+              ],
+              { signal }
+            )
+            await validate(tmp, (p.f1 - p.f0) / s.fps, p.f1 - p.f0)
+            if (stats) stats.outputBytes += (await stat(tmp).catch(() => null))?.size ?? 0
+            await rename(tmp, p.out)
+          } catch (err) {
+            failed = true
+            await rm(tmp, { force: true }).catch(() => {})
+            throw err
+          }
+          await hooks.onPart?.(p.index)
+          muxed++
+          setPhase('finalize', muxed / todo.length)
+          report('compose', 0.99, outLen)
+        },
+        signal
+      )
     }
 
     const finalEnc = await formatEncoder(fmt, plan.encoder)
@@ -1819,11 +1928,12 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       hooks.onFinalEncoder?.(formatEncoderLabel(fmt, CPU_ENCODER))
     }
     const r0 = Date.now()
-    if (stats) {
-      stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
-      if (sceneCount === 1) stats.workBytes = await dirBytes(work)
+    if (stats && sceneCount === 1) stats.workBytes = await dirBytes(work)
+    if (split) await finishParts()
+    else {
+      if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
+      await rename(part, outFile)
     }
-    await rename(part, outFile)
     finished = true
     if (stats) {
       stats.ms.compose = composeMs
@@ -1835,6 +1945,17 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
     if (!finished) await rm(part, { force: true }).catch(() => {})
     await rm(work, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+/** Video frames in a file, counted packet by packet (-1 when it can't be read). */
+export async function videoFrames(file: string, signal: AbortSignal): Promise<number> {
+  const json = await runCapture(FFPROBE, ['-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'json', file], signal).catch(() => '')
+  try {
+    const n = Number((JSON.parse(json) as { streams?: { nb_read_packets?: string }[] }).streams?.[0]?.nb_read_packets)
+    return Number.isFinite(n) ? n : -1
+  } catch {
+    return -1
   }
 }
 

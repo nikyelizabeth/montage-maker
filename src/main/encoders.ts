@@ -131,7 +131,18 @@ export function containerArgs(f: ExportFormat): string[] {
 
 /** The mixed sound (48 kHz stereo) is encoded once with the export's audio settings and copied into the video. */
 export function audioOut(q: AudioQuality): { file: string; args: string[] } {
-  return { file: `audio${AUDIO_CODECS[q.codec].ext}`, args: audioEncodeArgs(q, MIX_SOURCE) }
+  // WAV switches to RF64 past 4 GB (about three hours of 32-bit float stereo).
+  return { file: `audio${AUDIO_CODECS[q.codec].ext}`, args: [...audioEncodeArgs(q, MIX_SOURCE), ...(q.codec === 'pcm' ? ['-rf64', 'auto'] : [])] }
+}
+
+/**
+ * Options that make forced keyframes real IDR frames, so every part of an equal-part export decodes
+ * on its own. ProRes is all key frames; VP9 key frames always reset; AMF has no such option here.
+ */
+export function forcedIdrArgs(codec: string[]): string[] {
+  const name = codec[codec.indexOf('-c:v') + 1] ?? ''
+  if (/^(libx264|libx265|h264_nvenc|hevc_nvenc|av1_nvenc)$/.test(name)) return ['-forced-idr', '1']
+  return name === 'h264_qsv' ? ['-forced_idr', '1'] : []
 }
 
 /** Codec names FFprobe reports for a finished file of each video codec. */

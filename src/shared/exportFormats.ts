@@ -1,5 +1,6 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
+import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
 import { defaultPanel } from './project'
 import type { Project, RenderSettings } from './types'
@@ -182,6 +183,17 @@ export interface ExportRequest {
   name: string
   /** `number`: never touch existing files. `replace`: overwrite a previous export with the same name. */
   collision: 'number' | 'replace'
+  /** `range` scope: one file, or the whole montage or the range cut into equal parts. */
+  split?: PartSplit
+}
+
+/** Number of equal parts the request makes (0: not split). */
+export const splitCount = (req: ExportRequest | undefined): number => (req?.scope === 'range' && req.split?.mode === 'equal' ? req.split.count : 0)
+
+/** Seconds of the montage the request covers, or undefined for all of it. */
+export function exportRange(req: ExportRequest | undefined): { start: number; end: number } | undefined {
+  if (req?.scope !== 'range') return undefined
+  return splitCount(req) && req.split!.over === 'all' ? undefined : req.range
 }
 
 export interface ExportTargets {
@@ -205,6 +217,8 @@ export function cleanFileName(name: string): string {
 /** One output per entry: the suffix added to the name ('' for a single file). */
 export function exportSuffixes(req: ExportRequest, batchCount: number): string[] {
   if (req.scope === 'panels') return (req.panels ?? []).map((p) => `_P${p.panel + 1}`)
+  const parts = splitCount(req)
+  if (parts) return Array.from({ length: parts }, (_, i) => partSuffix(i, parts))
   if (req.scope === 'range') return ['']
   const n = Math.max(1, Math.floor(batchCount))
   return n > 1 ? Array.from({ length: n }, (_, i) => `_${i + 1}`) : ['']

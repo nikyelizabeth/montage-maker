@@ -12,7 +12,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] A6 Display titles
 - [x] A7 Mixer, EQ, normalization/limiter, monitor volume
 - [x] A8 Audio quality (export, Convert; Split / Trim reuses it in A11)
-- [ ] A9 Equal-part export
+- [x] A9 Equal-part export
 - [ ] A10 Estimator completion and toolbar estimate
 - [ ] A11 Split / Trim workspace (fast and precise)
 

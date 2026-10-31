@@ -105,6 +105,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
+import { MAX_PARTS } from '../shared/parts'
 import type { ConvertRequestItem, EstimateReply, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
@@ -236,7 +237,11 @@ function exportRequest(v: unknown): ExportRequest {
           }))
         : undefined,
     name: str(r.name).slice(0, 200),
-    collision: r.collision === 'replace' ? 'replace' : 'number'
+    collision: r.collision === 'replace' ? 'replace' : 'number',
+    split:
+      scope === 'range' && r.split?.mode === 'equal'
+        ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
+        : undefined
   }
 }
 

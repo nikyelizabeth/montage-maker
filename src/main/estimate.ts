@@ -26,6 +26,7 @@ import {
   fixedSeconds,
   overallStatus,
   priorStages,
+  partKeyframeFactor,
   priorVideoBytes,
   SEG_KINDS,
   SEGMENT_BYTES_PER_MPF,
@@ -43,7 +44,8 @@ import {
   type Volume
 } from '../shared/estimate'
 import { audioSummary } from '../shared/audioQuality'
-import { exportAudio, formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import { exportAudio, exportRange, formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import type { RenderPart } from '../shared/jobs'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -136,7 +138,7 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
     records.push({ ...tag, key: p.key, prior, actual: ms / 1000 })
   }
   const video = stats.outputBytes - (w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8)
-  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
+  if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video / partKeyframeFactor(w).mid })
   const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
   if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
   await addRecords(records)
@@ -253,6 +255,7 @@ export interface SnapshotBatch {
   index: number
   out?: string
   panel?: PanelFile
+  parts?: RenderPart[]
 }
 
 export interface ExportSnapshot {
@@ -315,19 +318,19 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       await yieldNow()
       if (signal.aborted) throw new Error('cancelled')
       const p = b.panel ? panelProject(r.project, b.panel) : r.project
-      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf })
+      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf, parts: b.parts?.length })
     }
   }
   const machine = machineFor(plan)
-  const range = snap.request?.scope === 'range' ? snap.request.range : undefined
+  const range = exportRange(snap.request)
   const count = snap.batches.length
   const workloads: BatchWorkload[] = []
   for (const b of snap.batches) {
     await yieldNow()
     if (signal.aborted) throw new Error('cancelled')
-    const label = b.panel ? `Panel ${b.panel.panel + 1}` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
+    const label = b.panel ? `Panel ${b.panel.panel + 1}` : b.parts ? `${b.parts.length} parts` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
     const p = b.panel ? panelProject(project, b.panel) : project
-    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf }))
+    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf, parts: b.parts?.length }))
   }
   await yieldNow()
   if (signal.aborted) throw new Error('cancelled')
@@ -391,6 +394,12 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const compose = batches[0]?.stages.find((s) => s.stage === 'compose')
   if (w0 && w0.finalEncoder !== 'x264' && compose?.split?.bound === 'filter' && compose.mid > 5) {
     notes.push(`The graphics card encodes, but laying out ${w0.panels > 1 ? `${w0.panels} panels` : 'the picture'} runs on the CPU and sets the pace.`)
+  }
+  const parts = snap.batches[0]?.parts
+  if (parts && w0) {
+    notes.push(
+      `${parts.length.toLocaleString('en-US')} parts of about ${(w0.outFrames / parts.length / w0.fps).toFixed(1)} s each: the picture is composed once, then each part gets its sound and is checked on its own. Finished parts are kept if the export stops.`
+    )
   }
   if (workloads.some((w) => w.segments.shared > 0)) {
     notes.push(

@@ -2594,6 +2594,49 @@ button.link:hover {
 .export-range input[type='number'] {
   width: 80px;
 }
+.export-split {
+  margin-top: 8px;
+}
+.export-split .row {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.export-split button.active {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.part-count {
+  width: 64px;
+}
+.part-count[aria-invalid='true'] {
+  border-color: var(--danger, #e5484d);
+}
+.part-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.part-list {
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.part-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 0 8px;
+}
+.part-row .part-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .export-panels .check {
   display: flex;
   align-items: center;

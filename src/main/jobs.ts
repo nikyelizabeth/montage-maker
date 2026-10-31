@@ -7,7 +7,7 @@ import { blockedEncoders, blockEncoder, isBlocked, shortReason } from './encoder
 import { hardwareReady } from './hardware'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
-import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch } from './render'
+import { checkInputs, clearRenderCache, defaultExportName, outputName, partFile, pruneRenderCache, renderBatch, videoFrames } from './render'
 import {
   driveOf,
   estimateFor,
@@ -27,10 +27,11 @@ import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir, workRoot } from './work'
 import { OPS, outputExt, planUnit, stamp, unitBytes, type ConvertSettings, type ConvertSource } from '../shared/convert'
-import { cleanFileName, exportSuffixes, formatOf, panelFilesProblem, panelProject, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
+import { cleanFileName, exportRange, exportSuffixes, formatOf, panelFilesProblem, panelProject, splitCount, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
+import { partsProblem, partSpans } from '../shared/parts'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
-import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobEstimate, JobMeasurement, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
+import { batchOutputs, type ConvertJob, type ConvertRequestItem, type ConvertUnit, type Job, type JobEstimate, type JobMeasurement, type JobProblem, type JobSummary, type RenderBatch, type RenderJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { untitled } from '../shared/titles'
 import type { Project, RenderProgress } from '../shared/types'
@@ -204,18 +205,22 @@ function summarize(job: Job): JobSummary {
     return { ...base, total, done, failed, skipped, running: runningCount, eta, destRoot: job.destRoot, outputs: [] }
   }
   const p = renderProgress.get(job.id)
-  const done = job.batches.filter((b) => b.status === 'done').length
-  const failed = job.batches.filter((b) => b.status === 'failed').length
+  // Counted in files: an equal-part export counts its parts.
+  const files = (b: RenderBatch): number => b.parts?.length ?? 1
+  const doneFiles = (b: RenderBatch): string[] =>
+    b.parts ? b.parts.filter((x) => x.status === 'done').map((x) => x.out) : b.out && b.status === 'done' ? [b.out] : []
+  const outputs = job.batches.flatMap(doneFiles)
+  const failed = job.batches.filter((b) => b.status === 'failed').reduce((n, b) => n + files(b) - doneFiles(b).length, 0)
   return {
     ...base,
-    total: job.batches.length,
-    done,
+    total: job.batches.reduce((n, b) => n + files(b), 0),
+    done: outputs.length,
     failed,
     skipped: 0,
     running: job.batches.filter((b) => b.status === 'running').length,
     eta: job.status === 'running' ? (p?.eta ?? null) : null,
     destRoot: job.outputDir,
-    outputs: job.batches.filter((b) => b.out && b.status === 'done').map((b) => b.out!),
+    outputs,
     render: job.status === 'running' || job.status === 'paused' ? p : undefined,
     estimate: job.estimate,
     measured: job.measured,
@@ -371,7 +376,7 @@ const samePath = (a: string, b: string): boolean => path.resolve(a).toLowerCase(
 function reservedOutputs(): string[] {
   return jobs.flatMap((j) =>
     j.type === 'render' && j.status !== 'done' && j.status !== 'cancelled' && j.status !== 'failed'
-      ? j.batches.filter((b) => b.out && b.status !== 'done').map((b) => b.out!)
+      ? j.batches.filter((b) => b.status !== 'done').flatMap((b) => (b.parts ? b.parts.filter((x) => x.status !== 'done').map((x) => x.out) : b.out ? [b.out] : []))
       : []
   )
 }
@@ -390,6 +395,13 @@ export function exportTargets(project: Project, outputDir: string, req: ExportRe
   const busy = (f: string): boolean => existsSync(f) || existsSync(partFile(f)) || reserved.some((r) => samePath(r, f))
   const files: string[] = []
   const existing: string[] = []
+  if (splitCount(req) && req.collision === 'number') {
+    // Parts are numbered as one set: "Name (2)_part_001_of_004" … when any of them is taken.
+    for (let n = 1; ; n++) {
+      const set = suffixes.map((sfx) => path.join(outputDir, `${base}${n > 1 ? ` (${n})` : ''}${sfx}${fmt.ext}`))
+      if (!set.some(busy)) return { files: set, existing }
+    }
+  }
   for (const sfx of suffixes) {
     let f = path.join(outputDir, `${base}${sfx}${fmt.ext}`)
     if (req.collision === 'replace') {
@@ -419,21 +431,36 @@ export function renderSnapshot(input: Project, outputDir: string, request?: Expo
       if (problem) throw new Error(problem)
       if (!request.panels?.length) throw new Error('Choose at least one panel to export.')
     }
-    if (request.scope === 'range' && !(request.range && request.range.end > request.range.start)) throw new Error('The range is empty.')
+    const parts = splitCount(request)
+    const range = exportRange(request)
+    if (request.scope === 'range' && !(parts && !range) && !(range && range.end > range.start)) throw new Error('The range is empty.')
     const targets = exportTargets(project, outputDir, request)
     if (targets.error) throw new Error(targets.error)
-    batches = targets.files.map((out, i) => ({
-      index: request.scope === 'full' ? i : 0,
-      out,
-      ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
-    }))
+    if (parts) {
+      const fps = project.render.fps
+      const total = Math.round(project.arrangement.duration * fps)
+      const f0 = range ? Math.max(0, Math.min(total, Math.round(range.start * fps))) : 0
+      const f1 = range ? Math.max(0, Math.min(total, Math.round(range.end * fps))) : total
+      const problem = partsProblem(parts, f1 - f0)
+      if (problem) throw new Error(problem)
+      const spans = partSpans(f0, f1, parts)
+      batches = [{ index: 0, out: targets.files[0], parts: spans.map((p, i) => ({ out: targets.files[i], f0: p.f0, f1: p.f1, status: 'pending' as const })) }]
+    } else {
+      batches = targets.files.map((out, i) => ({
+        index: request.scope === 'full' ? i : 0,
+        out,
+        ...(request.scope === 'panels' ? { panel: request.panels![i] } : {})
+      }))
+    }
     const n = batches.length
     title =
       request.scope === 'panels'
         ? `Montage · ${n} panel file${n > 1 ? 's' : ''}`
-        : request.scope === 'range'
-          ? 'Montage · part'
-          : n > 1 ? `Montage · ${n} videos` : 'Montage video'
+        : parts
+          ? `Montage · ${parts} part${parts > 1 ? 's' : ''}`
+          : request.scope === 'range'
+            ? 'Montage · From/To range'
+            : n > 1 ? `Montage · ${n} videos` : 'Montage video'
   } else {
     const count = Math.max(1, Math.floor(project.render.batchCount))
     batches = Array.from({ length: count }, (_, index) => ({ index }))
@@ -466,7 +493,7 @@ export function addRenderJob(input: Project, outputDir: string, skippedInputs: s
     createdAt: Date.now(),
     project,
     outputDir,
-    batches: snap.batches.map((b) => ({ ...b, status: 'pending' })),
+    batches: snap.batches.map((b) => ({ ...b, ...(b.parts ? { parts: b.parts.map((p) => ({ ...p })) } : {}), status: 'pending' })),
     skippedInputs,
     plan: budgetFor({ units: project.media.length }),
     ...(request ? { export: request } : {})
@@ -512,8 +539,8 @@ export function queueAhead(id?: string): QueueAhead {
     j.batches.forEach((b, i) => {
       if (b.status !== 'done' && j.estimate?.batches[i]) outputs.push({ dir: b.out ? path.dirname(b.out) : j.outputDir, bytes: j.estimate.batches[i].size.mid })
     })
-    const pending = j.batches.filter((b) => b.status !== 'done').map((b) => ({ index: b.index, panel: b.panel }))
-    if (pending.length) renders.push({ project: j.project, batches: pending, range: j.export?.scope === 'range' ? j.export.range : undefined, plan: j.plan ?? legacyPlan() })
+    const pending = j.batches.filter((b) => b.status !== 'done').map((b) => ({ index: b.index, panel: b.panel, parts: b.parts }))
+    if (pending.length) renders.push({ project: j.project, batches: pending, range: exportRange(j.export), plan: j.plan ?? legacyPlan() })
   }
   return { time, outputs, renders }
 }
@@ -544,17 +571,22 @@ export async function changeJobOutputDir(id: string, dir: string): Promise<void>
     for (let i = 0; i < 300 && running?.id === id; i++) await new Promise((r) => setTimeout(r, 100))
     if (running?.id === id) throw new Error('The export is still stopping. Try again in a moment.')
   }
-  const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => b.out && samePath(b.out, r)))
+  const reserved = reservedOutputs().filter((r) => !job.batches.some((b) => batchOutputs(b).some((o) => samePath(o, r))))
   const taken: string[] = []
-  for (const b of job.batches) {
-    if (b.status === 'done' || !b.out) continue
-    const ext = path.extname(b.out)
-    const base = path.basename(b.out, ext)
+  const moved = (out: string): string => {
+    const ext = path.extname(out)
+    const base = path.basename(out, ext)
     let f = path.join(dir, `${base}${ext}`)
     const busy = (x: string): boolean => existsSync(x) || existsSync(partFile(x)) || reserved.some((r) => samePath(r, x)) || taken.some((t) => samePath(t, x))
     for (let n = 2; busy(f); n++) f = path.join(dir, `${base} (${n})${ext}`)
     taken.push(f)
-    b.out = f
+    return f
+  }
+  for (const b of job.batches) {
+    if (b.status === 'done' || !b.out) continue
+    // Finished parts stay where they are; the rest are written in the new folder.
+    if (b.parts) for (const p of b.parts) if (p.status !== 'done') p.out = moved(p.out)
+    b.out = b.parts ? b.parts[0].out : moved(b.out)
   }
   job.outputDir = dir
   await updateWipeIndex({ outputDir: dir })
@@ -864,8 +896,14 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   /** Later videos' estimates scale with how an encoder switch changed this one's. */
   let laterScale = 1
   for (const b of job.batches) {
-    if (b.status === 'done' && b.out && existsSync(b.out)) continue
+    if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o))) continue
     if (job.status !== 'running') return
+    // Finished parts are checked again (still there, every frame) before they are kept; any other part is made again.
+    if (b.parts) {
+      for (const p of b.parts) {
+        if (p.status === 'done' && (await videoFrames(p.out, signal)) !== p.f1 - p.f0) p.status = 'pending'
+      }
+    }
     b.status = 'running'
     b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), formatOf(job.project.render).ext))
     changed()
@@ -922,7 +960,15 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
         signal,
         signatures: check.signatures,
         plan: plan(),
-        range: job.export?.scope === 'range' ? job.export.range : undefined,
+        range: exportRange(job.export),
+        parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),
+        onPart: async (i) => {
+          const p = b.parts![i]
+          p.status = 'done'
+          // Recorded at once, so a crash later in the export never loses track of a finished part.
+          await updateWipeIndex({ addOutputs: [p.out], outputDir: job.outputDir })
+          changed()
+        },
         beforeStart: async (w) => {
           workload = w
           for (const d of await Promise.all(dirs.map((x) => driveOf(x)))) {
@@ -1031,7 +1077,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
         }
       })
       b.status = 'done'
-      await updateWipeIndex({ addOutputs: [b.out], outputDir: job.outputDir })
+      await updateWipeIndex({ addOutputs: batchOutputs(b), outputDir: job.outputDir })
     } catch (err) {
       if (err instanceof SpaceStop) {
         b.status = 'pending'
