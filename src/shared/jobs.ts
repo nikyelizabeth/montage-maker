@@ -101,6 +101,14 @@ export interface RenderJob extends JobPerf {
   measured?: JobMeasurement[]
   /** Stopped at a safe point because a drive it writes to ran low. */
   spacePaused?: boolean
+  /**
+   * Id of the project's own password. The saved record then holds only a stand-in project (render
+   * settings) and `sealed`: the real project and skipped inputs under that project's key.
+   */
+  protectedBy?: string
+  sealed?: string
+  /** The saved project file this export came from, so protecting that file can seal it too (kept inside `sealed`). */
+  projectFile?: string
 }
 
 export interface JobEstimate {

@@ -55,6 +55,16 @@ export async function writeAppJson(name: AppFile, value: unknown, compact = fals
   }
 }
 
+/**
+ * For content that is already sealed under another key (a protected project's autosave): wrapped
+ * with the app key too when it's available, written as is while the app is locked.
+ */
+export async function writeSealedAppJson(name: AppFile, value: unknown): Promise<void> {
+  if (!isEncrypted() || getDataKey()) return writeAppJson(name, value, true)
+  await writeAtomic(plainPath(name), JSON.stringify(value))
+  await rm(encPath(name), { force: true })
+}
+
 /** Writes a project file, encrypted unless encryption is off or a plain copy is requested. */
 export async function writeProjectFile(file: string, value: unknown, plain: boolean): Promise<void> {
   const text = JSON.stringify(value, null, 2)

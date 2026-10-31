@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { AUTO_LOCK_MINUTES, isProtectedPath, PROTECTION_STATE_LABEL, type LibrarySnapshot, type ProtectedArea } from '../../../shared/library'
 import { InfoTip } from './InfoTip'
 
-const MIN = 8
-const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+export const MIN = 8
+export const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** A recovery key, shown once with ways to keep it. */
-function RecoveryKeyShown({ title, value, onDone }: { title: string; value: string; onDone: () => void }): React.JSX.Element {
+export function RecoveryKeyShown({ title, value, onDone }: { title: string; value: string; onDone: () => void }): React.JSX.Element {
   const [saved, setSaved] = useState<string | null>(null)
   return (
     <div className="modal-backdrop">

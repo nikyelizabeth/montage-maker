@@ -1022,6 +1022,27 @@ button.link:hover {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
 
+.project-locked {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  min-height: 0;
+}
+.project-locked-card {
+  max-width: 460px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.project-locked-card p {
+  margin: 10px 0 16px;
+}
+.project-locked-card .row {
+  justify-content: center;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

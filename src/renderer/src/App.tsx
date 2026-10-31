@@ -14,12 +14,15 @@ import {
   type EditorMode,
   type ModeLayout,
   type MediaItem,
+  type LockedProjectFile,
+  type LockedSession,
   type OpenedProject,
   type PanelConfig,
   type RelinkMatch,
   type RenderSettings,
   type ScanProgress,
-  type SecurityState
+  type SecurityState,
+  type SessionData
 } from '../../shared/types'
 import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
@@ -50,8 +53,18 @@ import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
-import { assetToMedia, assetToTrack, forgetLibrary, refreshLibrary, useLibraryTitles } from './store/library'
-import type { AssetView } from '../../shared/library'
+import { assetToMedia, assetToTrack, forgetLibrary, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
+import { pointAtCollected, type AssetView, type CollectResult, type DomainRecord } from '../../shared/library'
+import {
+  CollectSourcesDialog,
+  externalSources,
+  LockedProjectPanel,
+  ProjectPasswordDialog,
+  ProjectRecoveryKeyDialog,
+  ProjectUnlockDialog,
+  ProtectProjectDialog,
+  RemoveProjectPasswordDialog
+} from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { onMonitor, setMonitor } from './preview/monitor'
@@ -95,6 +108,20 @@ interface AssignRequest {
   title: string
 }
 
+/** What the autosave writes; a project with its own password is sealed with it in the main process. */
+const sessionOf = (s: store.ProjectState): SessionData => ({
+  version: 3,
+  project: s.project,
+  filePath: s.filePath,
+  dirty: s.dirty,
+  savedAt: Date.now(),
+  protection: s.protection
+})
+
+type ProjectDialog = 'protect' | 'change' | 'remove' | 'recovery' | 'collect'
+/** The autosaved project, or a file being opened, asks for its own password. */
+type UnlockAsk = { kind: 'session'; recovery: boolean } | { kind: 'file'; filePath: string; recovery: boolean }
+
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
@@ -128,6 +155,12 @@ export default function App(): React.JSX.Element {
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
   const projectLoaded = useRef(false)
+  /** The project in the workspace is locked: none of it is loaded and nothing is autosaved. */
+  const [projectLock, setProjectLock] = useState<{ recovery: boolean } | null>(null)
+  const projectLockRef = useRef<{ recovery: boolean } | null>(null)
+  const [unlockAsk, setUnlockAsk] = useState<UnlockAsk | null>(null)
+  const [projectDialog, setProjectDialog] = useState<ProjectDialog | null>(null)
+  const lib = useLibrary()
   const layoutRef = useRef(1)
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
@@ -194,11 +227,9 @@ export default function App(): React.JSX.Element {
       setSessionLoaded(true)
       void window.api.getSession().then((s) => {
         if (projectLoaded.current) return
-        if (s) {
-          store.load(s.project, s.filePath, s.dirty)
-          if (s.dirty) setRecovered({ filePath: s.filePath, savedAt: s.savedAt ?? null })
-          void checkMissing(s.project.media, s.project.audio)
-        } else store.load(store.emptyProject(settings.render), null)
+        if (s && 'lockedProject' in s) lockWorkspace(s.lockedProject.recovery)
+        else if (s) restoreSession(s)
+        else store.load(store.emptyProject(settings.render), null)
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -213,11 +244,33 @@ export default function App(): React.JSX.Element {
     if (!doc.ready || !unlocked) return
     window.clearTimeout(sessionTimer.current)
     sessionTimer.current = window.setTimeout(() => {
-      const s = store.getState()
-      window.api.setSession({ version: 3, project: s.project, filePath: s.filePath, dirty: s.dirty, savedAt: Date.now() }).catch(() => {})
+      // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
+      if (projectLockRef.current) return
+      window.api.setSession(sessionOf(store.getState())).catch(() => {})
     }, 1000)
     return () => window.clearTimeout(sessionTimer.current)
   }, [doc.revision, doc.ready, unlocked])
+
+  // Before a project key is dropped (Lock project, the app's lock), main asks for the latest autosave.
+  useEffect(
+    () =>
+      window.api.project.onFlush(() => {
+        window.clearTimeout(sessionTimer.current)
+        const s = store.getState()
+        void window.api.project.flushed(s.ready && s.protection && !projectLockRef.current ? sessionOf(s) : null)
+      }),
+    []
+  )
+
+  // The project's key was dropped: nothing of it stays loaded; the workspace offers to unlock it.
+  useEffect(
+    () =>
+      window.api.project.onLocked((ids) => {
+        const p = store.getState().protection
+        if (p && ids.includes(p.id)) lockWorkspace(!!p.recovery)
+      }),
+    []
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -332,16 +385,73 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadProject = useCallback(
-    ({ project: p, filePath }: OpenedProject) => {
+    ({ project: p, filePath, protection }: OpenedProject) => {
       projectLoaded.current = true
+      projectLockRef.current = null
+      setProjectLock(null)
       setRecovered(null)
-      store.load(p, filePath)
+      store.load(p, filePath, false, protection ?? null)
       void checkMissing(p.media, p.audio)
     },
     [checkMissing]
   )
 
-  useEffect(() => window.api.onProjectLoaded(loadProject), [loadProject])
+  function restoreSession(s: SessionData): void {
+    projectLockRef.current = null
+    setProjectLock(null)
+    store.load(s.project, s.filePath, s.dirty, s.protection ?? null)
+    if (s.dirty) setRecovered({ filePath: s.filePath, savedAt: s.savedAt ?? null })
+    void checkMissing(s.project.media, s.project.audio)
+  }
+
+  /** Drops the project from the workspace (its key is gone); the sealed autosave is kept for unlocking. */
+  function lockWorkspace(recovery: boolean): void {
+    projectLockRef.current = { recovery }
+    setProjectLock(projectLockRef.current)
+    setRecovered(null)
+    setAdded(null)
+    setAssign(null)
+    setProjectDialog(null)
+    setRendering(false)
+    store.load(store.emptyProject(settingsRef.current?.render ?? store.getState().project.render), null)
+  }
+
+  /** The autosave's result after its password or recovery key; an error to show, or null. */
+  const sessionUnlocked = (r: SessionData | LockedSession | { error: string } | null): string | null => {
+    if (r && 'error' in r) return r.error
+    if (r && 'lockedProject' in r) return 'That password isn’t right.'
+    setUnlockAsk(null)
+    if (r) restoreSession(r)
+    else {
+      projectLockRef.current = null
+      setProjectLock(null)
+    }
+    return null
+  }
+
+  /** Opened, or asks for the file's own password first. */
+  const openedOrLocked = useCallback(
+    (r: OpenedProject | LockedProjectFile): boolean => {
+      if ('locked' in r) {
+        setUnlockAsk({ kind: 'file', filePath: r.locked.filePath, recovery: r.locked.recovery })
+        return false
+      }
+      loadProject(r)
+      return true
+    },
+    [loadProject]
+  )
+
+  useEffect(() => window.api.onProjectLoaded((r) => void openedOrLocked(r)), [openedOrLocked])
+
+  // Moving on from a protected project lets main drop its key (unless its exports still need it).
+  const shownProtection = useRef<string | null>(null)
+  useEffect(() => {
+    const id = doc.protection?.id ?? null
+    const prev = shownProtection.current
+    shownProtection.current = id
+    if (prev && prev !== id) void window.api.project.forget(prev)
+  }, [doc.protection])
 
   const updatePanel = useCallback((i: number, patch: Partial<PanelConfig>) => {
     store.edit(`Change panel ${i + 1}`, (d) => Object.assign(d.panels[i], patch), { coalesce: `panel:${i}:${Object.keys(patch).join(',')}` })
@@ -526,10 +636,11 @@ export default function App(): React.JSX.Element {
   /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
   const saveProject = useCallback(
     async (how: 'save' | 'saveAs' | 'plain'): Promise<boolean> => {
+      if (projectLockRef.current) return false
       const s = store.getState()
       setSaving(true)
       try {
-        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: how === 'save' ? s.filePath : null })
+        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: how === 'save' ? s.filePath : null, protection: s.protection })
         if (!saved) return false
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
@@ -559,6 +670,8 @@ export default function App(): React.JSX.Element {
     () =>
       guard('with a new project', () => {
         projectLoaded.current = true
+        projectLockRef.current = null
+        setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
       }),
@@ -572,10 +685,9 @@ export default function App(): React.JSX.Element {
           return null
         })
         if (!opened) return
-        loadProject(opened)
-        addRecent(opened.filePath)
+        if (openedOrLocked(opened)) addRecent((opened as OpenedProject).filePath)
       }),
-    [guard, loadProject, addRecent]
+    [guard, openedOrLocked, addRecent]
   )
   const openRecent = useCallback(
     (file: string) =>
@@ -587,11 +699,40 @@ export default function App(): React.JSX.Element {
           if (ui && res.gone) patchSettings({ ui: { ...ui, recent: ui.recent.filter((f) => f !== file) } })
           return
         }
-        loadProject(res)
-        addRecent(file)
+        if (openedOrLocked(res)) addRecent(file)
       }),
-    [guard, loadProject, addRecent, patchSettings]
+    [guard, openedOrLocked, addRecent, patchSettings]
   )
+
+  /** Puts the protected project in the workspace; its autosave is sealed right away. */
+  const protectedNow = useCallback(async (record: DomainRecord | null) => {
+    store.setProtection(record)
+    window.clearTimeout(sessionTimer.current)
+    await window.api.setSession(sessionOf(store.getState()))
+  }, [])
+
+  const collected = useCallback((r: CollectResult) => {
+    if (!Object.keys(r.refs).length) return
+    const p = store.getState().project
+    const media = pointAtCollected(p.media, r.refs)
+    const audio = pointAtCollected(p.audio, r.refs)
+    const layerMedia = p.layerMedia ? pointAtCollected(p.layerMedia, r.refs) : undefined
+    store.edit('Collect external sources', (d) => {
+      d.media = castDraft(media)
+      d.audio = castDraft(audio)
+      if (layerMedia) d.layerMedia = castDraft(layerMedia)
+    })
+  }, [])
+
+  const lockProject = useCallback(async () => {
+    const p = store.getState().protection
+    if (!p) return
+    try {
+      await window.api.project.lock(p.id)
+    } catch (err) {
+      setNotice(`Couldn't lock the project: ${(err as Error).message}`)
+    }
+  }, [])
 
   const commands = useRef({ newProject, openProject, saveProject })
   commands.current = { newProject, openProject, saveProject }
@@ -628,17 +769,43 @@ export default function App(): React.JSX.Element {
     { label: 'Open…', shortcut: 'Ctrl+O', onSelect: openProject },
     { label: 'Open recent', items: recentItems },
     { separator: true, label: '' },
-    { label: 'Save', shortcut: 'Ctrl+S', onSelect: () => void saveProject('save') },
-    { label: 'Save as…', shortcut: 'Ctrl+Shift+S', onSelect: () => void saveProject('saveAs') },
-    ...(security.encrypted
+    { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
+    { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },
+    ...(security.encrypted || doc.protection
       ? [
           {
             label: 'Save unencrypted copy…',
-            title: "Save a normal project file that can be opened without this app's encryption",
+            title: doc.protection
+              ? 'Save a normal project file that opens without the project password (anyone with the file can read it)'
+              : "Save a normal project file that can be opened without this app's encryption",
+            disabled: !!projectLock,
             onSelect: () => void saveProject('plain')
           }
         ]
-      : [])
+      : []),
+    { separator: true, label: '' },
+    ...(projectLock
+      ? [{ label: 'Unlock project…', onSelect: () => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery }) }]
+      : doc.protection
+        ? [
+            { label: 'Lock project', title: 'Autosave, then forget the project until its password is entered again', onSelect: () => void lockProject() },
+            { label: 'Change project password…', onSelect: () => setProjectDialog('change') },
+            { label: doc.protection.recovery ? 'Replace recovery key…' : 'Create recovery key…', onSelect: () => setProjectDialog('recovery') },
+            { label: 'Remove project password…', onSelect: () => setProjectDialog('remove') }
+          ]
+        : [
+            {
+              label: 'Protect with password…',
+              title: 'Encrypt this project, its autosave and its export jobs with a password of its own',
+              onSelect: () => setProjectDialog('protect')
+            }
+          ]),
+    {
+      label: 'Collect external sources…',
+      title: 'Copy files this project uses from outside protected folders into a protected Library folder (encrypted)',
+      disabled: !!projectLock,
+      onSelect: () => setProjectDialog('collect')
+    }
   ]
   const settingsItems: MenuItem[] = [
     { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
@@ -833,7 +1000,15 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
+      {view === 'montage' && projectLock && (
+        <LockedProjectPanel
+          onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
+          onNew={newProject}
+          onOpen={openProject}
+        />
+      )}
       {view === 'montage' &&
+        !projectLock &&
         (mode === 'quick' ? (
           <QuickView
             ctx={ctx}
@@ -864,7 +1039,7 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
-      {view === 'montage' && mixerOpen && <MixerPanel />}
+      {view === 'montage' && !projectLock && mixerOpen && <MixerPanel />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>
@@ -897,7 +1072,7 @@ export default function App(): React.JSX.Element {
                 const file = recovered.filePath!
                 const res = await window.api.openRecent(file)
                 if ('error' in res) setNotice(res.error)
-                else loadProject(res)
+                else openedOrLocked(res)
               }}
             >
               Discard and open saved file
@@ -989,6 +1164,68 @@ export default function App(): React.JSX.Element {
           onCancel={() => setPending(null)}
         />
       )}
+      {unlockAsk && (
+        <ProjectUnlockDialog
+          name={unlockAsk.kind === 'file' ? `“${unlockAsk.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '')}”` : 'the project'}
+          recovery={unlockAsk.recovery}
+          unlock={async (pw) => {
+            if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.unlockSession(pw))
+            const r = await window.api.project.unlockFile(unlockAsk.filePath, pw)
+            if ('error' in r) return r.error
+            setUnlockAsk(null)
+            loadProject(r)
+            addRecent(r.filePath)
+            return null
+          }}
+          recover={async (rk, next) => {
+            if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.recoverSession(rk, next))
+            const r = await window.api.project.recoverFile(unlockAsk.filePath, rk, next)
+            if ('error' in r) return r.error
+            setUnlockAsk(null)
+            loadProject(r)
+            addRecent(r.filePath)
+            return null
+          }}
+          onCancel={() => setUnlockAsk(null)}
+        />
+      )}
+      {projectDialog === 'protect' && (
+        <ProtectProjectDialog
+          filePath={doc.filePath}
+          external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
+          onProtected={(record) => protectedNow(record)}
+          onClose={() => setProjectDialog(null)}
+        />
+      )}
+      {projectDialog === 'change' && doc.protection && (
+        <ProjectPasswordDialog
+          record={doc.protection}
+          filePath={doc.filePath}
+          onChanged={(record) => {
+            void protectedNow(record)
+            setProjectDialog(null)
+            setNotice('Project password changed.')
+          }}
+          onCancel={() => setProjectDialog(null)}
+        />
+      )}
+      {projectDialog === 'recovery' && doc.protection && (
+        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record)} onClose={() => setProjectDialog(null)} />
+      )}
+      {projectDialog === 'remove' && doc.protection && (
+        <RemoveProjectPasswordDialog
+          record={doc.protection}
+          filePath={doc.filePath}
+          appEncrypted={security.encrypted}
+          onRemoved={async () => {
+            await protectedNow(null)
+            setProjectDialog(null)
+            setNotice('The project no longer has its own password.')
+          }}
+          onCancel={() => setProjectDialog(null)}
+        />
+      )}
+      {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
     </div>
   )
 

@@ -157,6 +157,8 @@ export class Keyring {
     const key = await unwrapDomainKey(current, rec.wrap, rec.id)
     if (!key) return null
     try {
+      const held = this.keys.get(rec.id)
+      if (held && !(held.length === key.length && timingSafeEqual(held, key))) return null
       const kdf = await this.kdf()
       return { ...rec, wrap: await wrapDomainKey(next, key, rec.id, kdf), changedAt: new Date().toISOString() }
     } finally {

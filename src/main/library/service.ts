@@ -7,12 +7,14 @@ import {
   applyOp,
   contentDomain,
   DEFAULT_AUTO_LOCK,
+  isProtectedPath,
   protectedPath,
   duplicateGroups,
   duplicateSizes,
   recordUse,
   sourceKey,
   type Asset,
+  type CollectResult,
   type DuplicateGroup,
   type AssetView,
   type ImportProgress,
@@ -512,6 +514,83 @@ export async function addOutputs(files: string[], origin: Asset['origin']): Prom
   const s = await currentLibrary()
   if (!s || !files.length) return
   await startImport(files, 'reference', null, false, origin, () => {}, 'keep')
+}
+
+/**
+ * Collect external sources: encrypted, verified copies of a project's outside files in a protected
+ * folder, reusing exact copies already in that area. Originals are only read, never changed or
+ * removed. A lock of the folder stops it; what finished is kept and listed.
+ */
+export async function collectSources(items: (MediaItem | AudioTrack)[], folderId: string, onProgress: (done: number, total: number) => void): Promise<CollectResult> {
+  const s = await currentLibrary()
+  if (!s) throw new Error('Create the Library first.')
+  const domain = contentDomain(folderId, s.openIndexes())
+  if (domain === null) throw new Error('Choose a protected folder.')
+  if (!domain || !keyring.keyFor(domain)) throw new Error('That folder is locked or no longer exists.')
+  const ix = s.index(domain)!
+  const journal = await readJournal(s.root, domain, keyring.keyFor(domain)!)
+  const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
+    fn(journal)
+    const key = keyring.keyFor(domain)
+    if (!key) throw new Error('That folder was locked.')
+    await writeJournal(s.root, domain, key, journal)
+  }
+  const id = nextImport++
+  const abort = new AbortController()
+  let finish = (): void => {}
+  imports.set(id, { abort, domain, locking: false, done: new Promise<void>((r) => (finish = r)) })
+  const res: CollectResult = { refs: {}, copied: 0, reused: 0, failed: [], stopped: false }
+  const unique = [...new Map(items.filter((i) => !isProtectedPath(i.path)).map((i) => [i.path.toLowerCase(), i])).values()]
+  const total = unique.reduce((n, i) => n + (i.size ?? 0), 0)
+  let done = 0
+  try {
+    for (const item of unique) {
+      if (abort.signal.aborted) {
+        res.failed.push(item.path)
+        continue
+      }
+      try {
+        const st = await stat(item.path)
+        const sameSize = ix.assets.filter((a) => !a.missing && a.size === st.size && a.sha256)
+        if (sameSize.length) {
+          const sha256 = await hashFile(item.path, abort.signal)
+          const same = sameSize.find((a) => a.sha256 === sha256)
+          if (same) {
+            res.refs[item.path] = protectedPath(same)
+            res.reused++
+            onProgress((done += st.size), total)
+            continue
+          }
+        }
+        const object = LibraryStore.newObjectName('')
+        await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
+        try {
+          const key = keyring.keyFor(domain)
+          if (!key) throw new Error('That folder was locked.')
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d), {
+            signal: abort.signal,
+            onBytes: (n) => onProgress((done += n), total)
+          })
+          const a = toAsset({ ...item, size: r.size, mtime: Math.round(st.mtimeMs) }, { type: 'object', object, encrypted: true }, folderId, 'import', r.sha256)
+          ix.assets.push(a)
+          // Listed in the index before the journal lets go of it, so a crash can't lose track of the copy.
+          await s.saveIndex(domain, keyFor)
+          res.refs[item.path] = protectedPath(a)
+          res.copied++
+        } finally {
+          await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
+        }
+      } catch {
+        res.failed.push(item.path)
+      }
+    }
+  } finally {
+    imports.delete(id)
+    res.stopped = abort.signal.aborted
+    notify()
+    finish()
+  }
+  return res
 }
 
 /**

@@ -39,6 +39,8 @@ import { untitled } from '../shared/titles'
 import type { Project, RenderProgress } from '../shared/types'
 import { PROTECTED_NAME, PROTECTED_PREFIX, isProtectedPath, protectedId } from '../shared/library'
 import { mediaStat } from './protectedPaths'
+import { decryptChunked, encryptChunked } from './chunked'
+import { keyring } from './keyring'
 
 const LOW_DISK_BYTES = 300e6
 
@@ -84,7 +86,44 @@ async function save(): Promise<void> {
     const drop = new Set(finished.slice(0, finished.length - KEEP_FINISHED))
     jobs = jobs.filter((j) => !drop.has(j))
   }
-  await writeAppJson('jobs', jobs, true).catch(() => {})
+  await writeAppJson('jobs', jobs.map(forDisk), true).catch(() => {})
+}
+
+/** A render's project while its own password is locked: settings only, no files or texts. */
+const standIn = (p: Project): Project => normalizeProject({ version: 4, render: p.render } as Partial<Project>)
+const sealedCopies = new WeakMap<Project, string>()
+
+/** What is saved of a job: a project with its own password is only ever written sealed. */
+function forDisk(j: Job): Job {
+  if (j.type !== 'render' || !j.protectedBy || j.sealed) return j
+  const { projectFile, ...rest } = j
+  let sealed = sealedCopies.get(j.project)
+  if (!sealed) {
+    const key = keyring.keyFor(j.protectedBy)
+    if (!key) return { ...rest, project: standIn(j.project), skippedInputs: [] }
+    const plain = Buffer.from(JSON.stringify({ project: j.project, skippedInputs: j.skippedInputs, projectFile }), 'utf8')
+    sealed = encryptChunked(key, Buffer.from(j.protectedBy, 'hex'), plain).toString('base64')
+    sealedCopies.set(j.project, sealed)
+  }
+  return { ...rest, project: standIn(j.project), skippedInputs: [], sealed }
+}
+
+/** Gives a sealed job its project back once that project's password was entered. */
+function openSealed(j: RenderJob): boolean {
+  if (!j.sealed || !j.protectedBy) return true
+  const key = keyring.keyFor(j.protectedBy)
+  if (!key) return false
+  try {
+    const v = JSON.parse(decryptChunked(key, Buffer.from(j.sealed, 'base64')).toString('utf8')) as { project: Project; skippedInputs?: string[]; projectFile?: string }
+    j.project = v.project.version === 4 ? v.project : normalizeProject(v.project)
+    j.skippedInputs = Array.isArray(v.skippedInputs) ? v.skippedInputs : []
+    if (typeof v.projectFile === 'string') j.projectFile = v.projectFile
+    sealedCopies.set(j.project, j.sealed)
+    delete j.sealed
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Deletes this job's unfinished `*.part.*` files (the saved record can lag the disk by a second). */
@@ -151,6 +190,11 @@ export async function loadJobs(): Promise<void> {
       // Queued by an earlier version: give it the arrangement it would have rendered.
       if (job.project.version !== 4) job.project = normalizeProject(job.project)
       for (const b of job.batches) if (b.status === 'running') b.status = 'pending'
+      if (!openSealed(job) && job.status !== 'done' && job.status !== 'cancelled') {
+        job.status = 'paused'
+        job.lockPaused = true
+        job.error = PROJECT_LOCKED
+      }
     }
   }
   loaded = true
@@ -610,10 +654,20 @@ function jobEstimate(e: ExportEstimate): JobEstimate {
   }
 }
 
-export function addRenderJob(input: Project, outputDir: string, skippedInputs: string[], request?: ExportRequest): string {
+export function addRenderJob(
+  input: Project,
+  outputDir: string,
+  skippedInputs: string[],
+  request?: ExportRequest,
+  protectedBy?: string | null,
+  projectFile?: string | null
+): string {
+  if (protectedBy && !keyring.isUnlocked(protectedBy)) throw new Error(PROJECT_LOCKED)
   const snap = renderSnapshot(input, outputDir, request)
   const { project } = snap
   const job: RenderJob = {
+    ...(protectedBy ? { protectedBy } : {}),
+    ...(projectFile ? { projectFile } : {}),
     id: randomUUID(),
     type: 'render',
     title: snap.title,
@@ -744,8 +798,9 @@ export function pauseJob(id: string): void {
 export async function resumeJob(id: string): Promise<void> {
   const job = jobs.find((j) => j.id === id)
   if (job && (job.status === 'paused' || job.status === 'failed')) {
-    if (await readsLocked(job)) {
-      job.error = LOCKED_INPUT
+    const locked = await lockedReason(job)
+    if (locked) {
+      job.error = locked
       changed()
       return
     }
@@ -866,11 +921,12 @@ async function pump(): Promise<void> {
   const abort = new AbortController()
   let finished = (): void => {}
   running = { id: job.id, abort, done: new Promise<void>((r) => (finished = r)) }
-  if (await readsLocked(job)) {
-    // Queued while its folder was open, and locked since: it waits instead of failing.
+  const locked = await lockedReason(job)
+  if (locked) {
+    // Queued while its folder or project was open, and locked since: it waits instead of failing.
     job.status = 'paused'
     job.lockPaused = true
-    job.error = LOCKED_INPUT
+    job.error = locked
     running = null
     finished()
     changed()
@@ -1392,10 +1448,13 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   else await pruneRenderCache()
 }
 
-const readsProtected = (job: Job): boolean => job.type === 'render' && JSON.stringify(job.project).includes(`"${PROTECTED_PREFIX}`)
+const readsProtected = (job: Job): boolean =>
+  job.type === 'render' && (!!job.protectedBy || JSON.stringify(job.project).includes(`"${PROTECTED_PREFIX}`))
 
 const LOCK_PAUSE = 'Paused: a protected folder this job reads was locked. Unlock it in the Library, then resume.'
 const LOCKED_INPUT = 'A protected folder this job reads is locked. Unlock it in the Library, then resume.'
+const PROJECT_LOCK_PAUSE = 'Paused: the project this job exports was locked. Open and unlock it, then resume.'
+const PROJECT_LOCKED = 'The project this job exports has its own password and is locked. Open and unlock it, then resume.'
 /** A render's cached clips came from protected items; cleared as soon as no job is running. */
 let clearCacheWhenIdle = false
 
@@ -1406,11 +1465,80 @@ function protectedInputs(job: Job): string[] {
   return [...new Set(JSON.stringify(job.project).match(/mmlib:[0-9a-f-]{36}(?:\.[a-z0-9]{1,8})?/gi) ?? [])]
 }
 
-/** True when an item the job reads is in a locked protected folder. */
-async function readsLocked(job: Job): Promise<boolean> {
-  for (const p of protectedInputs(job)) if (!(await mediaStat(p))) return true
-  return false
+/** Why the job can't run now: its project's password or a protected folder it reads is locked. */
+async function lockedReason(job: Job): Promise<string | null> {
+  if (job.type === 'render' && job.sealed) return PROJECT_LOCKED
+  for (const p of protectedInputs(job)) if (!(await mediaStat(p))) return LOCKED_INPUT
+  return null
 }
+
+/**
+ * Before a project's key is dropped: its unfinished exports pause (the running one is stopped and
+ * awaited), and every job of that project keeps only the sealed copy in memory.
+ */
+export async function closeProjectJobs(domain: string): Promise<void> {
+  const mine = jobs.filter((j): j is RenderJob => j.type === 'render' && j.protectedBy === domain && !j.sealed)
+  if (!mine.length) return
+  for (const j of mine) {
+    if (j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
+      j.status = 'paused'
+      j.lockPaused = true
+      j.error = PROJECT_LOCK_PAUSE
+    }
+  }
+  changed()
+  const r = running
+  if (r && mine.some((j) => j.id === r.id)) {
+    r.abort.abort()
+    await r.done
+  }
+  for (const j of mine) {
+    const d = forDisk(j) as RenderJob
+    j.project = d.project
+    j.skippedInputs = []
+    if (d.sealed) j.sealed = d.sealed
+  }
+  changed()
+  if (running) clearCacheWhenIdle = true
+  else await clearRenderCache()
+}
+
+/** The project was unlocked: its jobs get their project back and wait for the user to resume them. */
+export function openProjectJobs(domain: string): void {
+  let any = false
+  for (const j of jobs) if (j.type === 'render' && j.protectedBy === domain && j.sealed) any = openSealed(j) || any
+  if (any) changed()
+}
+
+/**
+ * A project just got its own password: earlier exports of the same saved file are saved sealed from
+ * now on, and the render cache (which may hold its earlier intermediates) is emptied.
+ */
+export async function protectProjectJobs(domain: string, file: string | null): Promise<void> {
+  const same = (p: string | undefined): boolean => !!file && !!p && path.resolve(p).toLowerCase() === path.resolve(file).toLowerCase()
+  const mine = jobs.filter((j): j is RenderJob => j.type === 'render' && !j.protectedBy && same(j.projectFile))
+  for (const j of mine) j.protectedBy = domain
+  if (mine.length) changed()
+  if (running) clearCacheWhenIdle = true
+  else await clearRenderCache()
+}
+
+/** The project's password was removed: its jobs are saved like any other from now on. */
+export function unprotectProjectJobs(domain: string): void {
+  let any = false
+  for (const j of jobs) {
+    if (j.type !== 'render' || j.protectedBy !== domain) continue
+    if (!openSealed(j)) continue
+    delete j.protectedBy
+    any = true
+  }
+  if (any) changed()
+}
+
+export const projectJobsActive = (domain: string): boolean =>
+  jobs.some((j) => j.type === 'render' && j.protectedBy === domain && !j.sealed && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
+
+export const isProtectedRender = (id: string): boolean => jobs.some((j) => j.id === id && j.type === 'render' && !!j.protectedBy)
 
 /**
  * Pauses unfinished jobs that read any of these Library items (their folder is being locked). The

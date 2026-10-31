@@ -5,7 +5,7 @@ import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
-import type { LibrarySort, PrepPolicy } from './library'
+import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -387,6 +387,13 @@ export interface SessionData {
   dirty: boolean
   /** When the session was autosaved (ms since 1970). */
   savedAt?: number
+  /** The project's own password (its wrapped key); the autosave is then sealed with that key. */
+  protection?: DomainRecord | null
+}
+
+/** The autosaved project has its own password and is locked. */
+export interface LockedSession {
+  lockedProject: { recovery: boolean }
 }
 
 export interface LegacySession {
@@ -594,6 +601,12 @@ export interface StorageInfo {
 export interface OpenedProject {
   project: Project
   filePath: string
+  protection?: DomainRecord | null
+}
+
+/** A project file with its own password that needs unlocking first. */
+export interface LockedProjectFile {
+  locked: { filePath: string; recovery: boolean }
 }
 
 /** Version 1 and 2 project files: no stored arrangement. */

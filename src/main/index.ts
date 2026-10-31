@@ -64,7 +64,13 @@ import {
   addRenderJob,
   cancelJob,
   changeJobOutputDir,
+  closeProjectJobs,
   continueOnCpu,
+  isProtectedRender,
+  openProjectJobs,
+  protectProjectJobs,
+  projectJobsActive,
+  unprotectProjectJobs,
   exportTargets,
   holdQueue,
   initJobs,
@@ -91,10 +97,29 @@ import {
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings } from '../shared/split'
 import { keyring } from './keyring'
+import { ProjectLockedError } from './projectFile'
+import {
+  changeProjectPassword,
+  newProjectRecoveryKey,
+  openProjectIds,
+  protectProject,
+  readProject,
+  readSession,
+  recoverProjectFile,
+  recoverSession,
+  unlockProjectFile,
+  unlockSession,
+  unprotectProject,
+  writeProtectedProject,
+  writeSession,
+  type ReadProject,
+  type SessionRead
+} from './projects'
 import {
   addOutputs,
   cancelImport,
   checkLibraryMissing,
+  collectSources,
   configureLibrary,
   createLibrary,
   currentLibrary,
@@ -122,7 +147,7 @@ import {
   setPrepPolicy,
   stopPreparation
 } from './library/prepare'
-import { PREP_POLICIES, isProtectedPath, type LibraryOp, type PrepPolicy } from '../shared/library'
+import { PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -155,13 +180,11 @@ import {
   encryptAll,
   isThumbnailPath,
   proxiesDir,
-  readAppJson,
   readProjectFile,
   readThumbnail,
   renderCacheDir,
   thumbsDir,
   updateWipeIndex,
-  writeAppJson,
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
@@ -177,6 +200,10 @@ import {
   IMAGE_EXTS,
   VIDEO_EXTS,
   type AppSettings,
+  type AudioTrack,
+  type MediaItem,
+  type LockedProjectFile,
+  type LockedSession,
   type LockMode,
   type OpenedProject,
   type Project,
@@ -240,20 +267,67 @@ async function sendPendingProject(): Promise<void> {
   const file = pendingProjectArg
   pendingProjectArg = null
   try {
-    const project = normalizeProject((await readProjectFile(file)) as Partial<Project>)
-    win.webContents.send('project:loaded', { project, filePath: file } satisfies OpenedProject)
-    await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
-    void noteLibraryUse(file, project)
+    win.webContents.send('project:loaded', await openProjectFile(file))
   } catch {
     // Not a readable project file; start empty.
   }
 }
 
-/** Remembers which Library assets a saved or opened project uses (for "used in" and safe removal). */
-async function noteLibraryUse(file: string, project: Project): Promise<void> {
+/** Protected project files that asked for their password; only these can be unlocked by path. */
+const lockedFiles = new Set<string>()
+
+async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
+  try {
+    return await openedProject(file, await readProject(file))
+  } catch (err) {
+    if (!(err instanceof ProjectLockedError)) throw err
+    lockedFiles.add(file)
+    return { locked: { filePath: file, recovery: !!err.record.recovery } }
+  }
+}
+
+async function openedProject(file: string, read: ReadProject): Promise<OpenedProject> {
+  const project = normalizeProject(read.value as Partial<Project>)
+  await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+  void noteLibraryUse(file, project, !!read.protection)
+  if (read.protection) openProjectJobs(read.protection.id)
+  lockedFiles.delete(file)
+  return { project, filePath: file, protection: read.protection }
+}
+
+/**
+ * Remembers which Library assets a saved or opened project uses (for "used in" and safe removal).
+ * A project with its own password is recorded only in protected folders' (encrypted) indexes.
+ */
+async function noteLibraryUse(file: string, project: Project, protectedProject = false): Promise<void> {
   const ids = [...project.media, ...project.audio, ...(project.layerMedia ?? [])].flatMap((m) => (m.assetId ? [m.assetId] : []))
   const name = path.basename(file).replace(/(\.montage)?\.json$/i, '')
-  await recordProjectUse(file, name, [...new Set(ids)], isEncrypted()).catch(() => {})
+  await recordProjectUse(file, name, [...new Set(ids)], isEncrypted() || protectedProject).catch(() => {})
+}
+
+/** The window writes its latest autosave now (before a project key is dropped). */
+let flushed: (() => void) | null = null
+function flushWindow(): Promise<void> {
+  if (!win || win.isDestroyed()) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      flushed = null
+      resolve()
+    }
+    const timer = setTimeout(done, 3000)
+    flushed = done
+    win!.webContents.send('project:flush')
+  })
+}
+
+/** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
+async function lockProjects(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  await flushWindow()
+  for (const id of ids) await closeProjectJobs(id)
+  keyring.lock(ids)
+  if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
 }
 
 function createWindow(): void {
@@ -297,6 +371,13 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** A project's password record as sent back by the window. */
+function projectRecord(v: unknown): DomainRecord {
+  const r = v as DomainRecord | null
+  if (!r || r.kind !== 'project' || !/^[0-9a-f]{32}$/.test(String(r.id)) || !r.wrap) throw new Error('This project has no password.')
+  return r
+}
 
 /** The Export dialog's request, checked field by field (it comes from the renderer). */
 function exportRequest(v: unknown): ExportRequest {
@@ -347,17 +428,27 @@ function registerIpc(): void {
     return settings.outputDir
   })
 
-  handle('session:get', async () => {
-    const raw = await readAppJson<unknown>('session')
-    if (!raw) return null
+  const sessionFrom = async (read: SessionRead | null): Promise<SessionData | LockedSession | null> => {
+    if (!read) return null
+    if ('locked' in read) return { lockedProject: { recovery: !!read.locked.recovery } }
     const current = (await ensureSettings()) ?? defaultSettings()
-    const session = normalizeSession(raw, current.render)
+    const session = normalizeSession(read.raw, current.render)
     // The next autosave rewrites it in the new format; keep the old one first.
-    if ((raw as { version?: number }).version !== session?.version) await backupAppFile('session')
-    return session
+    if (!read.protection && (read.raw as { version?: number }).version !== session?.version) await backupAppFile('session')
+    if (session && read.protection) openProjectJobs(read.protection.id)
+    return session && { ...session, protection: read.protection }
+  }
+  handle('session:get', async () => sessionFrom(await readSession()))
+  handle('session:unlock', async (_e, password: string) => {
+    const read = await unlockSession(str(password))
+    return read && !('locked' in read) ? sessionFrom(read) : { error: 'That password isn’t right.' }
+  })
+  handle('session:recover', async (_e, recoveryKey: string, next: string) => {
+    const read = await recoverSession(str(recoveryKey), str(next))
+    return read ? sessionFrom(read) : { error: 'That recovery key isn’t right.' }
   })
   handle('session:set', async (_e, data: SessionData) => {
-    await writeAppJson('session', data, true)
+    await writeSession(data)
     const p = data.project
     await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
@@ -594,10 +685,17 @@ function registerIpc(): void {
     })
   )
   handle('library:dismissInterrupted', () => dismissAllInterrupted())
+  handle('library:collect', (e, items: (MediaItem | AudioTrack)[], folderId: string) =>
+    collectSources(Array.isArray(items) ? items.filter((i) => i && typeof i.path === 'string') : [], str(folderId), (done, total) => {
+      if (!e.sender.isDestroyed()) e.sender.send('library:collectProgress', { done, total })
+    })
+  )
 
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
-  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null } = {}) => {
+  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
     const plain = !!opts.plain
+    const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
+    if (protection && !keyring.isUnlocked(protection.id)) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
       const res = await dialog.showSaveDialog(win!, {
@@ -612,39 +710,89 @@ function registerIpc(): void {
       const old = await readProjectFile(file).catch(() => null)
       if (old === null || isLegacyProject(old)) await backupProjectFile(file)
     }
-    await writeProjectFile(file, project, plain)
+    if (protection) await writeProtectedProject(file, project, protection)
+    else await writeProjectFile(file, project, plain)
     await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
-    if (!plain) void noteLibraryUse(file, project)
+    if (!plain) void noteLibraryUse(file, project, !!protection)
     return file
   })
-  handle('project:open', async (): Promise<OpenedProject | null> => {
+  handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
       properties: ['openFile'],
       filters: [{ name: 'Montage project', extensions: ['json'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
-    const project = normalizeProject((await readProjectFile(res.filePaths[0])) as Partial<Project>)
-    await updateWipeIndex({ addProjects: [res.filePaths[0]], media: project.media.map((m) => m.path) })
-    void noteLibraryUse(res.filePaths[0], project)
-    return { project, filePath: res.filePaths[0] }
+    return openProjectFile(res.filePaths[0])
   })
 
   /** Only files already in the recent list can be opened this way. */
-  handle('project:openRecent', async (_e, file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => {
+  handle('project:openRecent', async (_e, file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => {
     const current = (await ensureSettings()) ?? defaultSettings()
     const target = str(file)
     if (!current.ui.recent.includes(target)) return { error: 'That project is no longer in the recent list.', gone: true }
     if (!existsSync(target)) return { error: 'That project file no longer exists.', gone: true }
     try {
-      const project = normalizeProject((await readProjectFile(target)) as Partial<Project>)
-      await updateWipeIndex({ addProjects: [target], media: project.media.map((m) => m.path) })
-      void noteLibraryUse(target, project)
-      return { project, filePath: target }
+      return await openProjectFile(target)
     } catch (err) {
       return { error: (err as Error).message }
     }
   })
+
+  // ---------- projects with their own password ----------
+  const wrongPassword = { error: 'That password isn’t right.' }
+  handle('project:unlockFile', async (_e, file: string, password: string) => {
+    const target = str(file)
+    if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
+    const read = await unlockProjectFile(target, str(password))
+    return read ? openedProject(target, read) : wrongPassword
+  })
+  handle('project:recoverFile', async (_e, file: string, recoveryKey: string, next: string) => {
+    const target = str(file)
+    if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
+    const read = await recoverProjectFile(target, str(recoveryKey), str(next))
+    return read ? openedProject(target, read) : { error: 'That recovery key isn’t right.' }
+  })
+  handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
+    const file = filePath ? str(filePath) : null
+    const made = await protectProject(str(password), !!recovery, file)
+    await protectProjectJobs(made.record.id, file)
+    return made
+  })
+  handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
+    const r = projectRecord(record)
+    if (!(await unprotectProject(r, str(password), filePath ? str(filePath) : null))) return wrongPassword
+    unprotectProjectJobs(r.id)
+    return { ok: true }
+  })
+  /**
+   * The window moved on from a protected project (another project, or its password was removed):
+   * its key is dropped, unless exports of it are still to finish (they hold it until the app locks).
+   */
+  handle('project:forget', async (_e, id: string) => {
+    const target = str(id)
+    if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+    await closeProjectJobs(target)
+    keyring.lock([target])
+  })
+  handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
+    const updated = await changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null)
+    return updated ? { record: updated } : wrongPassword
+  })
+  handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null))
+  handle('project:lock', (_e, id: string) => lockProjects(openProjectIds().filter((x) => x === str(id))))
+  /** The window's answer to `project:flush`; works while the app is locking, for protected autosaves only. */
+  handle(
+    'project:flushed',
+    async (_e, data: SessionData | null) => {
+      try {
+        if (data?.protection && keyring.isUnlocked(data.protection.id)) await writeSession(data)
+      } finally {
+        flushed?.()
+      }
+    },
+    true
+  )
 
   handle('storage:info', async (): Promise<StorageInfo> => {
     const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
@@ -746,10 +894,11 @@ function registerIpc(): void {
     }
   })
   handle('estimate:cancelSample', () => sampling?.abort(), true)
-  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown) => {
+  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown, protectedBy?: string | null, projectFile?: string | null) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     await updateWipeIndex({ outputDir: current.outputDir })
-    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str), request === undefined ? undefined : exportRequest(request))
+    const req = request === undefined || request === null ? undefined : exportRequest(request)
+    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str), req, protectedBy ? str(protectedBy) : null, projectFile ? str(projectFile) : null)
   })
   handle('export:targets', async (_e, project: Project, request: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
@@ -850,7 +999,8 @@ app.whenReady().then(async () => {
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
   // Finished exports are listed in the Library (as references to the files) when there is one.
   onJobDone((id, type) => {
-    if (type === 'render') void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
+    // Not for projects with their own password: the plain index would tie their exports to the Library.
+    if (type === 'render' && !isProtectedRender(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
   })
   initSecurity({
     onChange: (state) => {
@@ -865,11 +1015,13 @@ app.whenReady().then(async () => {
         stopPreparation()
         forgetPathHashes()
         // Locking the app locks protected Library folders too: jobs reading them pause first, then
-        // keys are zeroed and temporary copies removed. Other keys (projects) go with them.
-        void lockAllAreas().finally(() => {
-          keyring.lockAll()
-          void clearStaging()
-        })
+        // keys are zeroed and temporary copies removed. Protected projects autosave and lock too.
+        void lockAllAreas()
+          .finally(() => lockProjects(openProjectIds()))
+          .finally(() => {
+            keyring.lockAll()
+            void clearStaging()
+          })
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()

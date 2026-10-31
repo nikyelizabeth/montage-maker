@@ -817,6 +817,28 @@ export function protectedId(p: string): string | null {
 
 export const protectedDisplayName = (p: string): string => `${PROTECTED_NAME}${/\.[a-z0-9]{1,8}$/i.exec(p)?.[0] ?? ''}`
 
+/** What "Collect external sources" did. */
+export interface CollectResult {
+  /** Original path → protected reference, for every file that is now in the folder. */
+  refs: Record<string, string>
+  copied: number
+  /** Exact copies already in that protected area, used instead of a second copy. */
+  reused: number
+  failed: string[]
+  stopped: boolean
+}
+
+/**
+ * Points a project's items at their collected protected copies (one undoable edit). Names become
+ * neutral like every protected item's; trims, panels and other settings stay as they were.
+ */
+export function pointAtCollected<T extends { path: string; name: string; assetId?: string }>(items: T[], refs: Record<string, string>): T[] {
+  return items.map((m) => {
+    const ref = refs[m.path]
+    return ref ? { ...m, path: ref, name: protectedDisplayName(ref), assetId: protectedId(ref) ?? undefined } : m
+  })
+}
+
 /** The state of protected folders, as the Library tab shows it (never a password or key). */
 export interface ProtectionStatus {
   /** No shared password yet, or the shared-password folders are locked / unlocked. */

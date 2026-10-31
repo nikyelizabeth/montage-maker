@@ -4,6 +4,7 @@ import { shortDuration, timeRange } from './ExportEstimate'
 import { STAGE_LABELS } from '../../../shared/estimate'
 import { PerfStrip } from './PerfStrip'
 import { withoutFiles } from '../../../shared/montage/generate'
+import * as store from '../store/project'
 import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
@@ -63,7 +64,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
     }
     setSkipped(skip)
     try {
-      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined)
+      const { protection, filePath } = store.getState()
+      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath)
       setPhase({ kind: 'queued', id })
     } catch (err) {
       setPhase({ kind: 'error', message: errorText(err) })

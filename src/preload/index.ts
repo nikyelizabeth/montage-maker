@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AppSettings,
+  AudioTrack,
+  LockedProjectFile,
+  LockedSession,
   LockMode,
   MediaItem,
   OpenedProject,
@@ -26,7 +29,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
-import type { AutoLock, DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
+import type { AutoLock, CollectResult, DomainRecord, DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
@@ -53,8 +56,12 @@ const api = {
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
 
-  getSession: (): Promise<SessionData | null> => ipcRenderer.invoke('session:get'),
+  getSession: (): Promise<SessionData | LockedSession | null> => ipcRenderer.invoke('session:get'),
   setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),
+  /** The autosaved project has its own password. */
+  unlockSession: (password: string): Promise<SessionData | LockedSession | { error: string } | null> => ipcRenderer.invoke('session:unlock', password),
+  recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
+    ipcRenderer.invoke('session:recover', recoveryKey, next),
 
   pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
@@ -70,10 +77,30 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   /** With `filePath` (and not `plain`) saves straight to it; otherwise asks where. */
-  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null } = {}): Promise<string | null> =>
+  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}): Promise<string | null> =>
     ipcRenderer.invoke('project:save', p, opts),
-  openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke('project:open'),
-  openRecent: (file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
+  openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  /** Projects with their own password. */
+  project: {
+    unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
+    recoverFile: (file: string, recoveryKey: string, next: string): Promise<OpenedProject | { error: string }> =>
+      ipcRenderer.invoke('project:recoverFile', file, recoveryKey, next),
+    protect: (password: string, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
+      ipcRenderer.invoke('project:protect', password, recovery, filePath),
+    unprotect: (record: DomainRecord, password: string, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
+      ipcRenderer.invoke('project:unprotect', record, password, filePath),
+    forget: (id: string): Promise<void> => ipcRenderer.invoke('project:forget', id),
+    changePassword: (record: DomainRecord, current: string, next: string, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
+      ipcRenderer.invoke('project:changePassword', record, current, next, filePath),
+    newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
+      ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
+    lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
+    /** Main asks for the latest autosave before it drops a project key; answer with `flushed`. */
+    onFlush: (cb: () => void): (() => void) => listen('project:flush', cb),
+    flushed: (s: SessionData | null): Promise<void> => ipcRenderer.invoke('project:flushed', s),
+    onLocked: (cb: (ids: string[]) => void): (() => void) => listen('project:locked', cb)
+  },
   preview: {
     /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
@@ -104,11 +131,12 @@ const api = {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
     clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)
   },
-  onProjectLoaded: (cb: (p: OpenedProject) => void): (() => void) => listen('project:loaded', cb),
+  onProjectLoaded: (cb: (p: OpenedProject | LockedProjectFile) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
-  addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest): Promise<string> =>
-    ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request),
+  /** `protectedBy`: the project's own password id; the job's copy of the project is then saved sealed. */
+  addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest, protectedBy?: string | null, projectFile?: string | null): Promise<string> =>
+    ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
@@ -229,6 +257,9 @@ const api = {
     setStrict: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setStrict', on),
     importInterrupted: (): Promise<number[]> => ipcRenderer.invoke('library:importInterrupted'),
     dismissInterrupted: (): Promise<void> => ipcRenderer.invoke('library:dismissInterrupted'),
+    /** Encrypted copies of a project's outside files in a protected folder; originals are only read. */
+    collect: (items: (MediaItem | AudioTrack)[], folderId: string): Promise<CollectResult> => ipcRenderer.invoke('library:collect', items, folderId),
+    onCollectProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:collectProgress', cb),
     onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
   },
