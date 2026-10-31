@@ -24,6 +24,8 @@ import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
 import type { JobSummary } from '../../shared/jobs'
 import { ConvertView } from './components/ConvertView'
+import { SplitView } from './components/SplitView'
+import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
@@ -682,6 +684,14 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
+      {view === 'split' && (
+        <SplitView
+          onQueued={(msg) => {
+            setNotice(msg)
+            setView('jobs')
+          }}
+        />
+      )}
       {view === 'jobs' && (
         <JobsPanel
           jobs={jobs}
@@ -690,6 +700,10 @@ export default function App(): React.JSX.Element {
           onOpenPerformance={() => setShowPerf(true)}
           onAddOutputs={(id) => void addJobOutputs(id)}
           onUseOutputs={(id) => void useJobOutputs(id)}
+          onOpenSplit={(file) => {
+            setView('split')
+            void openSplitFile(file)
+          }}
         />
       )}
       {view === 'montage' &&
@@ -803,6 +817,11 @@ export default function App(): React.JSX.Element {
             void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
           }}
           onClose={() => setRendering(false)}
+          onOpenSplit={(file) => {
+            setRendering(false)
+            setView('split')
+            void openSplitFile(file)
+          }}
           quick={mode === 'quick'}
           openDetails={rendering.details}
         />

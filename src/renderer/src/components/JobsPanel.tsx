@@ -12,6 +12,7 @@ interface Props {
   onOpenPerformance: () => void
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
+  onOpenSplit: (file: string) => void
 }
 
 const STATUS: Record<JobSummary['status'], string> = {
@@ -26,11 +27,13 @@ const STATUS: Record<JobSummary['status'], string> = {
 const JobRow = memo(function JobRow({
   job,
   onAddOutputs,
-  onUseOutputs
+  onUseOutputs,
+  onOpenSplit
 }: {
   job: JobSummary
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
+  onOpenSplit: (file: string) => void
 }): React.JSX.Element {
   const [problems, setProblems] = useState<JobProblem[] | null>(null)
   const finished = job.done + job.failed + job.skipped
@@ -57,6 +60,11 @@ const JobRow = memo(function JobRow({
           <span>
             {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
             {job.total.toLocaleString()} total
+          </span>
+        ) : job.type === 'split' ? (
+          <span>
+            {job.done.toLocaleString()} of {job.total.toLocaleString()} piece{job.total === 1 ? '' : 's'}
+            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''} · {job.copy ? 'copied' : 're-encoded'}
           </span>
         ) : (
           <span>
@@ -110,7 +118,7 @@ const JobRow = memo(function JobRow({
         {job.spacePaused && job.status === 'paused' && (
           <button onClick={() => void window.api.jobs.changeOutputDir(job.id)}>Choose another output folder…</button>
         )}
-        {!job.needsCpu && (job.status === 'paused' || (job.status === 'failed' && job.type === 'convert')) && (
+        {!job.needsCpu && (job.status === 'paused' || (job.status === 'failed' && job.type !== 'render')) && (
           <button onClick={() => window.api.jobs.resume(job.id)}>Resume</button>
         )}
         {active && (
@@ -119,7 +127,7 @@ const JobRow = memo(function JobRow({
           </button>
         )}
         {!active && (job.failed > 0 || job.status === 'failed') && (
-          <button onClick={() => window.api.jobs.retry(job.id)}>{job.type === 'convert' ? 'Retry failed' : 'Retry'}</button>
+          <button onClick={() => window.api.jobs.retry(job.id)}>{job.type === 'render' ? 'Retry' : 'Retry failed'}</button>
         )}
         {(job.failed > 0 || job.skipped > 0) && (
           <button onClick={() => void showProblems()}>{problems ? 'Hide' : 'Show'} problems</button>
@@ -142,12 +150,20 @@ const JobRow = memo(function JobRow({
             </button>
           </>
         )}
-        {job.type === 'render' &&
-          job.outputs.map((o) => (
+        {(job.type === 'render' || job.type === 'split') &&
+          job.outputs.slice(0, 12).map((o) => (
             <button key={o} onClick={() => window.api.openPath(o)} title={o}>
               Play {o.split(/[\\/]/).pop()}
             </button>
           ))}
+        {(job.type === 'render' || job.type === 'split') && job.outputs.length > 12 && (
+          <span className="muted small">and {(job.outputs.length - 12).toLocaleString()} more in the folder</span>
+        )}
+        {job.type === 'render' && job.outputs.length === 1 && !active && (
+          <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => onOpenSplit(job.outputs[0])}>
+            Open in Split / Trim
+          </button>
+        )}
         {!active && (
           <button className="link" onClick={() => window.api.jobs.remove(job.id)}>
             Remove from list
@@ -169,7 +185,7 @@ const JobRow = memo(function JobRow({
   )
 })
 
-export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance, onAddOutputs, onUseOutputs }: Props): React.JSX.Element {
+export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance, onAddOutputs, onUseOutputs, onOpenSplit }: Props): React.JSX.Element {
   const ordered = [...jobs].reverse()
   const [budget, setBudget] = useState<Budget | null>(null)
   useEffect(() => {
@@ -209,7 +225,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
       {ordered.length === 0 && <p className="muted">No jobs yet. Conversions and renders show up here.</p>}
       <div className="jobs-list">
         {ordered.map((j) => (
-          <JobRow key={j.id} job={j} onAddOutputs={onAddOutputs} onUseOutputs={onUseOutputs} />
+          <JobRow key={j.id} job={j} onAddOutputs={onAddOutputs} onUseOutputs={onUseOutputs} onOpenSplit={onOpenSplit} />
         ))}
       </div>
     </div>

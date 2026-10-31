@@ -1245,6 +1245,205 @@ button.link:hover {
   flex-direction: column;
   min-height: 0;
 }
+.split-view {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+.split-view.drag {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+.split-view.split-empty {
+  grid-template-columns: 1fr;
+  place-items: center;
+}
+.split-empty .empty {
+  max-width: 460px;
+  text-align: center;
+}
+.split-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.split-main h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.split-preview {
+  position: relative;
+  background: #000;
+  border-radius: 6px;
+  flex: 1 1 auto;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.split-preview video {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.split-preview.audio-only {
+  flex: 0 0 120px;
+}
+.split-audio-icon {
+  font-size: 48px;
+  color: var(--muted);
+}
+.split-preview-note {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  right: 8px;
+  margin: 0;
+}
+.split-transport {
+  flex-wrap: wrap;
+}
+.split-transport .spacer {
+  flex: 1;
+}
+.split-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.split-strip {
+  position: relative;
+  height: 28px;
+  background: var(--panel-2, rgba(127, 127, 127, 0.12));
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.split-within {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(127, 127, 127, 0.2);
+}
+.split-piece {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  background: var(--accent);
+  opacity: 0.55;
+  border-left: 1px solid rgba(0, 0, 0, 0.5);
+}
+.split-piece.alt {
+  opacity: 0.35;
+}
+.split-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--warn, #e0a030);
+}
+.split-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+.split-wave {
+  height: 48px;
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.split-wave canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.split-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+}
+.split-streams,
+.split-keep,
+.split-marker-list,
+.split-range-list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.split-streams li {
+  color: var(--muted);
+}
+.split-side {
+  overflow-y: auto;
+  min-height: 0;
+}
+.split-side h3 {
+  font-size: 13px;
+  margin: 16px 0 6px;
+}
+.split-modes {
+  display: flex;
+  flex-wrap: wrap;
+}
+.split-mode-body {
+  margin: 8px 0;
+}
+.split-mode-body .row button.active {
+  border-color: var(--accent);
+}
+.time-input {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+.time-input.invalid {
+  border-color: var(--danger, #d04040);
+}
+input.narrow {
+  width: 60px;
+}
+.split-plan {
+  max-height: 260px;
+  overflow-y: auto;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.split-plan-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 1fr 80px;
+  gap: 6px;
+  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.split-plan-row.head {
+  position: sticky;
+  top: 0;
+  background: var(--panel, #222);
+  font-weight: 600;
+}
+.split-plan-row.moved span:nth-child(3) {
+  color: var(--warn, #e0a030);
+}
+.split-estimate:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .convert-side {
   overflow-y: auto;
   min-height: 0;

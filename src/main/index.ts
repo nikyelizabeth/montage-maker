@@ -60,8 +60,12 @@ import {
   resumeJob,
   resumeQueue,
   retryJob,
-  saveJobsNow
+  saveJobsNow,
+  addSplitJob,
+  splitEstimate
 } from './jobs'
+import { probeSplitSource } from './split'
+import { cleanSplitSettings } from '../shared/split'
 import {
   getSecurityState,
   initSecurity,
@@ -557,6 +561,51 @@ function registerIpc(): void {
   handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     return addConvertJob(items, s, current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null)
+  })
+  handle('split:pick', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Open a video or sound file to split or trim',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Videos and sound', extensions: strip([...VIDEO_EXTS, ...AUDIO_EXTS]) },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle('split:chooseDir', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save the pieces in…', properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle('split:probe', async (_e, file: string) => {
+    try {
+      const src = await probeSplitSource(str(file))
+      if (!src.streams.some((s) => s.type === 'video' || s.type === 'audio')) return { error: 'This file has no video or sound.' }
+      return { source: src }
+    } catch {
+      return { error: 'The file can’t be read as video or sound.' }
+    }
+  })
+  /** One split estimate per window at a time, like export estimates. */
+  handle('split:estimate', async (e, file: string, raw: unknown, token: number) => {
+    const key = -e.sender.id
+    estimating.get(key)?.abort()
+    const abort = new AbortController()
+    estimating.set(key, abort)
+    try {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const reply = await splitEstimate(str(file), cleanSplitSettings(raw), current.outputDir, abort.signal)
+      return abort.signal.aborted ? { token, stale: true } : { token, ...reply }
+    } catch (err) {
+      if (abort.signal.aborted) return { token, stale: true }
+      return { token, error: (err as Error).message.split('\n')[0] }
+    } finally {
+      if (estimating.get(key) === abort) estimating.delete(key)
+    }
+  })
+  handle('jobs:addSplit', async (_e, file: string, raw: unknown) => {
+    const current = (await ensureSettings()) ?? defaultSettings()
+    return addSplitJob(str(file), cleanSplitSettings(raw), current.outputDir)
   })
   handle('convert:chooseDestination', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })

@@ -27,6 +27,7 @@ import type {
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
+import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
 import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
@@ -132,6 +133,15 @@ const api = {
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
+  },
+
+  split: {
+    pick: (): Promise<string | null> => ipcRenderer.invoke('split:pick'),
+    chooseDir: (): Promise<string | null> => ipcRenderer.invoke('split:chooseDir'),
+    probe: (file: string): Promise<{ source: SplitSource } | { error: string }> => ipcRenderer.invoke('split:probe', file),
+    /** One at a time per window: a newer request makes the older one reply `stale`. */
+    estimate: (file: string, s: SplitSettings, token: number): Promise<SplitEstimateReply> => ipcRenderer.invoke('split:estimate', file, s, token),
+    add: (file: string, s: SplitSettings): Promise<{ ok: boolean; error?: string; id?: string }> => ipcRenderer.invoke('jobs:addSplit', file, s)
   },
 
   perf: {

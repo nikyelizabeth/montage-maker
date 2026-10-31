@@ -20,6 +20,8 @@ interface Props {
   onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
+  /** Opens a finished file in the Split / Trim workspace (the montage is left as it is). */
+  onOpenSplit: (file: string) => void
   quick: boolean
   openDetails?: boolean
 }
@@ -299,6 +301,9 @@ export function RenderDialog(props: Props): React.JSX.Element {
                       <span title={o}>{o}</span>
                       <button onClick={() => window.api.openPath(o)}>Play</button>
                       <button onClick={() => window.api.showItem(o)}>Show in folder</button>
+                      <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
+                        Open in Split / Trim
+                      </button>
                     </li>
                   ))}
                 </ul>
