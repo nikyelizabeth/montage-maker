@@ -4,6 +4,7 @@ import { EMPTY_FILTER, extOf, makeMatcher, type LibraryFilter } from '../../../s
 import type { ConvertRequestItem } from '../../../shared/jobs'
 import { QUALITY_LABELS, X264_CRF, type OutputQuality } from '../../../shared/perf'
 import { formatTime } from '../../../shared/timeline'
+import { displayTitle, titleTip } from '../../../shared/titles'
 import type { AppSettings, MediaItem, ScanProgress } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { FilterBar } from './FilterBar'
@@ -540,8 +541,8 @@ const ConvertCard = memo(function ConvertCard({
         <Thumb file={item.path} kind={item.kind} missing={item.missing} />
       </div>
       <div className="card-body">
-        <div className="name" title={item.path}>
-          {item.name}
+        <div className="name" title={titleTip(item)}>
+          {displayTitle(item)}
         </div>
         <div className="muted small">{info.join(' · ')}</div>
       </div>

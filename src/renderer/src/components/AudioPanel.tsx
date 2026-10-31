@@ -1,5 +1,8 @@
 import { formatTime } from '../../../shared/timeline'
+import { displayTitle, titleTip } from '../../../shared/titles'
 import type { AudioTrack } from '../../../shared/types'
+import { renameTracks } from '../store/titles'
+import { TitleEdit } from './TitleEdit'
 
 interface Props {
   audio: AudioTrack[]
@@ -36,8 +39,8 @@ export function AudioPanel({ audio, onChange, onImport }: Props): React.JSX.Elem
         <ol className="tracks">
           {audio.map((t, i) => (
             <li key={t.id}>
-              <span className="track-name" title={t.path}>
-                {t.name}
+              <span className="track-name">
+                <TitleEdit shown={displayTitle(t)} title={t.title} name={t.name} tip={titleTip(t)} onRename={(text) => renameTracks(new Map([[t.id, text]]))} />
               </span>
               <span className="muted">{formatTime(t.duration)}</span>
               <button className="icon" disabled={i === 0} onClick={() => move(i, -1)}>

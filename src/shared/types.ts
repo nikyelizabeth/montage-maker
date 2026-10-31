@@ -174,7 +174,10 @@ export interface LayoutPreset {
 export interface MediaItem {
   id: string
   path: string
+  /** File name (from the path); kept when a title is given. */
   name: string
+  /** Title shown in this project instead of the file name (see `displayTitle`). */
+  title?: string
   kind: MediaKind
   /** Natural playback length for gifs and videos, null for stills or unknown. */
   naturalDuration: number | null
@@ -204,7 +207,10 @@ export interface MediaItem {
 export interface AudioTrack {
   id: string
   path: string
+  /** File name (from the path); kept when a title is given. */
   name: string
+  /** Title shown in this project instead of the file name (see `displayTitle`). */
+  title?: string
   duration: number
   size?: number
   mtime?: number

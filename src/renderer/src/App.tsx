@@ -30,6 +30,8 @@ import { LockScreen } from './components/LockScreen'
 import { SecurityDialog } from './components/SecurityDialog'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
+import { TitlesDialog } from './components/TitlesDialog'
+import { renameAdded } from './store/titles'
 import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
@@ -88,7 +90,9 @@ export default function App(): React.JSX.Element {
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
   const [scan, setScan] = useState<ScanProgress | null>(null)
-  const scanRef = useRef<{ id: number; newIds: string[] }>({ id: 0, newIds: [] })
+  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[] }>({ id: 0, newIds: [] })
+  /** Files the last scan added, until they are titled or the offer is dismissed. */
+  const [added, setAdded] = useState<{ media: string[]; audio: string[]; open: boolean } | null>(null)
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Unsaved changes brought back from the last session's autosave. */
@@ -309,6 +313,7 @@ export default function App(): React.JSX.Element {
     const offPage = window.api.onScanPage((p) => {
       if (p.scanId !== scanRef.current.id) return
       if (p.media.length) scanRef.current.newIds.push(...p.media.map((m) => m.id))
+      if (p.audio.length) (scanRef.current.newAudio ??= []).push(...p.audio.map((t) => t.id))
       if (p.media.length || p.audio.length) {
         // All pages of one scan are one undo step.
         store.edit(
@@ -325,8 +330,10 @@ export default function App(): React.JSX.Element {
     const offDone = window.api.onScanDone((s) => {
       if (s.scanId !== scanRef.current.id) return
       const ids = scanRef.current.newIds
+      const newAudio = scanRef.current.newAudio ?? []
       scanRef.current = { id: 0, newIds: [] }
       setScan(null)
+      setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
       setNotice(parts.join(', '))
@@ -693,6 +700,25 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
+      {added && !added.open && (
+        <div className="recovery-bar added-bar" role="status">
+          <span>
+            Added {(added.media.length + added.audio.length).toLocaleString()} file{added.media.length + added.audio.length === 1 ? '' : 's'}. Titles can be shown instead of file names.
+          </span>
+          <button onClick={() => setAdded({ ...added, open: true })}>Give them titles…</button>
+          <button className="icon" aria-label="Dismiss" onClick={() => setAdded(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+      {added?.open && (
+        <TitlesDialog
+          media={((ids) => media.filter((m) => ids.has(m.id)))(new Set(added.media))}
+          audio={((ids) => audio.filter((t) => ids.has(t.id)))(new Set(added.audio))}
+          onApply={renameAdded}
+          onClose={() => setAdded(null)}
+        />
+      )}
       {recovered && (
         <div className="recovery-bar" role="status">
           <span>

@@ -2,10 +2,13 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
+import { displayTitle, titleTip } from '../../../shared/titles'
 import { useSelection } from '../selection'
+import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { FilterBar } from './FilterBar'
 import { Thumb } from './Thumb'
+import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
 
 type Updater = (fn: (m: MediaItem[]) => MediaItem[]) => void
@@ -89,6 +92,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const handlers = useMemo(
     () => ({
       patch: (id: string, p: Partial<MediaItem>) => onChange((list) => list.map((m) => (m.id === id ? { ...m, ...p } : m))),
+      rename: (id: string, text: string) => renameMedia(new Map([[id, text]])),
       remove: (id: string) => onChange((list) => list.filter((m) => m.id !== id)),
       click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
       dragStart: (id: string) => setDragId(id),
@@ -258,6 +262,7 @@ interface CardProps {
   duration: number
   h: {
     patch: (id: string, p: Partial<MediaItem>) => void
+    rename: (id: string, text: string) => void
     remove: (id: string) => void
     click: (e: React.MouseEvent, id: string) => void
     dragStart: (id: string) => void
@@ -316,8 +321,8 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         )}
       </div>
       <div className="card-body">
-        <div className="name" title={item.path}>
-          {item.name}
+        <div className="name">
+          <TitleEdit shown={displayTitle(item)} title={item.title} name={item.name} tip={titleTip(item)} onRename={(t) => h.rename(item.id, t)} />
         </div>
         <div className="row small">
           <input

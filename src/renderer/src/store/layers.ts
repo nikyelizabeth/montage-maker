@@ -4,6 +4,7 @@ import { clipPanel, fittedBox, newLayerId, targetRect, updateLayers } from '../.
 import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
 import type { Layer, OverlayPreset, ShapeType } from '../../../shared/montage/model'
 import { OVERLAY_PRESETS } from '../../../shared/montage/overlayPresets'
+import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, MediaItem, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import * as store from './project'
@@ -86,7 +87,7 @@ export async function addLayerFiles(paths: string[]): Promise<string[]> {
       const id = newLayerId(layers)
       const aspect = item.width > 0 && item.height > 0 ? item.width / item.height : 1
       const { start, duration } = timing(p, item.kind === 'image' ? null : item.naturalDuration)
-      layers.push({ id, name: item.name, sourceId: item.id, target: 'frame', start, duration, ...fittedBox(aspect, W / H, 0.4), end: 'loop' })
+      layers.push({ id, name: displayTitle(item), sourceId: item.id, target: 'frame', start, duration, ...fittedBox(aspect, W / H, 0.4), end: 'loop' })
       ids.push(id)
     }
     d.layerMedia = castDraft(media)

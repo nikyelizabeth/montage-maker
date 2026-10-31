@@ -2822,3 +2822,86 @@ button.link:hover {
   font-size: 12px;
   padding: 0 4px;
 }
+
+/* Display titles */
+.title-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.title-pen {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0;
+}
+.title-edit:hover .title-pen,
+.title-pen:focus-visible {
+  opacity: 1;
+}
+.title-input {
+  width: 100%;
+  padding: 1px 4px;
+  font-size: 12px;
+}
+.title-fields {
+  margin: 6px 0 10px;
+}
+.title-fields .hint {
+  margin-top: 2px;
+}
+.title-prompt {
+  z-index: 210;
+  width: 300px;
+  padding: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.title-prompt label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.title-prompt .row {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.titles-dialog {
+  width: 620px;
+}
+.titles-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0;
+}
+.titles-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.titles-row .badge {
+  position: static;
+  min-width: 46px;
+  text-align: center;
+}
+.titles-row input {
+  flex: 1;
+}
+.badge.audio {
+  background: var(--audio);
+}

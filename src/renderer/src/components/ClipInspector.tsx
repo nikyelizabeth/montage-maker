@@ -3,7 +3,9 @@ import { locate, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
-import type { FilterPreset, Flip } from '../../../shared/types'
+import type { FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import { renameClips, renameMedia } from '../store/titles'
+import { TitleFields } from './TitleEdit'
 import { applyFields, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
@@ -100,6 +102,9 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       applyFields(scope, { rules: { [cat]: v } }, CATEGORY_TITLES[cat], coalesce ? key(cat) : undefined)
     }
   const mask = common(clips, (c) => String(!!c.overlayMask))
+  const sources = [...new Set(clips.map((c) => c.sourceId).filter((id): id is string => !!id))].map((id) => media.get(id)).filter((m): m is MediaItem => !!m)
+  const titles = common(clips, (c) => c.title ?? '')
+  const useTitle = titles === MIXED ? 'mixed' : titles || undefined
   const effective = clips.length === 1 ? layersOverClip(project, effectiveArrangement(project), clips[0].id) : null
 
   const setCrop = (patch: Partial<Rect>): void => {
@@ -123,6 +128,17 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
         {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}. Changes are one undo step each.
       </p>
+      {scope === 'selected' && sources.length > 0 && (
+        <TitleFields
+          file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
+          sourceTitle={sources.length === 1 ? sources[0].title : null}
+          useTitle={useTitle}
+          useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
+          sourceLabel="file"
+          onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
+          onUse={(text) => renameClips(scopeRefs(scope), text)}
+        />
+      )}
 
       <label className="field">
         <span>Photo length (s)</span>

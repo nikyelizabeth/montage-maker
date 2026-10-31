@@ -50,6 +50,12 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Samples: a small canvas drawn only while open, at the real look: filters split original/filtered (WebGL, CSS fallback), transitions animated at their real length, overlay presets live.
   - Export: preset layers that differ only in when they show are one FFmpeg chain enabled at each of their times, and layers blending the same way that don't touch are drawn on one transparent canvas and blended once. Neither ever changes what is on top. The estimator counts merged chains and blended pixels per blend mode, and filter, shaped-transition and mask costs where they run.
   - Jobs no longer report "Resumed" just because checking thousands of inputs took a while.
+- A6: display titles (`src/shared/titles.ts`, `src/renderer/src/store/titles.ts`, `components/TitleEdit.tsx`, `ContextMenu.tsx`, `TitlesDialog.tsx`).
+  - Titles on media files and audio tracks (shown wherever the file is used in the project) and on single uses: a timeline clip or a piece of music. What shows: the use's title, else the file's title, else a future Library title (a reserved argument of `displayTitle`), else the file name. File names and paths are kept separately and never change.
+  - Where: inline rename (double-click or ✎) on library cards and audio tracks; "Title of this clip / of the file" in the clip inspector and the music piece fields; right-click on a timeline clip or music piece (title this use or every selected clip, rename the file in this project, clear, select every use); after adding files, a bar offers "Give them titles…" for the new files.
+  - Timeline labels and tooltips, layer names, mixer track names and Convert cards use the shown title; tooltips also give the file. Library search matches titles as well as paths.
+  - Each rename is one undo step (the added-files dialog is one step for all of them). Titles are saved in the project, so they are encrypted with it when encryption is on.
+  - Titles are not part of cache keys or `recipeHash`, and the export job id hashes the project without titles, so renaming never invalidates segments or makes an export look new.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -87,6 +93,9 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
     - Blend groups as well: compose 68 s, then 72 s on a rerun (11 s with the overlay rule off). A synthetic graph of the same shape: 195 → 25 ms per frame; the canvas result matched one-blend-per-layer to within 1 level (PSNR 66 dB). A frame of the real export looked the same before and after.
     - Estimate from built-in rates only (no records), after recalibrating the per-chain rate from these runs: 75 s total / 56 s compose against 95 s / 72 s actual.
   - A false "Resumed" note seen during the first run did not appear after the fix.
+- A6: typecheck clean (also with unused-code checks), 128/128 tests (3 new in `test/titles.test.ts`: display order and title cleaning; search by title; clip titles kept through split, duplicate and effect resolution, `recipeHash` unchanged by titles, and `untitled()` removing every title), build succeeds.
+  - In the app (dev build, isolated data, disposable test project): renaming a library card changed its card and both timeline uses; search found it by title; right-click on a clip → "Title this clip…" titled that use only, and the inspector then showed both fields; a file title set in the inspector did not override the clip's own title; undo and redo stepped through each change; right-click on music renamed the track (audio panel too) and titled the piece, after which "Clear this piece's title" appeared; adding two copied sample files showed the bar, its dialog titled both, and one undo removed both.
+  - Saved and reopened: titles and original file names both in the file; on reopen all titles showed and the project was not marked changed.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -108,6 +117,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Effect samples: the CSS fallback (no WebGL2) was not tested; an overlay pool's sample shows its first preset only.
 - Each effect card has an (i) help tip; the help text was reviewed in the code, not with a user.
 - Effect editing was timed in the dev build with the test harness, not on a slower machine.
+- Titles live in each project; there is no shared Library title yet (Phase C). Convert lists files from its own scan, so it shows file names unless the item carries a title.
+- The added-files bar appears together with the existing "Add new items to panels" dialog; the bar stays until dismissed, so titles can be given after placing the files.
+- Library search filters media cards; the audio track list is not filtered by search.
+- That export output is unchanged by titles is argued from the hashes (unit tests), not by re-exporting after a rename.
 
 ## Next steps
-- A6 display titles, then A7–A11, then B1 verification matrix and B2 packaging (STOP after B2).
+- A7 mixer and EQ, then A8–A11, then B1 verification matrix and B2 packaging (STOP after B2).

@@ -14,6 +14,7 @@ import {
 import { parseResolution } from '../../../shared/montage/layouts'
 import type { BlendMode, Layer, LayerEnd, OverlayPreset, OverlayPresetKind, ShapeStyle, ShapeType } from '../../../shared/montage/model'
 import { OVERLAY_PRESETS, PRESET_KINDS, PRESET_LOOP } from '../../../shared/montage/overlayPresets'
+import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
@@ -226,7 +227,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   const clipName = (id: string): string => {
     const c = places.get(id)?.clip
     const m = c?.sourceId ? p.media.find((x) => x.id === c.sourceId) : undefined
-    return m ? m.name : id
+    return m ? displayTitle(m, c) : id
   }
 
   const setSize = (key: 'w' | 'h', v: number): void => {

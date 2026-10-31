@@ -13,6 +13,10 @@ import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } f
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
+import { displayTitle, titleTip } from '../../../shared/titles'
+import { ContextMenu, TitlePrompt } from './ContextMenu'
+import type { MenuItem } from './Menu'
 
 interface SceneInfo {
   id: string
@@ -229,6 +233,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -368,7 +374,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.beginPath()
           c.rect(x + 3, y, w - 6, rowH)
           c.clip()
-          c.fillText(`${marks}${b.item?.name ?? 'black'}`, x + 4, y + rowH / 2)
+          c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
           c.restore()
         }
       }
@@ -579,7 +585,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.rect(x + 2, my, w - 4, MUSIC_H)
         c.clip()
         c.fillStyle = col.text
-        c.fillText(`${muted ? '🔇 ' : ''}${track?.name ?? 'Missing track'}`, x + 4, my + 9)
+        c.fillText(`${muted ? '🔇 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
         c.restore()
       }
     })
@@ -883,10 +889,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
       tip = hit
         ? [
-            track?.name ?? 'Missing track',
+            track ? titleTip(track, hit.m.clip) : 'Missing track',
             `${formatTime(hit.m.start)} · ${hit.m.clip.duration.toFixed(2)}s from ${formatTime(hit.m.clip.in)} in the track`,
             hit.m.crossfade > 0 ? `Crossfades in over ${hit.m.crossfade.toFixed(2)}s` : '',
-            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes' : ''
+            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes · right-click to rename' : 'Right-click to rename'
           ]
             .filter(Boolean)
             .join('\n')
@@ -910,7 +916,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const near = editable && b.ref && ((!b.early && Math.abs(xOf(b.x0) - x) <= EDGE_PX) || (!b.cut && Math.abs(xOf(b.x1) - x) <= EDGE_PX))
         cursor = near ? 'ew-resize' : editable && b.ref ? 'grab' : 'default'
         tip = [
-          `${b.item?.name ?? 'Black'}`,
+          b.item ? titleTip(b.item, c) : 'Black',
           `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
           c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
           c.dynamic ? `Flashing filters (${c.dynamic.options.length} looks)` : '',
@@ -996,6 +1002,78 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     hover(x, y)
     requestDraw()
+  }
+
+  // ---- Right-click: titles ----
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    const el = scroller.current!
+    const rect = el.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const at = { x: e.clientX, y: e.clientY }
+    const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
+      setPrompt({ ...at, heading, value, placeholder, hint, onApply })
+    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+      const hit = musicAt(x)
+      const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
+      if (!hit || !track) return
+      const piece = hit.m.clip
+      if (editable) {
+        selectMusic(piece.id)
+        clearSelection()
+      }
+      const items: MenuItem[] = []
+      if (editable)
+        items.push({
+          label: 'Title this piece of music…',
+          onSelect: () => ask('Title of this piece of music', piece.title ?? '', displayTitle(track), `Only this piece. File: ${track.name}`, (t) => renameMusicClip(piece.id, t))
+        })
+      items.push({
+        label: `Rename “${displayTitle(track)}” in this project…`,
+        onSelect: () => ask('Title of the track', track.title ?? '', track.name, `Shown wherever the track is used. The file keeps its name (${track.name}).`, (t) => renameTracks(new Map([[track.id, t]])))
+      })
+      if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
+      setMenu({ ...at, items })
+      return
+    }
+    if (x < LABEL_W) return
+    const r = rowAt(y)
+    const b = r >= 0 ? blockAt(model.rows[r], timeAt(x)) : null
+    const item = b?.item
+    if (!b || !item) return
+    let refs: ClipRef[] = []
+    if (b.ref && editable) {
+      const keys = getSelection().keys
+      if (keys.has(b.key)) refs = allRefs(a).filter((ref) => keys.has(refKey(ref)))
+      else {
+        setSelection([b.key], b.key)
+        refs = [b.ref]
+      }
+    }
+    const raw = store.getState().project.arrangement
+    const own = refs.map((ref) => locate(raw, ref)?.clip.title ?? '')
+    const same = own.every((t) => t === own[0])
+    const items: MenuItem[] = []
+    if (refs.length)
+      items.push({
+        label: refs.length === 1 ? 'Title this clip…' : `Title the ${refs.length.toLocaleString()} selected clips…`,
+        onSelect: () =>
+          ask(
+            refs.length === 1 ? 'Title of this clip' : `Title of ${refs.length.toLocaleString()} clips`,
+            same ? own[0] : '',
+            displayTitle(item),
+            `Only ${refs.length === 1 ? 'this use' : 'these uses'} of the file. File: ${item.name}`,
+            (t) => renameClips(refs, t)
+          )
+      })
+    items.push({
+      label: `Rename “${displayTitle(item)}” in this project…`,
+      onSelect: () => ask('Title of the file', item.title ?? '', item.name, `Shown wherever the file is used. The file keeps its name (${item.name}).`, (t) => renameMedia(new Map([[item.id, t]])))
+    })
+    if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
+    if (editable && b.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => selectMatching('source') })
+    setMenu({ ...at, items })
   }
 
   // ---- Keys (while the timeline has focus) ----
@@ -1128,10 +1206,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerCancel={onPointerUp}
           onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
           onKeyDown={onKeyDown}
+          onContextMenu={onContextMenu}
         >
           <div style={{ width: contentW, height: contentH }} />
         </div>
       </div>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
     </footer>
   )
 }

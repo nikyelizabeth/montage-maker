@@ -44,6 +44,8 @@ export interface ClipInstance {
   filter: FilterName
   /** Seconds into the source where playback starts (a continued, split or trimmed clip). */
   in?: number
+  /** Title of this use only (over the media's title and file name; see `displayTitle`). */
+  title?: string
   /** Mirrors this clip inside its panel (on top of the panel's own flip). */
   flip?: Flip
   /** Part of the source picture to use, 0..1 of its width and height. */
@@ -81,6 +83,8 @@ export interface MusicClip {
   /** Seconds into the track. */
   in: number
   duration: number
+  /** Title of this piece only (over the track's title and file name). */
+  title?: string
   gain?: number
   fadeIn?: number
   fadeOut?: number

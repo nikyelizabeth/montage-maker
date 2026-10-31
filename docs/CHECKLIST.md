@@ -9,7 +9,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] A3 Transitions (10 kinds, pools, weights, every Nth, probability, boundary editing, clamping)
 - [x] A4 Overlay presets (11 procedural), clip target, blend modes, pools, inheritance
 - [x] A5 Effect UI (Quick/Advanced), multi-select, previews, help, performance, estimator terms
-- [ ] A6 Display titles
+- [x] A6 Display titles
 - [ ] A7 Mixer, EQ, normalization/limiter, monitor volume
 - [ ] A8 Audio quality (export, Convert, Split / Trim)
 - [ ] A9 Equal-part export

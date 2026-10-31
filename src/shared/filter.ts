@@ -1,3 +1,4 @@
+import { matchesWords } from './titles'
 import { GIF_EXTS, IMAGE_EXTS, VIDEO_EXTS, type MediaItem, type MediaKind } from './types'
 
 export interface LibraryFilter {
@@ -74,7 +75,7 @@ export function makeMatcher(f: LibraryFilter): (m: MediaItem) => boolean {
     (!kinds.size || kinds.has(m.kind)) &&
     (!exts.size || exts.has(extOf(m.path))) &&
     (!f.missingOnly || !!m.missing) &&
-    (!words.length || words.every((w) => m.path.toLowerCase().includes(w))) &&
+    matchesWords(words, m) &&
     inRange(m.naturalDuration, f.minDuration, f.maxDuration) &&
     inRange(m.width, f.minWidth, f.maxWidth) &&
     inRange(m.height, f.minHeight, f.maxHeight) &&

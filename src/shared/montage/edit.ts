@@ -1,3 +1,4 @@
+import { cleanTitle } from '../titles'
 import type { FilterName, Flip, MediaItem, Transition } from '../types'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
@@ -272,6 +273,8 @@ export interface ClipFields {
   overlayMask?: boolean
   /** Whole effect settings per category (null: Reset to inherited). */
   rules?: ClipRules
+  /** This use's title; null or empty shows the media's title again. */
+  title?: string | null
 }
 
 export interface ClipRules {
@@ -287,6 +290,11 @@ export function setClipFields(c: ClipInstance, f: ClipFields): void {
   if (f.overlayMask !== undefined) {
     if (f.overlayMask) c.overlayMask = true
     else delete c.overlayMask
+  }
+  if (f.title !== undefined) {
+    const t = f.title ? cleanTitle(f.title) : undefined
+    if (t) c.title = t
+    else delete c.title
   }
   if (f.transition !== undefined) setScope(c, 'transition', f.transition ? transitionScope(f.transition) : null)
   if (f.gain !== undefined) {

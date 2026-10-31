@@ -8,6 +8,9 @@ import { activePreview, usePreviewState } from '../preview/active'
 import { MAX_PANEL_CHANNELS } from '../preview/audio'
 import { placedMusic, removeSelectedMusic, resetMusic, setMusicClip, splitMusicAt, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
+import { renameMusicClip, renameTracks } from '../store/titles'
+import { displayTitle } from '../../../shared/titles'
+import { TitleFields } from './TitleEdit'
 
 const DEFAULT_LENGTH = 0.5
 
@@ -267,10 +270,10 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
         {p.audio.map((t, k) => (
           <DbSlider
             key={t.id}
-            label={t.name}
+            label={displayTitle(t)}
             value={t.gain ?? 0}
             onChange={(gain) =>
-              store.edit(`Volume of ${t.name}`, (d) => {
+              store.edit(`Volume of ${displayTitle(t)}`, (d) => {
                 if (gain) d.audio[k].gain = gain
                 else delete d.audio[k].gain
               }, { coalesce: `track-gain:${t.id}` })
@@ -369,8 +372,19 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
     <fieldset>
       <legend>Music clip</legend>
       <p className="muted small">
-        {track?.name ?? 'Missing track'} · from {c.in.toFixed(2)} s for {c.duration.toFixed(2)} s · starts at {start.toFixed(2)} s
+        {track ? displayTitle(track, c) : 'Missing track'} · from {c.in.toFixed(2)} s for {c.duration.toFixed(2)} s · starts at {start.toFixed(2)} s
       </p>
+      {track && (
+        <TitleFields
+          file={track.name}
+          sourceTitle={track.title}
+          useTitle={c.title}
+          useLabel="piece of music"
+          sourceLabel="track"
+          onSource={(text) => renameTracks(new Map([[track.id, text]]))}
+          onUse={(text) => renameMusicClip(c.id, text)}
+        />
+      )}
       <DbSlider label="Volume" value={c.gain ?? 0} onChange={(gain) => setMusicClip(c.id, { gain: gain || undefined }, 'Music clip volume', `music:${c.id}:gain`)} />
       {num('Fade in', c.fadeIn, 'fadeIn', c.duration)}
       {num('Fade out', c.fadeOut, 'fadeOut', c.duration)}

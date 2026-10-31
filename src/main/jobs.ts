@@ -32,6 +32,7 @@ import { generateArrangement, needsRegenerate } from '../shared/montage/generate
 import { normalizeProject } from '../shared/montage/migrate'
 import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobEstimate, JobMeasurement, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
+import { untitled } from '../shared/titles'
 import type { MediaItem, Project, RenderProgress } from '../shared/types'
 
 const LOW_DISK_BYTES = 300e6
@@ -440,7 +441,7 @@ export function renderSnapshot(input: Project, outputDir: string, request?: Expo
     batches = Array.from({ length: count }, (_, index) => ({ index }))
     title = count > 1 ? `Montage · ${count} videos` : 'Montage video'
   }
-  const id = createHash('sha1').update(JSON.stringify([project, outputDir, request ?? null, batches])).digest('hex')
+  const id = createHash('sha1').update(JSON.stringify([untitled(project), outputDir, request ?? null, batches])).digest('hex')
   return { project, outputDir, batches, request, id, title }
 }
 
