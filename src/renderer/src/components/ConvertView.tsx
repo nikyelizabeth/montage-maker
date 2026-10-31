@@ -22,6 +22,7 @@ import { useSelection } from '../selection'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { FilterBar } from './FilterBar'
 import { ScanStatus } from './MediaLibrary'
+import { PlainOutputNote } from './ProtectionDialogs'
 import { Thumb } from './Thumb'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -487,6 +488,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
                 </ul>
               )}
               <p className="muted small">{describe(s)}</p>
+              <PlainOutputNote paths={plan.ok.map((m) => m.path)} />
             </>
           )}
           {error && <p className="error small">{error}</p>}

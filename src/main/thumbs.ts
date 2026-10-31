@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { isProtectedPath } from '../shared/library'
 import { runFfmpeg } from './ffmpeg'
+import { cacheDir, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
 import { openImage } from './images'
 import { scheduler, type Priority } from './scheduler'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
@@ -28,6 +30,7 @@ export function thumbnail(file: string, priority: Priority = 'interactive'): Pro
 const THUMB_VERSION = 1
 
 async function make(file: string, priority: Priority): Promise<string | null> {
+  if (isProtectedPath(file)) return makeProtected(file, priority)
   const info = await stat(file).catch(() => null)
   if (!info) return null
   const dir = thumbsDir()
@@ -63,5 +66,41 @@ async function make(file: string, priority: Priority): Promise<string | null> {
       await rm(part, { force: true })
       return null
     }
+  })
+}
+
+/**
+ * Thumbnails of encrypted Library items are kept encrypted with their area's key inside the Library,
+ * keyed by item and version. Photos are decoded in memory; videos need a temporary decrypted copy
+ * (none in strict mode, so they get no thumbnail).
+ */
+async function makeProtected(file: string, priority: Priority): Promise<string | null> {
+  const r = await resolveProtected(file)
+  if (!r) return null
+  const key = createHash('sha1').update(`${r.a.id}|${r.a.version}|v${THUMB_VERSION}`).digest('hex')
+  const out = path.join(cacheDir(r.s, r.domain, 'thumbs'), `${key}.jpg.mmenc`)
+  if (existsSync(out)) return out
+  return scheduler.run({ lane: 'thumb', priority, threads: 1, memMB: 64 }, async () => {
+    let jpeg: Buffer | null = null
+    if (IMAGE_EXTS.includes(path.extname(file).toLowerCase())) {
+      const img = await openImage(file).catch(() => null)
+      jpeg = img ? await img.resize(SIZE, SIZE, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#1a1d24' }).jpeg({ quality: 72 }).toBuffer().catch(() => null) : null
+    } else {
+      const part = await stagingTemp(r.domain, '.jpg').catch(() => null)
+      if (!part) return null
+      try {
+        for (const seek of ['1', '0']) {
+          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', `scale=${SIZE}:-2`, '-q:v', '5', '-threads', '1', part]).catch(() => {})
+          if (existsSync(part)) break
+        }
+        jpeg = existsSync(part) ? await readFile(part) : null
+      } finally {
+        await rm(part, { force: true }).catch(() => {})
+      }
+    }
+    if (!jpeg?.length) return null
+    await writeEncrypted(out, r.domain, jpeg)
+    jpeg.fill(0)
+    return out
   })
 }

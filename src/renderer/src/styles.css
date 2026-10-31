@@ -3480,6 +3480,20 @@ button.strip-label {
   color: var(--muted);
   cursor: default;
 }
+button.lib-place.locked:not(:disabled) {
+  cursor: pointer;
+}
+.lib-protect {
+  padding: 0 4px;
+}
+.lib-protect .column {
+  gap: 4px;
+}
+.recovery-key code {
+  font-size: 15px;
+  letter-spacing: 1px;
+  user-select: all;
+}
 .lib-folder-row {
   display: flex;
   align-items: center;

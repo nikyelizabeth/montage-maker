@@ -62,7 +62,9 @@ test('folders: create, rename, move without cycles, and only empty ones are remo
   assert.match(applyOp(all, { op: 'deleteFolder', id: 'A' }, newId).error!, /not empty/)
   assert.match(applyOp(all, { op: 'deleteFolder', id: 'S' }, newId).error!, /protection/)
   assert.equal(applyOp(all, { op: 'deleteFolder', id: c.created! }, newId).error, undefined)
-  assert.equal(applyOp(all, { op: 'renameFolder', id: 'S', name: 'Visible' }, newId).changed.sort().join(), ['D', null].sort().join())
+  // The protected folder's real name is only in its own (encrypted) index; the outside entry keeps its label.
+  assert.deepEqual(applyOp(all, { op: 'renameFolder', id: 'S', name: 'Visible' }, newId).changed, ['D'])
+  assert.equal(plain.folders.find((f) => f.id === 'S')!.name, 'S')
 })
 
 test('a subfolder of a protected folder is created in that area’s index', () => {

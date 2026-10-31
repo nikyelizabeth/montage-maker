@@ -29,6 +29,7 @@ import { reportPlaying } from '../store/playback'
 import { editSplit, getSplit, openSplitFile, patchSplit, useSplit } from '../store/split'
 import { mediaUrl } from '../util'
 import { timeRange } from './ExportEstimate'
+import { PlainOutputNote } from './ProtectionDialogs'
 
 const DEBOUNCE_MS = 500
 const MAX_ROWS = 500
@@ -678,6 +679,7 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
             {result.targets.existing.length.toLocaleString()} existing file{result.targets.existing.length === 1 ? '' : 's'} will be replaced (never the source).
           </p>
         )}
+        <PlainOutputNote paths={[file]} />
 
         <h3>Planned files</h3>
         {problem ? (

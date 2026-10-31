@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
@@ -63,7 +63,7 @@ const sumTo = (labels: string[], total: number): string =>
     : `${labels.join('')}amix=inputs=${labels.length}:normalize=0:duration=longest:dropout_transition=0,apad=whole_len=${total},atrim=end_sample=${total}[out]`
 
 async function hasSound(file: string, signal: AbortSignal): Promise<boolean> {
-  const st = await stat(file).catch(() => null)
+  const st = await mediaStat(file)
   if (!st) return false
   const meta = await getMeta(file, st.size, Math.round(st.mtimeMs))
   if (meta) return meta.hasAudio

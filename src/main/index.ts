@@ -15,7 +15,18 @@ import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
-import { serveFile } from './mediaProtocol'
+import { serveFile, serveReader } from './mediaProtocol'
+import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
+import {
+  createProtectedFolder,
+  dismissAllInterrupted,
+  importInterruptedAgain,
+  lockShared,
+  recoverShared,
+  setStrict,
+  setupShared,
+  unlockShared
+} from './library/protect'
 import {
   cancelProxies,
   clearProxies,
@@ -67,7 +78,7 @@ import {
   splitEstimate,
   jobsRunning
 } from './jobs'
-import { probeSplitSource } from './split'
+import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings } from '../shared/split'
 import { keyring } from './keyring'
 import {
@@ -101,7 +112,7 @@ import {
   setPrepPolicy,
   stopPreparation
 } from './library/prepare'
-import { PREP_POLICIES, type LibraryOp, type PrepPolicy } from '../shared/library'
+import { PREP_POLICIES, isProtectedPath, type LibraryOp, type PrepPolicy } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -540,6 +551,23 @@ function registerIpc(): void {
     return relinkAssets(ids.map(str), res.filePaths[0])
   })
   handle('library:emptyRemoved', () => emptyRemoved())
+  // Passwords pass through here to the key derivation only; they are never stored or logged.
+  handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
+  handle('library:protectUnlock', (_e, password: string) => unlockShared(str(password)))
+  handle('library:protectRecover', (_e, recoveryKey: string, next: string) => recoverShared(str(recoveryKey), str(next)))
+  handle('library:protectLock', () => lockShared())
+  handle('library:newProtectedFolder', (_e, name: string, parent: string | null) => createProtectedFolder(str(name), parent ? str(parent) : null))
+  handle('library:setStrict', async (_e, on: boolean) => {
+    await setStrict(!!on)
+    // Steps skipped under strict mode are done once it's off.
+    if (!on) await forgetSteps([])
+  })
+  handle('library:importInterrupted', (e) =>
+    importInterruptedAgain((p) => {
+      if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
+    })
+  )
+  handle('library:dismissInterrupted', () => dismissAllInterrupted())
 
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
   handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null } = {}) => {
@@ -725,8 +753,8 @@ function registerIpc(): void {
       const src = await probeSplitSource(str(file))
       if (!src.streams.some((s) => s.type === 'video' || s.type === 'audio')) return { error: 'This file has no video or sound.' }
       return { source: src }
-    } catch {
-      return { error: 'The file can’t be read as video or sound.' }
+    } catch (err) {
+      return { error: sourceProblem(err) }
     }
   })
   /** One split estimate per window at a time, like export estimates. */
@@ -810,6 +838,9 @@ app.whenReady().then(async () => {
         closeTextWorker()
         stopPreparation()
         forgetPathHashes()
+        // Locking the app locks protected Library folders too (and removes their temporary copies).
+        keyring.lockAll()
+        void clearStaging()
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
@@ -842,6 +873,9 @@ app.whenReady().then(async () => {
   })
   await ensureSettings()
   void cleanStaleWork()
+  // Temporary decrypted copies left by a crash; strict mode is read from the Library each time.
+  await cleanStaleStaging()
+  configureAccess({ strict: async () => (await currentLibrary())?.manifest.strict ?? false })
   // Cached segments and proxies are plain video, so with encryption on they never outlive a session.
   if (isEncrypted()) {
     await clearRenderCache()
@@ -875,6 +909,15 @@ app.whenReady().then(async () => {
       const data = await readThumbnail(filePath).catch(() => null)
       return data ? new Response(new Uint8Array(data), { headers: { 'content-type': 'image/jpeg' } }) : new Response(null, { status: 404 })
     }
+    // Encrypted Library items and their encrypted thumbnails / preview copies are decrypted as they're read.
+    if (isProtectedPath(filePath) || filePath.endsWith('.mmenc')) {
+      if (isLocked()) return new Response(null, { status: 403 })
+      const r = isProtectedPath(filePath) ? await resolveProtected(filePath) : null
+      if (isProtectedPath(filePath) && !r) return new Response(null, { status: 403 })
+      const reader = await openEncrypted(r ? r.file : filePath).catch(() => null)
+      if (!reader) return new Response(null, { status: 403 })
+      return serveReader(req, reader, r ? r.a.originalName : filePath.slice(0, -'.mmenc'.length))
+    }
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
   })
@@ -895,8 +938,10 @@ app.on('window-all-closed', () => {
   sampling?.abort()
   closeTextWorker()
   const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
-  void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(() => {
+  void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(async () => {
     abortAllJobs()
+    // Copies a process still holds are removed at the next start.
+    await clearStaging().catch(() => {})
     if (process.platform !== 'darwin') app.quit()
   })
 })

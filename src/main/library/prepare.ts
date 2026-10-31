@@ -1,11 +1,13 @@
 import { stat } from 'node:fs/promises'
-import { PREP_VERSION, requeue, sourceKey, stepsNeeded, type Asset, type DomainIndex, type PrepPolicy, type PrepStatus, type PrepStep } from '../../shared/library'
+import { PREP_VERSION, isProtectedPath, requeue, sourceKey, stepsNeeded, type Asset, type DomainIndex, type PrepPolicy, type PrepStatus, type PrepStep } from '../../shared/library'
 import { probeMedia } from '../ffmpeg'
 import { imageCaptureDate, imageMeta } from '../images'
+import { keyring } from '../keyring'
 import { prepareProxy, waveform } from '../proxies'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
-import { assetPath, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
+import { StrictModeError } from './access'
+import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
 import type { LibraryStore } from './store'
 
 /**
@@ -190,7 +192,8 @@ async function loop(): Promise<void> {
         a.prep = more ? 'queued' : 'ready'
         delete a.prepError
       } catch (err) {
-        if (ac.signal.aborted) a.prep = 'queued'
+        // Its protected folder was locked mid-step: it waits for the next unlock.
+        if (ac.signal.aborted || (ix.domain && !keyring.isUnlocked(ix.domain))) a.prep = 'queued'
         else {
           a.prep = 'attention'
           a.prepError = friendly(err, assetPath(s, a))
@@ -245,24 +248,43 @@ function done(a: Asset, step: PrepStep): void {
   a.prepared = { v: PREP_VERSION, source: key, version: a.version, steps: [...new Set([...prev, step])] }
 }
 
+/**
+ * Encrypted items are read through the access layer (their thumbnails, sound outlines and preview
+ * copies are stored encrypted). In strict mode, steps that would need a temporary decrypted copy are
+ * skipped and left undone, so they happen if strict mode is turned off.
+ */
 async function prepareAsset(s: LibraryStore, a: Asset, steps: PrepStep[], signal: AbortSignal): Promise<void> {
-  const file = assetPath(s, a)
-  // Encrypted copies are prepared through the access layer; until then they wait.
-  if (!file) throw new Error('This item is encrypted and is prepared when it is opened.')
+  const file = assetSrc(s, a)
+  if (!file) throw new Error('The file is missing.')
   for (const step of steps) {
     if (signal.aborted) throw new Error('Cancelled.')
-    if (step === 'meta') await readDetails(file, a, signal)
-    else if (step === 'thumb') {
-      if (!(await thumbnail(file, 'background'))) throw new Error('No picture could be read from this file.')
-    } else if (step === 'wave') await waveform(file)
-    else if (step === 'proxy') await prepareProxy({ path: file, kind: a.kind === 'audio' ? 'audio' : a.kind }, signal)
+    try {
+      if (step === 'meta') await readDetails(file, a, signal)
+      else if (step === 'thumb') {
+        if (!(await thumbnail(file, 'background'))) {
+          if (await strictBlocks(a)) continue
+          throw new Error('No picture could be read from this file.')
+        }
+      } else if (step === 'wave') {
+        if (!(await waveform(file)) && (await strictBlocks(a))) continue
+      } else if (step === 'proxy') await prepareProxy({ path: file, kind: a.kind === 'audio' ? 'audio' : a.kind }, signal)
+    } catch (err) {
+      if (err instanceof StrictModeError) continue
+      throw err
+    }
     done(a, step)
   }
 }
 
+/** True when strict mode is why a protected video or sound file couldn't be read. */
+async function strictBlocks(a: Asset): Promise<boolean> {
+  return a.storage.type === 'object' && a.storage.encrypted && a.kind !== 'image' && !!(await currentLibrary())?.manifest.strict
+}
+
 /** Format, streams, length, size, rotation, sound and the capture date; notices changed files. */
 async function readDetails(file: string, a: Asset, signal: AbortSignal): Promise<void> {
-  const st = await stat(file)
+  // An encrypted copy inside the Library never changes; a referenced file may have.
+  const st = isProtectedPath(file) ? { size: a.size, mtimeMs: a.mtimeMs } : await stat(file)
   if (sourceKey({ size: st.size, mtimeMs: st.mtimeMs }) !== sourceKey(a)) {
     a.size = st.size
     a.mtimeMs = Math.round(st.mtimeMs)

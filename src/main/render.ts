@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
@@ -2017,7 +2018,7 @@ export async function checkInputs(project: Project, signal: AbortSignal): Promis
     paths,
     8,
     async (p) => {
-      const st = await stat(p).catch(() => null)
+      const st = await mediaStat(p)
       if (!st?.isFile()) {
         missing.push(p)
         return

@@ -2,8 +2,12 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { isProtectedPath } from '../shared/library'
+import { encryptFile } from './chunked'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
 import { openImage } from './images'
+import { keyring } from './keyring'
+import { cacheDir, readEncrypted, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
 import { scheduler } from './scheduler'
 import { proxiesDir } from './storage'
 import { IMAGE_EXTS, proxyKey } from '../shared/types'
@@ -54,6 +58,13 @@ export function onProxyReady(cb: (r: ProxyResult) => void): void {
 }
 
 async function target(r: ProxyRequest): Promise<string | null> {
+  if (isProtectedPath(r.path)) {
+    // Encrypted with the item's area key inside the Library, keyed by item and version.
+    const p = await resolveProtected(r.path)
+    if (!p) return null
+    const key = createHash('sha1').update(`${VERSION}|${p.a.id}|${p.a.version}|${r.kind}`).digest('hex')
+    return path.join(cacheDir(p.s, p.domain, 'proxies'), `${key}${proxyExt(r)}.mmenc`)
+  }
   const info = await stat(r.path).catch(() => null)
   if (!info) return null
   const key = createHash('sha1').update(`${VERSION}|${r.path}|${info.mtimeMs}|${info.size}`).digest('hex')
@@ -167,8 +178,13 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
   const out = await target(r)
   if (!out) throw new Error('File not found')
   if (existsSync(out)) return out
-  await mkdir(proxiesDir(), { recursive: true })
-  const part = `${out}.part${path.extname(out)}`
+  const prot = isProtectedPath(r.path) ? await resolveProtected(r.path) : null
+  let part: string
+  if (prot) part = await stagingTemp(prot.domain, proxyExt(r))
+  else {
+    await mkdir(proxiesDir(), { recursive: true })
+    part = `${out}.part${path.extname(out)}`
+  }
   await scheduler.run(
     { lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 },
     async () => {
@@ -218,7 +234,13 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         }
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')
-        await rename(part, out)
+        if (prot) {
+          const key = keyring.keyFor(prot.domain)
+          if (!key) throw new Error('The protected folder was locked.')
+          await mkdir(path.dirname(out), { recursive: true })
+          await encryptFile(key, Buffer.from(prot.domain, 'hex'), part, out, { signal })
+          await rm(part, { force: true })
+        } else await rename(part, out)
       } catch (err) {
         await rm(part, { force: true }).catch(() => {})
         throw err
@@ -248,10 +270,14 @@ export function waveform(file: string): Promise<Uint8Array | null> {
 async function makeWaveform(file: string): Promise<Uint8Array | null> {
   const proxy = await target({ path: file, kind: 'audio' })
   if (!proxy) return null
-  const out = proxy.replace(/\.m4a$/, '.peaks')
-  if (existsSync(out)) return new Uint8Array(await readFile(out))
-  await mkdir(proxiesDir(), { recursive: true })
-  const raw = `${out}.part.raw`
+  const prot = isProtectedPath(file) ? await resolveProtected(file) : null
+  const out = prot ? proxy.replace(/\.m4a\.mmenc$/, '.peaks.mmenc') : proxy.replace(/\.m4a$/, '.peaks')
+  if (prot) {
+    const held = await readEncrypted(out, prot.domain)
+    if (held) return new Uint8Array(held)
+  } else if (existsSync(out)) return new Uint8Array(await readFile(out))
+  if (!prot) await mkdir(proxiesDir(), { recursive: true })
+  const raw = prot ? await stagingTemp(prot.domain, '.raw') : `${out}.part.raw`
   try {
     await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, () =>
       runFfmpeg(['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le', raw])
@@ -268,7 +294,9 @@ async function makeWaveform(file: string): Promise<Uint8Array | null> {
       }
       peaks[i] = Math.min(255, Math.round((max / 32768) * 255))
     }
-    await writeFile(out, peaks)
+    buf.fill(0)
+    if (prot) await writeEncrypted(out, prot.domain, Buffer.from(peaks))
+    else await writeFile(out, peaks)
     return peaks
   } finally {
     await rm(raw, { force: true }).catch(() => {})

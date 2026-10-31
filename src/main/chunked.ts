@@ -145,7 +145,13 @@ export interface EncryptProgress {
  * Encrypts `src` into `dst` with bounded memory (one chunk at a time), writing `dst.part` first and
  * renaming when complete. Returns the plaintext size.
  */
-export async function encryptFile(domainKey: Buffer, domain: Buffer, src: string, dst: string, opts: { signal?: AbortSignal; onProgress?: EncryptProgress; chunkLog2?: number } = {}): Promise<number> {
+export async function encryptFile(
+  domainKey: Buffer,
+  domain: Buffer,
+  src: string,
+  dst: string,
+  opts: { signal?: AbortSignal; onProgress?: EncryptProgress; chunkLog2?: number; onPlain?: (chunk: Buffer) => void } = {}
+): Promise<number> {
   const h = makeHeader(domain, opts.chunkLog2)
   const key = fileKey(domainKey, h.fileId)
   const tmp = `${dst}.part`
@@ -162,6 +168,7 @@ export async function encryptFile(domainKey: Buffer, domain: Buffer, src: string
     for (let i = 0; i < n; i++) {
       if (opts.signal?.aborted) throw new Error('Cancelled.')
       const { bytesRead } = await input.read(buf, 0, h.chunkSize, i * h.chunkSize)
+      opts.onPlain?.(buf.subarray(0, bytesRead))
       const sealed = sealChunk(key, h, i, i === n - 1, buf.subarray(0, bytesRead))
       await output.write(sealed, 0, sealed.length, pos)
       pos += sealed.length

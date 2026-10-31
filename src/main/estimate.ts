@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat, statfs } from 'node:fs/promises'
+import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
 import { getHardware } from './hardware'
@@ -194,7 +195,7 @@ async function signaturesFor(paths: string[], signal: AbortSignal): Promise<{ ma
     todo,
     32,
     async (p) => {
-      const st = await stat(p).catch(() => null)
+      const st = await mediaStat(p)
       sigCache.set(p, { sig: st?.isFile() ? `${st.size}|${Math.round(st.mtimeMs)}` : null, at: Date.now() })
     },
     signal

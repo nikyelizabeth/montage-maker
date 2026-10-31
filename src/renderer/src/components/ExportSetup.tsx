@@ -6,6 +6,7 @@ import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/l
 import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
+import { PlainOutputNote } from './ProtectionDialogs'
 import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
@@ -418,6 +419,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </span>
             <button onClick={props.onChooseOutputDir}>Change…</button>
           </div>
+          <PlainOutputNote paths={[...project.media.map((m) => m.path), ...project.audio.map((a) => a.path)]} />
           <div className="row">
             <label className="field">
               <span>Name</span>

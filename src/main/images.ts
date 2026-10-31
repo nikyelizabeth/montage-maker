@@ -3,7 +3,9 @@ import type { Worker } from 'node:worker_threads'
 import sharp, { type Sharp } from 'sharp'
 import createImageWorker from './workers/image-worker?nodeWorker'
 import { CPU_COUNT } from './limits'
+import { isProtectedPath } from '../shared/library'
 import type { Budget } from '../shared/perf'
+import { localFile, protectedBuffer } from './protectedPaths'
 import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
 
 // libvips keeps its own decode cache; thousands of files would otherwise pile up in RAM.
@@ -95,8 +97,22 @@ export interface ImageMeta {
   hasAlpha: boolean
 }
 
+/** sharp's input: the path, or the decrypted bytes of an encrypted Library photo (kept in memory only). */
+export const sharpInput = async (file: string): Promise<string | Buffer> => (isProtectedPath(file) ? protectedBuffer(file) : file)
+
+/** HEIC decoding needs a file, so an encrypted HEIC is read from a temporary decrypted copy. */
+async function withHeifFile<T>(file: string, fn: (f: string) => Promise<T>): Promise<T> {
+  const l = await localFile(file)
+  try {
+    return await fn(l.file)
+  } finally {
+    l.release()
+  }
+}
+
 /** Reads dimensions from the file header without decoding pixels. */
 export async function imageMeta(file: string): Promise<ImageMeta> {
+  if (isHeif(file) && isProtectedPath(file)) return withHeifFile(file, imageMeta)
   if (isHeif(file)) {
     // libheif applies the container's rotation, so the header size is already upright.
     const m = await sharp(file, { failOn: 'none' })
@@ -107,7 +123,7 @@ export async function imageMeta(file: string): Promise<ImageMeta> {
     if (r.error) throw new Error(r.error)
     return { width: r.width!, height: r.height!, orientation: 1, hasAlpha: false }
   }
-  const m = await sharp(file, { failOn: 'none' }).metadata()
+  const m = await sharp(await sharpInput(file), { failOn: 'none' }).metadata()
   const orientation = m.orientation ?? 1
   const swap = orientation >= 5 && orientation <= 8
   return {
@@ -123,7 +139,8 @@ export async function imageMeta(file: string): Promise<ImageMeta> {
  * the original). Null when there is none or it can't be read.
  */
 export async function imageCaptureDate(file: string): Promise<string | null> {
-  const m = await sharp(file, { failOn: 'none' })
+  if (isHeif(file) && isProtectedPath(file)) return withHeifFile(file, imageCaptureDate)
+  const m = await sharp(await sharpInput(file), { failOn: 'none' })
     .metadata()
     .catch(() => null)
   if (!m?.exif) return null
@@ -137,11 +154,11 @@ export async function imageCaptureDate(file: string): Promise<string | null> {
 /** A sharp pipeline for any supported still image, already upright. */
 export async function openImage(file: string): Promise<Sharp> {
   if (isHeif(file)) {
-    const r = await heicPool.run({ op: 'heicDecode', file })
+    const r = await withHeifFile(file, (f) => heicPool.run({ op: 'heicDecode', file: f }))
     if (r.error || !r.data) throw new Error(r.error ?? 'Could not decode HEIC')
     return sharp(Buffer.from(r.data), { raw: { width: r.width!, height: r.height!, channels: 4 } })
   }
-  return sharp(file, { failOn: 'none', limitInputPixels: 0x3fff * 0x3fff }).rotate()
+  return sharp(await sharpInput(file), { failOn: 'none', limitInputPixels: 0x3fff * 0x3fff }).rotate()
 }
 
 /** True when FFmpeg can't read the file directly or would show it sideways. */

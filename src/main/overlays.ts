@@ -3,7 +3,9 @@ import { mkdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
-import { imageMeta, openImage } from './images'
+import { imageMeta, openImage, sharpInput } from './images'
+import { mediaStat } from './protectedPaths'
+import { isProtectedPath, protectedDisplayName } from '../shared/library'
 import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, type Timed } from './overlayMerge'
 import { classify } from './scan'
 import { renderCacheDir } from './storage'
@@ -38,23 +40,23 @@ export async function probeOverlayFiles(paths: string[]): Promise<{ items: Media
   const failed: string[] = []
   for (const file of paths) {
     const kind = classify(file)
-    const st = await stat(file).catch(() => null)
+    const st = await mediaStat(file)
     if (!st?.isFile() || !kind || kind === 'audio') {
       failed.push(file)
       continue
     }
-    const base = { id: randomUUID(), path: file, name: path.basename(file), durationOverride: null, filter: 'inherit' as const, panels: [], size: st.size, mtime: Math.round(st.mtimeMs) }
+    const base = { id: randomUUID(), path: file, name: isProtectedPath(file) ? protectedDisplayName(file) : path.basename(file), durationOverride: null, filter: 'inherit' as const, panels: [], size: st.size, mtime: Math.round(st.mtimeMs) }
     try {
       if (kind === 'image') {
         const m = await imageMeta(file)
-        const alpha = m.hasAlpha && !(await sharp(file, { failOn: 'none' }).stats()).isOpaque
+        const alpha = m.hasAlpha && !(await sharp(await sharpInput(file), { failOn: 'none' }).stats()).isOpaque
         items.push({ ...base, kind, naturalDuration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, alpha })
       } else {
         const p = await probeMedia(file)
         if (!p.hasVideo || !p.duration) throw new Error('no picture')
         let alpha = p.alpha
         // GIFs always decode with an alpha channel; only some use it.
-        if (kind === 'gif') alpha = !(await sharp(file, { failOn: 'none', animated: true, limitInputPixels: false }).stats()).isOpaque
+        if (kind === 'gif') alpha = !(await sharp(await sharpInput(file), { failOn: 'none', animated: true, limitInputPixels: false }).stats()).isOpaque
         items.push({ ...base, kind, naturalDuration: p.duration, width: p.width, height: p.height, orientation: 1, hasAudio: p.hasAudio, alpha, codec: p.videoCodec ?? undefined })
       }
     } catch {

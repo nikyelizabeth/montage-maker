@@ -6,6 +6,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
+import { localArgs } from './protectedPaths'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -39,7 +40,17 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
   }
 }
 
-function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
+async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
+  // Encrypted Library items are read from temporary decrypted copies, released when FFmpeg exits.
+  const local = await localArgs(args, opts.signal)
+  try {
+    await spawnFfmpeg(local.args, opts)
+  } finally {
+    local.release()
+  }
+}
+
+function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
@@ -84,7 +95,16 @@ function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   })
 }
 
-export function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+export async function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+  const local = await localArgs(args, signal)
+  try {
+    return await capture(bin, local.args, signal)
+  } finally {
+    local.release()
+  }
+}
+
+function capture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })

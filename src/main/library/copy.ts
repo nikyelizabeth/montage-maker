@@ -4,6 +4,7 @@ import { mkdir, open, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { EncryptedReader, encryptFile } from '../chunked'
 
 /** SHA-256 of a file, read in a stream (bounded memory). */
 export async function hashFile(file: string, signal?: AbortSignal, onBytes?: (n: number) => void): Promise<string> {
@@ -16,6 +17,64 @@ export async function hashFile(file: string, signal?: AbortSignal, onBytes?: (n:
     }
   })
   return h.digest('hex')
+}
+
+/**
+ * Encrypts `src` into `dst` for a protected area, one chunk at a time: the plaintext is hashed as it
+ * is read, the encrypted file is written as `dst.part`, then read back through decryption and
+ * compared with that hash before it's renamed. The source is only read.
+ */
+export async function encryptVerified(
+  src: string,
+  dst: string,
+  domainKey: Buffer,
+  domain: string,
+  keyFor: (d: Buffer) => Buffer | null,
+  opts: { signal?: AbortSignal; onBytes?: (n: number) => void } = {}
+): Promise<{ sha256: string; size: number }> {
+  const before = await stat(src)
+  const tmp = `${dst}.part`
+  await mkdir(path.dirname(dst), { recursive: true })
+  const h = createHash('sha256')
+  let done = 0
+  try {
+    const size = await encryptFile(domainKey, Buffer.from(domain, 'hex'), src, tmp, {
+      signal: opts.signal,
+      onPlain: (chunk) => h.update(chunk),
+      onProgress: (n) => {
+        opts.onBytes?.(n - done)
+        done = n
+      }
+    })
+    const sha256 = h.digest('hex')
+    const after = await stat(src)
+    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs || size !== before.size) throw new Error('The file changed while it was being copied.')
+    if ((await hashEncrypted(tmp, keyFor, opts.signal)) !== sha256) throw new Error('The encrypted copy did not match the original (disk error?).')
+    await rename(tmp, dst)
+    return { sha256, size }
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => {})
+    await rm(`${tmp}.part`, { force: true }).catch(() => {})
+    throw err
+  }
+}
+
+/** SHA-256 of an encrypted file's plaintext, decrypted a chunk range at a time (never all in memory). */
+export async function hashEncrypted(file: string, keyFor: (d: Buffer) => Buffer | null, signal?: AbortSignal): Promise<string> {
+  const r = await EncryptedReader.open(file, keyFor)
+  const h = createHash('sha256')
+  try {
+    const step = 1 << 20
+    for (let at = 0; at < r.size; at += step) {
+      if (signal?.aborted) throw new Error('Cancelled.')
+      const data = await r.read(at, Math.min(r.size, at + step) - 1)
+      h.update(data)
+      data.fill(0)
+    }
+    return h.digest('hex')
+  } finally {
+    await r.close()
+  }
 }
 
 /**

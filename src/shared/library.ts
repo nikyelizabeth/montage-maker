@@ -469,8 +469,8 @@ const MAX_RECENT = 200
 const cleanName = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, 200)
 const cleanTag = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60)
 
-/** The domain whose index holds a folder's contents (where new things inside it go). */
-function contentDomain(folderId: string | null, indexes: DomainIndex[]): string | null | undefined {
+/** The domain whose index holds a folder's contents (where new things inside it go); undefined when locked or gone. */
+export function contentDomain(folderId: string | null, indexes: DomainIndex[]): string | null | undefined {
   if (!folderId) return null
   for (const ix of indexes) {
     const f = ix.folders.find((x) => x.id === folderId && (x.domain === ix.domain || x.protection === 'inherit'))
@@ -509,7 +509,9 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     case 'renameFolder': {
       const name = cleanName(op.name)
       if (!name) return res({ error: 'Give the folder a name.' })
+      // A protected folder's entry outside its own area keeps its neutral label.
       for (const { ix, f } of folderEntries(op.id)) {
+        if (ix.domain !== f.domain) continue
         f.name = name
         changed.add(ix.domain)
       }
@@ -729,8 +731,48 @@ export function usesOf(view: Pick<LibraryView, 'references'>, ids: string[]): Pr
 
 /** What the renderer gets for an asset: where to read it (null while its area is locked or its copy is encrypted). */
 export interface AssetView extends Asset {
+  /** The file on disk (a reference or an unencrypted copy); null for encrypted copies. */
   path: string | null
+  /** What projects, the preview and jobs read: the file, or a protected reference for encrypted copies. */
+  src: string
   domain: string | null
+}
+
+/**
+ * Projects refer to encrypted Library items as `mmlib:<asset id><ext>`: no name, no location, and
+ * never a temporary decrypted path. The main process resolves it while the item's area is unlocked.
+ */
+export const PROTECTED_PREFIX = 'mmlib:'
+export const isProtectedPath = (p: string | null | undefined): boolean => !!p && p.startsWith(PROTECTED_PREFIX)
+/** Shown for an encrypted item while its area is locked (or in a project file). */
+export const PROTECTED_NAME = 'Protected item'
+
+const extOfName = (name: string): string => {
+  const m = /\.[a-z0-9]{1,8}$/i.exec(name)
+  return m ? m[0].toLowerCase() : ''
+}
+
+export const protectedPath = (a: Pick<Asset, 'id' | 'originalName'>): string => `${PROTECTED_PREFIX}${a.id}${extOfName(a.originalName)}`
+
+/** The asset id in a protected reference (null for ordinary paths). */
+export function protectedId(p: string): string | null {
+  if (!isProtectedPath(p)) return null
+  const m = /^mmlib:([0-9a-f-]{36})(\.[a-z0-9]{1,8})?$/i.exec(p)
+  return m ? m[1].toLowerCase() : null
+}
+
+export const protectedDisplayName = (p: string): string => `${PROTECTED_NAME}${/\.[a-z0-9]{1,8}$/i.exec(p)?.[0] ?? ''}`
+
+/** The state of protected folders, as the Library tab shows it (never a password or key). */
+export interface ProtectionStatus {
+  /** No shared password yet, or the shared-password folders are locked / unlocked. */
+  shared: 'none' | 'locked' | 'unlocked'
+  sharedRecovery: boolean
+  strict: boolean
+  /** Files whose encrypted import was interrupted (shown only while their area is unlocked). */
+  interrupted: string[]
+  /** Temporary decrypted copies that exist right now. */
+  staged: number
 }
 
 export interface LibrarySnapshot {
@@ -750,6 +792,7 @@ export interface LibrarySnapshot {
   /** Files taken out of the Library that are kept until emptied. */
   removedCount: number
   prep: PrepStatus
+  protection: ProtectionStatus
 }
 
 export interface PrepStatus {

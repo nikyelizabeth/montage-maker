@@ -663,7 +663,7 @@ export default function App(): React.JSX.Element {
           setPicker({
             title: 'Add to project',
             multiple: true,
-            accept: (a) => a.kind !== 'audio' && !!a.path,
+            accept: (a) => a.kind !== 'audio' && !!a.src,
             onPick: (assets) => {
               setPicker(null)
               addAssets(assets, 'media')
@@ -682,7 +682,7 @@ export default function App(): React.JSX.Element {
           setPicker({
             title: 'Add to music',
             multiple: true,
-            accept: (a) => !!a.path && (a.kind === 'audio' || (a.kind === 'video' && !!a.hasAudio)),
+            accept: (a) => !!a.src && (a.kind === 'audio' || (a.kind === 'video' && !!a.hasAudio)),
             onPick: (assets) => {
               setPicker(null)
               addAssets(assets, 'music')
@@ -776,10 +776,10 @@ export default function App(): React.JSX.Element {
             setPicker({
               title: 'Open in Split / Trim',
               multiple: false,
-              accept: (a) => !!a.path && (a.kind === 'video' || a.kind === 'audio'),
+              accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
               onPick: ([a]) => {
                 setPicker(null)
-                if (a?.path) void openSplitFile(a.path)
+                if (a?.src) void openSplitFile(a.src)
               },
               onCancel: () => setPicker(null)
             })

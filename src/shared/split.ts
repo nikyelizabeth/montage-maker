@@ -2,6 +2,7 @@ import { AUDIO_CODECS, audioBitrate, type AudioFileFormat, type AudioQuality } f
 import { EXPORT_FORMATS, exportFormat, type ExportFormatId } from './exportFormats'
 import type { Range, SpaceStatus } from './estimate'
 import { MAX_PARTS, partSpans, partSuffix, partTime } from './parts'
+import { PROTECTED_NAME, isProtectedPath } from './library'
 
 /**
  * Split / Trim: cutting an existing video or sound file into pieces without a montage. The pieces
@@ -513,6 +514,8 @@ export function pieceSuffix(mode: SplitMode, i: number, count: number): string {
 
 /** File name without folder and extension, cleaned of characters Windows refuses. */
 export function baseName(file: string): string {
+  // Outputs from encrypted Library items get a neutral name, never the item's id or real name.
+  if (isProtectedPath(file)) return PROTECTED_NAME
   return (file.split(/[\\/]/).pop() ?? file).replace(/\.[^.]+$/, '')
 }
 

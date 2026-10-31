@@ -33,10 +33,12 @@ import { generateArrangement, needsRegenerate } from '../shared/montage/generate
 import { normalizeProject } from '../shared/montage/migrate'
 import { batchOutputs, type ConvertJob, type ConvertRequestItem, type ConvertUnit, type Job, type JobEstimate, type JobMeasurement, type JobProblem, type JobSummary, type RenderBatch, type RenderJob, type SplitJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
-import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, splitEncoder } from './split'
-import { mainVideo, outputInfo, type SplitSettings } from '../shared/split'
+import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, sourceProblem, splitEncoder } from './split'
+import { mainVideo, outputInfo, type SplitSettings, type SplitSource } from '../shared/split'
 import { untitled } from '../shared/titles'
 import type { Project, RenderProgress } from '../shared/types'
+import { PROTECTED_NAME, PROTECTED_PREFIX, isProtectedPath } from '../shared/library'
+import { mediaStat } from './protectedPaths'
 
 const LOW_DISK_BYTES = 300e6
 
@@ -53,7 +55,7 @@ const settingsHash = (s: ConvertSettings): string =>
   createHash('sha1').update(JSON.stringify({ ...s, destination: null, keepFolders: null })).digest('hex').slice(0, 12)
 
 async function sourceSig(file: string, s: ConvertSettings): Promise<string | null> {
-  const st = await stat(file).catch(() => null)
+  const st = await mediaStat(file).catch(() => null)
   return st ? `${st.size}|${Math.round(st.mtimeMs)}|${settingsHash(s)}` : null
 }
 
@@ -413,11 +415,13 @@ export async function addConvertJob(
     if (sample && toConvert >= sample) break
     toConvert++
     let dir = destRoot
-    if (settings.keepFolders && it.root) {
+    const prot = isProtectedPath(it.path)
+    if (settings.keepFolders && it.root && !prot) {
       const rel = path.relative(it.root, path.dirname(it.path))
       if (!rel.startsWith('..') && !path.isAbsolute(rel)) dir = path.join(destRoot, path.basename(it.root), rel)
     }
-    const base = path.basename(it.path, path.extname(it.path))
+    // Encrypted Library items: a neutral output name (their reference has a colon and their id).
+    const base = prot ? PROTECTED_NAME : path.basename(it.path, path.extname(it.path))
     const out = reserve(dir, base, outputExt(settings, it.path), taken)
     if (path.resolve(out).toLowerCase() === path.resolve(it.path).toLowerCase()) continue
     const pixels = it.width && it.height ? it.width * it.height : undefined
@@ -503,8 +507,12 @@ export async function splitEstimate(file: string, s: SplitSettings, outputDir: s
 
 /** Queues a Split / Trim job. The source is probed again here, so the job cuts exactly the file on disk now. */
 export async function addSplitJob(file: string, s: SplitSettings, outputDir: string): Promise<{ ok: boolean; error?: string; id?: string }> {
-  const src = await probeSplitSource(file).catch(() => null)
-  if (!src) return { ok: false, error: 'The file can’t be read as video or sound.' }
+  let src: SplitSource
+  try {
+    src = await probeSplitSource(file)
+  } catch (err) {
+    return { ok: false, error: sourceProblem(err) }
+  }
   const r = await estimateSplitJob(src, s, outputDir, reservedOutputs())
   if (r.plan.problem) return { ok: false, error: r.plan.problem }
   if (r.targets.error) return { ok: false, error: r.targets.error }
@@ -882,7 +890,7 @@ async function pump(): Promise<void> {
     const status = (): Job['status'] => job.status
     if (status() === 'running') job.status = 'done'
     if (status() === 'done') for (const fn of doneListeners) fn(job.id, job.type)
-    if (job.type === 'render' && status() === 'cancelled' && isEncrypted() && !frozen) await clearRenderCache()
+    if (job.type === 'render' && status() === 'cancelled' && (isEncrypted() || readsProtected(job)) && !frozen) await clearRenderCache()
     if (['done', 'failed', 'cancelled'].includes(status())) job.finishedAt = Date.now()
     changed()
     setTimeout(() => void pump(), 0)
@@ -996,7 +1004,7 @@ const COPY_WORKERS = 2
 
 async function runSplit(job: SplitJob, signal: AbortSignal): Promise<void> {
   const src = job.source
-  const st = await stat(src.path).catch(() => null)
+  const st = await mediaStat(src.path).catch(() => null)
   if (!st) throw new Error('The source file is missing. Put it back (same name and folder) and resume, or remove this job.')
   if (st.size !== src.size || Math.round(st.mtimeMs) !== src.mtimeMs) {
     throw new Error('The source file changed since this job was queued, so the planned cuts may no longer match it. Remove this job and set up the split again.')
@@ -1349,9 +1357,12 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
       changed()
     }
   }
-  if (isEncrypted()) await clearRenderCache()
+  // Cached segments are plain video: none are kept from encrypted app data or protected Library items.
+  if (isEncrypted() || readsProtected(job)) await clearRenderCache()
   else await pruneRenderCache()
 }
+
+const readsProtected = (job: Job): boolean => job.type === 'render' && JSON.stringify(job.project).includes(`"${PROTECTED_PREFIX}`)
 
 /** A render is running, about to, or paused part-way; its cached segments must stay put. */
 export function renderActive(): boolean {

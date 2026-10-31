@@ -25,6 +25,7 @@ import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../stor
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
 import { Menu, type MenuItem } from './Menu'
+import { InterruptedImport, ProtectionSection, ProtectSetupDialog, ProtectUnlockDialog } from './ProtectionDialogs'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
@@ -67,6 +68,9 @@ const SORT_LABEL: Record<LibrarySort, string> = {
 }
 const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
 const DRAG_TYPE = 'application/x-mm-assets'
+
+const LOCKED_TIP = 'Locked. Its contents, names and thumbnails are hidden until it is unlocked.'
+const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type)
 
@@ -208,6 +212,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
   const [removeAsk, setRemoveAsk] = useState<AssetView[] | null>(null)
+  const [protectDlg, setProtectDlg] = useState<'setup' | 'unlock' | null>(null)
   const [dropActive, setDropActive] = useState(false)
   const [recursive, setRecursive] = useState(true)
   const place = query.place
@@ -255,6 +260,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
   const folderId = place.type === 'folder' ? place.id : null
   const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
+  const intoProtected = !!folderId && !!lib.folders.find((f) => f.id === folderId)?.domain
 
   const op = useCallback(
     async (o: LibraryOp): Promise<boolean> => {
@@ -291,7 +297,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     try {
       await window.api.library.import(paths, how, folderId, rec, dupes)
     } catch (err) {
-      onNotice((err as Error).message)
+      onNotice(errText(err))
     }
   }
 
@@ -381,7 +387,34 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
         setImportAsk({ paths: Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)), recursive })
       }}
     >
-      <Sidebar lib={lib} place={place} onPlace={setPlace} op={op} />
+      <Sidebar
+        lib={lib}
+        place={place}
+        onPlace={setPlace}
+        op={op}
+        protection={
+          picker ? null : (
+            <ProtectionSection
+              lib={lib}
+              onNotice={onNotice}
+              onSetup={() => setProtectDlg('setup')}
+              onUnlock={() => setProtectDlg('unlock')}
+              onNewFolder={async () => {
+                const name = await askText('Name of the new protected folder')
+                if (!name) return
+                try {
+                  const id = await window.api.library.newProtectedFolder(name, null)
+                  await refreshLibrary()
+                  setPlace({ type: 'folder', id, deep: prefs.deep })
+                } catch (err) {
+                  onNotice(errText(err))
+                }
+              }}
+            />
+          )
+        }
+        onUnlock={picker ? undefined : () => setProtectDlg('unlock')}
+      />
       <section className="lib-main" aria-label="Library items">
         <div className="panel-header lib-head">
           <h2>
@@ -403,6 +436,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           )}
         </div>
         <ImportStatus running={running} last={picker ? null : last} onRetry={(paths) => setImportAsk({ paths, recursive: false })} />
+        {!picker && <InterruptedImport lib={lib} onNotice={onNotice} />}
         <Toolbar lib={lib} query={query} setQuery={setQuery} prefs={prefs} onPrefs={onPrefs} tags={tags} />
         <div className="library-bar">
           <span className="muted small">
@@ -541,6 +575,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
         <ImportDialog
           count={importAsk.paths.length}
           folder={folderName}
+          protectedTarget={intoProtected}
           lib={lib}
           onChoose={(how, dupes) => {
             const { paths, recursive: rec } = importAsk
@@ -550,6 +585,16 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           onCancel={() => setImportAsk(null)}
         />
       )}
+      {protectDlg === 'setup' && (
+        <ProtectSetupDialog
+          onCancel={() => setProtectDlg(null)}
+          onDone={() => {
+            setProtectDlg(null)
+            onNotice('Protected folders are set up and unlocked. Use “+ New protected folder” to make one.')
+          }}
+        />
+      )}
+      {protectDlg === 'unlock' && <ProtectUnlockDialog hasRecovery={lib.protection.sharedRecovery} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
       {removeAsk && (
         <RemoveDialog
           assets={removeAsk}
@@ -588,7 +633,21 @@ function placeTitle(lib: LibrarySnapshot, p: LibraryPlace): string {
   }
 }
 
-function Sidebar({ lib, place, onPlace, op }: { lib: LibrarySnapshot; place: LibraryPlace; onPlace: (p: LibraryPlace) => void; op: (o: LibraryOp) => Promise<boolean> }): React.JSX.Element {
+function Sidebar({
+  lib,
+  place,
+  onPlace,
+  op,
+  protection,
+  onUnlock
+}: {
+  lib: LibrarySnapshot
+  place: LibraryPlace
+  onPlace: (p: LibraryPlace) => void
+  op: (o: LibraryOp) => Promise<boolean>
+  protection: React.ReactNode
+  onUnlock?: () => void
+}): React.JSX.Element {
   const [dropOn, setDropOn] = useState<string | null>(null)
   const children = useMemo(() => {
     const m = new Map<string | null, Folder[]>()
@@ -638,16 +697,25 @@ function Sidebar({ lib, place, onPlace, op }: { lib: LibrarySnapshot; place: Lib
     </button>
   )
 
+  const lockedDomains = new Set(lib.locked.map((l) => l.id))
   const tree = (parent: string | null, depth: number): React.ReactNode =>
-    (children.get(parent) ?? []).map((f) => (
+    (children.get(parent) ?? []).map((f) =>
+      f.domain && lockedDomains.has(f.domain) ? (
+        // A locked protected folder: only its neutral label is known.
+        <div key={f.id} style={{ paddingLeft: depth * 12 }}>
+          <button className="lib-place locked" title={onUnlock ? `${LOCKED_TIP} Click to unlock.` : LOCKED_TIP} onClick={onUnlock} disabled={!onUnlock}>
+            <span className="lib-place-label">🔒 {f.name}</span>
+          </button>
+        </div>
+      ) : (
       <div key={f.id} style={{ paddingLeft: depth * 12 }}>
         <div className="lib-folder-row">
           {item(
             { type: 'folder', id: f.id, deep: true },
-            `📁 ${f.name}`,
+            `${f.domain ? '🔐' : '📁'} ${f.name}`,
             null,
             dropProps(`folder:${f.id}`, (ids) => void op({ op: 'moveAssets', ids, folderId: f.id })),
-            'Drop items here to move them into this folder'
+            f.domain ? 'Protected folder: files imported here are kept as encrypted copies' : 'Drop items here to move them into this folder'
           )}
           <Menu
             label="⋯"
@@ -684,7 +752,8 @@ function Sidebar({ lib, place, onPlace, op }: { lib: LibrarySnapshot; place: Lib
         </div>
         {tree(f.id, depth + 1)}
       </div>
-    ))
+      )
+    )
 
   return (
     <nav className="lib-side" aria-label="Library places">
@@ -707,11 +776,14 @@ function Sidebar({ lib, place, onPlace, op }: { lib: LibrarySnapshot; place: Lib
         </button>
       </div>
       {tree(null, 0)}
-      {lib.locked.map((l) => (
-        <div key={l.id} className="lib-place locked" title="Locked. Its contents, names and thumbnails are hidden until it is unlocked.">
-          🔒 {l.label}
-        </div>
-      ))}
+      {lib.locked
+        .filter((l) => !l.folderId || !lib.folders.some((f) => f.id === l.folderId))
+        .map((l) => (
+          <div key={l.id} className="lib-place locked" title={LOCKED_TIP}>
+            🔒 {l.label}
+          </div>
+        ))}
+      {protection}
       <div className="lib-side-head">
         <span>Collections</span>
         <InfoTip topic="collections">Collections group items from anywhere in the Library without copying them or changing their protection. Removing an item from a collection keeps it in the Library.</InfoTip>
@@ -879,15 +951,24 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
       onDoubleClick={() => h.open(a)}
     >
       <div className="thumb" onClick={(e) => h.click(e, a.id)} title={tipOf(a)}>
-        {!a.path ? (
+        {!a.src ? (
           <div className="thumb-placeholder">🔒</div>
         ) : a.kind === 'audio' ? (
           <div className="thumb-placeholder">🎵</div>
         ) : (
-          <Thumb file={a.path} kind={a.kind} missing={a.missing} />
+          <Thumb file={a.src} kind={a.kind} missing={a.missing} />
         )}
         <span className={`badge ${a.kind}`}>{KIND_LABEL[a.kind]}</span>
-        {a.storage.type === 'object' && <span className="lib-chip" title="Kept inside the Library folder">copy</span>}
+        {a.storage.type === 'object' &&
+          (a.storage.encrypted ? (
+            <span className="lib-chip" title="Encrypted copy inside the Library (protected folder)">
+              🔐
+            </span>
+          ) : (
+            <span className="lib-chip" title="Kept inside the Library folder">
+              copy
+            </span>
+          ))}
         {a.prep !== 'ready' && <span className="lib-chip prep" title={a.prepError ?? PREP_LABEL[a.prep]}>{PREP_LABEL[a.prep]}</span>}
         <button
           className={`lib-fav ${a.favorite ? 'on' : ''}`}
@@ -1055,12 +1136,14 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
 function ImportDialog({
   count,
   folder,
+  protectedTarget,
   lib,
   onChoose,
   onCancel
 }: {
   count: number
   folder: string | null
+  protectedTarget: boolean
   lib: LibrarySnapshot
   onChoose: (how: 'reference' | 'copy', dupes: 'skip' | 'keep') => void
   onCancel: () => void
@@ -1072,22 +1155,42 @@ function ImportDialog({
         <h2 id="lib-import-title">
           Import {count.toLocaleString()} {count === 1 ? 'item' : 'items'} {folder ? `into “${folder}”` : 'into the Library'}
         </h2>
-        <p>How should the Library keep them?</p>
-        <div className="choice-grid">
-          <button className="choice" onClick={() => onChoose('reference', dupes)}>
-            <strong>Leave them where they are</strong>
-            <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
-          </button>
-          <button className="choice" onClick={() => onChoose('copy', dupes)}>
-            <strong>Copy them into the Library</strong>
-            <span className="muted small">
-              Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
-              {lib.free != null ? ` (${formatBytes(lib.free)} free)` : ''}.
-            </span>
-          </button>
-        </div>
+        {protectedTarget ? (
+          <>
+            <p>This is a protected folder: the files are copied into the Library and the copies are encrypted.</p>
+            <div className="choice-grid">
+              <button className="choice" onClick={() => onChoose('copy', dupes)}>
+                <strong>Copy and encrypt</strong>
+                <span className="muted small">
+                  Each encrypted copy is checked against its original before it's listed. Needs about as much free space as the files
+                  {lib.free != null ? ` (${formatBytes(lib.free)} free)` : ''}.
+                </span>
+              </button>
+            </div>
+            <p className="warn small">
+              The originals stay where they are, unencrypted. They are never changed, moved or deleted by the app; remove them yourself if you no longer want unencrypted copies.
+            </p>
+          </>
+        ) : (
+          <p>How should the Library keep them?</p>
+        )}
+        {!protectedTarget && (
+          <div className="choice-grid">
+            <button className="choice" onClick={() => onChoose('reference', dupes)}>
+              <strong>Leave them where they are</strong>
+              <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
+            </button>
+            <button className="choice" onClick={() => onChoose('copy', dupes)}>
+              <strong>Copy them into the Library</strong>
+              <span className="muted small">
+                Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
+                {lib.free != null ? ` (${formatBytes(lib.free)} free)` : ''}.
+              </span>
+            </button>
+          </div>
+        )}
         <fieldset className="lib-dupes">
-          <legend>Files whose exact content is already in the Library</legend>
+          <legend>{protectedTarget ? 'Files whose exact content is already in this protected area' : 'Files whose exact content is already in the Library'}</legend>
           <label className="check small">
             <input type="radio" name="lib-dupes" checked={dupes === 'skip'} onChange={() => setDupes('skip')} />
             Skip them (the item already there is kept)
@@ -1098,7 +1201,7 @@ function ImportDialog({
           </label>
           <span className="muted small">Only files the same size as something already there are read to compare.</span>
         </fieldset>
-        <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>
+        {!protectedTarget && <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>}
         <div className="modal-actions row">
           <button onClick={onCancel} autoFocus>
             Cancel

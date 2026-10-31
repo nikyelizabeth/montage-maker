@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { AssetView, ImportProgress, LibrarySnapshot } from '../../../shared/library'
+import { isProtectedPath, protectedDisplayName, type AssetView, type ImportProgress, type LibrarySnapshot } from '../../../shared/library'
 import { setLibraryTitles } from '../../../shared/titles'
 import type { AudioTrack, MediaItem } from '../../../shared/types'
 
@@ -36,7 +36,13 @@ export async function refreshLibrary(): Promise<void> {
       }
       if (!next) break
       snap = next
-      const nextTitles = new Map(next.assets.flatMap((a) => (a.title ? [[a.id, a.title] as [string, string]] : [])))
+      // Encrypted items are stored in projects under a neutral name, so their real one comes from here.
+      const nextTitles = new Map(
+        next.assets.flatMap((a) => {
+          const t = a.title || (isProtectedPath(a.src) ? a.originalName : '')
+          return t ? [[a.id, t] as [string, string]] : []
+        })
+      )
       if (nextTitles.size !== titles.size || [...nextTitles].some(([id, t]) => titles.get(id) !== t)) titlesVersion++
       titles = nextTitles
       emit()
@@ -103,13 +109,19 @@ export function clearLastImport(): void {
   emit()
 }
 
+/**
+ * The name a project stores for an asset. Encrypted items get a neutral one, so a project file never
+ * holds their real name; the Library title shows while their folder is unlocked.
+ */
+const storedName = (a: AssetView): string => (isProtectedPath(a.src) ? protectedDisplayName(a.src) : a.originalName)
+
 /** A project item for a Library asset (the Library title shows unless the project gives its own). */
 export function assetToMedia(a: AssetView): MediaItem | null {
-  if (a.kind === 'audio' || !a.path) return null
+  if (a.kind === 'audio' || !a.src) return null
   return {
     id: crypto.randomUUID(),
-    path: a.path,
-    name: a.originalName,
+    path: a.src,
+    name: storedName(a),
     kind: a.kind,
     naturalDuration: a.kind === 'image' ? null : (a.duration ?? null),
     width: a.width ?? 0,
@@ -126,6 +138,6 @@ export function assetToMedia(a: AssetView): MediaItem | null {
 }
 
 export function assetToTrack(a: AssetView): AudioTrack | null {
-  if (!a.path || (a.kind !== 'audio' && !a.hasAudio)) return null
-  return { id: crypto.randomUUID(), path: a.path, name: a.originalName, duration: a.duration ?? 0, size: a.size, mtime: Math.round(a.mtimeMs), assetId: a.id }
+  if (!a.src || (a.kind !== 'audio' && !a.hasAudio)) return null
+  return { id: crypto.randomUUID(), path: a.src, name: storedName(a), duration: a.duration ?? 0, size: a.size, mtime: Math.round(a.mtimeMs), assetId: a.id }
 }

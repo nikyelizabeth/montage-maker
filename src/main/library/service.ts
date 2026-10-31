@@ -5,6 +5,8 @@ import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   applyOp,
+  contentDomain,
+  protectedPath,
   duplicateGroups,
   duplicateSizes,
   recordUse,
@@ -16,14 +18,16 @@ import {
   type LibraryOp,
   type LibrarySnapshot,
   type OpResult,
-  type PrepStatus
+  type PrepStatus,
+  type ProtectionStatus
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { CHANNEL } from '../channel'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
-import { copyVerified, hashFile } from './copy'
+import { copyVerified, encryptVerified, hashFile } from './copy'
+import { readJournal, writeJournal, type ImportJournal } from './journal'
 import { LibraryStore } from './store'
 
 let store: LibraryStore | null = null
@@ -132,13 +136,14 @@ export async function ensureHash(s: LibraryStore, a: Asset, signal?: AbortSignal
   return true
 }
 
-/** Where a project should read an asset from (null while its area is locked or it needs decrypting). */
+/** Where a project should read an asset from (a protected reference for encrypted items; null while locked). */
 export async function resolveAsset(id: string): Promise<string | null> {
   const s = await currentLibrary()
   if (!s) return null
   for (const ix of s.openIndexes()) {
+    if (ix.domain && !keyring.isUnlocked(ix.domain)) continue
     const a = ix.assets.find((x) => x.id === id)
-    if (a) return assetPath(s, a)
+    if (a) return assetSrc(s, a) || null
   }
   return null
 }
@@ -148,20 +153,40 @@ export function setPrepStatusSource(fn: () => PrepStatus): void {
   prepStatus = fn
 }
 
+let protectionExtra: () => Pick<ProtectionStatus, 'interrupted' | 'staged'> = () => ({ interrupted: [], staged: 0 })
+export function setProtectionSource(fn: () => Pick<ProtectionStatus, 'interrupted' | 'staged'>): void {
+  protectionExtra = fn
+}
+
+function protectionOf(s: LibraryStore | null): ProtectionStatus {
+  const shared = s?.manifest.sharedDomain ?? null
+  const stub = shared ? s!.manifest.domains.find((d) => d.id === shared) : undefined
+  return {
+    shared: !shared ? 'none' : keyring.isUnlocked(shared) ? 'unlocked' : 'locked',
+    sharedRecovery: !!stub?.record.recovery,
+    strict: s?.manifest.strict ?? false,
+    ...protectionExtra()
+  }
+}
+
+/** What the app opens for an asset: its file, or a protected reference read through the access layer. */
+export const assetSrc = (s: LibraryStore, a: Asset): string =>
+  a.storage.type === 'object' && a.storage.encrypted ? protectedPath(a) : (assetPath(s, a) ?? '')
+
 export async function snapshot(): Promise<LibrarySnapshot> {
   const s = await currentLibrary()
   const root = libraryDir()
   const free = await freeBytes(root).catch(() => null)
   if (!s) {
-    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus() }
+    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
   }
   const view = s.view((d) => keyring.isUnlocked(d))
   const domainOf = new Map<string, string | null>()
   for (const ix of s.openIndexes()) for (const a of ix.assets) domainOf.set(a.id, ix.domain)
-  const assets: AssetView[] = view.assets.map((a) => ({ ...a, path: assetPath(s, a), domain: domainOf.get(a.id) ?? null }))
+  const assets: AssetView[] = view.assets.map((a) => ({ ...a, path: assetPath(s, a), src: assetSrc(s, a), domain: domainOf.get(a.id) ?? null }))
   const stored = view.assets.reduce((n, a) => n + (a.storage.type === 'object' ? a.size : 0), 0)
   const removedCount = (await readdir(s.removedDir).catch(() => [])).length
-  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, assets, free, stored, removedCount, prep: prepStatus() }
+  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
 }
 
 export async function saveChanged(s: LibraryStore, changed: (string | null)[]): Promise<void> {
@@ -248,11 +273,16 @@ export async function relinkAssets(ids: string[], folder: string): Promise<{ fou
 
 export type ImportHow = 'reference' | 'copy'
 
-const imports = new Map<number, AbortController>()
+const imports = new Map<number, { abort: AbortController; domain: string | null }>()
 let nextImport = 1
 
 export function cancelImport(id: number): void {
-  imports.get(id)?.abort()
+  imports.get(id)?.abort.abort()
+}
+
+/** Stops imports into areas being locked (what finished stays; the unfinished copy is removed). */
+export function cancelImportsInto(domains: string[]): void {
+  for (const i of imports.values()) if (i.domain && domains.includes(i.domain)) i.abort.abort()
 }
 
 function toAsset(item: MediaItem | AudioTrack, storage: Asset['storage'], folderId: string | null, origin: Asset['origin'], sha256?: string): Asset {
@@ -297,14 +327,23 @@ export async function startImport(
 ): Promise<number> {
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
-  const ix = s.index(null)!
-  if (folderId) {
-    const f = ix.folders.find((x) => x.id === folderId)
-    if (!f) throw new Error('That folder is locked or protected; protected import comes with encrypted folders.')
+  const domain = folderId ? contentDomain(folderId, s.openIndexes()) : null
+  if (domain === undefined) throw new Error('That folder is locked or no longer exists.')
+  const ix = s.index(domain)!
+  // Protected folders only hold encrypted copies; the originals are read, never changed or removed.
+  if (domain && how !== 'copy') throw new Error('Protected folders keep encrypted copies. Choose to copy the files into the Library.')
+  if (domain && !keyring.keyFor(domain)) throw new Error('That folder is locked.')
+  const journal = domain ? await readJournal(s.root, domain, keyring.keyFor(domain)!) : null
+  const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
+    if (!domain || !journal) return
+    fn(journal)
+    const key = keyring.keyFor(domain)
+    if (!key) throw new Error('That folder was locked.')
+    await writeJournal(s.root, domain, key, journal)
   }
   const id = nextImport++
   const abort = new AbortController()
-  imports.set(id, abort)
+  imports.set(id, { abort, domain })
   const p: ImportProgress = { id, phase: 'scanning', found: 0, added: 0, already: 0, duplicates: 0, failed: 0, skipped: 0, bytesDone: 0, bytesTotal: 0, cancelled: false, failedPaths: [] }
   const known = new Set(ix.assets.flatMap((a) => (a.storage.type === 'reference' ? [a.storage.path.toLowerCase()] : [])))
   const bySize = new Map<number, Asset[]>()
@@ -329,7 +368,7 @@ export async function startImport(
   const save = async (force = false): Promise<void> => {
     if (!force && Date.now() - lastSave < 2000) return
     lastSave = Date.now()
-    await s.saveIndex(null)
+    await s.saveIndex(domain, keyFor)
     notify()
   }
   const push = (a: Asset): void => {
@@ -365,11 +404,25 @@ export async function startImport(
     chain = chain.then(async () => {
       if (abort.signal.aborted) return
       p.phase = 'copying'
-      const object = LibraryStore.newObjectName(path.extname(item.path))
+      const object = LibraryStore.newObjectName(domain ? '' : path.extname(item.path))
       try {
         if ((await isDuplicate(item.path, size)).dup) {
           p.duplicates++
           p.bytesTotal -= size
+          return
+        }
+        if (domain) {
+          await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
+          const key = keyring.keyFor(domain)
+          if (!key) throw new Error('That folder was locked.')
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d), {
+            signal: abort.signal,
+            onBytes: (n) => (p.bytesDone += n)
+          })
+          push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: true }, folderId, origin, r.sha256))
+          // Listed in the index before the journal lets go of it, so a crash can't lose track of the copy.
+          await save(true)
+          await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object)))
           return
         }
         const r = await copyVerified(item.path, s.objectPath(object), {
@@ -379,6 +432,7 @@ export async function startImport(
         push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256))
         await save()
       } catch {
+        if (domain) await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
         if (!abort.signal.aborted) fail(item.path)
       }
     })
@@ -395,7 +449,7 @@ export async function startImport(
           for (const m of page.media) add(m)
           for (const a of page.audio) add(a)
         }
-      })
+      }, !!domain)
       await chain
       for (const f of summary.skipped) if (!existsSync(f)) fail(f)
     } catch (err) {

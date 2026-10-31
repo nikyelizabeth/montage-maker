@@ -1,3 +1,4 @@
+import { isProtectedPath } from '../shared/library'
 import { isLocked } from './security'
 import { readAppJson, writeAppJson } from './storage'
 
@@ -43,6 +44,7 @@ async function load(): Promise<void> {
 }
 
 export async function getMeta(file: string, size: number, mtime: number): Promise<MetaEntry | null> {
+  if (isProtectedPath(file)) return null
   await load()
   const e = entries!.get(file)
   return e && e.size === size && e.mtime === mtime ? e : null
@@ -55,7 +57,9 @@ export async function metaCodecs(): Promise<(file: string) => string | undefined
   return (file) => map.get(file)?.codec
 }
 
+/** Details of encrypted Library items are never kept here; they live in the item's encrypted index. */
 export async function putMeta(file: string, entry: MetaEntry): Promise<void> {
+  if (isProtectedPath(file)) return
   await load()
   entries!.delete(file)
   entries!.set(file, entry)
