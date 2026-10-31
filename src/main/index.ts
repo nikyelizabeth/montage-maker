@@ -9,7 +9,7 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
@@ -27,7 +27,10 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
-import { cleanStaleWork, workRoot } from './work'
+import { cleanStaleWork, makeWorkDir, workRoot } from './work'
+import { measureMix } from './mix'
+import { effectiveArrangement } from '../shared/montage/effects'
+import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
@@ -149,6 +152,7 @@ let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
 const estimating = new Map<number, AbortController>()
+const measuring = new Map<number, AbortController>()
 let sampling: AbortController | null = null
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
@@ -468,6 +472,24 @@ function registerIpc(): void {
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
   handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
+  handle('audio:measure', async (e, raw: Project): Promise<Loudness | { error: string }> => {
+    measuring.get(e.sender.id)?.abort()
+    const abort = new AbortController()
+    measuring.set(e.sender.id, abort)
+    let work: string | null = null
+    try {
+      const project = normalizeProject(raw)
+      const a = effectiveArrangement(project)
+      const fps = project.render.fps
+      work = await makeWorkDir('loudness')
+      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal)
+    } catch (err) {
+      return { error: abort.signal.aborted ? 'Cancelled.' : (err as Error).message.split('\n')[0] }
+    } finally {
+      if (measuring.get(e.sender.id) === abort) measuring.delete(e.sender.id)
+      if (work) await rm(work, { recursive: true, force: true }).catch(() => {})
+    }
+  })
   handle('layers:probe', async (_e, paths: string[]) =>
     probeOverlayFiles((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string').slice(0, 200))
   )

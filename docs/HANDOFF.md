@@ -56,6 +56,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Timeline labels and tooltips, layer names, mixer track names and Convert cards use the shown title; tooltips also give the file. Library search matches titles as well as paths.
   - Each rename is one undo step (the added-files dialog is one step for all of them). Titles are saved in the project, so they are encrypted with it when encryption is on.
   - Titles are not part of cache keys or `recipeHash`, and the export job id hashes the project without titles, so renaming never invalidates segments or makes an export look new.
+- A7: mixer and EQ (`src/shared/montage/eq.ts`, `src/main/mixGraph.ts`, `components/MixerPanel.tsx`, `EqEditor.tsx`, `store/mixer.ts`, `preview/monitor.ts`, `preview/loudness.ts`).
+  - A "Mixer" button in the top bar opens a side panel without stopping playback: listening volume, master (level, EQ, limiter, loudness normalization), all music, each track (mute, EQ, mark as narration), video sound (include, all panels, each panel with mute/solo/EQ and its clips with sound), and overlay layers with sound. Meters run only for strips on screen, about 15 times a second, plus a clip light on the master.
+  - EQ: one band list per target (master, panel, track, clip, music piece) with a response curve. The basic view's Bass / Mid / Treble edit the first low shelf, peak and high shelf of that same list (adding one if missing); the advanced view edits up to 8 bands (high-pass, low shelf, peak, high shelf, low-pass) with Output gain. Presets: Flat, Voice clarity, Bass boost, Music, labelled as this app's own starting points. Bypass keeps the settings.
+  - Order: clip EQ then panel EQ; music piece EQ then track EQ; each before level and fades. Master: EQ, then master level + normalization gain, then the optional limiter (-1 dBFS).
+  - Normalization (off by default): -14 / -16 / -23 LUFS. The export measures the whole mix after the master EQ and applies one gain (at most +20 dB). The preview uses the same measurement through "Measure now" (it plays unnormalized until measured for that exact mix, and says so).
+  - Listening volume and mute are stored in app settings, not the project, and come after the meters.
+  - Clip EQ is in the clip inspector (one or many clips, Mixed shown); piece EQ is in the music piece fields. Like clip volume, a clip EQ is a hand edit; panel, track and master settings are not, and they don't change `recipeHash` (panel EQ is excluded like panel gain/mute/solo).
+  - Estimator: normalization adds one audio pass.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -96,6 +104,12 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - A6: typecheck clean (also with unused-code checks), 128/128 tests (3 new in `test/titles.test.ts`: display order and title cleaning; search by title; clip titles kept through split, duplicate and effect resolution, `recipeHash` unchanged by titles, and `untitled()` removing every title), build succeeds.
   - In the app (dev build, isolated data, disposable test project): renaming a library card changed its card and both timeline uses; search found it by title; right-click on a clip → "Title this clip…" titled that use only, and the inspector then showed both fields; a file title set in the inspector did not override the clip's own title; undo and redo stepped through each change; right-click on music renamed the track (audio panel too) and titled the piece, after which "Clear this piece's title" appeared; adding two copied sample files showed the bar, its dialog titled both, and one undo removed both.
   - Saved and reopened: titles and original file names both in the file; on reopen all titles showed and the project was not marked changed.
+- A7: typecheck clean (also with unused-code checks), 133/133 tests (5 new in `test/eq.test.ts`: basic and advanced views share one band list; cookbook responses, FFmpeg strings and Web Audio settings; event EQ order, bypass and output gains; master chain, normalization gain and loudness key; listening volume outside the project and export), build succeeds. The test caught panel EQ changing `recipeHash`; fixed.
+  - Preview EQ vs export EQ: 4 s of white noise through the same five bands (high-pass, low shelf, peak, high shelf, low-pass) in FFmpeg and in Web Audio (`OfflineAudioContext` in the app): both -9.184 dBFS; the difference is 81.7 dB below the signal (largest sample difference 0.00012).
+  - In the app (dev build, isolated data, disposable test project with generated noise/tone clips and a white-noise track): the Mixer opened beside the preview; playback continued through closing and reopening it (1.4 s → 3.1 s, still playing); master, music and panel meters moved; Voice clarity on the master, undo and redo; the advanced view showed the same four bands; saved and reopened with the EQ kept; Bass boost on one clip from the inspector; Panel 2 EQ and a track mute did not raise "Library or settings changed".
+  - Normalization: the preview measured -14.2 LUFS (0.5 s) and showed -8.8 dB for -23. Export with it on: -23.9 LUFS; the same export with it off: -15.1 LUFS, so the applied gain was exactly -8.8 dB. The remaining 0.9 dB is AAC: this white-noise test track alone loses 1.1 dB through stereo AAC 192k (its high frequencies are cut), while the real music sample measured -22.2 LUFS before and after AAC.
+  - Listening volume at -20 dB muted: stored in settings, project still "Saved", none of it in the project file; preview output gain 0 / 0.1 / 1 for muted / -20 / 0 dB. Two exports at different listening volumes: decoded audio identical (MD5 6343f7b6…).
+  - Export timing: 54 s against an estimate of 28–61 s (middle 44 s).
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -121,6 +135,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - The added-files bar appears together with the existing "Add new items to panels" dialog; the bar stays until dismissed, so titles can be given after placing the files.
 - Library search filters media cards; the audio track list is not filtered by search.
 - That export output is unchanged by titles is argued from the hashes (unit tests), not by re-exporting after a rename.
+- Mixer: the preview mixes at most 16 panel channels (`MAX_PANEL_CHANNELS`); beyond that the extra panels are silent in the preview and their strips say so (the export mixes all). The source list under a panel shows up to 50 files. There is no per-track solo; "narration" is a label that groups tracks, with no ducking.
+- Normalization measures before the final AAC encode; on material with strong high frequencies (like white noise) the file reads up to about 1 dB below the target. The preview is unnormalized until "Measure now" has run for the current mix. A measured gain is not stored in the project, so it is measured again after reopening.
+- The limiter in the preview (a Web Audio compressor) is not identical to FFmpeg's `alimiter`; only its ceiling matches. Not measured.
+- Meters were checked for movement and level order, not calibrated against the export.
 
 ## Next steps
-- A7 mixer and EQ, then A8–A11, then B1 verification matrix and B2 packaging (STOP after B2).
+- A8 audio quality options, then A9–A11, then B1 verification matrix and B2 packaging (STOP after B2).

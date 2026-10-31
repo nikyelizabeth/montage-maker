@@ -1,4 +1,4 @@
-import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
+import type { AudioTrack, Eq, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 import type { EffectScopes, EffectState, FilterStep } from './effects'
 import type { DynamicLook } from './filters'
 
@@ -70,6 +70,8 @@ export interface ClipInstance {
   overlayMask?: boolean
   /** Sound level of this clip in dB (videos). */
   gain?: number
+  /** EQ of this clip's sound (before its panel's EQ). */
+  eq?: Eq | null
 }
 
 /**
@@ -89,6 +91,8 @@ export interface MusicClip {
   fadeIn?: number
   fadeOut?: number
   crossfade?: number
+  /** EQ of this piece (before its track's EQ). */
+  eq?: Eq | null
 }
 
 export interface ScenePanel {

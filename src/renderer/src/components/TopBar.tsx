@@ -24,6 +24,8 @@ interface Props {
   /** Workspace commands (expand all...), Montage only. */
   viewItems: MenuItem[]
   onExport: () => void
+  mixerOpen: boolean
+  onMixer: () => void
   exportDisabled: boolean
   exportTitle: string
   lockTitle: string
@@ -206,6 +208,17 @@ export function TopBar(p: Props): React.JSX.Element {
             ↷
           </button>
         </div>
+      )}
+      {montage && (
+        <button
+          className={`mixer-btn${p.mixerOpen ? ' active' : ''}`}
+          data-fixed
+          aria-pressed={p.mixerOpen}
+          title="Levels, mute and solo, EQ, loudness and listening volume (playback keeps going)"
+          onClick={p.onMixer}
+        >
+          Mixer
+        </button>
       )}
       {montage && (
         <button className="export-btn" data-fixed disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>

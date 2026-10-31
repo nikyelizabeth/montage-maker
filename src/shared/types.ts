@@ -76,6 +76,8 @@ export interface PanelConfig {
   gain?: number
   mute?: boolean
   solo?: boolean
+  /** EQ of this panel's sound (applied to each of its clips after the clip's own EQ). */
+  eq?: Eq | null
 }
 
 export type TransitionKind = 'cut' | 'dissolve' | 'fade' | 'spiral' | 'pulseZoom' | 'radialWipe' | 'breathe' | 'tunnel' | 'lumaWipe' | 'lumaWipeInverse'
@@ -104,6 +106,29 @@ export interface TransitionDefaults {
   scenes: Transition
 }
 
+export type EqBandType = 'lowshelf' | 'peaking' | 'highshelf' | 'highpass' | 'lowpass'
+
+/** One equalizer band (an RBJ biquad: FFmpeg's filter of the same name and Web Audio's BiquadFilterNode). */
+export interface EqBand {
+  type: EqBandType
+  /** Hz. */
+  freq: number
+  /** dB (shelves and peaking only). */
+  gain: number
+  /** Width of a peaking band, resonance of a pass filter (linear Q). Shelves have a fixed slope. */
+  q: number
+}
+
+/**
+ * An equalizer: one band list, edited by both the basic (bass / mid / treble) and the advanced
+ * view, so the two can't stack. `output` is a gain in dB after the bands.
+ */
+export interface Eq {
+  bands: EqBand[]
+  bypass?: boolean
+  output?: number
+}
+
 /**
  * The sound mix. Gains are in dB and multiply in order: clip, panel, all panels, master for video
  * sound; music clip, track, music, master for music. Output-only.
@@ -122,6 +147,10 @@ export interface AudioMix {
   sharedOnce: boolean
   /** Seconds consecutive music clips overlap and crossfade (0 = off). */
   autoCrossfade: number
+  /** Master EQ (after the sum, before the master gain). */
+  eq?: Eq | null
+  /** Loudness normalization of the whole mix to `target` LUFS (one measured gain, before the master gain). Off when unset. */
+  normalize?: { target: number } | null
 }
 
 export const DEFAULT_AUDIO_MIX: AudioMix = {
@@ -217,6 +246,11 @@ export interface AudioTrack {
   missing?: boolean
   /** Track gain in dB (between its clips' gain and the music gain). */
   gain?: number
+  mute?: boolean
+  /** EQ of every piece of this track (after the piece's own EQ). */
+  eq?: Eq | null
+  /** Narration is listed apart in the mixer; it plays on the music track like any other. */
+  role?: 'narration'
 }
 
 export interface RenderSettings {
@@ -377,6 +411,8 @@ export interface UiPrefs {
   advanced: ModeLayout
   /** Most recently opened or saved project files, newest first. */
   recent: string[]
+  /** Listening volume of the preview (dB). Never part of a project or an export. */
+  monitor?: { db: number; mute: boolean }
 }
 
 export const DEFAULT_MODE_LAYOUT: ModeLayout = {

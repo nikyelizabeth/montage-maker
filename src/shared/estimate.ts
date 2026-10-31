@@ -117,7 +117,8 @@ export interface BatchWorkload {
    * preset loops still to draw (not in the render cache).
    */
   overlays: { layers: number; moving: number; textImages: number; mpf: number; chains?: number; blendMpf?: number; presetMpf?: number }
-  audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number }
+  /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
+  audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
 }
 
 /** How the job runs: limits fixed by the performance plan. */
@@ -276,7 +277,8 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const secs = w.montageFrames / w.fps
     let seconds = 0
     if (a.mode === 'tracks') seconds = a.inputs * R.audioProbe + a.trackSeconds * 0.004 + secs * (R.audioMix + R.audioEncode[w.audioCodec])
-    else if (a.mode === 'mix') seconds = a.inputs * R.audioProbe + a.events * R.audioEvent + (a.partials + a.sums) * secs * R.audioMix + secs * (R.audioMix + R.audioEncode[w.audioCodec]) + secs * 0.001
+    else if (a.mode === 'mix')
+      seconds = a.inputs * R.audioProbe + a.events * R.audioEvent + (a.partials + a.sums + (a.measure ? 1 : 0)) * secs * R.audioMix + secs * (R.audioMix + R.audioEncode[w.audioCodec]) + secs * 0.001
     out.push({
       stage: 'audio',
       key: `audio|${w.audioCodec}`,

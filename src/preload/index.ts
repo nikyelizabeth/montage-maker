@@ -27,6 +27,7 @@ import type {
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { ConvertSettings } from '../shared/convert'
+import type { Loudness } from '../shared/montage/audio'
 import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
@@ -76,6 +77,8 @@ const api = {
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
+    /** Mixes the project's sound in the work folder and measures its loudness (for normalization in the preview). */
+    measureLoudness: (p: Project): Promise<Loudness | { error: string }> => ipcRenderer.invoke('audio:measure', p),
     /** Reads overlay files (size, length, transparency). */
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)

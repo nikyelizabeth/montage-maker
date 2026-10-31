@@ -10,7 +10,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] A4 Overlay presets (11 procedural), clip target, blend modes, pools, inheritance
 - [x] A5 Effect UI (Quick/Advanced), multi-select, previews, help, performance, estimator terms
 - [x] A6 Display titles
-- [ ] A7 Mixer, EQ, normalization/limiter, monitor volume
+- [x] A7 Mixer, EQ, normalization/limiter, monitor volume
 - [ ] A8 Audio quality (export, Convert, Split / Trim)
 - [ ] A9 Equal-part export
 - [ ] A10 Estimator completion and toolbar estimate

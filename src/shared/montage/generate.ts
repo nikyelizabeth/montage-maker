@@ -21,7 +21,7 @@ export function recipeHash(r: Recipe): string {
   const count = Math.max(r.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
   const panels = normalizePanels(r.panels, count)
     .slice(0, count)
-    .map(({ fit: _f, focusX: _x, focusY: _y, gain: _g, mute: _m, solo: _s, ...rest }) => rest)
+    .map(({ fit: _f, focusX: _x, focusY: _y, gain: _g, mute: _m, solo: _s, eq: _e, ...rest }) => rest)
   const parts: string[] = [
     JSON.stringify(settings),
     JSON.stringify(panels),

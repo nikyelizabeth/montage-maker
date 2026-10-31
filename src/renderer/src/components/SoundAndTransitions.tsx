@@ -11,6 +11,9 @@ import * as store from '../store/project'
 import { renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle } from '../../../shared/titles'
 import { TitleFields } from './TitleEdit'
+import { EqEditor } from './EqEditor'
+import { cleanEq } from '../../../shared/montage/eq'
+import { setMixerOpen } from '../store/mixer'
 
 const DEFAULT_LENGTH = 0.5
 
@@ -201,6 +204,8 @@ export function mixSummary(p: Project): string {
     m.panelsMute ? 'Video sound off' : `Video sound ${dbText(m.panelsGain)}`,
     m.musicMute ? 'Music off' : `Music ${dbText(m.musicGain)}`,
     m.master ? `Master ${dbText(m.master)}` : '',
+    m.eq && !m.eq.bypass ? 'Master EQ' : '',
+    m.normalize ? `Normalized to ${m.normalize.target} LUFS` : '',
     m.limiter ? 'Limiter' : ''
   ]
     .filter(Boolean)
@@ -306,7 +311,11 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       <MusicClipFields project={p} />
       <p className="hint">
         {heard ? `${heard.toLocaleString()} sound piece${heard === 1 ? '' : 's'} in the mix.` : 'Nothing is heard.'} Levels apply clip → panel → all panels → master, and
-        music clip → track → music → master. The preview and the export use the same values.
+        music clip → track → music → master. The preview and the export use the same values.{' '}
+        <button className="link" onClick={() => setMixerOpen(true)}>
+          Open the mixer
+        </button>{' '}
+        for EQ, loudness, single tracks and the listening volume.
         {!isDefault && (
           <>
             {' '}
@@ -386,6 +395,7 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
         />
       )}
       <DbSlider label="Volume" value={c.gain ?? 0} onChange={(gain) => setMusicClip(c.id, { gain: gain || undefined }, 'Music clip volume', `music:${c.id}:gain`)} />
+      <EqEditor value={c.eq} target="this piece" onChange={(eq, k) => setMusicClip(c.id, { eq: cleanEq(eq) ?? undefined }, 'Music clip EQ', k ? `music:${c.id}:${k}` : undefined)} />
       {num('Fade in', c.fadeIn, 'fadeIn', c.duration)}
       {num('Fade out', c.fadeOut, 'fadeOut', c.duration)}
       {at > 0 && num('Crossfade in', c.crossfade ?? audioMix(p.render).autoCrossfade, 'crossfade', Math.max(MIN_MUSIC, c.duration / 2))}

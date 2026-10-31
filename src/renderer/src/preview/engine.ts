@@ -1,4 +1,4 @@
-import { audioEvents, audioMix, type AudioEvent } from '../../../shared/montage/audio'
+import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, BlendMode, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -28,6 +28,7 @@ import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from 
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
+import { measuredLufs, onLoudness } from './loudness'
 import { blurSigma, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
@@ -113,6 +114,7 @@ export class PreviewEngine {
   private state: PreviewState = { time: 0, duration: 0, fps: 30, playing: false, buffering: false, preparing: { ready: 0, total: 0, failed: 0 } }
   private offProxy: () => void
   private offFonts: () => void
+  private offLoudness: () => void
   private settleWaiters: (() => void)[] = []
 
   constructor(canvas: HTMLCanvasElement, scale: PreviewScale) {
@@ -133,6 +135,7 @@ export class PreviewEngine {
       this.updatePreparing()
     })
     this.offFonts = onFontsChanged(redraw)
+    this.offLoudness = onLoudness(() => this.updateNormalize())
     this.raf = requestAnimationFrame(this.loop)
   }
 
@@ -159,6 +162,7 @@ export class PreviewEngine {
       this.eventsFrom = from
       this.events = audioEvents(p, p.arrangement, this.items)
       this.music.setEvents(this.events, audioMix(p.render), (e) => this.audioUrl(e))
+      this.updateNormalize()
     }
     if (p.fonts?.length && prev?.fonts !== p.fonts) void loadImportedFonts(p.fonts, window.api.text.readFont)
     this.requestProxies()
@@ -258,6 +262,28 @@ export class PreviewEngine {
   /** Peak levels for the meters (since the last call). */
   levels(): MixLevels & { dropped: number } {
     return { ...this.music.levels(), dropped: this.music.dropped }
+  }
+
+  /** Peak levels of the mixer's visible channels (see `AudioMixer.channelLevels`). */
+  channelLevels(ids: string[]): Record<string, number> {
+    return this.music.channelLevels(ids)
+  }
+
+  /** What a loudness measurement of the current mix is filed under; null while normalization is off. */
+  loudnessKey: string | null = null
+
+  /** Applies the measured normalization gain when this exact mix has been measured. */
+  private updateNormalize(): void {
+    const p = this.project
+    const mix = p ? audioMix(p.render) : null
+    if (!p || !mix?.normalize) {
+      this.loudnessKey = null
+      this.music.setNormalize(0)
+      return
+    }
+    this.loudnessKey = loudnessKey(this.events, mix, outputDuration(p.arrangement, p.render.fps))
+    const lufs = measuredLufs(this.loudnessKey)
+    this.music.setNormalize(lufs === undefined ? 0 : normalizeGain(lufs, mix.normalize.target))
   }
 
   private ask(m: MediaItem): void {
@@ -999,6 +1025,7 @@ export class PreviewEngine {
     cancelAnimationFrame(this.raf)
     this.offProxy()
     this.offFonts()
+    this.offLoudness()
     this.videos.destroy()
     this.layerVideos.destroy()
     this.images.clear()

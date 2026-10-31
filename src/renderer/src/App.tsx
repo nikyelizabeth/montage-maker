@@ -45,6 +45,9 @@ import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
+import { MixerPanel } from './components/MixerPanel'
+import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { onMonitor, setMonitor } from './preview/monitor'
 
 /** Undo labels for settings changes. */
 const SETTING_LABELS: Record<string, string> = {
@@ -265,6 +268,21 @@ export default function App(): React.JSX.Element {
     [patchSettings]
   )
   const setMode = useCallback((mode: EditorMode) => setUi((ui) => ({ ...ui, mode })), [setUi])
+
+  // The listening volume lives in the UI preferences, never in the project.
+  const savedMonitor = settings?.ui.monitor
+  useEffect(() => {
+    if (savedMonitor) setMonitor(savedMonitor)
+  }, [savedMonitor])
+  useEffect(
+    () =>
+      onMonitor((m) => {
+        const cur = settingsRef.current?.ui.monitor
+        if (cur?.db !== m.db || cur?.mute !== m.mute) setUi((ui) => ({ ...ui, monitor: m }))
+      }),
+    [setUi]
+  )
+  const mixerOpen = useMixerOpen()
   const setModeLayout = useCallback(
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
@@ -639,6 +657,8 @@ export default function App(): React.JSX.Element {
         settingsItems={settingsItems}
         viewItems={viewItems}
         onExport={() => setRendering(true)}
+        mixerOpen={mixerOpen}
+        onMixer={() => setMixerOpen(!mixerOpen)}
         exportDisabled={media.length === 0 || rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
@@ -700,6 +720,7 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
+      {view === 'montage' && mixerOpen && <MixerPanel />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>

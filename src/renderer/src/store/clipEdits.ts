@@ -32,7 +32,7 @@ export const SCOPE_LABELS: Record<Scope, string> = {
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-function editClips(label: string, fn: (a: Draft<Arrangement>, items: Map<string, MediaItem>, fps: number) => void, coalesce?: string): void {
+function editClips(label: string, fn: (a: Draft<Arrangement>, items: Map<string, MediaItem>, fps: number) => void, coalesce?: string, sticky = true): void {
   store.edit(
     label,
     (d) => {
@@ -40,7 +40,7 @@ function editClips(label: string, fn: (a: Draft<Arrangement>, items: Map<string,
       fn(d.arrangement, items, d.render.fps)
       settleEdits(d.arrangement as Arrangement, d.render.fps)
     },
-    coalesce ? { coalesce, sticky: true } : {}
+    coalesce ? { coalesce, sticky } : {}
   )
 }
 
@@ -133,7 +133,11 @@ export function trimDrag(drag: string, r: ClipRef, original: ClipInstance, edge:
 
 /** Clip fields (filter, flip, crop) for a scope. `coalesce` merges a slider's movement into one step. */
 export function applyFields(scope: Scope, fields: ClipFields, label: string, coalesce?: string): number {
-  const refs = scopeRefs(scope)
+  return applyToRefs(scopeRefs(scope), fields, label, coalesce)
+}
+
+/** Clip fields for the given clips (one undo step). Without `sticky`, `coalesce` only merges changes made in quick succession. */
+export function applyToRefs(refs: ClipRef[], fields: ClipFields, label: string, coalesce?: string, sticky = true): number {
   if (!refs.length) return 0
   editClips(
     `${label} (${plural(refs.length, 'clip')})`,
@@ -143,7 +147,8 @@ export function applyFields(scope: Scope, fields: ClipFields, label: string, coa
         if (l) setClipFields(l.clip, fields)
       }
     },
-    coalesce
+    coalesce,
+    sticky
   )
   return refs.length
 }

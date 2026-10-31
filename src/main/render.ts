@@ -16,7 +16,7 @@ import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
-import { audioEvents, isLegacyMix } from '../shared/montage/audio'
+import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
@@ -1043,7 +1043,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
         sums += level % 32 === 1 ? groups - 1 : groups
         level = groups
       }
-      audio = { mode: 'mix', inputs: new Set(events.map((e) => e.path)).size, events: events.length, partials, sums, trackSeconds: 0 }
+      audio = { mode: 'mix', inputs: new Set(events.map((e) => e.path)).size, events: events.length, partials, sums, trackSeconds: 0, measure: !!audioMix(project.render).normalize }
     }
   }
 

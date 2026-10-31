@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
-import { locate, type Located } from '../../../shared/montage/edit'
+import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
-import type { FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
-import { applyFields, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { applyFields, applyToRefs, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
@@ -96,6 +97,12 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
   const photoLen = common(photos, (c) => c.duration.toFixed(2))
   const videos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'video')
   const gain = common(videos, (c) => String(c.gain ?? 0))
+  const eqKey = common(videos, (c) => JSON.stringify(c.eq ?? null))
+  const videoRefs = (): ClipRef[] =>
+    scopeRefs(scope).filter((r) => {
+      const id = locate(project.arrangement, r)?.clip.sourceId
+      return !!id && media.get(id)?.kind === 'video'
+    })
   const setRule =
     (cat: ClipCategory) =>
     (v: Scoped<FilterRule> | Scoped<TransitionRule> | Scoped<OverlayRule> | null, coalesce?: boolean): void => {
@@ -281,6 +288,16 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           />
           <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
         </label>
+      )}
+      {videos.length > 0 && (
+        <div onPointerDown={touch} onKeyDown={touch}>
+          <EqEditor
+            value={eqKey === MIXED ? null : (JSON.parse(eqKey || 'null') as Eq | null)}
+            mixed={eqKey === MIXED}
+            target={videos.length === 1 ? 'this clip' : `${videos.length.toLocaleString()} video clips`}
+            onChange={(eq, c) => applyToRefs(videoRefs(), { eq }, 'Clip EQ', c ? key(c) : undefined)}
+          />
+        </div>
       )}
 
       <fieldset className="crop-fields">
