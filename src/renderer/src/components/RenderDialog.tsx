@@ -21,6 +21,7 @@ interface Props {
   onRelink: (paths: string[]) => void
   onClose: () => void
   quick: boolean
+  openDetails?: boolean
 }
 
 type Phase =
@@ -90,6 +91,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
         onChooseOutputDir={onChooseOutputDir}
         onClose={onClose}
         quick={props.quick}
+        openDetails={props.openDetails}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })

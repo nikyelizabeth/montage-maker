@@ -100,7 +100,7 @@ export default function App(): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   /** Unsaved changes brought back from the last session's autosave. */
   const [recovered, setRecovered] = useState<{ filePath: string | null; savedAt: number | null } | null>(null)
-  const [rendering, setRendering] = useState(false)
+  const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
@@ -617,7 +617,7 @@ export default function App(): React.JSX.Element {
       if (project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) return
       store.regenerate('Reshuffle panels', true)
     },
-    onExport: () => setRendering(true),
+    onExport: () => setRendering({ details: false }),
     presets: settings.layoutPresets ?? [],
     onPresets: (layoutPresets) => patchSettings({ layoutPresets }),
     layerPresets: settings.layerPresets ?? [],
@@ -656,10 +656,12 @@ export default function App(): React.JSX.Element {
         projectItems={projectItems}
         settingsItems={settingsItems}
         viewItems={viewItems}
-        onExport={() => setRendering(true)}
+        onExport={() => setRendering({ details: false })}
+        onEstimate={() => !rendering && setRendering({ details: true })}
+        project={project}
         mixerOpen={mixerOpen}
         onMixer={() => setMixerOpen(!mixerOpen)}
-        exportDisabled={media.length === 0 || rendering}
+        exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
         onLock={lockNow}
@@ -802,6 +804,7 @@ export default function App(): React.JSX.Element {
           }}
           onClose={() => setRendering(false)}
           quick={mode === 'quick'}
+          openDetails={rendering.details}
         />
       )}
       {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}

@@ -1505,6 +1505,64 @@ button.link:hover {
 .more-btn {
   padding: 4px 10px;
 }
+.toolbar-estimate {
+  position: relative;
+  display: inline-flex;
+}
+.estimate-btn {
+  position: relative;
+  padding: 6px 10px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.estimate-btn:hover,
+.estimate-btn:focus-visible {
+  color: var(--text);
+  border-color: var(--border);
+}
+.estimate-btn.updating {
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+.estimate-dot {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e0a030;
+}
+.estimate-dot.bad {
+  background: #e05050;
+}
+.estimate-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 210;
+  width: max-content;
+  max-width: 340px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  line-height: 1.45;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+.toolbar-estimate:hover .estimate-tip,
+.toolbar-estimate:focus-within .estimate-tip {
+  display: flex;
+}
 .menu {
   position: fixed;
   z-index: 200;

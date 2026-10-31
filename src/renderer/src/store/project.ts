@@ -6,6 +6,7 @@ import { generateArrangement, recipeHash } from '../../../shared/montage/generat
 import { clampPanels } from '../../../shared/montage/layouts'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
+import { adoptExportDraft, switchExportDraft } from './exportRequest'
 
 enablePatches()
 
@@ -186,6 +187,7 @@ export function load(project: Project, filePath: string | null, dirty = false): 
   looseDirty = dirty
   // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
+  switchExportDraft(filePath)
   emit({ project: picked ? picked[0] : project, filePath, ready: true })
 }
 
@@ -195,6 +197,7 @@ export function markSaved(filePath: string, written: Project = state.project): v
     savedId = topId()
     looseDirty = false
   } else looseDirty = true
+  adoptExportDraft(filePath)
   emit({ filePath })
 }
 

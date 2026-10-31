@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
-import type { EditorMode } from '../../../shared/types'
+import type { EditorMode, Project } from '../../../shared/types'
 import { Menu, type MenuItem } from './Menu'
+import { ToolbarEstimate } from './ToolbarEstimate'
 
 export type View = 'montage' | 'convert' | 'jobs'
 export type SaveStatus = 'saved' | 'unsaved' | 'saving'
@@ -24,6 +25,9 @@ interface Props {
   /** Workspace commands (expand all...), Montage only. */
   viewItems: MenuItem[]
   onExport: () => void
+  /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
+  onEstimate: () => void
+  project: Project
   mixerOpen: boolean
   onMixer: () => void
   exportDisabled: boolean
@@ -56,8 +60,9 @@ function Ring({ value }: { value: number }): React.JSX.Element {
   )
 }
 
-/** Groups that move into the "More" menu when the window is narrow, first to go first. */
-const HIDE_ORDER = ['view', 'lock', 'settings', 'undo', 'status'] as const
+/** Groups that move into the "More" menu when the window is narrow, first to go first ("estimate" shortens instead). */
+const HIDE_ORDER = ['view', 'lock', 'settings', 'estimate', 'undo', 'status'] as const
+const MONTAGE_ONLY = new Set<string>(['view', 'estimate'])
 type Collapsible = (typeof HIDE_ORDER)[number]
 const GAP = 8
 const MORE_WIDTH = 44
@@ -81,7 +86,7 @@ export function TopBar(p: Props): React.JSX.Element {
     }
     const style = getComputedStyle(el)
     const avail = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    const present = HIDE_ORDER.filter((k) => k !== 'view' || montage)
+    const present = HIDE_ORDER.filter((k) => !MONTAGE_ONLY.has(k) || montage)
     let need = fixed + present.reduce((n, k) => n + (widths.current[k] ?? 0) + GAP, 0) + count * GAP
     const next = new Set<Collapsible>()
     for (const k of present) {
@@ -219,6 +224,11 @@ export function TopBar(p: Props): React.JSX.Element {
         >
           Mixer
         </button>
+      )}
+      {montage && (
+        <span {...(show('estimate') ? { 'data-ov': 'estimate' } : { 'data-fixed': true })}>
+          <ToolbarEstimate project={p.project} verb="export" short={!show('estimate')} onOpen={p.onEstimate} />
+        </span>
       )}
       {montage && (
         <button className="export-btn" data-fixed disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>
