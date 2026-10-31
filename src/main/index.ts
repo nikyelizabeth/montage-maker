@@ -55,7 +55,9 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
-import { cleanStaleWork, makeWorkDir, workRoot } from './work'
+import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
+import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
+import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
 import { effectiveArrangement } from '../shared/montage/effects'
 import type { Loudness } from '../shared/montage/audio'
@@ -75,7 +77,8 @@ import {
   changeJobOutputDir,
   closeProjectJobs,
   continueOnCpu,
-  isProtectedRender,
+  isLegacyExport,
+  setOutputDelivery,
   openProjectJobs,
   protectProjectJobs,
   projectJobsActive,
@@ -144,8 +147,11 @@ import {
   findDuplicates,
   findPathDuplicates,
   forgetPathHashes,
+  libraryBusy,
+  setMaintenance,
   type ImportHow
 } from './library/service'
+import { deliverOutputs, libraryOutput, prepareOutputs } from './library/outputs'
 import {
   configurePreparation,
   forgetSteps,
@@ -201,7 +207,7 @@ import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/m
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
-import type { ConvertRequestItem, EstimateReply, RenderCheck, SampleReply } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
   AUDIO_EXTS,
@@ -380,6 +386,13 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** A Library destination as sent by the window (null: not added to the Library). */
+function outputChoice(v: unknown): LibraryOutputChoice | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  return { folderId: typeof o['folderId'] === 'string' ? o['folderId'] : null, keepFile: o['keepFile'] !== false }
+}
 
 /** A project's password record as sent back by the window. */
 function projectRecord(v: unknown): DomainRecord {
@@ -596,6 +609,8 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     const current = await ensureSettings()
     if (!current) return null
+    // A restored copy shares its areas' ids with the original: start the other folder locked.
+    await lockAllAreas()
     settings = { ...current, libraryDir: res.filePaths[0] }
     await saveSettings(settings)
     stopPreparation()
@@ -662,6 +677,92 @@ function registerIpc(): void {
     return relinkAssets(ids.map(str), res.filePaths[0])
   })
   handle('library:emptyRemoved', () => emptyRemoved())
+
+  // Backups, restores and moves copy the Library folder byte for byte (nothing is decrypted).
+  let copying: AbortController | null = null
+  const switchable = new Set<string>()
+  const copyProgress = (e: Electron.IpcMainInvokeEvent) => (p: CopyProgress) => {
+    if (!e.sender.isDestroyed()) e.sender.send('library:copyProgress', p)
+  }
+  const pickFolder = async (title: string): Promise<string | null> => {
+    const res = await dialog.showOpenDialog(win!, { title, properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  }
+  /** Runs a whole-Library copy with nothing else changing the Library meanwhile. */
+  const exclusiveCopy = async <T>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    if (copying) throw new Error('A Library backup, restore or move is already running.')
+    if (libraryBusy()) throw new Error('Wait for the Library’s imports and moves to finish first.')
+    const free = await freeBytes(parent)
+    if (free < needBytes * 1.05 + 50e6) throw new Error(`Not enough free space there (about ${(needBytes / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free).`)
+    copying = new AbortController()
+    setMaintenance(why)
+    stopPreparation()
+    try {
+      return await fn(copying.signal)
+    } finally {
+      copying = null
+      setMaintenance(null)
+      kickPreparation()
+    }
+  }
+  const librarySize = async (root: string): Promise<number> => (await libraryFiles(root)).reduce((n, f) => n + f.size, 0)
+  handle('library:cancelCopy', () => copying?.abort())
+  handle('library:backup', async (e) => {
+    const s = await currentLibrary()
+    if (!s) throw new Error('There is no Library to back up.')
+    const parent = await pickFolder('Folder to save the Library backup in')
+    if (!parent) return null
+    return exclusiveCopy('The Library is being backed up. Try again when that has finished.', await librarySize(s.root), parent, (signal) =>
+      backupLibrary(s.root, parent, signal, copyProgress(e))
+    )
+  })
+  handle('library:checkBackup', async (e): Promise<BackupCheck | null> => {
+    const dir = await pickFolder('Choose the Library backup folder')
+    if (!dir) return null
+    const { manifest, problems } = await verifyBackup(dir, undefined, copyProgress(e))
+    return { dir, createdAt: manifest.createdAt, mode: manifest.mode, areas: manifest.areas, files: manifest.files.length, bytes: manifest.files.reduce((n, f) => n + f.size, 0), problems }
+  })
+  handle('library:restore', async (e, dir: string) => {
+    const from = str(dir)
+    const { manifest } = await verifyBackup(from, undefined, () => {})
+    const parent = await pickFolder('Folder to restore the Library into (a new folder is made there)')
+    if (!parent) return null
+    const bytes = manifest.files.reduce((n, f) => n + f.size, 0)
+    const r = await exclusiveCopy('A Library backup is being restored. Try again when that has finished.', bytes, parent, (signal) => restoreBackup(from, parent, signal, copyProgress(e)))
+    switchable.add(path.resolve(r.dir).toLowerCase())
+    return r
+  })
+  /** Uses a Library folder restored or copied in this session; the previous folder is left as it is. */
+  const switchLibrary = async (dir: string): Promise<void> => {
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    await lockAllAreas()
+    settings = { ...current, libraryDir: dir }
+    await saveSettings(settings)
+    stopPreparation()
+    libraryDirChanged()
+    kickPreparation()
+  }
+  handle('library:switchTo', async (_e, dir: string) => {
+    const d = str(dir)
+    if (!switchable.has(path.resolve(d).toLowerCase())) throw new Error('Only a Library just restored or moved here can be opened this way.')
+    await switchLibrary(d)
+    return d
+  })
+  handle('library:move', async (e) => {
+    const s = await currentLibrary()
+    if (!s) throw new Error('There is no Library to move.')
+    if (jobsRunning()) throw new Error('Wait for running jobs to finish (or pause them) before moving the Library.')
+    const parent = await pickFolder('Folder to move the Library into (a new folder is made there)')
+    if (!parent) return null
+    const from = s.root
+    const r = await exclusiveCopy('The Library is being moved. Try again when that has finished.', await librarySize(from), parent, (signal) =>
+      copyLibraryTo(from, parent, signal, copyProgress(e))
+    )
+    // Only once the copy is complete and checked does the app use it; the old folder stays as it was.
+    await switchLibrary(r.dir)
+    return { ...r, from }
+  })
   // Passwords pass through here to the key derivation only; they are never stored or logged.
   handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
   // `domain` null is the shared protected area; otherwise a folder with its own password.
@@ -922,19 +1023,36 @@ function registerIpc(): void {
     }
   })
   handle('estimate:cancelSample', () => sampling?.abort(), true)
-  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown, protectedBy?: string | null, projectFile?: string | null) => {
-    const current = (await ensureSettings()) ?? defaultSettings()
-    await updateWipeIndex({ outputDir: current.outputDir })
-    const req = request === undefined || request === null ? undefined : exportRequest(request)
-    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str), req, protectedBy ? str(protectedBy) : null, projectFile ? str(projectFile) : null)
-  })
+  handle(
+    'jobs:addRender',
+    async (_e, project: Project, skippedInputs: string[], request?: unknown, protectedBy?: string | null, projectFile?: string | null, library?: unknown) => {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const out = await libraryOutput(outputChoice(library), !!protectedBy)
+      if (!out.dir) await updateWipeIndex({ outputDir: current.outputDir })
+      const req = request === undefined || request === null ? undefined : exportRequest(request)
+      return addRenderJob(
+        project,
+        out.dir ?? current.outputDir,
+        (skippedInputs ?? []).map(str),
+        req,
+        protectedBy ? str(protectedBy) : null,
+        projectFile ? str(projectFile) : null,
+        out.library
+      )
+    }
+  )
   handle('export:targets', async (_e, project: Project, request: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     return exportTargets(normalizeProject(project), current.outputDir, exportRequest(request))
   })
-  handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
+  handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null, library?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
-    return addConvertJob(items, s, current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null)
+    try {
+      const out = await libraryOutput(outputChoice(library), false)
+      return addConvertJob(items, s, out.dir ?? current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null, out.library)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
   })
   handle('split:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -977,9 +1095,15 @@ function registerIpc(): void {
       if (estimating.get(key) === abort) estimating.delete(key)
     }
   })
-  handle('jobs:addSplit', async (_e, file: string, raw: unknown) => {
+  handle('jobs:addSplit', async (_e, file: string, raw: unknown, library?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
-    return addSplitJob(str(file), cleanSplitSettings(raw), current.outputDir)
+    try {
+      const out = await libraryOutput(outputChoice(library), false)
+      const s = cleanSplitSettings(raw)
+      return addSplitJob(str(file), out.dir ? { ...s, dir: null } : s, out.dir ?? current.outputDir, out.library)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
   })
   handle('convert:chooseDestination', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })
@@ -1025,10 +1149,11 @@ app.whenReady().then(async () => {
     if (!isLocked()) kickPreparation()
   })
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
-  // Finished exports are listed in the Library (as references to the files) when there is one.
+  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs })
+  // Exports queued before Library destinations were chosen keep the old behaviour: listed as references.
   onJobDone((id, type) => {
     // Not for projects with their own password: the plain index would tie their exports to the Library.
-    if (type === 'render' && !isProtectedRender(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
+    if (type === 'render' && isLegacyExport(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
   })
   initSecurity({
     onChange: (state) => {

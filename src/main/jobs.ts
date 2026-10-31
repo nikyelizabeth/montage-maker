@@ -31,7 +31,21 @@ import { cleanFileName, exportRange, exportSuffixes, formatOf, panelFilesProblem
 import { partsProblem, partSpans } from '../shared/parts'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
-import { batchOutputs, type ConvertJob, type ConvertRequestItem, type ConvertUnit, type Job, type JobEstimate, type JobMeasurement, type JobProblem, type JobSummary, type RenderBatch, type RenderJob, type SplitJob } from '../shared/jobs'
+import {
+  batchOutputs,
+  type ConvertJob,
+  type ConvertRequestItem,
+  type ConvertUnit,
+  type Job,
+  type JobEstimate,
+  type JobMeasurement,
+  type JobProblem,
+  type JobSummary,
+  type LibraryOutput,
+  type RenderBatch,
+  type RenderJob,
+  type SplitJob
+} from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, sourceProblem, splitEncoder } from './split'
 import { mainVideo, outputInfo, type SplitSettings, type SplitSource } from '../shared/split'
@@ -238,7 +252,10 @@ function summarize(job: Job): JobSummary {
     fallback: job.fallback,
     needsCpu: job.needsCpu,
     warnings: job.warnings,
-    lockPaused: job.lockPaused
+    lockPaused: job.lockPaused,
+    library: job.library
+      ? { folderId: job.library.folderId, domain: job.library.domain, keepFile: job.library.keepFile, delivered: job.library.delivered?.length ?? 0 }
+      : undefined
   }
   if (job.type === 'convert') {
     let done = 0, failed = 0, skipped = 0, runningCount = 0
@@ -256,7 +273,7 @@ function summarize(job: Job): JobSummary {
       const perUnit = (Date.now() - rate.started) / 1000 / (finished - rate.doneAtStart)
       eta = perUnit * (total - finished)
     }
-    return { ...base, total, done, failed, skipped, running: runningCount, eta, destRoot: job.destRoot, outputs: [] }
+    return { ...base, total, done, failed, skipped, running: runningCount, eta, destRoot: job.library?.temp ? undefined : job.destRoot, outputs: [] }
   }
   if (job.type === 'split') {
     let done = 0, failed = 0, runningCount = 0
@@ -273,8 +290,8 @@ function summarize(job: Job): JobSummary {
       skipped: 0,
       running: runningCount,
       eta: job.status === 'running' ? splitRemaining(job)?.mid ?? null : null,
-      destRoot: job.destRoot,
-      outputs: job.units.filter((u) => u.status === 'done').map((u) => u.out),
+      destRoot: job.library?.temp ? undefined : job.destRoot,
+      outputs: jobOutputs(job.id).map((o) => o.out),
       spacePaused: job.spacePaused,
       copy: job.copy
     }
@@ -294,8 +311,8 @@ function summarize(job: Job): JobSummary {
     skipped: 0,
     running: job.batches.filter((b) => b.status === 'running').length,
     eta: job.status === 'running' ? (p?.eta ?? null) : null,
-    destRoot: job.outputDir,
-    outputs,
+    destRoot: job.library?.temp ? undefined : job.outputDir,
+    outputs: job.library ? jobOutputs(job.id).map((o) => o.out) : outputs,
     render: job.status === 'running' || job.status === 'paused' ? p : undefined,
     estimate: job.estimate,
     measured: job.measured,
@@ -406,10 +423,65 @@ export function renderOutputs(id: string): string[] {
   return job.batches.filter((b) => b.status === 'done').flatMap((b) => (b.parts?.length ? b.parts.map((p) => p.out) : b.out ? [b.out] : []))
 }
 
+/** Where a finished output can be used from: the kept file, or its Library item when only that remains. */
+function usable(job: Job, file: string): string {
+  const out = job.library
+  return (out && !out.keepFile && out.refs?.[file]) || file
+}
+
+/** Each finished file (with its source, for conversions) and what projects should use for it. */
 export function jobOutputs(id: string): { src: string; out: string }[] {
   const job = jobs.find((j) => j.id === id)
-  if (!job || job.type !== 'convert') return []
-  return job.units.filter((u) => u.status === 'done').map((u) => ({ src: u.src, out: u.out }))
+  if (!job) return []
+  // Files made only for the Library count once they're in it (until then they're temporary).
+  const ok = (f: string): boolean => !job.library?.temp || inLibrary(job, f)
+  if (job.type === 'convert') return job.units.filter((u) => u.status === 'done' && ok(u.out)).map((u) => ({ src: u.src, out: usable(job, u.out) }))
+  return finishedOutputs(job)
+    .filter(ok)
+    .map((f) => ({ src: '', out: usable(job, f) }))
+}
+
+/** Adds a finished job's outputs to its Library folder (`failed` counts files it couldn't add), and makes its temporary output folder ready. */
+export interface OutputDelivery {
+  deliver: (files: string[], out: LibraryOutput, origin: 'export' | 'convert' | 'split', signal: AbortSignal) => Promise<{ failed: number; error?: string }>
+  prepare: (out: LibraryOutput) => Promise<void>
+}
+let delivery: OutputDelivery | null = null
+export function setOutputDelivery(d: OutputDelivery): void {
+  delivery = d
+}
+
+const inLibrary = (job: Job, file: string): boolean => !!job.library?.delivered?.some((d) => samePath(d, file))
+
+function finishedOutputs(job: Job): string[] {
+  if (job.type === 'render') return job.batches.filter((b) => b.status === 'done').flatMap((b) => batchOutputs(b))
+  return job.units.filter((u) => u.status === 'done' && u.out).map((u) => u.out)
+}
+
+/**
+ * The job's work is done: its outputs go into the Library before it counts as finished, so a crash or
+ * a lock before then leaves it resumable (outputs made in protected staging are gone after either and
+ * are made again). A folder that can't take them pauses the job with the reason.
+ */
+async function deliverToLibrary(job: Job, signal: AbortSignal): Promise<void> {
+  const out = job.library
+  if (!out || !delivery || job.status !== 'running') return
+  if (out.domain && !keyring.isUnlocked(out.domain)) {
+    job.status = 'paused'
+    job.lockPaused = true
+    job.error = LOCK_PAUSE
+    return
+  }
+  const origin = job.type === 'render' ? 'export' : job.type
+  const r = await delivery.deliver(finishedOutputs(job), out, origin, signal)
+  changed()
+  if (signal.aborted || job.status !== 'running') return
+  if (r.failed) {
+    job.status = 'paused'
+    job.error = `Finished, but ${r.failed.toLocaleString()} file${r.failed === 1 ? '' : 's'} couldn't be added to the Library${r.error ? ` (${r.error})` : ''}. Resume to try again.`
+    return
+  }
+  if (out.temp) await rm(out.temp, { recursive: true, force: true }).catch(() => {})
 }
 
 // ---------- creating jobs ----------
@@ -431,10 +503,11 @@ export async function addConvertJob(
   items: ConvertRequestItem[],
   settings: ConvertSettings,
   outputDir: string,
-  sample: number | null
+  sample: number | null,
+  library: LibraryOutput | null = null
 ): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> {
   const op = OPS[settings.op]
-  const destRoot = settings.destination ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
+  const destRoot = (library?.temp ? null : settings.destination) ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
   const taken = new Set<string>()
   const units: ConvertUnit[] = []
   const asItem = (it: ConvertRequestItem): ConvertSource => ({
@@ -486,7 +559,8 @@ export async function addConvertJob(
     settings,
     destRoot,
     units,
-    plan: budgetFor({ units: toConvert })
+    plan: budgetFor({ units: toConvert }),
+    library
   }
   jobs.push(job)
   changed()
@@ -551,7 +625,7 @@ export async function splitEstimate(file: string, s: SplitSettings, outputDir: s
 }
 
 /** Queues a Split / Trim job. The source is probed again here, so the job cuts exactly the file on disk now. */
-export async function addSplitJob(file: string, s: SplitSettings, outputDir: string): Promise<{ ok: boolean; error?: string; id?: string }> {
+export async function addSplitJob(file: string, s: SplitSettings, outputDir: string, library: LibraryOutput | null = null): Promise<{ ok: boolean; error?: string; id?: string }> {
   let src: SplitSource
   try {
     src = await probeSplitSource(file)
@@ -580,7 +654,8 @@ export async function addSplitJob(file: string, s: SplitSettings, outputDir: str
     units: r.plan.planned.map((p, i) => ({ out: r.targets.files[i], start: p.start, end: p.end, at: p.at, to: p.to, status: 'pending' })),
     estimate: r.estimate ? { time: r.estimate.time, size: r.estimate.size } : undefined,
     builtIn: r.builtIn ?? undefined,
-    plan: budgetFor({ units: n })
+    plan: budgetFor({ units: n }),
+    library
   }
   jobs.push(job)
   changed()
@@ -660,7 +735,8 @@ export function addRenderJob(
   skippedInputs: string[],
   request?: ExportRequest,
   protectedBy?: string | null,
-  projectFile?: string | null
+  projectFile?: string | null,
+  library: LibraryOutput | null = null
 ): string {
   if (protectedBy && !keyring.isUnlocked(protectedBy)) throw new Error(PROJECT_LOCKED)
   const snap = renderSnapshot(input, outputDir, request)
@@ -668,6 +744,7 @@ export function addRenderJob(
   const job: RenderJob = {
     ...(protectedBy ? { protectedBy } : {}),
     ...(projectFile ? { projectFile } : {}),
+    library,
     id: randomUUID(),
     type: 'render',
     title: snap.title,
@@ -844,6 +921,9 @@ export function retryJob(id: string): void {
 
 export function removeJob(id: string): void {
   if (running?.id === id) return
+  // Files made only for the Library and not yet in it were never wanted on their own.
+  const temp = jobs.find((j) => j.id === id)?.library?.temp
+  if (temp) void rm(temp, { recursive: true, force: true }).catch(() => {})
   jobs = jobs.filter((j) => j.id !== id)
   changed()
 }
@@ -946,9 +1026,11 @@ async function pump(): Promise<void> {
       return
     }
     scheduler.setJobBudget(job.plan ?? null)
+    if (job.library && delivery) await delivery.prepare(job.library)
     if (job.type === 'convert') await runConvert(job, abort.signal)
     else if (job.type === 'split') await runSplit(job, abort.signal)
     else await runRender(job, abort.signal)
+    await deliverToLibrary(job, abort.signal)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     if (job.status === 'running') {
@@ -982,6 +1064,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   // Completed work is reused only when the output still exists and the source and settings are unchanged.
   for (const u of job.units) {
     if (u.status === 'done') {
+      if (inLibrary(job, u.out)) continue
       const sig = await sourceSig(u.src, job.settings)
       if (!existsSync(u.out) || sig !== u.sig) u.status = 'pending'
     } else if (u.status === 'pending' && u.out) {
@@ -1092,7 +1175,7 @@ async function runSplit(job: SplitJob, signal: AbortSignal): Promise<void> {
   await markOutputDir(job.destRoot)
   job.spacePaused = undefined
   for (const u of job.units) {
-    if (u.status === 'done' && !existsSync(u.out)) u.status = 'pending'
+    if (u.status === 'done' && !existsSync(u.out) && !inLibrary(job, u.out)) u.status = 'pending'
     else if (u.status === 'pending') {
       // Pieces get their name only after they are checked, so one made since queueing is finished.
       const out = await stat(u.out).catch(() => null)
@@ -1241,7 +1324,7 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   /** Later videos' estimates scale with how an encoder switch changed this one's. */
   let laterScale = 1
   for (const b of job.batches) {
-    if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o))) continue
+    if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o) || inLibrary(job, o))) continue
     if (job.status !== 'running') return
     // Finished parts are checked again (still there, every frame) before they are kept; any other part is made again.
     if (b.parts) {
@@ -1451,8 +1534,9 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
 const readsProtected = (job: Job): boolean =>
   job.type === 'render' && (!!job.protectedBy || JSON.stringify(job.project).includes(`"${PROTECTED_PREFIX}`))
 
-const LOCK_PAUSE = 'Paused: a protected folder this job reads was locked. Unlock it in the Library, then resume.'
+const LOCK_PAUSE = 'Paused: a protected folder this job reads or saves into was locked. Unlock it in the Library, then resume.'
 const LOCKED_INPUT = 'A protected folder this job reads is locked. Unlock it in the Library, then resume.'
+const LOCKED_OUTPUT = 'The protected Library folder this job saves into is locked. Unlock it in the Library, then resume.'
 const PROJECT_LOCK_PAUSE = 'Paused: the project this job exports was locked. Open and unlock it, then resume.'
 const PROJECT_LOCKED = 'The project this job exports has its own password and is locked. Open and unlock it, then resume.'
 /** A render's cached clips came from protected items; cleared as soon as no job is running. */
@@ -1469,6 +1553,7 @@ function protectedInputs(job: Job): string[] {
 async function lockedReason(job: Job): Promise<string | null> {
   if (job.type === 'render' && job.sealed) return PROJECT_LOCKED
   for (const p of protectedInputs(job)) if (!(await mediaStat(p))) return LOCKED_INPUT
+  if (job.library?.domain && !keyring.isUnlocked(job.library.domain)) return LOCKED_OUTPUT
   return null
 }
 
@@ -1538,15 +1623,17 @@ export function unprotectProjectJobs(domain: string): void {
 export const projectJobsActive = (domain: string): boolean =>
   jobs.some((j) => j.type === 'render' && j.protectedBy === domain && !j.sealed && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
 
-export const isProtectedRender = (id: string): boolean => jobs.some((j) => j.id === id && j.type === 'render' && !!j.protectedBy)
+/** An unprotected export queued before Library destinations existed (no choice recorded). */
+export const isLegacyExport = (id: string): boolean => jobs.some((j) => j.id === id && j.type === 'render' && !j.protectedBy && j.library === undefined)
 
 /**
  * Pauses unfinished jobs that read any of these Library items (their folder is being locked). The
  * running one is stopped at once and this resolves when its processes have ended, so no job keeps
  * reading a decrypted copy. They resume only after the folder is unlocked again.
  */
-export async function pauseJobsReading(assetIds: Set<string>): Promise<void> {
-  const reads = (j: Job): boolean => protectedInputs(j).some((p) => assetIds.has(protectedId(p) ?? ''))
+export async function pauseJobsReading(assetIds: Set<string>, domains: Set<string> = new Set()): Promise<void> {
+  // Jobs saving into the area too: their outputs wait in its staging, which the lock removes.
+  const reads = (j: Job): boolean => protectedInputs(j).some((p) => assetIds.has(protectedId(p) ?? '')) || (!!j.library?.domain && domains.has(j.library.domain))
   const hit = jobs.filter((j) => (j.status === 'running' || j.status === 'queued' || j.status === 'paused') && reads(j))
   if (!hit.length) return
   for (const j of hit) {

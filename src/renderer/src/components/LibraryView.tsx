@@ -24,6 +24,7 @@ import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
+import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
 import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
@@ -1196,6 +1197,7 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
 
 function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: string) => void }): React.JSX.Element {
   const [confirmEmpty, setConfirmEmpty] = useState(false)
+  const [copy, setCopy] = useState<CopyKind | null>(null)
   const copies = `cop${lib.removedCount === 1 ? 'y' : 'ies'}`
   return (
     <div className="lib-storage muted small row">
@@ -1211,6 +1213,16 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
       >
         change…
       </button>
+      <button className="link small" title="Copy the Library to a new folder, check it, then open it from there. The current folder is kept." onClick={() => setCopy('move')}>
+        move…
+      </button>
+      <button className="link small" title="A checked copy of the whole Library; encrypted folders stay encrypted" onClick={() => setCopy('backup')}>
+        back up…
+      </button>
+      <button className="link small" title="Check a backup and restore it into a new folder (the current Library is not replaced)" onClick={() => setCopy('restore')}>
+        restore…
+      </button>
+      {copy && <LibraryCopyDialog key={copy} kind={copy} onClose={() => setCopy(null)} onNotice={onNotice} />}
       {lib.removedCount > 0 && (
         <button
           className="link small"

@@ -216,7 +216,19 @@ export async function saveChanged(s: LibraryStore, changed: (string | null)[]): 
   if (changed.length) notify()
 }
 
+let maintenance: string | null = null
+
+/** While the Library is copied for a move, nothing may change it (the reason is shown instead). */
+export function setMaintenance(why: string | null): void {
+  maintenance = why
+  notify()
+}
+
+/** Imports, transfers or other Library work in progress. */
+export const libraryBusy = (): boolean => imports.size > 0 || work.size > 0
+
 export async function runOp(op: LibraryOp): Promise<OpResult> {
+  if (maintenance) return { changed: [], removed: [], error: maintenance }
   const s = await currentLibrary()
   if (!s) return { changed: [], removed: [], error: 'There is no Library yet.' }
   const res = applyOp(s.openIndexes(), op, randomUUID, new Date().toISOString(), s.rootDomain)
@@ -325,6 +337,7 @@ const work = new Set<Work>()
 
 /** Runs `fn` so that locking any of these areas stops it (and the lock waits for it to end). */
 export async function lockableWork<T>(domains: (string | null)[], fn: (w: Work) => Promise<T>): Promise<T> {
+  if (maintenance) throw new Error(maintenance)
   let finish = (): void => {}
   const w: Work = { domains, abort: new AbortController(), locking: false, done: new Promise<void>((r) => (finish = r)) }
   work.add(w)
@@ -374,8 +387,11 @@ export async function startImport(
   recursive: boolean,
   origin: Asset['origin'],
   onProgress: (p: ImportProgress) => void,
-  dupes: ImportDuplicates = 'skip'
+  dupes: ImportDuplicates = 'skip',
+  /** Told which Library item each file became (or the exact copy already there that it matched). */
+  onAdded?: (file: string, a: Asset) => void
 ): Promise<number> {
+  if (maintenance) throw new Error(maintenance)
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
   const domain = contentDomain(folderId, s.openIndexes(), s.rootDomain)
@@ -409,12 +425,12 @@ export async function startImport(
   }
   ix.assets.forEach(listSize)
   /** True when the file's exact content is already in this area (hashing only on a size match). */
-  const isDuplicate = async (file: string, size: number): Promise<{ dup: boolean; sha256?: string }> => {
+  const isDuplicate = async (file: string, size: number): Promise<{ dup?: Asset; sha256?: string }> => {
     const same = bySize.get(size)
-    if (dupes === 'keep' || !same?.length) return { dup: false }
+    if (dupes === 'keep' || !same?.length) return {}
     const sha256 = await hashFile(file, abort.signal)
-    for (const a of same) if ((await ensureHash(s, a, abort.signal)) && a.sha256 === sha256) return { dup: true, sha256 }
-    return { dup: false, sha256 }
+    for (const a of same) if ((await ensureHash(s, a, abort.signal)) && a.sha256 === sha256) return { dup: a, sha256 }
+    return { sha256 }
   }
   let chain = Promise.resolve()
   let lastSave = Date.now()
@@ -428,29 +444,40 @@ export async function startImport(
     await s.saveIndex(domain, keyFor)
     notify()
   }
-  const push = (a: Asset): void => {
+  const push = (a: Asset, file: string): void => {
     ix.assets.push(a)
     listSize(a)
     p.added++
+    onAdded?.(file, a)
+  }
+  const duplicate = (file: string, a: Asset): void => {
+    p.duplicates++
+    onAdded?.(file, a)
   }
   const add = (item: MediaItem | AudioTrack): void => {
     const size = item.size ?? 0
     if (how === 'reference') {
       if (known.has(item.path.toLowerCase())) {
         p.already++
+        const a = ix.assets.find((x) => x.storage.type === 'reference' && x.storage.path.toLowerCase() === item.path.toLowerCase())
+        if (a) onAdded?.(item.path, a)
         return
       }
       known.add(item.path.toLowerCase())
       if (dupes === 'keep' || !bySize.has(size)) {
-        push(toAsset(item, { type: 'reference', path: item.path }, folderId, origin))
+        push(toAsset(item, { type: 'reference', path: item.path }, folderId, origin), item.path)
         return
       }
       chain = chain.then(async () => {
         if (abort.signal.aborted) return
         try {
           const d = await isDuplicate(item.path, size)
-          if (d.dup) p.duplicates++
-          else push({ ...toAsset(item, { type: 'reference', path: item.path }, folderId, origin, d.sha256), ...(d.sha256 ? { hashSource: sourceKey({ size, mtimeMs: item.mtime ?? 0 }) } : {}) })
+          if (d.dup) duplicate(item.path, d.dup)
+          else
+            push(
+              { ...toAsset(item, { type: 'reference', path: item.path }, folderId, origin, d.sha256), ...(d.sha256 ? { hashSource: sourceKey({ size, mtimeMs: item.mtime ?? 0 }) } : {}) },
+              item.path
+            )
         } catch {
           if (!abort.signal.aborted) fail(item.path)
         }
@@ -465,8 +492,9 @@ export async function startImport(
       const object = LibraryStore.newObjectName(domain ? '' : path.extname(item.path))
       let kept = true
       try {
-        if ((await isDuplicate(item.path, size)).dup) {
-          p.duplicates++
+        const d = await isDuplicate(item.path, size)
+        if (d.dup) {
+          duplicate(item.path, d.dup)
           p.bytesTotal -= size
           return
         }
@@ -478,7 +506,7 @@ export async function startImport(
             signal: abort.signal,
             onBytes: (n) => (p.bytesDone += n)
           })
-          push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: true }, folderId, origin, r.sha256))
+          push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: true }, folderId, origin, r.sha256), item.path)
           // Listed in the index before the journal lets go of it, so a crash can't lose track of the copy.
           await save(true)
           await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object)))
@@ -488,7 +516,7 @@ export async function startImport(
           signal: abort.signal,
           onBytes: (n) => (p.bytesDone += n)
         })
-        push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256))
+        push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256), item.path)
         await save()
       } catch {
         if (domain) await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
@@ -535,6 +563,28 @@ export async function startImport(
     }
   })()
   return id
+}
+
+/** An import run to the end; a stop of `signal` stops it. Resolves with its final progress. */
+export async function importAndWait(
+  paths: string[],
+  how: ImportHow,
+  folderId: string | null,
+  origin: Asset['origin'],
+  signal: AbortSignal,
+  onAdded: (file: string, a: Asset) => void
+): Promise<ImportProgress> {
+  let last: ImportProgress | null = null
+  const id = await startImport(paths, how, folderId, false, origin, (p) => (last = p), 'skip', onAdded)
+  const entry = imports.get(id)
+  const stop = (): void => entry?.abort.abort()
+  signal.addEventListener('abort', stop)
+  try {
+    await entry?.done
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+  return last ?? { id, phase: 'done', found: 0, added: 0, already: 0, duplicates: 0, failed: paths.length, skipped: 0, bytesDone: 0, bytesTotal: 0, cancelled: signal.aborted, failedPaths: paths }
 }
 
 /** Adds finished outputs (exports, conversions, split pieces) as references. */

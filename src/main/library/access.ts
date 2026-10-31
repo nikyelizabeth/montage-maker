@@ -205,14 +205,42 @@ export async function stagingTemp(domain: string, ext: string): Promise<string> 
   return path.join(dir, `tmp-${randomBytes(12).toString('hex')}${ext}`)
 }
 
+/**
+ * A folder in the area's restricted staging for a job's outputs that go only into that area: they're
+ * plain files until the Library has its encrypted copies. Locking the area or a restart removes it.
+ */
+export async function outputStaging(domain: string): Promise<string> {
+  if (await strictCheck()) throw new StrictModeError()
+  const dir = path.join(stagingRoot(), domain)
+  await mkdir(dir, { recursive: true })
+  await restrict(dir)
+  return path.join(dir, `out-${randomBytes(8).toString('hex')}`)
+}
+
+/** Makes a job's output folder in the area's staging again (a lock or restart removed it). */
+export async function reopenOutputStaging(domain: string, dir: string): Promise<void> {
+  if (await strictCheck()) throw new StrictModeError()
+  const root = path.join(stagingRoot(), domain)
+  if (path.dirname(path.resolve(dir)).toLowerCase() !== path.resolve(root).toLowerCase()) throw new Error('That output folder is not in the protected staging area.')
+  await mkdir(root, { recursive: true })
+  await restrict(root)
+  await mkdir(dir, { recursive: true })
+}
+
 /** Removes every temporary decrypted copy of an area (on lock), or of all areas. */
 export async function clearStaging(domain?: string): Promise<void> {
   for (const [k, x] of [...staged]) if (!domain || x.domain === domain) await removeStaged(k)
-  if (domain) await rm(path.join(stagingRoot(), domain), { recursive: true, force: true }).catch(() => {})
+  if (domain) {
+    const dir = path.join(stagingRoot(), domain)
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    // Made again later, it must be restricted again.
+    restricted.delete(dir)
+  }
 }
 
 /** At start-up: copies left by a crash are removed (their list can't be read without the key anyway). */
 export async function cleanStaleStaging(): Promise<void> {
+  restricted.clear()
   await rm(stagingRoot(), { recursive: true, force: true }).catch(() => {})
 }
 

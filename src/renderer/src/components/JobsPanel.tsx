@@ -3,6 +3,8 @@ import { PerfStrip } from './PerfStrip'
 import { shortDuration, timeRange } from './ExportEstimate'
 import { formatTime } from '../../../shared/timeline'
 import type { JobProblem, JobSummary } from '../../../shared/jobs'
+import { folderPath, isProtectedPath } from '../../../shared/library'
+import { useLibrary } from '../store/library'
 import { encoderLabel, MODE_LABELS, type Budget, type PerfMode, type PerformanceSettings } from '../../../shared/perf'
 
 interface Props {
@@ -24,6 +26,18 @@ const STATUS: Record<JobSummary['status'], string> = {
   cancelled: 'Cancelled'
 }
 
+/** Where the job adds its files in the Library, and how many are there so far. */
+function LibraryLine({ out }: { out: NonNullable<JobSummary['library']> }): React.JSX.Element {
+  const lib = useLibrary()
+  const name = out.folderId ? folderPath(lib?.folders ?? [], out.folderId).map((f) => f.name).join(' / ') || 'a protected folder' : 'the Library'
+  return (
+    <p className="muted small">
+      {out.keepFile ? 'Also added to' : 'Saved only in'} {out.folderId ? `“${name}”` : name} ({out.domain ? 'encrypted' : 'unencrypted'})
+      {out.delivered ? ` · ${out.delivered.toLocaleString()} added` : ''}
+    </p>
+  )
+}
+
 const JobRow = memo(function JobRow({
   job,
   onAddOutputs,
@@ -40,6 +54,7 @@ const JobRow = memo(function JobRow({
   const fraction = job.render ? job.render.fraction : job.total ? finished / job.total : 0
   const active = job.status === 'running' || job.status === 'queued' || job.status === 'paused'
   const showProblems = async (): Promise<void> => setProblems(problems ? null : await window.api.jobs.problems(job.id))
+  const playable = job.outputs.filter((o) => !isProtectedPath(o))
 
   return (
     <div className={`job-row status-${job.status}`}>
@@ -103,6 +118,7 @@ const JobRow = memo(function JobRow({
           Waiting for you: {job.needsCpu} Continuing on the CPU keeps everything already finished and redoes only what used that encoder.
         </p>
       )}
+      {job.library && <LibraryLine out={job.library} />}
       {job.error && <p className="error small">{job.error}</p>}
       <div className="job-actions">
         {job.needsCpu && (
@@ -139,8 +155,8 @@ const JobRow = memo(function JobRow({
         )}
         {job.type === 'convert' && job.done > 0 && !active && (
           <>
-            <button title="Adds the converted files to the library as new items" onClick={() => onAddOutputs(job.id)}>
-              Add to library
+            <button title="Adds the converted files to this project’s media as new items" onClick={() => onAddOutputs(job.id)}>
+              Add to project
             </button>
             <button
               title="Points matching library items at the converted files, keeping their panels and timing. Originals stay on disk."
@@ -151,13 +167,18 @@ const JobRow = memo(function JobRow({
           </>
         )}
         {(job.type === 'render' || job.type === 'split') &&
-          job.outputs.slice(0, 12).map((o) => (
+          playable.slice(0, 12).map((o) => (
             <button key={o} onClick={() => window.api.openPath(o)} title={o}>
               Play {o.split(/[\\/]/).pop()}
             </button>
           ))}
-        {(job.type === 'render' || job.type === 'split') && job.outputs.length > 12 && (
-          <span className="muted small">and {(job.outputs.length - 12).toLocaleString()} more in the folder</span>
+        {(job.type === 'render' || job.type === 'split') && playable.length > 12 && (
+          <span className="muted small">and {(playable.length - 12).toLocaleString()} more in the folder</span>
+        )}
+        {(job.type === 'render' || job.type === 'split') && job.outputs.length > 0 && !active && (
+          <button title="Adds the finished files to this project’s media" onClick={() => onAddOutputs(job.id)}>
+            Add to project
+          </button>
         )}
         {job.type === 'render' && job.outputs.length === 1 && !active && (
           <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => onOpenSplit(job.outputs[0])}>

@@ -461,6 +461,12 @@ h3:first-child {
 .checks {
   margin-top: 6px;
 }
+.output-dest {
+  margin: 8px 0;
+}
+.output-dest select {
+  max-width: 100%;
+}
 .hint {
   color: var(--muted);
   font-size: 11px;

@@ -54,7 +54,15 @@ import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
-import { pointAtCollected, type AssetView, type CollectResult, type DomainRecord } from '../../shared/library'
+import {
+  isProtectedPath,
+  pointAtCollected,
+  protectedDisplayName,
+  protectedId,
+  type AssetView,
+  type CollectResult,
+  type DomainRecord
+} from '../../shared/library'
 import {
   CollectSourcesDialog,
   externalSources,
@@ -554,18 +562,6 @@ export default function App(): React.JSX.Element {
     setNotice(`Relinked ${to.size.toLocaleString()} files.`)
   }
 
-  const addJobOutputs = useCallback(
-    async (id: string) => {
-      const outs = await window.api.jobs.outputs(id)
-      if (!outs.length) return
-      const known = new Set(media.map((m) => m.path.toLowerCase()))
-      const fresh = outs.map((o) => o.out).filter((p) => !known.has(p.toLowerCase()))
-      if (!fresh.length) return setNotice('Those files are already in the library.')
-      await importPaths(fresh, false)
-    },
-    [media, importPaths]
-  )
-
   /** Points library items at their converted copies; ids, panels, order and timing stay the same. */
   const useJobOutputs = useCallback(async (id: string) => {
     const outs = await window.api.jobs.outputs(id)
@@ -580,7 +576,8 @@ export default function App(): React.JSX.Element {
         return {
           ...m,
           path: out,
-          name: out.split(/[\\/]/).pop()!,
+          name: isProtectedPath(out) ? protectedDisplayName(out) : out.split(/[\\/]/).pop()!,
+          assetId: protectedId(out) ?? undefined,
           kind,
           naturalDuration: kind === 'image' ? null : m.naturalDuration,
           size: undefined,
@@ -613,6 +610,22 @@ export default function App(): React.JSX.Element {
       if (layoutRef.current > 1 && items.length) setAssign({ ids: items.map((m) => m.id), title: `Add ${items.length.toLocaleString()} new items to panels` })
     },
     []
+  )
+
+  const addJobOutputs = useCallback(
+    async (id: string) => {
+      const outs = await window.api.jobs.outputs(id)
+      if (!outs.length) return
+      const known = new Set(media.map((m) => m.path.toLowerCase()))
+      const fresh = outs.map((o) => o.out).filter((p) => !known.has(p.toLowerCase()))
+      if (!fresh.length) return setNotice('Those files are already in the library.')
+      // Encrypted Library copies are added as Library items; files on disk are imported as usual.
+      const ids = new Set(fresh.map((p) => protectedId(p)).filter((x): x is string => !!x))
+      if (ids.size) addAssets((lib?.assets ?? []).filter((a) => ids.has(a.id)))
+      const files = fresh.filter((p) => !isProtectedPath(p))
+      if (files.length) await importPaths(files, false)
+    },
+    [media, importPaths, addAssets, lib]
   )
 
   const projectFiles = useCallback(() => {

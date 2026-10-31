@@ -9,6 +9,9 @@ import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
+import { isProtectedPath } from '../../../shared/library'
+import { defaultTarget, libraryChoice, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 
 interface Props {
   project: Project
@@ -53,6 +56,10 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const [skipped, setSkipped] = useState<string[]>([])
   const started = useRef(false)
   const request = useRef<ExportRequest | null>(null)
+  const lib = useLibrary()
+  const protectedProject = !!store.getState().protection
+  const [target, setTarget] = useState<OutputTarget | null>(null)
+  const shownTarget = target ?? defaultTarget(lib, true, protectedProject)
 
   const enqueue = async (skip: string[]): Promise<void> => {
     const drop = new Set(skip)
@@ -65,7 +72,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
     setSkipped(skip)
     try {
       const { protection, filePath } = store.getState()
-      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath)
+      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath, libraryChoice(shownTarget))
       setPhase({ kind: 'queued', id })
     } catch (err) {
       setPhase({ kind: 'error', message: errorText(err) })
@@ -96,6 +103,9 @@ export function RenderDialog(props: Props): React.JSX.Element {
         onClose={onClose}
         quick={props.quick}
         openDetails={props.openDetails}
+        target={shownTarget}
+        onTarget={setTarget}
+        protectedProject={protectedProject}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })
@@ -297,12 +307,24 @@ export function RenderDialog(props: Props): React.JSX.Element {
                     : ''}
                   Saved to:
                 </p>
+                {job.library && (
+                  <p className="muted small">
+                    {job.library.delivered.toLocaleString()} file{job.library.delivered === 1 ? '' : 's'} added to the Library
+                    {job.library.domain ? ' (encrypted)' : ''}.
+                  </p>
+                )}
                 <ul className="outputs">
                   {job.outputs.map((o) => (
                     <li key={o}>
-                      <span title={o}>{o}</span>
-                      <button onClick={() => window.api.openPath(o)}>Play</button>
-                      <button onClick={() => window.api.showItem(o)}>Show in folder</button>
+                      {isProtectedPath(o) ? (
+                        <span>An encrypted Library item</span>
+                      ) : (
+                        <>
+                          <span title={o}>{o}</span>
+                          <button onClick={() => window.api.openPath(o)}>Play</button>
+                          <button onClick={() => window.api.showItem(o)}>Show in folder</button>
+                        </>
+                      )}
                       <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
                         Open in Split / Trim
                       </button>

@@ -28,7 +28,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C5 Independent folder passwords and locks
 - [x] C6 Individual project protection
 - [x] C7 Whole-Library encryption/migrations
-- [ ] C8 Protected outputs/backups/restore/relocation
+- [x] C8 Protected outputs/backups/restore/relocation
 - [ ] C9 First-run setup
 - [ ] C10 Tutorial button, contextual tours, help audit
 - [ ] C11 Security review, performance, packaged testing, regressions

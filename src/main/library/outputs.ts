@@ -1,0 +1,66 @@
+import { randomBytes } from 'node:crypto'
+import { mkdir, rm } from 'node:fs/promises'
+import path from 'node:path'
+import type { LibraryOutput, LibraryOutputChoice } from '../../shared/jobs'
+import { contentDomain, protectedPath, type Asset } from '../../shared/library'
+import { keyring } from '../keyring'
+import { workRoot } from '../work'
+import { outputStaging, reopenOutputStaging } from './access'
+import { assetPath, currentLibrary, importAndWait } from './service'
+
+/**
+ * Export, Convert and Split / Trim outputs that go into the Library (spec 28): to an unencrypted
+ * folder (as a reference to the kept file, or a copy), or to a protected one (always an encrypted
+ * copy). When no normal file is wanted the job writes into a temporary folder (the area's restricted
+ * staging for protected folders) and those files are removed only once the Library has checked copies.
+ */
+
+/** Checks the destination when a job is queued; `dir` replaces the output folder when no file is kept. */
+export async function libraryOutput(choice: LibraryOutputChoice | null, protectedProject: boolean): Promise<{ library: LibraryOutput | null; dir: string | null }> {
+  if (!choice) return { library: null, dir: null }
+  const s = await currentLibrary()
+  if (!s) throw new Error('There is no Library to add the files to.')
+  const domain = contentDomain(choice.folderId, s.openIndexes(), s.rootDomain)
+  if (domain === undefined || (domain && !keyring.isUnlocked(domain))) throw new Error('That Library folder is locked or no longer exists. Unlock it in the Library first.')
+  if (!domain && protectedProject) throw new Error('A project with its own password adds its exports only to encrypted Library folders.')
+  const library: LibraryOutput = { folderId: choice.folderId, domain, keepFile: choice.keepFile }
+  if (choice.keepFile) return { library, dir: null }
+  const dir = domain ? await outputStaging(domain) : path.join(workRoot(), 'library-out', randomBytes(8).toString('hex'))
+  await mkdir(dir, { recursive: true })
+  library.temp = dir
+  return { library, dir }
+}
+
+/** Before a job (re)starts: its temporary output folder exists again, restricted for protected areas. */
+export async function prepareOutputs(out: LibraryOutput): Promise<void> {
+  if (!out.temp) return
+  if (out.domain) await reopenOutputStaging(out.domain, out.temp)
+  else await mkdir(out.temp, { recursive: true })
+}
+
+/**
+ * Adds finished outputs to their Library folder. Files already delivered are skipped; files made only
+ * for the Library are removed once their copy is listed. `failed` counts files the Library didn't take.
+ */
+export async function deliverOutputs(files: string[], out: LibraryOutput, origin: Asset['origin'], signal: AbortSignal): Promise<{ failed: number; error?: string }> {
+  const s = await currentLibrary()
+  if (!s) return { failed: files.length, error: 'the Library is not available' }
+  const delivered = new Set((out.delivered ?? []).map((f) => f.toLowerCase()))
+  const todo = files.filter((f) => !delivered.has(f.toLowerCase()))
+  if (!todo.length) return { failed: 0 }
+  if (out.domain && !keyring.isUnlocked(out.domain)) return { failed: todo.length, error: 'its folder is locked' }
+  if (contentDomain(out.folderId, s.openIndexes(), s.rootDomain) !== out.domain) return { failed: todo.length, error: 'its folder was removed or protected differently since the job was queued' }
+  const byLower = new Map(todo.map((f) => [f.toLowerCase(), f]))
+  const got: string[] = []
+  const refs = { ...(out.refs ?? {}) }
+  const r = await importAndWait(todo, out.keepFile && !out.domain ? 'reference' : 'copy', out.folderId, origin, signal, (file, a) => {
+    const f = byLower.get(file.toLowerCase())
+    if (!f) return
+    got.push(f)
+    refs[f] = a.storage.type === 'object' && a.storage.encrypted ? protectedPath(a) : (assetPath(s, a) ?? f)
+  })
+  out.delivered = [...(out.delivered ?? []), ...got]
+  out.refs = refs
+  if (!out.keepFile) for (const f of got) await rm(f, { force: true }).catch(() => {})
+  return { failed: todo.length - got.length, error: r.error }
+}

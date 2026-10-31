@@ -21,8 +21,8 @@ const interrupted = new Map<string, ImportJournal['interrupted']>()
 export interface LockHooks {
   /** First of all: the window stops playback and drops protected pictures and previews. */
   locking: (domains: string[]) => void
-  /** Pauses jobs reading any of these Library items; resolves once none of them is still running. */
-  pauseJobs: (assetIds: Set<string>) => Promise<void>
+  /** Pauses jobs reading any of these Library items or saving into these areas; resolves once none of them is still running. */
+  pauseJobs: (assetIds: Set<string>, domains: Set<string>) => Promise<void>
   /** Jobs paused because an area they read is locked. */
   waitingJobs: () => number
 }
@@ -181,7 +181,7 @@ export async function lockAreas(ids: string[]): Promise<void> {
     hooks.locking(all)
     await closeReaders(all)
     await stopImportsInto(all)
-    await Promise.race([hooks.pauseJobs(assets), sleep(30_000)])
+    await Promise.race([hooks.pauseJobs(assets, new Set(all)), sleep(30_000)])
   } finally {
     keyring.lock(all)
     for (const d of all) await clearStaging(d).catch(() => {})

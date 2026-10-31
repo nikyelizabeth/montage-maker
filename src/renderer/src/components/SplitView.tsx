@@ -30,6 +30,8 @@ import { editSplit, getSplit, openSplitFile, patchSplit, useSplit } from '../sto
 import { mediaUrl } from '../util'
 import { timeRange } from './ExportEstimate'
 import { PlainOutputNote } from './ProtectionDialogs'
+import { NO_LIBRARY, OutputDestination, libraryChoice, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 
 const DEBOUNCE_MS = 500
 const MAX_ROWS = 500
@@ -126,6 +128,8 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
   const [dragOver, setDragOver] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [queueError, setQueueError] = useState<string | null>(null)
+  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const lib = useLibrary()
   const token = useRef(0)
   const settingsKey = JSON.stringify(s)
 
@@ -285,7 +289,7 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
   const queue = async (): Promise<void> => {
     setQueueing(true)
     setQueueError(null)
-    const r = await window.api.split.add(file, s)
+    const r = await window.api.split.add(file, s, libraryChoice(target))
     setQueueing(false)
     if (!r.ok) setQueueError(r.error ?? 'The job could not be queued.')
     else onQueued(`Split / Trim queued: ${n.toLocaleString()} file${n === 1 ? '' : 's'}. Follow it in Jobs.`)
@@ -679,7 +683,8 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
             {result.targets.existing.length.toLocaleString()} existing file{result.targets.existing.length === 1 ? '' : 's'} will be replaced (never the source).
           </p>
         )}
-        <PlainOutputNote paths={[file]} />
+        <OutputDestination value={target} onChange={setTarget} fileLabel="that folder" />
+        {target.keepFile && <PlainOutputNote paths={[file]} />}
 
         <h3>Planned files</h3>
         {problem ? (
@@ -754,7 +759,11 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
 
         {queueError && <p className="error small">{queueError}</p>}
         <div className="modal-actions">
-          <button className="primary" disabled={!!problem || !plan || !n || st.busy || queueing || est?.space === 'insufficient'} onClick={() => void queue()}>
+          <button
+            className="primary"
+            disabled={!!problem || !plan || !n || st.busy || queueing || est?.space === 'insufficient' || !!targetProblem(target, lib, false)}
+            onClick={() => void queue()}
+          >
             {queueing ? 'Queueing…' : action}
           </button>
         </div>

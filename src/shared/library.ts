@@ -1025,6 +1025,25 @@ export function pointAtCollected<T extends { path: string; name: string; assetId
   })
 }
 
+/** A whole-Library backup, restore or move in progress (files and bytes copied and checked). */
+export interface CopyProgress {
+  files: number
+  of: number
+  done: number
+  total: number
+}
+
+/** What a chosen backup holds, and anything wrong with it (nothing is changed by checking). */
+export interface BackupCheck {
+  dir: string
+  createdAt: string
+  mode: LibraryMode
+  areas: number
+  files: number
+  bytes: number
+  problems: string[]
+}
+
 /** The state of protected folders, as the Library tab shows it (never a password or key). */
 export interface ProtectionStatus {
   /** No shared password yet, or the shared-password folders are locked / unlocked. */

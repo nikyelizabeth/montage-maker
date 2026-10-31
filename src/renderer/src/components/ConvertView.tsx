@@ -23,6 +23,8 @@ import { AudioQualityPicker } from './AudioQualityPicker'
 import { FilterBar } from './FilterBar'
 import { ScanStatus } from './MediaLibrary'
 import { PlainOutputNote } from './ProtectionDialogs'
+import { NO_LIBRARY, OutputDestination, libraryChoice, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 import { Thumb } from './Thumb'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -308,6 +310,9 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
   const [confirm, setConfirm] = useState<{ sample: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [presetName, setPresetName] = useState('')
+  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const lib = useLibrary()
+  const targetIssue = targetProblem(target, lib, false)
 
   const items = useMemo<ConvertSource[]>(() => (audio.length ? [...media, ...audio.map(audioSource)] : media), [media, audio])
   const visible = useMemo(() => {
@@ -332,7 +337,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
   const start = async (sample: boolean): Promise<void> => {
     setError(null)
     const items = (sample ? plan.ok.slice(0, SAMPLE_SIZE) : plan.ok).map(toRequest)
-    const res = await window.api.jobs.addConvert(items, s, sample ? SAMPLE_SIZE : null)
+    const res = await window.api.jobs.addConvert(items, s, sample ? SAMPLE_SIZE : null, libraryChoice(target))
     setConfirm(null)
     if (!res.ok) setError(res.error ?? 'Could not start the conversion.')
     else onQueued(`${sample ? 'Sample' : 'Conversion'} of ${res.count!.toLocaleString()} files added to Jobs.`)
@@ -440,6 +445,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
           <input type="checkbox" checked={s.keepFolders} onChange={(e) => set({ keepFolders: e.target.checked })} />
           Keep the original subfolder structure
         </label>
+        <OutputDestination value={target} onChange={setTarget} fileLabel="that folder" />
         <p className="muted small">Originals are never changed or deleted. Name clashes get “ (2)”, “ (3)”… added.</p>
 
         <h3>Presets</h3>
@@ -488,15 +494,19 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
                 </ul>
               )}
               <p className="muted small">{describe(s)}</p>
-              <PlainOutputNote paths={plan.ok.map((m) => m.path)} />
+              {target.keepFile && <PlainOutputNote paths={plan.ok.map((m) => m.path)} />}
             </>
           )}
           {error && <p className="error small">{error}</p>}
           <div className="row">
-            <button disabled={!plan.ok.length} onClick={() => setConfirm({ sample: true })} title={`Converts the first ${SAMPLE_SIZE} so you can check the result`}>
+            <button
+              disabled={!plan.ok.length || !!targetIssue}
+              onClick={() => setConfirm({ sample: true })}
+              title={`Converts the first ${SAMPLE_SIZE} so you can check the result`}
+            >
               Try a sample ({Math.min(SAMPLE_SIZE, plan.ok.length)})
             </button>
-            <button className="primary" disabled={!plan.ok.length} onClick={() => setConfirm({ sample: false })}>
+            <button className="primary" disabled={!plan.ok.length || !!targetIssue} onClick={() => setConfirm({ sample: false })}>
               Convert {plan.ok.length.toLocaleString()}
             </button>
           </div>
@@ -544,9 +554,14 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
                 <tr>
                   <th>Saved to</th>
                   <td className="path">
-                    {destination}
-                    {confirm.sample ? '_sample' : ''}
-                    {s.keepFolders ? ' (keeping subfolders)' : ''}
+                    {target.keepFile && (
+                      <>
+                        {destination}
+                        {confirm.sample ? '_sample' : ''}
+                        {s.keepFolders ? ' (keeping subfolders)' : ''}
+                      </>
+                    )}
+                    {target.library && <div>{target.keepFile ? 'and the Library' : 'The Library only'}</div>}
                   </td>
                 </tr>
                 <tr>

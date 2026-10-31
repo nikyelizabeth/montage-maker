@@ -42,12 +42,14 @@ import type {
   PrepPolicy,
   TransferPlan,
   TransferProgress,
+  BackupCheck,
+  CopyProgress,
   TransferResult
 } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
-import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
   BenchProgress,
@@ -149,8 +151,14 @@ const api = {
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
   /** `protectedBy`: the project's own password id; the job's copy of the project is then saved sealed. */
-  addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest, protectedBy?: string | null, projectFile?: string | null): Promise<string> =>
-    ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null),
+  addRenderJob: (
+    p: Project,
+    skippedInputs: string[],
+    request?: ExportRequest,
+    protectedBy?: string | null,
+    projectFile?: string | null,
+    library?: LibraryOutputChoice | null
+  ): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null, library ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
@@ -161,9 +169,10 @@ const api = {
     addConvert: (
       items: ConvertRequestItem[],
       settings: ConvertSettings,
-      sample: number | null
+      sample: number | null,
+      library?: LibraryOutputChoice | null
     ): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> =>
-      ipcRenderer.invoke('jobs:addConvert', items, settings, sample),
+      ipcRenderer.invoke('jobs:addConvert', items, settings, sample, library ?? null),
     chooseDestination: (): Promise<string | null> => ipcRenderer.invoke('convert:chooseDestination'),
     list: (): Promise<JobSummary[]> => ipcRenderer.invoke('jobs:list'),
     problems: (id: string): Promise<JobProblem[]> => ipcRenderer.invoke('jobs:problems', id),
@@ -184,7 +193,8 @@ const api = {
     probe: (file: string): Promise<{ source: SplitSource } | { error: string }> => ipcRenderer.invoke('split:probe', file),
     /** One at a time per window: a newer request makes the older one reply `stale`. */
     estimate: (file: string, s: SplitSettings, token: number): Promise<SplitEstimateReply> => ipcRenderer.invoke('split:estimate', file, s, token),
-    add: (file: string, s: SplitSettings): Promise<{ ok: boolean; error?: string; id?: string }> => ipcRenderer.invoke('jobs:addSplit', file, s)
+    add: (file: string, s: SplitSettings, library?: LibraryOutputChoice | null): Promise<{ ok: boolean; error?: string; id?: string }> =>
+      ipcRenderer.invoke('jobs:addSplit', file, s, library ?? null)
   },
 
   perf: {
@@ -252,6 +262,15 @@ const api = {
     checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
     emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
+    /** Each asks for a folder first; null when that's cancelled. */
+    backup: (): Promise<{ dir: string; files: number; bytes: number } | null> => ipcRenderer.invoke('library:backup'),
+    checkBackup: (): Promise<BackupCheck | null> => ipcRenderer.invoke('library:checkBackup'),
+    restore: (dir: string): Promise<{ dir: string; files: number } | null> => ipcRenderer.invoke('library:restore', dir),
+    move: (): Promise<{ dir: string; files: number; bytes: number; from: string } | null> => ipcRenderer.invoke('library:move'),
+    /** Opens a Library just restored or moved (the previous folder is left as it is). */
+    switchTo: (dir: string): Promise<string> => ipcRenderer.invoke('library:switchTo', dir),
+    cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
+    onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
     protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
     // `domain` null means the shared password's area.
     protectUnlock: (password: string, domain: string | null = null): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password, domain),

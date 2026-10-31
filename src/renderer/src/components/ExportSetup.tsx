@@ -7,6 +7,8 @@ import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
 import { PlainOutputNote } from './ProtectionDialogs'
+import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
@@ -42,6 +44,10 @@ interface Props {
   quick: boolean
   /** Opened from the toolbar estimate: the estimate details start open. */
   openDetails?: boolean
+  /** Normal file, Library folder, or both. */
+  target: OutputTarget
+  onTarget: (t: OutputTarget) => void
+  protectedProject: boolean
 }
 
 type Orientation = 'landscape' | 'vertical' | 'square'
@@ -140,7 +146,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [W, H] = parseResolution(s.resolution)
   const quality = s.quality ?? 'standard'
 
-  const blocked = !!problem || !current.ok || !targets || !!targets.error
+  const lib = useLibrary()
+  const blocked = !!problem || !current.ok || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -419,7 +426,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </span>
             <button onClick={props.onChooseOutputDir}>Change…</button>
           </div>
-          <PlainOutputNote paths={[...project.media.map((m) => m.path), ...project.audio.map((a) => a.path)]} />
+          <OutputDestination value={props.target} onChange={props.onTarget} fileLabel="the output folder" protectedProject={props.protectedProject} />
+          {props.target.keepFile && <PlainOutputNote paths={[...project.media.map((m) => m.path), ...project.audio.map((a) => a.path)]} />}
           <div className="row">
             <label className="field">
               <span>Name</span>
