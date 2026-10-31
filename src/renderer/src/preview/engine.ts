@@ -1,7 +1,8 @@
 import { audioEvents, audioMix, type AudioEvent } from '../../../shared/montage/audio'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
-import { clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
-import type { Arrangement, ClipInstance, Layer, Scene, ScenePanel } from '../../../shared/montage/model'
+import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
+import type { Arrangement, BlendMode, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
+import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import {
   barBlurRadius,
   clipFrames,
@@ -69,6 +70,8 @@ const MAX_LAYER_VIDEOS = 8
 const MAX_TEXT_PIXELS = 32_000_000
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
+/** Canvas composite operations matching the export's blends ('lighter' adds light weighted by alpha). */
+const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
 /** How long the picture may lag during playback before the clock waits for it. */
 const STALL_MS = 250
 
@@ -679,6 +682,7 @@ export class PreviewEngine {
   private drawLayers(F: number, frac: number, playing: boolean): boolean {
     const placed = this.placedLayers()
     const used = new Set<number>()
+    const drawn = new Set<string>()
     let exact = true
     if (placed.length) {
       const fps = this.project!.render.fps
@@ -691,7 +695,10 @@ export class PreviewEngine {
         const alpha = layerAlpha(l, kf, pl.f1 - pl.f0, fps)
         const { box, item } = pl
         let src: CanvasImageSource | null = null
-        if (l.shape && !item) {
+        if (l.preset) {
+          src = this.presetFrame(l.id, l.preset, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)), presetPhase(l.preset, F, fps))
+          drawn.add(l.id)
+        } else if (l.shape && !item) {
           src = this.shapeImage(l, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)))
           if (!src) exact = false
         } else if (item) {
@@ -724,6 +731,14 @@ export class PreviewEngine {
           g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
           g.clip()
         }
+        const masks = pl.masks?.filter((m) => F >= m.f0 && F < m.f1)
+        if (masks?.length) {
+          g.beginPath()
+          g.rect(0, 0, this.canvas.width / k, this.canvas.height / k)
+          for (const m of masks) g.rect(m.rect.x, m.rect.y, m.rect.w, m.rect.h)
+          g.clip('evenodd')
+        }
+        g.globalCompositeOperation = COMPOSITE[blendOf(l)]
         g.globalAlpha = Math.min(1, alpha)
         g.translate(box.x + box.w / 2, box.y + box.h / 2)
         if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
@@ -732,7 +747,24 @@ export class PreviewEngine {
       }
     }
     for (const slot of this.layerSlots.values()) if (!used.has(slot)) this.layerVideos.idle(slot)
+    for (const id of this.presetCanvases.keys()) if (!drawn.has(id)) this.presetCanvases.delete(id)
     return exact
+  }
+
+  /** Preset overlays are drawn live, one canvas per layer, with the export's own drawing code. */
+  private presetCanvases = new Map<string, { c: OffscreenCanvas; key: string }>()
+
+  private presetFrame(id: string, p: OverlayPreset, w: number, h: number, phase: number): OffscreenCanvas {
+    let e = this.presetCanvases.get(id)
+    if (!e || e.c.width !== w || e.c.height !== h) this.presetCanvases.set(id, (e = { c: new OffscreenCanvas(w, h), key: '' }))
+    const key = `${presetKey(p)}|${phase}`
+    if (e.key !== key) {
+      const g = e.c.getContext('2d')!
+      g.clearRect(0, 0, w, h)
+      drawPreset(g, p, w, h, phase)
+      e.key = key
+    }
+    return e.c
   }
 
   private askLayer(m: MediaItem): void {

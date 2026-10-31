@@ -1,9 +1,10 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { fittedBox, newLayerId, updateLayers } from '../../../shared/montage/layers'
-import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
-import type { Layer, ShapeType } from '../../../shared/montage/model'
-import type { MediaItem, Project } from '../../../shared/types'
+import { clipPanel, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
+import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
+import type { Layer, OverlayPreset, ShapeType } from '../../../shared/montage/model'
+import { OVERLAY_PRESETS } from '../../../shared/montage/overlayPresets'
+import type { LayerPreset, MediaItem, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import * as store from './project'
 
@@ -111,14 +112,26 @@ export function addShape(type: ShapeType): void {
   if (id) selectLayer(id)
 }
 
+/** Adds an animated preset over the whole frame, from the playhead (5 s), with its suggested blend. */
+export function addPreset(preset: OverlayPreset, look?: LayerPreset['look'], name?: string): void {
+  let id = ''
+  editLayers(`Add ${OVERLAY_PRESETS[preset.kind].label} overlay`, (layers, p) => {
+    id = newLayerId(layers)
+    const blend = look?.blend ?? OVERLAY_PRESETS[preset.kind].blend
+    const layer: Layer = { id, name: name ?? OVERLAY_PRESETS[preset.kind].label, preset, target: 'frame', ...timing(p, null), x: 0, y: 0, w: 1, h: 1 }
+    if (look) Object.assign(layer, { x: look.x, y: look.y, w: look.w, h: look.h, rotation: look.rotation, opacity: look.opacity, fadeIn: look.fadeIn, fadeOut: look.fadeOut })
+    if (blend !== 'normal') layer.blend = blend
+    for (const k of Object.keys(layer) as (keyof Layer)[]) if (layer[k] === undefined) delete layer[k]
+    return [...layers, layer]
+  })
+  if (id) selectLayer(id)
+}
+
 /** The rectangle a layer is placed in, as a share of the frame (for positioning in the preview). */
-export function targetFraction(p: Project, l: Pick<Layer, 'target' | 'scene' | 'panel'>): { x: number; y: number; w: number; h: number } | null {
+export function targetFraction(p: Project, l: Pick<Layer, 'target' | 'scene' | 'panel' | 'clip'>): { x: number; y: number; w: number; h: number } | null {
   if (l.target === 'frame') return { x: 0, y: 0, w: 1, h: 1 }
-  const scene = p.arrangement.scenes.find((s) => s.id === l.scene)
-  const k = scene ? scene.panels.findIndex((sp) => sp.index === l.panel) : -1
-  if (!scene || k < 0) return null
   const [W, H] = parseResolution(p.render.resolution)
-  const r = panelRects(scene.layout, W, H, gutterPx(p.render, W, H))[k]
+  const r = targetRect(l, p.arrangement, W, H, gutterPx(p.render, W, H))
   return r ? { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H } : null
 }
 
@@ -129,7 +142,9 @@ export function layerProblem(p: Project, l: Layer): string | null {
     if (!m) return 'Its file is no longer in the project.'
     if (m.missing) return 'Its file is missing.'
   }
-  if (l.target === 'panel') {
+  if (l.target === 'clip') {
+    if (!l.clip || !clipPanel(p.arrangement, l.clip)) return 'Its clip is no longer in the montage.'
+  } else if (l.target === 'panel') {
     const scene = p.arrangement.scenes.find((s) => s.id === l.scene)
     if (!scene) return 'Its scene no longer exists.'
     if (!scene.panels.some((sp) => sp.index === l.panel)) return 'Its panel is not in that scene any more.'

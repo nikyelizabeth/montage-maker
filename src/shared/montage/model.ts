@@ -59,6 +59,13 @@ export interface ClipInstance {
   dynamic?: DynamicLook
   /** This clip's own effect settings (overrides of its panel, scene and project). */
   effects?: EffectScopes
+  /** Resolved only: overlay presets repeated inside this clip's panel while it shows, bottom first. */
+  overlays?: OverlayLook[]
+  /**
+   * Whole-frame overlays are cut away over this clip's panel while the clip shows (an explicit
+   * rectangular mask; the overlay itself is composited once over the whole picture).
+   */
+  overlayMask?: boolean
   /** Sound level of this clip in dB (videos). */
   gain?: number
 }
@@ -239,22 +246,65 @@ export interface ShapeStyle {
  */
 export type LayerEnd = 'loop' | 'freeze' | 'hide'
 
-/** An overlay: a file from `Project.layerMedia` or a built-in shape, over the whole picture or one panel. */
+/** The app's own animated overlays (drawn by `overlayPresets.ts`; no outside assets). */
+export type OverlayPresetKind =
+  | 'hearts'
+  | 'spirals'
+  | 'colors'
+  | 'hypnotique'
+  | 'fiveD'
+  | 'rainbow'
+  | 'twist'
+  | 'circles'
+  | 'colorRain'
+  | 'oldVhs'
+  | 'lensFlares'
+
+export interface OverlayPreset {
+  kind: OverlayPresetKind
+  /** #rrggbb for presets with one main colour; unset: the preset's own. */
+  color?: string
+  /** 0..1; unset 0.5. */
+  intensity?: number
+  /** Animation speed (the loop plays this many times faster); unset 1. */
+  speed?: number
+  /** Varies the random placement; unset 0. */
+  seed?: number
+}
+
+/** How an overlay mixes with the picture under it. 'add' sums the light (brightens, clips at white). */
+export type BlendMode = 'normal' | 'screen' | 'multiply' | 'add' | 'overlay'
+
+/** One overlay a rule repeats inside panels: a preset with its opacity and blend. */
+export interface OverlayLook {
+  preset: OverlayPreset
+  opacity?: number
+  blend?: BlendMode
+}
+
+/** An overlay: a file from `Project.layerMedia`, a built-in shape or a preset, over the whole picture, one panel or one clip. */
 export interface Layer {
   id: string
   name: string
-  /** Item of `Project.layerMedia`; unset for a shape. */
+  /** Item of `Project.layerMedia`; unset for a shape or preset. */
   sourceId?: string
   shape?: ShapeStyle
-  /** 'frame': positioned on the whole picture; 'panel': on one panel of `scene`, cut off at its edges. */
-  target: 'frame' | 'panel'
+  preset?: OverlayPreset
+  /**
+   * 'frame': positioned on the whole picture; 'panel': on one panel of `scene`, cut off at its
+   * edges; 'clip': on the panel of clip `clip` while it shows (it follows the clip's moves and trims).
+   */
+  target: 'frame' | 'panel' | 'clip'
   /** Scene it belongs to (it then moves with the scene); unset: the whole montage. Panel layers need one. */
   scene?: string
   /** Panel number for panel layers. */
   panel?: number
-  /** Seconds from the start of the montage, or of its scene. */
+  /** Clip instance id for clip layers. */
+  clip?: string
+  /** Seconds from the start of the montage, its scene, or its clip. Clip layers end with their clip at the latest. */
   start: number
   duration: number
+  blend?: BlendMode
   /** Seconds into the clip where it starts (GIFs and videos). */
   in?: number
   end?: LayerEnd

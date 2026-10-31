@@ -1,11 +1,13 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { ImportedFont, TextJob, TextJobResult } from '../shared/types'
+import type { OverlayPreset } from '../shared/montage/model'
+import type { ImportedFont, OverlayJob, OverlayJobResult, TextJob, TextJobResult } from '../shared/types'
 
 /**
- * Draws text blocks into PNGs for an export, in a hidden app window that runs the preview's own
- * drawing code. The window is made when an export needs it and closed after a minute idle.
+ * Draws text blocks into PNGs, and overlay presets into raw frames, for an export, in a hidden app
+ * window that runs the preview's own drawing code. The window is made when an export needs it and
+ * closed after a minute idle.
  */
 
 export const FONT_EXTS = ['.ttf', '.otf', '.woff', '.woff2']
@@ -18,13 +20,33 @@ let worker: BrowserWindow | null = null
 let ready: Promise<void> | null = null
 let idle: NodeJS.Timeout | null = null
 let nextId = 1
+/** Jobs using the window now; it only closes when idle. */
+let active = 0
 const pending = new Map<number, (r: TextJobResult) => void>()
+const overlayPending = new Map<number, (r: OverlayJobResult) => void>()
 
 ipcMain.on('text:done', (e: IpcMainEvent, r: TextJobResult) => {
   if (!worker || e.sender !== worker.webContents) return
   pending.get(r.id)?.(r)
   pending.delete(r.id)
 })
+
+ipcMain.on('overlay:done', (e: IpcMainEvent, r: OverlayJobResult) => {
+  if (!worker || e.sender !== worker.webContents) return
+  overlayPending.get(r.id)?.(r)
+  overlayPending.delete(r.id)
+})
+
+function begin(): void {
+  active++
+  if (idle) clearTimeout(idle)
+  idle = null
+}
+
+function end(): void {
+  active = Math.max(0, active - 1)
+  if (!active) idle = setTimeout(closeTextWorker, IDLE_MS)
+}
 
 function open(): Promise<void> {
   if (worker && !worker.isDestroyed() && ready) return ready
@@ -53,6 +75,10 @@ function open(): Promise<void> {
       for (const [id, done] of pending) {
         done({ id, error: 'The text renderer closed.' })
         pending.delete(id)
+      }
+      for (const [id, done] of overlayPending) {
+        done({ id, error: 'The drawing window closed.' })
+        overlayPending.delete(id)
       }
     })
   })
@@ -96,7 +122,7 @@ export class MissingFontsError extends Error {
 export async function renderTextImages(items: TextJob['items'], families: string[], fonts: ImportedFont[], dir: string, signal: AbortSignal): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   if (!items.length) return out
-  if (idle) clearTimeout(idle)
+  begin()
   const fontData: TextJob['fonts'] = []
   for (const f of fonts) {
     if (!families.includes(f.family)) continue
@@ -126,6 +152,33 @@ export async function renderTextImages(items: TextJob['items'], families: string
     }
     return out
   } finally {
-    idle = setTimeout(closeTextWorker, IDLE_MS)
+    end()
+  }
+}
+
+/** Bytes of frames per message from the drawing window. */
+const FRAME_BATCH_BYTES = 48 * 1024 * 1024
+
+/** Frames 0..n-1 of one loop of a preset as raw RGBA (straight alpha), drawn a batch at a time as they are read. */
+export async function* presetFrames(preset: OverlayPreset, w: number, h: number, n: number, signal: AbortSignal): AsyncGenerator<Uint8Array> {
+  begin()
+  try {
+    await open()
+    const per = Math.max(1, Math.floor(FRAME_BATCH_BYTES / (w * h * 4)))
+    for (let from = 0; from < n; from += per) {
+      if (signal.aborted) throw new Error('cancelled')
+      const id = nextId++
+      const job: OverlayJob = { id, preset, w, h, n, from, count: Math.min(per, n - from) }
+      const r = await new Promise<OverlayJobResult>((resolve) => {
+        overlayPending.set(id, resolve)
+        signal.addEventListener('abort', () => resolve({ id, error: 'cancelled' }), { once: true })
+        worker!.webContents.send('overlay:job', job)
+      })
+      overlayPending.delete(id)
+      if (r.error) throw new Error(r.error === 'cancelled' ? 'cancelled' : `Drawing an overlay preset failed: ${r.error}`)
+      for (const f of r.frames ?? []) yield f
+    }
+  } finally {
+    end()
   }
 }

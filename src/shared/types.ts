@@ -1,5 +1,5 @@
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement, Layer, LayoutRef, TextStyle } from './montage/model'
+import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
 import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
@@ -428,7 +428,7 @@ export interface TextPreset {
 export interface LayerPreset {
   id: string
   name: string
-  look: Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'fadeIn' | 'fadeOut' | 'shape'>
+  look: Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'opacity' | 'fadeIn' | 'fadeOut' | 'shape' | 'preset' | 'blend'>
 }
 
 /**
@@ -463,6 +463,24 @@ export interface TextJobResult {
   id: number
   images?: { key: string; png: Uint8Array }[]
   missing?: string[]
+  error?: string
+}
+
+/** Frames [from, from + count) of an n-frame loop of an overlay preset at w×h, for the export. */
+export interface OverlayJob {
+  id: number
+  preset: OverlayPreset
+  w: number
+  h: number
+  n: number
+  from: number
+  count: number
+}
+
+export interface OverlayJobResult {
+  id: number
+  /** Raw RGBA, straight alpha. */
+  frames?: Uint8Array[]
   error?: string
 }
 

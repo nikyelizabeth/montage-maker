@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { locate } from '../../../shared/montage/edit'
-import type { ClipInstance, Rect } from '../../../shared/montage/model'
-import { scopeFilter, scopeTransition, usesPicks, type ReshuffleScope } from '../../../shared/montage/effects'
+import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
+import type { ClipInstance, OverlayLook, OverlayPresetKind, Rect } from '../../../shared/montage/model'
+import { OVERLAY_PRESETS, PRESET_KINDS } from '../../../shared/montage/overlayPresets'
+import { effectiveArrangement, scopeFilter, scopeTransition, usesPicks, type ReshuffleScope } from '../../../shared/montage/effects'
 import { FILTER_LABELS, type FilterName, type Flip, type Transition } from '../../../shared/types'
 import { TransitionPicker } from './SoundAndTransitions'
 import { applyFields, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
@@ -18,6 +20,12 @@ function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
 }
 
 const FLIP_LABELS: Record<Flip, string> = { none: 'None', h: 'Horizontal', v: 'Vertical', hv: 'Both' }
+const OVER_KIND: Record<LayerOverClip['kind'], string> = { frame: 'whole frame', panel: 'this panel', clip: 'this clip', rule: 'repeated in panels' }
+
+const lookOf = (kind: OverlayPresetKind): OverlayLook => {
+  const blend = OVERLAY_PRESETS[kind].blend
+  return { preset: { kind }, ...(blend !== 'normal' ? { blend } : {}) }
+}
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 const MIXED = '__mixed'
 
@@ -67,6 +75,17 @@ export function ClipInspector(): React.JSX.Element {
   const transition = common(clips, (c) => JSON.stringify(scopeTransition(c.effects?.transition)))
   const videos = clips.filter((c) => c.sourceId && media.get(c.sourceId)?.kind === 'video')
   const gain = common(videos, (c) => String(c.gain ?? 0))
+  const overlay = common(clips, (c) => {
+    const s = c.effects?.overlay
+    if (!s || s.mode === 'inherit') return 'inherit'
+    if (s.mode === 'off' || !s.value) return 'none'
+    const looks = s.value.options[0] ?? []
+    return s.value.options.length === 1 && looks.length === 1 && !s.value.append && (s.value.every ?? 1) <= 1 && (s.value.chance ?? 1) >= 1 && !looks[0].opacity
+      ? looks[0].preset.kind
+      : 'custom'
+  })
+  const mask = common(clips, (c) => String(!!c.overlayMask))
+  const effective = clips.length === 1 ? layersOverClip(project, effectiveArrangement(project), clips[0].id) : null
 
   const setCrop = (patch: Partial<Rect>): void => {
     applyFields(scope, { crop: { ...crop, ...patch } }, 'Crop', key('crop'))
@@ -163,6 +182,66 @@ export function ClipInspector(): React.JSX.Element {
         value={transition && transition !== MIXED ? (JSON.parse(transition) as Transition | null) : null}
         onChange={(t, coalesce) => applyFields(scope, { transition: t }, 'Transition', coalesce ? key('transition') : undefined)}
       />
+      <fieldset className="overlay-fields">
+        <legend>Overlays</legend>
+        <label className="field">
+          <span>Inside the panel</span>
+          <select
+            value={overlay}
+            onChange={(e) => {
+              const v = e.target.value
+              applyFields(scope, { overlay: v === 'inherit' ? null : v === 'none' ? [] : [lookOf(v as OverlayPresetKind)] }, 'Clip overlay')
+            }}
+          >
+            {overlay === MIXED && (
+              <option value={MIXED} disabled>
+                Mixed
+              </option>
+            )}
+            {overlay === 'custom' && (
+              <option value="custom" disabled>
+                Custom
+              </option>
+            )}
+            <option value="inherit">Inherit (panel, scene or project)</option>
+            <option value="none">None</option>
+            {PRESET_KINDS.map((k) => (
+              <option key={k} value={k} title={OVERLAY_PRESETS[k].help}>
+                {OVERLAY_PRESETS[k].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="check" title="Whole-frame overlays are drawn once over every panel together; this cuts them away over this clip's panel while the clip shows.">
+          <input
+            type="checkbox"
+            checked={mask === 'true'}
+            ref={(el) => {
+              if (el) el.indeterminate = mask === MIXED
+            }}
+            onChange={(e) => applyFields(scope, { overlayMask: e.target.checked }, e.target.checked ? 'Mask whole-frame overlays' : 'Unmask whole-frame overlays')}
+          />{' '}
+          Mask whole-frame overlays over this clip
+        </label>
+        {effective && (
+          <>
+            <p className="muted small">Showing over this clip (top first):</p>
+            {effective.length ? (
+              <ul className="effective-layers small">
+                {effective.map((e) => (
+                  <li key={e.id} className={e.masked ? 'muted' : ''}>
+                    {e.name} <span className="muted">· {OVER_KIND[e.kind]}</span>
+                    {e.masked && <span className="muted"> · masked over this panel</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">None.</p>
+            )}
+          </>
+        )}
+      </fieldset>
+
       {videos.length > 0 && (
         <label className="field slider">
           <span>Volume</span>

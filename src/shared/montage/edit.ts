@@ -1,6 +1,6 @@
 import type { FilterName, Flip, MediaItem, Transition } from '../types'
 import { copyPicks, filterScope, setScope, transitionScope, type EffectScopes } from './effects'
-import type { Arrangement, ClipInstance, Rect, Scene, ScenePanel } from './model'
+import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 
 /**
  * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
@@ -267,9 +267,18 @@ export interface ClipFields {
   transition?: Transition | null
   /** dB; 0 removes it. */
   gain?: number
+  /** Overlay presets inside the clip's panel: null follows the panel, scene and project; [] is none. */
+  overlay?: OverlayLook[] | null
+  overlayMask?: boolean
 }
 
 export function setClipFields(c: ClipInstance, f: ClipFields): void {
+  if (f.overlay !== undefined)
+    setScope(c, 'overlay', f.overlay === null ? null : f.overlay.length ? { mode: 'override', value: { pick: 'stack', options: [f.overlay] } } : { mode: 'off' })
+  if (f.overlayMask !== undefined) {
+    if (f.overlayMask) c.overlayMask = true
+    else delete c.overlayMask
+  }
   if (f.transition !== undefined) setScope(c, 'transition', f.transition ? transitionScope(f.transition) : null)
   if (f.gain !== undefined) {
     if (f.gain) c.gain = Math.max(-60, Math.min(24, f.gain))

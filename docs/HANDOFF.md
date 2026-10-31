@@ -32,6 +32,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Pools, weights, every-Nth, probability and no-repeat come from the A1 rule model; clip overrides use "Transition in" in the clip inspector. A transition longer than its clips allow plays as a cut, and nothing moves in time.
   - Transition settings (length, colour, direction, intensity, softness) appear in the clip and project transition controls as each kind needs them.
   - Timeline: clicking a transition mark (without dragging) selects the clip it leads into, so its "Transition in" can be edited; clicking a scene transition selects the incoming scene. Dragging still trims.
+- A4: overlay presets (`src/shared/montage/overlayPresets.ts`), placement and masks (`src/shared/montage/layers.ts`), export (`src/main/overlays.ts`), preset frames from the hidden drawing window (`src/main/textRender.ts`, `src/renderer/src/text/worker.ts`).
+  - Eleven presets drawn by the app (no outside pictures or footage): Hearts, Spirals, Colors, Hypnotique, 5D, Rainbow, Twist, Circles, Color Rain, Old VHS, Subtle Lens Flares. Help text marks Hypnotique, 5D and Twist as this app's own interpretation. Settings: colour (where it applies), intensity, speed, Vary (seed). One loop is 4 s at speed 1.
+  - The same drawing code runs in the preview (live, per layer) and for the export, where the hidden window draws one loop into a lossless PNG clip with transparency, kept in the render cache (it counts toward the cache cap and is reused while the look and size stay the same). Loops run on the montage's clock, so a clip is opened once however many layers use it.
+  - Layers can show on the whole frame, one panel, or one clip ("Shows on: this clip"): a clip layer follows its clip through moves and trims, is cut to its panel and ends with it.
+  - Blend modes: normal, screen, multiply, add, overlay. Export blends in RGB and lays the result back through the layer's transparency; preview uses the canvas's own modes.
+  - Overlay rules ("Repeated inside panels" in the Overlays card; project scope for now): a preset, a layered stack, a random pick or a cycle, with weights, every Nth clip, chance, one pick per clip or per scene, and no immediate repeats. They follow the A1 scopes (Replace / Add / Off) and keep their picks like filters do. Clips override them with "Inside the panel" in the clip inspector.
+  - "Mask whole-frame overlays over this clip" cuts the clip's panel out of whole-frame layers while it shows (export: transparent box; preview: clip path).
+  - The clip inspector lists every overlay showing over a single selected clip, top first, with where it comes from and whether it is masked.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -53,6 +61,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Mask generation in Node at 1920×1080: spiral 133 ms per frame, radial wipe 89, tunnel 96 (a 0.6 s spiral is about 2.4 s once per style per export; quarter panels are 4× cheaper).
   - Fallback: with the GL pass disabled in the app, a radial wipe showed as a crossfade.
   - In the app, clicking each of three panel transition marks selected the incoming clip, whose "Transition in" showed Spiral, Breathe (overrides) and "Default (inherited)" for the pooled radial wipe.
+- A4: typecheck clean, 117/117 tests (5 new in `test/overlays.test.ts`: every preset draws, is deterministic, moves, and for the eight with a fixed structure the drawing just before the loop end matches the first; a clip layer follows moves and trims and goes with its clip; weighted random, no repeat, every 2nd, Replace / Add / Off, picks kept across an unrelated edit; one pick per scene; rule layers per panel and whole-frame masks; the effective-layer list), build succeeds.
+  - End-to-end export of a 1080p test project (4 panels, one mirrored): whole-frame Old VHS in screen, Hearts on one clip, Lens Flares added on panel 3, a Colors wash in multiply for the second half, a project rule picking Circles / Spirals / Twist for every 2nd clip, one clip masking whole-frame overlays. Done; 6 preset clips drawn and cached.
+  - Preview vs export at frames 30, 100, 165 and 255, error in levels of 255 per quadrant: RGB 1.4–3.1, luma 0.7–4.0 (the 3–4 is the panel with a video clip, as in earlier stages).
+  - Checked by eye and by pixel: the masked clip shows no VHS while its mirror panel does; the multiply wash tints whites (253 → about 201/201/239) identically in both; Hearts disappear with their clip.
+  - Preset clip format: QuickTime Animation made the 1080p VHS loop 868 MB (canvas gradients are dithered, which run-length coding cannot shrink); PNG frames make it 249 MB and decode about twice as fast. All six clips: about 960 MB → 301 MB. The export with PNG clips was pixel-identical to the one with Animation clips. Re-exports reuse the clips (about 17 s for this 10 s project with all segments cached).
+  - Loop continuity in the drawn clips, all eleven presets at 720p: the change from the last frame back to the first is no larger than each preset's largest frame-to-frame change and close to its median (for example 6.82 against a median of 6.81, 14.04 against 14.11). Old VHS is near 0 at the wrap because its band is off screen there, and so are the steps either side.
+  - After moving loops to the montage clock (one input per preset clip, split to its layers), preview and export still matched at all four frames (RGB 1.4–3.1).
+  - In the app: the Overlays card lists the presets with blend and target tags; the clip inspector showed "VHS · whole frame · masked over this panel" and "Circles · repeated in panels" for the masked clip; choosing Hearts under "Inside the panel" replaced Circles in the list and in the preview.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -67,6 +83,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Zoom transitions differ from the preview by up to 5 RGB levels on average at moved edges, because the export stores colour at half resolution (4:2:0).
 - Colour applies only to Fade through colour. Mask generation runs in the main process (yielding between frames); a 4K spiral would cost about 0.5 s per frame once per style per export (estimated from 1080p, not measured). Not measured in a very long project with many distinct transition styles.
 - The forward luma wipe was checked in the harness and unit tests but not compared frame by frame in an end-to-end export.
-
+- Overlay rules have project-scope controls only; scene and panel rule controls come with the effect UI (A5). Rule pools hold presets only, not your own overlay files.
+- Rule overlays and clip masks don't carry into mirror panels (the mirror shows the whole-frame layers unmasked and no rule overlay).
+- A full-frame 1080p Old VHS loop is still about 250 MB in the cache (4K about four times that, estimated); the cache cap removes old clips first. Exports with hundreds of rule layers (one per clip in a 5,000-clip project) have not been timed yet; that is part of the A5 performance check.
+- Blend modes differ slightly from the preview where colours are extreme (the export blends after 4:2:0 conversion of the picture beneath). Not measured separately from the figures above.
+- The preview draws presets live rather than from the cached clip; on slow machines a full-frame preset at full preview size may cost frame rate (not measured).
 ## Next steps
-- A4 overlay presets.
+- A5 effect UI (Quick/Advanced), badges, previews, help, performance at 5,000 clips / 64 panels, estimator cost terms for filters, transitions and overlays.

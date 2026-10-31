@@ -1,14 +1,16 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
-import { alphaDecoder, probeMedia } from './ffmpeg'
+import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, openImage } from './images'
 import { classify } from './scan'
-import { renderTextImages } from './textRender'
+import { renderCacheDir } from './storage'
+import { presetFrames, renderTextImages } from './textRender'
 import { parseResolution } from '../shared/montage/layouts'
-import { clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
-import type { Arrangement } from '../shared/montage/model'
+import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
+import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
+import { presetKey, presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
 
@@ -21,6 +23,7 @@ import type { MediaItem, Project, TextJob } from '../shared/types'
 export interface OverlayPlan {
   /** Input arguments, in order after the inputs before them. */
   inputs: string[]
+  /** Number of inputs in `inputs`. */
   count: number
   /** Graph from `[in]` to `[out]`, with the overlays' inputs numbered from `base`. */
   graph: (inLabel: string, outLabel: string, base: number) => string
@@ -76,13 +79,19 @@ export async function prepareOverlays(
   const s = project.render
   const F = s.fps
   const [W, H] = parseResolution(s.resolution)
-  const inputs: string[] = []
-  const chains: { chain: (k: number) => string; x: number; y: number; f0: number; f1: number }[] = []
+  const chains: Chain[] = []
+  const clips = new Map<string, Promise<string>>()
   for (const pl of placed) {
-    const r = await layerInput(pl, F, W, H, work)
-    if (!r) continue
-    inputs.push(...r.input)
-    chains.push(r)
+    let preset: string | undefined
+    if (pl.layer.preset) {
+      const p = pl.layer.preset
+      const key = createHash('sha1').update(['overlay', 'png', presetKey(p), pl.box.w, pl.box.h, F].join('|')).digest('hex').slice(0, 24)
+      let file = clips.get(key)
+      if (!file) clips.set(key, (file = presetClip(p, pl.box.w, pl.box.h, F, key, signal)))
+      preset = await file
+    }
+    const r = await layerInput(pl, F, W, H, work, preset)
+    if (r) chains.push(r)
   }
   // Texts go above the overlays: drawn by the hidden window into this job's work folder only.
   if (texts.length) {
@@ -98,24 +107,61 @@ export async function prepareOverlays(
     const files = await renderTextImages(items, families, project.fonts ?? [], dir, signal)
     for (const pt of texts) {
       const r = await textInput(pt, F, dir, files)
-      if (!r) continue
-      inputs.push(...r.input)
-      chains.push(r)
+      if (r) chains.push(r)
     }
   }
   if (!chains.length) return null
+  // A preset clip is opened once however many layers show it (overlay rules repeat one in every
+  // panel); each layer takes the frames of its own time from the shared loop.
+  const inputs: string[] = []
+  const at: number[] = []
+  const shared = new Map<string, { k: number; users: number[] }>()
+  let count = 0
+  chains.forEach((c, i) => {
+    if (typeof c.input === 'string') {
+      let sh = shared.get(c.input)
+      if (!sh) {
+        shared.set(c.input, (sh = { k: count++, users: [] }))
+        inputs.push('-stream_loop', '-1', '-i', c.input)
+      }
+      sh.users.push(i)
+    } else {
+      at[i] = count++
+      inputs.push(...c.input)
+    }
+  })
   return {
     inputs,
-    count: chains.length,
+    count,
     graph: (inLabel, outLabel, base) => {
       const parts: string[] = []
+      for (const sh of shared.values()) {
+        const outs = sh.users.map((i) => `[ols${i}]`).join('')
+        parts.push(`[${base + sh.k}:v]setpts=PTS-STARTPTS,fps=${F},${sh.users.length > 1 ? `split=${sh.users.length}` : 'null'}${outs}`)
+      }
       let cur = inLabel
       chains.forEach((c, i) => {
-        parts.push(`${c.chain(base + i)}[ol${i}]`)
+        parts.push(`${c.chain(typeof c.input === 'string' ? `[ols${i}]` : `[${base + at[i]}:v]`)}[ol${i}]`)
         const next = i === chains.length - 1 ? '[olv]' : `[olb${i}]`
         // `n` isn't the main picture's frame number inside overlay; times half a frame either side are exact.
         const on = `between(t\\,${n6((c.f0 - 0.5) / F)}\\,${n6((c.f1 - 0.5) / F)})`
-        parts.push(`${cur}[ol${i}]overlay=x=${c.x}:y=${c.y}:eof_action=pass:repeatlast=0:enable='${on}'${next}`)
+        let top = `[ol${i}]`
+        if (c.blend !== 'normal') {
+          // The picture under the layer, blended with the layer's colour in RGB, then laid back
+          // through the layer's own transparency: under × (1 − a) + blend(under, layer) × a.
+          parts.push(`${cur}split[olu${i}][olk${i}]`)
+          cur = `[olu${i}]`
+          parts.push(`[olk${i}]trim=start_frame=${c.f0}:end_frame=${c.f1},crop=${c.w}:${c.h}:${c.x}:${c.y},format=gbrp[olr${i}]`)
+          parts.push(`[ol${i}]split[olc${i}][ola${i}]`, `[ola${i}]alphaextract[olm${i}]`, `[olc${i}]format=gbrp[olg${i}]`)
+          if (c.blend === 'add') {
+            // Canvas 'lighter': the layer's light weighted by its transparency, added (clipped at white).
+            parts.push(`[olg${i}][olm${i}]alphamerge,premultiply=inplace=1,format=gbrp[olp${i}]`, `[olr${i}][olp${i}]blend=all_mode=addition,format=rgba[olx${i}]`)
+          } else {
+            parts.push(`[olr${i}][olg${i}]blend=all_mode=${c.blend},format=gbrap[olx0${i}]`, `[olx0${i}][olm${i}]alphamerge,format=rgba[olx${i}]`)
+          }
+          top = `[olx${i}]`
+        }
+        parts.push(`${cur}${top}overlay=x=${c.x}:y=${c.y}:eof_action=pass:repeatlast=0:enable='${on}'${next}`)
         cur = next
       })
       parts.push(`[olv]format=yuv420p,setsar=1${outLabel}`)
@@ -124,32 +170,81 @@ export async function prepareOverlays(
   }
 }
 
-async function layerInput(
-  pl: PlacedLayer,
-  F: number,
-  W: number,
-  H: number,
-  work: string
-): Promise<{ input: string[]; chain: (k: number) => string; x: number; y: number; f0: number; f1: number } | null> {
+/** One overlay input laid at (x, y), `w`×`h` after rotation and cutting, for frames [f0, f1). */
+interface Chain {
+  /** Its own input arguments, or a preset clip shared with other layers (looped, frame n at time n). */
+  input: string[] | string
+  /** The chain from the input's label. */
+  chain: (src: string) => string
+  x: number
+  y: number
+  w: number
+  h: number
+  f0: number
+  f1: number
+  blend: BlendMode
+}
+
+/**
+ * One loop of a preset as a clip with transparency (PNG frames, lossless), drawn by the hidden
+ * drawing window and kept in the render cache. Same settings and size: the same file. PNG rather
+ * than QuickTime Animation: canvas gradients are dithered, which run-length coding cannot shrink
+ * (a 1080p VHS loop was 870 MB as Animation, 250 MB as PNG).
+ */
+async function presetClip(p: OverlayPreset, w: number, h: number, F: number, key: string, signal: AbortSignal): Promise<string> {
+  const file = path.join(renderCacheDir(), `overlay_${key}.mov`)
+  if (((await stat(file).catch(() => null))?.size ?? 0) > 0) {
+    const now = new Date()
+    await utimes(file, now, now).catch(() => {})
+    return file
+  }
+  const part = path.join(renderCacheDir(), `overlay_${key}.part.mov`)
+  const n = presetLoopFrames(p, F)
+  await mkdir(renderCacheDir(), { recursive: true })
+  try {
+    await runFfmpeg(
+      ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`, '-r', String(F), '-i', 'pipe:0', '-frames:v', String(n), '-c:v', 'png', '-pix_fmt', 'rgba', '-y', part],
+      { signal, input: presetFrames(p, w, h, n, signal) }
+    )
+    await rename(part, file)
+  } catch (err) {
+    await rm(part, { force: true }).catch(() => {})
+    throw err
+  }
+  return file
+}
+
+async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work: string, preset?: string): Promise<Chain | null> {
   const { layer: l, box, item } = pl
   const n = pl.f1 - pl.f0
   const D = n / F
+  const blend = blendOf(l)
   const rot = ((l.rotation ?? 0) % 360 + 360) % 360
   const o = rotatedOrigin(box, rot)
   let x = o.x
   let y = o.y
+  let w = o.w
+  let h = o.h
   let crop = ''
-  if (pl.clip) {
-    const c = clipToPanel(o.x, o.y, o.w, o.h, pl.clip)
+  // Blends read the picture under the layer, so the layer is cut to the frame as well.
+  const cut = pl.clip ?? (blend !== 'normal' ? { x: 0, y: 0, w: W, h: H } : null)
+  if (cut) {
+    const c = clipToPanel(o.x, o.y, o.w, o.h, cut)
     if (!c) return null
     if (c.w !== o.w || c.h !== o.h) crop = `,crop=${c.w}:${c.h}:${c.sx}:${c.sy}`
     x = c.x
     y = c.y
+    w = c.w
+    h = c.h
   }
   const steps: string[] = []
-  let input: string[]
+  let input: string[] | string
   const moving = item && item.kind !== 'image'
-  if (!moving) {
+  if (preset) {
+    // The loop runs on the montage's clock (as in the preview), so the layer starts mid-loop.
+    input = preset
+    steps.push(`trim=start_frame=${pl.f0}:end_frame=${pl.f1}`, 'setpts=PTS-STARTPTS', 'format=rgba')
+  } else if (!moving) {
     const png = path.join(work, `layer_${pl.index}.png`)
     if (l.shape) {
       const svg = shapeSvg(l.shape, box.w, box.h, shapeScale(W, H))
@@ -182,7 +277,12 @@ async function layerInput(
   if (l.fadeIn && l.fadeIn > 0) steps.push(`fade=t=in:st=0:d=${n6(l.fadeIn)}:alpha=1`)
   if (l.fadeOut && l.fadeOut > 0) steps.push(`fade=t=out:st=${n6(Math.max(0, D - l.fadeOut))}:d=${n6(l.fadeOut)}:alpha=1`)
   steps.push(`setpts=PTS+${pl.f0}/(${F}*TB)`)
-  return { input, chain: (k) => `[${k}:v]${steps.join(',')}`, x, y, f0: pl.f0, f1: pl.f1 }
+  // Clips set to mask whole-frame overlays: their panels are cut out of the layer while they show.
+  for (const m of pl.masks ?? []) {
+    const on = `between(t\\,${n6((m.f0 - 0.5) / F)}\\,${n6((m.f1 - 0.5) / F)})`
+    steps.push(`drawbox=x=${m.rect.x - x}:y=${m.rect.y - y}:w=${m.rect.w}:h=${m.rect.h}:color=black@0:t=fill:replace=1:enable='${on}'`)
+  }
+  return { input, chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: pl.f0, f1: pl.f1, blend }
 }
 
 /** µs-exact seconds for frame `f`, so concat durations add up to exact frame times. */
@@ -197,7 +297,7 @@ async function textInput(
   F: number,
   dir: string,
   files: Map<string, string>
-): Promise<{ input: string[]; chain: (k: number) => string; x: number; y: number; f0: number; f1: number } | null> {
+): Promise<Chain | null> {
   const { script: s, cues, box } = pt
   const first = cues[0].f0
   const last = cues[cues.length - 1].f1
@@ -226,6 +326,8 @@ async function textInput(
 
   let x = box.x
   let y = box.y
+  let w = box.w
+  let h = box.h
   const steps = ['setpts=PTS-STARTPTS', `fps=${F}`, `trim=end_frame=${n}`, 'format=rgba', 'setsar=1']
   if (pt.clip) {
     const c = clipToPanel(box.x, box.y, box.w, box.h, pt.clip)
@@ -233,6 +335,8 @@ async function textInput(
     if (c.w !== box.w || c.h !== box.h) steps.push(`crop=${c.w}:${c.h}:${c.sx}:${c.sy}`)
     x = c.x
     y = c.y
+    w = c.w
+    h = c.h
   }
   const op = s.opacity ?? 1
   if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
@@ -245,7 +349,7 @@ async function textInput(
     if (s.fadeOut && s.fadeOut > 0) steps.push(`fade=t=out:st=${n6(b / F - Math.min(s.fadeOut, d))}:d=${n6(Math.min(s.fadeOut, d))}:alpha=1:${on}`)
   }
   steps.push(`setpts=PTS+${first}/(${F}*TB)`)
-  return { input: ['-f', 'concat', '-safe', '0', '-i', list], chain: (k) => `[${k}:v]${steps.join(',')}`, x, y, f0: first, f1: last }
+  return { input: ['-f', 'concat', '-safe', '0', '-i', list], chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: first, f1: last, blend: 'normal' }
 }
 
 /** Overlay files a render reads (layers that show). */

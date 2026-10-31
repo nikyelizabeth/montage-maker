@@ -1,7 +1,7 @@
 import { CUT, type FilterName, type RenderSettings, type Transition } from '../types'
 import type { DynamicLook } from './filters'
 import { hashString } from './ids'
-import type { Arrangement, ClipInstance, Scene, ScenePanel } from './model'
+import type { Arrangement, ClipInstance, OverlayLook, Scene, ScenePanel } from './model'
 
 /** The render settings effects depend on. */
 export type EffectSettings = Pick<RenderSettings, 'effects' | 'filterMode' | 'alternateFilters' | 'transitions' | 'fps'>
@@ -70,6 +70,22 @@ export interface TransitionRule extends Frequency {
   noRepeat?: boolean
 }
 
+/**
+ * Overlay presets repeated inside panels, one appearance per clip. Like filters: `stack` lays an
+ * option's presets over each other; random and cycle pick one option per unit (a clip, or every
+ * clip of a scene); `every`/`chance` decide which units get one at all. The animation itself loops
+ * on its own whatever the unit.
+ */
+export interface OverlayRule extends Frequency {
+  pick: FilterPick
+  options: OverlayLook[][]
+  weights?: number[]
+  unit?: 'clip' | 'scene'
+  noRepeat?: boolean
+  /** Adds these overlays above the inherited ones instead of replacing them. */
+  append?: boolean
+}
+
 /** Effect settings of one scope. Unset categories inherit. */
 export interface EffectScopes {
   filter?: Scoped<FilterRule>
@@ -82,6 +98,8 @@ export interface EffectScopes {
    * texts, so those keep their colours. Project and scene scopes only; one pick per scene.
    */
   frame?: Scoped<FilterRule>
+  /** Overlay presets inside the panels (whole-frame overlays are layers; see `Layer`). */
+  overlay?: Scoped<OverlayRule>
 }
 
 export type EffectCategory = keyof EffectScopes
@@ -123,7 +141,8 @@ export function projectEffects(s: Pick<RenderSettings, 'effects' | 'filterMode' 
     filter: e.filter ?? legacyFilter(s),
     transition: e.transition ?? transitionScope(s.transitions?.clips ?? CUT),
     sceneTransition: e.sceneTransition ?? transitionScope(s.transitions?.scenes ?? CUT),
-    frame: e.frame ?? NO_FILTER
+    frame: e.frame ?? NO_FILTER,
+    overlay: e.overlay ?? { mode: 'off' }
   }
 }
 
@@ -292,7 +311,7 @@ function layers<T>(
 }
 
 /** The scope chain for one category at a clip: project, scene, panel in scene, clip. */
-function clipScopes<T>(category: 'filter' | 'transition', c: Chain, clip: ClipInstance | null): { level: ScopeLevel; id: string; s: Scoped<T> | undefined }[] {
+function clipScopes<T>(category: 'filter' | 'transition' | 'overlay', c: Chain, clip: ClipInstance | null): { level: ScopeLevel; id: string; s: Scoped<T> | undefined }[] {
   const get = (e: EffectScopes | undefined): Scoped<T> | undefined => e?.[category] as Scoped<T> | undefined
   const out: { level: ScopeLevel; id: string; s: Scoped<T> | undefined }[] = [
     { level: 'scene', id: c.scene.id, s: get(c.scene.effects) },
@@ -373,6 +392,24 @@ function resolveFrameLook(picker: Picker, project: Scoped<FilterRule>, scene: Sc
   return realSteps(look)
 }
 
+/** The overlay presets repeated inside a clip's panel (Replace, Add or Off at each scope, widest first). */
+function resolveOverlays(picker: Picker, project: Scoped<OverlayRule>, c: Chain, clip: ClipInstance): OverlayLook[] {
+  let out: OverlayLook[] = []
+  for (const l of layers(project, clipScopes<OverlayRule>('overlay', c, clip))) {
+    if (l.s.mode === 'off' || !l.s.value) {
+      out = []
+      continue
+    }
+    const rule = l.s.value
+    const byScene = rule.unit === 'scene'
+    const pick = picker.pick(rule, scopeKey('overlay', l.id), byScene ? c.scene.id : clip.id, byScene ? '*' : `${c.scene.id}/${c.panel.id}`)
+    const option = pick >= 0 ? (rule.options[pick] ?? []) : []
+    const looks = rule.pick === 'single' ? option.slice(0, 1) : option
+    out = rule.append ? [...out, ...looks] : looks.slice()
+  }
+  return out
+}
+
 function resolveTransition(picker: Picker, chain: { level: ScopeLevel | 'default'; id: string; s: Scoped<TransitionRule> }[], category: 'transition' | 'sceneTransition', unit: string, track: string): Transition {
   const last = chain[chain.length - 1]
   if (!last || last.s.mode === 'off' || !last.s.value) return CUT
@@ -413,8 +450,9 @@ export function resolveEffects(
           const chain = layers(fx.transition, clipScopes<TransitionRule>('transition', c, clip))
           transition = resolveTransition(picker, chain, 'transition', clip.id, `${scene.id}/${panel.id}`)
         }
-        const { transition: _t, dynamic: _d, ...rest } = clip
-        return { ...rest, look: r.look, transition, ...(r.dynamic ? { dynamic: r.dynamic } : {}) }
+        const overlays = clip.sourceId ? resolveOverlays(picker, fx.overlay, c, clip) : []
+        const { transition: _t, dynamic: _d, overlays: _o, ...rest } = clip
+        return { ...rest, look: r.look, transition, ...(r.dynamic ? { dynamic: r.dynamic } : {}), ...(overlays.length ? { overlays } : {}) }
       })
       return { ...panel, clips }
     })
@@ -538,11 +576,12 @@ export function reshuffle(
   return { made, stale, changed }
 }
 
-const picks = (s: Scoped<FilterRule | TransitionRule> | undefined): boolean => {
+const picks = (s: Scoped<FilterRule | TransitionRule | OverlayRule> | undefined): boolean => {
   const r = s?.mode === 'override' ? s.value : undefined
   return !!r && (r.pick === 'random' || r.pick === 'cycle' || (r.every ?? 1) > 1 || (r.chance ?? 1) < 1)
 }
-const scopePicks = (e: EffectScopes | undefined): boolean => !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame))
+const scopePicks = (e: EffectScopes | undefined): boolean =>
+  !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame) || picks(e.overlay))
 
 /** Whether any effect setting picks per unit (random, cycle, every Nth or a probability), so picks need saving. */
 export function usesPicks(p: { render: RenderSettings; arrangement: Arrangement }): boolean {

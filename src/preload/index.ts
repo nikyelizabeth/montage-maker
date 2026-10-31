@@ -20,6 +20,8 @@ import type {
   StorageKind,
   TextJob,
   TextJobResult,
+  OverlayJob,
+  OverlayJobResult,
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
@@ -89,7 +91,9 @@ const api = {
   textWorker: {
     onJob: (cb: (job: TextJob) => void): (() => void) => listen('text:job', cb),
     done: (r: TextJobResult): void => ipcRenderer.send('text:done', r),
-    ready: (): void => ipcRenderer.send('text:ready')
+    ready: (): void => ipcRenderer.send('text:ready'),
+    onOverlay: (cb: (job: OverlayJob) => void): (() => void) => listen('overlay:job', cb),
+    overlayDone: (r: OverlayJobResult): void => ipcRenderer.send('overlay:done', r)
   },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
