@@ -166,7 +166,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Transitions',
       summary: transitionsSummary(s),
       warnings: transitionWarnings(p),
-      info: 'How one clip gives way to the next, and one scene to the next: a cut, a cross-dissolve or a fade through a colour. Nothing moves in time.',
+      info: 'How one clip gives way to the next, and one scene to the next: a cut, a cross-dissolve, a fade through a colour, or a shaped transition (wipes, spiral, zooms). Nothing moves in time; a transition longer than its clips allow plays as a cut.',
       body: <TransitionFields project={p} onChange={ctx.onRender} />,
       open: { quick: false, advanced: false }
     },

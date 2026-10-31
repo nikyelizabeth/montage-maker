@@ -5,6 +5,7 @@ import { fitRect } from '../../../shared/montage/resolve'
 import type { FilterName, FitMode, Flip } from '../../../shared/types'
 import type { Frame } from './decoders'
 import { filterGL, type FilterGL } from './filtergl'
+import { transitionGL, type ShapedFrame } from './transitiongl'
 
 /**
  * CSS approximations of the filters, used only where WebGL2 isn't available (the WebGL pass in
@@ -55,6 +56,8 @@ export interface PanelPaint {
   alpha?: number
   /** A fade: the cell covered by this colour at this opacity. */
   veil?: { color: string; alpha: number }
+  /** A shaped transition: this cell mixed over the one drawn before it (whole cells, as the export's handles are). */
+  shaped?: ShapedFrame
 }
 
 /** The part of the frame a panel draws from, in frame pixels. */
@@ -127,63 +130,99 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
   for (const p of panels) {
-    const { x, y, w, h } = p.rect
+    if (p.shaped) paintShaped(g, scale, background, p, p.shaped)
+    else paintPanel(g, scale, background, p)
+  }
+}
+
+let shapedLayer: CanvasRenderingContext2D | null = null
+
+/** The incoming cell drawn on its own, then mixed with the outgoing one already on `g`. */
+function paintShaped(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint, f: ShapedFrame): void {
+  const c = g.canvas
+  if (!shapedLayer) shapedLayer = document.createElement('canvas').getContext('2d', { alpha: false })!
+  const l = shapedLayer
+  if (l.canvas.width !== c.width || l.canvas.height !== c.height) {
+    l.canvas.width = c.width
+    l.canvas.height = c.height
+  }
+  const { x, y, w, h } = p.rect
+  l.setTransform(scale, 0, 0, scale, 0, 0)
+  l.fillStyle = background
+  l.fillRect(x, y, w, h)
+  l.imageSmoothingEnabled = true
+  l.imageSmoothingQuality = 'high'
+  paintPanel(l, scale, background, p)
+  const r = { x: Math.round(x * scale), y: Math.round(y * scale), w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) }
+  const out = transitionGL()?.run(c, c.width, c.height, r, l.canvas, c.width, c.height, r, r.w, r.h, f)
+  g.save()
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  // Without WebGL2 a crossfade stands in.
+  if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, r.x, r.y, r.w, r.h)
+  else {
+    g.globalAlpha = f.p
+    g.drawImage(l.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+  }
+  g.restore()
+}
+
+function paintPanel(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint): void {
+  const { x, y, w, h } = p.rect
+  g.save()
+  g.setTransform(scale, 0, 0, scale, 0, 0)
+  g.beginPath()
+  g.rect(x, y, w, h)
+  g.clip()
+  if (p.alpha !== undefined) {
+    // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
+    g.globalAlpha = p.alpha
+    g.fillStyle = background
+    g.fillRect(x, y, w, h)
+  }
+  g.translate(x, y)
+  // The export flips the whole padded cell (after letterboxing).
+  if (p.flip === 'h' || p.flip === 'hv') {
+    g.translate(w, 0)
+    g.scale(-1, 1)
+  }
+  if (p.flip === 'v' || p.flip === 'hv') {
+    g.translate(0, h)
+    g.scale(1, -1)
+  }
+  if (p.frame) {
+    const src = sourceRegion(p)
+    const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
+    f.sx += src.x
+    f.sy += src.y
+    const gl = p.steps?.length ? filterGL() : null
+    if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
+      blurredCover(g, p, w, h, scale, gl)
+    }
+    const out = gl
+      ? gl.run(p.frame.source, p.frame.w, p.frame.h, { x: f.sx, y: f.sy, w: f.sw, h: f.sh }, Math.max(1, Math.round(f.dw * scale)), Math.max(1, Math.round(f.dh * scale)), p.steps!, f.dw, f.dh)
+      : null
+    if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, f.dx, f.dy, f.dw, f.dh)
+    else {
+      g.filter = p.filter
+      g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
+      g.filter = 'none'
+    }
+  }
+  if (p.veil && p.veil.alpha > 0) {
+    g.globalAlpha = Math.min(1, p.veil.alpha)
+    g.fillStyle = p.veil.color
+    g.fillRect(0, 0, w, h)
+  }
+  g.restore()
+  if (p.label && !p.frame) {
     g.save()
     g.setTransform(scale, 0, 0, scale, 0, 0)
-    g.beginPath()
-    g.rect(x, y, w, h)
-    g.clip()
-    if (p.alpha !== undefined) {
-      // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
-      g.globalAlpha = p.alpha
-      g.fillStyle = background
-      g.fillRect(x, y, w, h)
-    }
-    g.translate(x, y)
-    // The export flips the whole padded cell (after letterboxing).
-    if (p.flip === 'h' || p.flip === 'hv') {
-      g.translate(w, 0)
-      g.scale(-1, 1)
-    }
-    if (p.flip === 'v' || p.flip === 'hv') {
-      g.translate(0, h)
-      g.scale(1, -1)
-    }
-    if (p.frame) {
-      const src = sourceRegion(p)
-      const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
-      f.sx += src.x
-      f.sy += src.y
-      const gl = p.steps?.length ? filterGL() : null
-      if (p.blur > 0 && p.fit === 'contain' && (f.dw < w || f.dh < h)) {
-        blurredCover(g, p, w, h, scale, gl)
-      }
-      const out = gl
-        ? gl.run(p.frame.source, p.frame.w, p.frame.h, { x: f.sx, y: f.sy, w: f.sw, h: f.sh }, Math.max(1, Math.round(f.dw * scale)), Math.max(1, Math.round(f.dh * scale)), p.steps!, f.dw, f.dh)
-        : null
-      if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, f.dx, f.dy, f.dw, f.dh)
-      else {
-        g.filter = p.filter
-        g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
-        g.filter = 'none'
-      }
-    }
-    if (p.veil && p.veil.alpha > 0) {
-      g.globalAlpha = Math.min(1, p.veil.alpha)
-      g.fillStyle = p.veil.color
-      g.fillRect(0, 0, w, h)
-    }
+    g.fillStyle = 'rgba(255,255,255,0.55)'
+    g.font = `${Math.max(12, Math.round(h / 18))}px Segoe UI, sans-serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(p.label, x + w / 2, y + h / 2)
     g.restore()
-    if (p.label && !p.frame) {
-      g.save()
-      g.setTransform(scale, 0, 0, scale, 0, 0)
-      g.fillStyle = 'rgba(255,255,255,0.55)'
-      g.font = `${Math.max(12, Math.round(h / 18))}px Segoe UI, sans-serif`
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      g.fillText(p.label, x + w / 2, y + h / 2)
-      g.restore()
-    }
   }
 }
 

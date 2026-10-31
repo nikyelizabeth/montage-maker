@@ -24,6 +24,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Single, stack, random and cycle rules come from the A1 resolver. Flashing (dynamic) mode is off by default: a rule can switch looks every N seconds or every frame inside a clip, with a per-clip seed; export and preview pick the same look per frame. Preview only flashes after "preview flashing" is turned on (`engine.setFlashing`), otherwise it shows the first look.
   - Composition effects: a `frame` filter category at project and scene scope applies to the whole composed scene (after panels, before overlays and text), in both export and preview.
   - Timeline clips show a filter mark and tooltip for flashing clips too.
+- A3: transitions (`src/shared/montage/txmath.ts`, export graphs `src/main/txgraph.ts`, preview pass `src/renderer/src/preview/transitiongl.ts`).
+  - Ten kinds: Hard cut, Cross-dissolve, Fade through colour, plus seven shaped kinds: Spiral, Pulse zoom, Radial wipe, Breathe, Tunnel, Luma wipe, Inverse luma wipe. Shaped kinds have direction (clockwise or anticlockwise, where it applies), intensity and softness; help text marks which ones are this app's own interpretation.
+  - Each shaped kind is written once: a mask (how much of the incoming picture shows at each pixel) and a zoom for each side. From that one definition come the FFmpeg expression, the GLSL and the JavaScript, and a test checks that all three agree.
+  - Export: masks that vary across the picture are generated as grey frames and piped to FFmpeg. Joins with the same style, size and length share one generation, held in memory up to 256 MB, and generation yields between frames. Luma masks come from the outgoing picture's brightness inside FFmpeg; masks that are the same everywhere are a blend. Zooms use scale + crop per frame. Dissolve and fade cache keys are unchanged; shaped kinds add their settings to the key.
+  - Preview: a WebGL2 pass using the same math, with the mask mirrored for flipped panels. Without WebGL2 a crossfade stands in.
+  - Pools, weights, every-Nth, probability and no-repeat come from the A1 rule model; clip overrides use "Transition in" in the clip inspector. A transition longer than its clips allow plays as a cut, and nothing moves in time.
+  - Transition settings (length, colour, direction, intensity, softness) appear in the clip and project transition controls as each kind needs them.
+  - Timeline: clicking a transition mark (without dragging) selects the clip it leads into, so its "Transition in" can be edited; clicking a scene transition selects the incoming scene. Dragging still trims.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -37,6 +45,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - End-to-end export of a test project (letterbox blur, random project filter pool, scene vignette, one clip flashing invert/cool every 0.25 s): 7 segments rendered. Export vs preview at 0.5 s per quadrant: mean error 4.1, 2.6, 15.8, 4.0; the 15.8 quadrant is a video panel whose no-effects baseline is already 7.3 (proxy colour differences that B&W contrast amplifies). Scene vignette corner brightness: export 182.0, preview 181.9.
   - Flashing timing: the first switch is on frame 5 in both preview and export (sequential decode). Re-export reused 7/7 cached segments.
   - Performance with 5,056 clips: first resolve 38.9 ms, storing picks 4.7 ms, resolve with saved picks 19.8 ms.
+- A3: typecheck clean, 112/112 tests (8 new in `test/transitions.test.ts`: the three forms agree, masks rise from 0 to 1 and zooms start and end at 1, radial direction and luma ordering, frame mathematics, export graph routes and cache keys, shared mask frames, clamping, a weighted no-repeat every-2nd pool), build succeeds.
+  - FFmpeg ran all 11 harness configurations (320×180, 16 frames, 0.14–0.29 s each); a contact sheet showed every kind as intended.
+  - Preview (WebGL) vs FFmpeg at three points in each transition, error in levels of 255: luma mean ≤ 1.3 and 99th percentile ≤ 10.5 for all; RGB mean ≤ 2.3 for wipes and spirals, up to 5.3 for zoom kinds (the export's 4:2:0 colour at moved edges). A horizontally flipped spiral matches exactly as well as an unflipped one.
+  - End-to-end export of a two-scene test project (cycling clip pool, four clip overrides, pulse zoom between scenes): done, 24 segments; after changing overrides 16/18 reused. Preview vs export per quadrant inside transitions: RGB 1.3–3.4, except the incoming side of the scene pulse zoom (3.4–6.8, fine detail under zoom) and tunnel (about 2.7). Side-by-side frames showed the radial wipe, tunnel and pulse zoom the same in both.
+  - A full-frame 1080p spiral (1 s) export with the async shared mask input: done, 7 of 20 segments new; preview vs export RGB 2.1–2.8 per quadrant.
+  - Mask generation in Node at 1920×1080: spiral 133 ms per frame, radial wipe 89, tunnel 96 (a 0.6 s spiral is about 2.4 s once per style per export; quarter panels are 4× cheaper).
+  - Fallback: with the GL pass disabled in the app, a radial wipe showed as a crossfade.
+  - In the app, clicking each of three panel transition marks selected the incoming clip, whose "Transition in" showed Spiral, Breathe (overrides) and "Default (inherited)" for the pooled radial wipe.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -46,6 +62,11 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Preview approximates contrast + sharpen and chromatic edges (numbers above). The CSS fallback when WebGL2 is unavailable was not tested.
 - Reuse of segments cached before A2 is argued from unchanged FFmpeg strings and keys, not tested against an old cache.
 - Composition effects cannot flash. The per-frame cost of flashing on long clips was not measured.
+- A3 transition pools, rules and scene/panel transition controls have no full UI yet (A5); the project and clip transition dropdowns work with all kinds.
+- Cycling transition rules restart in each panel lane, so panels cycle in step rather than continuing one shared sequence.
+- Zoom transitions differ from the preview by up to 5 RGB levels on average at moved edges, because the export stores colour at half resolution (4:2:0).
+- Colour applies only to Fade through colour. Mask generation runs in the main process (yielding between frames); a 4K spiral would cost about 0.5 s per frame once per style per export (estimated from 1080p, not measured). Not measured in a very long project with many distinct transition styles.
+- The forward luma wipe was checked in the harness and unit tests but not compared frame by frame in an end-to-end export.
 
 ## Next steps
-- A3 transitions.
+- A4 overlay presets.

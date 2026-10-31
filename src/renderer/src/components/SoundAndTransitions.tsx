@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { audioEvents, audioMix, MIN_MUSIC } from '../../../shared/montage/audio'
 import { sceneAt } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
+import { TRANSITION_HELP, TRANSITION_LABELS, txParams, txSettings } from '../../../shared/montage/txmath'
 import { effectiveArrangement, projectEffects, scopeTransition, setScope, transitionScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type PanelConfig, type Project, type RenderSettings, type Transition, type TransitionKind } from '../../../shared/types'
 import { activePreview, usePreviewState } from '../preview/active'
@@ -9,11 +10,10 @@ import { MAX_PANEL_CHANNELS } from '../preview/audio'
 import { placedMusic, removeSelectedMusic, resetMusic, setMusicClip, splitMusicAt, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 
-const KIND_LABELS: Record<TransitionKind, string> = { cut: 'Cut', dissolve: 'Cross-dissolve', fade: 'Fade through colour' }
 const DEFAULT_LENGTH = 0.5
 
 export const transitionText = (t: Transition): string =>
-  t.kind === 'cut' ? 'Cut' : `${KIND_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}`
+  t.kind === 'cut' ? 'Cut' : `${TRANSITION_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}`
 
 /**
  * A transition: kind, length and (for fades) colour. `allowDefault` adds "Default", which stores
@@ -52,37 +52,62 @@ export function TransitionPicker({
             </option>
           )}
           {allowDefault && <option value="default">Default ({allowDefault})</option>}
-          {(Object.keys(KIND_LABELS) as TransitionKind[]).map((k) => (
-            <option key={k} value={k}>
-              {KIND_LABELS[k]}
+          {(Object.keys(TRANSITION_LABELS) as TransitionKind[]).map((k) => (
+            <option key={k} value={k} title={TRANSITION_HELP[k]}>
+              {TRANSITION_LABELS[k]}
             </option>
           ))}
         </select>
       </label>
-      {value && value.kind !== 'cut' && !mixed && (
-        <label className="field slider">
-          <span>Length</span>
+      {value && !mixed && <p className="muted small">{TRANSITION_HELP[value.kind]}</p>}
+      {value && value.kind !== 'cut' && !mixed && <TransitionSettings value={value} onChange={onChange} />}
+    </div>
+  )
+}
+
+function TransitionSettings({ value, onChange }: { value: Transition; onChange: (t: Transition, coalesce?: boolean) => void }): React.JSX.Element {
+  const uses = txSettings(value.kind)
+  const p = txParams(value)
+  return (
+    <>
+      <label className="field slider">
+        <span>Length</span>
+        <input type="range" min={0.1} max={3} step={0.05} value={value.duration} onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)} />
+        <span className="value">{value.duration.toFixed(2)} s</span>
+        {uses.color && (
           <input
-            type="range"
-            min={0.1}
-            max={3}
-            step={0.05}
-            value={value.duration}
-            onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)}
+            type="color"
+            aria-label="Fade colour"
+            title="Fade colour"
+            value={value.color ?? '#000000'}
+            onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
           />
-          <span className="value">{value.duration.toFixed(2)} s</span>
-          {value.kind === 'fade' && (
-            <input
-              type="color"
-              aria-label="Fade colour"
-              title="Fade colour"
-              value={value.color ?? '#000000'}
-              onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
-            />
-          )}
+        )}
+      </label>
+      {uses.direction && (
+        <label className="field">
+          <span>Direction</span>
+          <select value={value.direction ?? 'cw'} onChange={(e) => onChange({ ...value, direction: e.target.value as 'cw' | 'ccw' })}>
+            <option value="cw">Clockwise</option>
+            <option value="ccw">Anticlockwise</option>
+          </select>
         </label>
       )}
-    </div>
+      {uses.intensity && (
+        <label className="field slider">
+          <span>Intensity</span>
+          <input type="range" min={0} max={1} step={0.05} value={p.intensity} onChange={(e) => onChange({ ...value, intensity: Number(e.target.value) }, true)} />
+          <span className="value">{Math.round(p.intensity * 100)}%</span>
+        </label>
+      )}
+      {uses.softness && (
+        <label className="field slider">
+          <span>Softness</span>
+          <input type="range" min={0} max={1} step={0.05} value={p.softness} onChange={(e) => onChange({ ...value, softness: Number(e.target.value) }, true)} />
+          <span className="value">{Math.round(p.softness * 100)}%</span>
+        </label>
+      )}
+    </>
   )
 }
 

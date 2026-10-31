@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 
@@ -16,8 +17,8 @@ export interface RunOptions {
   signal?: AbortSignal
   /** Called with seconds of output written, parsed from `-progress pipe:1`. */
   onTime?: (seconds: number) => void
-  /** Written to stdin (for `-i pipe:0` inputs). */
-  input?: Buffer
+  /** Written to stdin (for `-i pipe:0` inputs); chunks are produced as ffmpeg reads them. */
+  input?: Buffer | Iterable<Uint8Array> | AsyncIterable<Uint8Array>
   /** The end of ffmpeg's log after a successful run (e.g. for `volumedetect`). */
   onStderr?: (text: string) => void
 }
@@ -47,7 +48,8 @@ function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
     })
     if (opts.input) {
       proc.stdin!.on('error', () => {})
-      proc.stdin!.end(opts.input)
+      if (Buffer.isBuffer(opts.input)) proc.stdin!.end(opts.input)
+      else Readable.from(opts.input, { objectMode: false }).on('error', () => proc.kill('SIGKILL')).pipe(proc.stdin!)
     }
     let stderr = ''
     let buffered = ''

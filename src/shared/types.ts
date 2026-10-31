@@ -78,7 +78,7 @@ export interface PanelConfig {
   solo?: boolean
 }
 
-export type TransitionKind = 'cut' | 'dissolve' | 'fade'
+export type TransitionKind = 'cut' | 'dissolve' | 'fade' | 'spiral' | 'pulseZoom' | 'radialWipe' | 'breathe' | 'tunnel' | 'lumaWipe' | 'lumaWipeInverse'
 
 /** How one picture gives way to the next. Fades go through `color` (#rrggbb, black by default). */
 export interface Transition {
@@ -86,6 +86,12 @@ export interface Transition {
   /** Seconds, centred on the join; neither clip's timing changes. */
   duration: number
   color?: string
+  /** Sweep direction of the radial wipe and the spiral (clockwise by default). */
+  direction?: 'cw' | 'ccw'
+  /** 0..1 (0.5 by default): zoom amount, or the spiral's number of turns. */
+  intensity?: number
+  /** 0..1 (0.3 by default): width of a wipe's edge, or of a pulse zoom's crossfade. */
+  softness?: number
 }
 
 export const CUT: Transition = { kind: 'cut', duration: 0 }

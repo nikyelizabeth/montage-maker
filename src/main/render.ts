@@ -35,6 +35,8 @@ import {
   trimsOf,
   type Join
 } from '../shared/montage/transitions'
+import { isShaped } from '../shared/montage/txmath'
+import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import { CUT, type AudioTrack, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
 
@@ -302,7 +304,7 @@ function planScene(
         const a = make(prev, pf.frames, pf.play, pf.frames - j.before, 0, n)
         const b = make(clip, frames, play, 0, j.before, n)
         const key = createHash('sha1')
-          .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag].join('\n'))
+          .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag, ...shapedKey(j)].join('\n'))
           .digest('hex')
         segments.push({ ...a, key, file: path.join(renderCacheDir(), `${key}.mp4`), frames: n, join: { a, b, j } })
       }
@@ -381,6 +383,7 @@ const rangeFilters = (seg: Pick<Segment, 'skip' | 'lead'>): string =>
  */
 function joinGraph(j: Join, cw: number, ch: number, fps: number): string {
   const n = j.before + j.after
+  if (isShaped(j.kind)) return shapedGraph(j, cw, ch).graph
   if (j.kind === 'dissolve') return `[0:v]setsar=1[a];[1:v]setsar=1[b];[a][b]blend=all_expr='${dissolveExpr(n)}',format=yuv420p[v]`
   const color = `color=c=${ffColor(j.color)}:s=${cw}x${ch}:r=${fps},format=yuv420p,setsar=1`
   return (
@@ -395,17 +398,19 @@ async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, thre
   const { a, b, j } = seg.join!
   const part = `${seg.file.slice(0, -4)}.part.mp4`
   const e = segmentEncodeArgs(enc, threads)
+  const mask = maskInput(j, seg.look.cw, seg.look.ch, s.fps)
   try {
     await runFfmpeg(
       [
         ...e.pre,
         '-i', a.file,
         '-i', b.file,
+        ...mask.args,
         '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps), e.filterSuffix),
         '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000',
         part
       ],
-      { signal }
+      { signal, input: mask.input }
     )
     const info = await stat(part)
     if (!info.size) throw new Error('empty segment')
@@ -679,7 +684,7 @@ function sceneJoinArgs(
   out: string,
   enc: EncoderRef,
   threads: number
-): string[] {
+): FfJob {
   const [W, H] = parseResolution(s.resolution)
   const n = j.before + j.after
   const ga = sceneGraph(a, aFiles, s, 0, 'A')
@@ -688,13 +693,16 @@ function sceneJoinArgs(
     `${ga.graph};${gb.graph};` +
     `[Av]trim=start_frame=${a.frames - j.before}:end_frame=${a.frames},setpts=PTS-STARTPTS,tpad=stop=${j.after}:stop_mode=clone,setsar=1[ha];` +
     `[Bv]trim=end_frame=${j.after},setpts=PTS-STARTPTS,tpad=start=${j.before}:start_mode=clone,setsar=1[hb];`
-  const mixed = joinGraph(j, W, H, s.fps).replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
+  const inputs = [...ga.inputs, ...gb.inputs]
+  const mask = maskInput(j, W, H, s.fps)
+  const graph = isShaped(j.kind) ? shapedGraph(j, W, H, `[${inputs.filter((x) => x === '-i').length}:v]`).graph : joinGraph(j, W, H, s.fps)
+  const mixed = graph.replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
   const fmt = formatOf(s)
   const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
-  return [
+  const args = [
     ...e.pre,
-    ...ga.inputs,
-    ...gb.inputs,
+    ...inputs,
+    ...mask.args,
     '-filter_complex', withSuffix(handles + mixed, e.filterSuffix),
     '-map', '[v]', '-an',
     '-r', String(s.fps), ...e.codec,
@@ -702,6 +710,13 @@ function sceneJoinArgs(
     ...timescaleArgs(fmt),
     out
   ]
+  return { args, input: mask.input }
+}
+
+/** An ffmpeg run: its arguments and anything it reads from stdin. */
+interface FfJob {
+  args: string[]
+  input?: Iterable<Uint8Array> | AsyncIterable<Uint8Array>
 }
 
 export function outputName(index: number, count: number, d = new Date(), ext = '.mp4'): string {
@@ -805,7 +820,7 @@ function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderS
     const prev = scenes[sc.index - 1]
     if (j && prev) {
       const n = j.before + j.after
-      const file = path.join(renderCacheDir(), `scene_${hashOf(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color])}${ext}`)
+      const file = path.join(renderCacheDir(), `scene_${hashOf(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color, ...shapedKey(j)])}${ext}`)
       out.push({ file, frames: n, what: `The transition into scene ${sc.index + 1}`, scene: sc, join: { prev, j } })
     }
     const { head, tail } = sceneTrims(sc.index)
@@ -1598,7 +1613,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         const lanesBefore = laneMs
         setPhase('compose', 0)
         /** Writes a cached composite once: encoded to a part file, checked, then renamed. */
-        const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[]>): Promise<void> => {
+        const produce = async (file: string, frames: number, what: string, args: (tmp: string, threads: number) => Promise<string[] | FfJob>): Promise<void> => {
           if (existsSync(file)) {
             const now = new Date()
             await utimes(file, now, now).catch(() => {})
@@ -1609,12 +1624,14 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           const base = doneSceneFrames / s.fps
           const fresh0 = freshDone
           try {
-            const list = await args(tmp, want.threads!)
+            const made = await args(tmp, want.threads!)
+            const job = Array.isArray(made) ? { args: made } : made
             await scheduler.run(
               want,
               () =>
-                runFfmpeg(list, {
+                runFfmpeg(job.args, {
                   signal,
+                  input: job.input,
                   onTime: (t) => {
                     setPhase('compose', (fresh0 + Math.min(t * s.fps, frames)) / freshFrames)
                     report('compose', 0.85 + (Math.min(base + t, total) / total) * 0.14, shown(base + t))

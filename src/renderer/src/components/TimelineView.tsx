@@ -4,9 +4,10 @@ import { recipeHash } from '../../../shared/montage/generate'
 import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
+import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings } from '../../../shared/types'
+import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
@@ -72,6 +73,10 @@ interface JoinMark {
   to: number
   label: string
   short: boolean
+  /** Block key of the clip it leads into, whose "Transition in" is this boundary (editable lanes only). */
+  select?: string
+  /** The scene it leads into (scene row). */
+  scene?: string
 }
 
 interface Model {
@@ -85,8 +90,7 @@ interface Model {
   joins: JoinMark[]
 }
 
-const joinLabel = (kind: string, frames: number, fps: number): string =>
-  `${kind === 'fade' ? 'Fade through colour' : 'Cross-dissolve'} ${(frames / fps).toFixed(2)} s`
+const joinLabel = (kind: TransitionKind, frames: number, fps: number): string => `${TRANSITION_LABELS[kind]} ${(frames / fps).toFixed(2)} s`
 
 function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSettings): Model {
   const rowCount = Math.max(1, ...a.scenes.map((sc) => sc.panels.length))
@@ -97,8 +101,12 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
   const joins: JoinMark[] = []
   const fps = s.fps
   const sj = sceneJoins(a, fps, CUT)
-  for (const j of sj.joins) joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
-  for (const i of sj.short) joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true })
+  for (const j of sj.joins) {
+    joins.push({ row: -1, at: j.at / fps, from: (j.at - j.before) / fps, to: (j.at + j.after) / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false, scene: a.scenes[j.index].id })
+  }
+  for (const i of sj.short) {
+    joins.push({ row: -1, at: a.scenes[i].start, from: a.scenes[i].start, to: a.scenes[i].start, label: 'Scene too short for the transition: it cuts instead', short: true, scene: a.scenes[i].id })
+  }
   a.scenes.forEach((scene, si) => {
     for (const p of scene.panels) {
       const src = sourcePanel(scene, p)
@@ -108,17 +116,18 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
       const to = p.offset + scene.duration
       const lj = laneJoins(src.clips, fps, CUT)
       const inScene = (t: number): boolean => t > from + 1e-9 && t < to - 1e-9
+      const into = (i: number): string | undefined => (mirror ? undefined : `${scene.id}/${p.id}/${src.clips[i].id}`)
       for (const j of lj.joins) {
         const t = j.at / fps
         if (!inScene(t)) continue
         const at = scene.start + t - from
-        joins.push({ row: p.index, at, from: at - j.before / fps, to: at + j.after / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false })
+        joins.push({ row: p.index, at, from: at - j.before / fps, to: at + j.after / fps, label: joinLabel(j.kind, j.before + j.after, fps), short: false, select: into(j.index) })
       }
       for (const i of lj.short) {
         const t = src.clips[i].start
         if (!inScene(t)) continue
         const at = scene.start + t - from
-        joins.push({ row: p.index, at, from: at, to: at, label: 'Too short for the transition: plays as a cut', short: true })
+        joins.push({ row: p.index, at, from: at, to: at, label: 'Too short for the transition: plays as a cut', short: true, select: into(i) })
       }
       let end = 0
       for (const c of src.clips) {
@@ -194,7 +203,7 @@ type Drag =
   | { kind: 'scrub' }
   | { kind: 'press'; block: Block; x: number; y: number; ctrl: boolean; shift: boolean }
   | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
-  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null }
+  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
 
@@ -799,7 +808,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (showScenes && y < headerH) {
       const t = timeAt(x)
-      const s = a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
+      const into = joinNear(x, y, -1)?.scene
+      const s = into ? a.scenes.find((sc) => sc.id === into) : a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
       if (s && onSelectScenes) {
         const on = selectedScenes.includes(s.id)
         const add = e.ctrlKey || e.metaKey || e.shiftKey
@@ -822,7 +832,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         if (original) {
           if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
           holdLength.current = duration
-          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null }
+          // At a transition, a click without dragging selects the boundary instead.
+          const join = joinNear(x, y, r)?.select
+          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null, x, join }
           return
         }
       }
@@ -880,7 +892,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             .join('\n')
         : 'Click or drag to move the playhead'
     } else if (join) {
-      tip = join.label
+      tip = [
+        join.label,
+        editable && join.select ? 'Click to edit this transition: it is the "Transition in" of the clip after it. Drag to trim.' : '',
+        join.scene && onSelectScenes ? 'Click to select the scene it leads into.' : ''
+      ]
+        .filter(Boolean)
+        .join('\n')
     } else if (r >= 0 && x > LABEL_W) {
       const b = blockAt(model.rows[r], timeAt(x))
       const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
@@ -928,6 +946,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       Object.assign(d, moveTarget(x, y))
       el.style.cursor = d.target ? 'grabbing' : 'no-drop'
     } else if (d.kind === 'trim') {
+      if (d.join) {
+        if (Math.abs(x - d.x) < DRAG_PX) return
+        d.join = undefined
+      }
       const b = d.block
       const edgeT = d.edge === 'end' ? b.x1 : b.x0
       const s = snapTime(timeAt(x), e.altKey, b)
@@ -964,13 +986,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       setView((v) => ({ ...v }))
     }
     if (!d) return
+    const { x, y } = local(e)
     if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
+    else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
     else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
     else if (d.kind === 'marquee' && !d.moved) {
       if (!d.base.size) clearSelection()
       seek(d.t0)
     }
-    const { x, y } = local(e)
     hover(x, y)
     requestDraw()
   }

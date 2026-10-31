@@ -17,6 +17,7 @@ import {
   sourcePanel
 } from '../../../shared/montage/resolve'
 import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
+import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
@@ -28,6 +29,7 @@ import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
 import { blurSigma, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
+import { transitionGL } from './transitiongl'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -582,16 +584,27 @@ export class PreviewEngine {
     const bgA = A.card?.color ?? background
     const bgB = B.card?.color ?? background
     const m = mixAt(j, F - (j.at - j.before))
-    if (m.show === 'both') {
+    if (m.show === 'both' || m.show === 'shaped') {
       paint(this.g, this.scale, bgA, pa.paints)
       this.filterScene(this.g, A)
       const layer = this.layerCanvas()
       paint(layer, this.scale, bgB, pb.paints)
       this.filterScene(layer, B)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
-      this.g.globalAlpha = m.w
-      this.g.drawImage(layer.canvas, 0, 0)
-      this.g.globalAlpha = 1
+      const c = this.canvas
+      const [W, H] = parseResolution(p.render.resolution)
+      const whole = { x: 0, y: 0, w: c.width, h: c.height }
+      const out =
+        m.show === 'shaped'
+          ? transitionGL()?.run(c, c.width, c.height, whole, layer.canvas, c.width, c.height, whole, c.width, c.height, { kind: j.kind as ShapedKind, params: j.params!, p: m.p, w: W, h: H, flip: 'none' })
+          : null
+      if (out) this.g.drawImage(out.canvas, out.x, out.y, out.w, out.h, 0, 0, c.width, c.height)
+      else {
+        // Without WebGL2 a shaped transition shows as a crossfade.
+        this.g.globalAlpha = m.show === 'both' ? m.w : m.p
+        this.g.drawImage(layer.canvas, 0, 0)
+        this.g.globalAlpha = 1
+      }
     } else {
       paint(this.g, this.scale, m.show === 'a' ? bgA : bgB, (m.show === 'a' ? pa : pb).paints)
       this.filterScene(this.g, m.show === 'a' ? A : B)
@@ -845,6 +858,7 @@ export class PreviewEngine {
       const [pa, pb] = L < j.at ? [actPaint, stillPaint] : [stillPaint, actPaint]
       const m = mixAt(j, L - (j.at - j.before))
       if (m.show === 'both') paints.push(pa, { ...pb, alpha: m.w })
+      else if (m.show === 'shaped') paints.push(pa, { ...pb, shaped: { kind: j.kind as ShapedKind, params: j.params!, p: m.p, w: rect.w, h: rect.h, flip: panel.flip } })
       else paints.push({ ...(m.show === 'a' ? pa : pb), veil: { color: j.color, alpha: m.veil } })
     })
     return { paints, exact, videos }
