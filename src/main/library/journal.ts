@@ -13,6 +13,8 @@ export interface JournalEntry {
   object: string
   source: string
   folderId: string | null
+  /** A copy made for a move or copy between areas: the item it came from is still in the Library, so there's nothing to import again. */
+  transfer?: boolean
 }
 
 export interface ImportJournal {
@@ -30,7 +32,7 @@ export const emptyJournal = (): ImportJournal => ({ pending: [], interrupted: []
 export function recoverJournal(j: ImportJournal, listed: Set<string>): { journal: ImportJournal; orphans: string[] } {
   const unfinished = j.pending.filter((e) => !listed.has(e.object))
   const seen = new Set<string>()
-  const interrupted = [...j.interrupted, ...unfinished.map(({ source, folderId }) => ({ source, folderId }))].filter((e) => {
+  const interrupted = [...j.interrupted, ...unfinished.filter((e) => !e.transfer).map(({ source, folderId }) => ({ source, folderId }))].filter((e) => {
     const k = `${e.folderId}|${e.source.toLowerCase()}`
     if (seen.has(k)) return false
     seen.add(k)

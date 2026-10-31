@@ -81,6 +81,33 @@ export class LibraryStore {
     await copyFile(path.join(this.root, name), path.join(dir, `${stamp}-${name}`))
   }
 
+  /**
+   * A copy of library.json and the unencrypted index taken before a protection migration, encrypted
+   * with that area's key (`<stamp>-<name>.mmenc`), so the backup doesn't keep in plain text what the
+   * migration encrypts.
+   */
+  async backupSealed(domain: string, key: Buffer): Promise<void> {
+    const dir = path.join(this.root, 'backups')
+    await mkdir(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    for (const name of [MANIFEST, PLAIN_INDEX]) {
+      const file = path.join(this.root, name)
+      if (!existsSync(file)) continue
+      await writeAtomic(path.join(dir, `${stamp}-${name}.mmenc`), encryptChunked(key, hexId(domain), await readFile(file)))
+    }
+  }
+
+  /** The area holding what isn't in a folder: the shared one in an encrypted Library (mode C), otherwise none. */
+  get rootDomain(): string | null {
+    return this.manifest.mode === 'encrypted' ? this.manifest.sharedDomain : null
+  }
+
+  /** Replaces the unencrypted index with an empty one (after a migration moved everything out of it). */
+  async clearPlainIndex(): Promise<void> {
+    this.indexes.set(PLAIN, emptyIndex(null))
+    await this.saveIndex(null)
+  }
+
   async saveManifest(): Promise<void> {
     await writeAtomic(path.join(this.root, MANIFEST), JSON.stringify(this.manifest, null, 2))
   }

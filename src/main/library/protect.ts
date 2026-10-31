@@ -5,6 +5,7 @@ import { clearStaging, closeReaders, isClosing, setClosing, stagedCount } from '
 import { readJournal, recoverJournal, writeJournal, type ImportJournal } from './journal'
 import { currentLibrary, notify, setProtectionSource, startImport, stopImportsInto } from './service'
 import { LibraryStore } from './store'
+import { finishMoves } from './transfer'
 
 /**
  * Protected folders (spec 19 B). The shared password opens every folder protected with it; a folder
@@ -77,15 +78,18 @@ export async function setupShared(password: string, recovery: boolean): Promise<
   return { recoveryKey }
 }
 
-function needsParent(d: DomainStub): void {
+function needsParent(s: LibraryStore, d: DomainStub): void {
   if (d.record.parent && !keyring.isUnlocked(d.record.parent)) throw new Error('Unlock the protected folder it is in first.')
+  // In an encrypted Library every folder sits inside it, even one with its own password at the top.
+  const root = s.rootDomain
+  if (root && d.id !== root && !keyring.isUnlocked(root)) throw new Error('Unlock the Library first.')
 }
 
 /** Opens an area (the shared password when `domain` is null). Returns false for a wrong password. */
 export async function unlockArea(domain: string | null, password: string): Promise<boolean> {
   const s = await library()
   const d = area(s, domain)
-  needsParent(d)
+  needsParent(s, d)
   if (!(await keyring.unlock(d.record, password))) return false
   await opened(s, d.id)
   return true
@@ -96,7 +100,7 @@ export async function recoverArea(domain: string | null, recoveryKey: string, ne
   const s = await library()
   const d = area(s, domain)
   checkPassword(next)
-  needsParent(d)
+  needsParent(s, d)
   const rec = await keyring.recover(d.record, recoveryKey, next)
   if (!rec) return false
   d.record = rec
@@ -141,7 +145,8 @@ async function opened(s: LibraryStore, domain: string): Promise<void> {
   const key = keyring.keyFor(domain)!
   let j = await readJournal(s.root, domain, key)
   if (j.pending.length) {
-    const listed = new Set(ix.assets.flatMap((a) => (a.storage.type === 'object' ? [a.storage.object] : [])))
+    // A move or copy may have finished into another area's index.
+    const listed = new Set([ix, ...s.openIndexes()].flatMap((x) => x.assets.flatMap((a) => (a.storage.type === 'object' ? [a.storage.object] : []))))
     const r = recoverJournal(j, listed)
     for (const o of r.orphans) {
       await rm(`${s.objectPath(o)}.part`, { force: true }).catch(() => {})
@@ -152,6 +157,7 @@ async function opened(s: LibraryStore, domain: string): Promise<void> {
   }
   if (j.interrupted.length) interrupted.set(domain, j.interrupted)
   else interrupted.delete(domain)
+  await finishMoves()
   notify()
 }
 
@@ -214,6 +220,7 @@ keyring.onLock((ids) => {
  */
 export async function createProtectedFolder(name: string, parent: string | null): Promise<string> {
   const s = await library()
+  if (s.rootDomain) throw new Error('Everything in this Library is encrypted with its password already; use New folder.')
   const domain = area(s, null).id
   if (!keyring.isUnlocked(domain)) throw new Error('Unlock protected folders first.')
   const clean = cleanName(name)
@@ -248,7 +255,7 @@ export async function createSeparateFolder(name: string, parent: string | null, 
   checkPassword(password)
   const clean = cleanName(name)
   if (!clean) throw new Error('Give the folder a name.')
-  const holderDomain = parent ? contentDomain(parent, s.openIndexes()) : null
+  const holderDomain = contentDomain(parent, s.openIndexes(), s.rootDomain)
   if (holderDomain === undefined) throw new Error('That folder is locked or no longer exists.')
   const holder = s.index(holderDomain)
   if (!holder || (holderDomain && !keyring.isUnlocked(holderDomain))) throw new Error('Unlock the folder it goes in first.')

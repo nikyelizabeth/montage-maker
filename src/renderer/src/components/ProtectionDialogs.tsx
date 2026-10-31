@@ -327,7 +327,7 @@ export function NewProtectedFolderDialog({
   onCancel: () => void
 }): React.JSX.Element {
   const sharedOpen = lib.protection.shared === 'unlocked'
-  const sharedOk = sharedOpen && !parent?.protectedAlready
+  const sharedOk = sharedOpen && !parent?.protectedAlready && lib.mode !== 'encrypted'
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'shared' | 'separate'>(sharedOk ? 'shared' : 'separate')
   const [pw, setPw] = useState('')
@@ -384,7 +384,18 @@ export function NewProtectedFolderDialog({
         </label>
         <fieldset className="field">
           <legend>Password</legend>
-          <label className="check" title={sharedOk ? undefined : parent?.protectedAlready ? 'Use New subfolder for a folder protected like the one it is in' : 'Set up or unlock protected folders first'}>
+          <label
+            className="check"
+            title={
+              sharedOk
+                ? undefined
+                : lib.mode === 'encrypted'
+                  ? 'Everything in this Library uses the shared password already; use New folder'
+                  : parent?.protectedAlready
+                    ? 'Use New subfolder for a folder protected like the one it is in'
+                    : 'Set up or unlock protected folders first'
+            }
+          >
             <input type="radio" name="prot-kind" checked={kind === 'shared'} disabled={!sharedOk} onChange={() => setKind('shared')} />
             The shared password (opens with the other protected folders)
           </label>
@@ -442,6 +453,8 @@ export function ProtectionSection({
   onNewFolder,
   onChangePassword,
   onNewRecoveryKey,
+  onEncryptLibrary,
+  onLeaveEncrypted,
   onNotice
 }: {
   lib: LibrarySnapshot
@@ -450,22 +463,27 @@ export function ProtectionSection({
   onNewFolder: () => void
   onChangePassword: (area: ProtectedArea) => void
   onNewRecoveryKey: (area: ProtectedArea) => void
+  onEncryptLibrary: () => void
+  onLeaveEncrypted: () => void
   onNotice: (m: string) => void
 }): React.JSX.Element {
   const p = lib.protection
   const shared = p.areas.find((a) => a.kind === 'shared')
   const anyOpen = p.areas.some((a) => a.unlocked)
+  const whole = lib.mode === 'encrypted'
   return (
     <div className="lib-protect">
       <div className="lib-side-head">
-        <span>Protected folders</span>
+        <span>{whole ? 'Encrypted Library' : 'Protected folders'}</span>
         <InfoTip topic="protected folders">
           Protected folders keep encrypted copies. Most share one password; a folder can instead have its own, which no other password opens (locking the folder around it
           locks it too). While locked, nothing about their contents can be read. Locking stops playback, closes open files and pauses jobs that read them. To preview or convert a protected video, the
           app may write a temporary decrypted copy into a private folder; it is removed after use, when you lock, and at the next start. Removing a file is not secure erasure.
-          Strict mode never writes such copies (some videos then can't be previewed, prepared or exported). Locking the app locks protected folders too.
+          Strict mode never writes such copies (some videos then can't be previewed, prepared or exported). Locking the app locks protected folders too. “Encrypt the whole
+          Library” puts everything in the Library under the shared password (folders with their own password keep it); unencrypted copies then go to a normal folder outside it.
         </InfoTip>
       </div>
+      {whole && shared && !shared.unlocked && <span className="muted small">Everything in the Library is encrypted and locked.</span>}
       {p.shared === 'none' && (
         <button className="link small" onClick={onSetup} title="Choose a password for encrypted folders">
           Set up protected folders…
@@ -477,8 +495,12 @@ export function ProtectionSection({
         </button>
       )}
       <div className="row">
-        <button className="link small" onClick={onNewFolder} title="A new folder whose imports are encrypted, with the shared password or its own">
-          + New protected folder
+        <button
+          className="link small"
+          onClick={onNewFolder}
+          title={whole ? 'A new folder with its own password (everything else in this Library uses the shared one)' : 'A new folder whose imports are encrypted, with the shared password or its own'}
+        >
+          {whole ? '+ New folder with its own password' : '+ New protected folder'}
         </button>
         {shared?.unlocked && (
           <button
@@ -505,6 +527,16 @@ export function ProtectionSection({
           </button>
         </div>
       )}
+      {shared?.unlocked &&
+        (whole ? (
+          <button className="link small" onClick={onLeaveEncrypted} title="Go back to unencrypted and protected folders side by side; nothing is decrypted">
+            Stop encrypting the whole Library…
+          </button>
+        ) : (
+          <button className="link small" onClick={onEncryptLibrary} title="Encrypt everything in the Library with the shared password, after checking space; originals are kept until each copy is verified">
+            Encrypt the whole Library…
+          </button>
+        ))}
       {p.closing && (
         <span className="warn-text small" role="status">
           Locking… waiting for a job or import to stop using protected files.

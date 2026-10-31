@@ -3598,6 +3598,9 @@ button.lib-place.locked:not(:disabled) {
   right: 6px;
   color: var(--gif);
 }
+.lib-chip.warn-chip {
+  color: #ffcf6e;
+}
 .badge.audio {
   background: var(--audio);
 }

@@ -199,11 +199,16 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   }
   const view = s.view((d) => keyring.isUnlocked(d))
   const domainOf = new Map<string, string | null>()
-  for (const ix of s.openIndexes()) for (const a of ix.assets) domainOf.set(a.id, ix.domain)
+  const collectionDomain = new Map<string, string | null>()
+  for (const ix of s.openIndexes()) {
+    for (const a of ix.assets) if (!domainOf.has(a.id) || a.moving) domainOf.set(a.id, ix.domain)
+    for (const c of ix.collections) collectionDomain.set(c.id, ix.domain)
+  }
   const assets: AssetView[] = view.assets.map((a) => ({ ...a, path: assetPath(s, a), src: assetSrc(s, a), domain: domainOf.get(a.id) ?? null }))
+  const collections = view.collections.map((c) => ({ ...c, domain: collectionDomain.get(c.id) ?? null }))
   const stored = view.assets.reduce((n, a) => n + (a.storage.type === 'object' ? a.size : 0), 0)
   const removedCount = (await readdir(s.removedDir).catch(() => [])).length
-  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
+  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, collections, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
 }
 
 export async function saveChanged(s: LibraryStore, changed: (string | null)[]): Promise<void> {
@@ -214,7 +219,7 @@ export async function saveChanged(s: LibraryStore, changed: (string | null)[]): 
 export async function runOp(op: LibraryOp): Promise<OpResult> {
   const s = await currentLibrary()
   if (!s) return { changed: [], removed: [], error: 'There is no Library yet.' }
-  const res = applyOp(s.openIndexes(), op, randomUUID)
+  const res = applyOp(s.openIndexes(), op, randomUUID, new Date().toISOString(), s.rootDomain)
   if (res.error) return res
   // Files kept inside the Library are set aside, not deleted; originals outside it are never touched.
   for (const a of res.removed) if (a.storage.type === 'object') await s.moveToRemoved(a.storage.object).catch(() => {})
@@ -290,7 +295,7 @@ export async function relinkAssets(ids: string[], folder: string): Promise<{ fou
 
 export type ImportHow = 'reference' | 'copy'
 
-const imports = new Map<number, { abort: AbortController; domain: string | null; locking: boolean; done: Promise<void> }>()
+const imports = new Map<number, { abort: AbortController; domains: (string | null)[]; locking: boolean; done: Promise<void> }>()
 let nextImport = 1
 
 export function cancelImport(id: number): void {
@@ -302,12 +307,33 @@ export function cancelImport(id: number): void {
  * the unfinished copy is removed, and files not imported yet are kept for "Import again".
  */
 export async function stopImportsInto(domains: string[], waitMs = 10_000): Promise<void> {
-  const hit = [...imports.values()].filter((i) => i.domain && domains.includes(i.domain))
+  const hit = [...imports.values(), ...work].filter((i) => i.domains.some((d) => d && domains.includes(d)))
   for (const i of hit) {
     i.locking = true
     i.abort.abort()
   }
   if (hit.length) await Promise.race([Promise.all(hit.map((i) => i.done)), new Promise((r) => setTimeout(r, waitMs))])
+}
+
+interface Work {
+  domains: (string | null)[]
+  abort: AbortController
+  locking: boolean
+  done: Promise<void>
+}
+const work = new Set<Work>()
+
+/** Runs `fn` so that locking any of these areas stops it (and the lock waits for it to end). */
+export async function lockableWork<T>(domains: (string | null)[], fn: (w: Work) => Promise<T>): Promise<T> {
+  let finish = (): void => {}
+  const w: Work = { domains, abort: new AbortController(), locking: false, done: new Promise<void>((r) => (finish = r)) }
+  work.add(w)
+  try {
+    return await fn(w)
+  } finally {
+    work.delete(w)
+    finish()
+  }
 }
 
 function toAsset(item: MediaItem | AudioTrack, storage: Asset['storage'], folderId: string | null, origin: Asset['origin'], sha256?: string): Asset {
@@ -352,11 +378,13 @@ export async function startImport(
 ): Promise<number> {
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
-  const domain = folderId ? contentDomain(folderId, s.openIndexes()) : null
+  const domain = contentDomain(folderId, s.openIndexes(), s.rootDomain)
   if (domain === undefined) throw new Error('That folder is locked or no longer exists.')
-  const ix = s.index(domain)!
+  const ix = s.index(domain)
+  if (!ix) throw new Error('Unlock the Library first.')
   // Protected folders only hold encrypted copies; the originals are read, never changed or removed.
-  if (domain && how !== 'copy') throw new Error('Protected folders keep encrypted copies. Choose to copy the files into the Library.')
+  if (domain && how !== 'copy')
+    throw new Error(`${s.manifest.mode === 'encrypted' ? 'An encrypted Library keeps' : 'Protected folders keep'} encrypted copies. Choose to copy the files into the Library.`)
   if (domain && !keyring.keyFor(domain)) throw new Error('That folder is locked.')
   const journal = domain ? await readJournal(s.root, domain, keyring.keyFor(domain)!) : null
   const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
@@ -369,7 +397,7 @@ export async function startImport(
   const id = nextImport++
   const abort = new AbortController()
   let finish = (): void => {}
-  const entry = { abort, domain, locking: false, done: new Promise<void>((r) => (finish = r)) }
+  const entry = { abort, domains: [domain], locking: false, done: new Promise<void>((r) => (finish = r)) }
   imports.set(id, entry)
   /** Files queued for an encrypted copy and not finished yet (kept for "Import again" if a lock stops the import). */
   const waiting = new Map<string, string | null>()
@@ -512,7 +540,8 @@ export async function startImport(
 /** Adds finished outputs (exports, conversions, split pieces) as references. */
 export async function addOutputs(files: string[], origin: Asset['origin']): Promise<void> {
   const s = await currentLibrary()
-  if (!s || !files.length) return
+  // An encrypted Library holds only encrypted copies; outputs stay normal files there.
+  if (!s || !files.length || s.manifest.mode === 'encrypted') return
   await startImport(files, 'reference', null, false, origin, () => {}, 'keep')
 }
 
@@ -538,7 +567,7 @@ export async function collectSources(items: (MediaItem | AudioTrack)[], folderId
   const id = nextImport++
   const abort = new AbortController()
   let finish = (): void => {}
-  imports.set(id, { abort, domain, locking: false, done: new Promise<void>((r) => (finish = r)) })
+  imports.set(id, { abort, domains: [domain], locking: false, done: new Promise<void>((r) => (finish = r)) })
   const res: CollectResult = { refs: {}, copied: 0, reused: 0, failed: [], stopped: false }
   const unique = [...new Map(items.filter((i) => !isProtectedPath(i.path)).map((i) => [i.path.toLowerCase(), i])).values()]
   const total = unique.reduce((n, i) => n + (i.size ?? 0), 0)

@@ -150,24 +150,79 @@ export async function encryptFile(
   domain: Buffer,
   src: string,
   dst: string,
-  opts: { signal?: AbortSignal; onProgress?: EncryptProgress; chunkLog2?: number; onPlain?: (chunk: Buffer) => void } = {}
+  opts: EncryptOptions = {}
+): Promise<number> {
+  const size = (await stat(src)).size
+  const input = await open(src, 'r')
+  try {
+    return await encryptFrom(domainKey, domain, size, async (buf, pos) => (await input.read(buf, 0, buf.length, pos)).bytesRead, dst, opts)
+  } finally {
+    await input.close().catch(() => {})
+  }
+}
+
+/**
+ * Encrypts another encrypted file's plaintext under a different key (or the same key, as a new file)
+ * without writing the plaintext anywhere: it's decrypted a chunk at a time and sealed again.
+ */
+export async function reencryptFile(
+  src: string,
+  keyFor: (domain: Buffer) => Buffer | null,
+  domainKey: Buffer,
+  domain: Buffer,
+  dst: string,
+  opts: EncryptOptions = {}
+): Promise<number> {
+  const r = await EncryptedReader.open(src, keyFor)
+  try {
+    return await encryptFrom(
+      domainKey,
+      domain,
+      r.size,
+      async (buf, pos) => {
+        const end = Math.min(r.size, pos + buf.length) - 1
+        if (end < pos) return 0
+        const data = await r.read(pos, end)
+        data.copy(buf)
+        data.fill(0)
+        return end - pos + 1
+      },
+      dst,
+      opts
+    )
+  } finally {
+    await r.close()
+  }
+}
+
+export interface EncryptOptions {
+  signal?: AbortSignal
+  onProgress?: EncryptProgress
+  chunkLog2?: number
+  onPlain?: (chunk: Buffer) => void
+}
+
+async function encryptFrom(
+  domainKey: Buffer,
+  domain: Buffer,
+  size: number,
+  read: (buf: Buffer, pos: number) => Promise<number>,
+  dst: string,
+  opts: EncryptOptions
 ): Promise<number> {
   const h = makeHeader(domain, opts.chunkLog2)
   const key = fileKey(domainKey, h.fileId)
   const tmp = `${dst}.part`
-  const size = (await stat(src)).size
   const n = Math.max(1, Math.ceil(size / h.chunkSize))
-  let input: FileHandle | null = null
   let output: FileHandle | null = null
   try {
-    input = await open(src, 'r')
     output = await open(tmp, 'w')
     await output.write(h.raw, 0, HEADER_LEN, 0)
     const buf = Buffer.alloc(h.chunkSize)
     let pos = HEADER_LEN
     for (let i = 0; i < n; i++) {
       if (opts.signal?.aborted) throw new Error('Cancelled.')
-      const { bytesRead } = await input.read(buf, 0, h.chunkSize, i * h.chunkSize)
+      const bytesRead = await read(buf, i * h.chunkSize)
       opts.onPlain?.(buf.subarray(0, bytesRead))
       const sealed = sealChunk(key, h, i, i === n - 1, buf.subarray(0, bytesRead))
       await output.write(sealed, 0, sealed.length, pos)
@@ -187,7 +242,6 @@ export async function encryptFile(
     throw err
   } finally {
     key.fill(0)
-    await input?.close().catch(() => {})
   }
 }
 

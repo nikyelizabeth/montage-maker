@@ -313,6 +313,15 @@ export function cancelProxies(): void {
   failed.clear()
 }
 
+/** Deletes the preview copies and sound outline cached for an unencrypted file (its item now lives encrypted). */
+export async function forgetProxies(file: string): Promise<void> {
+  const info = await stat(file).catch(() => null)
+  if (!info) return
+  peakJobs.delete(file)
+  const key = createHash('sha1').update(`${VERSION}|${file}|${info.mtimeMs}|${info.size}`).digest('hex')
+  for (const ext of ['.jpg', '.png', '.m4a', '.mp4', '.webm', '.peaks']) await rm(path.join(proxiesDir(), `${key}${ext}`), { force: true }).catch(() => {})
+}
+
 export async function clearProxies(): Promise<void> {
   cancelProxies()
   await rm(proxiesDir(), { recursive: true, force: true }).catch(() => {})

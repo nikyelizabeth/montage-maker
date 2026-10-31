@@ -69,6 +69,18 @@ async function make(file: string, priority: Priority): Promise<string | null> {
   })
 }
 
+/** Deletes the cached thumbnail of an unencrypted file (its item now lives encrypted). */
+export async function forgetThumbnail(file: string): Promise<void> {
+  const info = await stat(file).catch(() => null)
+  if (!info) return
+  const key = createHash('sha1')
+    .update(`${file}|${info.mtimeMs}|${info.size}${THUMB_VERSION > 1 ? `|v${THUMB_VERSION}` : ''}`)
+    .digest('hex')
+  const out = path.join(thumbsDir(), `${key}.jpg`)
+  await rm(out, { force: true }).catch(() => {})
+  await rm(`${out}.enc`, { force: true }).catch(() => {})
+}
+
 /**
  * Thumbnails of encrypted Library items are kept encrypted with their area's key inside the Library,
  * keyed by item and version. Photos are decoded in memory; videos need a temporary decrypted copy

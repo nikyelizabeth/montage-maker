@@ -36,6 +36,15 @@ import {
   unlockArea
 } from './library/protect'
 import {
+  encryptLibrary,
+  finishMoves,
+  leaveEncryptedMode,
+  planEncryptLibrary,
+  planTransfer,
+  runTransfer,
+  saveUnencryptedCopies
+} from './library/transfer'
+import {
   cancelProxies,
   clearProxies,
   onProxyReady,
@@ -147,7 +156,7 @@ import {
   setPrepPolicy,
   stopPreparation
 } from './library/prepare'
-import { PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy } from '../shared/library'
+import { PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -690,6 +699,25 @@ function registerIpc(): void {
       if (!e.sender.isDestroyed()) e.sender.send('library:collectProgress', { done, total })
     })
   )
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(str) : [])
+  const kindOf = (v: unknown): 'move' | 'copy' => (v === 'copy' ? 'copy' : 'move')
+  const progressTo = (e: Electron.IpcMainInvokeEvent) => (p: TransferProgress) => {
+    if (!e.sender.isDestroyed()) e.sender.send('library:transferProgress', p)
+  }
+  handle('library:planTransfer', (_e, list: string[], folderId: string | null, kind: string) => planTransfer(ids(list), folderId ? str(folderId) : null, kindOf(kind)))
+  handle('library:transfer', (e, list: string[], folderId: string | null, kind: string) =>
+    runTransfer(ids(list), folderId ? str(folderId) : null, kindOf(kind), progressTo(e))
+  )
+  handle('library:planEncrypt', () => planEncryptLibrary())
+  handle('library:encrypt', (e) => encryptLibrary(progressTo(e)))
+  handle('library:leaveEncrypted', () => leaveEncryptedMode())
+  handle('library:saveCopies', async (e, list: string[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save unencrypted copies in…', properties: ['openDirectory', 'createDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dir = res.filePaths[0]
+    if (path.resolve(dir).toLowerCase().startsWith(path.resolve(libraryDir()).toLowerCase())) return { error: 'Choose a folder outside the Library.' }
+    return saveUnencryptedCopies(ids(list), dir, progressTo(e))
+  })
 
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
   handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
@@ -1096,6 +1124,8 @@ app.whenReady().then(async () => {
     waitingJobs: lockPausedCount
   })
   startAutoLock(lastActivityAt)
+  // Moves into the unencrypted index that an interruption left half done.
+  void finishMoves().catch(() => {})
   protocol.handle('media', async (req) => {
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {

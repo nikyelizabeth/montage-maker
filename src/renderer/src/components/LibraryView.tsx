@@ -26,6 +26,7 @@ import { useSelection } from '../selection'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
+import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
 import { Menu, type MenuItem } from './Menu'
 import {
   ChangePasswordDialog,
@@ -88,7 +89,7 @@ const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p
 
 /** "Where": inside the Library, or the original file's location. */
 const whereOf = (a: AssetView): string =>
-  a.storage.type === 'object' ? (a.storage.encrypted ? 'Encrypted copy in the Library' : 'Copy in the Library') : a.storage.path
+  a.storage.type === 'object' ? (a.storage.encrypted ? 'Encrypted copy in the Library' : a.plainCopy ? 'Unencrypted copy in the Library' : 'Copy in the Library') : a.storage.path
 
 function askText(title: string, initial = ''): Promise<string | null> {
   return new Promise((resolve) => setPromptState({ title, initial, resolve }))
@@ -276,15 +277,38 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
   const folderId = place.type === 'folder' ? place.id : null
   const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
-  const intoProtected = !!folderId && !!lib.folders.find((f) => f.id === folderId)?.domain
+  const sharedId = lib.protection.areas.find((a) => a.kind === 'shared')?.id ?? null
+  /** The area a folder's items are stored in (null = unencrypted). */
+  const areaOf = (id: string | null): string | null => (id ? (lib.folders.find((f) => f.id === id)?.domain ?? null) : lib.mode === 'encrypted' ? sharedId : null)
+  const intoProtected = !!areaOf(folderId)
+  const [transfer, setTransfer] = useState<{ ids: string[]; folderId: string | null; kind: 'move' | 'copy' } | null>(null)
+  const [saveCopies, setSaveCopies] = useState<AssetView[] | null>(null)
+  const [colAdd, setColAdd] = useState<{ id: string; name: string; ids: string[] } | null>(null)
+  const [modeDlg, setModeDlg] = useState<'encrypt' | 'leave' | null>(null)
 
   const op = useCallback(
     async (o: LibraryOp): Promise<boolean> => {
+      // A move into a differently protected folder is a separate, confirmed step.
+      if (o.op === 'moveAssets') {
+        const to = areaOf(o.folderId)
+        if (lib.assets.some((a) => o.ids.includes(a.id) && a.domain !== to)) {
+          setTransfer({ ids: o.ids, folderId: o.folderId, kind: 'move' })
+          return false
+        }
+      }
+      if (o.op === 'addToCollection') {
+        const c = lib.collections.find((x) => x.id === o.id)
+        if (c && c.domain === null && lib.assets.some((a) => o.assetIds.includes(a.id) && a.domain)) {
+          setColAdd({ id: c.id, name: c.name, ids: o.assetIds })
+          return false
+        }
+      }
       const r = await window.api.library.op(o)
       if (r.error) onNotice(r.error)
       return !r.error
     },
-    [onNotice]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onNotice, lib]
   )
 
   const live = useRef({ selection, list })
@@ -344,10 +368,24 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     { separator: true, label: '' },
     {
       label: 'Move to folder',
+      title: 'A folder protected differently asks first: the items are stored again with its protection',
       items: [
         { label: 'No folder (unfiled)', onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: null }) },
         ...lib.folders.map((f) => ({ label: folderPath(lib.folders, f.id).map((x) => x.name).join(' / '), onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: f.id }) }))
       ]
+    },
+    {
+      label: 'Copy to folder',
+      title: 'New Library copies in that folder, stored with its protection (the originals stay)',
+      items: [
+        { label: 'No folder (unfiled)', onSelect: () => setTransfer({ ids: selection.ids(), folderId: null, kind: 'copy' }) },
+        ...lib.folders.map((f) => ({ label: folderPath(lib.folders, f.id).map((x) => x.name).join(' / '), onSelect: () => setTransfer({ ids: selection.ids(), folderId: f.id, kind: 'copy' }) }))
+      ]
+    },
+    {
+      label: 'Save unencrypted copy…',
+      title: 'Writes copies to a normal folder outside the Library (not added to the Library)',
+      onSelect: () => setSaveCopies(sel())
     },
     {
       label: 'Add to collection',
@@ -418,6 +456,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
               onNewFolder={() => setProtectDlg({ type: 'newFolder', parent: null })}
               onChangePassword={(area) => setProtectDlg({ type: 'change', area })}
               onNewRecoveryKey={(area) => setProtectDlg({ type: 'recovery', area })}
+              onEncryptLibrary={() => setModeDlg('encrypt')}
+              onLeaveEncrypted={() => setModeDlg('leave')}
             />
           )
         }
@@ -643,6 +683,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           onCancel={() => setRemoveAsk(null)}
         />
       )}
+      {transfer && <TransferDialog lib={lib} {...transfer} onNotice={onNotice} onClose={() => setTransfer(null)} />}
+      {saveCopies && <SaveCopiesDialog items={saveCopies} onNotice={onNotice} onClose={() => setSaveCopies(null)} />}
+      {colAdd && (
+        <CollectionAddDialog
+          name={colAdd.name}
+          onCancel={() => setColAdd(null)}
+          onConfirm={async () => {
+            const { id, ids } = colAdd
+            setColAdd(null)
+            const r = await window.api.library.op({ op: 'addToCollection', id, assetIds: ids })
+            if (r.error) onNotice(r.error)
+          }}
+        />
+      )}
+      {modeDlg === 'encrypt' && <EncryptLibraryDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
+      {modeDlg === 'leave' && <LeaveEncryptedDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
     </div>
   )
 }
@@ -1020,6 +1076,10 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
             <span className="lib-chip" title="Encrypted copy inside the Library (protected folder)">
               🔐
             </span>
+          ) : a.plainCopy ? (
+            <span className="lib-chip warn-chip" title="Unencrypted copy of an item that was encrypted: anyone who can open the Library folder can read it">
+              Unencrypted copy
+            </span>
           ) : (
             <span className="lib-chip" title="Kept inside the Library folder">
               copy
@@ -1083,7 +1143,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
         </>
       ) : (
         <span className="muted small">
-          {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''}
+          {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''} {a.plainCopy ? '· unencrypted copy' : ''}
         </span>
       )}
     </div>

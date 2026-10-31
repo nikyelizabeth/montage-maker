@@ -29,7 +29,21 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
-import type { AutoLock, CollectResult, DomainRecord, DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
+import type {
+  AutoLock,
+  CollectResult,
+  DomainRecord,
+  DuplicateGroup,
+  ImportProgress,
+  LibraryOp,
+  LibrarySnapshot,
+  ModePlan,
+  OpResult,
+  PrepPolicy,
+  TransferPlan,
+  TransferProgress,
+  TransferResult
+} from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
@@ -260,6 +274,14 @@ const api = {
     /** Encrypted copies of a project's outside files in a protected folder; originals are only read. */
     collect: (items: (MediaItem | AudioTrack)[], folderId: string): Promise<CollectResult> => ipcRenderer.invoke('library:collect', items, folderId),
     onCollectProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:collectProgress', cb),
+    planTransfer: (ids: string[], folderId: string | null, kind: 'move' | 'copy'): Promise<TransferPlan> => ipcRenderer.invoke('library:planTransfer', ids, folderId, kind),
+    transfer: (ids: string[], folderId: string | null, kind: 'move' | 'copy'): Promise<TransferResult> => ipcRenderer.invoke('library:transfer', ids, folderId, kind),
+    planEncrypt: (): Promise<ModePlan> => ipcRenderer.invoke('library:planEncrypt'),
+    encrypt: (): Promise<TransferResult> => ipcRenderer.invoke('library:encrypt'),
+    leaveEncrypted: (): Promise<void> => ipcRenderer.invoke('library:leaveEncrypted'),
+    /** Asks for a folder outside the Library; null when cancelled. */
+    saveCopies: (ids: string[]): Promise<TransferResult | { error: string } | null> => ipcRenderer.invoke('library:saveCopies', ids),
+    onTransferProgress: (cb: (p: TransferProgress) => void): (() => void) => listen('library:transferProgress', cb),
     onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
   },

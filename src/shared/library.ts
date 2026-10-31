@@ -247,6 +247,13 @@ export interface Asset {
   origin: AssetOrigin
   /** Machine-made metadata, kept apart from the user's own edits (reserved for future analysis). */
   machine?: MachineMeta[]
+  /** Made unencrypted from an encrypted item (moved or copied out of a protected area); shown as such. */
+  plainCopy?: boolean
+  /**
+   * Set while the item is being moved here from another area (null = the unencrypted index). Until it's
+   * cleared the old entry may still exist there; this entry wins and the move is finished on opening.
+   */
+  moving?: { from: string | null }
 }
 
 export interface MachineMeta {
@@ -277,6 +284,8 @@ export interface Collection {
   name: string
   assetIds: string[]
   createdAt: string
+  /** Only in what the window gets: the area whose index stores the collection (null = unencrypted). */
+  domain?: string | null
 }
 
 /** A project known to use Library assets (recorded when it is saved or opened). */
@@ -373,7 +382,10 @@ export interface LibraryView {
 export function mergeIndexes(open: DomainIndex[], manifest: LibraryManifest, isUnlocked: (domain: string) => boolean): LibraryView {
   const folders = new Map<string, Folder>()
   for (const ix of open) for (const f of ix.folders) if (!folders.has(f.id) || ix.domain === f.domain) folders.set(f.id, f)
-  const assets = open.flatMap((ix) => ix.assets)
+  // An interrupted move can leave an item in two indexes; the entry it was moving to wins.
+  const byId = new Map<string, Asset>()
+  for (const a of open.flatMap((ix) => ix.assets)) if (!byId.has(a.id) || a.moving) byId.set(a.id, a)
+  const assets = [...byId.values()]
   const visible = new Set(assets.map((a) => a.id))
   const collections = open.flatMap((ix) => ix.collections).map((c) => ({ ...c, assetIds: c.assetIds.filter((id) => visible.has(id)) }))
   const references = open.flatMap((ix) => ix.references).map((r) => ({ ...r, assetIds: r.assetIds.filter((id) => visible.has(id)) }))
@@ -524,8 +536,8 @@ const cleanName = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, 
 const cleanTag = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60)
 
 /** The domain whose index holds a folder's contents (where new things inside it go); undefined when locked or gone. */
-export function contentDomain(folderId: string | null, indexes: DomainIndex[]): string | null | undefined {
-  if (!folderId) return null
+export function contentDomain(folderId: string | null, indexes: DomainIndex[], root: string | null = null): string | null | undefined {
+  if (!folderId) return root
   for (const ix of indexes) {
     const f = ix.folders.find((x) => x.id === folderId && (x.domain === ix.domain || x.protection === 'inherit'))
     if (f) return f.domain
@@ -535,7 +547,11 @@ export function contentDomain(folderId: string | null, indexes: DomainIndex[]): 
 
 const CROSS_DOMAIN = 'That folder is protected differently. Moving there changes how the files are stored, which is a separate step (Move to… with a protection change).'
 
-export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now = new Date().toISOString()): OpResult {
+/**
+ * `root` is the area holding what isn't in any folder: null, or the shared area of an encrypted
+ * Library (mode C), where nothing is stored unencrypted.
+ */
+export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now = new Date().toISOString(), root: string | null = null): OpResult {
   const changed = new Set<string | null>()
   const removed: Asset[] = []
   const res = (extra: Partial<OpResult> = {}): OpResult => ({ changed: [...changed], removed, ...extra })
@@ -552,11 +568,11 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       const name = cleanName(op.name)
       if (!name) return res({ error: 'Give the folder a name.' })
       const parent = op.parent ?? null
-      const domain = contentDomain(parent, indexes)
+      const domain = contentDomain(parent, indexes, root)
       const ix = domain === undefined ? undefined : ixOf(domain)
-      if (!ix) return res({ error: 'That folder is locked or no longer exists.' })
+      if (!ix) return res({ error: parent ? 'That folder is locked or no longer exists.' : 'Unlock the Library first.' })
       const id = newId()
-      ix.folders.push({ id, name, parent, protection: parent ? 'inherit' : 'none', domain: ix.domain, createdAt: now })
+      ix.folders.push({ id, name, parent, protection: parent ? 'inherit' : ix.domain ? 'shared' : 'none', domain: ix.domain, createdAt: now })
       changed.add(ix.domain)
       return res({ created: id })
     }
@@ -580,7 +596,7 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
         if (p === op.id) return res({ error: 'A folder cannot go inside itself.' })
       }
       const home = entries.find(({ ix, f }) => f.protection === 'inherit' || f.domain !== ix.domain) ?? entries[0]
-      if (contentDomain(parent, indexes) !== home.ix.domain) return res({ error: CROSS_DOMAIN })
+      if (contentDomain(parent, indexes, root) !== home.ix.domain) return res({ error: CROSS_DOMAIN })
       for (const { ix, f } of entries) {
         f.parent = parent
         changed.add(ix.domain)
@@ -625,7 +641,7 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       return res()
     }
     case 'moveAssets': {
-      const target = contentDomain(op.folderId, indexes)
+      const target = contentDomain(op.folderId, indexes, root)
       if (target === undefined) return res({ error: 'That folder is locked or no longer exists.' })
       const found = assetsById(op.ids)
       if (found.some(({ ix }) => ix.domain !== target)) return res({ error: CROSS_DOMAIN })
@@ -638,8 +654,8 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     case 'createCollection': {
       const name = cleanName(op.name)
       if (!name) return res({ error: 'Give the collection a name.' })
-      const ix = ixOf(null) ?? indexes[0]
-      if (!ix) return res({ error: 'The Library is not open.' })
+      const ix = ixOf(root)
+      if (!ix) return res({ error: root ? 'Unlock the Library first.' : 'The Library is not open.' })
       const id = newId()
       ix.collections.push({ id, name, assetIds: [...new Set(op.assetIds)], createdAt: now })
       changed.add(ix.domain)
@@ -721,13 +737,13 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       delete k.keepDuplicate
       for (const c of kept.ix.collections) if (c.assetIds.some((id) => gone.has(id))) c.assetIds = [...new Set(c.assetIds.map((id) => (gone.has(id) ? k.id : id)))]
       changed.add(kept.ix.domain)
-      return applyOpInto(indexes, { op: 'remove', ids: [...gone] }, newId, now, changed, removed)
+      return applyOpInto(indexes, { op: 'remove', ids: [...gone] }, newId, now, changed, removed, root)
     }
   }
 }
 
-function applyOpInto(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now: string, changed: Set<string | null>, removed: Asset[]): OpResult {
-  const r = applyOp(indexes, op, newId, now)
+function applyOpInto(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now: string, changed: Set<string | null>, removed: Asset[], root: string | null): OpResult {
+  const r = applyOp(indexes, op, newId, now, root)
   for (const d of r.changed) changed.add(d)
   removed.push(...r.removed)
   return { ...r, changed: [...changed], removed }
@@ -781,6 +797,176 @@ export function usesOf(view: Pick<LibraryView, 'references'>, ids: string[]): Pr
 }
 
 // ---------------------------------------------------------------------------------------------
+// Moving between protection areas (spec 21) and the whole-Library encryption mode (spec 19 C).
+
+export type AreaKind = 'unencrypted' | 'shared' | 'separate'
+export const AREA_KIND_LABEL: Record<AreaKind, string> = {
+  unencrypted: 'unencrypted',
+  shared: 'encrypted with the shared password',
+  separate: 'encrypted with its own password'
+}
+const AREA_RANK: Record<AreaKind, number> = { unencrypted: 0, shared: 1, separate: 2 }
+
+export const areaKind = (domain: string | null, sharedDomain: string | null): AreaKind => (!domain ? 'unencrypted' : domain === sharedDomain ? 'shared' : 'separate')
+
+/** How an item's bytes reach another area: only its folder changes, or a verified new copy is made. */
+export type TransferAction = 'folder' | 'encrypt' | 'reencrypt' | 'decrypt' | 'copy'
+
+export function transferAction(a: Pick<Asset, 'storage'>, from: string | null, to: string | null, kind: 'move' | 'copy'): TransferAction {
+  if (kind === 'move' && from === to) return 'folder'
+  const encrypted = a.storage.type === 'object' && a.storage.encrypted
+  if (to) return encrypted ? 'reencrypt' : 'encrypt'
+  return encrypted ? 'decrypt' : 'copy'
+}
+
+export interface TransferPlan {
+  kind: 'move' | 'copy'
+  count: number
+  /** Items that only change folder (already in the destination's area). */
+  sameArea: number
+  /** Bytes to write. */
+  bytes: number
+  /** Free space needed on the Library's drive: originals are kept until every copy is verified. */
+  need: number
+  free: number | null
+  from: AreaKind[]
+  to: AreaKind
+  /** Files outside the Library that get encrypted copies (the originals stay where they are, unencrypted). */
+  references: number
+  /** Encrypted items that become unencrypted copies. */
+  plainCopies: number
+  /** Protection gets weaker for some items: encrypted to unencrypted, or from their own password to the shared one. */
+  weaker: boolean
+  /** Some items go from one password to another. */
+  otherPassword: boolean
+  /** Items whose files are missing (they can't be copied). */
+  missing: number
+  /** Not enough free space. */
+  short: boolean
+}
+
+export interface TransferProgress {
+  done: number
+  total: number
+  items: number
+  of: number
+}
+
+export interface TransferResult {
+  moved: number
+  copied: number
+  /** Only their folder changed. */
+  refiled: number
+  failed: number
+  stopped: boolean
+  /** Encrypting the whole Library: everything moved and the mode changed. */
+  done?: boolean
+}
+
+/** What encrypting the whole Library involves. */
+export interface ModePlan {
+  /** The shared password exists and is unlocked. */
+  ready: boolean
+  /** Items still in the unencrypted index. */
+  items: number
+  /** Of those, files outside the Library (they get encrypted copies; the originals stay as they are). */
+  references: number
+  /** Of those, unencrypted copies inside the Library (set aside with removed items once their encrypted copy is verified). */
+  plainCopies: number
+  missing: number
+  bytes: number
+  need: number
+  free: number | null
+  short: boolean
+  folders: number
+  collections: number
+  /** Folders with their own password (they keep it). */
+  separate: number
+}
+
+export const SPACE_MARGIN = 64 * 1024 * 1024
+
+export function planTransferOf(
+  items: { a: Asset; domain: string | null }[],
+  to: string | null,
+  kind: 'move' | 'copy',
+  sharedDomain: string | null,
+  free: number | null
+): TransferPlan {
+  const toKind = areaKind(to, sharedDomain)
+  const from = new Set<AreaKind>()
+  const p = { bytes: 0, sameArea: 0, references: 0, plainCopies: 0, missing: 0, weaker: false, otherPassword: false }
+  for (const { a, domain } of items) {
+    const k = areaKind(domain, sharedDomain)
+    from.add(k)
+    const act = transferAction(a, domain, to, kind)
+    if (act === 'folder') {
+      p.sameArea++
+      continue
+    }
+    if (a.missing) p.missing++
+    p.bytes += a.size
+    if (a.storage.type === 'reference' && to) p.references++
+    if (act === 'decrypt') p.plainCopies++
+    if (AREA_RANK[toKind] < AREA_RANK[k]) p.weaker = true
+    if (domain && to && domain !== to) p.otherPassword = true
+  }
+  const need = p.bytes ? Math.ceil(p.bytes * 1.01) + SPACE_MARGIN : 0
+  return { kind, count: items.length, ...p, need, free, from: [...from], to: toKind, short: free !== null && need > free }
+}
+
+/**
+ * The unencrypted index's folders, collections, uses and recent items go into the shared area (mode
+ * C): unencrypted folders become encrypted with the shared password (top level) or inherit it;
+ * neutral stubs of shared folders are dropped (their real entries are already there); stubs of folders
+ * with their own password move as they are. Items are moved beforehand, one verified copy at a time.
+ */
+export function organizeForEncrypted(plain: DomainIndex, shared: DomainIndex, sharedId: string): void {
+  const have = new Set(shared.folders.map((f) => f.id))
+  for (const f of plain.folders) {
+    if (f.domain === sharedId || have.has(f.id)) continue
+    shared.folders.push(f.domain === null ? { ...f, domain: sharedId, protection: f.parent ? 'inherit' : 'shared' } : f)
+  }
+  const cols = new Set(shared.collections.map((c) => c.id))
+  shared.collections.push(...plain.collections.filter((c) => !cols.has(c.id)))
+  for (const r of plain.references) {
+    const prev = shared.references.find((x) => x.path.toLowerCase() === r.path.toLowerCase())
+    if (prev) prev.assetIds = [...new Set([...prev.assetIds, ...r.assetIds])]
+    else shared.references.push(r)
+  }
+  const recent = new Map([...shared.recent, ...plain.recent].sort((a, b) => b.at.localeCompare(a.at)).map((r) => [r.assetId, r]))
+  shared.recent = [...recent.values()].slice(0, MAX_RECENT)
+  plain.folders = []
+  plain.collections = []
+  plain.references = []
+  plain.recent = []
+}
+
+/**
+ * Back from mode C to mixed folders, without decrypting anything: items not in a folder go into a new
+ * folder encrypted with the shared password (in a mixed Library the top level is unencrypted), top-level
+ * shared folders get neutral stubs in the unencrypted index, and stubs of folders with their own password
+ * move there.
+ */
+export function organizeForMixed(shared: DomainIndex, plain: DomainIndex, sharedId: string, newLabel: () => string, newId: () => string, now = new Date().toISOString()): void {
+  // Older records may lack `folderId` / `parent` altogether.
+  const loose = shared.assets.filter((a) => !a.folderId)
+  if (loose.length) {
+    const id = newId()
+    shared.folders.push({ id, name: 'Encrypted Library items', parent: null, protection: 'shared', domain: sharedId, createdAt: now })
+    for (const a of loose) a.folderId = id
+  }
+  for (const f of [...shared.folders]) {
+    if (f.parent || plain.folders.some((x) => x.id === f.id)) continue
+    if (f.domain === sharedId) plain.folders.push({ ...f, name: newLabel() })
+    else {
+      plain.folders.push(f)
+      shared.folders = shared.folders.filter((x) => x !== f)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Browsing.
 
 /** What the renderer gets for an asset: where to read it (null while its area is locked or its copy is encrypted). */
@@ -801,7 +987,7 @@ export const isProtectedPath = (p: string | null | undefined): boolean => !!p &&
 /** Shown for an encrypted item while its area is locked (or in a project file). */
 export const PROTECTED_NAME = 'Protected item'
 
-const extOfName = (name: string): string => {
+export const extOfName = (name: string): string => {
   const m = /\.[a-z0-9]{1,8}$/i.exec(name)
   return m ? m[0].toLowerCase() : ''
 }

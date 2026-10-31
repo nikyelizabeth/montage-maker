@@ -137,6 +137,20 @@ export function assetToMedia(a: AssetView): MediaItem | null {
   }
 }
 
+/**
+ * Library items keep their id when they move between differently protected places, but their file
+ * changes. Returns the new path and name for each project item whose Library item now lives elsewhere.
+ */
+export function movedAssets(items: { path: string; assetId?: string }[], assets: AssetView[]): Map<string, { path: string; name: string }> {
+  const at = new Map(assets.map((a) => [a.id, a]))
+  const out = new Map<string, { path: string; name: string }>()
+  for (const m of items) {
+    const a = m.assetId ? at.get(m.assetId) : undefined
+    if (a?.src && a.src !== m.path) out.set(a.id, { path: a.src, name: storedName(a) })
+  }
+  return out
+}
+
 export function assetToTrack(a: AssetView): AudioTrack | null {
   if (!a.src || (a.kind !== 'audio' && !a.hasAudio)) return null
   return { id: crypto.randomUUID(), path: a.src, name: storedName(a), duration: a.duration ?? 0, size: a.size, mtime: Math.round(a.mtimeMs), assetId: a.id }

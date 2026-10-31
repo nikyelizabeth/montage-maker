@@ -53,7 +53,7 @@ import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
-import { assetToMedia, assetToTrack, forgetLibrary, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
+import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import { pointAtCollected, type AssetView, type CollectResult, type DomainRecord } from '../../shared/library'
 import {
   CollectSourcesDialog,
@@ -189,6 +189,23 @@ export default function App(): React.JSX.Element {
       }),
     []
   )
+
+  // Items moved to differently protected Library folders keep their id; the project follows them.
+  useEffect(() => {
+    if (!lib?.exists || projectLock) return
+    const moved = movedAssets([...project.media, ...project.audio, ...(project.layerMedia ?? [])], lib.assets)
+    if (!moved.size) return
+    store.edit(
+      'Follow moved Library items',
+      (d) => {
+        for (const m of [...d.media, ...d.audio, ...(d.layerMedia ?? [])]) {
+          const to = m.assetId ? moved.get(m.assetId) : undefined
+          if (to) Object.assign(m, to)
+        }
+      },
+      { record: false }
+    )
+  }, [lib, project, projectLock])
 
   /** Flags library items whose files are gone (checked in batches in the main process). */
   const checkMissing = useCallback(async (m: MediaItem[], a: AudioTrack[]) => {
@@ -579,6 +596,7 @@ export default function App(): React.JSX.Element {
   /** Adds Library items to the project: pictures and videos to the media, sound files to the music. */
   const addAssets = useCallback(
     (assets: AssetView[], as: 'media' | 'music' | 'auto' = 'auto') => {
+      if (projectLockRef.current) return setNotice('The project is locked. Unlock it (Montage tab) before adding Library items to it.')
       const items = as === 'music' ? [] : assets.flatMap((a) => (a.kind === 'audio' ? [] : [assetToMedia(a)].filter((m): m is MediaItem => !!m)))
       const tracks = assets.flatMap((a) => (as === 'music' || a.kind === 'audio' ? [assetToTrack(a)].filter((t): t is AudioTrack => !!t) : []))
       if (!items.length && !tracks.length) return setNotice('Nothing there can be added (locked, or not a picture, video or sound).')
