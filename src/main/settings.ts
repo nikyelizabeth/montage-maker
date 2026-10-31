@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import path from 'node:path'
+import { OUTPUT_FOLDER } from './channel'
 import { CPU_COUNT } from './limits'
 import { currentBudget, setPerformance } from './performance'
 import { getDataKey, isEncrypted } from './security'
@@ -11,7 +12,7 @@ import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, type AppSetti
 
 export function defaultSettings(): AppSettings {
   return {
-    outputDir: path.join(app.getPath('videos'), 'Montage Maker'),
+    outputDir: path.join(app.getPath('videos'), OUTPUT_FOLDER),
     ui: normalizeUi(undefined),
     render: { ...DEFAULT_RENDER_SETTINGS },
     taskConcurrency: 2,

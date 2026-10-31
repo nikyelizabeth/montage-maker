@@ -2,10 +2,11 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { WORK_FOLDER } from './channel'
 import { OUTPUT_MARKER } from './scan'
 
 /** All temporary work lives here so scans can skip it and leftovers can be cleaned up. */
-export const workRoot = (): string => path.join(os.tmpdir(), 'montage-maker-work')
+export const workRoot = (): string => path.join(os.tmpdir(), WORK_FOLDER)
 
 export async function makeWorkDir(prefix: string): Promise<string> {
   await mkdir(workRoot(), { recursive: true })

@@ -11,6 +11,7 @@ import {
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
@@ -120,8 +121,24 @@ import {
   type UnlockMethod
 } from '../shared/types'
 
-// Lets tests run against a throwaway data folder.
-if (process.env['MONTAGE_USER_DATA']) app.setPath('userData', process.env['MONTAGE_USER_DATA'])
+// Each build channel has its own data folder; tests can point at a throwaway one instead.
+app.setName(APP_TITLE)
+app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
+// A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
+const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
+if (!firstInstance) app.exit(0)
+app.on('second-instance', (_e, argv) => {
+  const file = argv.slice(1).find((a) => a.toLowerCase().endsWith('.json'))
+  if (file) {
+    pendingProjectArg = file
+    void sendPendingProject()
+  }
+  if (win) {
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  }
+})
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { secure: true, standard: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } }
@@ -162,7 +179,7 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#0f1115',
-    title: 'Montage Maker',
+    title: APP_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -173,6 +190,7 @@ function createWindow(): void {
     }
   })
 
+  win.on('page-title-updated', (e) => e.preventDefault())
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
