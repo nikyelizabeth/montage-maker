@@ -13,6 +13,7 @@ import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { workRoot } from './work'
 import {
+  audioBps,
   BASIS_LABELS,
   CRITICAL_FREE,
   batchSpace,
@@ -41,7 +42,8 @@ import {
   type SpaceItem,
   type Volume
 } from '../shared/estimate'
-import { formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import { audioSummary } from '../shared/audioQuality'
+import { exportAudio, formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -133,8 +135,7 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
     if (ms === undefined || stats.fellBack.includes(p.stage) || prior < 0.15 || ms < 150) continue
     records.push({ ...tag, key: p.key, prior, actual: ms / 1000 })
   }
-  const audio = w.audio.mode === 'none' ? 0 : (192_000 * (w.outFrames / w.fps)) / 8
-  const video = stats.outputBytes - (w.audioCodec === 'pcm' ? (48000 * 2 * 3 * w.outFrames) / w.fps : w.audioCodec === 'opus' ? audio * (160 / 192) : audio)
+  const video = stats.outputBytes - (w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8)
   if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video })
   const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
   if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
@@ -406,7 +407,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     W: w0?.W ?? 0,
     H: w0?.H ?? 0,
     fps: project.render.fps,
-    formatLabel: fmt.label,
+    formatLabel: `${fmt.label.replace(/ \+ .*$/, '')} + ${audioSummary(exportAudio(project.render))}`,
     encoderLabel: formatEncoderLabel(fmt, finalEnc.encoder),
     qualityDetail: qualityDetail(fmt, project.render.quality ?? 'standard', finalEnc.encoder.kind),
     outputs: snap.batches.map((b) => (b.out ? path.basename(b.out) : '')),

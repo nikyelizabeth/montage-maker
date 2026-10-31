@@ -1414,6 +1414,16 @@ button.link:hover {
 .card.compact .thumb {
   height: 90px;
 }
+.audio-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 36px;
+  color: var(--accent-2);
+  background: var(--bg);
+}
 
 /* ---- Top bar, menus, info tips ---- */
 :focus-visible {
@@ -3079,4 +3089,11 @@ button.strip-label {
 }
 .eq-band-values label:first-child input[type='number'] {
   width: 78px;
+}
+
+.audio-quality .audio-advanced {
+  gap: 6px 10px;
+}
+.audio-quality .audio-advanced .field select {
+  min-width: 0;
 }

@@ -3,6 +3,7 @@ import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './
 import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
+import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 
 export type MediaKind = 'image' | 'gif' | 'video'
@@ -290,6 +291,8 @@ export interface RenderSettings {
   quality: OutputQuality
   /** Container and codecs of the exported video; unset is MP4 H.264 + AAC, as before. */
   format?: ExportFormatId
+  /** Audio encoding of the export; unset (or not valid for the format) is the format's own default, as before. */
+  audioQuality?: AudioQuality | null
   /** Unset: cuts everywhere, as before. */
   transitions?: TransitionDefaults | null
   /** Unset: music only, at full level, as before. */
@@ -415,6 +418,9 @@ export interface UiPrefs {
   monitor?: { db: number; mute: boolean }
 }
 
+/** The listening volume's lowest setting; at or below it the preview is silent. */
+export const MONITOR_MIN_DB = -40
+
 export const DEFAULT_MODE_LAYOUT: ModeLayout = {
   sections: {},
   left: 420,
@@ -466,6 +472,8 @@ export interface ExportPreset {
   quality: OutputQuality
   resolution: Resolution
   fps: number
+  /** Unset in presets saved before audio settings existed: the format's default. */
+  audio?: AudioQuality
 }
 
 export interface TextPreset {

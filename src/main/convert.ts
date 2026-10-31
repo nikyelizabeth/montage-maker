@@ -3,9 +3,9 @@ import path from 'node:path'
 import { videoEncodeArgs } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { imageMeta, openImage } from './images'
-import { outputExt, planUnit, type ConvertSettings } from '../shared/convert'
+import { canCopyAudio, convertAudio, outputExt, planUnit, type ConvertSettings, type ConvertSource } from '../shared/convert'
+import { audioEncodeArgs } from '../shared/audioQuality'
 import { qualityFromCrf, type EncoderRef } from '../shared/perf'
-import type { MediaItem } from '../shared/types'
 
 const even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
 
@@ -76,7 +76,7 @@ async function gpuDecodable(src: string, signal: AbortSignal): Promise<boolean> 
   )
 }
 
-async function convertAv(item: MediaItem, part: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
+async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
   const src = item.path
   const T = ['-threads', String(ctx.threads)]
   const enc = (): ReturnType<typeof videoEncodeArgs> =>
@@ -134,16 +134,11 @@ async function convertAv(item: MediaItem, part: string, s: ConvertSettings, ctx:
     case 'extractAudio': {
       const info = await probeMedia(src, signal)
       if (!info.hasAudio) throw new Error('Has no audio track')
-      const codec =
-        s.audioFormat === 'wav'
-          ? ['-c:a', 'pcm_s16le']
-          : s.audioFormat === 'mp3'
-            ? ['-c:a', 'libmp3lame', '-b:a', '192k']
-            : info.audioCodec === 'aac'
-              ? ['-c:a', 'copy']
-              : ['-c:a', 'aac', '-b:a', '192k']
-      await runFfmpeg(['-i', src, '-vn', '-map', '0:a:0', ...codec, ...T, part], { signal })
-      return codec.includes('copy') ? 'audio copied without re-encoding' : undefined
+      const copy = canCopyAudio(s, info.audioCodec)
+      // Lossy sources have no bit depth of their own; "same as the source" writes them as 16-bit.
+      const codec = copy ? ['-c:a', 'copy'] : audioEncodeArgs(convertAudio(s), { rate: info.sampleRate, channels: info.channels, bits: info.audioBits ?? 16 })
+      await runFfmpeg(['-i', src, '-vn', '-sn', '-dn', '-map', '0:a:0', ...codec, ...T, part], { signal })
+      return copy ? 'audio copied without re-encoding' : undefined
     }
     default:
       throw new Error(`Unsupported conversion ${s.op}`)
@@ -170,7 +165,7 @@ async function validate(part: string, s: ConvertSettings, expected?: number | nu
 }
 
 /** Converts one file: writes `*.part`, validates it, then renames it into place. */
-export async function convertOne(item: MediaItem, out: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
+export async function convertOne(item: ConvertSource, out: string, s: ConvertSettings, ctx: ConvertContext, signal: AbortSignal): Promise<string | undefined> {
   const plan = planUnit(item, s)
   if (!plan.ok) throw Object.assign(new Error(plan.reason), { skip: true })
   const part = partPath(out)

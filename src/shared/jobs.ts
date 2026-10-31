@@ -1,8 +1,8 @@
-import type { ConvertSettings } from './convert'
+import type { ConvertKind, ConvertSettings } from './convert'
 import type { Basis, ExportEstimate, Range, StageId } from './estimate'
 import type { ExportRequest, PanelFile } from './exportFormats'
 import type { Budget } from './perf'
-import type { MediaKind, Project, RenderProgress } from './types'
+import type { Project, RenderProgress } from './types'
 
 /** Shared by both job types: how the job runs, fixed when it is queued. */
 interface JobPerf {
@@ -21,7 +21,7 @@ export type UnitStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 
 export interface ConvertUnit {
   src: string
-  kind: MediaKind
+  kind: ConvertKind
   duration: number | null
   hasAudio?: boolean
   /** Final output path (reserved when the job is created so names never collide). */
@@ -160,7 +160,7 @@ export interface JobProblem {
 export interface ConvertRequestItem {
   path: string
   root?: string
-  kind: MediaKind
+  kind: ConvertKind
   naturalDuration: number | null
   hasAudio?: boolean
   size?: number

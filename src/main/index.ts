@@ -356,6 +356,7 @@ function registerIpc(): void {
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]
         : [
             { name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) },
+            { name: 'Audio (added to the music)', extensions: strip(AUDIO_EXTS) },
             { name: 'All files', extensions: ['*'] }
           ]
     const res = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters })

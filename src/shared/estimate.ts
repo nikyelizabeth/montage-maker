@@ -59,6 +59,9 @@ export interface BatchWorkload {
   container: Container
   video: VideoCodecId
   audioCodec: AudioCodecId
+  /** Encoded audio bits per second and their spread (unset in older records: the codec's old default). */
+  audioBps?: number
+  audioSpread?: number
   quality: OutputQuality
   segEncoder: EncoderKind
   finalEncoder: EncoderKind
@@ -177,7 +180,7 @@ const R = {
   audioEvent: 0.03,
   /** Seconds per second of montage, per mixing process. */
   audioMix: 0.002,
-  audioEncode: { aac: 0.003, opus: 0.004, pcm: 0.0005 } as Record<AudioCodecId, number>,
+  audioEncode: { aac: 0.003, opus: 0.004, pcm: 0.0005, mp3: 0.004, flac: 0.002 } as Record<AudioCodecId, number>,
   validate: 0.5
 }
 
@@ -469,7 +472,8 @@ const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0
 const QUALITY_BPP: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's ProRes target rates at 1920×1080, 29.97 fps. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
-export const AUDIO_BPS: Record<AudioCodecId, number> = { aac: 192_000, pcm: 48_000 * 2 * 24, opus: 160_000 }
+export const AUDIO_BPS: Record<AudioCodecId, number> = { aac: 192_000, pcm: 48_000 * 2 * 24, opus: 160_000, mp3: 192_000, flac: 48_000 * 2 * 24 * 0.6 }
+export const audioBps = (w: Pick<BatchWorkload, 'audioCodec' | 'audioBps'>): number => w.audioBps ?? AUDIO_BPS[w.audioCodec] ?? 192_000
 /** Container overhead: index and headers, roughly. */
 const CONTAINER_OVERHEAD: Record<Container, number> = { mp4: 0.004, mov: 0.004, mkv: 0.006, webm: 0.006 }
 /** Bytes per megapixel-frame of a prepared segment (x264 CRF 18 veryfast or NVENC, panel size). */
@@ -512,8 +516,8 @@ export function priorVideoBytes(w: BatchWorkload): number {
 export function fileSize(w: BatchWorkload, f: Factor | null): SizeEstimate {
   const px = w.outFrames * w.W * w.H
   const bpp = videoBpp(w, w.video === 'prores' ? null : f)
-  const audioBytes = w.audio.mode === 'none' ? 0 : (AUDIO_BPS[w.audioCodec] * (w.outFrames / w.fps)) / 8
-  const audioSpread = w.audioCodec === 'opus' ? 0.15 : 0.03
+  const audioBytes = w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8
+  const audioSpread = w.audioSpread ?? (w.audioCodec === 'opus' ? 0.15 : 0.03)
   const over = 1 + CONTAINER_OVERHEAD[w.container]
   const videoBytes = { low: (px * bpp.low) / 8, mid: (px * bpp.mid) / 8, high: (px * bpp.high) / 8 }
   return {
@@ -566,7 +570,7 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
   const secs = w.montageFrames / w.fps
   const a = w.audio
   if (a.mode !== 'none') {
-    const encoded = (AUDIO_BPS[w.audioCodec] * secs) / 8
+    const encoded = (audioBps(w) * secs) / 8
     // Tracks are decoded to 16-bit WAV; mixes are summed in 32-bit float partials, all kept until the file is done.
     const raw = a.mode === 'tracks' ? a.trackSeconds * 48000 * 2 * 2 : (a.partials + a.sums) * secs * 48000 * 2 * 4
     items.push({ role: 'work', label: 'Sound work files', bytes: { low: raw + encoded * 0.9, mid: raw + encoded, high: raw + encoded * 1.2 + 1e6 } })

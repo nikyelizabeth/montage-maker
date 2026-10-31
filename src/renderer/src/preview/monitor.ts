@@ -1,3 +1,7 @@
+import { MONITOR_MIN_DB } from '../../../shared/types'
+
+export { MONITOR_MIN_DB }
+
 /**
  * How loud the preview plays on this computer. A listening setting kept in the UI preferences: it
  * is applied after the mix and its meters, and is never part of a project or an export.
@@ -6,8 +10,6 @@ export interface Monitor {
   db: number
   mute: boolean
 }
-
-export const MONITOR_MIN_DB = -40
 
 let current: Monitor = { db: 0, mute: false }
 const listeners = new Set<(m: Monitor) => void>()

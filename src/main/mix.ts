@@ -1,9 +1,9 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { AUDIO_OUT } from './encoders'
+import { audioOut } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { mapLimit } from './limits'
-import type { AudioCodecId } from '../shared/exportFormats'
+import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
 import { scheduler } from './scheduler'
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent, type Fade, type Loudness } from '../shared/montage/audio'
@@ -120,7 +120,7 @@ export async function mixAudio(
   work: string,
   signal: AbortSignal,
   onWarning?: (text: string) => void,
-  codec: AudioCodecId = 'aac',
+  quality: AudioQuality = defaultAudio('mp4'),
   /** Only this part (seconds of the montage) is kept. */
   range?: { start: number; end: number }
 ): Promise<string | null> {
@@ -138,8 +138,9 @@ export async function mixAudio(
   if (range) master.push(`atrim=start=${num(range.start)}:end=${num(range.end)}`, 'asetpts=PTS-STARTPTS')
   // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
   master.push('afade=t=in:d=0.02')
-  const out = path.join(work, AUDIO_OUT[codec].file)
-  await scheduler.run(WANT, () => runFfmpeg(['-i', sum, '-af', master.join(','), ...AUDIO_OUT[codec].args, out], { signal }), signal)
+  const enc = audioOut(quality)
+  const out = path.join(work, enc.file)
+  await scheduler.run(WANT, () => runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }), signal)
   // Measured on the encoded file: that is what plays.
   let log = ''
   await runFfmpeg(['-i', out, '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'], {

@@ -359,6 +359,7 @@ export const OUTPUT_KEYS = [
   'gutter',
   'quality',
   'format',
+  'audioQuality',
   'batchCount',
   'shuffleEachRender',
   'loopAudio',

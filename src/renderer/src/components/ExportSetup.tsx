@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportEstimatePanel } from './ExportEstimate'
+import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
   EXPORT_FORMATS,
+  exportAudio,
   exportFormat,
   formatAvailability,
   formatTestId,
@@ -138,15 +141,20 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const files = targets?.files ?? []
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
-  const applyPreset = (p: ExportPreset): void => onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps })
+  const audio = exportAudio(s)
+  const applyPreset = (p: ExportPreset): void =>
+    onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(p.format).container) })
   const savePreset = (): void => {
     const n = (presetName ?? '').trim()
     if (!n) return
-    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps }
+    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps, audio }
     onPresets([...presets.filter((p) => p.name !== next.name), next])
     setPresetName(null)
   }
-  const matching = presets.find((p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps)
+  const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
+  const matching = presets.find(
+    (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container))
+  )
 
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
@@ -260,6 +268,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
               ))}
             </select>
           </label>
+          <h3>Sound</h3>
+          <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
         </section>
 
         <section>

@@ -9,9 +9,9 @@ import {
   PRORES_PROFILE,
   VP9_CRF,
   X265_CRF,
-  type AudioCodecId,
   type ExportFormat
 } from '../shared/exportFormats'
+import { AUDIO_CODECS, audioEncodeArgs, MIX_SOURCE, type AudioQuality } from '../shared/audioQuality'
 
 /**
  * FFmpeg arguments per encoder. Quality is mapped separately for each encoder: CPU (x264) CRF values
@@ -129,15 +129,13 @@ export function containerArgs(f: ExportFormat): string[] {
   return [...(f.video === 'hevc' ? ['-tag:v', 'hvc1'] : []), '-movflags', '+faststart']
 }
 
-/** The mixed sound is encoded once, in the format's audio codec, and copied into the video. */
-export const AUDIO_OUT: Record<AudioCodecId, { file: string; args: string[] }> = {
-  aac: { file: 'audio.m4a', args: ['-c:a', 'aac', '-b:a', '192k'] },
-  pcm: { file: 'audio.wav', args: ['-c:a', 'pcm_s24le'] },
-  opus: { file: 'audio.ogg', args: ['-c:a', 'libopus', '-b:a', '160k'] }
+/** The mixed sound (48 kHz stereo) is encoded once with the export's audio settings and copied into the video. */
+export function audioOut(q: AudioQuality): { file: string; args: string[] } {
+  return { file: `audio${AUDIO_CODECS[q.codec].ext}`, args: audioEncodeArgs(q, MIX_SOURCE) }
 }
 
-/** Codec names FFprobe reports for a finished file of each format. */
-export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1', aac: 'aac', pcm: 'pcm_s24le', opus: 'opus' }
+/** Codec names FFprobe reports for a finished file of each video codec. */
+export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1' }
 
 /** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
 export function segmentEncodeArgs(e: EncoderRef, threads: number): EncodeArgs {

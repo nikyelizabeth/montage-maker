@@ -8,7 +8,8 @@ import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
 import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { AUDIO_OUT, containerArgs, formatEncodeArgs, PROBE_NAMES } from './encoders'
+import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES } from './encoders'
+import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
 /**
  * Finds out what this computer has and which hardware encoders/decoders really work, by running a
@@ -387,7 +388,7 @@ async function formatTest(dir: string, f: ExportFormat, e: EncoderRef): Promise<
     '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
     ...(a.filterSuffix ? ['-vf', a.filterSuffix.slice(1)] : []),
     '-map', '0:v', '-map', '1:a',
-    ...a.codec, ...AUDIO_OUT[f.audio].args, '-ac', '2',
+    ...a.codec, ...audioOut(defaultAudio(f.container)).args, '-ac', '2',
     '-t', '1', ...containerArgs(f), out
   ], 30_000)
   if (r.code !== 0) return { ok: false, reason: explainFailure(r.stderr, r.timedOut), ms: r.ms }
@@ -400,7 +401,7 @@ async function formatTest(dir: string, f: ExportFormat, e: EncoderRef): Promise<
     if (v?.codec_name !== PROBE_NAMES[f.video] || v.width !== 1280 || v.height !== 720 || !(frames >= 28 && frames <= 32)) {
       return { ok: false, reason: `Produced an unexpected file (${v?.codec_name ?? 'no video'} ${v?.width}x${v?.height}, ${frames} frames).`, ms: r.ms }
     }
-    if (au?.codec_name !== PROBE_NAMES[f.audio]) return { ok: false, reason: `Produced unexpected sound (${au?.codec_name ?? 'none'}).`, ms: r.ms }
+    if (au?.codec_name !== probeCodec(defaultAudio(f.container), MIX_SOURCE)) return { ok: false, reason: `Produced unexpected sound (${au?.codec_name ?? 'none'}).`, ms: r.ms }
   } catch {
     return { ok: false, reason: 'Produced a file that could not be read back.', ms: r.ms }
   }

@@ -64,6 +64,13 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Listening volume and mute are stored in app settings, not the project, and come after the meters.
   - Clip EQ is in the clip inspector (one or many clips, Mixed shown); piece EQ is in the music piece fields. Like clip volume, a clip EQ is a hand edit; panel, track and master settings are not, and they don't change `recipeHash` (panel EQ is excluded like panel gain/mute/solo).
   - Estimator: normalization adds one audio pass.
+- A8: audio quality (`src/shared/audioQuality.ts`, `components/AudioQualityPicker.tsx`).
+  - One options table for every place that writes audio: which codecs each container holds (MP4 AAC; MOV PCM or AAC; MKV AAC, Opus, FLAC or PCM; WebM Opus; M4A, MP3, WAV, FLAC files), with bitrates, sample rates, bit depths and channel limits per codec. Choices are snapped to what the container and codec can hold; switching to a format that can't hold the choice uses that format's default.
+  - Export: a Sound section under Quality. Quick Mode shows presets only (Small / Standard / High / Highest for lossy, 16- or 24-bit for FLAC and PCM); Advanced adds codec, bitrate, bit depth, sample rate (48 kHz or 44.1 kHz for the mix) and channels. Nothing chosen gives exactly the previous output (MP4/MKV AAC 192k, MOV PCM 24-bit, WebM Opus 160k). Saved export presets keep the sound. The estimate line names the chosen sound.
+  - Convert: "Audio: extract or convert" accepts the project's audio files as well as videos (♪ cards; "Add files" has an Audio filter, and audio files added there join the project's music like elsewhere). Output M4A, MP3, WAV or FLAC with presets or the advanced fields. "Same as the source" is the default for depth, rate and channels; nothing is resampled or remixed unless a setting or the codec needs it (Opus is 48 kHz only; MP3 at most 48 kHz stereo), a rate or channel count is never raised above the source's, and 32-bit float stays float in WAV (FLAC has no float: 24-bit). "Copy the sound unchanged" (on by default) skips re-encoding when the source already has the target codec and no rate, channels or depth is set; the job notes "audio copied without re-encoding".
+  - Encoding quality is separate from EQ and loudness (the Mixer). Size estimates use the chosen bitrate, or rate × channels × depth for PCM (FLAC about 0.6 of that, ±30%); Convert's plan shows the sound's total length as "about X of work".
+  - Split / Trim reuses the picker and `audioEncodeArgs` when it is built (A11).
+  - Also fixed: the A7 listening volume was dropped when settings were saved (`normalizeUi` didn't keep `monitor`), so it reset on restart.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -110,6 +117,20 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Normalization: the preview measured -14.2 LUFS (0.5 s) and showed -8.8 dB for -23. Export with it on: -23.9 LUFS; the same export with it off: -15.1 LUFS, so the applied gain was exactly -8.8 dB. The remaining 0.9 dB is AAC: this white-noise test track alone loses 1.1 dB through stereo AAC 192k (its high frequencies are cut), while the real music sample measured -22.2 LUFS before and after AAC.
   - Listening volume at -20 dB muted: stored in settings, project still "Saved", none of it in the project file; preview output gain 0 / 0.1 / 1 for muted / -20 / 0 dB. Two exports at different listening volumes: decoded audio identical (MD5 6343f7b6…).
   - Export timing: 54 s against an estimate of 28–61 s (middle 44 s).
+- A8: typecheck clean (also with unused-code checks), 138/138 tests (5 new in `test/audioQuality.test.ts`: default arguments and size estimates identical to before for MP4, MKV, MOV and WebM; every container/codec combination snapped to valid values and every preset found again; no `-ar`/`-ac` unless needed, never upsampled or upmixed, float kept where possible; sizes follow the settings in export and Convert; when Convert copies), build succeeds.
+  - Exports in the app (15 s range of the disposable A7 project, output folder out-cmp only), checked with ffprobe:
+    - MKV + FLAC 16-bit: flac s16, 48 kHz, stereo; 36 s against 35–60 s estimated; 11.4 MB against 7.0–21.8 MB.
+    - MOV ProRes + AAC 256: aac 254 kbps, 48 kHz, stereo; 39 s against 22–63 s; 228.8 MB against 236–319 MB (the ProRes video estimate is about 3% high; the audio part is 0.5 MB).
+    - MP4 + AAC 128 at 44.1 kHz: aac 128 kbps, 44.1 kHz, stereo; 40 s against 35–60 s; 10.9 MB against 6.0–19.7 MB.
+    - Estimated audio bytes: exactly bitrate × length (FLAC 1.73 MB, AAC 256 480 kB, AAC 128 240 kB).
+  - Convert in the app (disposable samples into out-cmp):
+    - MP3 320: from a float WAV gave mp3 320k 48 kHz stereo; from an MP4 gave mp3 320k 48 kHz mono (source was mono).
+    - M4A with copy on: an AAC .m4a was copied without re-encoding (output 122,046 bytes, the same size as the source; not compared by hash) with the copy note; a 16-bit mono WAV gave aac 192k 48 kHz mono.
+    - WAV, same as the source: AAC 44.1 kHz gave pcm_s16le 44.1 kHz; a 32-bit float WAV first gave pcm_s24le, which would clip anything above full scale. Fixed to keep float, then pcm_f32le, 4,608,114 bytes, the same as the source.
+    - FLAC, same as the source: the float WAV gave flac 24-bit; the 16-bit WAV gave flac 16-bit.
+    - M4A AAC 128, 44.1 kHz, mono from 48 kHz stereo: aac 128k 44.1 kHz mono.
+    - Size estimate vs actual: MP3 480.0 vs 482.0 kB; AAC mono 192.0 vs 194.7 kB; WAV exact. FLAC on these white-noise samples: 0.46 and 0.91 of PCM against 0.6 estimated (the second outside the ±30% range).
+  - UI: in the export dialog's advanced view, MKV offered AAC / Opus / FLAC / PCM; choosing FLAC matched the "FLAC · 24-bit" preset (it first showed "Custom"; fixed), and the estimate line read "MKV · H.264 + FLAC 24-bit". Convert listed the project's three music files as ♪ cards beside the videos, with FLAC offering "same depth as the source" and the copy option.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -139,6 +160,8 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Normalization measures before the final AAC encode; on material with strong high frequencies (like white noise) the file reads up to about 1 dB below the target. The preview is unnormalized until "Measure now" has run for the current mix. A measured gain is not stored in the project, so it is measured again after reopening.
 - The limiter in the preview (a Web Audio compressor) is not identical to FFmpeg's `alimiter`; only its ceiling matches. Not measured.
 - Meters were checked for movement and level order, not calibrated against the export.
+- FLAC size estimates assume about 0.6 of PCM; noise-like material compresses far less (0.91 measured), so FLAC estimates can be low. Opus, WebM and PCM-in-MKV export choices were covered by unit tests, not exported in the app. Convert's audio list is the project's music; audio files elsewhere on disk reach it through "Add files", which adds them to the project's music.
+- The export format names ("MOV · ProRes 422 + PCM") still name the format's default sound; the Sound section and the estimate line show the actual choice.
 
 ## Next steps
-- A8 audio quality options, then A9–A11, then B1 verification matrix and B2 packaging (STOP after B2).
+- A9 equal-part export, A10 shared export request store and toolbar estimate, A11 Split / Trim, then B1 verification matrix and B2 packaging (STOP after B2).

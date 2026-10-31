@@ -26,14 +26,14 @@ import { scheduler } from './scheduler'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir, workRoot } from './work'
-import { OPS, outputExt, planUnit, sizeFactor, stamp, type ConvertSettings } from '../shared/convert'
+import { OPS, outputExt, planUnit, stamp, unitBytes, type ConvertSettings, type ConvertSource } from '../shared/convert'
 import { cleanFileName, exportSuffixes, formatOf, panelFilesProblem, panelProject, type ExportRequest, type ExportTargets } from '../shared/exportFormats'
 import { generateArrangement, needsRegenerate } from '../shared/montage/generate'
 import { normalizeProject } from '../shared/montage/migrate'
 import type { ConvertJob, ConvertRequestItem, ConvertUnit, Job, JobEstimate, JobMeasurement, JobProblem, JobSummary, RenderJob } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { untitled } from '../shared/titles'
-import type { MediaItem, Project, RenderProgress } from '../shared/types'
+import type { Project, RenderProgress } from '../shared/types'
 
 const LOW_DISK_BYTES = 300e6
 
@@ -310,7 +310,7 @@ export async function addConvertJob(
   const destRoot = settings.destination ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
   const taken = new Set<string>()
   const units: ConvertUnit[] = []
-  const asItem = (it: ConvertRequestItem): MediaItem => ({
+  const asItem = (it: ConvertRequestItem): ConvertSource => ({
     id: '',
     path: it.path,
     name: path.basename(it.path),
@@ -318,10 +318,8 @@ export async function addConvertJob(
     naturalDuration: it.naturalDuration,
     width: it.width,
     height: it.height,
-    durationOverride: null,
-    filter: 'inherit',
-    panels: [],
-    hasAudio: it.hasAudio
+    hasAudio: it.hasAudio,
+    size: it.size
   })
   let bytes = 0
   let toConvert = 0
@@ -344,7 +342,7 @@ export async function addConvertJob(
     if (path.resolve(out).toLowerCase() === path.resolve(it.path).toLowerCase()) continue
     const pixels = it.width && it.height ? it.width * it.height : undefined
     units.push({ src: it.path, out, kind: it.kind, duration: it.naturalDuration, hasAudio: it.hasAudio, status: 'pending', pixels })
-    bytes += (it.size ?? 0) * sizeFactor(settings)
+    bytes += unitBytes(asItem(it), settings)
   }
   if (!toConvert) return { ok: false, error: 'None of the selected files can be converted with this preset.' }
   const space = await checkSpace([{ dir: destRoot, bytes }])
@@ -756,7 +754,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
   }
 
   /** One file with the planned encoder; after a hardware failure, exactly one retry on the CPU. */
-  const convertUnit = async (u: ConvertUnit, item: MediaItem): Promise<string | undefined> => {
+  const convertUnit = async (u: ConvertUnit, item: ConvertSource): Promise<string | undefined> => {
     const minSecs = job.plan!.hwMinSeconds ?? 0
     const longEnough = !minSecs || (item.naturalDuration ?? 0) >= minSecs
     const enc = encodes && u.kind !== 'image' && longEnough && !isBlocked(job.plan!.encoder) ? job.plan!.encoder : CPU_ENCODER
@@ -801,10 +799,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
         const sig = await sourceSig(u.src, job.settings)
         if (!sig) throw Object.assign(new Error('Source file is missing'), { skip: false })
         await markOutputDir(path.dirname(u.out)).catch(() => {})
-        const item: MediaItem = {
-          id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration,
-          width: 0, height: 0, durationOverride: null, filter: 'inherit', panels: [], hasAudio: u.hasAudio
-        }
+        const item: ConvertSource = { id: '', path: u.src, name: path.basename(u.src), kind: u.kind, naturalDuration: u.duration, width: 0, height: 0, hasAudio: u.hasAudio }
         u.note = await convertUnit(u, item)
         u.sig = sig
         u.status = 'done'

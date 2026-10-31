@@ -668,6 +668,7 @@ export default function App(): React.JSX.Element {
       {view === 'convert' && (
         <ConvertView
           media={media}
+          audio={audio}
           settings={settings}
           scan={scan}
           onSettings={updateSettings}

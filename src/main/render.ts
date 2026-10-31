@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { AUDIO_OUT, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, formatEncoderLabel, formatOf, formatTestId, type AudioCodecId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { audioBitrate, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
@@ -500,14 +501,21 @@ async function concatCopy(files: string[], out: string, work: string, tag: strin
   for (const c of chunks) await rm(c, { force: true })
 }
 
-/** Mixes the music into one file (in the format's audio codec) so the final encode has a single audio input. */
+/** The export's audio encoding as the estimator sees it. */
+function audioWork(s: RenderSettings): { audioCodec: AudioQuality['codec']; audioBps: number; audioSpread: number } {
+  const q = exportAudio(s)
+  const { bps, spread } = audioBitrate(q, MIX_SOURCE)
+  return { audioCodec: q.codec, audioBps: bps, audioSpread: spread }
+}
+
+/** Mixes the music into one file (with the export's audio settings) so the final encode has a single audio input. */
 async function renderAudio(
   audio: AudioTrack[],
   s: RenderSettings,
   duration: number,
   work: string,
   signal: AbortSignal,
-  codec: AudioCodecId = 'aac',
+  quality: AudioQuality = defaultAudio('mp4'),
   range?: { start: number; end: number }
 ): Promise<string | null> {
   const audioLen = audio.reduce((sum, t) => sum + t.duration, 0)
@@ -531,8 +539,9 @@ async function renderAudio(
   let af = `apad,atrim=end=${sec(duration)}`
   if (fade > 0) af += `,afade=t=out:st=${sec(duration - fade)}:d=${sec(fade)}`
   if (range) af += `,atrim=start=${sec(range.start)}:end=${sec(range.end)},asetpts=PTS-STARTPTS`
-  const out = path.join(work, AUDIO_OUT[codec].file)
-  await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', af, ...AUDIO_OUT[codec].args, out], { signal })
+  const enc = audioOut(quality)
+  const out = path.join(work, enc.file)
+  await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', af, ...enc.args, out], { signal })
   return out
 }
 
@@ -1071,7 +1080,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     format: fmt.id,
     container: fmt.container,
     video: fmt.video,
-    audioCodec: fmt.audio,
+    ...audioWork(s),
     quality: s.quality ?? 'standard',
     segEncoder: segEnc.kind,
     finalEncoder: ctx.finalEncoder.kind,
@@ -1204,7 +1213,7 @@ export async function sampleBatch(
     format: fmt.id,
     container: fmt.container,
     video: fmt.video,
-    audioCodec: fmt.audio,
+    ...audioWork(s),
     quality: s.quality ?? 'standard',
     segEncoder: segEnc.kind,
     finalEncoder: finalEnc.kind,
@@ -1345,7 +1354,7 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
   const s = project.render
   const [W, H] = parseResolution(s.resolution)
   const pixelsPerSecond = W * H * s.fps
-  const output = estimateOutputBytes(formatOf(s), s.quality ?? 'standard', W, H, s.fps, arrangement.duration, true)
+  const output = estimateOutputBytes(formatOf(s), s.quality ?? 'standard', W, H, s.fps, arrangement.duration, true, exportAudio(s))
   let work = 0
   for (const scene of arrangement.scenes) {
     const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
@@ -1583,9 +1592,10 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     let a0 = Date.now()
     setPhase('audio', 0)
     report('audio', 0.83)
+    const audioQ = exportAudio(s)
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, fmt.audio, audioRange)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, fmt.audio, audioRange)
+      ? await renderAudio(project.audio, s, total, work, signal, audioQ, audioRange)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, audioQ, audioRange)
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)
@@ -1609,9 +1619,9 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
         await rm(part, { force: true })
         throw new Error('The finished video is missing its audio track.')
       }
-      if (audioFile && info.audioCodec !== PROBE_NAMES[fmt.audio]) {
+      if (audioFile && info.audioCodec !== probeCodec(audioQ, MIX_SOURCE)) {
         await rm(part, { force: true })
-        throw new Error(`The finished video has the wrong audio codec (${info.audioCodec ?? 'none'} instead of ${PROBE_NAMES[fmt.audio]}).`)
+        throw new Error(`The finished video has the wrong audio codec (${info.audioCodec ?? 'none'} instead of ${probeCodec(audioQ, MIX_SOURCE)}).`)
       }
     }
     const encodeWant = (enc: EncoderRef): Want => {
