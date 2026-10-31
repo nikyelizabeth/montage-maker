@@ -21,10 +21,11 @@ import { renderCacheDir } from './storage'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
-import { effectiveArrangement, lookKey } from '../shared/montage/effects'
+import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
+import { ffDynamic, ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
-import { barBlurRadius, clipFrames, croppedSize, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
+import { barBlurRadius, clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
 import {
   dissolveExpr,
   fadeInExpr,
@@ -35,14 +36,7 @@ import {
   type Join
 } from '../shared/montage/transitions'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
-import { CUT, type AudioTrack, type FilterName, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
-
-const FILTERS: Record<FilterName, string> = {
-  none: 'null',
-  colorBoost: 'eq=saturation=1.6:contrast=1.08:brightness=0.02',
-  contrastSharpen: 'eq=contrast=1.3:saturation=1.1,unsharp=5:5:1.5:5:5:0',
-  invert: 'negate'
-}
+import { CUT, type AudioTrack, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
 
 const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',hflip,vflip' }
 
@@ -194,6 +188,12 @@ function cropFilter(clip: Clip): string {
   return `crop=w='max(2,floor(iw*${n(c.w)}/2)*2)':h='max(2,floor(ih*${n(c.h)}/2)*2)':x='floor(iw*${n(c.x)})':y='floor(ih*${n(c.y)})',`
 }
 
+/** The filters a clip's segment applies: its item's own filter, then the clip's look. */
+const segmentSteps = (clip: Clip): FilterStep[] => [
+  ...(clip.item && clip.item.filter !== 'inherit' && clip.item.filter !== 'none' ? [{ name: clip.item.filter }] : []),
+  ...(clip.look ?? [])
+]
+
 /** Seconds into the source a clip starts at (moving media only). */
 const inPoint = (clip: Clip): number => (clip.item && clip.item.kind !== 'image' && clip.in && clip.in > 0 ? clip.in : 0)
 
@@ -220,6 +220,8 @@ function segmentKey(
   if (inPoint(clip)) extra.push(`in:${inPoint(clip).toFixed(4)}`)
   if (clip.item && clip.crop) extra.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
   if (clip.item && clip.flip && clip.flip !== 'none') extra.push(`flip:${clip.flip}`)
+  if (clip.item && (clip.dynamic || !originalLook(segmentSteps(clip)))) extra.push(`fx:${FILTER_PIPELINE}`)
+  if (clip.item && clip.dynamic) extra.push(`dyn:${JSON.stringify(clip.dynamic)}`)
   const parts = [
     SEGMENT_VERSION,
     clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
@@ -323,12 +325,21 @@ function planScene(
  * The picture part of a segment's filter graph: cropped (when the clip says so), scaled, framed and
  * filtered to exactly the panel, then mirrored for a flipped clip.
  */
-function frameGraph(clip: Clip, look: Look, filters: string): string {
-  const framed = framedGraph(clip, look, filters).replace(/^\[0:v\]/, `[0:v]${cropFilter(clip)}`)
+/** A segment's filters for a picture of w x h pixels, as a chain suffix (`,a,b`). */
+type Fx = (w: number, h: number) => string
+
+/** `pre` goes first (before the crop): what the dynamic filters need to count output frames. */
+function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = ''): string {
+  const framed = framedGraph(clip, look, fx, original).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
   return `${framed}${FLIPS[clip.flip ?? 'none']}`
 }
 
-function framedGraph(clip: Clip, look: Look, filters: string): string {
+/**
+ * Filters run on the picture at the size it is shown (sizes matter for chromatic aberration and
+ * the vignette's shape), never on coloured bars. `original` looks (one first-version filter) keep
+ * their old graphs, so their cached segments stay valid.
+ */
+function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean): string {
   const { cw, ch } = look
   const fit = clipFit(clip, look)
   if (fit === 'cover') {
@@ -336,22 +347,27 @@ function framedGraph(clip: Clip, look: Look, filters: string): string {
     const crop = centred
       ? `crop=${cw}:${ch}`
       : `format=yuv420p,crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
-    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=yuv420p${filters}`
+    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=yuv420p${fx(cw, ch)}`
   }
   const fitted = `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
+  const size = clip.item ? croppedSize(clip.item.width, clip.item.height, clip.crop) : { w: cw, h: ch }
+  const shown = fitRect(size.w, size.h, cw, ch, 'contain')
+  const [fw, fh] = [Math.max(2, Math.round(shown.dw)), Math.max(2, Math.round(shown.dh))]
   if (look.letterbox === 'blur') {
     const r = barBlurRadius(cw, ch)
+    // Chroma planes are half size, so half the radius blurs colour as far as brightness.
+    const blur = `boxblur=${r}:2:${Math.floor(r / 2)}:2`
+    const cover = `scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch}`
+    const overlay = `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2',format=yuv420p`
     // A still is a single frame, which overlay emits without a duration and fps then drops; one cloned frame keeps it.
-    return (
-      `[0:v]format=yuv420p${filters},tpad=stop=1:stop_mode=clone,split[a][b];` +
-      // Chroma planes are half size, so half the radius blurs colour as far as brightness.
-      `[a]scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch},boxblur=${r}:2:${Math.floor(r / 2)}:2,setsar=1[bg];` +
-      `[b]${fitted},setsar=1[fg];` +
-      `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2',format=yuv420p`
-    )
+    if (original) {
+      return `[0:v]format=yuv420p${fx(cw, ch)},tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover},${blur},setsar=1[bg];[b]${fitted},setsar=1[fg];${overlay}`
+    }
+    // The blurred bars are the picture's own, so they get its filters too.
+    return `[0:v]format=yuv420p,tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover}${fx(cw, ch)},${blur},setsar=1[bg];[b]${fitted}${fx(fw, fh)},setsar=1[fg];${overlay}`
   }
   // Filters run before padding so letterbox bars keep their colour (e.g. under invert).
-  return `[0:v]${fitted},format=yuv420p${filters},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
+  return `[0:v]${fitted},format=yuv420p${fx(fw, fh)},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
 }
 
 /** Leaves out `skip` frames and puts `lead` copies of the first remaining one before them. */
@@ -437,12 +453,13 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     } else {
       input = [...seek, '-stream_loop', '-1', '-t', sec(playSeconds), '-i', item.path]
     }
-    const filters = [item.filter === 'inherit' ? 'none' : item.filter, ...(seg.clip.look ?? []).map((f) => f.name)]
-      .filter((f) => f !== 'none')
-      .map((f) => `,${FILTERS[f as FilterName]}`)
-      .join('')
+    const steps = segmentSteps(seg.clip)
+    const d = seg.clip.dynamic
+    const fx: Fx = (w, h) => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
+    // Flashing filters count output frames from the clip's first one: the frame rate is set first, and a still repeats.
+    const pre = d ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${F}*TB),` : `fps=${F},`) : ''
     // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-    graph = `${frameGraph(seg.clip, seg.look, filters)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p[v]`
+    graph = `${frameGraph(seg.clip, seg.look, fx, !d && originalLook(steps), pre)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p[v]`
   }
   try {
     await runFfmpeg([...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out], { signal, input: stdin })
@@ -531,9 +548,11 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
   const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
   const background = validColor(sc.scene.card?.color ?? s.background)
+  // Whole-picture filters, before overlays and texts are laid over it.
+  const fl = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
   if (!lanes.length) {
     // A title card: only its background (its texts are overlaid with the others).
-    return { inputs, graph: `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0];[b0]setsar=1[v]` }
+    return { inputs, graph: `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0];[b0]setsar=1${fl}[v]` }
   }
 
   const users = new Map<number, number[]>()
@@ -559,13 +578,13 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   const plain = isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
   if (plain) {
     const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
-    if (lanes.length === 1) parts.push(`[p0]${padFull}[v]`)
+    if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
     else {
       // xstack's block is padded to the centre, so positions are relative to the top-left cell.
       const x0 = Math.min(...rects.map((r) => r.x))
       const y0 = Math.min(...rects.map((r) => r.y))
       const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
-      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}[v]`)
+      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}${fl}[v]`)
     }
   } else {
     parts.push(`color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0]`)
@@ -574,7 +593,7 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
       const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
       parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${outLabel}`)
     })
-    parts.push('[o]format=yuv420p,setsar=1[v]')
+    parts.push(`[o]format=yuv420p,setsar=1${fl}[v]`)
   }
   return { inputs, graph: parts.join(';') }
 }
@@ -749,7 +768,8 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
     sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
     ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
-    ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : [])
+    ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : []),
+    ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : [])
   ])
 }
 
@@ -838,7 +858,7 @@ function countFresh(acc: FreshWork, g: Segment, codecOf: (file: string) => strin
     }
   } else if (item) c.srcMpf += (item.width * item.height) / 1e6
   if (item && clipFit(g.clip, g.look) === 'contain' && g.look.letterbox === 'blur') acc.blurred++
-  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || !!g.clip.look?.length)) acc.filtered++
+  if (item && ((item.filter !== 'inherit' && item.filter !== 'none') || !!g.clip.look?.length || !!g.clip.dynamic)) acc.filtered++
 }
 
 export interface DescribeContext {

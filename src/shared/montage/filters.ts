@@ -1,0 +1,156 @@
+import type { FilterName } from '../types'
+import type { FilterStep } from './effects'
+
+/**
+ * Filter maths shared by the export (FFmpeg graphs, here) and the preview (the WebGL pass in
+ * `preview/filtergl.ts`, which implements the same formulas). Strength runs 0..1; at 1 the three
+ * original filters produce exactly their old FFmpeg strings, so old cached segments stay valid.
+ */
+
+/** Bump when a filter's FFmpeg graph changes; part of the cache key of every look except the original single filters. */
+export const FILTER_PIPELINE = 1
+
+/** Filters of the first version (their full-strength graphs never change). */
+const ORIGINAL: ReadonlySet<FilterName> = new Set(['colorBoost', 'contrastSharpen', 'invert'])
+
+export const FILTER_HELP: Record<FilterName, string> = {
+  none: 'No filter.',
+  contrastSharpen: 'More contrast and a little saturation, then sharpening.',
+  colorBoost: 'Richer colours with a touch more contrast and brightness.',
+  sepia: 'Brown-toned old photo look.',
+  invert: 'Swaps every colour for its opposite (a photo negative).',
+  vignette: 'Darkens the corners and edges, drawing the eye to the middle.',
+  bwContrast: 'Black and white with strong contrast.',
+  warm: 'Shifts colours towards orange and red.',
+  cool: 'Shifts colours towards blue.',
+  chromatic: 'Splits red and blue sideways, like a cheap lens (a colour fringe on edges).'
+}
+
+/** Filters whose preview needs the WebGL pass (no CSS equivalent). */
+export const SHADER_ONLY: ReadonlySet<FilterName> = new Set(['contrastSharpen', 'vignette', 'warm', 'cool', 'chromatic'])
+
+const clamp01 = (v: number | undefined): number => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : 1)
+export const strengthOf = (f: FilterStep): number => clamp01(f.strength)
+
+/** Shortest decimal form, so full strength gives the original strings (1.6, not 1.6000). */
+const num = (v: number): string => String(+v.toFixed(4))
+
+/** Sepia, as CSS `sepia(s)` defines it (rows: red, green, blue output). */
+export function sepiaMatrix(s: number): number[] {
+  const t = 1 - s
+  return [
+    0.393 + 0.607 * t, 0.769 - 0.769 * t, 0.189 - 0.189 * t,
+    0.349 - 0.349 * t, 0.686 + 0.314 * t, 0.168 - 0.168 * t,
+    0.272 - 0.272 * t, 0.534 - 0.534 * t, 0.131 + 0.869 * t
+  ]
+}
+
+/** Grey by luminance (Rec. 709 weights), mixed with the original by `s`. */
+export function greyMatrix(s: number): number[] {
+  const w = [0.2126, 0.7152, 0.0722]
+  const out: number[] = []
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) out.push((r === c ? 1 - s : 0) + s * w[c])
+  return out
+}
+
+/** Per-channel gains of the warm and cool grades. */
+export const gradeGains = (name: 'warm' | 'cool', s: number): [number, number, number] =>
+  name === 'warm' ? [1 + 0.12 * s, 1 + 0.03 * s, 1 - 0.15 * s] : [1 - 0.12 * s, 1 + 0.02 * s, 1 + 0.15 * s]
+
+/** Contrast of B&W high contrast, around mid grey. */
+export const bwContrast = (s: number): number => 1 + 0.6 * s
+
+/** Vignette angle in radians (FFmpeg `vignette`: brightness falls as cos(angle x distance)^4). */
+export const vignetteAngle = (s: number): number => (s * Math.PI) / 4
+
+/** Chromatic aberration: red and blue shift by this many pixels of a picture `w` wide. */
+export const chromaticShift = (s: number, w: number): number => Math.round(s * 0.004 * w)
+
+const mixer = (m: number[]): string => {
+  const k = ['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb']
+  return `colorchannelmixer=${m.map((v, i) => `${k[i]}=${num(v)}`).join(':')}`
+}
+
+/** One filter as FFmpeg filters, for a picture `w` x `h` pixels where it runs. */
+export function ffFilter(step: FilterStep, w: number, h: number): string[] {
+  void h
+  const s = strengthOf(step)
+  if (step.name === 'none' || s <= 0) return []
+  switch (step.name) {
+    case 'colorBoost':
+      return [`eq=saturation=${num(1 + 0.6 * s)}:contrast=${num(1 + 0.08 * s)}:brightness=${num(0.02 * s)}`]
+    case 'contrastSharpen':
+      return [`eq=contrast=${num(1 + 0.3 * s)}:saturation=${num(1 + 0.1 * s)}`, `unsharp=5:5:${num(1.5 * s)}:5:5:0`]
+    case 'invert':
+      if (s >= 1) return ['negate']
+      return [`lutrgb=${['r', 'g', 'b'].map((c) => `${c}='val+${num(s)}*(255-2*val)'`).join(':')}`]
+    case 'sepia':
+      return [mixer(sepiaMatrix(s))]
+    case 'bwContrast': {
+      const c = num(bwContrast(s))
+      return [mixer(greyMatrix(s)), `lutrgb=${['r', 'g', 'b'].map((x) => `${x}='clip((val-127.5)*${c}+127.5,0,255)'`).join(':')}`]
+    }
+    case 'warm':
+    case 'cool': {
+      const [r, g, b] = gradeGains(step.name, s)
+      return [`colorchannelmixer=rr=${num(r)}:gg=${num(g)}:bb=${num(b)}`]
+    }
+    case 'vignette':
+      return [`vignette=angle=${num(vignetteAngle(s))}`]
+    case 'chromatic': {
+      const d = chromaticShift(s, w)
+      return d > 0 ? [`rgbashift=rh=${-d}:bh=${d}`] : []
+    }
+  }
+  return []
+}
+
+const withEnable = (f: string, expr: string): string => (f.includes('=') ? `${f}:enable='${expr}'` : `${f}=enable='${expr}'`)
+
+/** A look as a filter-chain suffix (`,a,b`), optionally only on frames where `enable` is true. */
+export function ffLook(steps: FilterStep[], w: number, h: number, enable?: string): string {
+  const fs = steps.flatMap((s) => ffFilter(s, w, h))
+  return fs.map((f) => `,${enable ? withEnable(f, enable) : f}`).join('')
+}
+
+/** Whether a look keeps the original pipeline (one original filter at full strength, or nothing). */
+export function originalLook(steps: FilterStep[]): boolean {
+  return steps.every((f) => f.name === 'none' || (ORIGINAL.has(f.name) && strengthOf(f) === 1)) && steps.filter((f) => f.name !== 'none').length <= 1
+}
+
+/**
+ * A look that changes while the clip plays (the opt-in rapid-flashing mode): one of `options`
+ * every `frames` output frames, counted from the clip's first frame.
+ */
+export interface DynamicLook {
+  options: FilterStep[][]
+  frames: number
+  pick: 'random' | 'cycle'
+  /** Integer below 2^31, fixed per clip. */
+  seed: number
+}
+
+/** Option shown on frame `k` of the clip. Integer maths only, so FFmpeg's expression gives the same answer. */
+export function dynamicIndex(d: DynamicLook, k: number): number {
+  const n = d.options.length
+  if (n <= 1) return 0
+  const step = Math.floor(Math.max(0, k) / Math.max(1, d.frames))
+  if (d.pick === 'cycle') return step % n
+  const h = (step * 1103515245 + d.seed) % 2147483648
+  return Math.floor(h / 65536) % n
+}
+
+/** `dynamicIndex` as an FFmpeg expression of the clip frame `k`. */
+export function ffDynamicIndex(d: DynamicLook, k: string): string {
+  const n = d.options.length
+  if (n <= 1) return '0'
+  const step = `floor((${k})/${Math.max(1, d.frames)})`
+  if (d.pick === 'cycle') return `mod(${step},${n})`
+  return `mod(floor(mod(${step}*1103515245+${d.seed},2147483648)/65536),${n})`
+}
+
+/** The dynamic look as a chain: every option's filters, each enabled only on its own frames (`n` counts the clip's frames). */
+export function ffDynamic(d: DynamicLook, w: number, h: number): string {
+  const idx = ffDynamicIndex(d, 'n')
+  return d.options.map((o, i) => ffLook(o, w, h, `eq(${idx},${i})`)).join('')
+}

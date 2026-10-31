@@ -7,7 +7,7 @@ import type { StageId } from './estimate'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
-export type FilterName = 'none' | 'colorBoost' | 'contrastSharpen' | 'invert'
+export type FilterName = 'none' | 'contrastSharpen' | 'colorBoost' | 'sepia' | 'invert' | 'vignette' | 'bwContrast' | 'warm' | 'cool' | 'chromatic'
 export type FilterMode = FilterName | 'alternate'
 
 /**
@@ -615,7 +615,13 @@ export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.op
 
 export const FILTER_LABELS: Record<FilterName, string> = {
   none: 'None',
-  colorBoost: 'Color boost',
   contrastSharpen: 'Contrast + sharpen',
-  invert: 'Inverted colors'
+  colorBoost: 'Color boost',
+  sepia: 'Sepia',
+  invert: 'Inverted colors',
+  vignette: 'Vignette',
+  bwContrast: 'B&W high contrast',
+  warm: 'Warm grade',
+  cool: 'Cool grade',
+  chromatic: 'Chromatic aberration'
 }

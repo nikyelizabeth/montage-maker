@@ -1,4 +1,5 @@
 import type { FilterStep } from './montage/effects'
+import type { DynamicLook } from './montage/filters'
 import { normalizePanels } from './project'
 import type {
   AudioTrack,
@@ -23,6 +24,8 @@ export interface Clip {
   filter: FilterName
   /** The clip's resolved filters, in order (from `effectiveArrangement`). */
   look?: FilterStep[]
+  /** Rapid-flashing filters (from `effectiveArrangement`). */
+  dynamic?: DynamicLook
   /** Seconds into the source where playback starts. */
   in?: number
   /** Mirrors the clip inside its panel. */

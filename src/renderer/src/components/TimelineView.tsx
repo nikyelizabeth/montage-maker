@@ -338,7 +338,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillStyle = 'rgba(0,0,0,0.38)'
           c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
         }
-        if (b.clip.look?.length) {
+        if (b.clip.look?.length || b.clip.dynamic) {
           c.fillStyle = 'rgba(255,255,255,0.55)'
           c.fillRect(x, y + 2, w, 2)
         }
@@ -895,6 +895,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           `${b.item?.name ?? 'Black'}`,
           `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
           c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
+          c.dynamic ? `Flashing filters (${c.dynamic.options.length} looks)` : '',
           c.flip ? `Flipped (${c.flip})` : '',
           c.crop ? 'Cropped' : '',
           b.cut ? 'Cut off at the end of its scene' : '',

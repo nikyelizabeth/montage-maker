@@ -17,7 +17,8 @@ import {
   sourcePanel
 } from '../../../shared/montage/resolve'
 import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
-import { effectiveArrangement } from '../../../shared/montage/effects'
+import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
+import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { drawTextBlock } from '../text/draw'
@@ -25,7 +26,7 @@ import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from 
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
-import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
+import { blurSigma, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
@@ -34,6 +35,8 @@ interface Shot {
   clipIndex: number
   item?: MediaItem
   holding: boolean
+  /** Frame of the clip shown (0 .. its last played frame), which drives flashing filters. */
+  k?: number
   want?: VideoWant
   url?: string | false
 }
@@ -185,6 +188,21 @@ export class PreviewEngine {
     this.images.cancelQueued()
     this.resize()
     this.dirty = true
+  }
+
+  /**
+   * Rapid-flashing filters only flash in the preview once asked to (never on their own); until
+   * then each clip shows its first look.
+   */
+  private flashing = false
+
+  setFlashing(on: boolean): void {
+    this.flashing = on
+    this.dirty = true
+  }
+
+  get isFlashing(): boolean {
+    return this.flashing
   }
 
   /** Every item the arrangement shows that needs a proxy, requested in the background. */
@@ -529,7 +547,15 @@ export class PreviewEngine {
     this.videos.idleFrom(scene.panels.length)
     const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
     paint(this.g, this.scale, scene.card?.color ?? background, r.paints)
+    this.filterScene(this.g, scene)
     return r.exact
+  }
+
+  /** The scene's whole-picture filters (before overlays and texts, as in the export). */
+  private filterScene(g: CanvasRenderingContext2D, scene: Scene): void {
+    if (!scene.frameLook?.length) return
+    const [W, H] = parseResolution(this.project!.render.resolution)
+    filterFrame(g, scene.frameLook, W, H)
   }
 
   /**
@@ -558,14 +584,17 @@ export class PreviewEngine {
     const m = mixAt(j, F - (j.at - j.before))
     if (m.show === 'both') {
       paint(this.g, this.scale, bgA, pa.paints)
+      this.filterScene(this.g, A)
       const layer = this.layerCanvas()
       paint(layer, this.scale, bgB, pb.paints)
+      this.filterScene(layer, B)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
       this.g.globalAlpha = m.w
       this.g.drawImage(layer.canvas, 0, 0)
       this.g.globalAlpha = 1
     } else {
       paint(this.g, this.scale, m.show === 'a' ? bgA : bgB, (m.show === 'a' ? pa : pb).paints)
+      this.filterScene(this.g, m.show === 'a' ? A : B)
       this.g.setTransform(1, 0, 0, 1, 0, 0)
       this.g.globalAlpha = Math.min(1, m.veil)
       this.g.fillStyle = j.color
@@ -751,13 +780,14 @@ export class PreviewEngine {
     const k = L - f.f0
     const holding = k >= f.play || k < 0
     if (!item || item.missing) return { clip, clipIndex: ci, holding }
-    if (item.kind === 'image') return { clip, clipIndex: ci, item, holding }
+    const shown = Math.max(0, Math.min(k, f.play - 1))
+    if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
     const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
     const url = this.proxies.get(item.path)
     const want: VideoWant | undefined = url
       ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
       : undefined
-    return { clip, clipIndex: ci, item, holding, want, url }
+    return { clip, clipIndex: ci, item, holding, want, url, k: shown }
   }
 
   /**
@@ -841,7 +871,13 @@ export class PreviewEngine {
       return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
-    const filter = cssFilter([item.filter === 'inherit' ? 'none' : item.filter, ...(shot.clip.look ?? []).map((f) => f.name)])
+    const d = shot.clip.dynamic
+    const steps: FilterStep[] = [
+      ...(item.filter !== 'inherit' && item.filter !== 'none' ? [{ name: item.filter }] : []),
+      ...(shot.clip.look ?? []),
+      ...(d ? (d.options[dynamicIndex(d, this.flashing ? (shot.k ?? 0) : 0)] ?? []) : [])
+    ]
+    const fx = { filter: cssFilter(steps), steps }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
@@ -851,7 +887,7 @@ export class PreviewEngine {
       }
       const f = this.images.get(url, rect.w * this.scale, rect.h * this.scale)
       if (f === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
-      return { paint: paintOf({ frame: f || null, filter }, item), exact: !!f, video: false }
+      return { paint: paintOf({ frame: f || null, ...fx }, item), exact: !!f, video: false }
     }
     if (!shot.want) {
       if (shot.url === undefined) this.ask(item)
@@ -862,7 +898,7 @@ export class PreviewEngine {
       deck.kind === 'still'
         ? this.videos.still(i, shot.want, fps)
         : this.videos.frame(i, shot.want, deck.kind === 'active' ? deck.next : null, deck.kind === 'active' && deck.playing, deck.kind !== 'active' || shot.holding, fps)
-    return { paint: paintOf({ frame: r.frame, filter }, item), exact: r.exact, video: deck.kind !== 'still' }
+    return { paint: paintOf({ frame: r.frame, ...fx }, item), exact: r.exact, video: deck.kind !== 'still' }
   }
 
   /** The clip this panel plays next: later in its lane, or first in the same panel of the next scene. */

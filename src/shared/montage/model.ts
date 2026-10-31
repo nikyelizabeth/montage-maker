@@ -1,5 +1,6 @@
 import type { AudioTrack, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 import type { EffectScopes, EffectState, FilterStep } from './effects'
+import type { DynamicLook } from './filters'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -54,6 +55,8 @@ export interface ClipInstance {
   transition?: Transition
   /** Resolved only: the filters this clip gets, in order. */
   look?: FilterStep[]
+  /** Resolved only: rapid-flashing filters that change while the clip plays (after `look`). */
+  dynamic?: DynamicLook
   /** This clip's own effect settings (overrides of its panel, scene and project). */
   effects?: EffectScopes
   /** Sound level of this clip in dB (videos). */
@@ -105,6 +108,8 @@ export interface Scene {
   panels: ScenePanel[]
   /** Resolved only: how this scene takes over from the previous one (version 3 stored it here). */
   transition?: Transition
+  /** Resolved only: filters on the whole composed picture of this scene (before overlays and texts). */
+  frameLook?: FilterStep[]
   /** Effect settings of this scene (overrides of the project's). */
   effects?: EffectScopes
   /** An inserted title card: no panels, a plain background, and texts that belong to the scene. */

@@ -1,6 +1,10 @@
 import { CUT, type FilterName, type RenderSettings, type Transition } from '../types'
+import type { DynamicLook } from './filters'
 import { hashString } from './ids'
 import type { Arrangement, ClipInstance, Scene, ScenePanel } from './model'
+
+/** The render settings effects depend on. */
+export type EffectSettings = Pick<RenderSettings, 'effects' | 'filterMode' | 'alternateFilters' | 'transitions' | 'fps'>
 
 /**
  * Effects are set at four scopes: the project, a scene, a panel within one scene, and a clip.
@@ -52,6 +56,11 @@ export interface FilterRule extends Frequency {
   noRepeat?: boolean
   /** Adds this look after the inherited one instead of replacing it. */
   append?: boolean
+  /**
+   * Rapid flashing (random and cycle rules on clips only): the look changes while the clip plays,
+   * every `every` seconds, or on every output frame when 0. Off unless set.
+   */
+  dynamic?: { every: number }
 }
 
 export interface TransitionRule extends Frequency {
@@ -68,6 +77,11 @@ export interface EffectScopes {
   transition?: Scoped<TransitionRule>
   /** Transitions between scenes (project and scene scopes only; the boundary belongs to the incoming scene). */
   sceneTransition?: Scoped<TransitionRule>
+  /**
+   * Filters on the whole composed picture (panels, gutters and backgrounds), before overlays and
+   * texts, so those keep their colours. Project and scene scopes only; one pick per scene.
+   */
+  frame?: Scoped<FilterRule>
 }
 
 export type EffectCategory = keyof EffectScopes
@@ -108,7 +122,8 @@ export function projectEffects(s: Pick<RenderSettings, 'effects' | 'filterMode' 
   return {
     filter: e.filter ?? legacyFilter(s),
     transition: e.transition ?? transitionScope(s.transitions?.clips ?? CUT),
-    sceneTransition: e.sceneTransition ?? transitionScope(s.transitions?.scenes ?? CUT)
+    sceneTransition: e.sceneTransition ?? transitionScope(s.transitions?.scenes ?? CUT),
+    frame: e.frame ?? NO_FILTER
   }
 }
 
@@ -191,6 +206,10 @@ class Picker {
     this.state = state
     this.seed = seed
     this.opts = opts
+  }
+
+  seedOf(): number {
+    return this.seed + (this.opts.batch ?? 0)
   }
 
   hashOf(rule: unknown): string {
@@ -283,16 +302,43 @@ function clipScopes<T>(category: 'filter' | 'transition', c: Chain, clip: ClipIn
   return out
 }
 
-/** The filters a clip ends up with, from the widest scope to the narrowest (Replace, Append or Off). */
-function resolveLook(picker: Picker, project: Scoped<FilterRule>, c: Chain, clip: ClipInstance, sceneStart: number): FilterStep[] {
+const realSteps = (steps: FilterStep[]): FilterStep[] => steps.filter((f) => f.name !== 'none')
+
+/** Whether a rule flashes (changes during the clip) rather than picking once per unit. */
+export const isDynamic = (rule: FilterRule): boolean => !!rule.dynamic && (rule.pick === 'random' || rule.pick === 'cycle') && rule.options.length > 1
+
+/**
+ * The filters a clip ends up with, from the widest scope to the narrowest (Replace, Append or Off),
+ * plus the flashing part when the deciding rule is dynamic (it runs after the fixed filters).
+ */
+function resolveLook(
+  picker: Picker,
+  project: Scoped<FilterRule>,
+  c: Chain,
+  clip: ClipInstance,
+  sceneStart: number,
+  fps: number
+): { look: FilterStep[]; dynamic?: DynamicLook } {
   let look: FilterStep[] = []
+  let dynamic: DynamicLook | undefined
   for (const l of layers(project, clipScopes<FilterRule>('filter', c, clip))) {
     if (l.s.mode === 'off' || !l.s.value) {
       look = []
+      dynamic = undefined
       continue
     }
     const rule = l.s.value
     const scope = scopeKey('filter', l.id)
+    if (isDynamic(rule)) {
+      if (!rule.append) look = []
+      dynamic = {
+        options: rule.options.map(realSteps),
+        frames: Math.max(1, Math.round((rule.dynamic?.every ?? 0) * fps)),
+        pick: rule.pick === 'cycle' ? 'cycle' : 'random',
+        seed: parseInt(hashString(`${picker.seedOf()}|${scope}|${clip.id}`).slice(-6), 36) % 2147483648
+      }
+      continue
+    }
     const unitKind = rule.unit ?? 'clip'
     const unit =
       unitKind === 'scene'
@@ -304,9 +350,27 @@ function resolveLook(picker: Picker, project: Scoped<FilterRule>, c: Chain, clip
     const pick = picker.pick(rule, scope, unit, track)
     const option = pick >= 0 ? (rule.options[pick] ?? []) : []
     const steps = rule.pick === 'single' ? option.slice(0, 1) : option
+    if (!rule.append) dynamic = undefined
     look = rule.append ? [...look, ...steps] : steps.slice()
   }
-  return look.filter((f) => f.name !== 'none')
+  return { look: realSteps(look), ...(dynamic ? { dynamic } : {}) }
+}
+
+/** The whole-picture filters of a scene (project, then scene scope; one pick per scene). */
+function resolveFrameLook(picker: Picker, project: Scoped<FilterRule>, scene: Scene): FilterStep[] {
+  let look: FilterStep[] = []
+  for (const l of layers(project, [{ level: 'scene', id: scene.id, s: scene.effects?.frame }])) {
+    if (l.s.mode === 'off' || !l.s.value) {
+      look = []
+      continue
+    }
+    const rule = l.s.value
+    const pick = picker.pick(rule, scopeKey('frame', l.id), scene.id, 'scenes')
+    const option = pick >= 0 ? (rule.options[pick] ?? []) : []
+    const steps = rule.pick === 'single' ? option.slice(0, 1) : option
+    look = rule.append ? [...look, ...steps] : steps.slice()
+  }
+  return realSteps(look)
 }
 
 function resolveTransition(picker: Picker, chain: { level: ScopeLevel | 'default'; id: string; s: Scoped<TransitionRule> }[], category: 'transition' | 'sceneTransition', unit: string, track: string): Transition {
@@ -331,25 +395,26 @@ export interface ResolvedEffects {
  */
 export function resolveEffects(
   a: Arrangement,
-  render: Pick<RenderSettings, 'effects' | 'filterMode' | 'alternateFilters' | 'transitions'>,
+  render: EffectSettings,
   seed: number,
   opts: ResolveOptions = {}
 ): ResolvedEffects {
   const fx = projectEffects(render)
+  const fps = render.fps || 30
   const picker = new Picker(a.fx, seed, opts)
   const scenes = a.scenes.map((scene, si): Scene => {
     const panels = scene.panels.map((panel): ScenePanel => {
       if (panel.mirrorOf !== null || !panel.clips.length) return panel
       const c: Chain = { scene, panel }
       const clips = panel.clips.map((clip, k): ClipInstance => {
-        const look = clip.sourceId ? resolveLook(picker, fx.filter, c, clip, scene.start) : []
+        const r = clip.sourceId ? resolveLook(picker, fx.filter, c, clip, scene.start, fps) : { look: [] }
         let transition: Transition = CUT
         if (k > 0) {
           const chain = layers(fx.transition, clipScopes<TransitionRule>('transition', c, clip))
           transition = resolveTransition(picker, chain, 'transition', clip.id, `${scene.id}/${panel.id}`)
         }
-        const { transition: _t, ...rest } = clip
-        return { ...rest, look, transition }
+        const { transition: _t, dynamic: _d, ...rest } = clip
+        return { ...rest, look: r.look, transition, ...(r.dynamic ? { dynamic: r.dynamic } : {}) }
       })
       return { ...panel, clips }
     })
@@ -358,13 +423,15 @@ export function resolveEffects(
       const chain = layers(fx.sceneTransition, [{ level: 'scene', id: scene.id, s: scene.effects?.sceneTransition }])
       transition = resolveTransition(picker, chain, 'sceneTransition', scene.id, 'scenes')
     }
-    return { ...scene, panels, transition }
+    const frameLook = resolveFrameLook(picker, fx.frame, scene)
+    const { frameLook: _f, ...rest } = scene
+    return { ...rest, panels, transition, ...(frameLook.length ? { frameLook } : {}) }
   })
   return { arrangement: { ...a, scenes }, made: picker.made, stale: [...picker.stale] }
 }
 
 /** Resolutions per scene list: they depend only on the scenes, saved picks, effect settings and seed. */
-const cache = new WeakMap<Scene[], { fx: EffectState | undefined; key: unknown; seed: number; batch: number; result: ResolvedEffects }[]>()
+const cache = new WeakMap<Scene[], { fx: EffectState | undefined; key: unknown; fps: number; seed: number; batch: number; result: ResolvedEffects }[]>()
 const wrapped = new WeakMap<Arrangement, { scenes: Scene[]; out: Arrangement }>()
 
 /**
@@ -387,10 +454,11 @@ export function effectiveArrangement(
 export function resolvedFor(p: { render: RenderSettings; seed: number }, a: Arrangement, batch = 0): ResolvedEffects {
   const key = p.render.effects ?? `${p.render.filterMode}|${p.render.alternateFilters.join()}|${JSON.stringify(p.render.transitions ?? null)}`
   const list = cache.get(a.scenes) ?? []
-  const hit = list.find((x) => x.fx === a.fx && x.seed === p.seed && x.batch === batch && x.key === key)
+  const fps = p.render.fps
+  const hit = list.find((x) => x.fx === a.fx && x.seed === p.seed && x.batch === batch && x.key === key && x.fps === fps)
   if (hit) return hit.result
   const result = resolveEffects(a, p.render, p.seed, { batch })
-  list.push({ fx: a.fx, key, seed: p.seed, batch, result })
+  list.push({ fx: a.fx, key, fps, seed: p.seed, batch, result })
   if (list.length > 4) list.shift()
   cache.set(a.scenes, list)
   return result
@@ -457,7 +525,7 @@ export function reshuffleTest(a: Arrangement, scope: ReshuffleScope): (unit: str
  */
 export function reshuffle(
   a: Arrangement,
-  render: Pick<RenderSettings, 'effects' | 'filterMode' | 'alternateFilters' | 'transitions'>,
+  render: EffectSettings,
   seed: number,
   scope: ReshuffleScope,
   salt: number
@@ -474,7 +542,7 @@ const picks = (s: Scoped<FilterRule | TransitionRule> | undefined): boolean => {
   const r = s?.mode === 'override' ? s.value : undefined
   return !!r && (r.pick === 'random' || r.pick === 'cycle' || (r.every ?? 1) > 1 || (r.chance ?? 1) < 1)
 }
-const scopePicks = (e: EffectScopes | undefined): boolean => !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition))
+const scopePicks = (e: EffectScopes | undefined): boolean => !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame))
 
 /** Whether any effect setting picks per unit (random, cycle, every Nth or a probability), so picks need saving. */
 export function usesPicks(p: { render: RenderSettings; arrangement: Arrangement }): boolean {
@@ -508,8 +576,8 @@ export function effectiveAt<T>(
   let out: Effective<Scoped<T>> = { value: project, source: project.mode === 'inherit' ? 'default' : 'project' }
   const steps: [ScopeLevel, EffectScopes | undefined][] = [
     ['scene', scene?.effects],
-    ['panel', category === 'sceneTransition' ? undefined : panel?.effects],
-    ['clip', category === 'sceneTransition' ? undefined : clip?.effects]
+    ['panel', category === 'sceneTransition' || category === 'frame' ? undefined : panel?.effects],
+    ['clip', category === 'sceneTransition' || category === 'frame' ? undefined : clip?.effects]
   ]
   for (const [level, e] of steps) {
     const s = e?.[category] as Scoped<T> | undefined

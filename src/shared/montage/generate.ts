@@ -126,12 +126,13 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic'> => ({
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),
   ...(c.transition ? { transition: c.transition } : {}),
-  ...(c.look?.length ? { look: c.look } : {})
+  ...(c.look?.length ? { look: c.look } : {}),
+  ...(c.dynamic ? { dynamic: c.dynamic } : {})
 })
 
 /**
