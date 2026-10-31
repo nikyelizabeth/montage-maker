@@ -224,6 +224,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Silent per-user install (`/S /D=` a disposable folder): files in that folder, desktop and Start-menu shortcuts, an HKCU uninstall entry "Montage Maker 1.1.0" with `/currentuser`. The installed copy's export of the same project: 38.8 s, picture and sound MD5 identical to the zip copy's.
   - The development package installed beside it as a separate entry ("Montage Maker Dev 1.1.0", its own folder); both ran at the same time with their own window titles; the stable install was untouched.
   - Both uninstalled silently: install folders empty, shortcuts and uninstall entries gone; the isolated data folders kept. `%APPDATA%\Montage Maker Stable` was never created, `Videos\Montage Maker` (empty, from 1.0) was not touched; the packaged runs used `%TEMP%\montage-maker-work-stable`, which was empty afterwards.
+  - Release files, rebuilt from tag `v1.1.0` (commit `f081771`) with `npm run dist:stable`, in `dist\` (not in git):
+    - `Montage Maker Setup 1.1.0.exe`, 232.5 MB, SHA-256 `9127EEE1A46ACF6DE158BBB18AEB2959C6F0793E0C2F16A23BB13545596B2E2B`
+    - `Montage Maker 1.1.0 win-x64.zip`, 296.4 MB, SHA-256 `985941834CB1DF9B642C37C422A5A3B45A0D1AF33A4253306E741ECA77AB4091`
+    - Smoke test: the extracted zip started as "Montage Maker" 1.1.0; the installer installed silently to a disposable folder, the installed app exported the A4 project in 36.2 s with picture and sound MD5 identical to the earlier packaged runs, and it uninstalled cleanly (no files, shortcut or uninstall entry left; no `%APPDATA%\Montage Maker Stable`; `Videos\Montage Maker` still empty).
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -278,7 +282,7 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Builds are unsigned (SmartScreen warns) and use the default Electron icon; no auto-update.
   - The installer's pages (including the folder choice) were not clicked through by hand; the folder choice was tested with `/D=` in a silent install. The zip was tested from one extracted folder only.
   - The packaged builds were tested with isolated data, so the default stable data folder was checked from the bundle and the code, not by running against it.
-  - The released artifacts are rebuilt from the `v1.1.0` tag; the tests above ran on a build of the same source made just before the commit.
+  - The tests above ran on a build of the same source made just before the commit; the release files were then rebuilt from the clean `v1.1.0` tree and smoke-tested only (below).
 - ffprobe reports the last mov_text sample of a piece as longer than it is; the sample table in the file is correct.
 - Raw MP3/AAC/AC3 copies read from the start of the file for each piece, so late pieces of very long raw sound files take longer than their length suggests.
 - The middle pieces of the 600 s test file read 60.011 s of sound because that file was made by joining copies; not caused by the split.
