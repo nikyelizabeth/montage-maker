@@ -246,6 +246,11 @@ export class EncryptedReader {
     return data
   }
 
+  /** The protection domain (hex) the file belongs to. */
+  get domain(): string {
+    return this.h.domain.toString('hex')
+  }
+
   async read(start: number, end: number): Promise<Buffer> {
     if (start < 0 || end >= this.size || start > end) throw new RangeError('Outside the file.')
     const cs = this.h.chunkSize

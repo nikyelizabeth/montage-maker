@@ -18,14 +18,22 @@ import { thumbnail } from './thumbs'
 import { serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
+  changeAreaPassword,
   createProtectedFolder,
+  createSeparateFolder,
   dismissAllInterrupted,
   importInterruptedAgain,
-  lockShared,
-  recoverShared,
+  lockAllAreas,
+  lockAreas,
+  lockForSleep,
+  newRecoveryKey as newAreaRecoveryKey,
+  recoverArea,
+  setAutoLock,
+  setLockHooks,
   setStrict,
   setupShared,
-  unlockShared
+  startAutoLock,
+  unlockArea
 } from './library/protect'
 import {
   cancelProxies,
@@ -65,7 +73,9 @@ import {
   renderOutputs,
   jobProblems,
   listJobs,
+  lockPausedCount,
   pauseJob,
+  pauseJobsReading,
   queueAhead,
   removeJob,
   renderActive,
@@ -119,6 +129,7 @@ import {
   initSecurity,
   isEncrypted,
   isLocked,
+  lastActivityAt,
   lock,
   lockOnMinimizeEnabled,
   newRecoveryKey,
@@ -553,10 +564,25 @@ function registerIpc(): void {
   handle('library:emptyRemoved', () => emptyRemoved())
   // Passwords pass through here to the key derivation only; they are never stored or logged.
   handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
-  handle('library:protectUnlock', (_e, password: string) => unlockShared(str(password)))
-  handle('library:protectRecover', (_e, recoveryKey: string, next: string) => recoverShared(str(recoveryKey), str(next)))
-  handle('library:protectLock', () => lockShared())
+  // `domain` null is the shared protected area; otherwise a folder with its own password.
+  const area = (d: unknown): string | null => (d ? str(d) : null)
+  handle('library:protectUnlock', (_e, password: string, domain: string | null) => unlockArea(area(domain), str(password)))
+  handle('library:protectRecover', (_e, recoveryKey: string, next: string, domain: string | null) =>
+    recoverArea(area(domain), str(recoveryKey), str(next))
+  )
+  handle('library:protectChangePassword', (_e, current: string, next: string, domain: string | null) =>
+    changeAreaPassword(area(domain), str(current), str(next))
+  )
+  handle('library:protectNewRecoveryKey', (_e, domain: string | null) => newAreaRecoveryKey(area(domain)))
+  handle('library:protectLock', (_e, domains: string[]) => lockAreas(Array.isArray(domains) ? domains.map(str) : []))
+  handle('library:protectLockAll', () => lockAllAreas())
+  handle('library:setAutoLock', (_e, a: { idleMinutes: number; onSleep: boolean }) =>
+    setAutoLock({ idleMinutes: Number(a?.idleMinutes) || 0, onSleep: !!a?.onSleep })
+  )
   handle('library:newProtectedFolder', (_e, name: string, parent: string | null) => createProtectedFolder(str(name), parent ? str(parent) : null))
+  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: string, recovery: boolean) =>
+    createSeparateFolder(str(name), parent ? str(parent) : null, str(password), !!recovery)
+  )
   handle('library:setStrict', async (_e, on: boolean) => {
     await setStrict(!!on)
     // Steps skipped under strict mode are done once it's off.
@@ -838,9 +864,12 @@ app.whenReady().then(async () => {
         closeTextWorker()
         stopPreparation()
         forgetPathHashes()
-        // Locking the app locks protected Library folders too (and removes their temporary copies).
-        keyring.lockAll()
-        void clearStaging()
+        // Locking the app locks protected Library folders too: jobs reading them pause first, then
+        // keys are zeroed and temporary copies removed. Other keys (projects) go with them.
+        void lockAllAreas().finally(() => {
+          keyring.lockAll()
+          void clearStaging()
+        })
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
@@ -899,9 +928,22 @@ app.whenReady().then(async () => {
   initBenchmark((p) => {
     if (win && !win.isDestroyed()) win.webContents.send('bench:progress', p)
   })
-  // Locking the computer or sleeping always locks the app when a lock is set.
-  powerMonitor.on('lock-screen', lock)
-  powerMonitor.on('suspend', lock)
+  // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
+  // unless their auto-lock setting says otherwise.
+  const sleeping = (): void => {
+    lock()
+    void lockForSleep()
+  }
+  powerMonitor.on('lock-screen', sleeping)
+  powerMonitor.on('suspend', sleeping)
+  setLockHooks({
+    locking: (domains) => {
+      if (win && !win.isDestroyed()) win.webContents.send('library:locked', domains)
+    },
+    pauseJobs: pauseJobsReading,
+    waitingJobs: lockPausedCount
+  })
+  startAutoLock(lastActivityAt)
   protocol.handle('media', async (req) => {
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {

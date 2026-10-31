@@ -15,6 +15,8 @@ interface JobPerf {
   needsCpu?: string
   /** Things worth checking in the result (e.g. the sound clips). */
   warnings?: string[]
+  /** Paused because a protected folder it reads was locked; resumes only once that folder is unlocked. */
+  lockPaused?: boolean
 }
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -192,6 +194,7 @@ export interface JobSummary {
   fallback?: string
   needsCpu?: string
   warnings?: string[]
+  lockPaused?: boolean
   /** Render jobs: time before it starts, its processing time and when it should finish. */
   timing?: { waiting: Range | null; processing: Range | null; finishAt: number | null }
   estimate?: JobEstimate

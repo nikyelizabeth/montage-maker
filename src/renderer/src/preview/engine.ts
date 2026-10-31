@@ -23,6 +23,7 @@ import { effectiveArrangement, type FilterStep } from '../../../shared/montage/e
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { isProtectedPath } from '../../../shared/library'
 import { reportPlaying } from '../store/playback'
 import { drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
@@ -1023,6 +1024,18 @@ export class PreviewEngine {
     const left = at.scene.duration - at.local
     const after = p.arrangement.scenes[at.index + 1]
     if (after && left < LOOKAHEAD) visit(after, 0, LOOKAHEAD - left)
+  }
+
+  /** Protected Library items were locked: stop, and drop every frame, element and preview loaded from them. */
+  forgetProtected(): void {
+    this.pause()
+    this.videos.destroy()
+    this.layerVideos.destroy()
+    this.images.clear()
+    this.music.unloadAll()
+    for (const k of [...this.proxies.keys()]) if (isProtectedPath(k)) this.proxies.delete(k)
+    for (const k of [...this.asked]) if (isProtectedPath(k)) this.asked.delete(k)
+    this.dirty = true
   }
 
   destroy(): void {

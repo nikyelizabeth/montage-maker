@@ -34,7 +34,20 @@ export interface Resolved {
   file: string
 }
 
-const keyFor = (d: Buffer): Buffer | null => keyring.keyFor(d)
+/** Areas being locked: nothing new is opened in them while their jobs and imports stop. */
+const closing = new Set<string>()
+
+export function setClosing(ids: string[], on: boolean): void {
+  for (const id of ids) on ? closing.add(id) : closing.delete(id)
+}
+
+export const isClosing = (): boolean => closing.size > 0
+
+const usable = (d: Buffer | string): Buffer | null => {
+  const hex = typeof d === 'string' ? d : d.toString('hex')
+  return closing.has(hex) ? null : keyring.keyFor(hex)
+}
+const keyFor = (d: Buffer): Buffer | null => usable(d)
 
 /** The encrypted item a `mmlib:` reference points at, while its area is unlocked. */
 export async function resolveProtected(p: string): Promise<Resolved | null> {
@@ -42,7 +55,7 @@ export async function resolveProtected(p: string): Promise<Resolved | null> {
   const s = id ? await currentLibrary() : null
   if (!s || !id) return null
   for (const ix of s.openIndexes()) {
-    if (!ix.domain || !keyring.isUnlocked(ix.domain)) continue
+    if (!ix.domain || !usable(ix.domain)) continue
     const a = ix.assets.find((x) => x.id === id)
     if (a?.storage.type === 'object' && a.storage.encrypted) return { s, a, domain: ix.domain, file: s.objectPath(a.storage.object) }
   }
@@ -55,7 +68,7 @@ const locked = (): Error => new Error('This item is in a locked protected folder
 export const cacheDir = (s: LibraryStore, domain: string, kind: 'thumbs' | 'proxies' | 'waves'): string => path.join(s.root, 'cache', domain, kind)
 
 export async function writeEncrypted(file: string, domain: string, data: Buffer): Promise<void> {
-  const key = keyring.keyFor(domain)
+  const key = usable(domain)
   if (!key) throw locked()
   await mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.part`
@@ -64,14 +77,28 @@ export async function writeEncrypted(file: string, domain: string, data: Buffer)
 }
 
 export async function readEncrypted(file: string, domain: string): Promise<Buffer | null> {
-  const key = keyring.keyFor(domain)
+  const key = usable(domain)
   if (!key || !existsSync(file)) return null
   return decryptChunked(key, await readFile(file))
 }
 
+const readers = new Set<EncryptedReader>()
+
 /** Opens an encrypted file (an item or a derived `.mmenc` file) for range reads; throws while locked. */
 export async function openEncrypted(file: string): Promise<EncryptedReader> {
-  return EncryptedReader.open(file, keyFor)
+  const r = await EncryptedReader.open(file, keyFor)
+  readers.add(r)
+  const close = r.close.bind(r)
+  r.close = async () => {
+    readers.delete(r)
+    await close()
+  }
+  return r
+}
+
+/** Closes every open reader of these areas (streams being played stop with an error). */
+export async function closeReaders(domains: string[]): Promise<void> {
+  await Promise.all([...readers].filter((r) => domains.includes(r.domain)).map((r) => r.close()))
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -4,10 +4,15 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
+  AUTO_LOCK_MINUTES,
+  DEFAULT_AUTO_LOCK,
   LIBRARY_VERSION,
+  areasInside,
+  contentDomain,
   effectiveProtection,
   emptyIndex,
   mergeIndexes,
+  nextProtectedLabel,
   migrateIndex,
   migrateManifest,
   newManifest,
@@ -66,7 +71,7 @@ test('a child can never be weaker than its parent', () => {
 })
 
 test('locked areas contribute nothing to All media, favourites, recent items or collections', () => {
-  const manifest = { ...newManifest('mixed'), domains: [{ id: 'S', label: 'Protected folder 1', visibleName: false, record: {} as never }] }
+  const manifest = { ...newManifest('mixed'), domains: [{ id: 'S', label: 'Protected folder 1', visibleName: false, record: { parent: null } as never }] }
   const plain: DomainIndex = {
     ...emptyIndex(null),
     folders: [folder('pub', null, 'none', null), folder('sec', null, 'shared', 'S')],
@@ -84,7 +89,7 @@ test('locked areas contribute nothing to All media, favourites, recent items or 
   assert.deepEqual(locked.assets.map((a) => a.id), ['a1'])
   assert.deepEqual(locked.collections[0].assetIds, ['a1'])
   assert.deepEqual(locked.recent.map((r) => r.assetId), ['a1'])
-  assert.deepEqual(locked.locked, [{ id: 'S', label: 'Protected folder 1', folderId: 'sec' }])
+  assert.deepEqual(locked.locked, [{ id: 'S', label: 'Protected folder 1', folderId: 'sec', parent: null }])
   assert.ok(!JSON.stringify(locked).includes('private title'))
   assert.ok(!locked.folders.some((f) => f.id === 'inner'))
 
@@ -93,6 +98,58 @@ test('locked areas contribute nothing to All media, favourites, recent items or 
   assert.deepEqual(open.collections[0].assetIds, ['a1', 'x1'])
   assert.deepEqual(open.recent.map((r) => r.assetId), ['x1', 'a1'])
   assert.deepEqual(open.locked, [])
+})
+
+test('a folder with its own password: the shared password shows only its neutral stub', () => {
+  const rec = (parent: string | null): never => ({ parent }) as never
+  const manifest = {
+    ...newManifest('mixed'),
+    domains: [
+      { id: 'S', label: 'Protected folders', visibleName: false, record: rec(null) },
+      { id: 'O', label: 'Protected folder 2', visibleName: false, record: rec('S') }
+    ]
+  }
+  const plain: DomainIndex = { ...emptyIndex(null), folders: [folder('sec', null, 'shared', 'S')] }
+  const shared: DomainIndex = { ...emptyIndex('S'), folders: [folder('sec', null, 'shared', 'S'), { ...folder('own', 'sec', 'separate', 'O'), name: 'Protected folder 2' }] }
+  const own: DomainIndex = { ...emptyIndex('O'), folders: [{ ...folder('own', 'sec', 'separate', 'O'), name: 'Diary' }], assets: [asset('o1', 'own', { title: 'own title' })] }
+
+  const sharedOnly = mergeIndexes([plain, shared], manifest, (d) => d === 'S')
+  assert.equal(sharedOnly.folders.find((f) => f.id === 'own')?.name, 'Protected folder 2')
+  assert.deepEqual(sharedOnly.locked, [{ id: 'O', label: 'Protected folder 2', folderId: 'own', parent: 'S' }])
+  assert.ok(!JSON.stringify(sharedOnly).includes('own title'))
+  assert.equal(contentDomain('own', [plain, shared]), undefined, 'nothing goes into it while it is locked')
+
+  const both = mergeIndexes([plain, shared, own], manifest, () => true)
+  assert.equal(both.folders.find((f) => f.id === 'own')?.name, 'Diary')
+  assert.deepEqual(both.assets.map((a) => a.id), ['o1'])
+  assert.equal(contentDomain('own', [plain, shared, own]), 'O')
+})
+
+test('locking an area locks every area inside it, at any depth', () => {
+  const d = (id: string, parent: string | null): { id: string; record: never } => ({ id, record: { parent } as never })
+  const domains = [d('S', null), d('A', 'S'), d('B', 'A'), d('C', null), d('D', 'C')]
+  assert.deepEqual(areasInside('S', domains), ['A', 'B'])
+  assert.deepEqual(areasInside('A', domains), ['B'])
+  assert.deepEqual(areasInside('B', domains), [])
+  assert.deepEqual(areasInside('C', domains), ['D'])
+})
+
+test('neutral labels for protected folders never repeat', () => {
+  assert.equal(nextProtectedLabel([]), 'Protected folder')
+  assert.equal(nextProtectedLabel(['Protected folders', 'Protected folder']), 'Protected folder 2')
+  assert.equal(nextProtectedLabel(['Protected folder', 'Protected folder 2', 'Protected folder 4']), 'Protected folder 3')
+})
+
+test('auto-lock settings: defaults for older Libraries, unknown values replaced', () => {
+  const { manifest } = migrateManifest({ version: 0, mode: 'mixed', domains: [] })
+  assert.deepEqual(manifest.autoLock, DEFAULT_AUTO_LOCK)
+  const odd = migrateManifest({ ...manifest, autoLock: { idleMinutes: 7, onSleep: 'yes' } })
+  assert.equal(odd.changed, true)
+  assert.deepEqual(odd.manifest.autoLock, DEFAULT_AUTO_LOCK)
+  const kept = migrateManifest({ ...manifest, autoLock: { idleMinutes: 0, onSleep: false } })
+  assert.equal(kept.changed, false)
+  assert.deepEqual(kept.manifest.autoLock, { idleMinutes: 0, onSleep: false })
+  assert.ok(AUTO_LOCK_MINUTES.includes(DEFAULT_AUTO_LOCK.idleMinutes))
 })
 
 test('protection states', () => {

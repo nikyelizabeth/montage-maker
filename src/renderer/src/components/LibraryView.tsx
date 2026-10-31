@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_QUERY,
   PREP_POLICIES,
+  PROTECTION_STATE_LABEL,
   assetTitle,
   captureOf,
   folderPath,
@@ -16,7 +17,8 @@ import {
   type LibraryPlace,
   type LibraryQuery,
   type LibrarySnapshot,
-  type LibrarySort
+  type LibrarySort,
+  type ProtectedArea
 } from '../../../shared/library'
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
@@ -25,7 +27,15 @@ import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../stor
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
 import { Menu, type MenuItem } from './Menu'
-import { InterruptedImport, ProtectionSection, ProtectSetupDialog, ProtectUnlockDialog } from './ProtectionDialogs'
+import {
+  ChangePasswordDialog,
+  InterruptedImport,
+  NewProtectedFolderDialog,
+  NewRecoveryKeyDialog,
+  ProtectionSection,
+  ProtectSetupDialog,
+  ProtectUnlockDialog
+} from './ProtectionDialogs'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
@@ -69,7 +79,9 @@ const SORT_LABEL: Record<LibrarySort, string> = {
 const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
 const DRAG_TYPE = 'application/x-mm-assets'
 
-const LOCKED_TIP = 'Locked. Its contents, names and thumbnails are hidden until it is unlocked.'
+type AreaAction = 'unlock' | 'change' | 'recovery'
+type NewProtectedParent = { id: string; name: string; protectedAlready: boolean } | null
+type ProtectDlg = { type: 'setup' } | { type: AreaAction; area: ProtectedArea; name?: string } | { type: 'newFolder'; parent: NewProtectedParent }
 const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type)
@@ -212,7 +224,11 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
   const [removeAsk, setRemoveAsk] = useState<AssetView[] | null>(null)
-  const [protectDlg, setProtectDlg] = useState<'setup' | 'unlock' | null>(null)
+  const [protectDlg, setProtectDlg] = useState<ProtectDlg | null>(null)
+  const onArea = (type: AreaAction, domain: string, name?: string): void => {
+    const area = lib.protection.areas.find((a) => a.id === domain)
+    if (area) setProtectDlg({ type, area, name })
+  }
   const [dropActive, setDropActive] = useState(false)
   const [recursive, setRecursive] = useState(true)
   const place = query.place
@@ -397,23 +413,16 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
             <ProtectionSection
               lib={lib}
               onNotice={onNotice}
-              onSetup={() => setProtectDlg('setup')}
-              onUnlock={() => setProtectDlg('unlock')}
-              onNewFolder={async () => {
-                const name = await askText('Name of the new protected folder')
-                if (!name) return
-                try {
-                  const id = await window.api.library.newProtectedFolder(name, null)
-                  await refreshLibrary()
-                  setPlace({ type: 'folder', id, deep: prefs.deep })
-                } catch (err) {
-                  onNotice(errText(err))
-                }
-              }}
+              onSetup={() => setProtectDlg({ type: 'setup' })}
+              onUnlock={(area) => setProtectDlg({ type: 'unlock', area })}
+              onNewFolder={() => setProtectDlg({ type: 'newFolder', parent: null })}
+              onChangePassword={(area) => setProtectDlg({ type: 'change', area })}
+              onNewRecoveryKey={(area) => setProtectDlg({ type: 'recovery', area })}
             />
           )
         }
-        onUnlock={picker ? undefined : () => setProtectDlg('unlock')}
+        onArea={picker ? undefined : onArea}
+        onNewProtected={picker ? undefined : (parent) => setProtectDlg({ type: 'newFolder', parent })}
       />
       <section className="lib-main" aria-label="Library items">
         <div className="panel-header lib-head">
@@ -585,7 +594,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           onCancel={() => setImportAsk(null)}
         />
       )}
-      {protectDlg === 'setup' && (
+      {protectDlg?.type === 'setup' && (
         <ProtectSetupDialog
           onCancel={() => setProtectDlg(null)}
           onDone={() => {
@@ -594,7 +603,31 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           }}
         />
       )}
-      {protectDlg === 'unlock' && <ProtectUnlockDialog hasRecovery={lib.protection.sharedRecovery} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
+      {protectDlg?.type === 'unlock' && <ProtectUnlockDialog area={protectDlg.area} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
+      {protectDlg?.type === 'change' && (
+        <ChangePasswordDialog
+          area={protectDlg.area}
+          name={protectDlg.name}
+          onCancel={() => setProtectDlg(null)}
+          onDone={() => {
+            setProtectDlg(null)
+            onNotice('Password changed.')
+          }}
+        />
+      )}
+      {protectDlg?.type === 'recovery' && <NewRecoveryKeyDialog area={protectDlg.area} name={protectDlg.name} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
+      {protectDlg?.type === 'newFolder' && (
+        <NewProtectedFolderDialog
+          lib={lib}
+          parent={protectDlg.parent}
+          onCancel={() => setProtectDlg(null)}
+          onDone={async (id) => {
+            setProtectDlg(null)
+            await refreshLibrary()
+            setPlace({ type: 'folder', id, deep: prefs.deep })
+          }}
+        />
+      )}
       {removeAsk && (
         <RemoveDialog
           assets={removeAsk}
@@ -639,14 +672,16 @@ function Sidebar({
   onPlace,
   op,
   protection,
-  onUnlock
+  onArea,
+  onNewProtected
 }: {
   lib: LibrarySnapshot
   place: LibraryPlace
   onPlace: (p: LibraryPlace) => void
   op: (o: LibraryOp) => Promise<boolean>
   protection: React.ReactNode
-  onUnlock?: () => void
+  onArea?: (type: AreaAction, domain: string, name?: string) => void
+  onNewProtected?: (parent: NewProtectedParent) => void
 }): React.JSX.Element {
   const [dropOn, setDropOn] = useState<string | null>(null)
   const children = useMemo(() => {
@@ -698,12 +733,18 @@ function Sidebar({
   )
 
   const lockedDomains = new Set(lib.locked.map((l) => l.id))
+  const separate = (f: Folder): boolean => f.protection === 'separate'
+  const lockedTip = (domain: string): string => {
+    const kind = lib.protection.areas.find((a) => a.id === domain)?.kind
+    const state = kind === 'separate' ? PROTECTION_STATE_LABEL.needsPassword : PROTECTION_STATE_LABEL.locked
+    return `${state}. Its contents, names and thumbnails are hidden until it is unlocked.${onArea ? ' Click to unlock.' : ''}`
+  }
   const tree = (parent: string | null, depth: number): React.ReactNode =>
     (children.get(parent) ?? []).map((f) =>
       f.domain && lockedDomains.has(f.domain) ? (
         // A locked protected folder: only its neutral label is known.
         <div key={f.id} style={{ paddingLeft: depth * 12 }}>
-          <button className="lib-place locked" title={onUnlock ? `${LOCKED_TIP} Click to unlock.` : LOCKED_TIP} onClick={onUnlock} disabled={!onUnlock}>
+          <button className="lib-place locked" title={lockedTip(f.domain)} onClick={() => onArea?.('unlock', f.domain!)} disabled={!onArea}>
             <span className="lib-place-label">🔒 {f.name}</span>
           </button>
         </div>
@@ -712,10 +753,14 @@ function Sidebar({
         <div className="lib-folder-row">
           {item(
             { type: 'folder', id: f.id, deep: true },
-            `${f.domain ? '🔐' : '📁'} ${f.name}`,
+            `${separate(f) ? '🔑' : f.domain ? '🔐' : '📁'} ${f.name}`,
             null,
             dropProps(`folder:${f.id}`, (ids) => void op({ op: 'moveAssets', ids, folderId: f.id })),
-            f.domain ? 'Protected folder: files imported here are kept as encrypted copies' : 'Drop items here to move them into this folder'
+            separate(f)
+              ? `${PROTECTION_STATE_LABEL.unlocked}, with its own password: files imported here are kept as encrypted copies`
+              : f.domain
+                ? `${f.protection === 'inherit' ? PROTECTION_STATE_LABEL.inherited : PROTECTION_STATE_LABEL.unlocked}: files imported here are kept as encrypted copies`
+                : 'Drop items here to move them into this folder'
           )}
           <Menu
             label="⋯"
@@ -723,6 +768,13 @@ function Sidebar({
             title="New subfolder, rename, move or remove this folder"
             className="lib-folder-menu"
             items={[
+              ...(separate(f) && onArea
+                ? [
+                    { label: 'Lock', onSelect: () => void window.api.library.protectLock([f.domain!]) },
+                    { label: 'Change password…', onSelect: () => onArea('change', f.domain!, f.name) },
+                    { label: 'Recovery key…', onSelect: () => onArea('recovery', f.domain!, f.name) }
+                  ]
+                : []),
               {
                 label: 'New subfolder…',
                 onSelect: async () => {
@@ -730,6 +782,9 @@ function Sidebar({
                   if (name) void op({ op: 'createFolder', name, parent: f.id })
                 }
               },
+              ...(onNewProtected
+                ? [{ label: 'New protected folder inside…', onSelect: () => onNewProtected({ id: f.id, name: f.name, protectedAlready: !!f.domain }) }]
+                : []),
               {
                 label: 'Rename…',
                 onSelect: async () => {
@@ -777,11 +832,12 @@ function Sidebar({
       </div>
       {tree(null, 0)}
       {lib.locked
-        .filter((l) => !l.folderId || !lib.folders.some((f) => f.id === l.folderId))
+        // Areas inside a locked one aren't listed at all; the shared area is unlocked from the section below.
+        .filter((l) => (!l.folderId || !lib.folders.some((f) => f.id === l.folderId)) && !(l.parent && lockedDomains.has(l.parent)) && l.id !== lib.protection.areas.find((a) => a.kind === 'shared')?.id)
         .map((l) => (
-          <div key={l.id} className="lib-place locked" title={LOCKED_TIP}>
-            🔒 {l.label}
-          </div>
+          <button key={l.id} className="lib-place locked" title={lockedTip(l.id)} onClick={() => onArea?.('unlock', l.id)} disabled={!onArea}>
+            <span className="lib-place-label">🔒 {l.label}</span>
+          </button>
         ))}
       {protection}
       <div className="lib-side-head">

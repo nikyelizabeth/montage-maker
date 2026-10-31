@@ -26,7 +26,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
-import type { DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
+import type { AutoLock, DuplicateGroup, ImportProgress, LibraryOp, LibrarySnapshot, OpResult, PrepPolicy } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
@@ -211,10 +211,21 @@ const api = {
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
     emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
     protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
-    protectUnlock: (password: string): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password),
-    protectRecover: (recoveryKey: string, next: string): Promise<boolean> => ipcRenderer.invoke('library:protectRecover', recoveryKey, next),
-    protectLock: (): Promise<void> => ipcRenderer.invoke('library:protectLock'),
+    // `domain` null means the shared password's area.
+    protectUnlock: (password: string, domain: string | null = null): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password, domain),
+    protectRecover: (recoveryKey: string, next: string, domain: string | null = null): Promise<boolean> =>
+      ipcRenderer.invoke('library:protectRecover', recoveryKey, next, domain),
+    protectChangePassword: (current: string, next: string, domain: string | null = null): Promise<boolean> =>
+      ipcRenderer.invoke('library:protectChangePassword', current, next, domain),
+    protectNewRecoveryKey: (domain: string | null = null): Promise<string> => ipcRenderer.invoke('library:protectNewRecoveryKey', domain),
+    protectLock: (domains: string[]): Promise<void> => ipcRenderer.invoke('library:protectLock', domains),
+    protectLockAll: (): Promise<void> => ipcRenderer.invoke('library:protectLockAll'),
+    setAutoLock: (a: AutoLock): Promise<void> => ipcRenderer.invoke('library:setAutoLock', a),
     newProtectedFolder: (name: string, parent: string | null): Promise<string> => ipcRenderer.invoke('library:newProtectedFolder', name, parent),
+    newSeparateFolder: (name: string, parent: string | null, password: string, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
+      ipcRenderer.invoke('library:newSeparateFolder', name, parent, password, recovery),
+    /** Protected areas about to lock: drop their pictures, previews and playback now. */
+    onLocked: (cb: (domains: string[]) => void): (() => void) => listen('library:locked', cb),
     setStrict: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setStrict', on),
     importInterrupted: (): Promise<number[]> => ipcRenderer.invoke('library:importInterrupted'),
     dismissInterrupted: (): Promise<void> => ipcRenderer.invoke('library:dismissInterrupted'),

@@ -6,6 +6,7 @@ import path from 'node:path'
 import {
   applyOp,
   contentDomain,
+  DEFAULT_AUTO_LOCK,
   protectedPath,
   duplicateGroups,
   duplicateSizes,
@@ -19,6 +20,7 @@ import {
   type LibrarySnapshot,
   type OpResult,
   type PrepStatus,
+  type ProtectedArea,
   type ProtectionStatus
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
@@ -153,18 +155,31 @@ export function setPrepStatusSource(fn: () => PrepStatus): void {
   prepStatus = fn
 }
 
-let protectionExtra: () => Pick<ProtectionStatus, 'interrupted' | 'staged'> = () => ({ interrupted: [], staged: 0 })
-export function setProtectionSource(fn: () => Pick<ProtectionStatus, 'interrupted' | 'staged'>): void {
+type ProtectionExtra = Pick<ProtectionStatus, 'interrupted' | 'staged' | 'closing' | 'waitingJobs'>
+let protectionExtra: () => ProtectionExtra = () => ({ interrupted: [], staged: 0, closing: false, waitingJobs: 0 })
+export function setProtectionSource(fn: () => ProtectionExtra): void {
   protectionExtra = fn
 }
 
 function protectionOf(s: LibraryStore | null): ProtectionStatus {
   const shared = s?.manifest.sharedDomain ?? null
   const stub = shared ? s!.manifest.domains.find((d) => d.id === shared) : undefined
+  const folders = s ? s.openIndexes().flatMap((ix) => ix.folders) : []
+  const areas: ProtectedArea[] = (s?.manifest.domains ?? []).map((d) => ({
+    id: d.id,
+    label: d.label,
+    kind: d.id === shared ? 'shared' : 'separate',
+    unlocked: keyring.isUnlocked(d.id),
+    recovery: !!d.record.recovery,
+    parent: d.record.parent,
+    folderId: d.id === shared ? null : (folders.find((f) => f.domain === d.id && f.protection === 'separate')?.id ?? null)
+  }))
   return {
     shared: !shared ? 'none' : keyring.isUnlocked(shared) ? 'unlocked' : 'locked',
     sharedRecovery: !!stub?.record.recovery,
     strict: s?.manifest.strict ?? false,
+    areas,
+    autoLock: s?.manifest.autoLock ?? { ...DEFAULT_AUTO_LOCK },
     ...protectionExtra()
   }
 }
@@ -273,16 +288,24 @@ export async function relinkAssets(ids: string[], folder: string): Promise<{ fou
 
 export type ImportHow = 'reference' | 'copy'
 
-const imports = new Map<number, { abort: AbortController; domain: string | null }>()
+const imports = new Map<number, { abort: AbortController; domain: string | null; locking: boolean; done: Promise<void> }>()
 let nextImport = 1
 
 export function cancelImport(id: number): void {
   imports.get(id)?.abort.abort()
 }
 
-/** Stops imports into areas being locked (what finished stays; the unfinished copy is removed). */
-export function cancelImportsInto(domains: string[]): void {
-  for (const i of imports.values()) if (i.domain && domains.includes(i.domain)) i.abort.abort()
+/**
+ * Stops imports into areas being locked and waits for them (up to `waitMs`). What finished stays;
+ * the unfinished copy is removed, and files not imported yet are kept for "Import again".
+ */
+export async function stopImportsInto(domains: string[], waitMs = 10_000): Promise<void> {
+  const hit = [...imports.values()].filter((i) => i.domain && domains.includes(i.domain))
+  for (const i of hit) {
+    i.locking = true
+    i.abort.abort()
+  }
+  if (hit.length) await Promise.race([Promise.all(hit.map((i) => i.done)), new Promise((r) => setTimeout(r, waitMs))])
 }
 
 function toAsset(item: MediaItem | AudioTrack, storage: Asset['storage'], folderId: string | null, origin: Asset['origin'], sha256?: string): Asset {
@@ -343,7 +366,11 @@ export async function startImport(
   }
   const id = nextImport++
   const abort = new AbortController()
-  imports.set(id, { abort, domain })
+  let finish = (): void => {}
+  const entry = { abort, domain, locking: false, done: new Promise<void>((r) => (finish = r)) }
+  imports.set(id, entry)
+  /** Files queued for an encrypted copy and not finished yet (kept for "Import again" if a lock stops the import). */
+  const waiting = new Map<string, string | null>()
   const p: ImportProgress = { id, phase: 'scanning', found: 0, added: 0, already: 0, duplicates: 0, failed: 0, skipped: 0, bytesDone: 0, bytesTotal: 0, cancelled: false, failedPaths: [] }
   const known = new Set(ix.assets.flatMap((a) => (a.storage.type === 'reference' ? [a.storage.path.toLowerCase()] : [])))
   const bySize = new Map<number, Asset[]>()
@@ -401,10 +428,12 @@ export async function startImport(
       return
     }
     p.bytesTotal += size
+    if (domain) waiting.set(item.path, folderId)
     chain = chain.then(async () => {
       if (abort.signal.aborted) return
       p.phase = 'copying'
       const object = LibraryStore.newObjectName(domain ? '' : path.extname(item.path))
+      let kept = true
       try {
         if ((await isDuplicate(item.path, size)).dup) {
           p.duplicates++
@@ -434,6 +463,9 @@ export async function startImport(
       } catch {
         if (domain) await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
         if (!abort.signal.aborted) fail(item.path)
+        kept = !abort.signal.aborted
+      } finally {
+        if (kept) waiting.delete(item.path)
       }
     })
   }
@@ -458,9 +490,18 @@ export async function startImport(
       clearInterval(timer)
       imports.delete(id)
       await save(true).catch((err) => (p.error = (err as Error).message))
+      if (entry.locking && waiting.size) {
+        const left = [...waiting].map(([source, folder]) => ({ source, folderId: folder }))
+        await updateJournal((j) => {
+          const have = new Set(j.interrupted.map((e) => `${e.folderId}|${e.source.toLowerCase()}`))
+          j.interrupted.push(...left.filter((e) => !have.has(`${e.folderId}|${e.source.toLowerCase()}`)))
+        }).catch(() => {})
+        p.error = `Stopped because the protected folder was locked. ${waiting.size.toLocaleString()} file${waiting.size === 1 ? ' was' : 's were'} not imported; unlock it to import ${waiting.size === 1 ? 'it' : 'them'} again.`
+      }
       p.phase = 'done'
       p.cancelled = abort.signal.aborted
       onProgress(p)
+      finish()
     }
   })()
   return id

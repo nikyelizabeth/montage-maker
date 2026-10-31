@@ -5,6 +5,7 @@ import { probeMedia } from './ffmpeg'
 import { imageMeta } from './images'
 import { getMeta, putMeta, type CachedKind, type MetaEntry } from './metaCache'
 import { scheduler } from './scheduler'
+import { isProtectedPath } from '../shared/library'
 import {
   AUDIO_EXTS,
   GIF_EXTS,
@@ -235,8 +236,10 @@ export async function scanPaths(
 /** Finds which of the given paths no longer exist (checked in small batches). */
 export async function findMissing(paths: string[]): Promise<string[]> {
   const missing: string[] = []
-  for (let i = 0; i < paths.length; i += 64) {
-    const batch = paths.slice(i, i + 64)
+  // Protected Library items aren't files on disk; the Library tracks them (and locked isn't missing).
+  const files = paths.filter((p) => !isProtectedPath(p))
+  for (let i = 0; i < files.length; i += 64) {
+    const batch = files.slice(i, i + 64)
     const results = await Promise.all(batch.map((p) => stat(p).then((s) => s.isFile(), () => false)))
     results.forEach((ok, j) => !ok && missing.push(batch[j]))
   }

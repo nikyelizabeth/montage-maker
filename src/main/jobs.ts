@@ -37,7 +37,7 @@ import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, sourcePro
 import { mainVideo, outputInfo, type SplitSettings, type SplitSource } from '../shared/split'
 import { untitled } from '../shared/titles'
 import type { Project, RenderProgress } from '../shared/types'
-import { PROTECTED_NAME, PROTECTED_PREFIX, isProtectedPath } from '../shared/library'
+import { PROTECTED_NAME, PROTECTED_PREFIX, isProtectedPath, protectedId } from '../shared/library'
 import { mediaStat } from './protectedPaths'
 
 const LOW_DISK_BYTES = 300e6
@@ -46,7 +46,7 @@ let jobs: Job[] = []
 let loaded = false
 let saveTimer: NodeJS.Timeout | undefined
 let notifyTimer: NodeJS.Timeout | undefined
-let running: { id: string; abort: AbortController } | null = null
+let running: { id: string; abort: AbortController; done: Promise<void> } | null = null
 const renderProgress = new Map<string, RenderProgress>()
 const rates = new Map<string, { started: number; doneAtStart: number }>()
 let onChange: (summaries: JobSummary[]) => void = () => {}
@@ -193,7 +193,8 @@ function summarize(job: Job): JobSummary {
     workers: job.type === 'render' ? job.plan?.segmentWorkers : job.plan?.workers,
     fallback: job.fallback,
     needsCpu: job.needsCpu,
-    warnings: job.warnings
+    warnings: job.warnings,
+    lockPaused: job.lockPaused
   }
   if (job.type === 'convert') {
     let done = 0, failed = 0, skipped = 0, runningCount = 0
@@ -740,12 +741,18 @@ export function pauseJob(id: string): void {
   }
 }
 
-export function resumeJob(id: string): void {
+export async function resumeJob(id: string): Promise<void> {
   const job = jobs.find((j) => j.id === id)
   if (job && (job.status === 'paused' || job.status === 'failed')) {
+    if (await readsLocked(job)) {
+      job.error = LOCKED_INPUT
+      changed()
+      return
+    }
     // A job still finishing its current unit simply carries on.
     job.status = running?.id === id ? 'running' : 'queued'
     job.error = undefined
+    job.lockPaused = undefined
     if (job.type !== 'convert') job.spacePaused = undefined
     changed()
     void pump()
@@ -805,7 +812,7 @@ export function continueOnCpu(id: string): void {
   job.fallback = `Continuing on the CPU: ${job.needsCpu}`
   job.plan = { ...job.plan, encoder: CPU_ENCODER, segmentEncoder: CPU_ENCODER, hwDecode: false }
   job.needsCpu = undefined
-  resumeJob(id)
+  void resumeJob(id)
 }
 
 /** Switches the rest of this job to the CPU after a hardware failure, and records why. */
@@ -857,7 +864,19 @@ async function pump(): Promise<void> {
   const job = jobs.find((j) => j.status === 'queued')
   if (!job) return
   const abort = new AbortController()
-  running = { id: job.id, abort }
+  let finished = (): void => {}
+  running = { id: job.id, abort, done: new Promise<void>((r) => (finished = r)) }
+  if (await readsLocked(job)) {
+    // Queued while its folder was open, and locked since: it waits instead of failing.
+    job.status = 'paused'
+    job.lockPaused = true
+    job.error = LOCKED_INPUT
+    running = null
+    finished()
+    changed()
+    setTimeout(() => void pump(), 0)
+    return
+  }
   job.status = 'running'
   job.startedAt ??= Date.now()
   job.interrupted = undefined
@@ -883,6 +902,11 @@ async function pump(): Promise<void> {
   } finally {
     scheduler.setJobBudget(null)
     running = null
+    finished()
+    if (clearCacheWhenIdle && !frozen) {
+      clearCacheWhenIdle = false
+      await clearRenderCache()
+    }
     rates.delete(job.id)
     splitStarts.delete(job.id)
     renderProgress.delete(job.id)
@@ -1132,6 +1156,12 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   const begun = Date.now()
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
+  const locked = unexpected.filter(isProtectedPath).length
+  if (locked) {
+    throw new Error(
+      `${locked} protected item${locked > 1 ? 's' : ''} can’t be read: ${locked > 1 ? 'their folder is' : 'its folder is'} locked, or ${locked > 1 ? 'they were' : 'it was'} removed from the Library.`
+    )
+  }
   if (unexpected.length) {
     throw new Error(
       `${unexpected.length} input file${unexpected.length > 1 ? 's are' : ' is'} missing or unreadable (e.g. ${path.basename(unexpected[0])}). Open the render dialog to skip or relink them.`
@@ -1363,6 +1393,52 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
 }
 
 const readsProtected = (job: Job): boolean => job.type === 'render' && JSON.stringify(job.project).includes(`"${PROTECTED_PREFIX}`)
+
+const LOCK_PAUSE = 'Paused: a protected folder this job reads was locked. Unlock it in the Library, then resume.'
+const LOCKED_INPUT = 'A protected folder this job reads is locked. Unlock it in the Library, then resume.'
+/** A render's cached clips came from protected items; cleared as soon as no job is running. */
+let clearCacheWhenIdle = false
+
+/** The protected Library items (`mmlib:` references) a job still has to read. */
+function protectedInputs(job: Job): string[] {
+  if (job.type === 'convert') return job.units.filter((u) => u.status === 'pending' || u.status === 'running').map((u) => u.src).filter(isProtectedPath)
+  if (job.type === 'split') return isProtectedPath(job.source.path) ? [job.source.path] : []
+  return [...new Set(JSON.stringify(job.project).match(/mmlib:[0-9a-f-]{36}(?:\.[a-z0-9]{1,8})?/gi) ?? [])]
+}
+
+/** True when an item the job reads is in a locked protected folder. */
+async function readsLocked(job: Job): Promise<boolean> {
+  for (const p of protectedInputs(job)) if (!(await mediaStat(p))) return true
+  return false
+}
+
+/**
+ * Pauses unfinished jobs that read any of these Library items (their folder is being locked). The
+ * running one is stopped at once and this resolves when its processes have ended, so no job keeps
+ * reading a decrypted copy. They resume only after the folder is unlocked again.
+ */
+export async function pauseJobsReading(assetIds: Set<string>): Promise<void> {
+  const reads = (j: Job): boolean => protectedInputs(j).some((p) => assetIds.has(protectedId(p) ?? ''))
+  const hit = jobs.filter((j) => (j.status === 'running' || j.status === 'queued' || j.status === 'paused') && reads(j))
+  if (!hit.length) return
+  for (const j of hit) {
+    j.status = 'paused'
+    j.lockPaused = true
+    j.error = LOCK_PAUSE
+  }
+  changed()
+  const r = running
+  if (r && hit.some((j) => j.id === r.id)) {
+    r.abort.abort()
+    await r.done
+  }
+  if (hit.some((j) => j.type === 'render')) {
+    if (running) clearCacheWhenIdle = true
+    else await clearRenderCache()
+  }
+}
+
+export const lockPausedCount = (): number => jobs.filter((j) => j.status === 'paused' && j.lockPaused).length
 
 /** A render is running, about to, or paused part-way; its cached segments must stay put. */
 export function renderActive(): boolean {

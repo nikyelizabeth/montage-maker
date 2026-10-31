@@ -155,6 +155,8 @@ export function noteActivity(): void {
   lastActivity = Date.now()
 }
 
+export const lastActivityAt = (): number => lastActivity
+
 function succeed(key: Buffer, viaBackup: boolean): void {
   dataKey = key
   locked = false

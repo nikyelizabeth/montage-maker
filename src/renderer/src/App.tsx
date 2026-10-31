@@ -55,6 +55,9 @@ import type { AssetView } from '../../shared/library'
 import { displayTitle } from '../../shared/titles'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { onMonitor, setMonitor } from './preview/monitor'
+import { activePreview } from './preview/active'
+import { forgetProtectedThumbs } from './components/Thumb'
+import { unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
 const SETTING_LABELS: Record<string, string> = {
@@ -141,6 +144,18 @@ export default function App(): React.JSX.Element {
     if (unlocked) void refreshLibrary()
     else forgetLibrary()
   }, [unlocked])
+
+  // Protected folders are locking: playback stops and nothing decrypted from them stays loaded.
+  useEffect(
+    () =>
+      window.api.library.onLocked(() => {
+        activePreview()?.forgetProtected()
+        unloadProtectedMedia()
+        forgetProtectedThumbs()
+        void refreshLibrary()
+      }),
+    []
+  )
 
   /** Flags library items whose files are gone (checked in batches in the main process). */
   const checkMissing = useCallback(async (m: MediaItem[], a: AudioTrack[]) => {

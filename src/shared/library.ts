@@ -67,6 +67,17 @@ export interface DomainStub {
   wipeOnFailedLogin?: boolean
 }
 
+/** When unlocked protected folders lock by themselves. */
+export interface AutoLock {
+  /** Minutes without using the app; 0 never. */
+  idleMinutes: number
+  /** When the computer sleeps or its session is locked. */
+  onSleep: boolean
+}
+
+export const DEFAULT_AUTO_LOCK: AutoLock = { idleMinutes: 15, onSleep: true }
+export const AUTO_LOCK_MINUTES = [0, 5, 15, 30, 60, 120]
+
 export interface LibraryManifest {
   version: number
   mode: LibraryMode
@@ -76,6 +87,7 @@ export interface LibraryManifest {
   domains: DomainStub[]
   /** Refuse operations that need decrypted temporary copies of protected media. */
   strict: boolean
+  autoLock: AutoLock
 }
 
 export type AssetKind = MediaKind | 'audio'
@@ -302,7 +314,8 @@ export const newManifest = (mode: LibraryMode = 'plain'): LibraryManifest => ({
   createdAt: new Date().toISOString(),
   sharedDomain: null,
   domains: [],
-  strict: false
+  strict: false,
+  autoLock: { ...DEFAULT_AUTO_LOCK }
 })
 
 /** Encrypted means anything other than 'none' once 'inherit' is resolved. */
@@ -348,8 +361,8 @@ export interface LibraryView {
   collections: Collection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
-  /** Protected areas that are locked: shown only by their label. */
-  locked: { id: string; label: string; folderId: string | null }[]
+  /** Protected areas that are locked: shown only by their label. `parent` is the area it sits inside, if any. */
+  locked: { id: string; label: string; folderId: string | null; parent: string | null }[]
 }
 
 /**
@@ -370,8 +383,43 @@ export function mergeIndexes(open: DomainIndex[], manifest: LibraryManifest, isU
     .sort((a, b) => b.at.localeCompare(a.at))
   const locked = manifest.domains
     .filter((d) => !isUnlocked(d.id))
-    .map((d) => ({ id: d.id, label: d.label, folderId: [...folders.values()].find((f) => f.domain === d.id && f.protection !== 'inherit')?.id ?? null }))
+    .map((d) => ({
+      id: d.id,
+      label: d.label,
+      folderId: [...folders.values()].find((f) => f.domain === d.id && f.protection !== 'inherit')?.id ?? null,
+      parent: d.record.parent
+    }))
   return { folders: [...folders.values()], assets, collections, references, recent, locked }
+}
+
+export const PROTECTION_STATE_LABEL: Record<ProtectionState, string> = {
+  unencrypted: 'Unencrypted',
+  unlocked: 'Encrypted — unlocked',
+  locked: 'Encrypted — locked',
+  inherited: 'Inherited',
+  needsPassword: 'Separate password required'
+}
+
+/** The first "Protected folder", "Protected folder 2", … not in `used` (labels say nothing about contents). */
+export function nextProtectedLabel(used: Iterable<string>): string {
+  const taken = new Set(used)
+  if (!taken.has('Protected folder')) return 'Protected folder'
+  for (let n = 2; ; n++) if (!taken.has(neutralLabel(n))) return neutralLabel(n)
+}
+
+/** Protected areas inside `id` (any depth), from their records' parents. */
+export function areasInside(id: string, domains: Pick<DomainStub, 'id' | 'record'>[]): string[] {
+  const out: string[] = []
+  const walk = (p: string): void => {
+    for (const d of domains) {
+      if (d.record.parent === p && !out.includes(d.id)) {
+        out.push(d.id)
+        walk(d.id)
+      }
+    }
+  }
+  walk(id)
+  return out
 }
 
 export function protectionState(folder: Folder, folders: Folder[], mode: LibraryMode, isUnlocked: (domain: string) => boolean): ProtectionState {
@@ -400,8 +448,14 @@ export function migrateManifest(raw: unknown): { manifest: LibraryManifest; chan
   if (!Array.isArray(m.domains)) m.domains = []
   if (typeof m.strict !== 'boolean') m.strict = false
   if (m.sharedDomain === undefined) m.sharedDomain = null
+  const al = m.autoLock as Partial<AutoLock> | undefined
+  m.autoLock = {
+    idleMinutes: typeof al?.idleMinutes === 'number' && AUTO_LOCK_MINUTES.includes(al.idleMinutes) ? al.idleMinutes : DEFAULT_AUTO_LOCK.idleMinutes,
+    onSleep: typeof al?.onSleep === 'boolean' ? al.onSleep : DEFAULT_AUTO_LOCK.onSleep
+  }
+  const fixedAutoLock = al?.idleMinutes !== m.autoLock.idleMinutes || al?.onSleep !== m.autoLock.onSleep
   m.version = LIBRARY_VERSION
-  return { manifest: m, changed: v !== LIBRARY_VERSION || Object.keys(base).some((k) => !(k in raw)) }
+  return { manifest: m, changed: v !== LIBRARY_VERSION || fixedAutoLock || Object.keys(base).some((k) => !(k in raw)) }
 }
 
 export function migrateIndex(raw: unknown, domain: string | null): { index: DomainIndex; changed: boolean } {
@@ -773,6 +827,25 @@ export interface ProtectionStatus {
   interrupted: string[]
   /** Temporary decrypted copies that exist right now. */
   staged: number
+  /** Every protected area (the shared password and each folder with its own), by neutral label. */
+  areas: ProtectedArea[]
+  /** A lock was asked for and is waiting for a job or import to let go of its files. */
+  closing: boolean
+  /** Jobs paused because an area they read was locked. */
+  waitingJobs: number
+  autoLock: AutoLock
+}
+
+export interface ProtectedArea {
+  id: string
+  label: string
+  kind: 'shared' | 'separate'
+  unlocked: boolean
+  recovery: boolean
+  /** The area this one sits inside (unlock that first). */
+  parent: string | null
+  /** The folder that opens it, when visible. */
+  folderId: string | null
 }
 
 export interface LibrarySnapshot {

@@ -25,7 +25,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C2 Library organization/references/titles/views
 - [x] C3 Preparation/caches/duplicates
 - [x] C4 Shared-password encrypted folders and access layer
-- [ ] C5 Independent folder passwords and locks
+- [x] C5 Independent folder passwords and locks
 - [ ] C6 Individual project protection
 - [ ] C7 Whole-Library encryption/migrations
 - [ ] C8 Protected outputs/backups/restore/relocation
