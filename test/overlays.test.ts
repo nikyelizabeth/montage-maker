@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectiveArrangement, resolveEffects, storePicks, type OverlayRule, type Scoped } from '../src/shared/montage/effects'
-import { setClipFields } from '../src/shared/montage/edit'
+import { setClipFields, splitClip } from '../src/shared/montage/edit'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { clipPlaces, layerFrames, layersOverClip, placeLayers } from '../src/shared/montage/layers'
 import type { Layer, OverlayLook } from '../src/shared/montage/model'
@@ -112,6 +112,32 @@ test('a clip overlay follows its clip through moves and trims, cut to its panel'
   // Gone with its clip.
   lane.clips.splice(2, 1)
   assert.equal(placeLayers({ ...p, arrangement: a }, a).length, 0)
+})
+
+test('splitting a clip: its own overlay stays on the first half; rule overlays continue on both halves', () => {
+  const rule: Scoped<OverlayRule> = { mode: 'override', value: { pick: 'random', options: [[look('hearts')], [look('circles')]] } }
+  const p = project({ effects: { overlay: rule } })
+  const a = structuredClone(p.arrangement)
+  const scene = a.scenes[0]
+  const lane = scene.panels[1]
+  const clip = lane.clips[0]
+  const fps = 30
+  a.layers = [{ id: 'L1', name: 'Hearts', preset: { kind: 'hearts' }, target: 'clip', clip: clip.id, start: 0, duration: 60, x: 0, y: 0, w: 1, h: 1 }]
+  const r = resolveEffects(a, p.render, p.seed)
+  storePicks(a, r.made, r.stale)
+  const whole = clipPlaces(a, fps).get(clip.id)!
+  const at = clip.start + 1
+  const right = splitClip(a, { scene: scene.id, panel: lane.id, clip: clip.id }, at, fps, p.media.find((m) => m.id === clip.sourceId))
+  assert.ok(right)
+  const left = clipPlaces(a, fps).get(clip.id)!
+  assert.equal(left.f0, whole.f0)
+  assert.equal(left.f1, whole.f0 + fps)
+  assert.deepEqual(layerFrames(a.layers[0], a, fps), { f0: left.f0, f1: left.f1 }, 'ends at the cut')
+  const halves = effectiveArrangement({ ...p, arrangement: a }).scenes[0].panels[1].clips
+  const look0 = halves.find((c) => c.id === clip.id)!.overlays
+  const look1 = halves.find((c) => c.id === right!.clip)!.overlays
+  assert.ok(look0?.length, 'first half keeps its rule overlay')
+  assert.deepEqual(look1, look0, 'second half shows the same pick')
 })
 
 test('overlay rules: weighted random with no repeats and every 2nd clip, Replace / Add / Off down the scopes, picks kept', () => {

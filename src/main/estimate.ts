@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readdir, rm, stat, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
@@ -11,7 +11,7 @@ import { overlayPaths } from './overlays'
 import { describeBatch, formatEncoderNow, sampleBatch, type BatchStats } from './render'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
-import { workRoot } from './work'
+import { testFree, workRoot } from './work'
 import {
   audioBps,
   BASIS_LABELS,
@@ -211,22 +211,6 @@ async function signaturesFor(paths: string[], signal: AbortSignal): Promise<{ ma
 }
 
 // ---------- drives ----------
-
-/**
- * Test only: `MONTAGE_TEST_DISK` names a JSON file like {"C:": 2e9, "D:": "unavailable"} that
- * overrides free space per drive (re-read on every check). Honoured only with a throwaway data folder.
- */
-function testFree(name: string): number | null | undefined {
-  const file = process.env['MONTAGE_USER_DATA'] ? process.env['MONTAGE_TEST_DISK'] : undefined
-  if (!file || !existsSync(file)) return undefined
-  try {
-    const v = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[name.toUpperCase()]
-    if (v === 'unavailable') return null
-    return typeof v === 'number' ? v : undefined
-  } catch {
-    return undefined
-  }
-}
 
 export interface DriveInfo {
   id: string
@@ -486,7 +470,7 @@ export async function spaceProblem(perBatch: SpaceItem[][], outputDir: string, r
   const bad = needs.find((n) => n.status === 'insufficient')
   if (!bad) return null
   const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`)
-  return `Not enough disk space on ${bad.name}: at least ${size(bad.need.low)} is needed with ${size(CRITICAL_FREE)} left over, and ${size(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free.`
+  return `Not enough disk space on ${bad.name} (at least ${size(bad.need.low)} is needed with ${size(CRITICAL_FREE)} left over, and ${size(Math.max(0, (bad.free ?? 0) - bad.reserved))} is free).`
 }
 
 /** Space items for one workload with the current measurements (for checks during a job). */

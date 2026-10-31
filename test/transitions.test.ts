@@ -155,6 +155,14 @@ test('clamping: a shaped transition too long for its clips plays as a cut, and n
   assert.deepEqual(trims(2), { head: 0, tail: 15 })
 })
 
+test('a transition kind this version does not know (hand-edited or newer file) plays as a dissolve', () => {
+  const odd = { kind: 'crossDissolve', duration: 0.5 } as unknown as Transition
+  const j = laneJoins([{ start: 0, duration: 2, hold: 0 }, { start: 2, duration: 2, hold: 0, transition: odd }], 30, CUT)
+  assert.equal(j.joins.length, 1)
+  assert.equal(j.joins[0].kind, 'dissolve')
+  assert.equal(j.joins[0].params, undefined)
+})
+
 function project(over: Partial<RenderSettings> = {}, n = 40): Project {
   const media: MediaItem[] = Array.from({ length: n }, (_, i) => ({
     id: `m${i}`,

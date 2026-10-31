@@ -39,7 +39,10 @@ export const TX_PIPELINE = 1
 
 export type ShapedKind = Exclude<TransitionKind, 'cut' | 'dissolve' | 'fade'>
 
-export const isShaped = (k: TransitionKind): k is ShapedKind => k !== 'cut' && k !== 'dissolve' && k !== 'fade'
+const SHAPED: ReadonlySet<string> = new Set<ShapedKind>(['spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse'])
+
+/** False for kinds this version doesn't know (a hand-edited or newer file); those play as a dissolve. */
+export const isShaped = (k: TransitionKind): k is ShapedKind => SHAPED.has(k)
 
 // Full precision, so every form computes exactly the same numbers.
 const fmt = (v: number): string => String(v)

@@ -594,10 +594,13 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
       panels.forEach((p) => labelFor.set(p, `[s${p}]`))
     }
   }
+  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
+  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
+  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
   lanes.forEach((lane) => {
     // Offsets are whole frames, matching the frame-exact lanes.
     const offset = Math.round(lane.offset * s.fps)
-    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},setpts=PTS-STARTPTS${FLIPS[lane.flip]}[p${lane.panel}]`)
+    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}[p${lane.panel}]`)
   })
   const plain = isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
   if (plain) {

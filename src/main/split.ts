@@ -386,7 +386,13 @@ export function pieceArgs(
     // Half a millisecond short, so a packet starting right at the next cut (sound cut on packet edges) stays out.
     // The last piece runs to the end of the file.
     const until = piece.to < src.duration - 0.0005 ? ['-t', sec(piece.to - base - 0.0005)] : []
-    const args = [...ss, '-i', src.path, ...shifted, '-c', 'copy', ...maps, ...drops, ...until, '-avoid_negative_ts', 'make_zero', ...meta, ...(mp4 ? ['-movflags', '+faststart'] : []), out]
+    // Timestamps move to count from the cut itself. Zeroing the first one instead would push the picture back
+    // by the B-frame delay (an empty lead-in of up to a few frames); MP4/MOV keep the small negative times in
+    // edit lists, other containers shift by at most the sound packet that straddles the cut.
+    const zero = keepsVideo
+      ? [...(head ? ['-output_ts_offset', sec(base - piece.at)] : []), '-avoid_negative_ts', mp4 ? 'disabled' : 'make_non_negative']
+      : ['-avoid_negative_ts', 'make_zero']
+    const args = [...ss, '-i', src.path, ...shifted, '-c', 'copy', ...maps, ...drops, ...until, ...zero, ...meta, ...(mp4 ? ['-movflags', '+faststart'] : []), out]
     return { args, frames, label: 'copy' }
   }
   const cfr = keepsVideo && !!src.fps && !src.vfr

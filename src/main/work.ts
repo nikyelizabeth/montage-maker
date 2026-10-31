@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -28,10 +28,28 @@ export async function cleanStaleWork(): Promise<void> {
   }
 }
 
+/**
+ * Test only: `MONTAGE_TEST_DISK` names a JSON file like {"C:": 2e9, "D:": "unavailable"} that
+ * overrides free space per drive (re-read on every check). Honoured only with a throwaway data folder.
+ */
+export function testFree(name: string): number | null | undefined {
+  const file = process.env['MONTAGE_USER_DATA'] ? process.env['MONTAGE_TEST_DISK'] : undefined
+  if (!file || !existsSync(file)) return undefined
+  try {
+    const v = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)[name.toUpperCase()]
+    if (v === 'unavailable') return null
+    return typeof v === 'number' ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Free bytes on the drive holding `dir` (or its nearest existing parent). */
 export async function freeBytes(dir: string): Promise<number> {
   let p = path.resolve(dir)
   while (!existsSync(p) && path.dirname(p) !== p) p = path.dirname(p)
+  const override = testFree(path.parse(p).root.replace(/[\\/]+$/, ''))
+  if (override !== undefined) return override ?? Number.POSITIVE_INFINITY
   const s = await statfs(p).catch(() => null)
   return s ? s.bavail * s.bsize : Number.POSITIVE_INFINITY
 }
@@ -52,7 +70,7 @@ export async function checkSpace(needs: { dir: string; bytes: number }[]): Promi
     const free = await freeBytes(m.dir)
     if (free < want) {
       const gb = (n: number): string => `${(n / 1e9).toFixed(1)} GB`
-      return `Not enough disk space on ${path.parse(path.resolve(m.dir)).root}: about ${gb(want)} needed, ${gb(free)} free.`
+      return `Not enough disk space on ${path.parse(path.resolve(m.dir)).root} (about ${gb(want)} needed, ${gb(free)} free).`
     }
   }
   return null

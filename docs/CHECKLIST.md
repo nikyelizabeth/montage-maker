@@ -17,7 +17,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] A11 Split / Trim workspace (fast and precise)
 
 ## Phase B
-- [ ] B1 Verification matrix (spec section 16), estimated vs actual
+- [x] B1 Verification matrix (spec section 16), estimated vs actual
 - [ ] B2 Packaged 1.1.0 (NSIS + zip), tag, stable branch, dev worktree, release notes
 
 ## Phase C (planned only; not started until requested)
