@@ -6,6 +6,7 @@ import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
 import {
+  DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
   type AppSettings,
   type AssignMode,
@@ -48,6 +49,9 @@ import { PreferencesDialog } from './components/PreferencesDialog'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
+import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
+import { assetToMedia, assetToTrack, forgetLibrary, refreshLibrary, useLibraryTitles } from './store/library'
+import type { AssetView } from '../../shared/library'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { onMonitor, setMonitor } from './preview/monitor'
 
@@ -91,6 +95,7 @@ export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
   const project = doc.project
+  useLibraryTitles()
   const { media, audio, panels } = project
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
@@ -113,6 +118,7 @@ export default function App(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [focusPreview, setFocusPreview] = useState(false)
+  const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -129,6 +135,11 @@ export default function App(): React.JSX.Element {
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
   unlockedRef.current = unlocked
+
+  useEffect(() => {
+    if (unlocked) void refreshLibrary()
+    else forgetLibrary()
+  }, [unlocked])
 
   /** Flags library items whose files are gone (checked in batches in the main process). */
   const checkMissing = useCallback(async (m: MediaItem[], a: AudioTrack[]) => {
@@ -439,6 +450,26 @@ export default function App(): React.JSX.Element {
     setNotice(`${count.toLocaleString()} library items now use the converted files. The originals are untouched.`)
   }, [media, setMedia])
 
+  /** Adds Library items to the project: pictures and videos to the media, sound files to the music. */
+  const addAssets = useCallback(
+    (assets: AssetView[], as: 'media' | 'music' | 'auto' = 'auto') => {
+      const items = as === 'music' ? [] : assets.flatMap((a) => (a.kind === 'audio' ? [] : [assetToMedia(a)].filter((m): m is MediaItem => !!m)))
+      const tracks = assets.flatMap((a) => (as === 'music' || a.kind === 'audio' ? [assetToTrack(a)].filter((t): t is AudioTrack => !!t) : []))
+      if (!items.length && !tracks.length) return setNotice('Nothing there can be added (locked, or not a picture, video or sound).')
+      store.edit('Add from Library', (d) => {
+        if (items.length) d.media = castDraft(store.getState().project.media.concat(items))
+        if (tracks.length) d.audio = castDraft(store.getState().project.audio.concat(tracks))
+      })
+      void window.api.library.op({ op: 'touch', ids: assets.map((a) => a.id) })
+      const counted = (n: number, one: string, many: string): string => (n ? `${n.toLocaleString()} ${n === 1 ? one : many}` : '')
+      setNotice(
+        `Added ${counted(items.length, 'item', 'items')}${items.length && tracks.length ? ' and ' : ''}${counted(tracks.length, 'music track', 'music tracks')} from the Library.`
+      )
+      if (layoutRef.current > 1 && items.length) setAssign({ ids: items.map((m) => m.id), title: `Add ${items.length.toLocaleString()} new items to panels` })
+    },
+    []
+  )
+
   const applyAssign = (targets: number[], mode: AssignMode): void => {
     if (!assign) return
     setMedia('Assign to panels', (m) => assignItems(m, new Set(assign.ids), targets, mode))
@@ -607,9 +638,39 @@ export default function App(): React.JSX.Element {
         onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
         onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
         onRelink={(ids) => void startRelink(ids)}
+        onFromLibrary={() =>
+          setPicker({
+            title: 'Add to project',
+            multiple: true,
+            accept: (a) => a.kind !== 'audio' && !!a.path,
+            onPick: (assets) => {
+              setPicker(null)
+              addAssets(assets, 'media')
+            },
+            onCancel: () => setPicker(null)
+          })
+        }
       />
     ),
-    music: <AudioPanel audio={audio} onChange={(next) => setAudio('Edit music', next)} onImport={importPaths} />,
+    music: (
+      <AudioPanel
+        audio={audio}
+        onChange={(next) => setAudio('Edit music', next)}
+        onImport={importPaths}
+        onFromLibrary={() =>
+          setPicker({
+            title: 'Add to music',
+            multiple: true,
+            accept: (a) => !!a.path && (a.kind === 'audio' || (a.kind === 'video' && !!a.hasAudio)),
+            onPick: (assets) => {
+              setPicker(null)
+              addAssets(assets, 'music')
+            },
+            onCancel: () => setPicker(null)
+          })
+        }
+      />
+    ),
     preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} />,
     selectedPanel,
     onSelectPanel: setSelectedPanel,
@@ -690,6 +751,34 @@ export default function App(): React.JSX.Element {
             setNotice(msg)
             setView('jobs')
           }}
+          onFromLibrary={() =>
+            setPicker({
+              title: 'Open in Split / Trim',
+              multiple: false,
+              accept: (a) => !!a.path && (a.kind === 'video' || a.kind === 'audio'),
+              onPick: ([a]) => {
+                setPicker(null)
+                if (a?.path) void openSplitFile(a.path)
+              },
+              onCancel: () => setPicker(null)
+            })
+          }
+        />
+      )}
+      {view === 'library' && (
+        <LibraryView
+          prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
+          onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
+          onAddToProject={(assets) => addAssets(assets)}
+          onNotice={setNotice}
+        />
+      )}
+      {picker && (
+        <LibraryPickerDialog
+          picker={picker}
+          prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
+          onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
+          onNotice={setNotice}
         />
       )}
       {view === 'jobs' && (

@@ -113,6 +113,16 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - `src/main/library/store.ts`: `library.json` (mode, protected-area labels and key wraps only), `index-plain.json`, one MMENC2-encrypted `index-<domain>.bin` per protected area, `objects/` with random names. Migrations only add missing fields, back the old file up into `backups/` first, and refuse files from a newer version. The Library folder is created only when asked for.
   - Projects: media items and music tracks have an optional `assetId` (absent unless added from the Library).
   - `writeAtomic` and the recovery-key helpers moved to `atomic.ts` / `recoverykey.ts` (no behaviour change) so the new modules run under the unit tests without Electron.
+- C2: the Library tab (unencrypted Library only; protected folders come in C4–C5).
+  - A permanent Library tab after Montage. Without a Library it explains what it is, shows the folder (`<data>\library` with `MONTAGE_USER_DATA`, otherwise `Documents\Montage Maker Dev Library` / `Montage Maker Library`) and free space, and creates nothing until "Create the Library here" (or "Choose another folder…", which opens a Library already there).
+  - Places: All media, Favourites, Recently used (added to a project), Finished exports (every finished export is listed automatically as a reference, the file staying where it was saved), Not in a folder; nested folders (new subfolder, rename, move, remove when empty; a folder can't go inside itself) and collections (reference items without copying them). Items can be dragged onto folders, Favourites and collections.
+  - Import files or folders (optionally with subfolders) or drop them on the tab. Every import asks, with no default and Cancel focused, whether to leave the files where they are (the Library remembers the path) or copy them into the Library. Copies are streamed, hashed, written as `.part`, synced, re-read and compared with the source's hash, and only then renamed and listed; the source is only read. Progress, cancel (the file being copied is dropped), and Retry for files that failed. Files already listed by path are not listed twice.
+  - Search over titles, file names and tags; filters by type, state (being prepared, needs attention, missing, exact duplicates by hash), protection (when not unencrypted), tag and favourites; sort by title, file name, import date, capture date, file date, type, length, dimensions, size or state, either direction; grouping by month; grid (thumbnail size slider), table (nine columns; "(file)" marks file dates used where no capture date is known) and list views. Click, Ctrl+click, Shift+click and select-all; the Selected menu sets favourites, tags, the Library title, folder and collections, shows the file in Explorer or removes items. View, sort, grouping and thumbnail size are remembered.
+  - Library titles: a shared title kept with the item (the file keeps its name). Projects show it unless they give their own (order: project title, Library title, file name), and update when it changes.
+  - "From Library…" in Media, Music (sound files and videos with sound) and Split / Trim; "Add to project" in the tab. Items added this way carry the Library id.
+  - Known uses: saving or opening a project records which Library items it uses. An encrypted project (app encryption on) is never recorded in the unencrypted index.
+  - Removing: the dialog separates items only listed (files untouched) from copies kept inside the Library (moved to `removed/` and kept until "empty removed items", which asks first), lists the known projects that use them and says that unknown projects may still use them. Missing files are detected when the tab opens; "Relink N missing…" looks for them in a chosen folder.
+  - Fixed on the way (also present in 1.1): saved layout, overlay, text and filter presets were dropped when settings were loaded, so they did not survive a restart; `loadSettings` now keeps saved fields it has no specific check for.
 
 ## Verification log
 - A0: typecheck clean, 93/93 tests, build succeeds. Development build launched: app name and window title "Montage Maker Dev"; the test override `MONTAGE_USER_DATA` still wins. The stable build's paths are checked in B2 (packaged).
@@ -241,6 +251,13 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - `test/chunked.test.ts` (12): round trips at 0, 1, chunk−1, chunk, chunk+1 and several chunks; fresh ciphertext each time; a changed byte in the first, a middle and the last chunk; two chunks swapped; a middle chunk removed; cut at a chunk boundary (final chunk missing), inside the last chunk and to the bare header; appended bytes, an appended chunk and another file's chunk spliced in; every header field changed; wrong key; random-access ranges across chunk edges; a cut file refused on open; a locked domain refused; a cancelled encryption leaves no file.
   - `test/keyring.test.ts` (10): password only, wrap bound to its domain, rewrap on password change with old ciphertext still readable, recovery scoped to its own domain (and accepted lower-case with spaces), replaced recovery key, nested separate domain, lock zeroes the key after listeners run (even if one throws), App domain from the vault, verify without unlocking, calibration bounds.
   - `test/library.test.ts` (6): inherit resolution, no weaker children, locked areas absent from every list, protection states, additive migrations refusing newer versions, and the store: protected index encrypted (no file name or title readable in it or in `library.json`), locked index refused and invisible, backup taken before a migration.
+- C2: typecheck clean (also with unused-code checks), 204/204 tests (11 new in `test/library-ops.test.ts`: folders and cycles, a protected subfolder's own index, cross-area moves refused, titles / favourites / tags, collections and removal, project uses per area, encrypted projects kept out of the unencrypted index, queries and sorting, month groups, title order, verified copies), build succeeds.
+  - In the app (dev build, isolated data `%TEMP%\mm-c\data`, disposable copies of synthetic media; dialogs stubbed in the main process): the tab before a Library exists (nothing created until Create); created; a folder of 6 files with a subfolder imported by reference (videos, photos, an MP3); a WAV imported as a copy, whose stored SHA-256 matched the original's; folders nested, a folder moved into its own child refused, a non-empty folder's removal refused; favourites, tags (lower-cased, no duplicates), a Library title and a collection; folder view with and without subfolder items (3 / 1); search by tag and by title; table view grouped by month.
+  - Two items added to the project showed the Library title there; changing a Library title updated the open project at once and after a reload. Saving the project recorded both uses. The media picker listed only photos and videos; the music picker sound and videos with sound, and adding from it put the MP3 in the music.
+  - Removing a referenced item and a copy: the dialog listed the known project; the copy moved to `removed/`, the collection lost the item, originals untouched. Emptying (in-app confirmation, Cancel focused) deleted the two removed copies only.
+  - A finished export was listed under Finished exports automatically. Moved by hand, it showed as missing; Relink on the folder it was moved to found it.
+  - Copy import of a 214 MB file cancelled at 55 MB: nothing listed, no partial file left.
+  - Saved presets and Library view preferences survived a restart.
 
 ## Unresolved issues
 - Batch videos after the first derive their picks from seed + batch number (deterministic) rather than storing them.
@@ -262,7 +279,7 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - Effect samples: the CSS fallback (no WebGL2) was not tested; an overlay pool's sample shows its first preset only.
 - Each effect card has an (i) help tip; the help text was reviewed in the code, not with a user.
 - Effect editing was timed in the dev build with the test harness, not on a slower machine.
-- Titles live in each project; there is no shared Library title yet (Phase C). Convert lists files from its own scan, so it shows file names unless the item carries a title.
+- Titles live in each project (on `develop`, C2 adds a shared Library title that projects show unless they give their own). Convert lists files from its own scan, so it shows file names unless the item carries a title.
 - The added-files bar appears together with the existing "Add new items to panels" dialog; the bar stays until dismissed, so titles can be given after placing the files.
 - Library search filters media cards; the audio track list is not filtered by search.
 - That export output is unchanged by titles is argued from the hashes (unit tests), not by re-exporting after a rename.
@@ -305,5 +322,14 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - The scrypt cost is calibrated on the machine that sets a password; a much slower PC opening the same Library takes proportionally longer (2^18 needs 256 MB of memory while unlocking).
   - Folder and asset ids in the unencrypted index and collection membership by id are visible without a password (counts and structure, not names); a locked area's label, existence and key wraps are in `library.json`.
 
+- C2:
+  - The unencrypted Library index holds file paths, titles, tags and the names and paths of (unencrypted) projects using its items in plain text, as an unencrypted Library must; the app's encryption does not cover it. Protected folders (C4–C5) and whole-Library encryption (C7) are the protected options.
+  - Not tested in the app: dropping files from Explorer (a test can't create real file drops), drag-and-drop between items and places, Split / Trim's picker, keyboard-only use of the tab, very large Libraries (the grid is virtualised as the project's media list is; not measured).
+  - Copy imports don't skip a file whose identical copy is already in the Library (exact duplicates are found and consolidated in C3). A crash between a copy's rename and the next index save (at most 2 s) would leave an unlisted object file; cleanup of such files is not built yet.
+  - The import's file scan uses the existing metadata cache, which stores paths in app data; encrypted imports (C4) must not use it.
+  - Known uses come only from projects saved or opened since the Library existed; uses of encrypted projects are not recorded for unencrypted items, so removal can't name them (the dialog says so).
+  - Sidebar counts in a picker count all items, not only the kinds the picker accepts.
+  - A test export without a stubbed folder went to the development build's default output folder (`Videos\Montage Maker Dev`); it was moved into the disposable output folder for the relink test.
+
 ## Next steps
-- Phase C is in progress on `develop` (C1 done). Next: C2, the Library tab.
+- Phase C is in progress on `develop` (C1–C2 done). Next: C3, background preparation and duplicates.

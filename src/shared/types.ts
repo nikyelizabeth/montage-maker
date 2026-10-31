@@ -5,6 +5,7 @@ import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
+import type { LibrarySort } from './library'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -420,7 +421,23 @@ export interface UiPrefs {
   recent: string[]
   /** Listening volume of the preview (dB). Never part of a project or an export. */
   monitor?: { db: number; mute: boolean }
+  /** How the Library tab was last shown. */
+  library?: LibraryPrefs
 }
+
+export interface LibraryPrefs {
+  view: 'grid' | 'table' | 'list'
+  /** Thumbnail width in the grid (CSS pixels). */
+  thumb: number
+  sort: LibrarySort
+  desc: boolean
+  /** Group by month (date sorts). */
+  group: boolean
+  /** Folders show what's in their subfolders too. */
+  deep: boolean
+}
+
+export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = { view: 'grid', thumb: 160, sort: 'imported', desc: true, group: false, deep: true }
 
 /** The listening volume's lowest setting; at or below it the preview is silent. */
 export const MONITOR_MIN_DB = -40
@@ -460,6 +477,8 @@ export interface AppSettings {
   exportPresets?: ExportPreset[]
   /** Filter looks (one filter or several in order) saved from the effect editors. */
   filterPresets?: FilterPreset[]
+  /** Library folder; unset uses the default (Documents, or the test data folder). */
+  libraryDir?: string
 }
 
 export interface FilterPreset {

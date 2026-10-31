@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename } from 'node:fs/promises'
 import path from 'node:path'
 import {
   emptyIndex,
@@ -140,13 +140,29 @@ export class LibraryStore {
     )
   }
 
-  /** A fresh random object name; says nothing about the file it will hold. */
-  static newObjectName(): string {
-    return randomBytes(16).toString('hex')
+  /**
+   * A fresh random object name. Unencrypted copies keep their extension so players and FFmpeg
+   * recognise them; encrypted ones get none, so the name says nothing about the file.
+   */
+  static newObjectName(ext = ''): string {
+    const clean = /^\.[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : ''
+    return randomBytes(16).toString('hex') + clean
   }
 
   objectPath(name: string): string {
     return path.join(this.root, 'objects', name.slice(0, 2), name)
+  }
+
+  /** Files taken out of the Library wait here until "Empty removed items". */
+  get removedDir(): string {
+    return path.join(this.root, 'removed')
+  }
+
+  async moveToRemoved(name: string): Promise<void> {
+    const from = this.objectPath(name)
+    if (!existsSync(from)) return
+    await mkdir(this.removedDir, { recursive: true })
+    await rename(from, path.join(this.removedDir, name))
   }
 
   static newId(): string {

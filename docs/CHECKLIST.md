@@ -22,7 +22,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 
 ## Phase C (on `develop`, development identity)
 - [x] C1 Protection/data model and migrations
-- [ ] C2 Library organization/references/titles/views
+- [x] C2 Library organization/references/titles/views
 - [ ] C3 Preparation/caches/duplicates
 - [ ] C4 Shared-password encrypted folders and access layer
 - [ ] C5 Independent folder passwords and locks

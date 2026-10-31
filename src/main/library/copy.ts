@@ -1,0 +1,55 @@
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+
+/** SHA-256 of a file, read in a stream (bounded memory). */
+export async function hashFile(file: string, signal?: AbortSignal): Promise<string> {
+  const h = createHash('sha256')
+  await pipeline(createReadStream(file, { highWaterMark: 1 << 20 }), async function* (src: AsyncIterable<Buffer>) {
+    for await (const chunk of src) {
+      if (signal?.aborted) throw new Error('Cancelled.')
+      h.update(chunk)
+    }
+  })
+  return h.digest('hex')
+}
+
+/**
+ * Copies `src` to `dst` without loading it into memory: written to `dst.part`, flushed, read back and
+ * compared by SHA-256 with what was read from the source, then renamed. A failure or cancel removes
+ * the partial copy; the source is only ever read.
+ */
+export async function copyVerified(src: string, dst: string, opts: { signal?: AbortSignal; onBytes?: (n: number) => void } = {}): Promise<{ sha256: string; size: number }> {
+  const before = await stat(src)
+  const tmp = `${dst}.part`
+  await mkdir(path.dirname(dst), { recursive: true })
+  const h = createHash('sha256')
+  let size = 0
+  try {
+    const tap = new Transform({
+      transform(chunk: Buffer, _enc, cb) {
+        if (opts.signal?.aborted) return cb(new Error('Cancelled.'))
+        h.update(chunk)
+        size += chunk.length
+        opts.onBytes?.(chunk.length)
+        cb(null, chunk)
+      }
+    })
+    await pipeline(createReadStream(src, { highWaterMark: 1 << 20 }), tap, createWriteStream(tmp))
+    const fh = await open(tmp, 'r+')
+    await fh.sync()
+    await fh.close()
+    const sha256 = h.digest('hex')
+    const after = await stat(src)
+    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs || size !== before.size) throw new Error('The file changed while it was being copied.')
+    if ((await hashFile(tmp, opts.signal)) !== sha256) throw new Error('The copy did not match the original (disk error?).')
+    await rename(tmp, dst)
+    return { sha256, size }
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => {})
+    throw err
+  }
+}

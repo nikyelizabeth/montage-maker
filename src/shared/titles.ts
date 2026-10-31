@@ -10,15 +10,25 @@ import type { Arrangement } from './montage/model'
 export interface Titled {
   name: string
   title?: string
+  /** Library asset it comes from; its Library title is the default when the project gives none. */
+  assetId?: string
 }
+
+let libraryTitles: (assetId: string) => string | undefined = () => undefined
+
+/** The renderer registers the open Library's titles here (nothing is registered in the main process). */
+export function setLibraryTitles(fn: (assetId: string) => string | undefined): void {
+  libraryTitles = fn
+}
+
+const libraryTitleOf = (source: Titled | null | undefined): string | undefined => (source?.assetId ? libraryTitles(source.assetId) : undefined)
 
 /**
  * What to call one use of a source: the use's own title (a clip on the timeline or a piece of
- * music), then the source's title in this project, then a shared Library title (reserved: there is
- * no Library yet), then the file name.
+ * music), then the source's title in this project, then its shared Library title, then the file name.
  */
 export function displayTitle(source: Titled | null | undefined, instance?: { title?: string } | null, library?: string | null): string {
-  return instance?.title || source?.title || library || source?.name || ''
+  return instance?.title || source?.title || library || libraryTitleOf(source) || source?.name || ''
 }
 
 /** The title to store for what was typed: none when it's empty or just the file name again. */
@@ -58,6 +68,6 @@ export function untitled<P extends { media: Titled[]; audio: Titled[]; arrangeme
 /** Search: every word appears in the title or the file's path (or name). */
 export function matchesWords(words: string[], source: Titled & { path?: string }, instance?: { title?: string } | null): boolean {
   if (!words.length) return true
-  const hay = `${source.path ?? source.name}\n${source.title ?? ''}\n${instance?.title ?? ''}`.toLowerCase()
+  const hay = `${source.path ?? source.name}\n${source.title ?? ''}\n${instance?.title ?? ''}\n${libraryTitleOf(source) ?? ''}`.toLowerCase()
   return words.every((w) => hay.includes(w))
 }

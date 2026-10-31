@@ -8,9 +8,10 @@ interface Props {
   audio: AudioTrack[]
   onChange: (audio: AudioTrack[]) => void
   onImport: (paths: string[]) => void
+  onFromLibrary?: () => void
 }
 
-export function AudioPanel({ audio, onChange, onImport }: Props): React.JSX.Element {
+export function AudioPanel({ audio, onChange, onImport, onFromLibrary }: Props): React.JSX.Element {
   const move = (i: number, dir: -1 | 1): void => {
     const j = i + dir
     if (j < 0 || j >= audio.length) return
@@ -28,6 +29,11 @@ export function AudioPanel({ audio, onChange, onImport }: Props): React.JSX.Elem
         </h2>
         <div className="row">
           <button onClick={async () => onImport(await window.api.pickFiles('audio'))}>Add music</button>
+          {onFromLibrary && (
+            <button title="Pick sound files (or the sound of videos) kept in the Library" onClick={onFromLibrary}>
+              From Library…
+            </button>
+          )}
           <button disabled={audio.length === 0} onClick={() => onChange([])}>
             Clear
           </button>

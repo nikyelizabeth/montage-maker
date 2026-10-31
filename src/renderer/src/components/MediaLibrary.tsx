@@ -4,6 +4,7 @@ import { formatTime, itemDuration } from '../../../shared/timeline'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { useSelection } from '../selection'
+import { useLibraryTitles } from '../store/library'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { FilterBar } from './FilterBar'
@@ -23,6 +24,7 @@ interface Props {
   onShuffle: () => void
   onAssign: (ids: string[]) => void
   onRelink: (ids: string[]) => void
+  onFromLibrary?: () => void
 }
 
 type Tab = 'all' | 'shared' | number
@@ -44,7 +46,7 @@ export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: (
   )
 }
 
-export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink }: Props): React.JSX.Element {
+export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink, onFromLibrary }: Props): React.JSX.Element {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropActive, setDropActive] = useState(false)
   const [tab, setTab] = useState<Tab>('all')
@@ -136,6 +138,11 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         <div className="row">
           <button onClick={async () => onImport(await window.api.pickFiles('media'))}>Add files</button>
           <button onClick={async () => onImport(await window.api.pickFolder(), recursive)}>Add folder</button>
+          {onFromLibrary && (
+            <button title="Pick photos, GIFs and videos kept in the Library (their Library titles show unless you rename them here)" onClick={onFromLibrary}>
+              From Library…
+            </button>
+          )}
           <label className="check small" title="Also add files inside subfolders">
             <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
             subfolders
@@ -272,6 +279,7 @@ interface CardProps {
 }
 
 const Card = memo(function Card({ item, index, selected, dragging, layout, duration, h }: CardProps) {
+  useLibraryTitles()
   const shared = !item.panels.some((p) => p < layout)
   return (
     <div
@@ -296,7 +304,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         <span className="index">{index + 1}</span>
         <button
           className="remove"
-          title="Remove from library (the file stays on disk)"
+          title={item.assetId ? 'Remove from this project (it stays in the Library)' : 'Remove from this project (the file stays on disk)'}
           onClick={(e) => {
             e.stopPropagation()
             h.remove(item.id)

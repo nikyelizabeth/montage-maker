@@ -50,6 +50,8 @@ import {
   holdQueue,
   initJobs,
   jobOutputs,
+  onJobDone,
+  renderOutputs,
   jobProblems,
   listJobs,
   pauseJob,
@@ -67,6 +69,25 @@ import {
 import { probeSplitSource } from './split'
 import { cleanSplitSettings } from '../shared/split'
 import { keyring } from './keyring'
+import {
+  addOutputs,
+  cancelImport,
+  checkLibraryMissing,
+  configureLibrary,
+  createLibrary,
+  currentLibrary,
+  emptyRemoved,
+  libraryDir,
+  libraryDirChanged,
+  onLibraryChange,
+  recordProjectUse,
+  relinkAssets,
+  runOp,
+  snapshot as librarySnapshot,
+  startImport,
+  type ImportHow
+} from './library/service'
+import type { LibraryOp } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -178,9 +199,17 @@ async function sendPendingProject(): Promise<void> {
     const project = normalizeProject((await readProjectFile(file)) as Partial<Project>)
     win.webContents.send('project:loaded', { project, filePath: file } satisfies OpenedProject)
     await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    void noteLibraryUse(file, project)
   } catch {
     // Not a readable project file; start empty.
   }
+}
+
+/** Remembers which Library assets a saved or opened project uses (for "used in" and safe removal). */
+async function noteLibraryUse(file: string, project: Project): Promise<void> {
+  const ids = [...project.media, ...project.audio, ...(project.layerMedia ?? [])].flatMap((m) => (m.assetId ? [m.assetId] : []))
+  const name = path.basename(file).replace(/(\.montage)?\.json$/i, '')
+  await recordProjectUse(file, name, [...new Set(ids)], isEncrypted()).catch(() => {})
 }
 
 function createWindow(): void {
@@ -253,7 +282,9 @@ function exportRequest(v: unknown): ExportRequest {
 
 function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
-  handle('settings:set', async (_e, next: AppSettings) => {
+  handle('settings:set', async (_e, incoming: AppSettings) => {
+    // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
+    const next = { ...incoming, libraryDir: settings?.libraryDir }
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
@@ -385,7 +416,7 @@ function registerIpc(): void {
     const inside = (dir: string): boolean =>
       paths.some((p) => path.resolve(p).toLowerCase().startsWith(path.resolve(dir).toLowerCase()))
     // The output folder is skipped unless the user explicitly picked something inside it.
-    const exclude = [app.getPath('userData'), workRoot(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
+    const exclude = [app.getPath('userData'), workRoot(), libraryDir(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
     void scanPaths(scanId, paths, recursive, exclude, abort.signal, {
       onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('scan:progress', p),
       onPage: (p) => !e.sender.isDestroyed() && e.sender.send('scan:page', p)
@@ -407,6 +438,44 @@ function registerIpc(): void {
     return relink(items, res.filePaths[0], new AbortController().signal)
   })
 
+  handle('library:snapshot', () => librarySnapshot())
+  handle('library:create', async () => {
+    await createLibrary()
+    return librarySnapshot()
+  })
+  handle('library:chooseDir', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Library folder (an existing Library there is opened; nothing is moved)',
+      defaultPath: libraryDir(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const current = await ensureSettings()
+    if (!current) return null
+    settings = { ...current, libraryDir: res.filePaths[0] }
+    await saveSettings(settings)
+    libraryDirChanged()
+    return res.filePaths[0]
+  })
+  handle('library:op', async (_e, op: LibraryOp) => {
+    const r = await runOp(op)
+    return { error: r.error, created: r.created }
+  })
+  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean) => {
+    if (how !== 'reference' && how !== 'copy') throw new Error('Choose reference or copy.')
+    return startImport(paths.map(str), how, folderId ? str(folderId) : null, !!recursive, 'import', (p) => {
+      if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
+    })
+  })
+  handle('library:cancelImport', (_e, id: number) => cancelImport(Number(id)), true)
+  handle('library:checkMissing', () => checkLibraryMissing())
+  handle('library:relink', async (_e, ids: string[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Find moved Library files in…', properties: ['openDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return relinkAssets(ids.map(str), res.filePaths[0])
+  })
+  handle('library:emptyRemoved', () => emptyRemoved())
+
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
   handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null } = {}) => {
     const plain = !!opts.plain
@@ -426,6 +495,7 @@ function registerIpc(): void {
     }
     await writeProjectFile(file, project, plain)
     await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    if (!plain) void noteLibraryUse(file, project)
     return file
   })
   handle('project:open', async (): Promise<OpenedProject | null> => {
@@ -437,6 +507,7 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     const project = normalizeProject((await readProjectFile(res.filePaths[0])) as Partial<Project>)
     await updateWipeIndex({ addProjects: [res.filePaths[0]], media: project.media.map((m) => m.path) })
+    void noteLibraryUse(res.filePaths[0], project)
     return { project, filePath: res.filePaths[0] }
   })
 
@@ -449,6 +520,7 @@ function registerIpc(): void {
     try {
       const project = normalizeProject((await readProjectFile(target)) as Partial<Project>)
       await updateWipeIndex({ addProjects: [target], media: project.media.map((m) => m.path) })
+      void noteLibraryUse(target, project)
       return { project, filePath: target }
     } catch (err) {
       return { error: (err as Error).message }
@@ -647,6 +719,14 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   keyring.setAppKeySource(getDataKey)
+  configureLibrary(() => settings?.libraryDir)
+  onLibraryChange(() => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('library:changed')
+  })
+  // Finished exports are listed in the Library (as references to the files) when there is one.
+  onJobDone((id, type) => {
+    if (type === 'render') void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
+  })
   initSecurity({
     onChange: (state) => {
       win?.webContents.send('security:changed', state)

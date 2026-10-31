@@ -26,6 +26,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
+import type { ImportProgress, LibraryOp, LibrarySnapshot, OpResult } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
@@ -183,6 +184,22 @@ const api = {
       ipcRenderer.on('security:changed', listener)
       return () => ipcRenderer.removeListener('security:changed', listener)
     }
+  },
+
+  library: {
+    snapshot: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:snapshot'),
+    create: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:create'),
+    /** Picks the Library folder (opens a Library found there; nothing is moved). */
+    chooseDir: (): Promise<string | null> => ipcRenderer.invoke('library:chooseDir'),
+    op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
+    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean): Promise<number> =>
+      ipcRenderer.invoke('library:import', paths, how, folderId, recursive),
+    cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
+    checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
+    relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
+    emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
+    onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
+    onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

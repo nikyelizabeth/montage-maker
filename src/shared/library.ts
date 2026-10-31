@@ -7,6 +7,8 @@
  * every other one is encrypted with that domain's key. A locked domain's index is simply not loaded,
  * so nothing inside it can appear in search, favourites, recent items or All media.
  */
+import type { MediaKind } from './types'
+
 export type DomainKind = 'library' | 'folder' | 'project'
 
 export interface KdfParams {
@@ -76,7 +78,7 @@ export interface LibraryManifest {
   strict: boolean
 }
 
-export type AssetKind = 'video' | 'image' | 'audio'
+export type AssetKind = MediaKind | 'audio'
 
 /** Where an asset's bytes are: a file the Library only points at, or a file kept inside the Library. */
 export type AssetStorage =
@@ -111,6 +113,8 @@ export interface Asset {
   width?: number
   height?: number
   fps?: number
+  orientation?: number
+  hasAudio?: boolean
   prep: PrepState
   prepError?: string
   /** Increments whenever the asset's bytes change (relink, replace); caches are keyed by it. */
@@ -309,4 +313,438 @@ export function migrateIndex(raw: unknown, domain: string | null): { index: Doma
   })
   ix.version = INDEX_VERSION
   return { index: ix, changed }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Editing. Operations work on the open indexes; anything in a locked index is simply not found.
+
+export type LibraryOp =
+  | { op: 'createFolder'; name: string; parent: string | null }
+  | { op: 'renameFolder'; id: string; name: string }
+  | { op: 'moveFolder'; id: string; parent: string | null }
+  | { op: 'deleteFolder'; id: string }
+  | { op: 'setTitle'; ids: string[]; title: string }
+  | { op: 'setFavorite'; ids: string[]; favorite: boolean }
+  | { op: 'addTags'; ids: string[]; tags: string[] }
+  | { op: 'removeTags'; ids: string[]; tags: string[] }
+  | { op: 'moveAssets'; ids: string[]; folderId: string | null }
+  | { op: 'createCollection'; name: string; assetIds: string[] }
+  | { op: 'renameCollection'; id: string; name: string }
+  | { op: 'deleteCollection'; id: string }
+  | { op: 'addToCollection'; id: string; assetIds: string[] }
+  | { op: 'removeFromCollection'; id: string; assetIds: string[] }
+  | { op: 'remove'; ids: string[] }
+  | { op: 'touch'; ids: string[] }
+
+export interface OpResult {
+  /** Domains whose index changed (null = the unencrypted one). */
+  changed: (string | null)[]
+  /** Assets taken out of the Library (the caller decides what happens to files kept inside it). */
+  removed: Asset[]
+  created?: string
+  error?: string
+}
+
+const MAX_RECENT = 200
+const cleanName = (s: string): string => s.replace(/\s+/g, ' ').trim().slice(0, 200)
+const cleanTag = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60)
+
+/** The domain whose index holds a folder's contents (where new things inside it go). */
+function contentDomain(folderId: string | null, indexes: DomainIndex[]): string | null | undefined {
+  if (!folderId) return null
+  for (const ix of indexes) {
+    const f = ix.folders.find((x) => x.id === folderId && (x.domain === ix.domain || x.protection === 'inherit'))
+    if (f) return f.domain
+  }
+  return undefined
+}
+
+const CROSS_DOMAIN = 'That folder is protected differently. Moving there changes how the files are stored, which is a separate step (Move to… with a protection change).'
+
+export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now = new Date().toISOString()): OpResult {
+  const changed = new Set<string | null>()
+  const removed: Asset[] = []
+  const res = (extra: Partial<OpResult> = {}): OpResult => ({ changed: [...changed], removed, ...extra })
+  const ixOf = (domain: string | null): DomainIndex | undefined => indexes.find((ix) => ix.domain === domain)
+  const assetsById = (ids: string[]): { ix: DomainIndex; a: Asset }[] => {
+    const want = new Set(ids)
+    return indexes.flatMap((ix) => ix.assets.filter((a) => want.has(a.id)).map((a) => ({ ix, a })))
+  }
+  const folderEntries = (id: string): { ix: DomainIndex; f: Folder }[] =>
+    indexes.flatMap((ix) => ix.folders.filter((f) => f.id === id).map((f) => ({ ix, f })))
+
+  switch (op.op) {
+    case 'createFolder': {
+      const name = cleanName(op.name)
+      if (!name) return res({ error: 'Give the folder a name.' })
+      const parent = op.parent ?? null
+      const domain = contentDomain(parent, indexes)
+      const ix = domain === undefined ? undefined : ixOf(domain)
+      if (!ix) return res({ error: 'That folder is locked or no longer exists.' })
+      const id = newId()
+      ix.folders.push({ id, name, parent, protection: parent ? 'inherit' : 'none', domain: ix.domain, createdAt: now })
+      changed.add(ix.domain)
+      return res({ created: id })
+    }
+    case 'renameFolder': {
+      const name = cleanName(op.name)
+      if (!name) return res({ error: 'Give the folder a name.' })
+      for (const { ix, f } of folderEntries(op.id)) {
+        f.name = name
+        changed.add(ix.domain)
+      }
+      return changed.size ? res() : res({ error: 'That folder is locked or no longer exists.' })
+    }
+    case 'moveFolder': {
+      const entries = folderEntries(op.id)
+      if (!entries.length) return res({ error: 'That folder is locked or no longer exists.' })
+      const parent = op.parent ?? null
+      const all = indexes.flatMap((ix) => ix.folders)
+      for (let p = parent; p; p = all.find((f) => f.id === p)?.parent ?? null) {
+        if (p === op.id) return res({ error: 'A folder cannot go inside itself.' })
+      }
+      const home = entries.find(({ ix, f }) => f.protection === 'inherit' || f.domain !== ix.domain) ?? entries[0]
+      if (contentDomain(parent, indexes) !== home.ix.domain) return res({ error: CROSS_DOMAIN })
+      for (const { ix, f } of entries) {
+        f.parent = parent
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'deleteFolder': {
+      const entries = folderEntries(op.id)
+      if (!entries.length) return res({ error: 'That folder is locked or no longer exists.' })
+      if (entries.some(({ f }) => f.domain && f.protection !== 'inherit' && f.protection !== 'none'))
+        return res({ error: 'Remove protection from this folder first (or keep it): protected folders are removed with their protection settings.' })
+      const busy = indexes.some((ix) => ix.assets.some((a) => a.folderId === op.id) || ix.folders.some((f) => f.parent === op.id))
+      if (busy) return res({ error: 'The folder is not empty. Move or remove what is inside it first.' })
+      for (const { ix } of entries) {
+        ix.folders = ix.folders.filter((f) => f.id !== op.id)
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'setTitle': {
+      const title = cleanName(op.title)
+      for (const { ix, a } of assetsById(op.ids)) {
+        if (title && title !== a.originalName) a.title = title
+        else delete a.title
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'setFavorite':
+      for (const { ix, a } of assetsById(op.ids)) {
+        a.favorite = op.favorite
+        changed.add(ix.domain)
+      }
+      return res()
+    case 'addTags':
+    case 'removeTags': {
+      const tags = op.tags.map(cleanTag).filter(Boolean)
+      for (const { ix, a } of assetsById(op.ids)) {
+        a.tags = op.op === 'addTags' ? [...new Set([...a.tags, ...tags])] : a.tags.filter((t) => !tags.includes(t))
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'moveAssets': {
+      const target = contentDomain(op.folderId, indexes)
+      if (target === undefined) return res({ error: 'That folder is locked or no longer exists.' })
+      const found = assetsById(op.ids)
+      if (found.some(({ ix }) => ix.domain !== target)) return res({ error: CROSS_DOMAIN })
+      for (const { ix, a } of found) {
+        a.folderId = op.folderId
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'createCollection': {
+      const name = cleanName(op.name)
+      if (!name) return res({ error: 'Give the collection a name.' })
+      const ix = ixOf(null) ?? indexes[0]
+      if (!ix) return res({ error: 'The Library is not open.' })
+      const id = newId()
+      ix.collections.push({ id, name, assetIds: [...new Set(op.assetIds)], createdAt: now })
+      changed.add(ix.domain)
+      return res({ created: id })
+    }
+    case 'renameCollection':
+    case 'deleteCollection':
+    case 'addToCollection':
+    case 'removeFromCollection': {
+      for (const ix of indexes) {
+        const c = ix.collections.find((x) => x.id === op.id)
+        if (!c) continue
+        if (op.op === 'renameCollection') {
+          const name = cleanName(op.name)
+          if (!name) return res({ error: 'Give the collection a name.' })
+          c.name = name
+        } else if (op.op === 'deleteCollection') ix.collections = ix.collections.filter((x) => x.id !== op.id)
+        else if (op.op === 'addToCollection') c.assetIds = [...new Set([...c.assetIds, ...op.assetIds])]
+        else c.assetIds = c.assetIds.filter((id) => !op.assetIds.includes(id))
+        changed.add(ix.domain)
+      }
+      return changed.size ? res() : res({ error: 'That collection is locked or no longer exists.' })
+    }
+    case 'remove': {
+      const want = new Set(op.ids)
+      for (const ix of indexes) {
+        const keep = ix.assets.filter((a) => !want.has(a.id))
+        if (keep.length !== ix.assets.length) {
+          removed.push(...ix.assets.filter((a) => want.has(a.id)))
+          ix.assets = keep
+          changed.add(ix.domain)
+        }
+      }
+      const gone = new Set(removed.map((a) => a.id))
+      for (const ix of indexes) {
+        let touched = false
+        for (const c of ix.collections) {
+          const next = c.assetIds.filter((id) => !gone.has(id))
+          if (next.length !== c.assetIds.length) {
+            c.assetIds = next
+            touched = true
+          }
+        }
+        const recent = ix.recent.filter((r) => !gone.has(r.assetId))
+        if (recent.length !== ix.recent.length) {
+          ix.recent = recent
+          touched = true
+        }
+        if (touched) changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'touch':
+      for (const { ix, a } of assetsById(op.ids)) {
+        ix.recent = [{ assetId: a.id, at: now }, ...ix.recent.filter((r) => r.assetId !== a.id)].slice(0, MAX_RECENT)
+        changed.add(ix.domain)
+      }
+      return res()
+  }
+}
+
+/**
+ * Records which Library assets a project uses. Each index keeps only the uses of its own assets,
+ * so a protected area's uses stay inside its encrypted index.
+ */
+export function recordUse(
+  indexes: DomainIndex[],
+  project: { path: string; name: string; assetIds: string[]; protectedOnly?: boolean },
+  now = new Date().toISOString()
+): (string | null)[] {
+  const changed: (string | null)[] = []
+  const key = project.path.toLowerCase()
+  const want = new Set(project.assetIds)
+  for (const ix of indexes) {
+    // An encrypted project's path and name never go into an unencrypted index.
+    const mine = project.protectedOnly && ix.domain === null ? [] : ix.assets.filter((a) => want.has(a.id)).map((a) => a.id)
+    const at = ix.references.findIndex((r) => r.path.toLowerCase() === key)
+    if (!mine.length) {
+      if (at >= 0) {
+        ix.references.splice(at, 1)
+        changed.push(ix.domain)
+      }
+      continue
+    }
+    const prev = at >= 0 ? ix.references[at] : null
+    if (prev && prev.name === project.name && prev.assetIds.length === mine.length && prev.assetIds.every((id) => want.has(id))) continue
+    const ref: ProjectRef = { path: project.path, name: project.name, assetIds: mine, seenAt: now }
+    if (at >= 0) ix.references[at] = ref
+    else ix.references.push(ref)
+    changed.push(ix.domain)
+  }
+  return changed
+}
+
+/** Known projects using any of these assets. */
+export function usesOf(view: Pick<LibraryView, 'references'>, ids: string[]): ProjectRef[] {
+  const want = new Set(ids)
+  const byPath = new Map<string, ProjectRef>()
+  for (const r of view.references) {
+    const hits = r.assetIds.filter((id) => want.has(id))
+    if (!hits.length) continue
+    const k = r.path.toLowerCase()
+    const prev = byPath.get(k)
+    byPath.set(k, prev ? { ...prev, assetIds: [...new Set([...prev.assetIds, ...hits])] } : { ...r, assetIds: hits })
+  }
+  return [...byPath.values()]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Browsing.
+
+/** What the renderer gets for an asset: where to read it (null while its area is locked or its copy is encrypted). */
+export interface AssetView extends Asset {
+  path: string | null
+  domain: string | null
+}
+
+export interface LibrarySnapshot {
+  exists: boolean
+  root: string
+  mode: LibraryMode
+  strict: boolean
+  folders: Folder[]
+  assets: AssetView[]
+  collections: Collection[]
+  references: ProjectRef[]
+  recent: { assetId: string; at: string }[]
+  locked: LibraryView['locked']
+  /** Bytes free on the Library's drive, and bytes used by files kept inside the Library. */
+  free: number | null
+  stored: number
+  /** Files taken out of the Library that are kept until emptied. */
+  removedCount: number
+}
+
+export interface ImportProgress {
+  id: number
+  phase: 'scanning' | 'copying' | 'done'
+  found: number
+  added: number
+  /** Already in the Library (the same file referenced before). */
+  already: number
+  failed: number
+  /** Not photos, GIFs, videos or sound, or unreadable. */
+  skipped: number
+  bytesDone: number
+  bytesTotal: number
+  cancelled: boolean
+  /** Files that could not be imported (for Retry), at most 200; sent with the final report only. */
+  failedPaths: string[]
+  error?: string
+}
+
+export type LibraryPlace =
+  | { type: 'all' }
+  | { type: 'favorites' }
+  | { type: 'recent' }
+  | { type: 'exports' }
+  | { type: 'unfiled' }
+  | { type: 'folder'; id: string; deep: boolean }
+  | { type: 'collection'; id: string }
+
+export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep'
+
+export interface LibraryQuery {
+  place: LibraryPlace
+  words: string
+  kinds: AssetKind[]
+  favorites: boolean
+  tag: string | null
+  status: 'all' | 'pending' | 'attention' | 'missing' | 'duplicates'
+  protection: 'all' | 'plain' | 'protected'
+  sort: LibrarySort
+  desc: boolean
+}
+
+export const DEFAULT_QUERY: LibraryQuery = {
+  place: { type: 'all' },
+  words: '',
+  kinds: [],
+  favorites: false,
+  tag: null,
+  status: 'all',
+  protection: 'all',
+  sort: 'imported',
+  desc: true
+}
+
+const PREP_ORDER: Record<PrepState, number> = { attention: 0, queued: 1, processing: 2, ready: 3 }
+
+/** The date shown for "captured": the capture date, or the file date when there is none (labelled). */
+export const captureOf = (a: Asset): string => a.captureDate ?? new Date(a.mtimeMs).toISOString()
+
+function descendants(folders: Folder[], id: string): Set<string> {
+  const out = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of folders) {
+      if (f.parent && out.has(f.parent) && !out.has(f.id)) {
+        out.add(f.id)
+        grew = true
+      }
+    }
+  }
+  return out
+}
+
+export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folder[]; collections: Collection[]; recent: { assetId: string; at: string }[] }, q: LibraryQuery): A[] {
+  let list = view.assets
+  const p = q.place
+  if (p.type === 'favorites') list = list.filter((a) => a.favorite)
+  else if (p.type === 'exports') list = list.filter((a) => a.origin !== 'import')
+  else if (p.type === 'unfiled') list = list.filter((a) => !a.folderId)
+  else if (p.type === 'folder') {
+    const inside = p.deep ? descendants(view.folders, p.id) : new Set([p.id])
+    list = list.filter((a) => a.folderId && inside.has(a.folderId))
+  } else if (p.type === 'collection') {
+    const ids = new Set(view.collections.find((c) => c.id === p.id)?.assetIds ?? [])
+    list = list.filter((a) => ids.has(a.id))
+  } else if (p.type === 'recent') {
+    const order = new Map(view.recent.map((r, i) => [r.assetId, i]))
+    list = list.filter((a) => order.has(a.id)).sort((x, y) => order.get(x.id)! - order.get(y.id)!)
+  }
+  const words = q.words.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}`.toLowerCase().includes(w)))
+  if (q.kinds.length) list = list.filter((a) => q.kinds.includes(a.kind))
+  if (q.favorites) list = list.filter((a) => a.favorite)
+  if (q.tag) list = list.filter((a) => a.tags.includes(q.tag!))
+  if (q.status === 'pending') list = list.filter((a) => a.prep === 'queued' || a.prep === 'processing')
+  else if (q.status === 'attention') list = list.filter((a) => a.prep === 'attention')
+  else if (q.status === 'missing') list = list.filter((a) => a.missing)
+  else if (q.status === 'duplicates') {
+    const count = new Map<string, number>()
+    for (const a of view.assets) if (a.sha256) count.set(a.sha256, (count.get(a.sha256) ?? 0) + 1)
+    list = list.filter((a) => a.sha256 && count.get(a.sha256)! > 1)
+  }
+  if (q.protection !== 'all') {
+    const isProt = (a: Asset): boolean => (a.storage.type === 'object' && a.storage.encrypted) || ('domain' in a && !!(a as unknown as AssetView).domain)
+    list = list.filter((a) => isProt(a) === (q.protection === 'protected'))
+  }
+  if (p.type === 'recent') return list
+  return sortAssets(list, q.sort, q.desc)
+}
+
+export function sortAssets<A extends Asset>(list: A[], sort: LibrarySort, desc: boolean): A[] {
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  const key: (a: A, b: A) => number = {
+    title: (a: A, b: A) => coll.compare(assetTitle(a), assetTitle(b)),
+    name: (a: A, b: A) => coll.compare(a.originalName, b.originalName),
+    imported: (a: A, b: A) => a.importedAt.localeCompare(b.importedAt),
+    captured: (a: A, b: A) => captureOf(a).localeCompare(captureOf(b)),
+    modified: (a: A, b: A) => a.mtimeMs - b.mtimeMs,
+    type: (a: A, b: A) => a.kind.localeCompare(b.kind),
+    duration: (a: A, b: A) => (a.duration ?? 0) - (b.duration ?? 0),
+    dimensions: (a: A, b: A) => (a.width ?? 0) * (a.height ?? 0) - (b.width ?? 0) * (b.height ?? 0),
+    size: (a: A, b: A) => a.size - b.size,
+    prep: (a: A, b: A) => PREP_ORDER[a.prep] - PREP_ORDER[b.prep]
+  }[sort]
+  const dir = desc ? -1 : 1
+  return [...list].sort((a, b) => key(a, b) * dir || coll.compare(a.originalName, b.originalName) || a.id.localeCompare(b.id))
+}
+
+/** Splits a sorted list into month groups by the date being sorted on (capture date for other sorts). */
+export function groupByMonth<A extends Asset>(list: A[], sort: LibrarySort): { label: string; items: A[] }[] {
+  const dateOf = (a: A): string => (sort === 'imported' ? a.importedAt : sort === 'modified' ? new Date(a.mtimeMs).toISOString() : captureOf(a))
+  const groups: { label: string; items: A[] }[] = []
+  for (const a of list) {
+    const d = new Date(dateOf(a))
+    const label = Number.isNaN(d.getTime()) ? 'No date' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+    const last = groups[groups.length - 1]
+    if (last?.label === label) last.items.push(a)
+    else groups.push({ label, items: [a] })
+  }
+  return groups
+}
+
+/** Folder path from the top, for breadcrumbs and pickers. */
+export function folderPath(folders: Folder[], id: string | null): Folder[] {
+  const out: Folder[] = []
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  for (let f = id ? byId.get(id) : undefined, guard = 0; f && guard < 1000; f = f.parent ? byId.get(f.parent) : undefined, guard++) out.unshift(f)
+  return out
 }

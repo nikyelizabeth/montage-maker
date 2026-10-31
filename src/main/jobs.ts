@@ -341,6 +341,21 @@ export function jobProblems(id: string, limit = 1000): JobProblem[] {
 }
 
 /** Outputs of finished conversions, for adding to the library. */
+const doneListeners = new Set<(id: string, type: Job['type']) => void>()
+
+/** Called when a job finishes successfully. */
+export function onJobDone(fn: (id: string, type: Job['type']) => void): () => void {
+  doneListeners.add(fn)
+  return () => doneListeners.delete(fn)
+}
+
+/** Every finished file of an export job (each batch, panel and part). */
+export function renderOutputs(id: string): string[] {
+  const job = jobs.find((j) => j.id === id)
+  if (!job || job.type !== 'render') return []
+  return job.batches.filter((b) => b.status === 'done').flatMap((b) => (b.parts?.length ? b.parts.map((p) => p.out) : b.out ? [b.out] : []))
+}
+
 export function jobOutputs(id: string): { src: string; out: string }[] {
   const job = jobs.find((j) => j.id === id)
   if (!job || job.type !== 'convert') return []
@@ -863,6 +878,7 @@ async function pump(): Promise<void> {
     // Read through a function: controls change the status while the job awaits.
     const status = (): Job['status'] => job.status
     if (status() === 'running') job.status = 'done'
+    if (status() === 'done') for (const fn of doneListeners) fn(job.id, job.type)
     if (job.type === 'render' && status() === 'cancelled' && isEncrypted() && !frozen) await clearRenderCache()
     if (['done', 'failed', 'cancelled'].includes(status())) job.finishedAt = Date.now()
     changed()

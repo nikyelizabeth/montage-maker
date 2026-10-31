@@ -9,7 +9,17 @@ import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
 import { exportFormat } from '../shared/exportFormats'
 import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
-import { DEFAULT_MODE_LAYOUT, DEFAULT_RENDER_SETTINGS, DEFAULT_UI, MONITOR_MIN_DB, type AppSettings, type ModeLayout, type UiPrefs } from '../shared/types'
+import {
+  DEFAULT_LIBRARY_PREFS,
+  DEFAULT_MODE_LAYOUT,
+  DEFAULT_RENDER_SETTINGS,
+  DEFAULT_UI,
+  MONITOR_MIN_DB,
+  type AppSettings,
+  type LibraryPrefs,
+  type ModeLayout,
+  type UiPrefs
+} from '../shared/types'
 
 export function defaultSettings(): AppSettings {
   return {
@@ -50,7 +60,22 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     recent: Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent],
     ...(saved?.monitor && Number.isFinite(saved.monitor.db)
       ? { monitor: { db: Math.min(0, Math.max(MONITOR_MIN_DB, saved.monitor.db)), mute: !!saved.monitor.mute } }
-      : {})
+      : {}),
+    ...(saved?.library ? { library: normalizeLibraryPrefs(saved.library) } : {})
+  }
+}
+
+const SORTS = ['title', 'name', 'imported', 'captured', 'modified', 'type', 'duration', 'dimensions', 'size', 'prep']
+
+function normalizeLibraryPrefs(p: Partial<LibraryPrefs>): LibraryPrefs {
+  const d = DEFAULT_LIBRARY_PREFS
+  return {
+    view: p.view === 'table' || p.view === 'list' ? p.view : 'grid',
+    thumb: typeof p.thumb === 'number' && Number.isFinite(p.thumb) ? Math.min(400, Math.max(90, Math.round(p.thumb))) : d.thumb,
+    sort: SORTS.includes(p.sort as string) ? (p.sort as LibraryPrefs['sort']) : d.sort,
+    desc: typeof p.desc === 'boolean' ? p.desc : d.desc,
+    group: !!p.group,
+    deep: typeof p.deep === 'boolean' ? p.deep : d.deep
   }
 }
 
@@ -79,6 +104,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
     return base
   }
   const settings: AppSettings = {
+    // Saved fields without their own checks below (layout, overlay, text and filter presets) are kept as saved.
+    ...saved,
     outputDir: saved.outputDir || base.outputDir,
     ui: normalizeUi(saved.ui),
     render: { ...base.render, ...(saved.render ?? {}) },
@@ -100,7 +127,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
             fps: Number(p.fps) || 30,
             ...(p.audio ? { audio: cleanAudio(exportFormat(p.format).container, p.audio) } : {})
           }))
-      : []
+      : [],
+    ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined })
   }
   setPerformance(settings.performance)
   return settings

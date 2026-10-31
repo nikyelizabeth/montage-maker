@@ -113,7 +113,7 @@ function Waveform({ file, duration }: { file: string; duration: number }): React
   )
 }
 
-export function SplitView({ onQueued }: { onQueued: (message: string) => void }): React.JSX.Element {
+export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: string) => void; onFromLibrary?: () => void }): React.JSX.Element {
   const st = useSplit()
   const { file, source: src, settings: s, result } = st
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null)
@@ -189,9 +189,16 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
           <h2>Split / Trim</h2>
           <p>Cut a video or sound file into parts, or save From/To extracts. The original file is never changed.</p>
           {st.error && <p className="error">{st.error}</p>}
-          <button className="primary" onClick={() => void open()}>
-            Open a file…
-          </button>
+          <div className="row">
+            <button className="primary" onClick={() => void open()}>
+              Open a file…
+            </button>
+            {onFromLibrary && (
+              <button title="Pick a video or sound file kept in the Library (finished exports included)" onClick={onFromLibrary}>
+                From Library…
+              </button>
+            )}
+          </div>
           <p className="muted small">Or drop a file here. Finished exports can be opened from the export window too.</p>
         </div>
       </div>
