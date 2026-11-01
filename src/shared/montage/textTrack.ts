@@ -1,5 +1,5 @@
 import type { Arrangement, TextScript } from './model'
-import { isScheduled, scheduleOccurrences, scriptCues } from './text'
+import { isScheduled, overrideOccurrence, scheduleOccurrences, scriptCues } from './text'
 
 /**
  * The timeline's text tracks (spec §19): one row per text, top first, and for an expanded text a
@@ -121,4 +121,126 @@ export function edgeAt(row: TrackRow, f: number, tol: number): { index: number; 
     }
   }
   return best
+}
+
+// ---------- Editing from the timeline ----------
+
+/**
+ * A change to one text from a drag: top-level fields to set (undefined removes one) and optionally
+ * one block's fields, so a drag on a 10,000-block script stores only what moved.
+ */
+export interface TrackEdit {
+  patch: Partial<TextScript>
+  block?: { index: number; duration?: number; at?: number }
+}
+
+const q = (v: number, fps: number): number => Math.round(v * fps) / fps
+const clean = <T extends object>(o: T): T => {
+  const out = { ...o } as Record<string, unknown>
+  for (const [k, v] of Object.entries(out)) if (v === undefined) delete out[k]
+  return out as T
+}
+/** Moves a range [from, to) by `dt` (not before 0); an open end stays open. */
+function shiftRange<T extends { from?: number; to?: number }>(r: T, dt: number, fps: number): T {
+  const from = r.from ?? 0
+  const d = Math.max(dt, -from)
+  return clean({ ...r, from: q(from + d, fps) || undefined, to: r.to !== undefined ? q(r.to + d, fps) : undefined })
+}
+/** A single block without repeats: its bar is that block, so trimming changes the block's length. */
+const singleShot = (t: TextScript): boolean => t.blocks.length === 1 && !t.loop && (t.repeat ?? 1) <= 1
+
+/** Dragging a whole text by `dt` seconds: its start, its fit range or its repeat range. Null: it can't move. */
+export function moveText(t: TextScript, fps: number, dt: number): TrackEdit | null {
+  if (t.locked) return null
+  if (isScheduled(t)) {
+    if (t.schedule.mode === 'once' && t.schedule.atScene !== undefined) return null
+    return { patch: { schedule: shiftRange(t.schedule, dt, fps) } }
+  }
+  if (t.fit && t.scene === undefined) return { patch: { fit: shiftRange(t.fit, dt, fps) } }
+  return { patch: { start: Math.max(0, q(t.start + dt, fps)) } }
+}
+
+/**
+ * Dragging an edge of a whole text (`span`: its bar in frames). Plain texts: a single block's
+ * length (and start), or where a script is cut off; fitted scripts: the fit range; repeating texts:
+ * each appearance's length, or the range of a continuous one. Null: that edge can't be dragged.
+ */
+export function trimText(t: TextScript, span: { f0: number; f1: number }, a: Arrangement, fps: number, edge: 'start' | 'end', dt: number): TrackEdit | null {
+  if (t.locked) return null
+  const one = 1 / fps
+  const start = span.f0 / fps
+  const end = span.f1 / fps
+  const toEnd = (v: number): number | undefined => (v >= a.duration - one / 2 ? undefined : v)
+  if (isScheduled(t)) {
+    const sc = t.schedule
+    if (sc.mode === 'continuous' || sc.mode === 'whole') {
+      if (edge === 'start') return { patch: { schedule: clean({ ...sc, from: Math.min(end - one, Math.max(0, q(start + dt, fps))) || undefined }) } }
+      return { patch: { schedule: clean({ ...sc, to: toEnd(Math.max(start + one, q(end + dt, fps))) }) } }
+    }
+    if (edge === 'start') return null
+    const o = scheduleOccurrences(t, a, fps).find((x) => !x.skipped && x.override?.duration === undefined)
+    const len = sc.duration ?? (o ? (o.f1 - o.f0) / fps : one)
+    return { patch: { schedule: { ...sc, duration: Math.max(one, q(len + dt, fps)) } } }
+  }
+  if (t.fit && t.scene === undefined) {
+    if (edge === 'start') return { patch: { fit: clean({ ...t.fit, from: Math.min(end - one, Math.max(0, q(start + dt, fps))) || undefined }) } }
+    return { patch: { fit: clean({ ...t.fit, to: toEnd(Math.max(start + one, q(end + dt, fps))) }) } }
+  }
+  const base = start - t.start
+  if (edge === 'end') {
+    const len = Math.max(one, q(end + dt, fps) - start)
+    if (!singleShot(t)) return { patch: { span: q(len, fps) } }
+    return { patch: { blocks: [{ ...t.blocks[0], duration: q(len, fps) }], ...(t.span !== undefined ? { span: q(len, fps) } : {}) } }
+  }
+  if (!singleShot(t)) return null
+  const s0 = Math.min(end - one, Math.max(base, q(start + dt, fps)))
+  const len = q(end - s0, fps)
+  return { patch: { start: q(s0 - base, fps), blocks: [{ ...t.blocks[0], duration: len }], ...(t.span !== undefined ? { span: len } : {}) } }
+}
+
+/** Dragging one appearance (shifts only it) or one subtitle block with its own time. Null: it can't move on its own. */
+export function moveItem(t: TextScript, item: TrackItem, fps: number, dt: number): TrackEdit | null {
+  if (t.locked) return null
+  if (item.occ !== undefined) {
+    const shift = q((t.schedule?.overrides?.[item.occ]?.shift ?? 0) + dt, fps)
+    return { patch: { schedule: overrideOccurrence(t, item.occ, { shift: shift || undefined }).schedule } }
+  }
+  const b = item.block !== undefined ? t.blocks[item.block] : undefined
+  if (!b || b.at === undefined) return null
+  return { patch: {}, block: { index: item.block!, at: Math.max(0, q(b.at + dt, fps)) } }
+}
+
+/** Dragging an edge of one appearance (its own length and shift) or of one block (its own length). */
+export function trimItem(t: TextScript, item: TrackItem, fps: number, edge: 'start' | 'end', dt: number): TrackEdit | null {
+  if (t.locked) return null
+  const one = 1 / fps
+  const len = (item.f1 - item.f0) / fps
+  if (item.occ !== undefined) {
+    const ov = t.schedule?.overrides?.[item.occ]
+    if (edge === 'end') return { patch: { schedule: overrideOccurrence(t, item.occ, { duration: Math.max(one, q(len + dt, fps)) }).schedule } }
+    const d = Math.min(dt, len - one)
+    const shift = q((ov?.shift ?? 0) + d, fps)
+    return { patch: { schedule: overrideOccurrence(t, item.occ, { shift: shift || undefined, duration: q(len - d, fps) }).schedule } }
+  }
+  const b = item.block !== undefined ? t.blocks[item.block] : undefined
+  if (!b) return null
+  if (edge === 'end') return { patch: {}, block: { index: item.block!, duration: Math.max(one, q(len + dt, fps)) } }
+  if (b.at === undefined) return null
+  const at = Math.max(0, q(b.at + Math.min(dt, len - one), fps))
+  return { patch: {}, block: { index: item.block!, at, duration: q(len - (at - b.at), fps) } }
+}
+
+/** `edit` applied to a copy of `t` (the store applies the same fields to its draft). */
+export function applyTrackEdit(t: TextScript, edit: TrackEdit): TextScript {
+  const next = { ...t } as Record<string, unknown>
+  for (const [k, v] of Object.entries(edit.patch)) {
+    if (v === undefined) delete next[k]
+    else next[k] = v
+  }
+  const out = next as unknown as TextScript
+  if (edit.block) {
+    const { index, ...fields } = edit.block
+    out.blocks = out.blocks.map((b, i) => (i === index ? clean({ ...b, ...fields }) : b))
+  }
+  return out
 }

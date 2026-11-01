@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Arrangement, Scene, TextScript } from '../src/shared/montage/model'
 import { DEFAULT_STYLE, overrideOccurrence } from '../src/shared/montage/text'
-import { edgeAt, expandable, itemAt, trackRows, visibleItems } from '../src/shared/montage/textTrack'
+import { applyTrackEdit, edgeAt, expandable, itemAt, moveItem, moveText, trackRows, trimItem, trimText, visibleItems } from '../src/shared/montage/textTrack'
 
 const FPS = 30
 
@@ -134,4 +134,94 @@ test('a panel text in every scene: its bar shows only where the panel exists; ap
       [240, 360]
     ]
   )
+})
+
+/** The bar and items of text `id` after an edit. */
+function after(a: Arrangement, id: string, edit: ReturnType<typeof moveText>): { span: [number, number] | null; items: [string | number, number, number][] } {
+  assert.ok(edit)
+  const t = a.texts!.find((x) => x.id === id)!
+  const b = { ...a, texts: a.texts!.map((x) => (x.id === id ? applyTrackEdit(t, edit) : x)) }
+  const row = trackRows(b, FPS, new Set()).find((r) => r.text === id)!
+  return { span: row.span ? [row.span.f0, row.span.f1] : null, items: row.items.map((i) => [i.occ ?? i.block!, i.f0, i.f1]) }
+}
+
+test('moving a whole text: a title its start, a fitted script its range, a repeat rule its range', () => {
+  const title = text('T', { start: 2, span: 4, perBlock: 4 })
+  const fitted = script('F', 2, { fit: { mode: 'range', from: 4, to: 8 } })
+  const rep = text('R', { schedule: { mode: 'seconds', every: 10, duration: 2, from: 1 } })
+  const a = montage(10, 4, [title, fitted, rep])
+  assert.deepEqual(after(a, 'T', moveText(title, FPS, 1.01)).span, [90, 210])
+  assert.deepEqual(after(a, 'T', moveText(title, FPS, -5)).span, [0, 120])
+  assert.deepEqual(moveText(fitted, FPS, -1)!.patch, { fit: { mode: 'range', from: 3, to: 7 } })
+  assert.deepEqual(after(a, 'F', moveText(fitted, FPS, -1)).span, [90, 210])
+  assert.deepEqual(
+    after(a, 'R', moveText(rep, FPS, 2)).items.map((i) => i[1]),
+    [90, 390, 690, 990]
+  )
+  // Not before the start of the montage; locked or tied to a scene by its rule: no move.
+  assert.deepEqual(moveText(rep, FPS, -5)!.patch.schedule, { mode: 'seconds', every: 10, duration: 2 })
+  assert.equal(moveText({ ...title, locked: true }, FPS, 1), null)
+  assert.equal(moveText(text('O', { schedule: { mode: 'once', atScene: 's3' } }), FPS, 1), null)
+})
+
+test('trimming a whole text', () => {
+  const a0 = montage(10, 4)
+  const title = text('T', { start: 2, span: 4, perBlock: 4 })
+  const sc = script('S', 4, { start: 0 })
+  const rep = text('R', { schedule: { mode: 'scenes', every: 2, duration: 2 } })
+  const whole = text('W', { schedule: { mode: 'whole', from: 4, to: 20 } })
+  const fitted = script('F', 2, { fit: { mode: 'range', from: 4, to: 8 } })
+  const a = { ...a0, texts: [title, sc, rep, whole, fitted] }
+  const span = (id: string) => trackRows(a, FPS, new Set()).find((r) => r.text === id)!.span!
+  // A title: its end, and its start keeping the end.
+  assert.deepEqual(after(a, 'T', trimText(title, span('T'), a, FPS, 'end', 2)).span, [60, 240])
+  assert.deepEqual(after(a, 'T', trimText(title, span('T'), a, FPS, 'start', 1)).span, [90, 180])
+  assert.deepEqual(after(a, 'T', trimText(title, span('T'), a, FPS, 'start', 10)).span, [179, 180])
+  // A script: cut off at the end; its start edge isn't draggable.
+  assert.deepEqual(after(a, 'S', trimText(sc, span('S'), a, FPS, 'end', -1.5)).items, [
+    [0, 0, 30],
+    [1, 30, 60],
+    [2, 60, 75]
+  ])
+  assert.equal(trimText(sc, span('S'), a, FPS, 'start', 1), null)
+  // Repeating every N scenes: each appearance's length; a range text: its range (to the end: open).
+  assert.deepEqual(trimText(rep, span('R'), a, FPS, 'end', 1)!.patch.schedule, { mode: 'scenes', every: 2, duration: 3 })
+  assert.equal(trimText(rep, span('R'), a, FPS, 'start', 1), null)
+  assert.deepEqual(trimText(whole, span('W'), a, FPS, 'end', 100)!.patch.schedule, { mode: 'whole', from: 4 })
+  assert.deepEqual(trimText(whole, span('W'), a, FPS, 'start', -10)!.patch.schedule, { mode: 'whole', to: 20 })
+  assert.deepEqual(trimText(fitted, span('F'), a, FPS, 'end', 2)!.patch.fit, { mode: 'range', from: 4, to: 10 })
+})
+
+test('one appearance or one block changes alone; the rule and the other appearances stay', () => {
+  const rep = text('R', { schedule: { mode: 'seconds', every: 10, duration: 2 } })
+  const a = montage(10, 4, [rep])
+  const items = trackRows(a, FPS, new Set())[0].items
+  const moved = after(a, 'R', moveItem(rep, items[1], FPS, 1.5))
+  assert.deepEqual(moved.items, [
+    ['n1', 0, 60],
+    ['n2', 345, 405],
+    ['n3', 600, 660],
+    ['n4', 900, 960]
+  ])
+  const longer = applyTrackEdit(rep, trimItem(rep, items[2], FPS, 'end', 1)!)
+  assert.deepEqual(longer.schedule!.overrides, { n3: { duration: 3 } })
+  assert.equal(longer.schedule!.duration, 2)
+  const later = applyTrackEdit(rep, trimItem(rep, items[0], FPS, 'start', 0.5)!)
+  assert.deepEqual(later.schedule!.overrides, { n1: { shift: 0.5, duration: 1.5 } })
+  // Blocks: their own length; a subtitle block with its own time also moves.
+  const sc = script('S', 3)
+  const b = montage(3, 4, [sc])
+  const bi = trackRows(b, FPS, new Set())[0].items
+  assert.deepEqual(trimItem(sc, bi[1], FPS, 'end', 0.5), { patch: {}, block: { index: 1, duration: 1.5 } })
+  assert.deepEqual(after(b, 'S', trimItem(sc, bi[1], FPS, 'end', 0.5)).items, [
+    [0, 0, 30],
+    [1, 30, 75],
+    [2, 75, 105]
+  ])
+  assert.equal(moveItem(sc, bi[1], FPS, 1), null)
+  const srt = script('Q', 2, { blocks: [{ id: 'a', text: 'x', at: 1, duration: 1 }, { id: 'b', text: 'y', at: 3, duration: 1 }] })
+  const qi = trackRows(montage(3, 4, [srt]), FPS, new Set())[0].items
+  assert.deepEqual(moveItem(srt, qi[1], FPS, 0.5)!.block, { index: 1, at: 3.5 })
+  assert.deepEqual(trimItem(srt, qi[0], FPS, 'start', 0.5)!.block, { index: 0, at: 1.5, duration: 0.5 })
+  assert.equal(trimItem({ ...srt, locked: true }, qi[0], FPS, 'end', 1), null)
 })

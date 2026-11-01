@@ -13,6 +13,7 @@ import {
   TITLE_STYLE,
   updateTexts
 } from '../../../shared/montage/text'
+import type { TrackEdit } from '../../../shared/montage/textTrack'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { loadImportedFonts } from '../text/fonts'
@@ -197,5 +198,32 @@ export function useSafeAreas(): boolean {
       return () => safeListeners.delete(cb)
     },
     () => safe
+  )
+}
+
+/**
+ * A timeline drag on one text (spec §19): only the changed fields are set, so each pointer move
+ * records a small step, and `coalesce` makes the whole drag one undo step.
+ */
+export function editTextFields(id: string, edit: TrackEdit, label: string, coalesce?: string): void {
+  store.edit(
+    label,
+    (d) => {
+      const t = d.arrangement.texts?.find((x) => x.id === id)
+      if (!t) return
+      const set = (o: Record<string, unknown>, fields: Record<string, unknown>): void => {
+        for (const [k, v] of Object.entries(fields)) {
+          if (v === undefined) delete o[k]
+          else if (o[k] !== v) o[k] = castDraft(v)
+        }
+      }
+      set(t as unknown as Record<string, unknown>, edit.patch as Record<string, unknown>)
+      if (edit.block) {
+        const { index, ...fields } = edit.block
+        const b = t.blocks[index]
+        if (b) set(b as unknown as Record<string, unknown>, fields)
+      }
+    },
+    coalesce ? { coalesce, sticky: true } : {}
   )
 }

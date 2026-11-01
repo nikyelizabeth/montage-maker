@@ -7,7 +7,8 @@ import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
-import { expandable, itemAt, trackRows, visibleItems, visibleShows, type TrackRow } from '../../../shared/montage/textTrack'
+import { edgeAt, expandable, itemAt, moveItem, moveText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
+import { editTextFields } from '../store/texts'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
@@ -218,6 +219,15 @@ type Drag =
   | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
+  | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }
+
+/** A press in the text band: the text as it was, and what is dragged (the whole text or one item, an edge or the body). */
+interface TextPress {
+  text: TextScript
+  span: { f0: number; f1: number } | null
+  item: TrackItem | null
+  edge: 'start' | 'end' | null
+}
 
 let dragIds = 0
 
@@ -469,7 +479,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(xa, ya, xb - xa, yb - ya)
       c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
     }
-    if (d?.kind === 'trim' && d.snapAt !== null) {
+    if ((d?.kind === 'trim' || (d?.kind === 'text' && d.moved)) && d.snapAt !== null) {
       c.strokeStyle = col.accent
       c.setLineDash([3, 3])
       c.beginPath()
@@ -967,6 +977,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     return row.span && f >= row.span.f0 && f < row.span.f1 ? -1 : null
   }
+  /** What a press at `x` in `row` would drag; null when nothing is there. Edges only where they can be dragged. */
+  const textPress = (row: TrackRow, x: number): TextPress | null => {
+    const text = store.getState().project.arrangement.texts?.find((t) => t.id === row.text)
+    if (!text) return null
+    const hit = textHit(row, x)
+    let press: TextPress | null = null
+    if (row.sub) {
+      const near = edgeAt(row, timeAt(x) * fps, (EDGE_PX / pps) * fps)
+      if (near) press = { text, span: row.span, item: row.items[near.index], edge: near.edge }
+      if (press && !textEdit(press, 0)) press = null
+      if (!press && hit !== null) press = { text, span: row.span, item: row.items[hit], edge: null }
+    } else if (row.span) {
+      const edge = Math.abs(xOf(row.span.f1 / fps) - x) <= EDGE_PX ? 'end' : Math.abs(xOf(row.span.f0 / fps) - x) <= EDGE_PX ? 'start' : null
+      if (edge) press = { text, span: row.span, item: null, edge }
+      if (press && !textEdit(press, 0)) press = null
+      if (!press && hit !== null) press = { text, span: row.span, item: null, edge: null }
+    }
+    return press
+  }
+  const textEdit = (p: TextPress, dt: number): TrackEdit | null =>
+    p.item ? (p.edge ? trimItem(p.text, p.item, fps, p.edge, dt) : moveItem(p.text, p.item, fps, dt)) : p.edge ? (p.span ? trimText(p.text, p.span, a, fps, p.edge, dt) : null) : moveText(p.text, fps, dt)
+  const textEditLabel = (p: TextPress): string =>
+    p.item ? (p.edge ? (p.item.occ !== undefined ? 'Appearance length' : 'Block length') : p.item.occ !== undefined ? 'Move appearance' : 'Move block') : p.edge ? 'Trim text' : 'Move text'
+
   const textPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
     const row = textRows[textRowAt(y)]
     if (!row) return
@@ -978,10 +1012,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     const el = scroller.current!
     el.setPointerCapture(e.pointerId)
-    if (textHit(row, x) !== null) {
+    const press = textPress(row, x)
+    if (press) {
       selectLayer(row.text)
       clearSelection()
       selectMusic(null)
+      // A drag (or a click) is decided on the first moves; locked texts and fixed items only select.
+      if (press.edge || textEdit(press, 0)) drag.current = { kind: 'text', id: `${++dragIds}`, press, x, moved: false, snapAt: null }
       requestDraw()
       return
     }
@@ -998,17 +1035,26 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         tip: [t.name, !row.sub && expandable(t) ? `Click to ${expanded.has(t.id) ? 'hide' : 'show'} its ${isScheduled(t) ? 'appearances' : 'blocks'}` : '', t.locked ? LOCK_TIP : ''].filter(Boolean).join('\n')
       }
     const hit = textHit(row, x)
-    if (hit === null) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
+    const press = textPress(row, x)
+    if (hit === null && !press) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
+    const movable = !!press && !press.edge && !!textEdit(press, 0)
     const range = (f0: number, f1: number): string => `${formatTime(f0 / fps)}–${formatTime(f1 / fps)} (${((f1 - f0) / fps).toFixed(2)} s)`
     const lines: string[] = [`${t.kind === 'title' ? 'Title' : 'Script'}: ${t.name}${t.hidden ? ' (hidden)' : ''}`]
-    if (hit >= 0) {
+    if (hit !== null && hit >= 0) {
       const it = row.items[hit]
       if (it.occ !== undefined) lines.push(`${occLabel(it.occ)}: ${range(it.f0, it.f1)}${it.skipped ? ' · skipped' : ''}${it.changed ? ' · changed for this appearance only' : ''}`)
       else if (it.block !== undefined) lines.push(`Block ${it.block + 1}: ${range(it.f0, it.f1)}`, `“${(t.blocks[it.block]?.text ?? '').slice(0, 80)}”`)
-    } else lines.push(range(row.span!.f0, row.span!.f1), ruleText(t, row))
+    } else if (row.span) lines.push(range(row.span.f0, row.span.f1), ruleText(t, row))
     if (t.locked) lines.push(LOCK_TIP)
-    lines.push('Click to select (the Text panel shows it)')
-    return { cursor: 'pointer', tip: lines.filter(Boolean).join('\n') }
+    const what = row.sub ? (isScheduled(t) ? 'only this appearance' : 'this block') : 'the whole text'
+    lines.push(
+      press?.edge
+        ? `Drag to change the length of ${what}`
+        : movable
+          ? `Click to select (the Text panel shows it) · drag to move ${what}${row.sub ? '' : ' · drag an end to change its length'}`
+          : `Click to select (the Text panel shows it)${t.locked ? '' : row.sub && !isScheduled(t) ? ' · drag its end to change its length' : ''}`
+    )
+    return { cursor: press?.edge ? 'ew-resize' : movable ? 'grab' : 'pointer', tip: lines.filter(Boolean).join('\n') }
   }
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -1192,6 +1238,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const s = snapTime(timeAt(x), e.altKey, b)
       d.snapAt = s.at
       trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
+    } else if (d.kind === 'text') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      const p = d.press
+      const box = p.item ?? p.span
+      const ref = box ? (p.edge === 'end' ? box.f1 : box.f0) / fps : 0
+      const s = snapTime(ref + (x - d.x) / pps, e.altKey)
+      d.snapAt = s.at
+      const edit = textEdit(p, s.t - ref)
+      if (edit) editTextFields(p.text.id, edit, textEditLabel(p), `text-drag:${d.id}`)
+      el.style.cursor = p.edge ? 'ew-resize' : 'grabbing'
     } else if (d.kind === 'mtrim') {
       const t = snapTime(timeAt(x), e.altKey).t
       trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
