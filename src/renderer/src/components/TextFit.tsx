@@ -32,6 +32,8 @@ export function TextFit({
   const report = scriptReport(t, a, fps)
   const range = f ? fitRange(f, a) : null
   const extend = (): void => (f ? fit({ to: undefined }, 'Fit to the end') : set({ span: undefined }, 'Run to the end'))
+  /** Extending helps only when the text or its range stops before the end and more blocks would then show. */
+  const canExtend = (f ? f.to !== undefined : t.span !== undefined) && scriptReport(f ? { ...t, fit: { ...f, to: undefined } } : { ...t, span: undefined }, a, fps).hidden.length < report.hidden.length
   const numField = (label: string, value: number | undefined, onChange: (v: number | undefined) => void, title: string, placeholder: string): React.JSX.Element => (
     <label className="field">
       <span>{label}</span>
@@ -95,9 +97,11 @@ export function TextFit({
       {report.hidden.length > 0 && (
         <p className="warn-text small">
           {report.hidden.length === 1 ? 'Block ' + (report.hidden[0] + 1) + ' doesn’t' : `${report.hidden.length.toLocaleString()} blocks don’t`} show before the end (nothing was removed).{' '}
-          <button className="small" disabled={locked} title={tip(f ? 'Let the range run to the end of the montage' : 'Let the text run to the end of the montage')} onClick={extend}>
-            Extend
-          </button>{' '}
+          {canExtend && (
+            <button className="small" disabled={locked} title={tip(f ? 'Let the range run to the end of the montage' : 'Let the text run to the end of the montage')} onClick={extend}>
+              Extend
+            </button>
+          )}{' '}
           {!f && (
             <button className="small" disabled={locked} title={tip('Fit all blocks between the text’s start and the end of the montage')} onClick={() => fit({ mode: 'range', from: t.start || undefined }, 'Fit script')}>
               Fit them in
@@ -111,7 +115,7 @@ export function TextFit({
       {report.short.length > 0 && (
         <p className="warn-text small">
           {report.short.length === 1 ? 'Block ' + (report.short[0] + 1) + ' shows' : `${report.short.length.toLocaleString()} blocks show`} too briefly to read at {t.reading || DEFAULT_READING} words a minute.
-          {!f && (
+          {!f && !t.reading && (
             <>
               {' '}
               <button className="small" disabled={locked} title={tip('Give longer blocks enough time to read at this speed')} onClick={() => set({ reading: t.reading || DEFAULT_READING }, 'Reading speed')}>

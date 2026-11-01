@@ -147,7 +147,7 @@ export function TextRepeat({
           </label>
         )}
         {(sc.mode === 'seconds' || (sc.mode === 'once' && sc.atScene === undefined)) &&
-          num(sc.mode === 'once' ? 'At' : 'First at', sc.offset !== undefined ? sec(sc.offset) : undefined, (v) => rule({ offset: v && v > 0 ? v : undefined }, 'First appearance', 'sched-offset'), { min: 0, step: 0.5, unit: 's', placeholder: '0', title: 'Seconds after the range starts' })}
+          num(sc.mode === 'once' ? 'At time' : 'First at', sc.offset !== undefined ? sec(sc.offset) : undefined, (v) => rule({ offset: v && v > 0 ? v : undefined }, 'First appearance', 'sched-offset'), { min: 0, step: 0.5, unit: 's', placeholder: '0', title: 'Seconds after the range starts' })}
         {sc.mode === 'scenes' &&
           num('Skip first', sc.offset, (v) => rule({ offset: v && v > 0 ? v : undefined }, 'First appearance', 'sched-offset'), { min: 0, step: 1, unit: 'scenes', placeholder: '0', integer: true, title: 'Scenes before the first appearance' })}
         {sc.mode !== 'continuous' &&

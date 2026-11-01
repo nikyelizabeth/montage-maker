@@ -141,8 +141,8 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
               {result.blocks.length > 0 && <> · about {formatTime(total)}</>}
               {result.skipped > 0 && <span className="warn-text"> · {result.skipped} unreadable entr{result.skipped === 1 ? 'y' : 'ies'} skipped</span>}
             </p>
-            {planned.report.hidden.length > 0 && <p className="warn-text small">{planned.report.hidden.length.toLocaleString()} blocks wouldn’t show before the montage ends (they are kept; fit them in or extend afterwards).</p>}
-            {planned.report.short.length > 0 && <p className="warn-text small">{planned.report.short.length.toLocaleString()} blocks would show too briefly to read.</p>}
+            {planned.report.hidden.length > 0 && <p className="warn-text small">{planned.report.hidden.length.toLocaleString()} block{planned.report.hidden.length === 1 ? '' : 's'} wouldn’t show before the montage ends (they are kept; fit them in or extend afterwards).</p>}
+            {planned.report.short.length > 0 && <p className="warn-text small">{planned.report.short.length.toLocaleString()} block{planned.report.short.length === 1 ? '' : 's'} would show too briefly to read.</p>}
             <ol>
               {result.blocks.slice(0, PREVIEW).map((b, i) => (
                 <li key={i}>

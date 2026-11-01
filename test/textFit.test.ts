@@ -113,6 +113,15 @@ test('too short and never shown are reported, not dropped; keep timing and trunc
   assert.deepEqual(spans(kept, montage(10, 4)), spans(fitted, a))
 })
 
+test('keeping fitted timing of blocks shorter than a frame keeps their timing (regression)', () => {
+  const a = montage(2, 4)
+  const fitted = script(Array.from({ length: 1000 }, (_, i) => `line ${i}`), { fit: { mode: 'range', from: 1, to: 3 } })
+  const kept = bakeFit(fitted, a, FPS)
+  assert.ok(kept.blocks.every((b) => b.duration! > 0))
+  assert.deepEqual(spans(kept, a), spans(fitted, a))
+  assert.deepEqual(scriptReport(kept, a, FPS), scriptReport(fitted, a, FPS))
+})
+
 test('compatibility: scripts without a fit time as before', () => {
   const a = montage(5, 4)
   assert.deepEqual(spans(script(['a', 'b']), a), [

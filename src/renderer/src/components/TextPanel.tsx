@@ -60,12 +60,25 @@ export function overflowingBlocks(p: Project, t: TextScript): number[] {
   if (!r) return []
   const box = layerBox(t, r)
   measure ??= document.createElement('canvas').getContext('2d')!
+  // Measuring is the slow part (a 10,000-block script took ~0.5 s each time the panel drew), so each
+  // block's answer is kept for its text in this style, box and font state.
+  const key = `${fontGeneration()}|${box.w}|${box.h}|${W}x${H}|${JSON.stringify(t.style)}`
+  let known = overflowCache.get(key)
+  if (!known) {
+    if (overflowCache.size > 50) overflowCache.clear()
+    overflowCache.set(key, (known = new Map()))
+  }
+  if (known.size > 100000) known.clear()
   const out: number[] = []
   t.blocks.forEach((b, i) => {
-    if (b.text.trim() && layoutText(measure!, b.text, t.style, box.w, box.h, textScale(W, H)).overflow) out.push(i + 1)
+    if (!b.text.trim()) return
+    let over = known.get(b.text)
+    if (over === undefined) known.set(b.text, (over = !!layoutText(measure!, b.text, t.style, box.w, box.h, textScale(W, H)).overflow))
+    if (over) out.push(i + 1)
   })
   return out
 }
+const overflowCache = new Map<string, Map<string, boolean>>()
 
 /** What's wrong with a text, in words (first problem only), or null. */
 export function textProblem(p: Project, t: TextScript): string | null {
@@ -293,7 +306,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
                 </span>
                 <span className="layer-name">
                   {t.name}
-                  {t.kind === 'script' && <span className="muted small"> · {t.blocks.length} blocks</span>}
+                  {t.kind === 'script' && <span className="muted small"> · {t.blocks.length.toLocaleString()} block{t.blocks.length === 1 ? '' : 's'}</span>}
                   {t.scene && p.arrangement.scenes.find((s) => s.id === t.scene)?.card && <span className="muted small"> · card</span>}
                 </span>
                 {problem && (
@@ -540,6 +553,7 @@ function TextInspector({
               </li>
             ))}
           </ol>
+          {q && !matches.length && <p className="hint">No block contains “{find.trim()}”.</p>}
           {matches.length > shown && (
             <button className="small" title="List more blocks here (only the first ones are listed, to stay quick)" onClick={() => setShown(shown + 200)}>
               Show more ({(matches.length - shown).toLocaleString()} more blocks)

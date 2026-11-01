@@ -638,7 +638,8 @@ export function bakeFit(s: TextScript, a: Arrangement, fps: number): TextScript 
   const { fit: _fit, ...rest } = f
   return {
     ...rest,
-    blocks: f.blocks.map((b) => ({ ...b, duration: Math.round(b.duration! * fps) / fps, ...(b.at !== undefined ? { at: Math.round(b.at * fps) / fps } : {}) }))
+    // At least one frame, as when it plays: a 0 would mean "no length of its own" (the script's per-block time).
+    blocks: f.blocks.map((b) => ({ ...b, duration: Math.max(1, Math.round(b.duration! * fps)) / fps, ...(b.at !== undefined ? { at: Math.round(b.at * fps) / fps } : {}) }))
   }
 }
 
