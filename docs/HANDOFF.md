@@ -3,7 +3,9 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md); security model: [SECURITY.md](SECURITY.md).
 
 ## Where things are
-- Release 1.1.0: `master` and `stable/1.1` at tag `v1.1.0`; Phase A was developed on `phase-a` (from `master` at `cbb0dcb`). Phase C: branch `develop`, worktree `..\montage-maker-dev`.
+- Releases: 1.2.0 (Phase C) is `stable/1.2` at tag `v1.2.0` (`8d736e6`, the merge of `develop` into `master`); 1.1.0 is `stable/1.1` at tag `v1.1.0`. Phase A was developed on `phase-a` (from `master` at `cbb0dcb`), Phase C on `develop`. `master` holds released code plus release notes only; new work goes on `develop` in the worktree `..\montage-maker-dev` (development identity).
+- Live stable installation on this PC: 1.2.0 in `%LOCALAPPDATA%\Programs\Montage Maker`, data `%APPDATA%\Montage Maker Stable` (app lock with app-file encryption), output `Videos\Montage Maker`. Never use these for development or tests: development builds have their own app id and folders, and tests use `MONTAGE_USER_DATA` / `MM_DATA` folders in `%TEMP%`.
+  - Backup taken before the 1.2.0 upgrade: `C:\Users\nickh\Montage Maker Backups\pre-1.2.0_2026-10-31_1859` (the whole data folder byte for byte, still encrypted, including `vault.json`; `My Montage.montage.json` from `B:\HP Philospher`; the 1.1.0 installer; `SHA256SUMS.txt`). Kept outside OneDrive.
 - Build channels: `MM_CHANNEL=stable` at build time makes the stable build; anything else is the development build.
   - Stable: data in `%APPDATA%\Montage Maker Stable`, work folder `%TEMP%\montage-maker-work-stable`, default output `Videos\Montage Maker`.
   - Development: `%APPDATA%\Montage Maker Dev`, `%TEMP%\montage-maker-work-dev`, `Videos\Montage Maker Dev`, window title "Montage Maker Dev".
@@ -560,10 +562,12 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Exports: a sample of a password-protected project that uses only ordinary media still uses the shared cache (the estimate sample isn't told the project is protected); the space check before a protected export still looks at the render cache's drive, not the staging drive.
   - The NSIS installer of the development package was built but not run (it would install "Montage Maker Dev" on this computer). No screen-reader, touch or other-DPI testing.
 ## Next steps
-- Phase C is complete on `develop` (C1–C11). Release 1.2.0 is prepared on `develop`: version 1.2.0 in `package.json`, notes in [RELEASE-1.2.0.md](RELEASE-1.2.0.md). Not yet merged, built as stable, tagged or tried as an installer.
+- Released 1.2.0 on 2026-10-31 (notes: [RELEASE-1.2.0.md](RELEASE-1.2.0.md)): `develop` merged into `master` (`8d736e6`), 280/280 tests and typecheck in the main checkout, `npm run dist:stable` there (`dist\Montage Maker Setup 1.2.0.exe`, SHA-256 `6A6AF1EFB276DE7DED8F69878EC3A9CBE361A43E241681C94A3ADCB9F2ABFAA2`, and the zip). The installer's identity was checked against 1.1.0 (app id `com.montagemaker.app`, uninstall id `a1e85603-2816-52c8-b224-eeb370435984`, the same data, work and output folders), and the build read a copy of the live data's lock file correctly before installing. Installed over 1.1.0 on this PC; the user confirmed settings, projects, Library unlocking, saving and a small export. Tagged `v1.2.0`, branch `stable/1.2`.
+- The next phase starts on `develop` (at the release) in `..\montage-maker-dev`. Release procedure for later versions: as above (merge into `master` in the main checkout, test, `npm run dist:stable` there, check the installer's identity, back up the live data folder, install, confirm, tag, `stable/<version>` branch).
+- Former release steps, kept for reference:
 - To release, in the main checkout (`C:\Users\nickh\Projects\montage-maker`, on `master`):
   1. `git merge --no-ff develop -m "Merge develop: Montage Maker 1.2.0 (Library, protection, setup, Tutorial and help)"`
   2. `npm test` (280 tests) and `npm run dist:stable` (writes `dist\Montage Maker Setup 1.2.0.exe` and the zip).
   3. Try the stable installer over an existing 1.1.0 installation: the "What's new" note appears, settings and projects are kept, an export works.
   4. `git tag v1.2.0` and `git branch stable/1.2` (as for 1.1.0: `stable/1.1` stays at `v1.1.0`).
-- Open decisions (C11 "Unresolved issues"): require a password instead of a PIN when the app's file encryption is on; offer to empty removed items after encrypting a Library.
+- Open decisions for a later phase (C11 "Unresolved issues"): require a password instead of a PIN when the app's file encryption is on; offer to empty removed items after encrypting a Library.

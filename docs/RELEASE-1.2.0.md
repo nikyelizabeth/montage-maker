@@ -34,6 +34,7 @@ Both are unsigned, so Windows SmartScreen warns on first launch ("More info" →
 - An independent review of the protection code, with every finding either fixed or documented (`docs/HANDOFF.md`, C11), and a search of everything the app writes (data folder, caches, work and temporary folders, project and output folders) for the contents, names, passwords and recovery key of protected test media after using them everywhere: nothing found.
 - The development package (same code, development identity) was tested from its unpacked folder with isolated data: first-start setup, Tutorial, demo project, export, Convert, Split / Trim, a protected folder, the app lock with app-file encryption, and projects from versions 2 and 3 of the format.
 - A Library with 5,000 items stays responsive (search 5–14 ms, opening the tab 54 ms, smooth scrolling).
+- The stable installer was built from `master` (SHA-256 `6A6AF1EFB276DE7DED8F69878EC3A9CBE361A43E241681C94A3ADCB9F2ABFAA2`). Its app id, uninstall id, data, work and output folders were checked against 1.1.0, and the built app read a copy of an existing 1.1.0 data folder's app lock correctly. It was installed over 1.1.0 on the development PC, where settings, projects, Library unlocking, saving and an export were confirmed.
 
 ## Known limitations
 - Everything listed for 1.1.0 still applies (unsigned builds, untested AMD and Intel encoders, rough estimates in some cases, at most 2,000 equal parts, 16 panels of sound in the preview).
@@ -44,5 +45,6 @@ Both are unsigned, so Windows SmartScreen warns on first launch ("More info" →
   - A 4-digit app PIN is weak against other programs running under your Windows account.
   - After encrypting an existing Library, the old unencrypted copies stay with the removed items until you empty them.
 - Storing project documents in the Library is not part of this release; the Library holds media.
-- No screen-reader, touch or other-DPI testing; the stable installer of this version must be tried by hand after building (see `docs/HANDOFF.md` "Next steps").
+- No screen-reader, touch or other-DPI testing.
+- Rolling back to 1.1.0 (its installer) keeps settings, the app lock and projects readable, but 1.1.0 can't open a Library, protected folders or password-protected projects made in 1.2.0.
 - More detail, with measurements, in the "Unresolved issues" section of `docs/HANDOFF.md`.
