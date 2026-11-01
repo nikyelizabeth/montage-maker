@@ -14,7 +14,7 @@ import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
-import { placeTexts, textScale, type PlacedText } from '../shared/montage/text'
+import { placeTexts, scrollCropExpr, scrollOf, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
 
 /**
@@ -104,7 +104,8 @@ export async function prepareOverlays(
     const items: TextJob['items'] = []
     for (const pt of texts) {
       const used = new Set(pt.cues.map((c) => c.block))
-      for (const b of used) items.push({ key: `t${pt.key}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale })
+      const scroll = scrollOf(pt) ?? undefined
+      for (const b of used) items.push({ key: `t${pt.key}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale, scroll })
     }
     const families = [...new Set(texts.map((t) => t.script.style.font))]
     const files = await renderTextImages(items, families, project.fonts ?? [], dir, signal)
@@ -348,8 +349,37 @@ async function textInput(
   const first = cues[0].f0
   const last = cues[cues.length - 1].f1
   const n = last - first
+  const scroll = scrollOf(pt)
+  // A scrolling block is a canvas larger than its box (`drawScrollBlock`); all of a text's images
+  // are padded to one size for the concat list, and a moving crop shows the box's part of each.
+  const blocks = new Map<number, string>()
+  const travel = new Map<number, number>()
+  let cw = box.w
+  let ch = box.h
+  for (const b of new Set(cues.map((c) => c.block))) {
+    const png = files.get(`t${pt.key}_b${b}`)
+    if (!png) return null
+    blocks.set(b, png)
+    if (!scroll) continue
+    const m = await sharp(png).metadata()
+    travel.set(b, scroll === 'up' ? (m.height ?? box.h) - box.h : (m.width ?? box.w) - box.w)
+    cw = Math.max(cw, m.width ?? 0)
+    ch = Math.max(ch, m.height ?? 0)
+  }
+  if (scroll) {
+    for (const [b, png] of blocks) {
+      const m = await sharp(png).metadata()
+      if (m.width === cw && m.height === ch) continue
+      const padded = path.join(dir, `t${pt.key}_b${b}_s.png`)
+      await sharp(png)
+        .extend({ right: cw - (m.width ?? cw), bottom: ch - (m.height ?? ch), background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .png()
+        .toFile(padded)
+      blocks.set(b, padded)
+    }
+  }
   const blank = `blank_${pt.key}.png`
-  await sharp({ create: { width: box.w, height: box.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+  await sharp({ create: { width: cw, height: ch, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .png()
     .toFile(path.join(dir, blank))
   const lines = ['ffconcat version 1.0']
@@ -359,9 +389,7 @@ async function textInput(
   let t = first
   for (const c of cues) {
     if (c.f0 > t) entry(blank, t, c.f0)
-    const png = files.get(`t${pt.key}_b${c.block}`)
-    if (!png) return null
-    entry(path.basename(png), c.f0, c.f1)
+    entry(path.basename(blocks.get(c.block)!), c.f0, c.f1)
     t = c.f1
   }
   // A last blank frame lets the final block keep its whole length.
@@ -375,6 +403,10 @@ async function textInput(
   let w = box.w
   let h = box.h
   const steps = ['setpts=PTS-STARTPTS', `fps=${F}`, `trim=end_frame=${n}`, 'format=rgba', 'setsar=1']
+  if (scroll) {
+    const expr = scrollCropExpr(cues, first, F, (b) => travel.get(b) ?? 0)
+    steps.push(`crop=${box.w}:${box.h}:${scroll === 'left' ? `'${expr}'` : 0}:${scroll === 'up' ? `'${expr}'` : 0}`)
+  }
   if (pt.clip) {
     const c = clipToPanel(box.x, box.y, box.w, box.h, pt.clip)
     if (!c) return null

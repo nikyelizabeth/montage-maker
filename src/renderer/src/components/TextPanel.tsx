@@ -7,6 +7,7 @@ import {
   blockSeconds,
   GENERIC_FONTS,
   isScheduled,
+  MAX_SCROLL_CUES,
   outsideTitleSafe,
   reorderText,
   scriptCues,
@@ -52,6 +53,8 @@ let measure: CanvasRenderingContext2D | null = null
 
 /** Blocks (1-based) whose text doesn't fit the box at the export size. */
 export function overflowingBlocks(p: Project, t: TextScript): number[] {
+  // Scrolling text is meant to be longer than its box.
+  if (t.scroll) return []
   const [W, H] = parseResolution(p.render.resolution)
   const r = targetRect(t, p.arrangement, W, H, gutterPx(p.render, W, H))
   if (!r) return []
@@ -593,6 +596,20 @@ function TextInspector({
             <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Loop the whole block sequence: start again from the first block each time they run out (to show one caption again at set times, use Repeat above)')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop the sequence until it
             {t.span ? ` has run ${fmtSec(t.span)}` : scene ? ' scene ends' : ' montage ends'}
           </label>
+          <label className="field">
+            <span>Scroll</span>
+            <select
+              value={t.scroll ?? 'none'}
+              disabled={locked}
+              title={tip(`Move each block through its box while it shows: up like credits, or left like a news ticker (on one line). The block's showing time sets the speed. Texts showing more than ${MAX_SCROLL_CUES} times stay still`)}
+              onChange={(e) => set({ scroll: e.target.value === 'none' ? undefined : (e.target.value as 'up' | 'left') }, 'Text scroll')}
+            >
+              <option value="none">Still</option>
+              <option value="up">Up (credits)</option>
+              <option value="left">Left (ticker)</option>
+            </select>
+          </label>
+          {t.scroll && cues.length > MAX_SCROLL_CUES && <p className="warn-text small">It shows {cues.length.toLocaleString()} times, more than {MAX_SCROLL_CUES}, so it stays still.</p>}
         </>
       )}
       <div className="row wrap" hidden={scheduled || fitted}>

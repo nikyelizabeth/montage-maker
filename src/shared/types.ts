@@ -570,7 +570,8 @@ export interface TextJob {
   fonts: { family: string; size: number; data: Uint8Array }[]
   /** Families the blocks use; any that isn't available fails the job instead of drawing with a fallback. */
   families: string[]
-  items: { key: string; text: string; style: TextStyle; w: number; h: number; scale: number }[]
+  /** `scroll`: drawn by `drawScrollBlock` (a canvas larger than w × h). */
+  items: { key: string; text: string; style: TextStyle; w: number; h: number; scale: number; scroll?: 'up' | 'left' }[]
 }
 
 export interface TextJobResult {

@@ -83,6 +83,38 @@ export function layoutText(g: Ctx, text: string, style: TextStyle, w: number, h:
   return { lines, widths: lines.map(width), lineH, inset, overflow }
 }
 
+/**
+ * A scrolling block on a canvas with the box's size of empty space before and after it: `w` wide
+ * and the box height + text height + box height tall ('up'), or one line between box-wide spaces
+ * ('left'). The crop window (the box) moves from the start of the canvas to its end.
+ */
+export function drawScrollBlock(text: string, style: TextStyle, w: number, h: number, scale: number, dir: 'up' | 'left'): HTMLCanvasElement {
+  const measure = document.createElement('canvas').getContext('2d')!
+  const out = document.createElement('canvas')
+  const inner = document.createElement('canvas')
+  if (dir === 'up') {
+    const L = layoutText(measure, text, style, w, h, scale)
+    const textH = Math.max(1, Math.ceil(L.lines.length * L.lineH + 2 * L.inset))
+    inner.width = w
+    inner.height = textH
+    drawTextBlock(inner.getContext('2d')!, text, { ...style, valign: 'top' }, w, textH, scale)
+    out.width = w
+    out.height = 2 * h + textH
+    out.getContext('2d')!.drawImage(inner, 0, h)
+  } else {
+    const line = text.replace(/\s*\n\s*/g, ' ')
+    const L = layoutText(measure, line, style, 1e7, h, scale)
+    const textW = Math.max(1, Math.ceil(Math.max(0, ...L.widths) + 2 * L.inset))
+    inner.width = textW
+    inner.height = h
+    drawTextBlock(inner.getContext('2d')!, line, { ...style, align: 'left' }, textW, h, scale)
+    out.width = 2 * w + textW
+    out.height = h
+    out.getContext('2d')!.drawImage(inner, w, 0)
+  }
+  return out
+}
+
 /** Clears the canvas and draws the block; returns its layout (for overflow warnings). */
 export function drawTextBlock(g: Ctx, text: string, style: TextStyle, w: number, h: number, scale: number): TextLayout {
   g.setTransform(1, 0, 0, 1, 0, 0)

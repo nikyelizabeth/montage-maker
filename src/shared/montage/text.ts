@@ -358,6 +358,40 @@ function placeScheduled(script: TextScript, index: number, a: Arrangement, W: nu
   return [...groups.values()].map((g, n) => ({ ...g, key: n ? `${index}_${n}` : `${index}`, cues: trimOverlaps(g.cues) }))
 }
 
+// ---------- Scrolling ----------
+
+/** Scrolling texts with more showings than this are drawn still (the export's crop expression grows with each). */
+export const MAX_SCROLL_CUES = 400
+
+/** How a placed text scrolls, or null (none, or too many showings). */
+export function scrollOf(pt: Pick<PlacedText, 'script' | 'cues'>): 'up' | 'left' | null {
+  return pt.script.scroll && pt.cues.length <= MAX_SCROLL_CUES ? pt.script.scroll : null
+}
+
+/**
+ * Pixels a scrolling block has moved at frame `k` of a showing `n` frames long, over `travel`
+ * pixels (box size plus the block's own length). Whole pixels, as the export's crop takes them.
+ */
+export function scrollOffset(k: number, n: number, travel: number): number {
+  return Math.max(0, Math.min(travel, Math.floor((travel * k) / Math.max(1, n) + 1e-4)))
+}
+
+/**
+ * The export's crop position for a scrolling text, as an FFmpeg expression of `t` (seconds from the
+ * text's first frame `first`): for each showing, `scrollOffset` of its frame. Commas are escaped for
+ * a filter graph. `travel` gives each block's travel in pixels.
+ */
+export function scrollCropExpr(cues: Cue[], first: number, F: number, travel: (block: number) => number): string {
+  const n = (v: number): string => String(Math.round(v * 1e6) / 1e6)
+  const terms = cues.map((c) => {
+    const a = c.f0 - first
+    const b = c.f1 - first
+    const T = travel(c.block)
+    return `gte(t\\,${n((a - 0.5) / F)})*lt(t\\,${n((b - 0.5) / F)})*min(${T}\\,floor(${T}*(t*${F}-${a})/${b - a}+0.0001))`
+  })
+  return terms.length ? `max(0\\,${terms.join('+')})` : '0'
+}
+
 /** Text sizes are given for a 1080-line picture. */
 export const textScale = (W: number, H: number): number => Math.min(W, H) / 1080
 

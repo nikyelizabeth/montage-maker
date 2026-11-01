@@ -21,11 +21,11 @@ import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../
 import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
-import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
 import { reportPlaying } from '../store/playback'
-import { drawTextBlock } from '../text/draw'
+import { drawScrollBlock, drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
@@ -516,7 +516,8 @@ export class PreviewEngine {
     const { w, h } = pt.box
     const s = pt.script
     const text = s.blocks[block].text
-    const key = `${fontGeneration()}|${w}x${h}|${JSON.stringify(s.style)}|${text}`
+    const scroll = scrollOf(pt)
+    const key = `${fontGeneration()}|${w}x${h}|${scroll ?? ''}|${JSON.stringify(s.style)}|${text}`
     let c = this.textBitmaps.get(key)
     if (c) {
       this.textBitmaps.delete(key)
@@ -524,12 +525,15 @@ export class PreviewEngine {
       return c
     }
     const [W, H] = parseResolution(this.project!.render.resolution)
-    c = document.createElement('canvas')
-    c.width = w
-    c.height = h
-    drawTextBlock(c.getContext('2d')!, text, s.style, w, h, textScale(W, H))
+    if (scroll) c = drawScrollBlock(text, s.style, w, h, textScale(W, H), scroll)
+    else {
+      c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      drawTextBlock(c.getContext('2d')!, text, s.style, w, h, textScale(W, H))
+    }
     this.textBitmaps.set(key, c)
-    this.textPixels += w * h
+    this.textPixels += c.width * c.height
     for (const [k, old] of this.textBitmaps) {
       if (this.textPixels <= MAX_TEXT_PIXELS || this.textBitmaps.size <= 1) break
       this.textBitmaps.delete(k)
@@ -561,7 +565,15 @@ export class PreviewEngine {
       }
       g.globalAlpha = Math.min(1, alpha)
       g.imageSmoothingQuality = 'high'
-      g.drawImage(bmp, box.x, box.y, box.w, box.h)
+      const scroll = scrollOf(pt)
+      if (scroll) {
+        // The export's crop window, moved the same whole pixels.
+        const off = scrollOffset(F - cue.f0, cue.f1 - cue.f0, scroll === 'up' ? bmp.height - box.h : bmp.width - box.w)
+        g.beginPath()
+        g.rect(box.x, box.y, box.w, box.h)
+        g.clip()
+        g.drawImage(bmp, scroll === 'left' ? off : 0, scroll === 'up' ? off : 0, box.w, box.h, box.x, box.y, box.w, box.h)
+      } else g.drawImage(bmp, box.x, box.y, box.w, box.h)
       g.restore()
     }
     return !fontsLoading()

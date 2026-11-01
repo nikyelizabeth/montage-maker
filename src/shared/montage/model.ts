@@ -238,6 +238,11 @@ export interface TextScript {
    * `start`, for `span` (as before). Appearances are worked out from the rule, never stored.
    */
   schedule?: TextSchedule
+  /**
+   * Each block scrolls through its box during its showing: 'up' (credits) from below the box to
+   * above it, 'left' (a ticker, on one line) from the right edge to past the left one.
+   */
+  scroll?: 'up' | 'left'
   /** The text as pasted or opened, before it was split into blocks (kept so it can be split again). */
   source?: string
   /**
