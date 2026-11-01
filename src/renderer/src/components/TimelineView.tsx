@@ -6,6 +6,9 @@ import { sourcePanel } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
+import { isScheduled } from '../../../shared/montage/text'
+import { expandable, itemAt, trackRows, visibleItems, visibleShows, type TrackRow } from '../../../shared/montage/textTrack'
+import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
@@ -13,6 +16,7 @@ import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } f
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+import { selectLayer, useLayerSelection } from '../store/layers'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
@@ -43,6 +47,10 @@ const LABEL_W = 46
 const RULER_H = 18
 const SCENE_H = 18
 const MUSIC_H = 22
+/** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
+const TEXT_H = 16
+const TEXT_ROWS = 5
+const TEXT_COLOR = '#e0a030'
 const EDGE_PX = 6
 const SNAP_PX = 8
 const DRAG_PX = 4
@@ -225,6 +233,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const model = useMemo(() => buildModel(a, media, project.render), [a, media, project.render])
   const music = useMemo(() => placedMusic(project), [project])
   const musicSel = useMusicSelection()
+  const textSel = useLayerSelection()
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  // Worked out from the texts' rules, never stored (only the visible part is drawn).
+  const textRows = useMemo(() => trackRows(a, fps, expanded), [a, fps, expanded])
+  const textById = useMemo(() => new Map((a.texts ?? []).map((t) => [t.id, t])), [a.texts])
+  const textScroll = useRef(0)
   const selection = useSelection()
   const engine = useActivePreview()
   const preview = usePreviewState()
@@ -245,6 +259,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const showScenes = a.scenes.length > 1
   const headerH = RULER_H + (showScenes ? SCENE_H : 0)
   const rowH = model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
+  // As many text rows as fit beside the ruler, the scenes and two panel rows (at least one; the band scrolls).
+  const roomRows = Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(model.rowCount, 2) * rowH) / TEXT_H)
+  const bandRows = Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows))
+  const bandH = bandRows ? bandRows * TEXT_H + 2 : 0
+  /** Music and the text band stay at the bottom while the panel rows scroll. */
+  const bottomH = MUSIC_H + bandH
+  const band = useRef({ rows: 0, shown: 0, bandH: 0 })
+  band.current = { rows: textRows.length, shown: bandRows, bandH }
   const musicEnd = music.reduce((n, m) => Math.max(n, m.start + m.clip.duration), 0)
   // A trim must not rescale the timeline under the pointer, so the length holds until the drag ends.
   const holdLength = useRef(0)
@@ -253,7 +275,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
   const contentW = Math.floor(LABEL_W + duration * pps + 24)
-  const contentH = headerH + model.rowCount * rowH + MUSIC_H + 2
+  const contentH = headerH + model.rowCount * rowH + bottomH + 2
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -279,9 +301,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const xOf = (t: number, sx = geo().sx): number => LABEL_W + t * pps - sx
   const rowAt = (y: number): number => {
     const g = geo()
-    if (y < headerH || y >= g.h - MUSIC_H) return -1
+    if (y < headerH || y >= g.h - bottomH) return -1
     const r = Math.floor((y - headerH + g.sy) / rowH)
     return r >= 0 && r < model.rowCount ? r : -1
+  }
+  const inMusic = (y: number): boolean => {
+    const h = geo().h
+    return y >= h - bottomH && y < h - bandH
+  }
+  const inTexts = (y: number): boolean => bandH > 0 && y >= geo().h - bandH
+  /** Index into `textRows` at `y` in the text band, or -1. */
+  const textRowAt = (y: number): number => {
+    if (!inTexts(y)) return -1
+    const r = Math.floor((y - (geo().h - bandH) - 1 + textScroll.current) / TEXT_H)
+    return r >= 0 && r < textRows.length ? r : -1
   }
 
   // ---- Drawing ----
@@ -321,7 +354,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const t1 = (g.sx + g.w - LABEL_W) / pps
     const X = (t: number): number => LABEL_W + t * pps - g.sx
     const rowsTop = headerH
-    const rowsBottom = g.h - MUSIC_H
+    const rowsBottom = g.h - bottomH
     const firstRow = Math.max(0, Math.floor(g.sy / rowH))
     const lastRow = Math.min(model.rowCount - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
     const keys = getSelection().keys
@@ -516,7 +549,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (showScenes) c.fillText('Scenes', 6, RULER_H + SCENE_H / 2)
 
     // Music
-    const my = g.h - MUSIC_H
+    const my = g.h - bottomH
     c.fillStyle = col.panel
     c.fillRect(0, my, g.w, MUSIC_H)
     c.fillStyle = col.muted
@@ -598,6 +631,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     c.restore()
 
+    if (bandH) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
+
     // Playhead
     const px = X(playhead.current)
     if (px >= LABEL_W - 1 && px <= g.w + 1) {
@@ -609,6 +644,131 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.lineTo(px, 7)
       c.fill()
     }
+  }
+
+  /** The text band (spec §19): a bar per text with its showings, and expanded rows of appearances or blocks. */
+  const drawTexts = (
+    c: CanvasRenderingContext2D,
+    g: { w: number; h: number },
+    X: (t: number) => number,
+    t0: number,
+    t1: number,
+    col: Record<'panel' | 'bg' | 'border' | 'muted' | 'text' | 'danger', string>,
+    hatchImg: HTMLCanvasElement
+  ): void => {
+    const by = g.h - bandH
+    textScroll.current = Math.max(0, Math.min(textScroll.current, (textRows.length - bandRows) * TEXT_H))
+    const hatch = c.createPattern(hatchImg, 'repeat')
+    c.save()
+    c.fillStyle = col.panel
+    c.fillRect(0, by, g.w, bandH)
+    c.fillStyle = col.border
+    c.fillRect(0, by, g.w, 1)
+    c.beginPath()
+    c.rect(0, by + 1, g.w, bandH - 1)
+    c.clip()
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    const F0 = Math.floor(t0 * fps)
+    const F1 = Math.ceil(t1 * fps) + 1
+    const XF = (f: number): number => X(f / fps)
+    const first = Math.floor(textScroll.current / TEXT_H)
+    for (let r = first; r < Math.min(textRows.length, first + bandRows + 1); r++) {
+      const row = textRows[r]
+      const t = textById.get(row.text)
+      if (!t) continue
+      const y = by + 1 + r * TEXT_H - textScroll.current
+      const sel = textSel === t.id
+      // Label: expand toggle, lock, name.
+      c.save()
+      c.beginPath()
+      c.rect(0, y, LABEL_W - 2, TEXT_H)
+      c.clip()
+      c.fillStyle = sel ? col.text : col.muted
+      c.fillText(row.sub ? (isScheduled(t) ? '  each' : '  blocks') : `${expandable(t) ? (expanded.has(t.id) ? '▾' : '▸') : ' '}${t.locked ? '🔒' : ''}${t.name}`, 3, y + TEXT_H / 2)
+      c.restore()
+      c.save()
+      c.beginPath()
+      c.rect(LABEL_W, y, g.w - LABEL_W, TEXT_H)
+      c.clip()
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, TEXT_H - 2)
+      const base = t.hidden ? 0.35 : 1
+      if (!row.sub) {
+        const [i0, i1] = visibleShows(row, F0, F1)
+        if (row.span) {
+          const x = XF(row.span.f0)
+          const w = Math.max(1, XF(row.span.f1) - x)
+          c.globalAlpha = base * 0.3
+          c.fillStyle = TEXT_COLOR
+          c.fillRect(x, y + 2, w, TEXT_H - 4)
+          // Showings, merged where they are closer than a pixel.
+          c.globalAlpha = base
+          let runA = -1
+          let runB = -1
+          for (let i = i0; i < i1; i++) {
+            const it = row.shows[i]
+            const a0 = XF(it.f0)
+            const b0 = Math.max(a0 + 1, XF(it.f1) - 1)
+            if (a0 <= runB + 1) runB = Math.max(runB, b0)
+            else {
+              if (runB > runA) c.fillRect(runA, y + 4, runB - runA, TEXT_H - 8)
+              runA = a0
+              runB = b0
+            }
+          }
+          if (runB > runA) c.fillRect(runA, y + 4, runB - runA, TEXT_H - 8)
+          if (sel) {
+            c.strokeStyle = '#fff'
+            c.lineWidth = 2
+            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
+          }
+          if (w > 30) {
+            c.fillStyle = col.text
+            c.fillText(`${t.kind === 'title' ? 'T' : '¶'} ${t.name}`, Math.max(x, LABEL_W) + 4, y + TEXT_H / 2)
+          }
+        }
+      } else {
+        const [i0, i1] = visibleItems(row, F0, F1)
+        const dense = i1 - i0 > (g.w - LABEL_W) / 3
+        for (let i = i0; i < i1; i++) {
+          const it = row.items[i]
+          const x = XF(it.f0)
+          const w = Math.max(1, XF(it.f1) - x - (dense ? 0 : 1))
+          c.globalAlpha = base * (it.skipped ? 0.6 : 0.85)
+          c.fillStyle = it.skipped ? (hatch ?? col.danger) : TEXT_COLOR
+          c.fillRect(x, y + 2, w, TEXT_H - 4)
+          c.globalAlpha = base
+          if (it.changed) {
+            c.fillStyle = '#fff'
+            c.beginPath()
+            c.moveTo(x, y + 2)
+            c.lineTo(x + 6, y + 2)
+            c.lineTo(x, y + 8)
+            c.fill()
+          }
+          if (!dense && w > 36) {
+            c.save()
+            c.beginPath()
+            c.rect(x + 2, y, w - 4, TEXT_H)
+            c.clip()
+            c.fillStyle = '#000'
+            const label = it.block !== undefined ? (t.blocks[it.block]?.text ?? '').split('\n')[0] : occLabel(it.occ!)
+            c.fillText(label, x + 4, y + TEXT_H / 2)
+            c.restore()
+          }
+        }
+      }
+      c.globalAlpha = 1
+      c.restore()
+    }
+    // More rows than shown: a thumb at the right edge (the wheel scrolls the band).
+    if (textRows.length > bandRows) {
+      const h = bandH - 2
+      c.fillStyle = col.muted
+      c.fillRect(g.w - 4, by + 1 + (textScroll.current / (textRows.length * TEXT_H)) * h, 3, Math.max(6, (bandRows / textRows.length) * h))
+    }
+    c.restore()
   }
 
   const requestDraw = (): void => {
@@ -658,7 +818,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     // React's wheel listener is passive; Ctrl+wheel must not zoom the whole window.
     const el = scroller.current!
     const stop = (e: WheelEvent): void => {
-      if (e.ctrlKey) e.preventDefault()
+      if (e.ctrlKey) return e.preventDefault()
+      // The text band scrolls on its own when it has more rows than it shows.
+      const { rows, shown, bandH: h } = band.current
+      const y = e.clientY - el.getBoundingClientRect().top
+      if (h && rows > shown && y >= el.clientHeight - h) {
+        e.preventDefault()
+        textScroll.current = Math.max(0, Math.min((rows - shown) * TEXT_H, textScroll.current + Math.sign(e.deltaY) * TEXT_H))
+        drawRef.current()
+      }
     }
     el.addEventListener('wheel', stop, { passive: false })
     return () => el.removeEventListener('wheel', stop)
@@ -783,13 +951,74 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return null
   }
 
+  // ---- Text band ----
+  const toggleExpanded = (id: string): void =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      if (!n.delete(id)) n.add(id)
+      return n
+    })
+  /** What is under `x` in a text row: an item (expanded rows; index) or the whole text (its bar; -1). */
+  const textHit = (row: TrackRow, x: number): number | null => {
+    const f = Math.floor(timeAt(x) * fps + 1e-6)
+    if (row.sub) {
+      const i = itemAt(row, f)
+      return i >= 0 ? i : null
+    }
+    return row.span && f >= row.span.f0 && f < row.span.f1 ? -1 : null
+  }
+  const textPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
+    const row = textRows[textRowAt(y)]
+    if (!row) return
+    const t = textById.get(row.text)
+    if (x < LABEL_W) {
+      if (!row.sub && t && expandable(t)) toggleExpanded(row.text)
+      selectLayer(row.text)
+      return
+    }
+    const el = scroller.current!
+    el.setPointerCapture(e.pointerId)
+    if (textHit(row, x) !== null) {
+      selectLayer(row.text)
+      clearSelection()
+      selectMusic(null)
+      requestDraw()
+      return
+    }
+    drag.current = { kind: 'scrub' }
+    seek(timeAt(x))
+  }
+  const textHover = (x: number, y: number): { cursor: string; tip: string } => {
+    const row = textRows[textRowAt(y)]
+    const t = row && textById.get(row.text)
+    if (!row || !t) return { cursor: 'default', tip: '' }
+    if (x < LABEL_W)
+      return {
+        cursor: 'pointer',
+        tip: [t.name, !row.sub && expandable(t) ? `Click to ${expanded.has(t.id) ? 'hide' : 'show'} its ${isScheduled(t) ? 'appearances' : 'blocks'}` : '', t.locked ? LOCK_TIP : ''].filter(Boolean).join('\n')
+      }
+    const hit = textHit(row, x)
+    if (hit === null) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
+    const range = (f0: number, f1: number): string => `${formatTime(f0 / fps)}–${formatTime(f1 / fps)} (${((f1 - f0) / fps).toFixed(2)} s)`
+    const lines: string[] = [`${t.kind === 'title' ? 'Title' : 'Script'}: ${t.name}${t.hidden ? ' (hidden)' : ''}`]
+    if (hit >= 0) {
+      const it = row.items[hit]
+      if (it.occ !== undefined) lines.push(`${occLabel(it.occ)}: ${range(it.f0, it.f1)}${it.skipped ? ' · skipped' : ''}${it.changed ? ' · changed for this appearance only' : ''}`)
+      else if (it.block !== undefined) lines.push(`Block ${it.block + 1}: ${range(it.f0, it.f1)}`, `“${(t.blocks[it.block]?.text ?? '').slice(0, 80)}”`)
+    } else lines.push(range(row.span!.f0, row.span!.f1), ruleText(t, row))
+    if (t.locked) lines.push(LOCK_TIP)
+    lines.push('Click to select (the Text panel shows it)')
+    return { cursor: 'pointer', tip: lines.filter(Boolean).join('\n') }
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     const el = scroller.current!
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
-    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W && editable) {
+    if (inTexts(y)) return textPointerDown(e, x, y)
+    if (inMusic(y) && x > LABEL_W && editable) {
       const hit = musicAt(x)
       if (hit) {
         el.setPointerCapture(e.pointerId)
@@ -806,7 +1035,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
       selectMusic(null)
     }
-    if (y < RULER_H || (y >= el.clientHeight - MUSIC_H && x > LABEL_W)) {
+    if (y < RULER_H || (inMusic(y) && x > LABEL_W)) {
       drag.current = { kind: 'scrub' }
       el.setPointerCapture(e.pointerId)
       seek(timeAt(x))
@@ -883,7 +1112,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (y < RULER_H) {
       cursor = 'col-resize'
       tip = 'Click or drag to move the playhead'
-    } else if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+    } else if (inTexts(y)) {
+      ;({ cursor, tip } = textHover(x, y))
+    } else if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
       cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
@@ -1014,7 +1245,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const at = { x: e.clientX, y: e.clientY }
     const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
       setPrompt({ ...at, heading, value, placeholder, hint, onApply })
-    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+    if (inTexts(y)) return
+    if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
       if (!hit || !track) return
@@ -1279,4 +1511,35 @@ function hatchTile(color: string): HTMLCanvasElement {
   c.stroke()
   hatchTiles.set(color, t)
   return t
+}
+
+const LOCK_TIP = 'Locked for editing: it can’t be changed or dragged until unlocked. This is not password protection.'
+
+/** An appearance's name, as in the Text panel's list. */
+function occLabel(id: string): string {
+  return id === 'once' || id === 'range' ? 'Appearance' : /^n\d+$/.test(id) ? `Appearance ${id.slice(1)}` : 'Appearance at a scene start'
+}
+
+/** The text's timing rule in words, with any local changes. */
+function ruleText(t: TextScript, row: TrackRow): string {
+  if (!isScheduled(t)) {
+    const n = t.blocks.length
+    const how = t.fit ? (t.fit.mode === 'scenes' ? 'fitted across scenes' : 'fitted into a range') : t.loop ? 'looping' : (t.repeat ?? 1) > 1 ? `played ${t.repeat} times` : ''
+    return [n > 1 ? `${n.toLocaleString()} blocks` : '', how].filter(Boolean).join(' · ')
+  }
+  const sc = t.schedule
+  const rule =
+    sc.mode === 'once'
+      ? 'Shows once'
+      : sc.mode === 'scenes'
+        ? `Every ${sc.every ?? 1} scene${(sc.every ?? 1) === 1 ? '' : 's'}`
+        : sc.mode === 'seconds'
+          ? `Every ${sc.every ?? 0} s`
+          : sc.mode === 'continuous'
+            ? 'Loops through its range'
+            : 'Stays up through its range'
+  const skipped = row.items.filter((i) => i.skipped).length
+  const changed = row.items.filter((i) => i.changed).length
+  const n = row.items.length - skipped
+  return `${rule}${sc.duration && sc.mode !== 'continuous' && sc.mode !== 'whole' ? ` for ${sc.duration} s` : ''} · ${n.toLocaleString()} appearance${n === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}${changed ? ` · ${changed} changed` : ''}${t.target === 'panel' ? `\nHidden in scenes without panel ${(t.panel ?? 0) + 1}` : ''}`
 }

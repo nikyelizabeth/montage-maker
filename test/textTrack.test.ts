@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Arrangement, Scene, TextScript } from '../src/shared/montage/model'
+import { DEFAULT_STYLE, overrideOccurrence } from '../src/shared/montage/text'
+import { edgeAt, expandable, itemAt, trackRows, visibleItems } from '../src/shared/montage/textTrack'
+
+const FPS = 30
+
+function montage(n: number, len: number, texts: TextScript[] = []): Arrangement {
+  const scenes: Scene[] = Array.from({ length: n }, (_, i) => ({ id: `s${i}`, start: i * len, duration: len, layout: { kind: 'custom', rects: [] }, panels: [] }))
+  return { scenes, duration: n * len, mediaDuration: n * len, audioDuration: 0, unusedCount: 0, generatedFrom: '', edited: false, texts }
+}
+
+const text = (id: string, over: Partial<TextScript> = {}): TextScript => ({
+  id,
+  name: id,
+  kind: 'title',
+  target: 'frame',
+  start: 0,
+  x: 0,
+  y: 0,
+  w: 1,
+  h: 0.2,
+  blocks: [{ id: 'b1', text: 'Hello' }],
+  perBlock: 2,
+  gap: 0,
+  style: DEFAULT_STYLE,
+  ...over
+})
+
+const script = (id: string, n: number, over: Partial<TextScript> = {}): TextScript =>
+  text(id, { kind: 'script', blocks: Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, text: `block ${i + 1}` })), perBlock: 1, ...over })
+
+test('rows: texts top first, a bar over each text, expanded rows only for repeating texts and scripts', () => {
+  const title = text('T1', { start: 2, span: 4, perBlock: 4 })
+  const rep = text('T2', { schedule: { mode: 'scenes', every: 5, duration: 3 } })
+  const sc = script('T3', 3, { start: 1 })
+  const a = montage(20, 4, [title, rep, sc])
+  const rows = trackRows(a, FPS, new Set(['T1', 'T2', 'T3']))
+  assert.deepEqual(
+    rows.map((r) => [r.text, r.sub]),
+    [
+      ['T3', false],
+      ['T3', true],
+      ['T2', false],
+      ['T2', true],
+      ['T1', false]
+    ]
+  )
+  assert.equal(expandable(title), false)
+  assert.deepEqual(rows[4].span, { f0: 60, f1: 180 })
+  // A script's blocks; a repeating text's appearances with their ids.
+  assert.deepEqual(rows[0].items, [
+    { f0: 30, f1: 60, block: 0 },
+    { f0: 60, f1: 90, block: 1 },
+    { f0: 90, f1: 120, block: 2 }
+  ])
+  assert.deepEqual(
+    rows[2].items.map((i) => [i.occ, i.f0, i.f1]),
+    [
+      ['s0', 0, 90],
+      ['s5', 600, 690],
+      ['s10', 1200, 1290],
+      ['s15', 1800, 1890]
+    ]
+  )
+  assert.deepEqual(rows[2].span, { f0: 0, f1: 1890 })
+  // Collapsed: no expanded row.
+  assert.equal(trackRows(a, FPS, new Set()).length, 3)
+})
+
+test('rows mark skipped and changed appearances; a text that never shows has no bar', () => {
+  let rep = text('T1', { schedule: { mode: 'seconds', every: 10, duration: 2 } })
+  rep = overrideOccurrence(rep, 'n2', { skip: true })
+  rep = overrideOccurrence(rep, 'n3', { shift: 1 })
+  const late = text('T2', { start: 100 })
+  const rows = trackRows(montage(10, 4, [rep, late]), FPS, new Set())
+  assert.equal(rows[0].span, null)
+  assert.deepEqual(
+    rows[1].items.map((i) => [i.occ, i.f0, !!i.skipped, !!i.changed]),
+    [
+      ['n1', 0, false, false],
+      ['n2', 300, true, false],
+      ['n3', 630, false, true],
+      ['n4', 900, false, false]
+    ]
+  )
+})
+
+test('hit testing and the visible range use binary search, overlaps included', () => {
+  const rep = text('T1', { schedule: { mode: 'seconds', every: 1, duration: 3, overlap: 'allow' } })
+  const a = montage(250, 4, [rep])
+  const [row] = trackRows(a, FPS, new Set())
+  assert.equal(row.items.length, 1000)
+  assert.equal(row.maxLen, 90)
+  // Frame 3000 is inside the appearances starting at 2940, 2970 and 3000: the latest one wins.
+  assert.equal(row.items[itemAt(row, 3000)].f0, 3000)
+  assert.equal(row.items[itemAt(row, 3010)].f0, 3000)
+  const [from, to] = visibleItems(row, 3000, 3060)
+  assert.deepEqual([row.items[from].f0, row.items[to - 1].f0], [2910, 3030])
+  assert.equal(itemAt(trackRows(montage(5, 4, [text('T2', { start: 2 })]), FPS, new Set())[0], 10), -1)
+  // Edges: the closest within the tolerance.
+  const sc = trackRows(montage(5, 4, [script('S', 3)]), FPS, new Set())[0]
+  assert.deepEqual(edgeAt(sc, 31, 3), { index: 0, edge: 'end' })
+  assert.deepEqual(edgeAt(sc, 2, 3), { index: 0, edge: 'start' })
+  assert.equal(edgeAt(sc, 45, 3), null)
+})
+
+test('a 10,000-block script and a 20,000-appearance rule build quickly', () => {
+  const big = script('S', 10000, { perBlock: 0.5 })
+  const many = text('R', { schedule: { mode: 'seconds', every: 0.2, duration: 0.1 } })
+  const a = montage(1500, 4, [big, many])
+  const t = performance.now()
+  const rows = trackRows(a, FPS, new Set(['S', 'R']))
+  assert.ok(performance.now() - t < 500)
+  assert.equal(rows[0].items.length, 20000)
+  assert.equal(rows[2].items.length, 10000)
+})
+
+test('a panel text in every scene: its bar shows only where the panel exists; appearances stay whole', () => {
+  const a = montage(3, 4, [text('P', { target: 'panel', panel: 1, schedule: { mode: 'whole' } })])
+  const panel = { id: 'p1', index: 1, mirrorOf: null, flip: 'none' as const, offset: 0, length: 4, clips: [], itemCount: 0, passLength: 0 }
+  a.scenes[0].panels = [panel]
+  a.scenes[2].panels = [panel]
+  const [row] = trackRows(a, FPS, new Set())
+  assert.deepEqual(
+    row.items.map((i) => [i.occ, i.f0, i.f1]),
+    [['range', 0, 360]]
+  )
+  assert.deepEqual(
+    row.shows.map((i) => [i.f0, i.f1]),
+    [
+      [0, 120],
+      [240, 360]
+    ]
+  )
+})
