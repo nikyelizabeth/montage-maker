@@ -31,4 +31,4 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C8 Protected outputs/backups/restore/relocation
 - [x] C9 First-run setup
 - [x] C10 Tutorial button, contextual tours, help audit
-- [ ] C11 Security review, performance, packaged testing, regressions
+- [x] C11 Security review, performance, packaged testing, regressions

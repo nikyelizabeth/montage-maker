@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat, statfs } from 'node:fs/promises'
 import { mediaStat } from './protectedPaths'
+import { privateJobDir } from './library/access'
+import { readsProtectedContent } from './privateRender'
 import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
 import { getHardware } from './hardware'
@@ -446,13 +448,19 @@ export async function sampleSnapshot(snap: ExportSnapshot, signal: AbortSignal, 
   const p = b.panel ? panelProject(project, b.panel) : project
   const sigs = await signaturesFor([...new Set(p.media.map((m) => m.path))], signal)
   if (signal.aborted) throw new Error('cancelled')
-  const result = await sampleBatch(p, b.index, plan, sigs.map, await metaCodecs(), signal, onProgress)
+  // Protected Library items: the sample's clips go to a restricted folder of its own, removed right after.
+  const privateDir = readsProtectedContent(p) ? await privateJobDir() : undefined
   try {
-    await recordStats(result.stats, plan, 'sample', sampleRef(project))
+    const result = await sampleBatch(p, b.index, plan, sigs.map, await metaCodecs(), signal, onProgress, privateDir)
+    try {
+      await recordStats(result.stats, plan, 'sample', sampleRef(project))
+    } finally {
+      if (isEncrypted()) await Promise.all(result.made.map((f) => rm(f, { force: true }).catch(() => {})))
+    }
+    return { seconds: result.seconds, tookMs: Date.now() - t0, segments: result.segments }
   } finally {
-    if (isEncrypted()) await Promise.all(result.made.map((f) => rm(f, { force: true }).catch(() => {})))
+    if (privateDir) await rm(privateDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {})
   }
-  return { seconds: result.seconds, tookMs: Date.now() - t0, segments: result.segments }
 }
 
 /** For a job: the space check before a video starts, from its own workload. Returns a reason when it can't fit. */

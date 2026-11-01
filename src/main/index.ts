@@ -15,7 +15,7 @@ import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
-import { serveFile, serveReader } from './mediaProtocol'
+import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
   changeAreaPassword,
@@ -108,7 +108,7 @@ import {
 } from './jobs'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
-import { keyring } from './keyring'
+import { APP_DOMAIN, keyring } from './keyring'
 import { ProjectLockedError } from './projectFile'
 import {
   changeProjectPassword,
@@ -372,6 +372,8 @@ function createWindow(): void {
   })
   // The hidden text renderer would otherwise keep the app alive after the main window closes.
   win.on('closed', closeTextWorker)
+  // Windows signing out or shutting down: drop keys and remove temporary decrypted copies first.
+  win.on('session-end', () => void shutDown())
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -403,7 +405,7 @@ const splitDefaults = (s: SplitSettings, current: AppSettings): SplitSettings =>
 /** A project's password record as sent back by the window. */
 function projectRecord(v: unknown): DomainRecord {
   const r = v as DomainRecord | null
-  if (!r || r.kind !== 'project' || !/^[0-9a-f]{32}$/.test(String(r.id)) || !r.wrap) throw new Error('This project has no password.')
+  if (!r || r.kind !== 'project' || !/^[0-9a-f]{32}$/.test(String(r.id)) || r.id === APP_DOMAIN || !r.wrap) throw new Error('This project has no password.')
   return r
 }
 
@@ -844,7 +846,7 @@ function registerIpc(): void {
   handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
     const plain = !!opts.plain
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
-    if (protection && !keyring.isUnlocked(protection.id)) throw new Error('This project is locked. Unlock it first.')
+    if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
@@ -938,7 +940,7 @@ function registerIpc(): void {
     'project:flushed',
     async (_e, data: SessionData | null) => {
       try {
-        if (data?.protection && keyring.isUnlocked(data.protection.id)) await writeSession(data)
+        if (data?.protection && keyring.isUnlocked(data.protection.id, 'project')) await writeSession(data)
       } finally {
         flushed?.()
       }
@@ -1280,13 +1282,18 @@ app.whenReady().then(async () => {
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {
       if (isLocked()) return new Response(null, { status: 403 })
       const data = await readThumbnail(filePath).catch(() => null)
-      return data ? new Response(new Uint8Array(data), { headers: { 'content-type': 'image/jpeg' } }) : new Response(null, { status: 404 })
+      return data ? new Response(new Uint8Array(data), { headers: decryptedHeaders('image/jpeg') }) : new Response(null, { status: 404 })
     }
     // Encrypted Library items and their encrypted thumbnails / preview copies are decrypted as they're read.
     if (isProtectedPath(filePath) || filePath.endsWith('.mmenc')) {
       if (isLocked()) return new Response(null, { status: 403 })
       const r = isProtectedPath(filePath) ? await resolveProtected(filePath) : null
       if (isProtectedPath(filePath) && !r) return new Response(null, { status: 403 })
+      // Derived `.mmenc` files are decrypted only where the Library keeps them, not anywhere on disk.
+      if (!r) {
+        const lib = await currentLibrary()
+        if (!lib || !isInsideAny(filePath, [path.join(lib.root, 'cache'), path.join(lib.root, 'objects')])) return new Response(null, { status: 403 })
+      }
       const reader = await openEncrypted(r ? r.file : filePath).catch(() => null)
       if (!reader) return new Response(null, { status: 403 })
       return serveReader(req, reader, r ? r.a.originalName : filePath.slice(0, -'.mmenc'.length))
@@ -1305,16 +1312,38 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', () => {
-  keyring.lockAll()
-  cancelBenchmark()
-  sampling?.abort()
-  closeTextWorker()
-  const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
-  void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(async () => {
+/**
+ * Everything that must happen before the app ends, however it ends (window closed, an explicit quit, Windows
+ * signing out or shutting down): keys dropped, jobs saved and stopped, temporary decrypted copies removed.
+ * Runs once; copies a process still holds are removed at the next start.
+ */
+let shutdown: Promise<void> | null = null
+let shutdownDone = false
+function shutDown(): Promise<void> {
+  shutdown ??= (async () => {
+    keyring.lockAll()
+    cancelBenchmark()
+    sampling?.abort()
+    closeTextWorker()
+    const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
+    await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()
-    // Copies a process still holds are removed at the next start.
     await clearStaging().catch(() => {})
+  })().finally(() => {
+    shutdownDone = true
+  })
+  return shutdown
+}
+
+app.on('window-all-closed', () => {
+  void shutDown().finally(() => {
     if (process.platform !== 'darwin') app.quit()
   })
+})
+
+// A quit that didn't come from closing the window waits for the same clean-up.
+app.on('before-quit', (e) => {
+  if (shutdownDone) return
+  e.preventDefault()
+  void shutDown().finally(() => app.quit())
 })

@@ -10,7 +10,7 @@ import { keyring } from '../keyring'
 import { StrictModeError, registerProtectedAccess, type LocalFile } from '../protectedPaths'
 import { workRoot } from '../work'
 import { currentLibrary } from './service'
-import type { LibraryStore } from './store'
+import { domainName, inside, type LibraryStore } from './store'
 
 /**
  * Reading encrypted Library items without decrypting the Library:
@@ -45,7 +45,7 @@ export const isClosing = (): boolean => closing.size > 0
 
 const usable = (d: Buffer | string): Buffer | null => {
   const hex = typeof d === 'string' ? d : d.toString('hex')
-  return closing.has(hex) ? null : keyring.keyFor(hex)
+  return closing.has(hex) ? null : keyring.keyFor(hex, 'area')
 }
 const keyFor = (d: Buffer): Buffer | null => usable(d)
 
@@ -65,7 +65,8 @@ export async function resolveProtected(p: string): Promise<Resolved | null> {
 const locked = (): Error => new Error('This item is in a locked protected folder. Unlock it in the Library first.')
 
 /** Encrypted derived files (thumbnails, preview copies, sound outlines) for one area. */
-export const cacheDir = (s: LibraryStore, domain: string, kind: 'thumbs' | 'proxies' | 'waves'): string => path.join(s.root, 'cache', domain, kind)
+export const cacheDir = (s: LibraryStore, domain: string, kind: 'thumbs' | 'proxies' | 'waves'): string =>
+  inside(path.join(s.root, 'cache'), path.join(s.root, 'cache', domainName(domain), kind))
 
 export async function writeEncrypted(file: string, domain: string, data: Buffer): Promise<void> {
   const key = usable(domain)
@@ -106,6 +107,8 @@ export async function closeReaders(domains: string[]): Promise<void> {
 
 const IDLE_MS = 90_000
 const stagingRoot = (): string => path.join(workRoot(), 'staging')
+/** An area's staging folder; the id is checked so the folder is always inside staging. */
+const stagingDir = (domain: string): string => inside(stagingRoot(), path.join(stagingRoot(), domainName(domain)))
 
 interface Staged {
   file: string
@@ -133,10 +136,10 @@ function restrict(dir: string): Promise<void> {
 }
 
 async function saveManifest(domain: string): Promise<void> {
-  const key = keyring.keyFor(domain)
+  const key = keyring.keyFor(domain, 'area')
   if (!key) return
   const list = [...staged.values()].filter((x) => x.domain === domain).map((x) => ({ file: path.basename(x.file), asset: x.asset }))
-  const file = path.join(stagingRoot(), domain, 'staged.mmenc')
+  const file = path.join(stagingDir(domain), 'staged.mmenc')
   if (!list.length) return void (await rm(file, { force: true }).catch(() => {}))
   await writeFile(file, encryptChunked(key, Buffer.from(domain, 'hex'), Buffer.from(JSON.stringify(list), 'utf8'))).catch(() => {})
 }
@@ -158,7 +161,7 @@ async function stage(p: string, signal?: AbortSignal): Promise<LocalFile> {
   const key = `${r.a.id}|${r.a.version}`
   let x = staged.get(key)
   if (!x) {
-    const dir = path.join(stagingRoot(), r.domain)
+    const dir = stagingDir(r.domain)
     await mkdir(dir, { recursive: true })
     await restrict(dir)
     const ext = /\.[a-z0-9]{1,8}$/i.exec(r.a.originalName)?.[0].toLowerCase() ?? ''
@@ -199,7 +202,7 @@ async function stage(p: string, signal?: AbortSignal): Promise<LocalFile> {
  */
 export async function stagingTemp(domain: string, ext: string): Promise<string> {
   if (await strictCheck()) throw new StrictModeError()
-  const dir = path.join(stagingRoot(), domain)
+  const dir = stagingDir(domain)
   await mkdir(dir, { recursive: true })
   await restrict(dir)
   return path.join(dir, `tmp-${randomBytes(12).toString('hex')}${ext}`)
@@ -211,7 +214,7 @@ export async function stagingTemp(domain: string, ext: string): Promise<string> 
  */
 export async function outputStaging(domain: string): Promise<string> {
   if (await strictCheck()) throw new StrictModeError()
-  const dir = path.join(stagingRoot(), domain)
+  const dir = stagingDir(domain)
   await mkdir(dir, { recursive: true })
   await restrict(dir)
   return path.join(dir, `out-${randomBytes(8).toString('hex')}`)
@@ -220,18 +223,41 @@ export async function outputStaging(domain: string): Promise<string> {
 /** Makes a job's output folder in the area's staging again (a lock or restart removed it). */
 export async function reopenOutputStaging(domain: string, dir: string): Promise<void> {
   if (await strictCheck()) throw new StrictModeError()
-  const root = path.join(stagingRoot(), domain)
+  const root = stagingDir(domain)
   if (path.dirname(path.resolve(dir)).toLowerCase() !== path.resolve(root).toLowerCase()) throw new Error('That output folder is not in the protected staging area.')
   await mkdir(root, { recursive: true })
   await restrict(root)
   await mkdir(dir, { recursive: true })
 }
 
+/**
+ * A restricted folder for one export's intermediate files made from protected content (clips, scene
+ * composites, panel streams, sound, text images). It belongs to no area, since the export may read
+ * several or be a password-protected project: the job removes it when its run ends (finished, failed,
+ * paused, cancelled or stopped by a lock), and the next start removes it with the rest of staging.
+ * Not refused in strict mode: it holds no decrypted copy of an item, only what FFmpeg makes from one.
+ */
+export async function privateJobDir(): Promise<string> {
+  const root = path.join(stagingRoot(), 'jobs')
+  // Removed since it was restricted (a restart, or a cleanup): restricted again when made again.
+  if (!existsSync(root)) restricted.delete(root)
+  await mkdir(root, { recursive: true })
+  await restrict(root)
+  const dir = path.join(root, `job-${randomBytes(8).toString('hex')}`)
+  await mkdir(dir)
+  return dir
+}
+
 /** Removes every temporary decrypted copy of an area (on lock), or of all areas. */
 export async function clearStaging(domain?: string): Promise<void> {
   for (const [k, x] of [...staged]) if (!domain || x.domain === domain) await removeStaged(k)
   if (domain) {
-    const dir = path.join(stagingRoot(), domain)
+    let dir: string
+    try {
+      dir = stagingDir(domain)
+    } catch {
+      return
+    }
     await rm(dir, { recursive: true, force: true }).catch(() => {})
     // Made again later, it must be restricted again.
     restricted.delete(dir)

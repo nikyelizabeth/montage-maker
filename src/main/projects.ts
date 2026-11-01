@@ -16,7 +16,15 @@ const entered = new Set<string>()
 keyring.onLock((ids) => {
   for (const id of ids) entered.delete(id)
 })
-export const openProjectIds = (): string[] => [...entered].filter((id) => keyring.isUnlocked(id))
+export const openProjectIds = (): string[] => [...entered].filter((id) => keyring.isUnlocked(id, 'project'))
+
+/** A project's key, only when the key held under its id is a project's (never a Library area's or the app's). */
+const projectKey = (id: string): Buffer | null => keyring.keyFor(id, 'project')
+
+/** Operations on the open project's password need that project open here, as a project. */
+function requireOpen(record: DomainRecord): void {
+  if (!entered.has(record.id) || !projectKey(record.id)) throw new ProjectLockedError(record)
+}
 
 export interface ReadProject {
   value: unknown
@@ -27,7 +35,7 @@ export interface ReadProject {
 export async function readProject(file: string): Promise<ReadProject> {
   const raw = await readProjectFile(file)
   if (!isProtectedEnvelope(raw)) return { value: raw, protection: null }
-  const key = keyring.keyFor(raw.record.id)
+  const key = projectKey(raw.record.id)
   if (!key) throw new ProjectLockedError(raw.record)
   return { value: openEnvelope(key, raw), protection: raw.record }
 }
@@ -35,7 +43,7 @@ export async function readProject(file: string): Promise<ReadProject> {
 const writeEnvelope = (file: string, env: ProtectedEnvelope): Promise<void> => writeAtomic(file, JSON.stringify(env, null, 2))
 
 export async function writeProtectedProject(file: string, value: unknown, record: DomainRecord): Promise<void> {
-  const key = keyring.keyFor(record.id)
+  const key = projectKey(record.id)
   if (!key) throw new ProjectLockedError(record)
   await writeEnvelope(file, sealProject(key, record, value))
 }
@@ -45,8 +53,10 @@ export async function unlockProjectFile(file: string, password: string): Promise
   const raw = await readProjectFile(file)
   if (!isProtectedEnvelope(raw)) return { value: raw, protection: null }
   if (!(await keyring.unlock(raw.record, password))) return null
+  const key = projectKey(raw.record.id)
+  if (!key) return null
   entered.add(raw.record.id)
-  return { value: openEnvelope(keyring.keyFor(raw.record.id)!, raw), protection: raw.record }
+  return { value: openEnvelope(key, raw), protection: raw.record }
 }
 
 /** Opens with the recovery key and sets a new password, which the file (and autosave) take at once. */
@@ -55,10 +65,12 @@ export async function recoverProjectFile(file: string, recoveryKey: string, next
   if (!isProtectedEnvelope(raw)) return null
   const record = await keyring.recover(raw.record, recoveryKey, next)
   if (!record) return null
+  const key = projectKey(record.id)
+  if (!key) return null
   entered.add(record.id)
   await writeEnvelope(file, rewrapEnvelope(raw, record))
   await rewrapSession(record)
-  return { value: openEnvelope(keyring.keyFor(record.id)!, raw), protection: record }
+  return { value: openEnvelope(key, raw), protection: record }
 }
 
 /** Gives a protected project file (and the autosave) a new wrap of the same key; contents untouched. */
@@ -88,8 +100,9 @@ export async function protectProject(password: string, recovery: boolean, file: 
 
 /** Removes the password after checking it; a saved file is rewritten as a normal project file. */
 export async function unprotectProject(record: DomainRecord, password: string, file: string | null): Promise<boolean> {
+  requireOpen(record)
   if (!(await keyring.verify(record, password))) return false
-  const key = keyring.keyFor(record.id)
+  const key = projectKey(record.id)
   if (!key) throw new ProjectLockedError(record)
   if (file && existsSync(file)) {
     const raw = await readProjectFile(file)
@@ -99,6 +112,7 @@ export async function unprotectProject(record: DomainRecord, password: string, f
 }
 
 export async function changeProjectPassword(record: DomainRecord, current: string, next: string, file: string | null): Promise<DomainRecord | null> {
+  requireOpen(record)
   const updated = await keyring.changePassword(record, current, next)
   if (!updated) return null
   await rewrapFile(file, updated)
@@ -107,6 +121,7 @@ export async function changeProjectPassword(record: DomainRecord, current: strin
 }
 
 export async function newProjectRecoveryKey(record: DomainRecord, file: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> {
+  requireOpen(record)
   const made = await keyring.setRecovery(record)
   await rewrapFile(file, made.record)
   await rewrapSession(made.record)
@@ -126,7 +141,7 @@ const isSealedSession = (v: unknown): v is SealedSession => !!v && typeof v === 
 export async function writeSession(data: SessionData): Promise<void> {
   const { protection, ...rest } = data
   if (!protection) return writeAppJson('session', rest, true)
-  const key = keyring.keyFor(protection.id)
+  const key = projectKey(protection.id)
   if (!key) throw new ProjectLockedError(protection)
   await writeSealedAppJson('session', { version: 3, sealed: sealProject(key, protection, rest) })
 }
@@ -137,7 +152,7 @@ export async function readSession(): Promise<SessionRead | null> {
   const raw = await readAppJson<unknown>('session')
   if (!raw) return null
   if (!isSealedSession(raw)) return { raw, protection: null }
-  const key = keyring.keyFor(raw.sealed.record.id)
+  const key = projectKey(raw.sealed.record.id)
   if (!key) return { locked: raw.sealed.record }
   return { raw: openEnvelope(key, raw.sealed), protection: raw.sealed.record }
 }
@@ -146,7 +161,7 @@ export async function readSession(): Promise<SessionRead | null> {
 export async function unlockSession(password: string): Promise<SessionRead | null> {
   const raw = await readAppJson<unknown>('session')
   if (isSealedSession(raw)) {
-    if (!(await keyring.unlock(raw.sealed.record, password))) return null
+    if (!(await keyring.unlock(raw.sealed.record, password)) || !projectKey(raw.sealed.record.id)) return null
     entered.add(raw.sealed.record.id)
   }
   return readSession()
@@ -157,9 +172,11 @@ export async function recoverSession(recoveryKey: string, next: string): Promise
   if (!isSealedSession(raw)) return null
   const record = await keyring.recover(raw.sealed.record, recoveryKey, next)
   if (!record) return null
+  const key = projectKey(record.id)
+  if (!key) return null
   entered.add(record.id)
   await writeSealedAppJson('session', { version: 3, sealed: rewrapEnvelope(raw.sealed, record) })
-  const inner = openEnvelope(keyring.keyFor(record.id)!, raw.sealed) as { filePath?: unknown }
+  const inner = openEnvelope(key, raw.sealed) as { filePath?: unknown }
   if (typeof inner.filePath === 'string') await rewrapFile(inner.filePath, record).catch(() => {})
   return { raw: inner, protection: record }
 }

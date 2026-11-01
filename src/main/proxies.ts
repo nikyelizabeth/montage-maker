@@ -235,7 +235,7 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')
         if (prot) {
-          const key = keyring.keyFor(prot.domain)
+          const key = keyring.keyFor(prot.domain, 'area')
           if (!key) throw new Error('The protected folder was locked.')
           await mkdir(path.dirname(out), { recursive: true })
           await encryptFile(key, Buffer.from(prot.domain, 'hex'), part, out, { signal })

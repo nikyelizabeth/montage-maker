@@ -193,7 +193,7 @@ async function loop(): Promise<void> {
         delete a.prepError
       } catch (err) {
         // Its protected folder was locked mid-step: it waits for the next unlock.
-        if (ac.signal.aborted || (ix.domain && !keyring.isUnlocked(ix.domain))) a.prep = 'queued'
+        if (ac.signal.aborted || (ix.domain && !keyring.isUnlocked(ix.domain, 'area'))) a.prep = 'queued'
         else {
           a.prep = 'attention'
           a.prepError = friendly(err, assetPath(s, a))

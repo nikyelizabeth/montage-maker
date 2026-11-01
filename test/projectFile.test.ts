@@ -1,6 +1,7 @@
 import { test } from 'node:test'
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { Keyring } from '../src/main/keyring'
+import { APP_DOMAIN, Keyring, wrapDomainKey } from '../src/main/keyring'
 import { isProtectedEnvelope, openEnvelope, rewrapEnvelope, sealProject } from '../src/main/projectFile'
 import { pointAtCollected, protectedDisplayName } from '../src/shared/library'
 
@@ -76,4 +77,32 @@ test('collected items point at their protected copies with neutral names; others
   const out = pointAtCollected(items, { 'C:/x/a.jpg': ref })
   assert.deepEqual(out[0], { id: 'a', path: ref, name: protectedDisplayName(ref), title: 'Kept title', assetId: '0f8fad5b-d9cb-469f-a165-70867728950e' })
   assert.equal(out[1], items[1])
+})
+
+test("a project file naming an open Library area's id gets neither that key nor a free unlock", async () => {
+  const k = ring()
+  const area = (await k.create('library', 'library pass 01')).record
+  const areaKey = Buffer.from(k.keyFor(area.id)!)
+  // The attacker seals something under a key of their own and labels it with the area's id.
+  const own = randomBytes(32)
+  const record = { ...area, kind: 'project' as const, wrap: await wrapDomainKey('anything', own, area.id, FAST) }
+  const env = sealProject(own, record, project)
+  assert.ok(isProtectedEnvelope(env))
+  // What readProject does: only a project key may open a project file.
+  assert.equal(k.keyFor(env.record.id, 'project'), null)
+  assert.equal(await k.unlock(env.record, 'wrong'), false, 'a wrong password never passes')
+  assert.equal(await k.unlock(env.record, 'anything'), false, 'its own wrap does not take over the open area')
+  assert.equal(await k.unlock(env.record, 'library pass 01'), false)
+  await assert.rejects(k.setRecovery(env.record), /Unlock/)
+  assert.ok(k.keyFor(area.id, 'area')!.equals(areaKey), 'the area keeps its key')
+  assert.equal(k.isUnlocked(area.id, 'project'), false)
+})
+
+test('a project file naming the app domain is not a project', async () => {
+  const k = ring()
+  k.setAppKeySource(() => randomBytes(32))
+  const { record } = await k.create('project', 'project pass 01')
+  const env = sealProject(k.keyFor(record.id)!, record, project)
+  assert.equal(isProtectedEnvelope({ ...env, record: { ...record, id: APP_DOMAIN } }), false)
+  assert.equal(k.keyFor(APP_DOMAIN, 'project'), null)
 })

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { APP_DOMAIN, Keyring, calibrateKdf, unwrapDomainKey } from '../src/main/keyring'
+import { APP_DOMAIN, Keyring, calibrateKdf, isAcceptedKdf, unwrapDomainKey, wrapDomainKey } from '../src/main/keyring'
 import { decryptChunked, encryptChunked } from '../src/main/chunked'
+import { generateRecoveryKey, normalizeRecoveryKey } from '../src/main/recoverykey'
 
 const FAST = { N: 1024, r: 8, p: 1 }
 const ring = (): Keyring => {
@@ -136,4 +137,75 @@ test('calibration picks a cost within bounds', async () => {
   const p = await calibrateKdf(50)
   assert.ok(p.N >= 2 ** 15 && p.N <= 2 ** 20 && (p.N & (p.N - 1)) === 0)
   assert.equal(p.r, 8)
+})
+
+test('an open domain still needs its password: a wrong one is refused, and so is another wrap of its id', async () => {
+  const k = ring()
+  const { record } = await k.create('library', 'right pass')
+  assert.equal(await k.unlock(record, 'wrong pass'), false, 'held id does not skip the password check')
+  assert.equal(await k.unlock(record, 'right pass'), true)
+  // A wrap someone made for the same id with a key of their own (e.g. inside a crafted project file).
+  const forged = await wrapDomainKey('attacker', randomBytes(32), record.id, FAST)
+  assert.equal(await k.unlock({ ...record, kind: 'project', wrap: forged }, 'attacker'), false)
+  assert.equal(await k.unlock({ ...record, wrap: forged }, 'attacker'), false)
+  assert.equal(await k.unlock({ ...record, kind: 'project' }, 'right pass'), false, 'same key, other kind')
+  assert.ok(k.isUnlocked(record.id, 'area'))
+  assert.equal(k.isUnlocked(record.id, 'project'), false)
+})
+
+test('a recovery key or new password is only made for a held key of the same kind', async () => {
+  const k = ring()
+  const { record } = await k.create('folder', 'area pass')
+  const asProject = { ...record, kind: 'project' as const }
+  await assert.rejects(k.setRecovery(asProject), /Unlock/)
+  await assert.rejects(k.setRecovery({ ...record, id: APP_DOMAIN }), /Unlock/)
+  assert.equal(await k.changePassword(asProject, 'area pass', 'x'), null)
+  assert.equal(await k.verify(asProject, 'area pass'), false)
+  assert.ok(await k.setRecovery(record))
+})
+
+test("a recovery wrap of another key cannot replace an open domain's key", async () => {
+  const k = ring()
+  const { record } = await k.create('library', 'pw')
+  const key = Buffer.from(k.keyFor(record.id)!)
+  const rk = generateRecoveryKey()
+  const forged = { ...record, recovery: await wrapDomainKey(normalizeRecoveryKey(rk)!, randomBytes(32), record.id, FAST) }
+  assert.equal(await k.recover(forged, rk, 'new'), null)
+  assert.ok(k.keyFor(record.id)!.equals(key))
+})
+
+test('keys are handed out by kind; the app domain is never a project', async () => {
+  const k = ring()
+  const appKey = randomBytes(32)
+  k.setAppKeySource(() => appKey)
+  const area = (await k.create('library', 'pw')).record
+  const proj = (await k.create('project', 'pw')).record
+  assert.ok(k.keyFor(area.id, 'area'))
+  assert.equal(k.keyFor(area.id, 'project'), null)
+  assert.ok(k.keyFor(proj.id, 'project'))
+  assert.equal(k.keyFor(proj.id, 'area'), null)
+  assert.equal(k.keyFor(APP_DOMAIN, 'project'), null)
+  assert.equal(k.keyFor(APP_DOMAIN, 'area'), appKey)
+  const appWrap = await wrapDomainKey('pw', randomBytes(32), APP_DOMAIN, FAST)
+  const appRecord = { ...proj, id: APP_DOMAIN, wrap: appWrap }
+  assert.equal(await k.unlock(appRecord, 'pw'), false)
+  assert.equal(await k.verify(appRecord, 'pw'), false)
+  await assert.rejects(k.setRecovery(appRecord), /Unlock/)
+})
+
+test('scrypt costs from files are bounded', async () => {
+  assert.ok(isAcceptedKdf({ N: 2 ** 15, r: 8, p: 1 }))
+  assert.ok(isAcceptedKdf({ N: 2 ** 20, r: 8, p: 1 }))
+  assert.ok(isAcceptedKdf(FAST))
+  for (const bad of [{ N: 2 ** 22, r: 8, p: 1 }, { N: 2 ** 30, r: 8, p: 1 }, { N: 3000, r: 8, p: 1 }, { N: 2 ** 15, r: 16, p: 1 }, { N: 2 ** 15, r: 8, p: 4 }, { N: 2 ** 8, r: 8, p: 1 }, null, { N: '32768', r: 8, p: 1 }]) {
+    assert.equal(isAcceptedKdf(bad), false, JSON.stringify(bad))
+  }
+  const k = ring()
+  const { record } = await k.create('folder', 'pw')
+  k.lockAll()
+  const huge = { ...record, wrap: { ...record.wrap, kdf: { N: 2 ** 30, r: 8, p: 1 } } }
+  assert.equal(await unwrapDomainKey('pw', huge.wrap, record.id), null)
+  assert.equal(await k.unlock(huge, 'pw'), false)
+  assert.equal(await k.unlock({ ...record, wrap: { ...record.wrap, kdf: { N: 1024, r: 64, p: 16 } } }, 'pw'), false)
+  assert.equal(await k.unlock(record, 'pw'), true)
 })

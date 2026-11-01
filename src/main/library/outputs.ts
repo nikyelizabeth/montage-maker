@@ -21,7 +21,7 @@ export async function libraryOutput(choice: LibraryOutputChoice | null, protecte
   const s = await currentLibrary()
   if (!s) throw new Error('There is no Library to add the files to.')
   const domain = contentDomain(choice.folderId, s.openIndexes(), s.rootDomain)
-  if (domain === undefined || (domain && !keyring.isUnlocked(domain))) throw new Error('That Library folder is locked or no longer exists. Unlock it in the Library first.')
+  if (domain === undefined || (domain && !keyring.isUnlocked(domain, 'area'))) throw new Error('That Library folder is locked or no longer exists. Unlock it in the Library first.')
   if (!domain && protectedProject) throw new Error('A project with its own password adds its exports only to encrypted Library folders.')
   const library: LibraryOutput = { folderId: choice.folderId, domain, keepFile: choice.keepFile }
   if (choice.keepFile) return { library, dir: null }
@@ -48,7 +48,7 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
   const delivered = new Set((out.delivered ?? []).map((f) => f.toLowerCase()))
   const todo = files.filter((f) => !delivered.has(f.toLowerCase()))
   if (!todo.length) return { failed: 0 }
-  if (out.domain && !keyring.isUnlocked(out.domain)) return { failed: todo.length, error: 'its folder is locked' }
+  if (out.domain && !keyring.isUnlocked(out.domain, 'area')) return { failed: todo.length, error: 'its folder is locked' }
   if (contentDomain(out.folderId, s.openIndexes(), s.rootDomain) !== out.domain) return { failed: todo.length, error: 'its folder was removed or protected differently since the job was queued' }
   const byLower = new Map(todo.map((f) => [f.toLowerCase(), f]))
   const got: string[] = []

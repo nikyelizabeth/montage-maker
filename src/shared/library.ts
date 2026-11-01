@@ -42,6 +42,14 @@ export interface DomainRecord {
 export const LIBRARY_VERSION = 1
 export const INDEX_VERSION = 1
 
+/**
+ * Names read from Library files end up in paths (`index-<domain>.bin`, `objects/xx/<object>`, staging
+ * and cache folders), so they must be exactly what the app writes: a domain id is 32 hex characters
+ * (never the app's own all-zero domain), an object name 32 hex characters with an optional short extension.
+ */
+export const isDomainId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v) && !/^0{32}$/.test(v)
+export const isObjectName = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/.test(v)
+
 /** A: plain storage. B: plain folders plus encrypted folders. C: everything encrypted. */
 export type LibraryMode = 'plain' | 'mixed' | 'encrypted'
 
@@ -305,6 +313,11 @@ export interface DomainIndex {
   collections: Collection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
+  /**
+   * Entries found with a domain id or object name the app never writes (a damaged or tampered file).
+   * They are kept here as they were, so nothing is lost, but nothing uses them.
+   */
+  unavailable?: { folders?: unknown[]; assets?: unknown[] }
 }
 
 export const emptyIndex = (domain: string | null): DomainIndex => ({
@@ -466,8 +479,41 @@ export function migrateManifest(raw: unknown): { manifest: LibraryManifest; chan
     onSleep: typeof al?.onSleep === 'boolean' ? al.onSleep : DEFAULT_AUTO_LOCK.onSleep
   }
   const fixedAutoLock = al?.idleMinutes !== m.autoLock.idleMinutes || al?.onSleep !== m.autoLock.onSleep
+  const bad = manifestProblem(m)
+  if (bad) throw new Error(`The Library file is damaged (${bad}).`)
   m.version = LIBRARY_VERSION
   return { manifest: m, changed: v !== LIBRARY_VERSION || fixedAutoLock || Object.keys(base).some((k) => !(k in raw)) }
+}
+
+/** Why a manifest's domain ids can't be trusted, or null when they are all well formed. */
+export function manifestProblem(m: Pick<LibraryManifest, 'sharedDomain' | 'domains'>): string | null {
+  if (m.sharedDomain !== null && !isDomainId(m.sharedDomain)) return 'shared area id'
+  for (const d of m.domains as unknown[]) {
+    const stub = d as Partial<DomainStub> | null
+    if (!isObj(stub) || !isDomainId(stub.id)) return 'area id'
+    const r = stub.record as Partial<DomainRecord> | undefined
+    if (r !== undefined && (!isObj(r) || r.id !== stub.id || r.kind === 'project' || (r.parent != null && !isDomainId(r.parent)))) return 'area record'
+  }
+  return null
+}
+
+const folderUsable = (f: unknown): boolean => isObj(f) && (f.domain === null || f.domain === undefined || isDomainId(f.domain))
+
+const assetUsable = (a: unknown): boolean => {
+  if (!isObj(a)) return false
+  const st = a.storage as Partial<AssetStorage> | undefined
+  if (isObj(st) && st.type === 'object' && !isObjectName((st as { object?: unknown }).object)) return false
+  const mv = a.moving as { from?: unknown } | undefined
+  return !isObj(mv) || mv.from === null || mv.from === undefined || isDomainId(mv.from)
+}
+
+/** Entries of a raw index whose domain ids or object names the app would never write. */
+export function indexProblems(raw: unknown): { folders: unknown[]; assets: unknown[] } {
+  const r = isObj(raw) ? raw : {}
+  return {
+    folders: Array.isArray(r.folders) ? r.folders.filter((f) => !folderUsable(f)) : [],
+    assets: Array.isArray(r.assets) ? r.assets.filter((a) => !assetUsable(a)) : []
+  }
 }
 
 export function migrateIndex(raw: unknown, domain: string | null): { index: DomainIndex; changed: boolean } {
@@ -477,11 +523,26 @@ export function migrateIndex(raw: unknown, domain: string | null): { index: Doma
   const base = emptyIndex(domain)
   const ix = { ...base, ...raw } as DomainIndex
   let changed = v !== INDEX_VERSION
+  // The index belongs to the area it was read for, whatever it says.
+  if (ix.domain !== domain) {
+    ix.domain = domain
+    changed = true
+  }
   for (const k of ['folders', 'assets', 'collections', 'references', 'recent'] as const) {
     if (!Array.isArray(ix[k])) {
       ;(ix as unknown as Record<string, unknown[]>)[k] = []
       changed = true
     }
+  }
+  const bad = indexProblems(ix)
+  if (bad.folders.length || bad.assets.length) {
+    const prev = isObj(ix.unavailable) ? ix.unavailable : {}
+    ix.unavailable = {
+      folders: [...(Array.isArray(prev.folders) ? prev.folders : []), ...bad.folders],
+      assets: [...(Array.isArray(prev.assets) ? prev.assets : []), ...bad.assets]
+    }
+    ix.folders = ix.folders.filter(folderUsable)
+    ix.assets = ix.assets.filter(assetUsable)
   }
   const defaults: Partial<Asset> = { favorite: false, tags: [], prep: 'queued', version: 1, origin: 'import' }
   ix.assets = ix.assets.map((a) => {

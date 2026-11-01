@@ -4,6 +4,8 @@ import { copyFile, mkdir, readFile, rename } from 'node:fs/promises'
 import path from 'node:path'
 import {
   emptyIndex,
+  isDomainId,
+  isObjectName,
   mergeIndexes,
   migrateIndex,
   migrateManifest,
@@ -23,6 +25,21 @@ const PLAIN = '<plain>'
 export type KeyLookup = (domain: string) => Buffer | null
 
 const hexId = (domain: string): Buffer => Buffer.from(domain, 'hex')
+
+/** `p` resolved, when it lies inside `root` (never `root` itself); throws for anything outside. */
+export function inside(root: string, p: string): string {
+  const r = path.resolve(root)
+  const q = path.resolve(p)
+  const rel = path.relative(r, q)
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error('A Library path points outside its folder.')
+  return q
+}
+
+/** A domain id read from a file, checked before it becomes part of a path. */
+export function domainName(domain: string): string {
+  if (!isDomainId(domain)) throw new Error('A Library area id is not valid.')
+  return domain
+}
 
 /**
  * A Library folder on disk:
@@ -71,7 +88,7 @@ export class LibraryStore {
   }
 
   private indexFile(domain: string | null): string {
-    return path.join(this.root, domain ? `index-${domain}.bin` : PLAIN_INDEX)
+    return inside(this.root, path.join(this.root, domain ? `index-${domainName(domain)}.bin` : PLAIN_INDEX))
   }
 
   private async backup(name: string): Promise<void> {
@@ -177,7 +194,9 @@ export class LibraryStore {
   }
 
   objectPath(name: string): string {
-    return path.join(this.root, 'objects', name.slice(0, 2), name)
+    if (!isObjectName(name)) throw new Error('A Library file name is not valid.')
+    const objects = path.join(this.root, 'objects')
+    return inside(objects, path.join(objects, name.slice(0, 2), name))
   }
 
   /** Files taken out of the Library wait here until "Empty removed items". */
@@ -189,7 +208,7 @@ export class LibraryStore {
     const from = this.objectPath(name)
     if (!existsSync(from)) return
     await mkdir(this.removedDir, { recursive: true })
-    await rename(from, path.join(this.removedDir, name))
+    await rename(from, inside(this.removedDir, path.join(this.removedDir, name)))
   }
 
   static newId(): string {

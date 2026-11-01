@@ -257,3 +257,62 @@ test('the resulting protection is described for each combination', () => {
   assert.match(targetResult({ keepFile: true, library: true, folderId: 'enc' }, enc, 'X'), /encrypted copy in the Library, and a normal unencrypted file/)
   assert.match(targetResult({ keepFile: false, library: true, folderId: 'enc' }, enc, 'X'), /Only an encrypted copy/)
 })
+
+test('a backup whose Library files name paths outside the Library is refused', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mm-bk-'))
+  try {
+    const out = path.join(dir, 'out')
+    await mkdir(out)
+    const cases: [string, (lib: string) => Promise<void>, RegExp][] = [
+      [
+        'object',
+        (lib) =>
+          writeFile(
+            path.join(lib, 'index-plain.json'),
+            JSON.stringify({ version: 1, assets: [{ id: 'x', originalName: 'x.docx', storage: { type: 'object', object: '../../../Users/v/x.docx', encrypted: false } }] })
+          ),
+        /index-plain\.json lists items/
+      ],
+      [
+        'folder domain',
+        (lib) => writeFile(path.join(lib, 'index-plain.json'), JSON.stringify({ version: 1, folders: [{ id: 'f', name: 'f', parent: null, protection: 'separate', domain: '../../Users/v/Documents' }] })),
+        /index-plain\.json lists items/
+      ]
+    ]
+    for (const [name, spoil, why] of cases) {
+      const lib = path.join(dir, `lib-${name.replace(/ /g, '-')}`)
+      await mkdir(lib)
+      await makeLibrary(lib)
+      await spoil(lib)
+      const bk = (await backupLibrary(lib, out, undefined, () => {})).dir
+      const v = await verifyBackup(bk, undefined, () => {})
+      assert.ok(v.problems.some((p) => why.test(p)), `${name}: ${v.problems.join(' | ')}`)
+      const target = path.join(dir, `restore-${name.replace(/ /g, '-')}`)
+      await mkdir(target)
+      await assert.rejects(restoreBackup(bk, target, undefined, () => {}), /can.t be restored/, name)
+      assert.deepEqual(await readdir(target), [], name)
+    }
+
+    // An area id that is a path: the backup's own Library file is refused.
+    const lib = path.join(dir, 'lib-area')
+    await mkdir(lib)
+    await makeLibrary(lib)
+    const bk = (await backupLibrary(lib, out, undefined, () => {})).dir
+    const m = JSON.parse(await readFile(path.join(bk, 'library.json'), 'utf8'))
+    m.domains[0].id = m.domains[0].record.id = '../../Users/v/Documents'
+    const text = JSON.stringify(m)
+    await writeFile(path.join(bk, 'library.json'), text)
+    // Keep the backup's record consistent, as a crafted backup would.
+    const { createHash } = await import('node:crypto')
+    const rec = JSON.parse(await readFile(path.join(bk, BACKUP_MANIFEST), 'utf8'))
+    const entry = rec.files.find((f: { path: string }) => f.path === 'library.json')
+    entry.size = Buffer.byteLength(text)
+    entry.sha256 = createHash('sha256').update(text).digest('hex')
+    await writeFile(path.join(bk, BACKUP_MANIFEST), JSON.stringify(rec))
+    const v = await verifyBackup(bk, undefined, () => {})
+    assert.ok(v.problems.some((p) => /Library file can.t be read: .*damaged/.test(p)), v.problems.join(' | '))
+    await assert.rejects(restoreBackup(bk, out, undefined, () => {}), /can.t be restored/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

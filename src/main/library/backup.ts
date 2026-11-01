@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { migrateManifest, type CopyProgress, type LibraryMode } from '../../shared/library'
+import { indexProblems, migrateManifest, type CopyProgress, type LibraryMode } from '../../shared/library'
 import { writeAtomic } from '../atomic'
 
 /**
@@ -214,6 +214,15 @@ export async function verifyBackup(dir: string, signal: AbortSignal | undefined,
       }
     } catch (err) {
       problems.push(`The Library file can’t be read: ${(err as Error).message}`)
+    }
+  }
+  // The unencrypted index is the one list readable without passwords: it must name only files the app could have made.
+  if (manifest.files.some((f) => f.path === 'index-plain.json') && !problems.some((p) => p.startsWith('index-plain.json'))) {
+    try {
+      const bad = indexProblems(JSON.parse(await readFile(path.join(dir, 'index-plain.json'), 'utf8')))
+      if (bad.folders.length || bad.assets.length) problems.push('index-plain.json lists items with names the app never makes (the backup may have been altered).')
+    } catch {
+      problems.push('index-plain.json can’t be read.')
     }
   }
   return { manifest, problems }

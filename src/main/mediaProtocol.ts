@@ -75,6 +75,23 @@ function respond(req: Request, size: number, name: string, body: (start: number,
   })
 }
 
+/** Headers for a whole decrypted file served at once (an app-encrypted thumbnail): never cached. */
+export const decryptedHeaders = (contentType: string): Record<string, string> => ({ 'content-type': contentType, 'cache-control': 'no-store' })
+
+/**
+ * Whether `file` is inside one of `roots` (not a root itself), after resolving `.` and `..`; Windows
+ * paths compare without regard to case. Used so the media protocol decrypts `.mmenc` files only where
+ * the Library keeps its encrypted derived files, never one placed anywhere else on disk.
+ */
+export function isInsideAny(file: string, roots: string[]): boolean {
+  const norm = (x: string): string => (process.platform === 'win32' ? path.resolve(x).toLowerCase() : path.resolve(x))
+  const f = norm(file)
+  return roots.some((r) => {
+    const rel = path.relative(norm(r), f)
+    return !!rel && rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel)
+  })
+}
+
 /** Serves a local file with HTTP range support, so video and audio elements can seek without reading it all. */
 export async function serveFile(req: Request, file: string): Promise<Response> {
   const info = await stat(file).catch(() => null)

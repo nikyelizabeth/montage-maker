@@ -34,6 +34,8 @@ export function isProtectedEnvelope(v: unknown): v is ProtectedEnvelope {
     !!e.record &&
     typeof e.record.id === 'string' &&
     /^[0-9a-f]{32}$/.test(e.record.id) &&
+    // The all-zero id is the app's own domain, never a project's.
+    !/^0{32}$/.test(e.record.id) &&
     e.record.kind === 'project'
   )
 }

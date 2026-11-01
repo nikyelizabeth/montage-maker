@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { areasInside, AUTO_LOCK_MINUTES, contentDomain, nextProtectedLabel, type AutoLock, type DomainStub, type ImportProgress } from '../../shared/library'
+import { areasInside, AUTO_LOCK_MINUTES, contentDomain, isObjectName, nextProtectedLabel, type AutoLock, type DomainStub, type ImportProgress } from '../../shared/library'
 import { keyring } from '../keyring'
 import { clearStaging, closeReaders, isClosing, setClosing, stagedCount } from './access'
 import { readJournal, recoverJournal, writeJournal, type ImportJournal } from './journal'
@@ -14,7 +14,7 @@ import { finishMoves } from './transfer'
  * are only in each area's encrypted index. Nothing here moves or encrypts existing items.
  */
 
-const keyFor = (d: string): Buffer | null => keyring.keyFor(d)
+const keyFor = (d: string): Buffer | null => keyring.keyFor(d, 'area')
 const interrupted = new Map<string, ImportJournal['interrupted']>()
 
 /** What the rest of the app does when areas lock. */
@@ -79,10 +79,10 @@ export async function setupShared(password: string, recovery: boolean): Promise<
 }
 
 function needsParent(s: LibraryStore, d: DomainStub): void {
-  if (d.record.parent && !keyring.isUnlocked(d.record.parent)) throw new Error('Unlock the protected folder it is in first.')
+  if (d.record.parent && !keyring.isUnlocked(d.record.parent, 'area')) throw new Error('Unlock the protected folder it is in first.')
   // In an encrypted Library every folder sits inside it, even one with its own password at the top.
   const root = s.rootDomain
-  if (root && d.id !== root && !keyring.isUnlocked(root)) throw new Error('Unlock the Library first.')
+  if (root && d.id !== root && !keyring.isUnlocked(root, 'area')) throw new Error('Unlock the Library first.')
 }
 
 /** Opens an area (the shared password when `domain` is null). Returns false for a wrong password. */
@@ -126,7 +126,7 @@ export async function changeAreaPassword(domain: string | null, current: string,
 export async function newRecoveryKey(domain: string | null): Promise<string> {
   const s = await library()
   const d = area(s, domain)
-  if (!keyring.isUnlocked(d.id)) throw new Error('Unlock it first.')
+  if (!keyring.isUnlocked(d.id, 'area')) throw new Error('Unlock it first.')
   const { record, recoveryKey } = await keyring.setRecovery(d.record)
   d.record = record
   await s.saveManifest()
@@ -142,13 +142,14 @@ export async function newRecoveryKey(domain: string | null): Promise<string> {
 async function opened(s: LibraryStore, domain: string): Promise<void> {
   lastOpened = Date.now()
   const ix = await s.loadIndex(domain, keyFor)
-  const key = keyring.keyFor(domain)!
+  const key = keyring.keyFor(domain, 'area')!
   let j = await readJournal(s.root, domain, key)
   if (j.pending.length) {
     // A move or copy may have finished into another area's index.
     const listed = new Set([ix, ...s.openIndexes()].flatMap((x) => x.assets.flatMap((a) => (a.storage.type === 'object' ? [a.storage.object] : []))))
     const r = recoverJournal(j, listed)
     for (const o of r.orphans) {
+      if (!isObjectName(o)) continue
       await rm(`${s.objectPath(o)}.part`, { force: true }).catch(() => {})
       await s.moveToRemoved(o).catch(() => {})
     }
@@ -172,7 +173,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export async function lockAreas(ids: string[]): Promise<void> {
   const s = await currentLibrary()
   if (!s) return
-  const all = [...new Set(ids.flatMap((id) => [id, ...areasInside(id, s.manifest.domains)]))].filter((id) => keyring.isUnlocked(id))
+  const all = [...new Set(ids.flatMap((id) => [id, ...areasInside(id, s.manifest.domains)]))].filter((id) => keyring.isUnlocked(id, 'area'))
   if (!all.length) return
   const assets = new Set(all.flatMap((d) => s.index(d)?.assets.map((a) => a.id) ?? []))
   setClosing(all, true)
@@ -222,7 +223,7 @@ export async function createProtectedFolder(name: string, parent: string | null)
   const s = await library()
   if (s.rootDomain) throw new Error('Everything in this Library is encrypted with its password already; use New folder.')
   const domain = area(s, null).id
-  if (!keyring.isUnlocked(domain)) throw new Error('Unlock protected folders first.')
+  if (!keyring.isUnlocked(domain, 'area')) throw new Error('Unlock protected folders first.')
   const clean = cleanName(name)
   if (!clean) throw new Error('Give the folder a name.')
   const where = parent ? contentDomain(parent, s.openIndexes()) : null
@@ -258,7 +259,7 @@ export async function createSeparateFolder(name: string, parent: string | null, 
   const holderDomain = contentDomain(parent, s.openIndexes(), s.rootDomain)
   if (holderDomain === undefined) throw new Error('That folder is locked or no longer exists.')
   const holder = s.index(holderDomain)
-  if (!holder || (holderDomain && !keyring.isUnlocked(holderDomain))) throw new Error('Unlock the folder it goes in first.')
+  if (!holder || (holderDomain && !keyring.isUnlocked(holderDomain, 'area'))) throw new Error('Unlock the folder it goes in first.')
   const { record, recoveryKey } = await keyring.create('folder', password, { parent: holderDomain, recovery })
   const label = nextProtectedLabel(usedLabels(s))
   const id = LibraryStore.newId()
@@ -292,7 +293,7 @@ export async function setAutoLock(a: AutoLock): Promise<void> {
   notify()
 }
 
-const anyOpen = (s: LibraryStore): boolean => s.manifest.domains.some((d) => keyring.isUnlocked(d.id))
+const anyOpen = (s: LibraryStore): boolean => s.manifest.domains.some((d) => keyring.isUnlocked(d.id, 'area'))
 /** Unlocking counts as using the app, so a folder never locks again right after it was opened. */
 let lastOpened = 0
 
@@ -318,7 +319,7 @@ export async function importInterruptedAgain(onProgress: (p: ImportProgress) => 
   const s = await library()
   const ids: number[] = []
   for (const [domain, list] of [...interrupted]) {
-    if (!keyring.isUnlocked(domain)) continue
+    if (!keyring.isUnlocked(domain, 'area')) continue
     const byFolder = new Map<string | null, string[]>()
     for (const e of list) byFolder.set(e.folderId, [...(byFolder.get(e.folderId) ?? []), e.source])
     await dismissInterrupted(s, domain)
@@ -328,7 +329,7 @@ export async function importInterruptedAgain(onProgress: (p: ImportProgress) => 
 }
 
 async function dismissInterrupted(s: LibraryStore, domain: string): Promise<void> {
-  const key = keyring.keyFor(domain)
+  const key = keyring.keyFor(domain, 'area')
   if (!key) return
   const j = await readJournal(s.root, domain, key)
   j.interrupted = []

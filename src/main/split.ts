@@ -592,7 +592,7 @@ export async function recordSplitRun(copy: boolean, hardware: boolean, bytes: nu
 }
 
 /** The encoder a precise piece uses: the planned one for H.264 and export formats when it can, the CPU otherwise. */
-export function splitEncoder(src: SplitSource, s: SplitSettings, planned: EncoderRef): EncoderRef {
+export function splitEncoder(_src: SplitSource, s: SplitSettings, planned: EncoderRef): EncoderRef {
   if (isFormatOutput(s.output)) {
     const r = formatEncoderNow(exportFormat(s.output), planned)
     if (r.error) throw new Error(r.error)

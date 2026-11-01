@@ -22,7 +22,8 @@ import {
   type DomainIndex,
   type Folder
 } from '../src/shared/library'
-import { LibraryStore } from '../src/main/library/store'
+import { LibraryStore, domainName, inside } from '../src/main/library/store'
+import { readJournal } from '../src/main/library/journal'
 import { Keyring } from '../src/main/keyring'
 
 const folder = (id: string, parent: string | null, protection: Folder['protection'], domain: string | null): Folder => ({
@@ -165,7 +166,7 @@ test('protection states', () => {
 })
 
 test('migrations only add what is missing and refuse newer files', () => {
-  const old = { version: 0, mode: 'mixed', domains: [{ id: 'S' }], extra: 'kept' }
+  const old = { version: 0, mode: 'mixed', domains: [{ id: 'c'.repeat(32) }], extra: 'kept' }
   const { manifest, changed } = migrateManifest(old)
   assert.equal(changed, true)
   assert.equal(manifest.version, LIBRARY_VERSION)
@@ -230,6 +231,73 @@ test('the store keeps protected indexes encrypted and opaque, and backs up befor
     assert.equal(backups.length, 1)
     assert.ok(backups[0].endsWith('library.json'))
     assert.equal(JSON.parse(await readFile(path.join(root, 'backups', backups[0]), 'utf8')).version, 0)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+const GOOD_OBJECT = 'ab'.repeat(16) + '.mp4'
+const AREA_ID = 'cd'.repeat(16)
+
+test('domain ids and object names from Library files must be what the app writes', () => {
+  assert.throws(() => migrateManifest({ version: 1, mode: 'mixed', domains: [{ id: '../../Users/v/Documents' }] }), /damaged/)
+  assert.throws(() => migrateManifest({ version: 1, mode: 'encrypted', sharedDomain: '..\\..\\x', domains: [] }), /damaged/)
+  assert.throws(() => migrateManifest({ version: 1, mode: 'mixed', domains: [{ id: '0'.repeat(32) }] }), /damaged/, 'never the app domain')
+  assert.throws(() => migrateManifest({ version: 1, mode: 'mixed', domains: [{ id: AREA_ID, record: { id: 'ef'.repeat(16), parent: null } }] }), /damaged/)
+  assert.throws(() => migrateManifest({ version: 1, mode: 'mixed', domains: [{ id: AREA_ID, record: { id: AREA_ID, kind: 'project', parent: null } }] }), /damaged/)
+  assert.throws(() => migrateManifest({ version: 1, mode: 'mixed', domains: [{ id: AREA_ID, record: { id: AREA_ID, parent: '../x' } }] }), /damaged/)
+  assert.doesNotThrow(() => migrateManifest({ version: 1, mode: 'mixed', sharedDomain: AREA_ID, domains: [{ id: AREA_ID, record: { id: AREA_ID, kind: 'library', parent: null } }] }))
+
+  const raw = {
+    version: 1,
+    domain: '../../evil',
+    folders: [folder('ok', null, 'none', null), folder('evil', null, 'separate', '../../Users/v/Documents'), folder('sep', null, 'separate', AREA_ID)],
+    assets: [
+      { id: 'a', originalName: 'a.mp4', storage: { type: 'object', object: GOOD_OBJECT, encrypted: false } },
+      { id: 'b', originalName: 'b.docx', storage: { type: 'object', object: '../../../Users/v/x.docx', encrypted: false } },
+      { id: 'c', originalName: 'c.mp4', storage: { type: 'object', object: 'ab'.repeat(16), encrypted: true } },
+      { id: 'd', originalName: 'd.mp4', storage: { type: 'reference', path: 'C:/media/d.mp4' } },
+      { id: 'e', originalName: 'e.mp4', storage: { type: 'object', object: GOOD_OBJECT, encrypted: false }, moving: { from: '..\\x' } }
+    ]
+  }
+  const { index, changed } = migrateIndex(JSON.parse(JSON.stringify(raw)), null)
+  assert.equal(changed, true)
+  assert.equal(index.domain, null, 'the index belongs to the area it was read for')
+  assert.deepEqual(index.folders.map((f) => f.id), ['ok', 'sep'])
+  assert.deepEqual(index.assets.map((a) => a.id), ['a', 'c', 'd'])
+  // Kept aside as they were, not deleted.
+  assert.deepEqual((index.unavailable!.folders as Folder[]).map((f) => f.id), ['evil'])
+  assert.deepEqual((index.unavailable!.assets as Asset[]).map((a) => a.id), ['b', 'e'])
+  const again = migrateIndex(JSON.parse(JSON.stringify(index)), null).index
+  assert.equal(again.unavailable!.assets!.length, 2, 'set-aside entries are not duplicated on the next load')
+  assert.equal(migrateIndex({ version: 1, domain: null }, null).index.unavailable, undefined)
+})
+
+test('Library paths never leave their folder', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'mmlib-'))
+  try {
+    const store = await LibraryStore.create(root, 'plain')
+    assert.equal(store.objectPath(GOOD_OBJECT), path.join(root, 'objects', 'ab', GOOD_OBJECT))
+    for (const bad of ['../../../Users/v/x.docx', '..\\..\\x', 'ab/../../x', 'C:\\x', '', 'xyz']) assert.throws(() => store.objectPath(bad), /not valid/, bad)
+    await assert.rejects(store.moveToRemoved('../../x'), /not valid/)
+    await assert.rejects(store.loadIndex('../../Users/v/Documents', () => null), /not valid/)
+    await assert.rejects(readJournal(root, '../x', Buffer.alloc(32)), /not valid/)
+    assert.throws(() => domainName('../../Users/v/Documents'), /not valid/)
+    assert.equal(domainName(AREA_ID), AREA_ID)
+    assert.throws(() => inside(root, path.join(root, '..', 'x')), /outside/)
+    assert.throws(() => inside(root, root), /outside/)
+    assert.throws(() => inside(root, 'D:\\elsewhere'), /outside/)
+    assert.equal(inside(root, path.join(root, '..x')), path.join(root, '..x'))
+    assert.equal(inside(root, path.join(root, 'a', 'b')), path.join(root, 'a', 'b'))
+
+    // A tampered plain index loads with the bad entries unavailable, and keeps them when saved.
+    const ix = { ...emptyIndex(null), assets: [{ id: 'evil', originalName: 'x.docx', storage: { type: 'object', object: '../../../x.docx', encrypted: false } }] }
+    await writeFile(path.join(root, 'index-plain.json'), JSON.stringify(ix))
+    const reopened = await LibraryStore.open(root)
+    assert.deepEqual(reopened.index(null)!.assets, [])
+    await reopened.saveIndex(null)
+    const saved = JSON.parse(await readFile(path.join(root, 'index-plain.json'), 'utf8')) as DomainIndex
+    assert.equal(saved.unavailable!.assets!.length, 1)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

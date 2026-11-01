@@ -33,8 +33,8 @@ import { LibraryStore } from './store'
  * is set aside with removed items only afterwards. Files outside the Library are only ever read.
  */
 
-const keyFor = (d: string): Buffer | null => keyring.keyFor(d)
-const keyForHex = (d: Buffer): Buffer | null => keyring.keyFor(d.toString('hex'))
+const keyFor = (d: string): Buffer | null => keyring.keyFor(d, 'area')
+const keyForHex = (d: Buffer): Buffer | null => keyring.keyFor(d.toString('hex'), 'area')
 
 async function library(): Promise<LibraryStore> {
   const s = await currentLibrary()
@@ -47,7 +47,7 @@ function found(s: LibraryStore, ids: string[]): { ix: DomainIndex; a: Asset }[] 
   const seen = new Set<string>()
   const out: { ix: DomainIndex; a: Asset }[] = []
   // The entry an item was moving to comes first, so an interrupted move isn't copied twice.
-  const indexes = s.openIndexes().filter((ix) => !ix.domain || keyring.isUnlocked(ix.domain))
+  const indexes = s.openIndexes().filter((ix) => !ix.domain || keyring.isUnlocked(ix.domain, 'area'))
   for (const pass of [true, false]) {
     for (const ix of indexes) {
       for (const a of ix.assets) {
@@ -63,7 +63,7 @@ function found(s: LibraryStore, ids: string[]): { ix: DomainIndex; a: Asset }[] 
 function target(s: LibraryStore, folderId: string | null): string | null {
   const t = contentDomain(folderId, s.openIndexes(), s.rootDomain)
   if (t === undefined) throw new Error('That folder is locked or no longer exists.')
-  if (t && !keyring.isUnlocked(t)) throw new Error('Unlock the destination first.')
+  if (t && !keyring.isUnlocked(t, 'area')) throw new Error('Unlock the destination first.')
   if (!s.index(t)) throw new Error('Unlock the destination first.')
   return t
 }
@@ -113,10 +113,10 @@ async function transferOne(
   const dst = s.objectPath(object)
   // An unencrypted destination is tracked in the source area's journal, so a crash can't leave a decrypted copy nobody lists.
   const jd = to ?? from
-  const journal = jd ? await readJournal(s.root, jd, keyring.keyFor(jd)!) : null
+  const journal = jd ? await readJournal(s.root, jd, keyring.keyFor(jd, 'area')!) : null
   const updateJournal = async (fn: (j: NonNullable<typeof journal>) => void): Promise<void> => {
     if (!jd || !journal) return
-    const key = keyring.keyFor(jd)
+    const key = keyring.keyFor(jd, 'area')
     if (!key) throw new Error('A folder involved was locked.')
     fn(journal)
     await writeJournal(s.root, jd, key, journal)
@@ -124,7 +124,7 @@ async function transferOne(
   await updateJournal((j) => j.pending.push({ object, source: src, folderId, transfer: true }))
   try {
     const opts = { signal, onBytes }
-    const key = to ? keyring.keyFor(to) : null
+    const key = to ? keyring.keyFor(to, 'area') : null
     if (to && !key) throw new Error('The destination was locked.')
     const r =
       act === 'encrypt'
@@ -168,7 +168,7 @@ async function transferOne(
 async function finishMove(s: LibraryStore, dstIx: DomainIndex, next: Asset, old?: Asset): Promise<void> {
   const from = next.moving?.from ?? null
   const srcIx = s.index(from)
-  if (!srcIx || (from && !keyring.isUnlocked(from))) return
+  if (!srcIx || (from && !keyring.isUnlocked(from, 'area'))) return
   const prev = old ?? srcIx.assets.find((a) => a.id === next.id)
   if (prev && srcIx !== dstIx) {
     srcIx.assets = srcIx.assets.filter((a) => a !== prev)
@@ -201,10 +201,10 @@ export async function finishMoves(): Promise<void> {
   const s = await currentLibrary()
   if (!s) return
   for (const ix of s.openIndexes()) {
-    if (ix.domain && !keyring.isUnlocked(ix.domain)) continue
+    if (ix.domain && !keyring.isUnlocked(ix.domain, 'area')) continue
     for (const a of ix.assets.filter((x) => x.moving)) {
       const from = a.moving!.from
-      if (from && !keyring.isUnlocked(from)) continue
+      if (from && !keyring.isUnlocked(from, 'area')) continue
       await finishMove(s, ix, a).catch(() => {})
     }
   }
@@ -260,7 +260,7 @@ export async function planEncryptLibrary(): Promise<ModePlan> {
   const free = await freeBytes(s.root).catch(() => null)
   const plan = planTransferOf(items.map((a) => ({ a, domain: null })), shared, 'move', shared, free === null || !Number.isFinite(free) ? null : free)
   return {
-    ready: !!shared && keyring.isUnlocked(shared),
+    ready: !!shared && keyring.isUnlocked(shared, 'area'),
     items: items.length,
     references: items.filter((a) => a.storage.type === 'reference').length,
     plainCopies: items.filter((a) => a.storage.type === 'object').length,
@@ -284,11 +284,11 @@ export async function planEncryptLibrary(): Promise<ModePlan> {
 export async function encryptLibrary(onProgress: (p: TransferProgress) => void): Promise<TransferResult> {
   const s = await library()
   const shared = s.manifest.sharedDomain
-  if (!shared || !keyring.isUnlocked(shared)) throw new Error('Unlock protected folders (the shared password) first.')
+  if (!shared || !keyring.isUnlocked(shared, 'area')) throw new Error('Unlock protected folders (the shared password) first.')
   await finishMoves()
   const plan = await planEncryptLibrary()
   if (plan.short) throw new Error('There is not enough free space on the Library’s drive for this.')
-  await s.backupSealed(shared, keyring.keyFor(shared)!)
+  await s.backupSealed(shared, keyring.keyFor(shared, 'area')!)
   const plain = s.index(null)!
   const sharedIx = s.index(shared)!
   const res: TransferResult = { moved: 0, copied: 0, refiled: 0, failed: 0, stopped: false, done: false }
@@ -314,7 +314,7 @@ export async function encryptLibrary(onProgress: (p: TransferProgress) => void):
       onProgress({ ...p })
     }
     res.stopped = w.abort.signal.aborted
-    if (res.stopped || plain.assets.length || !keyring.isUnlocked(shared)) return
+    if (res.stopped || plain.assets.length || !keyring.isUnlocked(shared, 'area')) return
     organizeForEncrypted(plain, sharedIx, shared)
     await s.saveIndex(shared, keyFor)
     await s.clearPlainIndex()
@@ -335,8 +335,8 @@ export async function leaveEncryptedMode(): Promise<void> {
   const s = await library()
   const shared = s.manifest.sharedDomain
   if (s.manifest.mode !== 'encrypted' || !shared) return
-  if (!keyring.isUnlocked(shared)) throw new Error('Unlock the Library first.')
-  await s.backupSealed(shared, keyring.keyFor(shared)!)
+  if (!keyring.isUnlocked(shared, 'area')) throw new Error('Unlock the Library first.')
+  await s.backupSealed(shared, keyring.keyFor(shared, 'area')!)
   const plain = s.index(null)!
   const sharedIx = s.index(shared)!
   const used = new Set([...s.manifest.domains.map((d) => d.label), ...plain.folders.map((f) => f.name)])

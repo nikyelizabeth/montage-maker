@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from '../atomic'
 import { decryptChunked, encryptChunked } from '../chunked'
+import { domainName, inside } from './store'
 
 /**
  * What an import into a protected area is doing, kept encrypted with that area's key so source
@@ -41,7 +42,7 @@ export function recoverJournal(j: ImportJournal, listed: Set<string>): { journal
   return { journal: { pending: [], interrupted }, orphans: unfinished.map((e) => e.object) }
 }
 
-const file = (root: string, domain: string): string => path.join(root, `journal-${domain}.bin`)
+const file = (root: string, domain: string): string => inside(root, path.join(root, `journal-${domainName(domain)}.bin`))
 
 export async function readJournal(root: string, domain: string, key: Buffer): Promise<ImportJournal> {
   const f = file(root, domain)

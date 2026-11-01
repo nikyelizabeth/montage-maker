@@ -23,6 +23,7 @@ import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
+import { renderDirs } from './privateRender'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
@@ -153,6 +154,12 @@ export interface BatchHooks {
   parts?: { f0: number; f1: number; out: string; done: boolean }[]
   /** A part was written, checked and given its name (`index` into `parts`). */
   onPart?: (index: number) => Promise<void> | void
+  /**
+   * Protected content (see `renderDirs`): a restricted folder only this job uses. Its clips and
+   * scene composites go here instead of the shared render cache (same names, never shared with other
+   * jobs), and its work folder (panel streams, sound, text images) is made inside it.
+   */
+  privateDir?: string
 }
 
 export interface BatchStats {
@@ -271,7 +278,8 @@ function planScene(
   project: Project,
   signatures: Map<string, string>,
   tag: string,
-  byId: Map<string, MediaItem>
+  byId: Map<string, MediaItem>,
+  cache = renderCacheDir()
 ): ScenePlan {
   const s = project.render
   const F = s.fps
@@ -297,7 +305,7 @@ function planScene(
     const make = (clip: Clip, frames: number, play: number, skip = 0, lead = 0, count = frames): Segment => {
       const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
       const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count })
-      return { key, file: path.join(renderCacheDir(), `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead }
+      return { key, file: path.join(cache, `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead }
     }
     const add = (clip: Clip, frames: number, play: number): void => {
       segments.push(make(clip, frames, play))
@@ -318,7 +326,7 @@ function planScene(
         const key = createHash('sha1')
           .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag, ...shapedKey(j)].join('\n'))
           .digest('hex')
-        segments.push({ ...a, key, file: path.join(renderCacheDir(), `${key}.mp4`), frames: n, join: { a, b, j } })
+        segments.push({ ...a, key, file: path.join(cache, `${key}.mp4`), frames: n, join: { a, b, j } })
       }
       const { head, tail } = trims(ci)
       segments.push(make(clip, frames, play, head, 0, frames - head - tail))
@@ -824,7 +832,7 @@ interface CompositePlan {
 }
 
 /** The composites a multi-scene montage is joined from, in order, with their cache files. */
-function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderSettings, fmt: ExportFormat, enc: EncoderRef): CompositePlan[] {
+function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderSettings, fmt: ExportFormat, enc: EncoderRef, cache = renderCacheDir()): CompositePlan[] {
   const [W, H] = parseResolution(s.resolution)
   const tag = segmentCacheTag(enc) || 'x264'
   const ext = compositeExt(fmt)
@@ -844,13 +852,13 @@ function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderS
     const prev = scenes[sc.index - 1]
     if (j && prev) {
       const n = j.before + j.after
-      const file = path.join(renderCacheDir(), `scene_${hashOf(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color, ...shapedKey(j)])}${ext}`)
+      const file = path.join(cache, `scene_${hashOf(['scene-join', JOIN_VERSION, sceneKey(prev), sceneKey(sc), j.kind, j.before, j.after, j.color, ...shapedKey(j)])}${ext}`)
       out.push({ file, frames: n, what: `The transition into scene ${sc.index + 1}`, scene: sc, join: { prev, j } })
     }
     const { head, tail } = sceneTrims(sc.index)
     const count = sc.frames - head - tail
     const ranged = head > 0 || tail > 0
-    const file = path.join(renderCacheDir(), `scene_${ranged ? hashOf([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}${ext}`)
+    const file = path.join(cache, `scene_${ranged ? hashOf([sceneKey(sc), 'range', head, count]) : sceneKey(sc)}${ext}`)
     out.push({ file, frames: count, what: `Scene ${sc.index + 1}`, scene: sc, range: ranged ? { skip: head, count } : undefined })
   }
   return out
@@ -1149,7 +1157,9 @@ export async function sampleBatch(
   signatures: Map<string, string>,
   codecOf: (file: string) => string | undefined,
   signal: AbortSignal,
-  onProgress: (step: string, fraction: number) => void
+  onProgress: (step: string, fraction: number) => void,
+  /** Protected content: clips and the work folder go into this restricted folder (see `renderDirs`). */
+  privateDir?: string
 ): Promise<SampleResult> {
   const s = project.render
   const fmt = formatOf(s)
@@ -1160,7 +1170,9 @@ export async function sampleBatch(
   const index = arrangement.scenes.findIndex((x) => !x.card && x.panels.length > 0)
   if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
   const segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
-  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId)
+  const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
+  await mkdir(dirs.cache, { recursive: true })
+  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId, dirs.cache)
   if (!sc.lanes.length || sc.frames <= 0) throw new Error('There is nothing to sample: the first scene is empty.')
   const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
 
@@ -1311,7 +1323,7 @@ export async function sampleBatch(
   if (failure) throw failure
   stats.ms.prepare = Date.now() - t0
 
-  const dir = await makeWorkDir('sample')
+  const dir = await dirs.work()
   try {
     onProgress('Joining panel streams', 0.6)
     t0 = Date.now()
@@ -1411,13 +1423,14 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   const audioRange = cut ? { start: cut.f0 / s.fps, end: cut.f1 / s.fps } : undefined
 
   const [W, H] = parseResolution(s.resolution)
-  await mkdir(renderCacheDir(), { recursive: true })
+  const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
+  await mkdir(dirs.cache, { recursive: true })
   await markOutputDir(path.dirname(outFile))
 
   const plan = hooks.plan
   let workload: BatchWorkload | null = null
   if (hooks.beforeStart || hooks.onStats) {
-    const cacheNames = new Set(await readdir(renderCacheDir()).catch(() => [] as string[]))
+    const cacheNames = new Set(await readdir(dirs.cache).catch(() => [] as string[]))
     const codecs = await metaCodecs()
     workload = describeBatch(project, b, range, {
       label: split ? `${spanParts.length} parts` : path.basename(outFile),
@@ -1434,7 +1447,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   else {
     const est = estimateBytes({ ...project, render: { ...s, batchCount: 1 } }, arrangement)
     const space = await checkSpace([
-      { dir: renderCacheDir(), bytes: est.work },
+      { dir: dirs.cache, bytes: est.work },
       { dir: path.dirname(outFile), bytes: est.output }
     ])
     if (space) throw new Error(space)
@@ -1466,7 +1479,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       phaseFraction
     })
 
-  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId))
+  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId, dirs.cache))
 
   /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
   const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
@@ -1568,7 +1581,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     if (!seg.join) {
       const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
       const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
-      const cpuFile = path.join(renderCacheDir(), `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range)}.mp4`)
+      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range)}.mp4`)
       if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
     }
     blockEncoder(segEnc.testId!, reason)
@@ -1582,7 +1595,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
   hooks.onTiming?.('segments', Date.now() - t0)
   if (stats) stats.ms.prepare = Date.now() - t0
 
-  const work = await makeWorkDir('render')
+  const work = await dirs.work()
   const part = partFile(outFile)
   let finished = false
   try {
@@ -1736,7 +1749,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       }
     } else {
       compose = async (enc) => {
-        const plans = compositePlan(arrangement, scenes, s, fmt, enc)
+        const plans = compositePlan(arrangement, scenes, s, fmt, enc, dirs.cache)
         const freshFrames = plans.filter((c) => !existsSync(c.file)).reduce((n, c) => n + c.frames, 0) || 1
         let freshDone = 0
         let doneSceneFrames = 0
