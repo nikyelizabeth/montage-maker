@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Arrangement, Scene, TextScript } from '../src/shared/montage/model'
-import { DEFAULT_STYLE, overrideOccurrence } from '../src/shared/montage/text'
-import { applyTrackEdit, edgeAt, expandable, itemAt, moveItem, moveText, trackRows, trimItem, trimText, visibleItems } from '../src/shared/montage/textTrack'
+import { DEFAULT_STYLE, overrideOccurrence, scriptCues } from '../src/shared/montage/text'
+import { applyTrackEdit, duplicateText, edgeAt, splitText, expandable, itemAt, moveItem, moveText, trackRows, trimItem, trimText, visibleItems } from '../src/shared/montage/textTrack'
 
 const FPS = 30
 
@@ -224,4 +224,43 @@ test('one appearance or one block changes alone; the rule and the other appearan
   assert.deepEqual(moveItem(srt, qi[1], FPS, 0.5)!.block, { index: 1, at: 3.5 })
   assert.deepEqual(trimItem(srt, qi[0], FPS, 'start', 0.5)!.block, { index: 0, at: 1.5, duration: 0.5 })
   assert.equal(trimItem({ ...srt, locked: true }, qi[0], FPS, 'end', 1), null)
+})
+
+/** Every shown frame as [frame, text of the block], so a split can be compared with the original. */
+function frames(a: Arrangement, texts: TextScript[]): string[] {
+  const out: string[] = []
+  for (const t of texts) for (const c of scriptCues(t, a, FPS)) for (let f = c.f0; f < c.f1; f++) out.push(`${f}:${t.blocks[c.block].text}`)
+  return out.sort()
+}
+
+test('splitting at the playhead keeps every frame as it was', () => {
+  const a = montage(10, 4)
+  const cases: [string, TextScript, number][] = [
+    ['title, inside', text('T', { start: 2, span: 4, perBlock: 4 }), 100],
+    ['script, inside a block', script('S', 4, { start: 1, gap: 0.5 }), 80],
+    ['script, in a gap', script('S', 4, { start: 1, gap: 0.5 }), 72],
+    ['subtitles', script('Q', 3, { blocks: [{ id: 'a', text: 'x', at: 1, duration: 1 }, { id: 'b', text: 'y', at: 3, duration: 2 }, { id: 'c', text: 'z', at: 6, duration: 1 }] }), 120],
+    ['fitted', script('F', 5, { fit: { mode: 'range', from: 4, to: 14 } }), 250],
+    ['in a title card scene', text('C', { scene: 's2', start: 1, perBlock: 2 }), 300]
+  ]
+  for (const [name, t, F] of cases) {
+    const parts = splitText(t, a, FPS, F, 'NEW')
+    assert.ok(parts, name)
+    assert.deepEqual(frames(a, parts), frames(a, [t]), name)
+    assert.equal(parts[1].id, 'NEW')
+    // Nothing of the first after F, nothing of the second before it.
+    assert.ok(scriptCues(parts[0], a, FPS).every((c) => c.f1 <= F), name)
+    assert.ok(scriptCues(parts[1], a, FPS).every((c) => c.f0 >= F), name)
+  }
+})
+
+test('split is refused for repeating, looping or locked texts and outside the text', () => {
+  const a = montage(10, 4)
+  assert.equal(splitText(text('R', { schedule: { mode: 'seconds', every: 5 } }), a, FPS, 30, 'N'), null)
+  assert.equal(splitText(script('L', 2, { loop: true }), a, FPS, 30, 'N'), null)
+  assert.equal(splitText(text('K', { locked: true, perBlock: 4 }), a, FPS, 30, 'N'), null)
+  assert.equal(splitText(text('T', { start: 2 }), a, FPS, 30, 'N'), null)
+  assert.equal(splitText(text('T', { start: 2 }), a, FPS, 200, 'N'), null)
+  const d = duplicateText(text('T', { locked: true }), 'T9')
+  assert.deepEqual([d.id, d.name, d.locked], ['T9', 'T copy', undefined])
 })

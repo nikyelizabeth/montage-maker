@@ -13,11 +13,11 @@ import {
   TITLE_STYLE,
   updateTexts
 } from '../../../shared/montage/text'
-import type { TrackEdit } from '../../../shared/montage/textTrack'
+import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { loadImportedFonts } from '../text/fonts'
-import { selectLayer } from './layers'
+import { getLayerSelection, selectLayer } from './layers'
 import * as store from './project'
 
 /** One undoable change to the text list; `coalesce` merges typing or a drag into one step. */
@@ -225,5 +225,60 @@ export function editTextFields(id: string, edit: TrackEdit, label: string, coale
       }
     },
     coalesce ? { coalesce, sticky: true } : {}
+  )
+}
+
+/** A copy of a text over all others (unlocked, so it can be moved at once). */
+export function duplicateTextById(id: string): void {
+  let made = ''
+  editTexts('Duplicate text', (ts) => {
+    const t = ts.find((x) => x.id === id)
+    if (!t) return null
+    made = newTextId(ts)
+    return [...ts, duplicateText(structuredClone(t), made)]
+  })
+  if (made) selectLayer(made)
+}
+
+export function removeText(id: string): void {
+  editTexts('Delete text', (ts) => ts.filter((x) => x.id !== id || x.locked))
+  if (getLayerSelection() === id && !store.getState().project.arrangement.texts?.some((x) => x.id === id)) selectLayer(null)
+}
+
+/** Splits a text at montage time `time` into two that show as before (one undo step); false when it can't be split there. */
+export function splitTextAt(id: string, time: number): boolean {
+  let ok = false
+  editTexts('Split text', (ts, p) => {
+    const i = ts.findIndex((x) => x.id === id)
+    if (i < 0) return null
+    const parts = splitText(ts[i], p.arrangement, p.render.fps, Math.round(time * p.render.fps), newTextId(ts))
+    if (!parts) return null
+    ok = true
+    return [...ts.slice(0, i), parts[0], parts[1], ...ts.slice(i + 1)]
+  })
+  return ok
+}
+
+/** The appearance or block focused in the timeline or the Text panel (kept in step between them). */
+export interface TextItemRef {
+  text: string
+  occ?: string
+  block?: number
+}
+let focused: TextItemRef | null = null
+const focusListeners = new Set<() => void>()
+export function focusTextItem(r: TextItemRef | null): void {
+  if (r === focused || (r && focused && r.text === focused.text && r.occ === focused.occ && r.block === focused.block)) return
+  focused = r
+  for (const l of focusListeners) l()
+}
+export const getTextItem = (): TextItemRef | null => focused
+export function useTextItem(): TextItemRef | null {
+  return useSyncExternalStore(
+    (cb) => {
+      focusListeners.add(cb)
+      return () => focusListeners.delete(cb)
+    },
+    () => focused
   )
 }

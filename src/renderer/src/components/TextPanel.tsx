@@ -21,17 +21,20 @@ import { activePreview } from '../preview/active'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
+  duplicateTextById,
   editTexts,
   fmtSec,
   importFonts,
   insertTitleCard,
+  removeText,
   removeTitleCard,
   replaceFont,
   setSafeAreas,
   setText,
   setTitleCardColor,
   setTitleCardLength,
-  useSafeAreas
+  useSafeAreas,
+  useTextItem
 } from '../store/texts'
 import { layoutText } from '../text/draw'
 import { COMMON_FONTS, fontAvailable, fontGeneration, installedFonts, onFontsChanged } from '../text/fonts'
@@ -405,6 +408,14 @@ function TextInspector({
 }): React.JSX.Element {
   const [presetName, setPresetName] = useState('')
   const [shown, setShown] = useState(50)
+  // A block picked in the timeline is listed and scrolled to here.
+  const item = useTextItem()
+  const focusBlock = item?.text === t.id ? item.block : undefined
+  useEffect(() => {
+    if (focusBlock === undefined) return
+    if (focusBlock >= shown && !find.trim()) setShown(focusBlock + 50)
+    requestAnimationFrame(() => document.querySelector('.block-list li.focus')?.scrollIntoView({ block: 'nearest' }))
+  }, [focusBlock])
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
   /** Help text, or why the control is unavailable while the text is locked. */
@@ -514,7 +525,7 @@ function TextInspector({
           )}
           <ol className="block-list">
             {matches.slice(0, shown).map(({ b, i }) => (
-              <li key={b.id} className={over.includes(i + 1) ? 'over' : ''}>
+              <li key={b.id} className={`${over.includes(i + 1) ? 'over' : ''} ${i === focusBlock ? 'focus' : ''}`}>
                 <textarea
                   rows={Math.min(4, Math.max(1, b.text.split('\n').length))}
                   value={b.text}
@@ -797,13 +808,7 @@ function TextInspector({
             </button>
             <button
               title="Add an unlocked copy of this text that changes on its own"
-              onClick={() =>
-                editTexts('Duplicate text', (ts) => {
-                  let n = ts.length + 1
-                  while (ts.some((x) => x.id === `T${n}`)) n++
-                  return [...ts, { ...structuredClone(t), id: `T${n}`, name: `${t.name} copy`, locked: undefined }]
-                })
-              }
+              onClick={() => duplicateTextById(t.id)}
             >
               Duplicate
             </button>
@@ -851,10 +856,7 @@ function TextInspector({
           className="danger"
           disabled={locked}
           title={tip('Delete this text from the project (Undo brings it back)')}
-          onClick={() => {
-            editTexts('Delete text', (ts) => ts.filter((x) => x.id !== t.id))
-            selectLayer(null)
-          }}
+          onClick={() => removeText(t.id)}
         >
           Delete text
         </button>

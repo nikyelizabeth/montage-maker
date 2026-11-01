@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { focusTextItem, useTextItem } from '../store/texts'
 import type { OccurrenceOverride, TextSchedule, TextScript } from '../../../shared/montage/model'
 import { orphanOverrides, originalScenes, overrideOccurrence, scheduleOccurrences } from '../../../shared/montage/text'
 import { formatTime } from '../../../shared/timeline'
@@ -40,6 +41,16 @@ export function TextRepeat({
 }): React.JSX.Element {
   const [open, setOpen] = useState<string | null>(null)
   const [shown, setShown] = useState(LIST)
+  // An appearance picked in the timeline opens here (and one opened here is marked there).
+  const item = useTextItem()
+  const focusOcc = item?.text === t.id ? item.occ : undefined
+  useEffect(() => {
+    if (focusOcc === undefined) return
+    setOpen(focusOcc)
+    const i = scheduleOccurrences(t, p.arrangement, p.render.fps).findIndex((o) => o.id === focusOcc)
+    if (i >= shown) setShown(i + LIST)
+    requestAnimationFrame(() => document.querySelector('.occ-list li.focus')?.scrollIntoView({ block: 'nearest' }))
+  }, [focusOcc])
   const sc = t.schedule
   const fps = p.render.fps
   const panelOnly = t.target === 'panel' && t.scene === undefined
@@ -191,7 +202,7 @@ export function TextRepeat({
             const ov = o.override
             const changed = !!ov && Object.keys(ov).some((k) => k !== 'skip')
             return (
-              <li key={o.id} className={o.skipped ? 'muted' : ''}>
+              <li key={o.id} className={`${o.skipped ? 'muted' : ''} ${o.id === focusOcc ? 'focus' : ''}`}>
                 <div className="row">
                   <span className="layer-name">
                     {formatTime(o.f0 / fps)} · {occName(o.id)}
@@ -200,7 +211,10 @@ export function TextRepeat({
                   <label className="check small" title={tip('Leave this appearance out')}>
                     <input type="checkbox" checked={o.skipped} disabled={locked} onChange={(e) => occur(o.id, { skip: e.target.checked || undefined }, e.target.checked ? 'Skip appearance' : 'Show appearance')} /> Skip
                   </label>
-                  <button className="small" disabled={locked} title={tip('Change only this appearance')} onClick={() => setOpen(open === o.id ? null : o.id)}>
+                  <button className="small" disabled={locked} title={tip('Change only this appearance')} onClick={() => {
+                      setOpen(open === o.id ? null : o.id)
+                      focusTextItem(open === o.id ? null : { text: t.id, occ: o.id })
+                    }}>
                     {open === o.id ? 'Done' : 'Edit'}
                   </button>
                   <button className="small" disabled={locked || !ov} title={ov ? tip('Back to the repeating settings') : 'This appearance follows the repeating settings'} onClick={() => occur(o.id, null, 'Reset appearance')}>

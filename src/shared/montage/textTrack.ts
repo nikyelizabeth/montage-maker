@@ -1,5 +1,6 @@
 import type { Arrangement, TextScript } from './model'
-import { isScheduled, overrideOccurrence, scheduleOccurrences, scriptCues } from './text'
+import type { TextBlock } from './model'
+import { bakeFit, isScheduled, overrideOccurrence, scheduleOccurrences, scriptCues, scriptWindow } from './text'
 
 /**
  * The timeline's text tracks (spec §19): one row per text, top first, and for an expanded text a
@@ -243,4 +244,60 @@ export function applyTrackEdit(t: TextScript, edit: TrackEdit): TextScript {
     out.blocks = out.blocks.map((b, i) => (i === index ? clean({ ...b, ...fields }) : b))
   }
   return out
+}
+
+/**
+ * Splits a text at output frame `F` into two texts that show exactly as before: the first is cut at
+ * `F`, the second starts where its first block did (a block showing at `F` is split into two timed
+ * halves). Fitted scripts are given their fitted timing first. Repeating, looping or locked texts,
+ * and a split with nothing on one side, give null.
+ */
+export function splitText(t: TextScript, a: Arrangement, fps: number, F: number, newId: string): [TextScript, TextScript] | null {
+  if (t.locked || isScheduled(t) || t.loop || (t.repeat ?? 1) > 1) return null
+  const s = t.fit && t.scene === undefined ? bakeFit(t, a, fps) : t
+  const win = scriptWindow(s, a, fps)
+  if (!win) return null
+  const cues = scriptCues(s, a, fps)
+  const firstCue = new Map<number, { f0: number; f1: number }>()
+  for (const c of cues) if (!firstCue.has(c.block)) firstCue.set(c.block, c)
+  const before: TextBlock[] = []
+  const after: TextBlock[] = []
+  let secondAt: number | null = null
+  s.blocks.forEach((b, i) => {
+    const c = firstCue.get(i)
+    if (!c || c.f0 >= F) {
+      // Shown after F (or never): goes on in the second text.
+      if (c && secondAt === null) secondAt = c.f0
+      after.push(b)
+    } else if (c.f1 <= F) before.push(b)
+    else {
+      before.push({ ...b, duration: (F - c.f0) / fps })
+      after.push({ ...b, duration: (c.f1 - F) / fps, ...(b.at !== undefined ? { at: undefined } : {}) })
+      secondAt = F
+    }
+  })
+  if (!before.length || !after.length || secondAt === null) return null
+  const shift = (secondAt - win.lo) / fps
+  const first: TextScript = { ...s, blocks: before, span: (F - win.lo) / fps }
+  const second: TextScript = {
+    ...s,
+    id: newId,
+    name: `${s.name} (2)`,
+    start: q(s.start + shift, fps),
+    blocks: after.map((b) => {
+      const { at: _at, ...rest } = b
+      return b.at !== undefined ? { ...rest, at: Math.max(0, q(b.at - shift, fps)) } : rest
+    })
+  }
+  if (s.span !== undefined) second.span = q(s.span - shift, fps)
+  else delete second.span
+  delete second.source
+  delete first.source
+  return [first, second]
+}
+
+/** A copy over the original, with its own id, unlocked so it can be moved at once. */
+export function duplicateText(t: TextScript, newId: string): TextScript {
+  const { locked: _l, ...rest } = t
+  return { ...rest, id: newId, name: `${t.name} copy` }
 }

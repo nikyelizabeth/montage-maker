@@ -7,8 +7,9 @@ import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
-import { edgeAt, expandable, itemAt, moveItem, moveText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
-import { editTextFields } from '../store/texts'
+import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
+import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
+import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
@@ -249,6 +250,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const textRows = useMemo(() => trackRows(a, fps, expanded), [a, fps, expanded])
   const textById = useMemo(() => new Map((a.texts ?? []).map((t) => [t.id, t])), [a.texts])
   const textScroll = useRef(0)
+  const focusItem = useTextItem()
+  /** The last press was in the text band: S and Delete act on the selected text. */
+  const textFocus = useRef(false)
   const selection = useSelection()
   const engine = useActivePreview()
   const preview = usePreviewState()
@@ -749,6 +753,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillStyle = it.skipped ? (hatch ?? col.danger) : TEXT_COLOR
           c.fillRect(x, y + 2, w, TEXT_H - 4)
           c.globalAlpha = base
+          if (focusItem?.text === t.id && (it.occ !== undefined ? it.occ === focusItem.occ : it.block === focusItem.block)) {
+            c.strokeStyle = '#fff'
+            c.lineWidth = 2
+            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
+          }
           if (it.changed) {
             c.fillStyle = '#fff'
             c.beginPath()
@@ -763,7 +772,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             c.rect(x + 2, y, w - 4, TEXT_H)
             c.clip()
             c.fillStyle = '#000'
-            const label = it.block !== undefined ? (t.blocks[it.block]?.text ?? '').split('\n')[0] : occLabel(it.occ!)
+            const label = it.block !== undefined ? (t.blocks[it.block]?.text ?? '').split('\n')[0] : occLabel(it.occ!, a)
             c.fillText(label, x + 4, y + TEXT_H / 2)
             c.restore()
           }
@@ -979,6 +988,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
   /** What a press at `x` in `row` would drag; null when nothing is there. Edges only where they can be dragged. */
   const textPress = (row: TrackRow, x: number): TextPress | null => {
+    if (!editable) return null
     const text = store.getState().project.arrangement.texts?.find((t) => t.id === row.text)
     if (!text) return null
     const hit = textHit(row, x)
@@ -1013,12 +1023,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const el = scroller.current!
     el.setPointerCapture(e.pointerId)
     const press = textPress(row, x)
-    if (press) {
+    const hit = textHit(row, x)
+    textFocus.current = true
+    if (press || hit !== null) {
       selectLayer(row.text)
       clearSelection()
       selectMusic(null)
-      // A drag (or a click) is decided on the first moves; locked texts and fixed items only select.
-      if (press.edge || textEdit(press, 0)) drag.current = { kind: 'text', id: `${++dragIds}`, press, x, moved: false, snapAt: null }
+      const it = press ? press.item : hit !== null && hit >= 0 ? row.items[hit] : null
+      focusTextItem(it ? { text: row.text, ...(it.occ !== undefined ? { occ: it.occ } : { block: it.block }) } : null)
+      // A drag (or a click) is decided on the first moves; locked texts, fixed items and Quick Mode only select.
+      if (press && (press.edge || textEdit(press, 0))) drag.current = { kind: 'text', id: `${++dragIds}`, press, x, moved: false, snapAt: null }
       requestDraw()
       return
     }
@@ -1042,7 +1056,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const lines: string[] = [`${t.kind === 'title' ? 'Title' : 'Script'}: ${t.name}${t.hidden ? ' (hidden)' : ''}`]
     if (hit !== null && hit >= 0) {
       const it = row.items[hit]
-      if (it.occ !== undefined) lines.push(`${occLabel(it.occ)}: ${range(it.f0, it.f1)}${it.skipped ? ' · skipped' : ''}${it.changed ? ' · changed for this appearance only' : ''}`)
+      if (it.occ !== undefined) lines.push(`${occLabel(it.occ, a)}: ${range(it.f0, it.f1)}${it.skipped ? ' · skipped' : ''}${it.changed ? ' · changed for this appearance only' : ''}`)
       else if (it.block !== undefined) lines.push(`Block ${it.block + 1}: ${range(it.f0, it.f1)}`, `“${(t.blocks[it.block]?.text ?? '').slice(0, 80)}”`)
     } else if (row.span) lines.push(range(row.span.f0, row.span.f1), ruleText(t, row))
     if (t.locked) lines.push(LOCK_TIP)
@@ -1057,6 +1071,70 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return { cursor: press?.edge ? 'ew-resize' : movable ? 'grab' : 'pointer', tip: lines.filter(Boolean).join('\n') }
   }
 
+  /** Right-click in the text band: what can be done to this text (and to one appearance of it). */
+  const textMenu = (x: number, y: number, at: { x: number; y: number }, ask: (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void) => void): void => {
+    const row = textRows[textRowAt(y)]
+    const t = row && store.getState().project.arrangement.texts?.find((x) => x.id === row.text)
+    if (!row || !t) return
+    selectLayer(t.id)
+    clearSelection()
+    selectMusic(null)
+    textFocus.current = true
+    const hit = x > LABEL_W ? textHit(row, x) : null
+    const it = hit !== null && hit >= 0 ? row.items[hit] : null
+    focusTextItem(it ? { text: t.id, ...(it.occ !== undefined ? { occ: it.occ } : { block: it.block }) } : null)
+    const locked = !!t.locked
+    const why = locked ? 'Unlock it first (an editing lock, not password protection)' : undefined
+    const items: MenuItem[] = []
+    if (it?.occ !== undefined && editable) {
+      const occ = it.occ
+      const ov = t.schedule?.overrides?.[occ]
+      items.push(
+        {
+          label: it.skipped ? 'Show this appearance again' : 'Delete this appearance (skip it)',
+          disabled: locked,
+          title: why ?? 'Only this appearance; the text and its other appearances stay',
+          onSelect: () => setText(t.id, { schedule: overrideOccurrence(t, occ, { skip: it.skipped ? undefined : true }).schedule }, it.skipped ? 'Show appearance' : 'Skip appearance')
+        },
+        {
+          label: 'Reset this appearance',
+          disabled: locked || !ov,
+          title: why ?? (ov ? 'Back to the repeating settings' : 'It follows the repeating settings'),
+          onSelect: () => setText(t.id, { schedule: overrideOccurrence(t, occ, null).schedule }, 'Reset appearance')
+        },
+        { separator: true, label: '' }
+      )
+    }
+    const canSplit = editable && !!splitText(t, a, fps, Math.round(playhead.current * fps), 'x')
+    if (editable)
+      items.push(
+        {
+          label: 'Split at the playhead',
+          disabled: !canSplit,
+          title: canSplit
+            ? 'Two texts that show exactly as now, the second from the playhead'
+            : (why ?? (isScheduled(t) || t.loop || (t.repeat ?? 1) > 1 ? 'Repeating and looping texts can’t be split; change one appearance instead' : 'Move the playhead inside the text first')),
+          shortcut: 'S',
+          onSelect: () => splitTextAt(t.id, playhead.current)
+        },
+        { label: 'Duplicate', title: 'An unlocked copy over the other texts', onSelect: () => duplicateTextById(t.id) },
+        { label: t.hidden ? 'Show' : 'Hide', title: t.hidden ? 'Show it again in the preview and export' : 'Hide it in the preview and export (it is kept)', onSelect: () => setText(t.id, { hidden: t.hidden ? undefined : true }, t.hidden ? 'Show text' : 'Hide text') },
+        {
+          label: locked ? 'Unlock for editing' : 'Lock for editing',
+          title: 'An editing lock stops changes and dragging by mistake. It is not password protection.',
+          onSelect: () => setText(t.id, { locked: locked ? undefined : true }, locked ? 'Unlock text' : 'Lock text')
+        },
+        { label: 'Rename…', disabled: locked, title: why, onSelect: () => ask('Name of the text', t.name, 'Text', 'Shown in the timeline and the Text panel', (name) => setText(t.id, { name: name.trim() || t.name }, 'Rename text')) }
+      )
+    if (expandable(t)) items.push({ label: expanded.has(t.id) ? `Hide its ${isScheduled(t) ? 'appearances' : 'blocks'}` : `Show its ${isScheduled(t) ? 'appearances' : 'blocks'}`, onSelect: () => toggleExpanded(t.id) })
+    if (editable)
+      items.push(
+        { separator: true, label: '' },
+        { label: `Delete the text “${t.name}”`, disabled: locked, title: why ?? 'The whole text with every appearance (Undo brings it back)', shortcut: it?.occ === undefined ? 'Delete' : undefined, onSelect: () => removeText(t.id) }
+      )
+    setMenu({ ...at, items })
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     const el = scroller.current!
@@ -1064,6 +1142,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
     if (inTexts(y)) return textPointerDown(e, x, y)
+    textFocus.current = false
     if (inMusic(y) && x > LABEL_W && editable) {
       const hit = musicAt(x)
       if (hit) {
@@ -1302,7 +1381,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const at = { x: e.clientX, y: e.clientY }
     const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
       setPrompt({ ...at, heading, value, placeholder, hint, onApply })
-    if (inTexts(y)) return
+    if (inTexts(y)) return textMenu(x, y, at, ask)
     if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
@@ -1373,7 +1452,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
     else if (!editable) return
-    else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
+    else if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
+      const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
+      if (!t) return
+      const f = getTextItem()
+      if (k === 's') splitTextAt(t.id, playhead.current)
+      else if (t.locked) return
+      else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
+      else removeText(t.id)
+    } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
     else if (k === 's' && !ctrl) splitAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
@@ -1573,8 +1660,11 @@ function hatchTile(color: string): HTMLCanvasElement {
 const LOCK_TIP = 'Locked for editing: it can’t be changed or dragged until unlocked. This is not password protection.'
 
 /** An appearance's name, as in the Text panel's list. */
-function occLabel(id: string): string {
-  return id === 'once' || id === 'range' ? 'Appearance' : /^n\d+$/.test(id) ? `Appearance ${id.slice(1)}` : 'Appearance at a scene start'
+function occLabel(id: string, a: Arrangement): string {
+  if (id === 'once' || id === 'range') return 'Appearance'
+  if (/^n\d+$/.test(id)) return `Appearance ${id.slice(1)}`
+  const i = a.scenes.filter((x) => !x.card).findIndex((x) => x.id === id)
+  return i < 0 ? 'At a removed scene' : `Scene ${i + 1}`
 }
 
 /** The text's timing rule in words, with any local changes. */

@@ -2771,6 +2771,12 @@ input.narrow {
   align-items: flex-start;
   margin-bottom: 4px;
 }
+.block-list li.focus,
+.occ-list li.focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
 .block-list li.over textarea {
   border-color: var(--danger);
 }
