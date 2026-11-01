@@ -560,4 +560,10 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Exports: a sample of a password-protected project that uses only ordinary media still uses the shared cache (the estimate sample isn't told the project is protected); the space check before a protected export still looks at the render cache's drive, not the staging drive.
   - The NSIS installer of the development package was built but not run (it would install "Montage Maker Dev" on this computer). No screen-reader, touch or other-DPI testing.
 ## Next steps
-- Phase C is complete on `develop` (C1–C11). Before a release: run the development installer by hand, decide on the items above (PIN strength, emptying leftovers after encrypting), then merge `develop` into `master` and package with `npm run dist:stable` only when you decide to release.
+- Phase C is complete on `develop` (C1–C11). Release 1.2.0 is prepared on `develop`: version 1.2.0 in `package.json`, notes in [RELEASE-1.2.0.md](RELEASE-1.2.0.md). Not yet merged, built as stable, tagged or tried as an installer.
+- To release, in the main checkout (`C:\Users\nickh\Projects\montage-maker`, on `master`):
+  1. `git merge --no-ff develop -m "Merge develop: Montage Maker 1.2.0 (Library, protection, setup, Tutorial and help)"`
+  2. `npm test` (280 tests) and `npm run dist:stable` (writes `dist\Montage Maker Setup 1.2.0.exe` and the zip).
+  3. Try the stable installer over an existing 1.1.0 installation: the "What's new" note appears, settings and projects are kept, an export works.
+  4. `git tag v1.2.0` and `git branch stable/1.2` (as for 1.1.0: `stable/1.1` stays at `v1.1.0`).
+- Open decisions (C11 "Unresolved issues"): require a password instead of a PIN when the app's file encryption is on; offer to empty removed items after encrypting a Library.
