@@ -51,7 +51,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         text: ['The tabs at the top switch between five workspaces. Switching never stops running jobs.'],
         points: [
           'Montage: build the video. Quick shows guided steps with the essentials; Advanced shows the media, preview, properties and timeline side by side. Both edit the same project.',
-          'Library: media kept for reuse in any project, with folders, collections, favourites and finished exports.',
+          'Library: media kept for reuse in any project, with folders, collections, favourites and finished exports. Resting the pointer on a video or GIF card (here, in Media and in Convert) plays a short muted preview.',
           'Convert: turn files into other formats or sizes.',
           'Split / Trim: cut any video or sound file into parts or extracts.',
           'Jobs: exports, conversions and splits run here in the background, one after another, and are remembered if the app closes.'
@@ -421,7 +421,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'library',
     title: 'Organising the Library',
     summary: 'Import media, organise it with folders, collections and favourites, find duplicates, and back the Library up.',
-    keywords: ['library', 'import', 'folder', 'collection', 'favourite', 'favorite', 'tag', 'search', 'sort', 'duplicates', 'relink', 'missing', 'remove', 'backup', 'restore', 'move', 'prepare', 'thumbnails', 'reference', 'copy'],
+    keywords: ['library', 'import', 'folder', 'collection', 'favourite', 'favorite', 'tag', 'search', 'sort', 'duplicates', 'relink', 'missing', 'remove', 'backup', 'restore', 'move', 'prepare', 'thumbnails', 'reference', 'copy', 'hover', 'preview'],
     view: 'library',
     tour: 'library',
     sections: [
@@ -439,7 +439,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Folders can be nested; collections group items without moving them. Drag items onto folders, Favourites or collections.',
           'Selected ▾ sets favourites, tags, the Library title, folder and collections. Library titles show in projects unless a project gives its own.',
           'Search titles, file names and tags; filter by type, state or favourites; sort, group by month, and switch between grid, table and list.',
-          'Add to project puts the selected items into the open project. Media and Music also have From Library….'
+          'Add to project puts the selected items into the open project. Media and Music also have From Library….',
+          'Rest the pointer on a video or GIF thumbnail, or press its ▶ button, for a short muted preview; ⤢ opens a larger one with controls. Previews use existing preview copies (none is made just for hovering), and items in locked folders don’t play. Preferences → Hover previews turns hover playback off.'
         ]
       },
       {

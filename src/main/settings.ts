@@ -67,7 +67,8 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.library ? { library: normalizeLibraryPrefs(saved.library) } : {}),
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
-    ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {})
+    ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
+    ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {})
   }
 }
 

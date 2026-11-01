@@ -49,6 +49,7 @@ import {
   clearProxies,
   onProxyReady,
   pruneProxies,
+  peekProxy,
   requestProxies,
   setWanted,
   waveform,
@@ -980,6 +981,9 @@ function registerIpc(): void {
     if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
+  handle('preview:peekProxy', async (_e, r: ProxyRequest) =>
+    r && typeof r.path === 'string' && (r.kind === 'video' || r.kind === 'gif') ? peekProxy({ path: r.path, kind: r.kind }) : null
+  )
   handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
   handle('audio:measure', async (e, raw: Project): Promise<Loudness | { error: string }> => {
     measuring.get(e.sender.id)?.abort()

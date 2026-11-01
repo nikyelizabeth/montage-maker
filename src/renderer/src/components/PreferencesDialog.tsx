@@ -42,6 +42,16 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, onClose }:
           </select>
         </label>
         <p className="hint">The ⓘ buttons and the Tutorial button work even with tooltips off.</p>
+        <label className="field">
+          <span>Hover previews</span>
+          <select
+            value={ui.hoverPreview ?? 'on'}
+            title="Whether a video or GIF card plays a short muted preview when you rest the pointer on it. The ▶ button on the card works either way; reduced motion also turns hover playback off."
+            onChange={(e) => onChange({ ...ui, hoverPreview: e.target.value as 'on' | 'off' })}>
+            <option value="on">Play when pointing at a card</option>
+            <option value="off">Only from the ▶ button</option>
+          </select>
+        </label>
         <div className="field">
           <span>Workspace layout</span>
           <button title="Puts the open sections and region sizes back to their defaults in both modes" onClick={onRestoreWorkspace}>Restore default layout</button>

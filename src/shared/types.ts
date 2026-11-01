@@ -438,6 +438,8 @@ export interface UiPrefs {
   motion?: 'system' | 'reduce' | 'full'
   /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
   tips?: TooltipPrefs
+  /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
+  hoverPreview?: 'on' | 'off'
 }
 
 export interface LibraryPrefs {

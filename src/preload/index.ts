@@ -133,6 +133,8 @@ const api = {
     /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
+    /** The ready preview copy of a video or GIF, or null; never starts making one (hover previews). */
+    peekProxy: (item: ProxyRequest): Promise<string | null> => ipcRenderer.invoke('preview:peekProxy', item),
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
     /** Mixes the project's sound in the work folder and measures its loudness (for normalization in the preview). */
     measureLoudness: (p: Project): Promise<Loudness | { error: string }> => ipcRenderer.invoke('audio:measure', p),

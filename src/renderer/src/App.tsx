@@ -51,7 +51,8 @@ import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
-import { TourOverlay } from './help/TourOverlay'
+import { TourOverlay, reducedMotion } from './help/TourOverlay'
+import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
 import { installTooltips, setTooltipPrefs } from './help/tooltips'
@@ -188,7 +189,11 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     window.api.security.get().then(setSecurity)
-    return window.api.security.onChanged(setSecurity)
+    return window.api.security.onChanged((s) => {
+      // Locking or changing protection: nothing keeps playing on hover.
+      stopHoverPreviews()
+      setSecurity(s)
+    })
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
@@ -203,6 +208,7 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.library.onLocked(() => {
+        stopHoverPreviews()
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
         forgetProtectedThumbs()
@@ -397,6 +403,15 @@ export default function App(): React.JSX.Element {
     if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
     else delete document.documentElement.dataset.motion
   }, [motion])
+  const hoverPref = settings?.ui.hoverPreview
+  useEffect(() => {
+    const apply = (): void => setHoverAutoplay(hoverPref !== 'off' && !reducedMotion())
+    apply()
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    mq?.addEventListener('change', apply)
+    return () => mq?.removeEventListener('change', apply)
+  }, [hoverPref, motion])
+  useEffect(() => stopHoverPreviews(), [view])
   const tips = settings?.ui.tips
   useEffect(() => installTooltips(), [])
   useEffect(() => setTooltipPrefs(tips ?? DEFAULT_TOOLTIPS), [tips])

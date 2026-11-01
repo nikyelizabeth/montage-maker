@@ -1145,7 +1145,7 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
         ) : a.kind === 'audio' ? (
           <div className="thumb-placeholder">🎵</div>
         ) : (
-          <Thumb file={a.src} kind={a.kind} missing={a.missing} />
+          <Thumb file={a.src} kind={a.kind} missing={a.missing} preview />
         )}
         <span className={`badge ${a.kind}`}>{KIND_LABEL[a.kind]}</span>
         {a.storage.type === 'object' &&
