@@ -32,3 +32,17 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C9 First-run setup
 - [x] C10 Tutorial button, contextual tours, help audit
 - [x] C11 Security review, performance, packaged testing, regressions
+
+## Phase D (on `develop`, development identity; spec [spec/2026-10-31-browser-extraction-editing.md](spec/2026-10-31-browser-extraction-editing.md))
+- [ ] D1 Integration interfaces confirmed, regression checks; hover previews (shared media card)
+- [ ] D2 Repeating text/scripts, text timeline tracks; preview panel selection, text editing, media drag/replace/framing
+- [ ] D3 Shared-state detachable workspaces and montage-panel monitors
+- [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
+- [ ] D5 Remembered sessions and optional saved passwords
+- [ ] D6 Media on this page sidebar
+- [ ] D7 Extraction and Extract & Convert
+- [ ] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery)
+- [ ] D9 Custom thumbnails and captures; visual timeline and storyboard
+- [ ] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock
+- [ ] D11 Background download/export policies, hide/restore, completion actions
+- [ ] D12 About/updates; packaged integration and regression verification
