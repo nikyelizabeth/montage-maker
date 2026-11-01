@@ -1,7 +1,7 @@
 import type { Project } from '../types'
 import { gutterPx, parseResolution, type PxRect } from './layouts'
 import { layerBox, targetRect } from './layers'
-import type { Arrangement, Scene, TextBlock, TextScript, TextStyle } from './model'
+import type { Arrangement, OccurrenceOverride, Scene, TextBlock, TextSchedule, TextScript, TextStyle } from './model'
 import { sceneFrames } from './resolve'
 
 /**
@@ -18,8 +18,11 @@ export interface Cue {
 }
 
 export interface PlacedText {
+  /** The text as drawn (a repeating text's appearance with its own box or wording is a copy with them). */
   script: TextScript
   index: number
+  /** Unique among the placed texts: a repeating text can place several (per panel box, override or overlap lane). */
+  key: string
   cues: Cue[]
   /** Box in output pixels. */
   box: PxRect
@@ -74,29 +77,205 @@ export function scriptPass(s: TextScript, fps: number): { cues: Cue[]; length: n
   return { cues, length: s.blocks.length ? end + gap : 0 }
 }
 
+/** Plays `pass` `times` times from frame `lo`, cut at `hi`; overlapping subtitle times: a later block takes over. */
+function expandPass(pass: { cues: Cue[]; length: number }, times: number, lo: number, hi: number): Cue[] {
+  const out: Cue[] = []
+  for (let r = 0; r < times && out.length < MAX_CUES; r++) {
+    const off = lo + r * pass.length
+    if (off >= hi) break
+    for (const c of pass.cues) {
+      const f0 = off + c.f0
+      const f1 = Math.min(hi, off + c.f1)
+      if (f0 >= hi) break
+      if (f1 > f0) out.push({ block: c.block, f0, f1 })
+      if (out.length >= MAX_CUES) break
+    }
+  }
+  return trimOverlaps(out)
+}
+
+/** Sorts cues by start; where two overlap, the later one takes over. */
+function trimOverlaps(cues: Cue[]): Cue[] {
+  cues.sort((x, y) => x.f0 - y.f0)
+  for (let i = 0; i + 1 < cues.length; i++) if (cues[i].f1 > cues[i + 1].f0) cues[i] = { ...cues[i], f1: cues[i + 1].f0 }
+  return cues.filter((c) => c.f1 > c.f0)
+}
+
+const playTimes = (s: Pick<TextScript, 'loop' | 'repeat'>): number => (s.loop ? Number.POSITIVE_INFINITY : Math.max(1, Math.floor(s.repeat ?? 1)))
+
+/** True when a text follows its repeat rule (only texts on the whole montage do). */
+export const isScheduled = (s: TextScript): s is TextScript & { schedule: TextSchedule } => !!s.schedule && s.scene === undefined
+
 /** Every showing of every block, in output frames, with repeats and loops expanded and cut at the window. */
 export function scriptCues(s: TextScript, a: Arrangement, fps: number): Cue[] {
+  if (isScheduled(s)) return trimOverlaps(scheduledParts(s, a, fps).flatMap((p) => p.cues)).slice(0, MAX_CUES)
   const win = scriptWindow(s, a, fps)
   if (!win) return []
   const pass = scriptPass(s, fps)
   if (!pass.cues.length || pass.length <= 0) return []
-  const times = s.loop ? Number.POSITIVE_INFINITY : Math.max(1, Math.floor(s.repeat ?? 1))
-  const out: Cue[] = []
-  for (let r = 0; r < times; r++) {
-    const off = win.lo + r * pass.length
-    if (off >= win.hi) break
-    for (const c of pass.cues) {
-      const f0 = off + c.f0
-      const f1 = Math.min(win.hi, off + c.f1)
-      if (f0 >= win.hi) break
-      if (f1 > f0) out.push({ block: c.block, f0, f1 })
-      if (out.length >= MAX_CUES) return out
+  return expandPass(pass, playTimes(s), win.lo, win.hi)
+}
+
+// ---------- Repeat schedules ----------
+
+/** One appearance of a repeating text: output frames [f0, f1), with its stable id. */
+export interface Occurrence {
+  /** 'once', 'range', the id of the original scene it starts at ('scenes'), or n1, n2… in order ('seconds'). */
+  id: string
+  f0: number
+  f1: number
+  /** Skipped by an override: listed (for editing) but never shown, and it does not cut the one before short. */
+  skipped: boolean
+  override?: OccurrenceOverride
+  /** Its length was set (the schedule's or its own duration): the last block stays up to fill it. */
+  fixed: boolean
+}
+
+/** Scenes that count for 'every N scenes': all but inserted title cards. */
+export const originalScenes = (a: Arrangement): Scene[] => a.scenes.filter((s) => !s.card)
+
+/** The appearances of a repeating text, in order (none for other texts). Worked out from the rule each time. */
+export function scheduleOccurrences(s: TextScript, a: Arrangement, fps: number): Occurrence[] {
+  if (!isScheduled(s)) return []
+  const sc = s.schedule
+  const total = Math.round(a.duration * fps)
+  const lo = Math.min(total, Math.round(Math.max(0, sc.from ?? 0) * fps))
+  const hi = sc.to !== undefined && sc.to > 0 ? Math.min(total, Math.round(sc.to * fps)) : total
+  if (hi <= lo) return []
+  const pass = scriptPass(s, fps)
+  if (!pass.cues.length || pass.length <= 0) return []
+  const gap = Math.round(Math.max(0, s.gap) * fps)
+  const play = s.loop ? null : (playTimes(s) - 1) * pass.length + Math.max(1, pass.length - gap)
+  const frames = (sec: number | undefined): number | null => (sec !== undefined && sec > 0 ? Math.max(1, Math.round(sec * fps)) : null)
+  const fixed = sc.mode === 'continuous' || sc.mode === 'whole' ? hi - lo : frames(sc.duration)
+  const overrides = sc.overrides ?? {}
+  const most = sc.count !== undefined && sc.count > 0 ? Math.floor(sc.count) : Number.POSITIVE_INFINITY
+  const raw: Occurrence[] = []
+  /** Adds an appearance due at frame `at`; returns its length by the rule (before trimming). */
+  const add = (id: string, at: number): number => {
+    const o = overrides[id]
+    const own = frames(o?.duration)
+    const len = own ?? fixed ?? play ?? hi - at
+    const f0 = Math.max(lo, at + Math.round((o?.shift ?? 0) * fps))
+    raw.push({ id, f0, f1: f0 + len, skipped: !!o?.skip, override: o, fixed: own !== null || fixed !== null })
+    return len
+  }
+  const offset = Math.max(0, sc.offset ?? 0)
+  switch (sc.mode) {
+    case 'once': {
+      let at = lo + Math.round(offset * fps)
+      if (sc.atScene !== undefined) {
+        const scene = originalScenes(a).find((x) => x.id === sc.atScene)
+        if (!scene) return []
+        at = sceneFrames(scene, fps).f0
+      }
+      if (at >= lo && at < hi) add('once', at)
+      break
+    }
+    case 'scenes': {
+      const every = Math.max(1, Math.floor(sc.every ?? 1))
+      const orig = originalScenes(a)
+      let n = 0
+      for (let i = Math.floor(offset); i < orig.length && n < most; i += every) {
+        const at = sceneFrames(orig[i], fps).f0
+        if (at < lo) continue
+        if (at >= hi) break
+        add(orig[i].id, at)
+        n++
+      }
+      break
+    }
+    case 'seconds': {
+      const step = Math.round(Math.max(0, sc.every ?? 0) * fps)
+      if (step < 1) return []
+      let at = lo + Math.round(offset * fps)
+      for (let k = 1; at < hi && k <= most && raw.length < MAX_CUES; k++) {
+        const len = add(`n${k}`, at)
+        at += sc.measure === 'gap' ? len + step : step
+      }
+      break
+    }
+    default:
+      add('range', lo)
+  }
+  raw.sort((x, y) => x.f0 - y.f0)
+  const live = raw.filter((o) => !o.skipped)
+  if (sc.overlap !== 'allow') for (let i = 0; i + 1 < live.length; i++) live[i].f1 = Math.min(live[i].f1, live[i + 1].f0)
+  for (const o of raw) o.f1 = Math.min(o.f1, hi)
+  return raw.filter((o) => o.f1 > o.f0)
+}
+
+/** Blocks shown in one appearance: the script's play (loops fill it), the last block held when its length was set. */
+function occurrenceCues(s: TextScript, o: Occurrence, fps: number): Cue[] {
+  const pass = scriptPass(s, fps)
+  const loop = !!s.loop || s.schedule?.mode === 'continuous'
+  const cues = expandPass(pass, loop ? Number.POSITIVE_INFINITY : playTimes(s), o.f0, o.f1)
+  if (o.fixed && !loop && cues.length) cues[cues.length - 1] = { ...cues[cues.length - 1], f1: o.f1 }
+  return cues
+}
+
+/** Showings of one appearance; panel texts are cut per scene (`scene` set) and hidden where the panel is missing. */
+export interface ScheduledPart {
+  occurrence: Occurrence
+  cues: Cue[]
+  scene?: Scene
+}
+
+/** Every shown appearance of a repeating text, with its cues. */
+export function scheduledParts(s: TextScript, a: Arrangement, fps: number): ScheduledPart[] {
+  const out: ScheduledPart[] = []
+  let count = 0
+  for (const o of scheduleOccurrences(s, a, fps)) {
+    if (o.skipped || count >= MAX_CUES) continue
+    const cues = occurrenceCues(s, o, fps)
+    if (s.target !== 'panel') {
+      out.push({ occurrence: o, cues })
+      count += cues.length
+      continue
+    }
+    for (const scene of a.scenes) {
+      if (!scene.panels.some((p) => p.index === s.panel)) continue
+      const { f0, f1 } = sceneFrames(scene, fps)
+      if (f1 <= o.f0 || f0 >= o.f1) continue
+      const cut = cues.map((c) => ({ block: c.block, f0: Math.max(c.f0, f0), f1: Math.min(c.f1, f1) })).filter((c) => c.f1 > c.f0)
+      if (cut.length) out.push({ occurrence: o, cues: cut, scene })
+      count += cut.length
     }
   }
-  // Subtitle times can overlap; a later block takes over.
-  out.sort((x, y) => x.f0 - y.f0)
-  for (let i = 0; i + 1 < out.length; i++) if (out[i].f1 > out[i + 1].f0) out[i] = { ...out[i], f1: out[i + 1].f0 }
-  return out.filter((c) => c.f1 > c.f0)
+  return out
+}
+
+/** The text as one appearance draws it: its own box and wording when it has them. */
+export function occurrenceScript(s: TextScript, o?: OccurrenceOverride): TextScript {
+  if (!o?.box && !o?.text) return s
+  const text = o.text ?? {}
+  return { ...s, ...(o.box ?? {}), blocks: s.blocks.map((b) => (text[b.id] !== undefined ? { ...b, text: text[b.id] } : b)) }
+}
+
+/** Override ids that no longer match an appearance (their scene was removed or the rule changed). */
+export function orphanOverrides(s: TextScript, a: Arrangement, fps: number): string[] {
+  const ids = Object.keys(s.schedule?.overrides ?? {})
+  if (!ids.length) return []
+  const seen = new Set(scheduleOccurrences(s, a, fps).map((o) => o.id))
+  return ids.filter((id) => !seen.has(id))
+}
+
+/**
+ * Edits one appearance: `patch` merges into its override (undefined values clear a field), null
+ * resets it to the repeating settings. A text without a schedule is returned unchanged.
+ */
+export function overrideOccurrence(s: TextScript, id: string, patch: Partial<OccurrenceOverride> | null): TextScript {
+  if (!s.schedule) return s
+  const overrides = { ...(s.schedule.overrides ?? {}) }
+  if (patch === null) delete overrides[id]
+  else {
+    const next: Record<string, unknown> = { ...(overrides[id] ?? {}), ...patch }
+    for (const [k, v] of Object.entries(next)) if (v === undefined) delete next[k]
+    if (Object.keys(next).length) overrides[id] = next as OccurrenceOverride
+    else delete overrides[id]
+  }
+  const { overrides: _old, ...rest } = s.schedule
+  return { ...s, schedule: Object.keys(overrides).length ? { ...rest, overrides } : rest }
 }
 
 /** The cue showing at frame `F` (binary search), or null. */
@@ -132,13 +311,50 @@ export function placeTexts(p: Pick<Project, 'render' | 'arrangement'>, a: Arrang
   const out: PlacedText[] = []
   texts.forEach((script, index) => {
     if (script.hidden || !script.blocks.some((b) => b.text.trim())) return
+    if (isScheduled(script)) {
+      out.push(...placeScheduled(script, index, a, W, H, gutter, p.render.fps))
+      return
+    }
     const t = targetRect(script, a, W, H, gutter)
     if (!t) return
     const cues = scriptCues(script, a, p.render.fps).filter((c) => script.blocks[c.block].text.trim())
     if (!cues.length) return
-    out.push({ script, index, cues, box: layerBox(script, t), clip: script.target === 'panel' ? t : null })
+    out.push({ script, index, key: `${index}`, cues, box: layerBox(script, t), clip: script.target === 'panel' ? t : null })
   })
   return out
+}
+
+/**
+ * A repeating text as placed texts: appearances sharing a box (and wording) share one, with cues
+ * that never overlap; overlapping appearances ('allow') go to separate lanes.
+ */
+function placeScheduled(script: TextScript, index: number, a: Arrangement, W: number, H: number, gutter: number, fps: number): PlacedText[] {
+  const laneEnds: number[] = []
+  const lanes = new Map<Occurrence, number>()
+  const groups = new Map<string, PlacedText>()
+  for (const part of scheduledParts(script, a, fps)) {
+    const o = part.occurrence
+    let lane = lanes.get(o)
+    if (lane === undefined) {
+      lane = laneEnds.findIndex((end) => end <= o.f0)
+      if (lane < 0) lane = laneEnds.length
+      laneEnds[lane] = o.f1
+      lanes.set(o, lane)
+    }
+    const s = occurrenceScript(script, o.override)
+    const t = part.scene ? targetRect({ target: 'panel', scene: part.scene.id, panel: script.panel }, a, W, H, gutter) : targetRect(script, a, W, H, gutter)
+    if (!t) continue
+    const cues = part.cues.filter((c) => s.blocks[c.block].text.trim())
+    if (!cues.length) continue
+    const box = layerBox(s, t)
+    const clip = script.target === 'panel' ? t : null
+    const own = o.override?.box || o.override?.text ? o.id : ''
+    const k = `${lane}|${box.x},${box.y},${box.w},${box.h}|${clip ? `${clip.x},${clip.y},${clip.w},${clip.h}` : ''}|${own}`
+    const g = groups.get(k)
+    if (g) g.cues.push(...cues)
+    else groups.set(k, { script: s, index, key: '', cues: [...cues], box, clip })
+  }
+  return [...groups.values()].map((g, n) => ({ ...g, key: n ? `${index}_${n}` : `${index}`, cues: trimOverlaps(g.cues) }))
 }
 
 /** Text sizes are given for a 1080-line picture. */
@@ -374,7 +590,14 @@ export function setCardDuration(a: Arrangement, id: string, duration: number, fp
 function shiftAfter(a: Arrangement, time: number, delta: number): void {
   const e = 1e-6
   for (const l of a.layers ?? []) if (l.scene === undefined && l.start >= time - e) l.start = Math.max(0, l.start + delta)
-  for (const t of a.texts ?? []) if (t.scene === undefined && t.start >= time - e) t.start = Math.max(0, t.start + delta)
+  for (const t of a.texts ?? []) {
+    if (t.scene !== undefined) continue
+    if (t.start >= time - e) t.start = Math.max(0, t.start + delta)
+    // A repeating text's time range moves with what it covers (scene-based ones follow their scenes anyway).
+    const sc = t.schedule
+    if (sc?.from !== undefined && sc.from >= time - e) sc.from = Math.max(0, sc.from + delta)
+    if (sc?.to !== undefined && sc.to > time + e) sc.to = Math.max(0, sc.to + delta)
+  }
 }
 
 /**

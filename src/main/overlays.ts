@@ -104,7 +104,7 @@ export async function prepareOverlays(
     const items: TextJob['items'] = []
     for (const pt of texts) {
       const used = new Set(pt.cues.map((c) => c.block))
-      for (const b of used) items.push({ key: `t${pt.index}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale })
+      for (const b of used) items.push({ key: `t${pt.key}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale })
     }
     const families = [...new Set(texts.map((t) => t.script.style.font))]
     const files = await renderTextImages(items, families, project.fonts ?? [], dir, signal)
@@ -348,7 +348,7 @@ async function textInput(
   const first = cues[0].f0
   const last = cues[cues.length - 1].f1
   const n = last - first
-  const blank = `blank_${pt.index}.png`
+  const blank = `blank_${pt.key}.png`
   await sharp({ create: { width: box.w, height: box.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .png()
     .toFile(path.join(dir, blank))
@@ -359,7 +359,7 @@ async function textInput(
   let t = first
   for (const c of cues) {
     if (c.f0 > t) entry(blank, t, c.f0)
-    const png = files.get(`t${pt.index}_b${c.block}`)
+    const png = files.get(`t${pt.key}_b${c.block}`)
     if (!png) return null
     entry(path.basename(png), c.f0, c.f1)
     t = c.f1
@@ -367,7 +367,7 @@ async function textInput(
   // A last blank frame lets the final block keep its whole length.
   entry(blank, last, last + 1)
   lines.push(`file '${blank}'`, `option framerate ${F}`)
-  const list = path.join(dir, `text_${pt.index}.txt`)
+  const list = path.join(dir, `text_${pt.key}.txt`)
   await writeFile(list, lines.join('\n') + '\n')
 
   let x = box.x

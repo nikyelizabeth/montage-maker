@@ -233,6 +233,52 @@ export interface TextScript {
   style: TextStyle
   locked?: boolean
   hidden?: boolean
+  /**
+   * When it appears, for texts on the whole montage (not tied to a `scene`). Unset: once, at
+   * `start`, for `span` (as before). Appearances are worked out from the rule, never stored.
+   */
+  schedule?: TextSchedule
+}
+
+/**
+ * A repeat rule. 'once': one appearance (at `atScene`, else at `from` + `offset`); 'scenes': at the
+ * start of every `every`-th original scene (title cards never count); 'seconds': every `every`
+ * seconds; 'continuous': the script loops through the range; 'whole': it stays up through the range.
+ * A panel text (no `scene`) shows only in scenes that have its panel number and is hidden elsewhere.
+ */
+export interface TextSchedule {
+  mode: 'once' | 'scenes' | 'seconds' | 'continuous' | 'whole'
+  every?: number
+  /** Range in montage seconds; unset: the start / the end of the montage. */
+  from?: number
+  to?: number
+  /** Before the first appearance: seconds after `from`, or original scenes skipped ('scenes'). */
+  offset?: number
+  /** Original scene a 'once' text appears at (its id). */
+  atScene?: string
+  /** Seconds each appearance lasts (the last block stays up to fill it); unset: one play of the script. */
+  duration?: number
+  /** 'seconds' only. 'start' (default): `every` is measured start to start; 'gap': from the end of one appearance to the next. */
+  measure?: 'start' | 'gap'
+  /** Most appearances; unset: as many as fit. */
+  count?: number
+  /** 'trim' (default): an appearance ends where the next begins; 'allow': they may overlap. */
+  overlap?: 'trim' | 'allow'
+  /** Per-appearance changes, keyed by the appearance's stable id (see `scheduleOccurrences`). */
+  overrides?: Record<string, OccurrenceOverride>
+}
+
+/** Changes to one appearance of a repeating text. */
+export interface OccurrenceOverride {
+  skip?: boolean
+  /** Seconds it moves (later when positive). */
+  shift?: number
+  /** Seconds it lasts instead of the rule's. */
+  duration?: number
+  /** Its own box (0..1 of the frame or panel). */
+  box?: { x: number; y: number; w: number; h: number }
+  /** Its own text, by block id. */
+  text?: Record<string, string>
 }
 
 export type ShapeType = 'rect' | 'ellipse' | 'triangle' | 'line' | 'arrow'

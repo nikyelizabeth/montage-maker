@@ -36,6 +36,11 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 ## Phase D (on `develop`, development identity; spec [spec/2026-10-31-browser-extraction-editing.md](spec/2026-10-31-browser-extraction-editing.md))
 - [x] D1 Integration interfaces confirmed ([PHASE-D-INTEGRATION.md](PHASE-D-INTEGRATION.md)); regression baseline; hover previews (a few in-app checks left for D12, see HANDOFF)
 - [ ] D2 Repeating text/scripts, text timeline tracks; preview panel selection, text editing, media drag/replace/framing
+  - [x] Repeat schedules in the text model and timing (shared by preview and export)
+  - [ ] Schedule controls and appearance list in the Text panel
+  - [ ] Long scripts (§18)
+  - [ ] Text timeline tracks (§19)
+  - [ ] Preview selection, in-preview text editing, media drag/replace/framing (§20–23)
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors
 - [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
 - [ ] D5 Remembered sessions and optional saved passwords
