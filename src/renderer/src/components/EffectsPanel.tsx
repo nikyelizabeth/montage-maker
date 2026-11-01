@@ -142,7 +142,11 @@ function reshuffleButton(scope: ReshuffleScope, label: string, p: Project): Reac
     <button
       type="button"
       disabled={!usesPicks(p)}
-      title="New random and cycling choices here. Fixed settings stay; Undo brings the old choices back."
+      title={
+        usesPicks(p)
+          ? 'New random and cycling choices here. Fixed settings stay; Undo brings the old choices back.'
+          : 'Only needed when a filter or transition setting picks at random or cycles through several choices'
+      }
       onClick={() => store.reshuffleEffects(scope, `Reshuffle effects (${label})`)}
     >
       Reshuffle {label}
@@ -246,7 +250,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
       <div className="row wrap">
         <label className="field">
           <span>Scene</span>
-          <select value={scene.id} onChange={(e) => setPickedScene(e.target.value)} title="Follows the selected clip or the playhead until you choose one">
+          <select value={scene.id} onChange={(e) => setPickedScene(e.target.value)} title="The scene whose effects you edit below. Follows the selected clip or the playhead until you choose one.">
             {a.scenes.map((s) => (
               <option key={s.id} value={s.id}>
                 {sceneLabel(a, s)}
@@ -257,7 +261,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
         {level === 'panel' && panels.length > 0 && panel && (
           <label className="field">
             <span>Panel</span>
-            <select value={panel.id} onChange={(e) => setPickedPanel(e.target.value)}>
+            <select value={panel.id} title="The panel of this scene whose effects you edit below" onChange={(e) => setPickedPanel(e.target.value)}>
               {panels.map((x) => (
                 <option key={x.id} value={x.id}>
                   Panel {x.index + 1}
@@ -295,6 +299,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
               {others.length > 0 && (
                 <select
                   aria-label="Link with one panel"
+                  title="Link this panel with one panel of another scene; it takes this panel’s effect settings and they are edited together"
                   value=""
                   onChange={(e) => {
                     const [s, x] = e.target.value.split('/')
@@ -310,7 +315,10 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
                 </select>
               )}
               {panel.link && (
-                <button type="button" onClick={() => store.edit('Unlink panel', (d) => setPanelLink(d.arrangement as Arrangement, [{ scene: scene.id, panel: panel.id }], null))}>
+                <button
+                  type="button"
+                  title="Edit this panel’s effects on their own again; the linked panels keep their current settings"
+                  onClick={() => store.edit('Unlink panel', (d) => setPanelLink(d.arrangement as Arrangement, [{ scene: scene.id, panel: panel.id }], null))}>
                   Unlink this panel
                 </button>
               )}

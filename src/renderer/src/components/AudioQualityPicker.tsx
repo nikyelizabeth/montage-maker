@@ -35,7 +35,10 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
   const codecs = CONTAINER_CODECS[container]
   return (
     <div className="audio-quality">
-      <label className="field">
+      <label
+        className="field"
+        title={`Ready-made sound quality for the ${files ? 'converted files' : 'exported montage'}. Shows “Custom” when the detailed settings don't match a preset.`}
+      >
         <span>Sound</span>
         <select
           value={presetId ?? 'custom'}
@@ -55,7 +58,7 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
       {!quick && (
         <div className="row wrap audio-advanced">
           {codecs.length > 1 && (
-            <label className="field">
+            <label className="field" title="How the sound is compressed. Only codecs this file format can hold are listed.">
               <span>Codec</span>
               <select value={value.codec} onChange={(e) => onChange(cleanAudio(container, { codec: e.target.value as AudioCodec, depth: files ? undefined : 24 }))}>
                 {codecs.map((c) => (
@@ -67,7 +70,7 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
             </label>
           )}
           {info.bitrates && (
-            <label className="field">
+            <label className="field" title="Kilobits per second of sound. Higher sounds better and makes bigger files; 192–256 kbps suits most music.">
               <span>Bitrate</span>
               <select value={value.bitrate} onChange={(e) => set({ bitrate: Number(e.target.value) })}>
                 {info.bitrates.map((b) => (
@@ -79,7 +82,7 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
             </label>
           )}
           {info.depths && (
-            <label className="field">
+            <label className="field" title="Bits per sample for uncompressed or lossless sound. 16-bit is CD quality; 24-bit and 32-bit float leave more headroom but make bigger files.">
               <span>Bit depth</span>
               <select value={value.depth ?? (files ? '' : 24)} onChange={(e) => set({ depth: e.target.value ? (Number(e.target.value) as AudioQuality['depth']) : undefined })}>
                 {files && <option value="">Same as the source</option>}
@@ -91,7 +94,13 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
               </select>
             </label>
           )}
-          <label className="field" title={rates.length === 1 ? `${info.label} always uses ${kHz(rates[0])}.` : undefined}>
+          <label className="field" title={
+            rates.length === 1
+              ? `Fixed: ${info.label} always uses ${kHz(rates[0])}.`
+              : files
+                ? 'Samples per second. 44.1 kHz is CD quality and 48 kHz is the video standard; a rate is never raised above the source’s.'
+                : 'Samples per second. The mix is made at 48 kHz; a lower rate makes slightly smaller files.'
+          }>
             <span>Sample rate</span>
             <select disabled={rates.length === 1} value={value.rate ?? ''} onChange={(e) => set({ rate: e.target.value ? Number(e.target.value) : undefined })}>
               <option value="">{files ? 'Same as the source' : rates.length === 1 ? kHz(rates[0]) : '48 kHz (the mix)'}</option>
@@ -105,7 +114,7 @@ export function AudioQualityPicker({ container, value, onChange, quick, source }
                   ))}
             </select>
           </label>
-          <label className="field">
+          <label className="field" title={files ? 'Mono mixes the sound down to one channel; stereo is never made from a mono source.' : 'Mono mixes the stereo montage sound down to one channel.'}>
             <span>Channels</span>
             <select value={value.channels ?? ''} onChange={(e) => set({ channels: e.target.value ? (Number(e.target.value) as 1 | 2) : undefined })}>
               <option value="">{files ? 'Same as the source' : 'Stereo (the mix)'}</option>

@@ -44,6 +44,7 @@ export function TransitionPicker({
         <span>{label}</span>
         <select
           value={kind}
+          title={mixed ? 'The selected items have different transitions; choosing one sets all of them' : 'How one picture changes into the next; a cut switches instantly'}
           onChange={(e) => {
             const k = e.target.value
             if (k === 'default') onChange(null)
@@ -77,13 +78,20 @@ function TransitionSettings({ value, onChange }: { value: Transition; onChange: 
     <>
       <label className="field slider">
         <span>Length</span>
-        <input type="range" min={0.1} max={3} step={0.05} value={value.duration} onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)} />
+        <input
+          type="range"
+          min={0.1}
+          max={3}
+          step={0.05}
+          value={value.duration}
+          title="How long the transition takes, 0.1–3 seconds; it plays as a cut when the clips are too short for it"
+          onChange={(e) => onChange({ ...value, duration: Number(e.target.value) }, true)} />
         <span className="value">{value.duration.toFixed(2)} s</span>
         {uses.color && (
           <input
             type="color"
             aria-label="Fade colour"
-            title="Fade colour"
+            title="Colour the picture fades through between the two clips"
             value={value.color ?? '#000000'}
             onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
           />
@@ -92,7 +100,7 @@ function TransitionSettings({ value, onChange }: { value: Transition; onChange: 
       {uses.direction && (
         <label className="field">
           <span>Direction</span>
-          <select value={value.direction ?? 'cw'} onChange={(e) => onChange({ ...value, direction: e.target.value as 'cw' | 'ccw' })}>
+          <select value={value.direction ?? 'cw'} title="Which way the transition turns" onChange={(e) => onChange({ ...value, direction: e.target.value as 'cw' | 'ccw' })}>
             <option value="cw">Clockwise</option>
             <option value="ccw">Anticlockwise</option>
           </select>
@@ -101,14 +109,14 @@ function TransitionSettings({ value, onChange }: { value: Transition; onChange: 
       {uses.intensity && (
         <label className="field slider">
           <span>Intensity</span>
-          <input type="range" min={0} max={1} step={0.05} value={p.intensity} onChange={(e) => onChange({ ...value, intensity: Number(e.target.value) }, true)} />
+          <input type="range" min={0} max={1} step={0.05} value={p.intensity} title="How strong the transition's effect is, 0–100 %" onChange={(e) => onChange({ ...value, intensity: Number(e.target.value) }, true)} />
           <span className="value">{Math.round(p.intensity * 100)}%</span>
         </label>
       )}
       {uses.softness && (
         <label className="field slider">
           <span>Softness</span>
-          <input type="range" min={0} max={1} step={0.05} value={p.softness} onChange={(e) => onChange({ ...value, softness: Number(e.target.value) }, true)} />
+          <input type="range" min={0} max={1} step={0.05} value={p.softness} title="How soft the moving edge is, from sharp (0 %) to very blurred (100 %)" onChange={(e) => onChange({ ...value, softness: Number(e.target.value) }, true)} />
           <span className="value">{Math.round(p.softness * 100)}%</span>
         </label>
       )}
@@ -129,7 +137,23 @@ export function shortTransitions(p: Project): { clips: number; scenes: number } 
 
 const dbText = (db: number): string => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 
-function DbSlider({ label, value, onChange, disabled }: { label: string; value: number; onChange: (db: number) => void; disabled?: boolean }): React.JSX.Element {
+function DbSlider({
+  label,
+  value,
+  onChange,
+  disabled,
+  tip,
+  offTip
+}: {
+  label: string
+  value: number
+  onChange: (db: number) => void
+  disabled?: boolean
+  /** What the level affects. */
+  tip?: string
+  /** Why it is unavailable when disabled. */
+  offTip?: string
+}): React.JSX.Element {
   return (
     <label className="field slider">
       <span>{label}</span>
@@ -142,7 +166,7 @@ function DbSlider({ label, value, onChange, disabled }: { label: string; value: 
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
         onDoubleClick={() => onChange(0)}
-        title="Double-click for 0 dB"
+        title={disabled && offTip ? offTip : `${tip ? `${tip}, ` : ''}−40 to +12 dB, in the preview and export. Double-click for 0 dB.`}
       />
       <span className="value">{dbText(value)}</span>
     </label>
@@ -238,20 +262,32 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       <fieldset>
         <legend>Video sound</legend>
         <label className="check">
-          <input type="checkbox" checked={!m.panelsMute} onChange={(e) => set({ panelsMute: !e.target.checked })} /> Include the sound of the videos
+          <input
+            type="checkbox"
+            checked={!m.panelsMute}
+            title="Mix the videos' own sound into the preview and export; when off, only music and overlay sound is heard"
+            onChange={(e) => set({ panelsMute: !e.target.checked })}
+          />{' '}
+          Include the sound of the videos
         </label>
-        <DbSlider label="All panels" value={m.panelsGain} disabled={m.panelsMute} onChange={(panelsGain) => set({ panelsGain })} />
+        <DbSlider
+          label="All panels"
+          value={m.panelsGain}
+          disabled={m.panelsMute}
+          tip="Level of every panel's video sound together"
+          offTip="Video sound is off; tick “Include the sound of the videos” first"
+          onChange={(panelsGain) => set({ panelsGain })} />
         {!m.panelsMute && soundPanels.length === 0 && <p className="hint">No video in the montage has sound.</p>}
         {!m.panelsMute &&
           soundPanels.map((i) => {
             const cfg = p.panels[i]
             return (
               <div key={i} className="mix-row">
-                <DbSlider label={`Panel ${i + 1}`} value={cfg?.gain ?? 0} onChange={(gain) => onPanel(i, { gain: gain || undefined })} />
-                <button className={`toggle${cfg?.mute ? ' on' : ''}`} aria-pressed={!!cfg?.mute} title="Mute this panel" onClick={() => onPanel(i, { mute: !cfg?.mute || undefined })}>
+                <DbSlider label={`Panel ${i + 1}`} value={cfg?.gain ?? 0} tip={`Level of panel ${i + 1}'s video sound`} onChange={(gain) => onPanel(i, { gain: gain || undefined })} />
+                <button className={`toggle${cfg?.mute ? ' on' : ''}`} aria-pressed={!!cfg?.mute} aria-label={`Mute panel ${i + 1}`} title="Mute this panel's video sound in the preview and export" onClick={() => onPanel(i, { mute: !cfg?.mute || undefined })}>
                   M
                 </button>
-                <button className={`toggle${cfg?.solo ? ' on' : ''}`} aria-pressed={!!cfg?.solo} title="Hear only soloed panels (and music, if soloed)" onClick={() => onPanel(i, { solo: !cfg?.solo || undefined })}>
+                <button className={`toggle${cfg?.solo ? ' on' : ''}`} aria-pressed={!!cfg?.solo} aria-label={`Solo panel ${i + 1}`} title="Hear only soloed panels (and music, if soloed), in the preview and export" onClick={() => onPanel(i, { solo: !cfg?.solo || undefined })}>
                   S
                 </button>
               </div>
@@ -264,11 +300,17 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       <fieldset>
         <legend>Music</legend>
         <div className="mix-row">
-          <DbSlider label="Music" value={m.musicGain} disabled={m.musicMute} onChange={(musicGain) => set({ musicGain })} />
-          <button className={`toggle${m.musicMute ? ' on' : ''}`} aria-pressed={m.musicMute} title="Mute the music" onClick={() => set({ musicMute: !m.musicMute })}>
+          <DbSlider
+            label="Music"
+            value={m.musicGain}
+            disabled={m.musicMute}
+            tip="Level of all the music together"
+            offTip="The music is muted; unmute it (M) to change its level"
+            onChange={(musicGain) => set({ musicGain })} />
+          <button className={`toggle${m.musicMute ? ' on' : ''}`} aria-pressed={m.musicMute} aria-label="Mute the music" title="Mute the music in the preview and export" onClick={() => set({ musicMute: !m.musicMute })}>
             M
           </button>
-          <button className={`toggle${m.musicSolo ? ' on' : ''}`} aria-pressed={m.musicSolo} title="Hear only the music (and soloed panels)" onClick={() => set({ musicSolo: !m.musicSolo })}>
+          <button className={`toggle${m.musicSolo ? ' on' : ''}`} aria-pressed={m.musicSolo} aria-label="Solo the music" title="Hear only the music (and soloed panels), in the preview and export" onClick={() => set({ musicSolo: !m.musicSolo })}>
             S
           </button>
         </div>
@@ -277,6 +319,7 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
             key={t.id}
             label={displayTitle(t)}
             value={t.gain ?? 0}
+            tip="Level of this track"
             onChange={(gain) =>
               store.edit(`Volume of ${displayTitle(t)}`, (d) => {
                 if (gain) d.audio[k].gain = gain
@@ -293,6 +336,7 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
             max={10}
             step={0.5}
             value={m.autoCrossfade}
+            title="Seconds each song overlaps the next, 0–10 (0 = straight cut). A music clip can set its own."
             onChange={(e) => {
               const v = Number(e.target.value)
               if (isFinite(v) && v >= 0) set({ autoCrossfade: Math.min(10, v) })
@@ -303,7 +347,7 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       </fieldset>
       <fieldset>
         <legend>Output</legend>
-        <DbSlider label="Master" value={m.master} onChange={(master) => set({ master })} />
+        <DbSlider label="Master" value={m.master} tip="Level of the whole mix" onChange={(master) => set({ master })} />
         <label className="check" title="Keeps peaks below -1 dBFS so a loud mix doesn't distort. The preview's limiter is a close approximation of the export's.">
           <input type="checkbox" checked={m.limiter} onChange={(e) => set({ limiter: e.target.checked })} /> Limiter
         </label>
@@ -312,14 +356,14 @@ export function MixFields({ project: p, onChange, onPanel }: { project: Project;
       <p className="hint">
         {heard ? `${heard.toLocaleString()} sound piece${heard === 1 ? '' : 's'} in the mix.` : 'Nothing is heard.'} Levels apply clip → panel → all panels → master, and
         music clip → track → music → master. The preview and the export use the same values.{' '}
-        <button className="link" onClick={() => setMixerOpen(true)}>
+        <button className="link" title="Open the full mixer with every level, EQ and loudness setting" onClick={() => setMixerOpen(true)}>
           Open the mixer
         </button>{' '}
         for EQ, loudness, single tracks and the listening volume.
         {!isDefault && (
           <>
             {' '}
-            <button className="link" onClick={() => onChange({ audioMix: null })}>
+            <button className="link" title="Set every mix level, mute, solo, EQ, loudness and limiter setting back to the defaults" onClick={() => onChange({ audioMix: null })}>
               Reset the mix
             </button>
           </>
@@ -340,7 +384,7 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
   const time = preview?.time ?? 0
   const head = (
     <div className="row">
-      <button title="Split the music at the playhead" onClick={() => splitMusicAt(time)}>
+      <button title="Cut the music in two at the preview's playhead, so each part can be trimmed, faded or removed" onClick={() => splitMusicAt(time)}>
         Split music at playhead
       </button>
       {edited && (
@@ -369,6 +413,11 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
         max={max}
         step={0.25}
         value={value ?? 0}
+        title={
+          key === 'crossfade'
+            ? `Seconds this piece overlaps the one before, 0–${Number(max.toFixed(2))}`
+            : `Seconds this piece takes to fade ${key === 'fadeIn' ? 'in' : 'out'}, 0–${Number(max.toFixed(2))}`
+        }
         onChange={(e) => {
           const v = Number(e.target.value)
           if (isFinite(v) && v >= 0) setMusicClip(c.id, { [key]: Math.min(max, v) || undefined }, label, `music:${c.id}:${key}`)
@@ -394,13 +443,13 @@ function MusicClipFields({ project: p }: { project: Project }): React.JSX.Elemen
           onUse={(text) => renameMusicClip(c.id, text)}
         />
       )}
-      <DbSlider label="Volume" value={c.gain ?? 0} onChange={(gain) => setMusicClip(c.id, { gain: gain || undefined }, 'Music clip volume', `music:${c.id}:gain`)} />
+      <DbSlider label="Volume" value={c.gain ?? 0} tip="Level of this piece of music" onChange={(gain) => setMusicClip(c.id, { gain: gain || undefined }, 'Music clip volume', `music:${c.id}:gain`)} />
       <EqEditor value={c.eq} target="this piece" onChange={(eq, k) => setMusicClip(c.id, { eq: cleanEq(eq) ?? undefined }, 'Music clip EQ', k ? `music:${c.id}:${k}` : undefined)} />
       {num('Fade in', c.fadeIn, 'fadeIn', c.duration)}
       {num('Fade out', c.fadeOut, 'fadeOut', c.duration)}
       {at > 0 && num('Crossfade in', c.crossfade ?? audioMix(p.render).autoCrossfade, 'crossfade', Math.max(MIN_MUSIC, c.duration / 2))}
       {head}
-      <button className="danger" onClick={removeSelectedMusic}>
+      <button className="danger" title="Remove this piece from the music timeline; the track stays in the music list (Undo brings it back)" onClick={removeSelectedMusic}>
         Remove this music clip
       </button>
     </fieldset>

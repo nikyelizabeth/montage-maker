@@ -63,7 +63,7 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
     <header className="region-head">
       <h2>{TITLES[r]}</h2>
       {extra}
-      <button className="icon-btn" aria-label={`Hide ${TITLES[r]}`} title={`Hide ${TITLES[r]}`} onClick={() => hide(r, true)}>
+      <button className="icon-btn" aria-label={`Hide ${TITLES[r]}`} title={`Hide the ${TITLES[r]} panel to give the other regions more room`} onClick={() => hide(r, true)}>
         {r === 'left' ? '⇤' : r === 'right' ? '⇥' : '⤓'}
       </button>
     </header>
@@ -72,7 +72,7 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
   const folded = (r: Region): React.JSX.Element => {
     const warn = r === 'left' ? defs.media.warnings!.length + defs.music.warnings!.length : r === 'right' ? defs.layout.warnings!.length : 0
     return (
-      <button className={`region-folded ${r}`} title={`Show ${TITLES[r]}`} aria-label={`Show ${TITLES[r]}`} onClick={() => hide(r, false)}>
+      <button className={`region-folded ${r}`} title={`Show the ${TITLES[r]} panel again`} aria-label={`Show ${TITLES[r]}`} onClick={() => hide(r, false)}>
         <span>{TITLES[r]}</span>
         {warn > 0 && <span className="warn-badge">⚠ {warn}</span>}
       </button>

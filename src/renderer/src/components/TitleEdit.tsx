@@ -13,7 +13,19 @@ interface Props {
 }
 
 /** A text field that saves on Enter or when it loses focus (one undo step per change). */
-function CommitInput({ value, placeholder, label, onCommit }: { value: string; placeholder: string; label: string; onCommit: (text: string) => void }): React.JSX.Element {
+function CommitInput({
+  value,
+  placeholder,
+  label,
+  title,
+  onCommit
+}: {
+  value: string
+  placeholder: string
+  label: string
+  title?: string
+  onCommit: (text: string) => void
+}): React.JSX.Element {
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
   const commit = (): void => {
@@ -25,6 +37,7 @@ function CommitInput({ value, placeholder, label, onCommit }: { value: string; p
       value={text}
       placeholder={placeholder}
       aria-label={label}
+      title={title}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -61,13 +74,20 @@ export function TitleFields({ file, sourceTitle, useTitle, useLabel, sourceLabel
           value={useTitle === 'mixed' ? '' : useTitle ?? ''}
           placeholder={useTitle === 'mixed' ? 'Different titles' : sourceTitle || file}
           label={`Title of this ${useLabel}`}
+          title={`Name shown for this ${useLabel} only. Enter saves, Escape undoes the typing; empty uses the ${sourceLabel} title.`}
           onCommit={onUse}
         />
       </label>
       {onSource && sourceTitle !== null && (
         <label className="field">
           <span>Title of the {sourceLabel}</span>
-          <CommitInput value={sourceTitle ?? ''} placeholder={file} label={`Title of the ${sourceLabel}`} onCommit={onSource} />
+          <CommitInput
+            value={sourceTitle ?? ''}
+            placeholder={file}
+            label={`Title of the ${sourceLabel}`}
+            title={`Name shown wherever this ${sourceLabel} is used in the project. Empty shows the file name.`}
+            onCommit={onSource}
+          />
         </label>
       )}
       <p className="hint">
@@ -116,7 +136,7 @@ export function TitleEdit({ shown, title, name, tip, className, onRename }: Prop
       <span className="title-text" title={tip ?? (title ? `${shown}\nFile: ${name}` : name)} onDoubleClick={start}>
         {shown}
       </span>
-      <button className="title-pen" aria-label={`Rename ${shown}`} title="Rename (the file keeps its name)" onClick={start}>
+      <button className="title-pen" aria-label={`Rename ${shown}`} title="Give this item a title shown in the app (the file keeps its name). Double-clicking the name does the same." onClick={start}>
         ✎
       </button>
     </span>

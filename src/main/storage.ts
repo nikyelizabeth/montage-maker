@@ -1,7 +1,8 @@
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { writeAtomic } from './atomic'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
 
@@ -43,27 +44,6 @@ export async function readAppJson<T>(name: AppFile): Promise<T | null> {
 }
 
 /** Writes beside the target and renames over it, so a crash mid-write never leaves half a file. */
-async function writeAtomic(file: string, data: Buffer | string): Promise<void> {
-  const tmp = `${file}.${process.pid}.tmp`
-  try {
-    await writeFile(tmp, data)
-    // Virus scanners briefly hold new files open on Windows.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await rename(tmp, file)
-        break
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code
-        if (attempt >= 4 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err
-        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)))
-      }
-    }
-  } catch (err) {
-    await rm(tmp, { force: true }).catch(() => {})
-    throw err
-  }
-}
-
 export async function writeAppJson(name: AppFile, value: unknown, compact = false): Promise<void> {
   const text = compact ? JSON.stringify(value) : JSON.stringify(value, null, 2)
   if (isEncrypted()) {
@@ -73,6 +53,16 @@ export async function writeAppJson(name: AppFile, value: unknown, compact = fals
     await writeAtomic(plainPath(name), text)
     await rm(encPath(name), { force: true })
   }
+}
+
+/**
+ * For content that is already sealed under another key (a protected project's autosave): wrapped
+ * with the app key too when it's available, written as is while the app is locked.
+ */
+export async function writeSealedAppJson(name: AppFile, value: unknown): Promise<void> {
+  if (!isEncrypted() || getDataKey()) return writeAppJson(name, value, true)
+  await writeAtomic(plainPath(name), JSON.stringify(value))
+  await rm(encPath(name), { force: true })
 }
 
 /** Writes a project file, encrypted unless encryption is off or a plain copy is requested. */

@@ -85,9 +85,9 @@ function Slider({
   title?: string
 }): React.JSX.Element {
   return (
-    <label className="field slider" title={title}>
+    <label className="field slider">
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} onDoubleClick={onReset} />
+      <input type="range" min={min} max={max} step={step} value={value} title={title} onChange={(e) => onChange(Number(e.target.value))} onDoubleClick={onReset} />
       <span className="value">{dbText(value)}</span>
     </label>
   )
@@ -121,7 +121,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
           <span>Preset</span>
           <select
             value={mixed ? '__mixed' : (preset ?? '__custom')}
-            title={preset ? EQ_PRESETS[preset].help : 'Edited by hand'}
+            title={preset ? EQ_PRESETS[preset].help : 'Edited by hand. Choose a preset to start again from it.'}
             onChange={(e) =>
               onChange({
                 ...(eq ?? {}),
@@ -146,11 +146,12 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
             ))}
           </select>
         </label>
-        <label className="check" title="Hear it without the EQ (the settings are kept)">
+        <label className="check">
           <input
             type="checkbox"
             checked={!!eq?.bypass}
             disabled={!eq}
+            title={eq ? 'Hear it without the EQ, in the preview and export (the settings are kept)' : 'Nothing to bypass: the EQ is flat'}
             onChange={(e) =>
               onChange({
                 ...(eq ?? { bands }),
@@ -160,10 +161,15 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
           />{' '}
           Bypass
         </label>
-        <button disabled={!value && !mixed} title="Flat, no output gain" onClick={() => onChange(null)}>
+        <button disabled={!value && !mixed} title={!value && !mixed ? 'Already flat' : 'Back to a flat EQ with no output gain'} onClick={() => onChange(null)}>
           Reset
         </button>
-        <button className="link" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+        <button
+          className="link"
+          aria-expanded={advanced}
+          title={advanced ? 'Back to the bass, mid and treble sliders' : 'Edit every band: type, frequency, gain and Q'}
+          onClick={() => setAdvanced(!advanced)}
+        >
           {advanced ? 'Basic view' : `All bands (${bands.length})`}
         </button>
       </div>
@@ -180,7 +186,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
               min={-12}
               max={12}
               step={0.5}
-              title={`Changes the ${BAND_LABELS[r === 'bass' ? 'lowshelf' : r === 'mid' ? 'peaking' : 'highshelf'].toLowerCase()} band in the band list. Double-click for 0 dB.`}
+              title={`−12 to +12 dB. Changes the ${BAND_LABELS[r === 'bass' ? 'lowshelf' : r === 'mid' ? 'peaking' : 'highshelf'].toLowerCase()} band in the band list. Double-click for 0 dB.`}
               onChange={(g) => onChange(setRole(eq ?? { bands }, r, g), `eq:${target}:${r}`)}
               onReset={() => onChange(setRole(eq ?? { bands }, r, 0))}
             />
@@ -191,7 +197,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
         <div className="eq-bands">
           {bands.map((b, i) => (
             <div key={i} className="eq-band">
-              <select aria-label={`Band ${i + 1} type`} value={b.type} onChange={(e) => setBand(i, { type: e.target.value as EqBandType })}>
+              <select aria-label={`Band ${i + 1} type`} title="Shelves lift or lower everything below or above the frequency; a peak changes the range around it; high- and low-pass filters cut" value={b.type} onChange={(e) => setBand(i, { type: e.target.value as EqBandType })}>
                 {(Object.keys(BAND_LABELS) as EqBandType[]).map((t) => (
                   <option key={t} value={t}>
                     {BAND_LABELS[t]}
@@ -202,26 +208,28 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
                 ✕
               </button>
               <div className="eq-band-values">
-                <label title="Frequency (Hz)">
+                <label>
                   <input
                     type="number"
                     min={MIN_FREQ}
                     max={MAX_FREQ}
                     step={10}
                     value={b.freq}
+                    title={`Frequency the band works at, ${MIN_FREQ}–${MAX_FREQ.toLocaleString()} Hz`}
                     aria-label={`Band ${i + 1} frequency`}
                     onChange={(e) => setBand(i, { freq: Number(e.target.value) }, `eq:${target}:f${i}`)}
                   />{' '}
                   Hz
                 </label>
                 {hasGain(b.type) && (
-                  <label title="Gain (dB)">
+                  <label>
                     <input
                       type="number"
                       min={-EQ_GAIN}
                       max={EQ_GAIN}
                       step={0.5}
                       value={b.gain}
+                      title={`Boost or cut, −${EQ_GAIN} to +${EQ_GAIN} dB`}
                       aria-label={`Band ${i + 1} gain`}
                       onChange={(e) => setBand(i, { gain: Number(e.target.value) }, `eq:${target}:g${i}`)}
                     />{' '}
@@ -229,7 +237,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
                   </label>
                 )}
                 {hasQ(b.type) && (
-                  <label title={b.type === 'peaking' ? 'Width: higher is narrower' : 'Resonance at the cut-off (0.71 is none)'}>
+                  <label>
                     Q{' '}
                     <input
                       type="number"
@@ -237,6 +245,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
                       max={18}
                       step={0.1}
                       value={b.q}
+                      title={b.type === 'peaking' ? 'Width, 0.1–18: higher is narrower' : 'Resonance at the cut-off, 0.1–18 (0.71 is none)'}
                       aria-label={`Band ${i + 1} Q`}
                       onChange={(e) => setBand(i, { q: Number(e.target.value) }, `eq:${target}:q${i}`)}
                     />
@@ -245,7 +254,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
               </div>
             </div>
           ))}
-          <button disabled={bands.length >= MAX_BANDS} onClick={() => setBands([...bands, { type: 'peaking', freq: 1000, gain: 0, q: 1 }])}>
+          <button disabled={bands.length >= MAX_BANDS} title={bands.length >= MAX_BANDS ? `At most ${MAX_BANDS} bands` : 'Add a peak band at 1 kHz'} onClick={() => setBands([...bands, { type: 'peaking', freq: 1000, gain: 0, q: 1 }])}>
             Add band
           </button>
           <p className="hint">Shelves have a fixed slope (as in the preview's audio engine). The basic sliders edit the first low shelf, peak and high shelf here.</p>
@@ -257,7 +266,7 @@ export function EqEditor({ value, mixed, target, onChange }: Props): React.JSX.E
         min={-12}
         max={12}
         step={0.5}
-        title="Gain after the EQ, to make up for boosts or cuts. Double-click for 0 dB."
+        title="Gain after the EQ, −12 to +12 dB, to make up for boosts or cuts. Double-click for 0 dB."
         onChange={(o) => onChange({ ...(eq ?? { bands }), output: o || undefined }, `eq:${target}:out`)}
         onReset={() => onChange({ ...(eq ?? { bands }), output: undefined })}
       />

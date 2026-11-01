@@ -130,7 +130,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
             </span>
             <div className="segmented small" role="group" aria-label="Original grids">
               {LEGACY_LAYOUTS.map((n) => (
-                <button key={n} className={!s.template && s.layout === n ? 'active' : ''} onClick={() => useLayout(null, n)} title={`${n} panel${n === 1 ? '' : 's'}`}>
+                <button key={n} className={!s.template && s.layout === n ? 'active' : ''} onClick={() => useLayout(null, n)} title={`Use the original ${n}-panel grid (turns sideways when the video is portrait)`}>
                   {n}
                 </button>
               ))}
@@ -138,9 +138,9 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           </div>
           <div className="field">
             <span>Custom grid</span>
-            <input type="number" min={1} max={16} value={cols} aria-label="Columns" onChange={(e) => setCols(Math.max(1, Math.min(16, Number(e.target.value) || 1)))} />
+            <input type="number" min={1} max={16} value={cols} aria-label="Columns" title="Columns for a custom grid (1–16). Click Use to apply it." onChange={(e) => setCols(Math.max(1, Math.min(16, Number(e.target.value) || 1)))} />
             <span className="muted">×</span>
-            <input type="number" min={1} max={16} value={rows} aria-label="Rows" onChange={(e) => setRows(Math.max(1, Math.min(16, Number(e.target.value) || 1)))} />
+            <input type="number" min={1} max={16} value={rows} aria-label="Rows" title="Rows for a custom grid (1–16). Click Use to apply it." onChange={(e) => setRows(Math.max(1, Math.min(16, Number(e.target.value) || 1)))} />
             <button
               disabled={customCount > MAX_PANELS}
               title={customCount > MAX_PANELS ? `At most ${MAX_PANELS} panels` : `Use a ${cols}×${rows} grid (${customCount} panels)`}
@@ -183,18 +183,29 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           </div>
           <div className="field">
             <span>Panels</span>
-            <input type="number" min={1} max={MAX_PANELS} value={auto.minPanels} aria-label="Fewest panels" onChange={(e) => setAuto({ minPanels: clampPanels(Number(e.target.value)) })} />
+            <input type="number" min={1} max={MAX_PANELS} value={auto.minPanels} aria-label="Fewest panels" title={`Fewest panels a scene may have (1–${MAX_PANELS}); layouts with fewer are skipped`} onChange={(e) => setAuto({ minPanels: clampPanels(Number(e.target.value)) })} />
             <span className="muted">to</span>
-            <input type="number" min={1} max={MAX_PANELS} value={auto.maxPanels} aria-label="Most panels" onChange={(e) => setAuto({ maxPanels: clampPanels(Number(e.target.value)) })} />
+            <input type="number" min={1} max={MAX_PANELS} value={auto.maxPanels} aria-label="Most panels" title={`Most panels a scene may have (1–${MAX_PANELS}); layouts with more are skipped`} onChange={(e) => setAuto({ maxPanels: clampPanels(Number(e.target.value)) })} />
           </div>
           <div className="field">
             <span>Scene length</span>
-            <input type="number" min={0.5} step={0.5} value={auto.sceneLength} onChange={(e) => setAuto({ sceneLength: Math.max(0.5, Number(e.target.value) || DEFAULT_AUTO_LAYOUT.sceneLength) })} />
+            <input
+              type="number"
+              min={0.5}
+              step={0.5}
+              value={auto.sceneLength}
+              aria-label="Scene length"
+              title="Seconds each automatic scene lasts before the layout changes (0.5 or more)"
+              onChange={(e) => setAuto({ sceneLength: Math.max(0.5, Number(e.target.value) || DEFAULT_AUTO_LAYOUT.sceneLength) })} />
             <span className="muted">sec</span>
           </div>
           <div className="field">
             <span>Panel shape</span>
-            <select value={auto.orientation} onChange={(e) => setAuto({ orientation: e.target.value as AutoLayout['orientation'] })}>
+            <select
+              value={auto.orientation}
+              aria-label="Panel shape"
+              title="Which panel shapes automatic scenes favour when choosing among the allowed layouts"
+              onChange={(e) => setAuto({ orientation: e.target.value as AutoLayout['orientation'] })}>
               <option value="any">No preference</option>
               <option value="landscape">Prefer wide panels</option>
               <option value="portrait">Prefer tall panels</option>
@@ -203,12 +214,16 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           </div>
           <div className="field">
             <span>Geometry</span>
-            <select value={auto.geometry} onChange={(e) => setAuto({ geometry: e.target.value as AutoLayout['geometry'] })}>
+            <select
+              value={auto.geometry}
+              aria-label="Geometry"
+              title="Change the layout at every scene, or keep one layout and only swap the media at each scene"
+              onChange={(e) => setAuto({ geometry: e.target.value as AutoLayout['geometry'] })}>
               <option value="changing">New layout every scene</option>
               <option value="fixed">One layout, new media every scene</option>
             </select>
           </div>
-          <label className="check">
+          <label className="check" title="On: a video cut short by a scene change resumes where it stopped in the next scene. Off: the next scene starts new media.">
             <input type="checkbox" checked={auto.continueClips} onChange={(e) => setAuto({ continueClips: e.target.checked })} />
             Videos cut by a scene change carry on in the next scene
           </label>
@@ -235,13 +250,14 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           step={0.5}
           value={s.gutter ?? 0}
           aria-label="Gap between panels"
+          title="Space between neighbouring panels (not the outer edge), 0–5 %. Filled with the background colour."
           onChange={(e) => onSettings({ gutter: Number(e.target.value) || undefined })}
         />
         <span className="muted">{(s.gutter ?? 0).toFixed(1)}%</span>
       </div>
       <div className="field">
         <span>Background</span>
-        <input type="color" value={s.background ?? '#000000'} aria-label="Background colour" onChange={(e) => onSettings({ background: e.target.value === '#000000' ? undefined : e.target.value })} />
+        <input type="color" value={s.background ?? '#000000'} aria-label="Background colour" title="Colour shown in the gaps, behind Fit bars and in empty panels, in the preview and export" onChange={(e) => onSettings({ background: e.target.value === '#000000' ? undefined : e.target.value })} />
         <span className="muted">gaps, bars and empty panels</span>
       </div>
       <div className="field">
@@ -258,7 +274,11 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
       {s.fitMode !== 'cover' && (
         <div className="field">
           <span>Bars</span>
-          <select value={s.letterbox ?? 'color'} onChange={(e) => onSettings({ letterbox: e.target.value === 'blur' ? 'blur' : undefined })}>
+          <select
+            value={s.letterbox ?? 'color'}
+            aria-label="Bars"
+            title="What fills the space beside a picture shown with Fit: the background colour, or a blurred, enlarged copy of the picture"
+            onChange={(e) => onSettings({ letterbox: e.target.value === 'blur' ? 'blur' : undefined })}>
             <option value="color">Background colour</option>
             <option value="blur">Blurred copy of the picture</option>
           </select>

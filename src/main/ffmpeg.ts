@@ -6,6 +6,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
+import { localArgs } from './protectedPaths'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -39,7 +40,17 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
   }
 }
 
-function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
+async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
+  // Encrypted Library items are read from temporary decrypted copies, released when FFmpeg exits.
+  const local = await localArgs(args, opts.signal)
+  try {
+    await spawnFfmpeg(local.args, opts)
+  } finally {
+    local.release()
+  }
+}
+
+function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
@@ -84,7 +95,16 @@ function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   })
 }
 
-export function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+export async function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+  const local = await localArgs(args, signal)
+  try {
+    return await capture(bin, local.args, signal)
+  } finally {
+    local.release()
+  }
+}
+
+function capture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -121,6 +141,8 @@ export interface ProbeInfo {
   rotation: number
   /** The picture stores transparency (an alpha pixel format, or WebM's separate alpha). */
   alpha: boolean
+  /** Recording date from the container's tags, when present (ISO text). */
+  created?: string | null
 }
 
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
@@ -151,6 +173,7 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
     audioBits: audio ? audioBits(audio) : null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
     rotation,
+    created: (data.format?.tags?.creation_time as string | undefined) ?? (video?.tags as { creation_time?: string } | undefined)?.creation_time ?? null,
     alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')
   }
 }

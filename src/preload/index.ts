@@ -1,6 +1,10 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import type { FolderCheck } from '../shared/setup'
 import type {
   AppSettings,
+  AudioTrack,
+  LockedProjectFile,
+  LockedSession,
   LockMode,
   MediaItem,
   OpenedProject,
@@ -26,10 +30,27 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
+import type {
+  AutoLock,
+  CollectResult,
+  DomainRecord,
+  DuplicateGroup,
+  ImportProgress,
+  LibraryOp,
+  LibrarySnapshot,
+  ModePlan,
+  OpResult,
+  PrepPolicy,
+  TransferPlan,
+  TransferProgress,
+  BackupCheck,
+  CopyProgress,
+  TransferResult
+} from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
-import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, RenderCheck, SampleReply } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
   BenchProgress,
@@ -51,9 +72,24 @@ const api = {
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
+  /** Interface scale of this window (1: 100%). */
+  setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  /** Generates (once) the demo project's sample media and returns its folder. */
+  demo: {
+    prepare: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('demo:prepare')
+  },
+  setup: {
+    checkFolder: (dir: string): Promise<FolderCheck> => ipcRenderer.invoke('setup:checkFolder', dir),
+    pickFolder: (title: string, current: string | null): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, current),
+    info: (): Promise<{ workDir: string; documents: string; libraryDir: string }> => ipcRenderer.invoke('setup:info')
+  },
 
-  getSession: (): Promise<SessionData | null> => ipcRenderer.invoke('session:get'),
+  getSession: (): Promise<SessionData | LockedSession | null> => ipcRenderer.invoke('session:get'),
   setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),
+  /** The autosaved project has its own password. */
+  unlockSession: (password: string): Promise<SessionData | LockedSession | { error: string } | null> => ipcRenderer.invoke('session:unlock', password),
+  recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
+    ipcRenderer.invoke('session:recover', recoveryKey, next),
 
   pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
@@ -69,10 +105,30 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   /** With `filePath` (and not `plain`) saves straight to it; otherwise asks where. */
-  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null } = {}): Promise<string | null> =>
+  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}): Promise<string | null> =>
     ipcRenderer.invoke('project:save', p, opts),
-  openProject: (): Promise<OpenedProject | null> => ipcRenderer.invoke('project:open'),
-  openRecent: (file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
+  openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  /** Projects with their own password. */
+  project: {
+    unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
+    recoverFile: (file: string, recoveryKey: string, next: string): Promise<OpenedProject | { error: string }> =>
+      ipcRenderer.invoke('project:recoverFile', file, recoveryKey, next),
+    protect: (password: string, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
+      ipcRenderer.invoke('project:protect', password, recovery, filePath),
+    unprotect: (record: DomainRecord, password: string, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
+      ipcRenderer.invoke('project:unprotect', record, password, filePath),
+    forget: (id: string): Promise<void> => ipcRenderer.invoke('project:forget', id),
+    changePassword: (record: DomainRecord, current: string, next: string, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
+      ipcRenderer.invoke('project:changePassword', record, current, next, filePath),
+    newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
+      ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
+    lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
+    /** Main asks for the latest autosave before it drops a project key; answer with `flushed`. */
+    onFlush: (cb: () => void): (() => void) => listen('project:flush', cb),
+    flushed: (s: SessionData | null): Promise<void> => ipcRenderer.invoke('project:flushed', s),
+    onLocked: (cb: (ids: string[]) => void): (() => void) => listen('project:locked', cb)
+  },
   preview: {
     /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
@@ -103,11 +159,18 @@ const api = {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
     clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)
   },
-  onProjectLoaded: (cb: (p: OpenedProject) => void): (() => void) => listen('project:loaded', cb),
+  onProjectLoaded: (cb: (p: OpenedProject | LockedProjectFile) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
-  addRenderJob: (p: Project, skippedInputs: string[], request?: ExportRequest): Promise<string> =>
-    ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request),
+  /** `protectedBy`: the project's own password id; the job's copy of the project is then saved sealed. */
+  addRenderJob: (
+    p: Project,
+    skippedInputs: string[],
+    request?: ExportRequest,
+    protectedBy?: string | null,
+    projectFile?: string | null,
+    library?: LibraryOutputChoice | null
+  ): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null, library ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
@@ -118,9 +181,10 @@ const api = {
     addConvert: (
       items: ConvertRequestItem[],
       settings: ConvertSettings,
-      sample: number | null
+      sample: number | null,
+      library?: LibraryOutputChoice | null
     ): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> =>
-      ipcRenderer.invoke('jobs:addConvert', items, settings, sample),
+      ipcRenderer.invoke('jobs:addConvert', items, settings, sample, library ?? null),
     chooseDestination: (): Promise<string | null> => ipcRenderer.invoke('convert:chooseDestination'),
     list: (): Promise<JobSummary[]> => ipcRenderer.invoke('jobs:list'),
     problems: (id: string): Promise<JobProblem[]> => ipcRenderer.invoke('jobs:problems', id),
@@ -141,7 +205,8 @@ const api = {
     probe: (file: string): Promise<{ source: SplitSource } | { error: string }> => ipcRenderer.invoke('split:probe', file),
     /** One at a time per window: a newer request makes the older one reply `stale`. */
     estimate: (file: string, s: SplitSettings, token: number): Promise<SplitEstimateReply> => ipcRenderer.invoke('split:estimate', file, s, token),
-    add: (file: string, s: SplitSettings): Promise<{ ok: boolean; error?: string; id?: string }> => ipcRenderer.invoke('jobs:addSplit', file, s)
+    add: (file: string, s: SplitSettings, library?: LibraryOutputChoice | null): Promise<{ ok: boolean; error?: string; id?: string }> =>
+      ipcRenderer.invoke('jobs:addSplit', file, s, library ?? null)
   },
 
   perf: {
@@ -183,6 +248,73 @@ const api = {
       ipcRenderer.on('security:changed', listener)
       return () => ipcRenderer.removeListener('security:changed', listener)
     }
+  },
+
+  library: {
+    snapshot: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:snapshot'),
+    create: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:create'),
+    /** Picks the Library folder (opens a Library found there; nothing is moved). */
+    chooseDir: (): Promise<string | null> => ipcRenderer.invoke('library:chooseDir'),
+    op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
+    /** `dupes` 'skip' leaves out files whose exact content is already in that area. */
+    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep'): Promise<number> =>
+      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes),
+    setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
+    /** Queues these items again (including ones that need attention), first in line. */
+    prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
+    prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
+    setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
+    /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */
+    findDuplicates: (scope: string[] | null): Promise<DuplicateGroup[]> => ipcRenderer.invoke('library:findDuplicates', scope),
+    cancelDuplicates: (): Promise<void> => ipcRenderer.invoke('library:cancelDuplicates'),
+    onDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:dupProgress', cb),
+    /** Groups of identical files among these paths (a project's sources). */
+    pathDuplicates: (paths: string[]): Promise<string[][]> => ipcRenderer.invoke('library:pathDuplicates', paths),
+    cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
+    checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
+    relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
+    emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
+    /** Each asks for a folder first; null when that's cancelled. */
+    backup: (): Promise<{ dir: string; files: number; bytes: number } | null> => ipcRenderer.invoke('library:backup'),
+    checkBackup: (): Promise<BackupCheck | null> => ipcRenderer.invoke('library:checkBackup'),
+    restore: (dir: string): Promise<{ dir: string; files: number } | null> => ipcRenderer.invoke('library:restore', dir),
+    move: (): Promise<{ dir: string; files: number; bytes: number; from: string } | null> => ipcRenderer.invoke('library:move'),
+    /** Opens a Library just restored or moved (the previous folder is left as it is). */
+    switchTo: (dir: string): Promise<string> => ipcRenderer.invoke('library:switchTo', dir),
+    cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
+    onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
+    protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
+    // `domain` null means the shared password's area.
+    protectUnlock: (password: string, domain: string | null = null): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password, domain),
+    protectRecover: (recoveryKey: string, next: string, domain: string | null = null): Promise<boolean> =>
+      ipcRenderer.invoke('library:protectRecover', recoveryKey, next, domain),
+    protectChangePassword: (current: string, next: string, domain: string | null = null): Promise<boolean> =>
+      ipcRenderer.invoke('library:protectChangePassword', current, next, domain),
+    protectNewRecoveryKey: (domain: string | null = null): Promise<string> => ipcRenderer.invoke('library:protectNewRecoveryKey', domain),
+    protectLock: (domains: string[]): Promise<void> => ipcRenderer.invoke('library:protectLock', domains),
+    protectLockAll: (): Promise<void> => ipcRenderer.invoke('library:protectLockAll'),
+    setAutoLock: (a: AutoLock): Promise<void> => ipcRenderer.invoke('library:setAutoLock', a),
+    newProtectedFolder: (name: string, parent: string | null): Promise<string> => ipcRenderer.invoke('library:newProtectedFolder', name, parent),
+    newSeparateFolder: (name: string, parent: string | null, password: string, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
+      ipcRenderer.invoke('library:newSeparateFolder', name, parent, password, recovery),
+    /** Protected areas about to lock: drop their pictures, previews and playback now. */
+    onLocked: (cb: (domains: string[]) => void): (() => void) => listen('library:locked', cb),
+    setStrict: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setStrict', on),
+    importInterrupted: (): Promise<number[]> => ipcRenderer.invoke('library:importInterrupted'),
+    dismissInterrupted: (): Promise<void> => ipcRenderer.invoke('library:dismissInterrupted'),
+    /** Encrypted copies of a project's outside files in a protected folder; originals are only read. */
+    collect: (items: (MediaItem | AudioTrack)[], folderId: string): Promise<CollectResult> => ipcRenderer.invoke('library:collect', items, folderId),
+    onCollectProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:collectProgress', cb),
+    planTransfer: (ids: string[], folderId: string | null, kind: 'move' | 'copy'): Promise<TransferPlan> => ipcRenderer.invoke('library:planTransfer', ids, folderId, kind),
+    transfer: (ids: string[], folderId: string | null, kind: 'move' | 'copy'): Promise<TransferResult> => ipcRenderer.invoke('library:transfer', ids, folderId, kind),
+    planEncrypt: (): Promise<ModePlan> => ipcRenderer.invoke('library:planEncrypt'),
+    encrypt: (): Promise<TransferResult> => ipcRenderer.invoke('library:encrypt'),
+    leaveEncrypted: (): Promise<void> => ipcRenderer.invoke('library:leaveEncrypted'),
+    /** Asks for a folder outside the Library; null when cancelled. */
+    saveCopies: (ids: string[]): Promise<TransferResult | { error: string } | null> => ipcRenderer.invoke('library:saveCopies', ids),
+    onTransferProgress: (cb: (p: TransferProgress) => void): (() => void) => listen('library:transferProgress', cb),
+    onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
+    onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

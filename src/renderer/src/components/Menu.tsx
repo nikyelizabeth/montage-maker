@@ -117,7 +117,7 @@ export function Menu({ label, items, title, className, ariaLabel, align = 'left'
             it.separator ? (
               <div key={i} className="menu-sep" role="separator" />
             ) : it.items ? (
-              <div key={i} className="menu-group" style={{ paddingLeft: 10 + it.depth * 12 }}>
+              <div key={i} className="menu-group" title={it.title} style={{ paddingLeft: 10 + it.depth * 12 }}>
                 {it.label}
               </div>
             ) : (

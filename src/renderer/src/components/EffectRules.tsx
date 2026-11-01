@@ -130,7 +130,12 @@ export function ScopeCard<T>(props: ScopeCardProps<T>): React.JSX.Element {
           </button>
         ))}
         {!project && (
-          <button type="button" disabled={own === undefined} title="Forget this scope’s own rule and inherit again" onClick={() => onChange(null)}>
+          <button
+            type="button"
+            disabled={own === undefined}
+            title={own === undefined ? 'Nothing to reset: this scope has no rule of its own' : 'Forget this scope’s own rule and inherit again'}
+            onClick={() => onChange(null)}
+          >
             Reset
           </button>
         )}
@@ -164,7 +169,14 @@ function StepRow({ step, onChange, onRemove }: { step: FilterStep; onChange: (s:
       </select>
       <label className="small" title="How strongly the filter applies: 0% leaves the picture as it is">
         Strength{' '}
-        <input type="range" min={0} max={1} step={0.05} value={s} onChange={(e) => onChange({ ...step, strength: Number(e.target.value) >= 1 ? undefined : Number(e.target.value) }, true)} />{' '}
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={s}
+          title="Strength of this filter, 0–100 %; 0 % leaves the picture as it is"
+          onChange={(e) => onChange({ ...step, strength: Number(e.target.value) >= 1 ? undefined : Number(e.target.value) }, true)} />{' '}
         <span className="value">{pct(s)}</span>
       </label>
       {onRemove && (
@@ -202,6 +214,7 @@ function LookChooser({ label, saved, onPick }: { label: string; saved: FilterPre
   return (
     <select
       aria-label={label}
+      title="Choose a single filter, a built-in look or one of your saved looks"
       value=""
       onChange={(e) => {
         const v = e.target.value
@@ -245,12 +258,17 @@ function SaveLook({ steps, saved, onSaved }: { steps: FilterStep[]; saved: Filte
   const [name, setName] = useState('')
   return (
     <span className="row">
-      <input type="text" placeholder="Look name" aria-label="Name for this look" value={name} onChange={(e) => setName(e.target.value)} style={{ width: '9em' }} />
+      <input
+        type="text"
+        placeholder="Look name"
+        aria-label="Name for this look"
+        title="Name for saving these filters as a look you can load in any project; the same name replaces the saved look"
+        value={name} onChange={(e) => setName(e.target.value)} style={{ width: '9em' }} />
       <button
         type="button"
         className="small"
         disabled={!name.trim() || !steps.length}
-        title="Keep this look (its filters and strengths) for any project"
+        title={!steps.length ? 'Add a filter first' : !name.trim() ? 'Type a name for the look first' : 'Keep this look (its filters and strengths) for any project'}
         onClick={() => {
           const n = name.trim()
           const others = saved.filter((p) => p.name !== n)
@@ -315,7 +333,10 @@ export function FilterRuleFields({
         <div className="row wrap">
           <label className="field">
             <span>New pick</span>
-            <select value={unit} onChange={(e) => onChange({ ...rule, unit: e.target.value === 'clip' ? undefined : (e.target.value as 'scene' | 'interval') })}>
+            <select
+              value={unit}
+              title="How often a new look is picked: for each clip, once per scene, or once per time interval"
+              onChange={(e) => onChange({ ...rule, unit: e.target.value === 'clip' ? undefined : (e.target.value as 'scene' | 'interval') })}>
               <option value="clip">For every clip</option>
               <option value="scene">Once per scene (its clips share it)</option>
               <option value="interval">Every few seconds (clips starting in the same interval share it)</option>
@@ -324,13 +345,20 @@ export function FilterRuleFields({
           {unit === 'interval' && (
             <label className="field">
               <span>Interval (s)</span>
-              <input type="number" min={0.5} step={0.5} style={{ width: '5em' }} value={rule.interval ?? 4} onChange={(e) => onChange({ ...rule, interval: Math.max(0.1, Number(e.target.value) || 4) }, true)} />
+              <input
+                type="number"
+                min={0.5}
+                step={0.5}
+                style={{ width: '5em' }}
+                value={rule.interval ?? 4}
+                title="Seconds per interval (0.5 or more); clips starting within the same interval share one look"
+                onChange={(e) => onChange({ ...rule, interval: Math.max(0.1, Number(e.target.value) || 4) }, true)} />
             </label>
           )}
         </div>
       )}
       {rule.pick === 'random' && rule.options.length > 1 && (
-        <label className="check">
+        <label className="check" title="A random pick never repeats the look just used">
           <input type="checkbox" checked={!!rule.noRepeat} onChange={(e) => onChange({ ...rule, noRepeat: e.target.checked || undefined })} /> Never the same look twice in a row
         </label>
       )}
@@ -347,7 +375,11 @@ export function FilterRuleFields({
     <div className="filter-rule">
       <label className="field">
         <span>Kind</span>
-        <select value={rule.pick} onChange={(e) => onChange(convertPick(rule, e.target.value as FilterPick))}>
+        <select
+          value={rule.pick}
+          title="One filter, several filters applied together, or a pool of looks picked at random or in turn"
+          onChange={(e) => onChange(convertPick(rule, e.target.value as FilterPick))}
+        >
           {(Object.keys(PICK_LABELS) as FilterPick[]).map((p) => (
             <option key={p} value={p}>
               {PICK_LABELS[p]}
@@ -475,7 +507,7 @@ function Flashing({ rule, onChange }: { rule: FilterRule; onChange: (r: FilterRu
   const on = !!rule.dynamic
   return (
     <div className="flashing">
-      <label className="check warn-text">
+      <label className="check warn-text" title="Switches between the looks in the pool many times while each clip plays, in the export. Off by default.">
         <input type="checkbox" checked={on} onChange={(e) => onChange({ ...rule, dynamic: e.target.checked ? { every: 0.25 } : undefined })} /> Rapid flashing: change the look
         while each clip plays
       </label>
@@ -484,7 +516,10 @@ function Flashing({ rule, onChange }: { rule: FilterRule; onChange: (r: FilterRu
           <p className="warn-text small">This flashes. It can be uncomfortable to watch and may affect people with photosensitive epilepsy.</p>
           <label className="field">
             <span>Change every</span>
-            <select value={String(rule.dynamic?.every ?? 0.25)} onChange={(e) => onChange({ ...rule, dynamic: { every: Number(e.target.value) } })}>
+            <select
+              value={String(rule.dynamic?.every ?? 0.25)}
+              title="How often the look changes while a clip plays; shorter flashes faster"
+              onChange={(e) => onChange({ ...rule, dynamic: { every: Number(e.target.value) } })}>
               <option value="0">Frame (fastest)</option>
               {[0.1, 0.25, 0.5, 1, 2].map((s) => (
                 <option key={s} value={String(s)}>
@@ -497,7 +532,11 @@ function Flashing({ rule, onChange }: { rule: FilterRule; onChange: (r: FilterRu
             type="button"
             disabled={!engine}
             aria-pressed={previewing}
-            title="The preview shows each clip's first look until you turn this on; the export always flashes."
+            title={
+              engine
+                ? "The preview shows each clip's first look until you turn this on; the export always flashes."
+                : 'Open the preview to see the flashing there; the export always flashes'
+            }
             onClick={() => {
               const next = !previewing
               activePreview()?.setFlashing(next)
@@ -548,6 +587,7 @@ export function TransitionRuleFields({
         <span>Kind</span>
         <select
           value={rule.pick}
+          title="One transition everywhere, or a pool of transitions picked at random or in turn"
           onChange={(e) => {
             const pick = e.target.value as TransitionPick
             const { weights: _w, ...rest } = rule
@@ -572,6 +612,7 @@ export function TransitionRuleFields({
                 <button
                   type="button"
                   className="small"
+                  title="Remove this transition from the pool"
                   onClick={() => onChange({ ...rule, options: rule.options.filter((_, j) => j !== i), ...(rule.weights ? { weights: rule.weights.filter((_, j) => j !== i) } : {}) })}
                 >
                   Remove
@@ -585,6 +626,7 @@ export function TransitionRuleFields({
         <button
           type="button"
           className="small"
+          title="Add another transition to the pool"
           onClick={() => onChange({ ...rule, options: [...rule.options, { kind: 'spiral', duration: 0.6 }], ...(rule.weights ? { weights: [...rule.weights, 1] } : {}) })}
         >
           Add a transition
@@ -597,7 +639,7 @@ export function TransitionRuleFields({
             <summary>More: weights, repeats</summary>
             {weights}
             {rule.pick === 'random' && (
-              <label className="check">
+              <label className="check" title="A random pick never repeats the transition just used">
                 <input type="checkbox" checked={!!rule.noRepeat} onChange={(e) => onChange({ ...rule, noRepeat: e.target.checked || undefined })} /> Never the same transition twice in a row
               </label>
             )}
@@ -607,7 +649,7 @@ export function TransitionRuleFields({
         <>
           {weights}
           {rule.pick === 'random' && (
-            <label className="check">
+            <label className="check" title="A random pick never repeats the transition just used">
               <input type="checkbox" checked={!!rule.noRepeat} onChange={(e) => onChange({ ...rule, noRepeat: e.target.checked || undefined })} /> Never the same transition twice in a row
             </label>
           )}

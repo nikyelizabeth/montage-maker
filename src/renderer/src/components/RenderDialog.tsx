@@ -4,10 +4,14 @@ import { shortDuration, timeRange } from './ExportEstimate'
 import { STAGE_LABELS } from '../../../shared/estimate'
 import { PerfStrip } from './PerfStrip'
 import { withoutFiles } from '../../../shared/montage/generate'
+import * as store from '../store/project'
 import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
+import { isProtectedPath } from '../../../shared/library'
+import { defaultTarget, libraryChoice, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 
 interface Props {
   project: Project
@@ -52,6 +56,10 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const [skipped, setSkipped] = useState<string[]>([])
   const started = useRef(false)
   const request = useRef<ExportRequest | null>(null)
+  const lib = useLibrary()
+  const protectedProject = !!store.getState().protection
+  const [target, setTarget] = useState<OutputTarget | null>(null)
+  const shownTarget = target ?? defaultTarget(lib, true, protectedProject)
 
   const enqueue = async (skip: string[]): Promise<void> => {
     const drop = new Set(skip)
@@ -63,7 +71,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
     }
     setSkipped(skip)
     try {
-      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined)
+      const { protection, filePath } = store.getState()
+      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath, libraryChoice(shownTarget))
       setPhase({ kind: 'queued', id })
     } catch (err) {
       setPhase({ kind: 'error', message: errorText(err) })
@@ -94,6 +103,9 @@ export function RenderDialog(props: Props): React.JSX.Element {
         onClose={onClose}
         quick={props.quick}
         openDetails={props.openDetails}
+        target={shownTarget}
+        onTarget={setTarget}
+        protectedProject={protectedProject}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })
@@ -163,6 +175,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
             <button onClick={onClose}>Cancel</button>
             {missing.length > 0 && (
               <button
+                title="Closes this check and opens Relink, so you can point the project at where the missing files are now"
                 onClick={() => {
                   onRelink(missing)
                   onClose()
@@ -171,7 +184,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
                 Find missing files…
               </button>
             )}
-            <button className="primary" onClick={() => void enqueue(all)}>
+            <button className="primary" title="Renders without these files. Only this render is affected; the project and Library are not changed." onClick={() => void enqueue(all)}>
               Skip {all.length.toLocaleString()} and render
             </button>
           </div>
@@ -262,20 +275,20 @@ export function RenderDialog(props: Props): React.JSX.Element {
             {job?.status === 'paused' && job.error && <p className="warn-text small">{job.error}</p>}
             <div className="modal-actions">
               {job?.needsCpu ? (
-                <button className="primary" onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
+                <button className="primary" title="Finishes this export with the processor (CPU) encoder instead of the graphics card. Usually slower." onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
                   Continue on CPU
                 </button>
               ) : job?.status === 'paused' ? (
                 <>
-                  {job.spacePaused && <button onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
-                  <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+                  {job.spacePaused && <button title="Saves this export to a folder on a drive with more free space, then carries on" onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
+                  <button title="Carries on from where this export paused" onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
                 </>
               ) : (
                 <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
                   Pause
                 </button>
               )}
-              <button className="danger" onClick={() => window.api.jobs.cancel(phase.id)}>
+              <button className="danger" title="Stops this export. A cancelled export can't be resumed; export again to start over." onClick={() => window.api.jobs.cancel(phase.id)}>
                 Cancel
               </button>
               <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
@@ -295,12 +308,24 @@ export function RenderDialog(props: Props): React.JSX.Element {
                     : ''}
                   Saved to:
                 </p>
+                {job.library && (
+                  <p className="muted small">
+                    {job.library.delivered.toLocaleString()} file{job.library.delivered === 1 ? '' : 's'} added to the Library
+                    {job.library.domain ? ' (encrypted)' : ''}.
+                  </p>
+                )}
                 <ul className="outputs">
                   {job.outputs.map((o) => (
                     <li key={o}>
-                      <span title={o}>{o}</span>
-                      <button onClick={() => window.api.openPath(o)}>Play</button>
-                      <button onClick={() => window.api.showItem(o)}>Show in folder</button>
+                      {isProtectedPath(o) ? (
+                        <span>An encrypted Library item</span>
+                      ) : (
+                        <>
+                          <span title={o}>{o}</span>
+                          <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
+                          <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
+                        </>
+                      )}
                       <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
                         Open in Split / Trim
                       </button>
@@ -318,7 +343,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
             ))}
             {job.error && <pre className="error">{job.error}</pre>}
             <div className="modal-actions">
-              {job.status === 'failed' && <button onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
+              {job.status === 'failed' && <button title="Tries the failed part of this export again with the same settings" onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
               <button onClick={onClose}>Close</button>
             </div>
           </>

@@ -114,18 +114,18 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   return (
     <div className="settings layers texts">
       <div className="row wrap">
-        <button onClick={addTitle} title="A title over the montage, from the playhead">
+        <button onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
           Add title
         </button>
-        <button onClick={() => setCard({ before: 0, duration: 3, color: '#000000', text: '' })} title="A card of its own: the montage gets longer by its length">
+        <button onClick={() => setCard({ before: 0, duration: 3, color: '#000000', text: '' })} title="Insert a full-screen card with a title as a scene of its own; the montage gets longer by its length">
           Insert title card…
         </button>
         {!quick && (
           <>
-            <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks">
+            <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks shown one after another">
               Add script…
             </button>
-            <button onClick={() => setDialog({ kind: 'srt' })} title="Subtitles with their own times (.srt)">
+            <button onClick={() => setDialog({ kind: 'srt' })} title="Open a subtitle file (.srt); each subtitle keeps its own times">
               Import subtitles…
             </button>
           </>
@@ -136,7 +136,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         <div className="text-card-form">
           <label className="field">
             <span>Where</span>
-            <select value={card.before} onChange={(e) => setCard({ ...card, before: Number(e.target.value) })}>
+            <select value={card.before} title="Where the card goes; everything after it starts later" onChange={(e) => setCard({ ...card, before: Number(e.target.value) })}>
               <option value={0}>At the start</option>
               {p.arrangement.scenes.slice(1).map((s, i) => (
                 <option key={s.id} value={i + 1}>
@@ -149,22 +149,30 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
           <label className="field">
             <span>Length</span>
             <span className="row">
-              <input type="number" min={0.5} max={30} step={0.5} value={card.duration} onChange={(e) => setCard({ ...card, duration: Math.max(0.5, Number(e.target.value) || 3) })} />
+              <input
+                type="number"
+                min={0.5}
+                max={30}
+                step={0.5}
+                value={card.duration}
+                title="Seconds the card shows, 0.5–30; the montage gets this much longer"
+                onChange={(e) => setCard({ ...card, duration: Math.max(0.5, Number(e.target.value) || 3) })} />
               <span className="muted small">s</span>
             </span>
           </label>
           <label className="field">
             <span>Background</span>
-            <input type="color" value={card.color} onChange={(e) => setCard({ ...card, color: e.target.value })} />
+            <input type="color" value={card.color} title="Colour of the card behind its text" onChange={(e) => setCard({ ...card, color: e.target.value })} />
           </label>
           <label className="field">
             <span>Text</span>
-            <input type="text" value={card.text} placeholder="Title" onChange={(e) => setCard({ ...card, text: e.target.value })} />
+            <input type="text" value={card.text} placeholder="Title" title="Text shown on the card; it can be styled afterwards like any title" onChange={(e) => setCard({ ...card, text: e.target.value })} />
           </label>
           <p className="hint">The montage gets {fmtSec(card.duration)} longer; what comes after the card starts later. Undo removes it again.</p>
           <div className="row">
             <button
               className="primary"
+              title="Insert the card into the montage (Undo removes it again)"
               onClick={() => {
                 insertTitleCard(card.before, card.duration, card.color, card.text)
                 setCard(null)
@@ -172,7 +180,9 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
             >
               Insert
             </button>
-            <button onClick={() => setCard(null)}>Cancel</button>
+            <button title="Close without inserting a card" onClick={() => setCard(null)}>
+              Cancel
+            </button>
           </div>
         </div>
       )}
@@ -186,11 +196,11 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
                 <span className="layer-name">
                   {i === 0 ? 'At the start' : i === p.arrangement.scenes.length - 1 ? 'At the end' : `At ${formatTime(s.start)}`}
                 </span>
-                <input type="color" aria-label="Card background" value={s.card!.color} onChange={(e) => setTitleCardColor(s.id, e.target.value)} />
+                <input type="color" aria-label="Card background" title="Colour of this card behind its text" value={s.card!.color} onChange={(e) => setTitleCardColor(s.id, e.target.value)} />
                 <input
                   type="number"
                   aria-label="Card length (seconds)"
-                  title="Length: what comes after moves with it"
+                  title="Seconds this card shows (0.5 or more); what comes after moves with it"
                   min={0.5}
                   step={0.5}
                   value={sec(s.duration)}
@@ -200,7 +210,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
                   }}
                 />
                 <span className="muted small">s</span>
-                <button className="danger" disabled={contentScenes === 0} onClick={() => removeTitleCard(s.id, s.duration)} title="Removes the card and its text; what came after moves back">
+                <button className="danger" disabled={contentScenes === 0} onClick={() => removeTitleCard(s.id, s.duration)} title={contentScenes === 0 ? 'Not available while the montage has no scenes besides title cards' : 'Removes the card and its text; what came after moves back'}>
                   Remove
                 </button>
               </li>
@@ -219,11 +229,11 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
               const paths = await window.api.text.pickFonts()
               if (paths.length) setFontFail(await importFonts(paths))
             }}
-            title="TrueType, OpenType or WOFF files; texts can then use them by name"
+            title="Add TrueType, OpenType or WOFF font files to this project; texts can then use them by name"
           >
             Import font file…
           </button>
-          <label className="check">
+          <label className="check" title="Outline the action- and title-safe areas on the preview only; they are never exported">
             <input type="checkbox" checked={safe} onChange={(e) => setSafeAreas(e.target.checked)} /> Show safe areas on the preview
           </label>
         </div>
@@ -238,12 +248,19 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
           {[...texts].reverse().map((t) => {
             const problem = textProblem(p, t)
             return (
-              <li key={t.id} role="option" aria-selected={t.id === sel} className={`${t.id === sel ? 'selected' : ''} ${t.hidden ? 'hidden-layer' : ''}`} onClick={() => selectLayer(t.id)}>
+              <li
+                key={t.id}
+                role="option"
+                aria-selected={t.id === sel}
+                className={`${t.id === sel ? 'selected' : ''} ${t.hidden ? 'hidden-layer' : ''}`}
+                title="Select this text to edit it below; drag it on the preview to move it"
+                onClick={() => selectLayer(t.id)}
+              >
                 <button
                   className="icon-btn"
                   aria-pressed={!t.hidden}
                   aria-label={t.hidden ? `Show ${t.name}` : `Hide ${t.name}`}
-                  title={t.hidden ? 'Show' : 'Hide'}
+                  title={t.hidden ? 'Show this text again in the preview and export' : 'Hide this text in the preview and export (it is kept)'}
                   onClick={(e) => {
                     e.stopPropagation()
                     setText(t.id, { hidden: t.hidden ? undefined : true }, t.hidden ? 'Show text' : 'Hide text')
@@ -255,7 +272,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
                   className="icon-btn"
                   aria-pressed={!!t.locked}
                   aria-label={t.locked ? `Unlock ${t.name}` : `Lock ${t.name}`}
-                  title={t.locked ? 'Unlock' : 'Lock (no changes or dragging)'}
+                  title={t.locked ? 'Unlock this text so it can be changed and dragged' : 'Lock this text: no changes or dragging until unlocked'}
                   onClick={(e) => {
                     e.stopPropagation()
                     setText(t.id, { locked: t.locked ? undefined : true }, t.locked ? 'Unlock text' : 'Lock text')
@@ -287,6 +304,8 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   )
 }
 
+const TEXT_LOCKED = 'This text is locked; unlock it in the list above to change it'
+
 function MissingFont({ family }: { family: string }): React.JSX.Element {
   const [to, setTo] = useState('Segoe UI')
   return (
@@ -297,7 +316,11 @@ function MissingFont({ family }: { family: string }): React.JSX.Element {
       <div className="row">
         <span>Replace with</span>
         <FontPicker value={to} onChange={setTo} />
-        <button onClick={() => replaceFont(family, to)} disabled={!fontAvailable(to)}>
+        <button
+          onClick={() => replaceFont(family, to)}
+          disabled={!fontAvailable(to)}
+          title={fontAvailable(to) ? `Use ${to} instead of ${family} in every text of this project` : `${to} isn't available on this computer; choose another font`}
+        >
           Replace
         </button>
       </div>
@@ -314,7 +337,14 @@ function FontPicker({ value, onChange, disabled }: { value: string; onChange: (f
   }, [list])
   return (
     <span className="row font-picker">
-      <input type="text" list="mm-fonts" aria-label="Font" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+      <input
+        type="text"
+        list="mm-fonts"
+        aria-label="Font"
+        title={disabled ? TEXT_LOCKED : 'Font family name: type one or pick from the list (installed or imported fonts)'}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)} />
       <datalist id="mm-fonts">
         {options.map((f) => (
           <option key={f} value={f} />
@@ -324,7 +354,7 @@ function FontPicker({ value, onChange, disabled }: { value: string; onChange: (f
         <button
           className="small"
           disabled={asked}
-          title="Lists the fonts installed on this computer (Local Font Access)"
+          title={asked ? "This computer didn't allow listing its installed fonts; type the font name instead" : 'Lists the fonts installed on this computer (Local Font Access)'}
           onClick={async () => {
             setAsked(true)
             setList(await installedFonts())
@@ -356,6 +386,8 @@ function TextInspector({
   const [shown, setShown] = useState(50)
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
+  /** Help text, or why the control is unavailable while the text is locked. */
+  const tip = (text: string): string => (locked ? TEXT_LOCKED : text)
   const style = (patch: Partial<TextStyle>, label: string, coalesce?: string): void => set({ style: { ...t.style, ...patch } }, label, coalesce)
   const scenes = p.arrangement.scenes
   const scene = scenes.find((s) => s.id === t.scene)
@@ -365,7 +397,7 @@ function TextInspector({
   const problem = textProblem(p, t)
 
   const num = (label: string, value: number | '', onChange: (v: number | null) => void, opts: { min?: number; max?: number; step?: number; unit?: string; placeholder?: string; title?: string } = {}): React.JSX.Element => (
-    <label className="field" title={opts.title}>
+    <label className="field">
       <span>{label}</span>
       <span className="row">
         <input
@@ -376,6 +408,7 @@ function TextInspector({
           step={opts.step ?? 0.1}
           placeholder={opts.placeholder}
           disabled={locked}
+          title={opts.title && tip(opts.title)}
           onChange={(e) => {
             if (e.target.value === '') return onChange(null)
             const v = Number(e.target.value)
@@ -386,10 +419,10 @@ function TextInspector({
       </span>
     </label>
   )
-  const slider = (label: string, value: number, min: number, max: number, step: number, txt: string, onChange: (v: number) => void): React.JSX.Element => (
+  const slider = (label: string, value: number, min: number, max: number, step: number, txt: string, onChange: (v: number) => void, title?: string): React.JSX.Element => (
     <label className="field slider">
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} disabled={locked} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" min={min} max={max} step={step} value={value} disabled={locked} title={title && tip(title)} onChange={(e) => onChange(Number(e.target.value))} />
       <span className="value">{txt}</span>
     </label>
   )
@@ -412,7 +445,7 @@ function TextInspector({
       {problem && <p className="warn-text small">{problem}</p>}
       <label className="field">
         <span>Name</span>
-        <input type="text" value={t.name} disabled={locked} onChange={(e) => set({ name: e.target.value }, 'Rename text', 'name')} />
+        <input type="text" value={t.name} disabled={locked} title={tip('Name shown in the text list (not drawn on the video)')} onChange={(e) => set({ name: e.target.value }, 'Rename text', 'name')} />
       </label>
       {!quick && (
         <label className="field">
@@ -420,6 +453,7 @@ function TextInspector({
           <select
             value={scopeValue}
             disabled={locked}
+            title={tip('Where the text is drawn: over the whole montage, during one scene or title card, or cut to one panel of a scene')}
             onChange={(e) => {
               const v = e.target.value
               if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined }, 'Text over the whole montage')
@@ -441,7 +475,7 @@ function TextInspector({
 
       <h4>Text</h4>
       {t.blocks.length === 1 && t.kind === 'title' ? (
-        <textarea className="text-edit" rows={3} value={t.blocks[0].text} disabled={locked} onChange={(e) => set({ blocks: [{ ...t.blocks[0], text: e.target.value }] }, 'Edit text', 'text')} />
+        <textarea className="text-edit" rows={3} aria-label="Text" title={tip('The words shown; press Enter for a new line')} value={t.blocks[0].text} disabled={locked} onChange={(e) => set({ blocks: [{ ...t.blocks[0], text: e.target.value }] }, 'Edit text', 'text')} />
       ) : (
         <>
           <ol className="block-list">
@@ -451,13 +485,18 @@ function TextInspector({
                   rows={Math.min(4, Math.max(1, b.text.split('\n').length))}
                   value={b.text}
                   aria-label={`Block ${i + 1}`}
+                  title={tip('Text of this block; blocks show one after another')}
                   disabled={locked}
                   onChange={(e) => set({ blocks: t.blocks.map((x) => (x.id === b.id ? { ...x, text: e.target.value } : x)) }, 'Edit text', 'text')}
                 />
                 <input
                   type="number"
                   aria-label={`Seconds for block ${i + 1}`}
-                  title={b.at !== undefined ? `At ${formatTime(b.at)}` : 'Seconds (empty: the script’s timing)'}
+                  title={tip(
+                    b.at !== undefined
+                      ? `Seconds this block shows (0.1 or more); it starts at ${formatTime(b.at)}`
+                      : 'Seconds this block shows (0.1 or more); empty uses the script’s timing'
+                  )}
                   min={0.1}
                   step={0.1}
                   placeholder={sec(blockSeconds(t, { ...b, duration: undefined })).toString()}
@@ -471,7 +510,7 @@ function TextInspector({
                 <button
                   className="icon-btn"
                   aria-label={`Delete block ${i + 1}`}
-                  title="Delete this block"
+                  title={t.blocks.length <= 1 ? 'A text needs at least one block' : tip('Delete this block')}
                   disabled={locked || t.blocks.length <= 1}
                   onClick={() => set({ blocks: t.blocks.filter((x) => x.id !== b.id) }, 'Delete block')}
                 >
@@ -481,13 +520,14 @@ function TextInspector({
             ))}
           </ol>
           {t.blocks.length > shown && (
-            <button className="small" onClick={() => setShown(shown + 200)}>
+            <button className="small" title="List more blocks here (only the first ones are listed, to stay quick)" onClick={() => setShown(shown + 200)}>
               Show more ({(t.blocks.length - shown).toLocaleString()} more blocks)
             </button>
           )}
           <div className="row wrap">
             <button
               disabled={locked}
+              title={tip('Add an empty block at the end')}
               onClick={() => {
                 let n = t.blocks.length + 1
                 while (t.blocks.some((b) => b.id === `b${n}`)) n++
@@ -497,7 +537,7 @@ function TextInspector({
               Add block
             </button>
             {!quick && (
-              <button disabled={locked} onClick={onEditScript} title="Paste new text and split it again">
+              <button disabled={locked} onClick={onEditScript} title={tip('Paste new text and split it again')}>
                 Replace text…
               </button>
             )}
@@ -509,17 +549,28 @@ function TextInspector({
       <div className="grid2">
         {num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
         {num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
-        {num('Each block', sec(t.perBlock), (v) => set({ perBlock: Math.max(0.1, v ?? 3) }, 'Seconds per block', 'perBlock'), { min: 0.1, step: 0.1, unit: 's' })}
-        {!quick && num('Gap', sec(t.gap), (v) => set({ gap: Math.max(0, v ?? 0) }, 'Gap between blocks', 'gap'), { min: 0, step: 0.1, unit: 's' })}
+        {num('Each block', sec(t.perBlock), (v) => set({ perBlock: Math.max(0.1, v ?? 3) }, 'Seconds per block', 'perBlock'), {
+          min: 0.1,
+          step: 0.1,
+          unit: 's',
+          title: 'Seconds each block shows unless it has its own length (0.1 or more)'
+        })}
+        {!quick &&
+          num('Gap', sec(t.gap), (v) => set({ gap: Math.max(0, v ?? 0) }, 'Gap between blocks', 'gap'), { min: 0, step: 0.1, unit: 's', title: 'Seconds with no text between one block and the next (0 or more)' })}
       </div>
       {!quick && (
         <>
           <div className="grid2">
             {num('Reading', t.reading ?? '', (v) => set({ reading: v && v > 0 ? v : undefined }, 'Reading speed', 'reading'), { min: 60, step: 10, unit: 'wpm', placeholder: 'off', title: 'Longer blocks stay up long enough to read at this many words per minute' })}
-            {num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), { min: 1, step: 1, unit: '×' })}
+            {num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), {
+              min: 1,
+              step: 1,
+              unit: '×',
+              title: 'How many times the whole text plays through (1 or more)'
+            })}
           </div>
           <label className="check">
-            <input type="checkbox" checked={!!t.loop} disabled={locked} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop until it
+            <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Start the blocks again from the first each time they run out')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop until it
             {t.span ? ` has run ${fmtSec(t.span)}` : scene ? ' scene ends' : ' montage ends'}
           </label>
         </>
@@ -527,6 +578,7 @@ function TextInspector({
       <div className="row wrap">
         <button
           disabled={locked}
+          title={tip('Make the text start at the preview’s current position')}
           onClick={() => {
             const now = activePreview()?.now() ?? 0
             const base = scene?.start ?? 0
@@ -542,8 +594,8 @@ function TextInspector({
           : 'Doesn’t show anywhere yet.'}
         {(t.repeat ?? 1) > 1 || t.loop ? ' Repeats follow the rule; the blocks aren’t copied.' : ''}
       </p>
-      {slider('Fade in', t.fadeIn ?? 0, 0, 2, 0.05, `${(t.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Text fade in', 'fadeIn'))}
-      {slider('Fade out', t.fadeOut ?? 0, 0, 2, 0.05, `${(t.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Text fade out', 'fadeOut'))}
+      {slider('Fade in', t.fadeIn ?? 0, 0, 2, 0.05, `${(t.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Text fade in', 'fadeIn'), 'Seconds each block takes to fade in, 0–2')}
+      {slider('Fade out', t.fadeOut ?? 0, 0, 2, 0.05, `${(t.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Text fade out', 'fadeOut'), 'Seconds each block takes to fade out, 0–2')}
 
       <h4>Style</h4>
       <label className="field">
@@ -554,7 +606,7 @@ function TextInspector({
       <div className="grid2">
         <label className="field">
           <span>Weight</span>
-          <select value={t.style.weight} disabled={locked} onChange={(e) => style({ weight: Number(e.target.value) }, 'Text weight')}>
+          <select value={t.style.weight} disabled={locked} title={tip('How thick the letters are; not every font has every weight')} onChange={(e) => style({ weight: Number(e.target.value) }, 'Text weight')}>
             {[300, 400, 500, 600, 700, 800, 900].map((w) => (
               <option key={w} value={w}>
                 {w === 400 ? 'Regular' : w === 700 ? 'Bold' : w}
@@ -564,44 +616,44 @@ function TextInspector({
         </label>
         <label className="field">
           <span>Colour</span>
-          <input type="color" value={t.style.color} disabled={locked} onChange={(e) => style({ color: e.target.value }, 'Text colour', 'color')} />
+          <input type="color" value={t.style.color} disabled={locked} title={tip('Colour of the letters')} onChange={(e) => style({ color: e.target.value }, 'Text colour', 'color')} />
         </label>
       </div>
-      {slider('Size', t.style.size, 12, 240, 1, `${t.style.size} px`, (v) => style({ size: v }, 'Text size', 'size'))}
+      {slider('Size', t.style.size, 12, 240, 1, `${t.style.size} px`, (v) => style({ size: v }, 'Text size', 'size'), 'Letter size, 12–240 px at 1080 lines (scales with the export size)')}
       <div className="row wrap">
         <span className="muted small">Align</span>
         {(['left', 'center', 'right'] as TextAlign[]).map((a) => (
-          <button key={a} className={t.style.align === a ? 'active' : ''} aria-pressed={t.style.align === a} disabled={locked} onClick={() => style({ align: a }, 'Text alignment')}>
+          <button key={a} className={t.style.align === a ? 'active' : ''} aria-pressed={t.style.align === a} disabled={locked} title={tip(`Line up the lines of text on the ${a === 'center' ? 'centre' : a} of the box`)} onClick={() => style({ align: a }, 'Text alignment')}>
             {a === 'left' ? 'Left' : a === 'center' ? 'Centre' : 'Right'}
           </button>
         ))}
         {(['top', 'middle', 'bottom'] as const).map((a) => (
-          <button key={a} className={t.style.valign === a ? 'active' : ''} aria-pressed={t.style.valign === a} disabled={locked} onClick={() => style({ valign: a }, 'Text vertical alignment')}>
+          <button key={a} className={t.style.valign === a ? 'active' : ''} aria-pressed={t.style.valign === a} disabled={locked} title={tip(`Put the text at the ${a} of its box`)} onClick={() => style({ valign: a }, 'Text vertical alignment')}>
             {a === 'top' ? 'Top' : a === 'middle' ? 'Middle' : 'Bottom'}
           </button>
         ))}
       </div>
       <div className="row wrap">
         <label className="check">
-          <input type="checkbox" checked={!!t.style.italic} disabled={locked} onChange={(e) => style({ italic: e.target.checked || undefined }, 'Italic')} /> Italic
+          <input type="checkbox" checked={!!t.style.italic} disabled={locked} title={tip('Slanted letters')} onChange={(e) => style({ italic: e.target.checked || undefined }, 'Italic')} /> Italic
         </label>
         <label className="check">
-          <input type="checkbox" checked={!!t.style.uppercase} disabled={locked} onChange={(e) => style({ uppercase: e.target.checked || undefined }, 'Capitals')} /> Capitals
+          <input type="checkbox" checked={!!t.style.uppercase} disabled={locked} title={tip('Show every letter as a capital (the text itself is unchanged)')} onChange={(e) => style({ uppercase: e.target.checked || undefined }, 'Capitals')} /> Capitals
         </label>
       </div>
       {!quick && (
         <>
-          {slider('Line spacing', t.style.lineHeight, 0.8, 2.5, 0.05, `${t.style.lineHeight.toFixed(2)}×`, (v) => style({ lineHeight: v }, 'Line spacing', 'lineHeight'))}
-          {slider('Letter spacing', t.style.letterSpacing ?? 0, -5, 30, 0.5, `${t.style.letterSpacing ?? 0} px`, (v) => style({ letterSpacing: v || undefined }, 'Letter spacing', 'letterSpacing'))}
+          {slider('Line spacing', t.style.lineHeight, 0.8, 2.5, 0.05, `${t.style.lineHeight.toFixed(2)}×`, (v) => style({ lineHeight: v }, 'Line spacing', 'lineHeight'), 'Space between lines, 0.8–2.5 × the letter size')}
+          {slider('Letter spacing', t.style.letterSpacing ?? 0, -5, 30, 0.5, `${t.style.letterSpacing ?? 0} px`, (v) => style({ letterSpacing: v || undefined }, 'Letter spacing', 'letterSpacing'), 'Extra space between letters, −5 to 30 px at 1080 lines')}
         </>
       )}
       <label className="check">
-        <input type="checkbox" checked={!!t.style.outline} disabled={locked} onChange={(e) => style({ outline: e.target.checked ? { color: '#000000', width: 4 } : null }, e.target.checked ? 'Text outline on' : 'Text outline off')} /> Outline
+        <input type="checkbox" checked={!!t.style.outline} disabled={locked} title={tip('Draw a coloured edge around the letters, for reading over busy pictures')} onChange={(e) => style({ outline: e.target.checked ? { color: '#000000', width: 4 } : null }, e.target.checked ? 'Text outline on' : 'Text outline off')} /> Outline
       </label>
       {t.style.outline && (
         <div className="row">
-          <input type="color" aria-label="Outline colour" value={t.style.outline.color} disabled={locked} onChange={(e) => style({ outline: { ...t.style.outline!, color: e.target.value } }, 'Outline colour', 'outlineColor')} />
-          {slider('Width', t.style.outline.width, 1, 20, 0.5, `${t.style.outline.width} px`, (v) => style({ outline: { ...t.style.outline!, width: v } }, 'Outline width', 'outlineWidth'))}
+          <input type="color" aria-label="Outline colour" title={tip('Colour of the edge around the letters')} value={t.style.outline.color} disabled={locked} onChange={(e) => style({ outline: { ...t.style.outline!, color: e.target.value } }, 'Outline colour', 'outlineColor')} />
+          {slider('Width', t.style.outline.width, 1, 20, 0.5, `${t.style.outline.width} px`, (v) => style({ outline: { ...t.style.outline!, width: v } }, 'Outline width', 'outlineWidth'), 'Outline thickness, 1–20 px at 1080 lines')}
         </div>
       )}
       <label className="check">
@@ -609,14 +661,15 @@ function TextInspector({
           type="checkbox"
           checked={!!t.style.shadow}
           disabled={locked}
+          title={tip('Draw a soft shadow under the letters')}
           onChange={(e) => style({ shadow: e.target.checked ? { color: '#000000', blur: 8, x: 0, y: 3 } : null }, e.target.checked ? 'Text shadow on' : 'Text shadow off')}
         />{' '}
         Shadow
       </label>
       {t.style.shadow && (
         <div className="row">
-          <input type="color" aria-label="Shadow colour" value={t.style.shadow.color} disabled={locked} onChange={(e) => style({ shadow: { ...t.style.shadow!, color: e.target.value } }, 'Shadow colour', 'shadowColor')} />
-          {slider('Blur', t.style.shadow.blur, 0, 40, 1, `${t.style.shadow.blur} px`, (v) => style({ shadow: { ...t.style.shadow!, blur: v } }, 'Shadow blur', 'shadowBlur'))}
+          <input type="color" aria-label="Shadow colour" title={tip('Colour of the shadow')} value={t.style.shadow.color} disabled={locked} onChange={(e) => style({ shadow: { ...t.style.shadow!, color: e.target.value } }, 'Shadow colour', 'shadowColor')} />
+          {slider('Blur', t.style.shadow.blur, 0, 40, 1, `${t.style.shadow.blur} px`, (v) => style({ shadow: { ...t.style.shadow!, blur: v } }, 'Shadow blur', 'shadowBlur'), 'How soft the shadow is, 0–40 px at 1080 lines')}
         </div>
       )}
       <label className="check">
@@ -624,6 +677,7 @@ function TextInspector({
           type="checkbox"
           checked={!!t.style.box}
           disabled={locked}
+          title={tip('Put a coloured, rounded panel behind the text so it reads over any picture')}
           onChange={(e) => style({ box: e.target.checked ? { color: '#000000', opacity: 0.6, padding: 14, radius: 8 } : null }, e.target.checked ? 'Text plate on' : 'Text plate off')}
         />{' '}
         Plate behind the text
@@ -631,10 +685,10 @@ function TextInspector({
       {t.style.box && (
         <>
           <div className="row">
-            <input type="color" aria-label="Plate colour" value={t.style.box.color} disabled={locked} onChange={(e) => style({ box: { ...t.style.box!, color: e.target.value } }, 'Plate colour', 'boxColor')} />
-            {slider('Opacity', t.style.box.opacity, 0, 1, 0.05, `${Math.round(t.style.box.opacity * 100)}%`, (v) => style({ box: { ...t.style.box!, opacity: v } }, 'Plate opacity', 'boxOpacity'))}
+            <input type="color" aria-label="Plate colour" title={tip('Colour of the plate behind the text')} value={t.style.box.color} disabled={locked} onChange={(e) => style({ box: { ...t.style.box!, color: e.target.value } }, 'Plate colour', 'boxColor')} />
+            {slider('Opacity', t.style.box.opacity, 0, 1, 0.05, `${Math.round(t.style.box.opacity * 100)}%`, (v) => style({ box: { ...t.style.box!, opacity: v } }, 'Plate opacity', 'boxOpacity'), 'How solid the plate is, 0–100 %')}
           </div>
-          {!quick && slider('Padding', t.style.box.padding, 0, 60, 1, `${t.style.box.padding} px`, (v) => style({ box: { ...t.style.box!, padding: v } }, 'Plate padding', 'boxPadding'))}
+          {!quick && slider('Padding', t.style.box.padding, 0, 60, 1, `${t.style.box.padding} px`, (v) => style({ box: { ...t.style.box!, padding: v } }, 'Plate padding', 'boxPadding'), 'Space between the text and the plate’s edge, 0–60 px at 1080 lines')}
         </>
       )}
       <p className="hint">Sizes are for a 1080-line picture and scale with the export size.</p>
@@ -645,6 +699,7 @@ function TextInspector({
         <select
           value=""
           disabled={locked}
+          title={tip('Move and size the text box to a ready-made spot, such as lower third or centre')}
           onChange={(e) => {
             const pl = TEXT_PLACEMENTS.find((x) => x.id === e.target.value)
             if (pl) set(pl.box, `Text: ${pl.label.toLowerCase()}`)
@@ -660,26 +715,37 @@ function TextInspector({
       </label>
       {!quick && (
         <div className="grid2">
-          {num('Left', pct(t.x), (v) => set({ x: (v ?? 0) / 100 }, 'Move text', 'move'), { step: 0.5, unit: '%' })}
-          {num('Top', pct(t.y), (v) => set({ y: (v ?? 0) / 100 }, 'Move text', 'move'), { step: 0.5, unit: '%' })}
-          {num('Width', pct(t.w), (v) => set({ w: Math.max(0.01, (v ?? 1) / 100) }, 'Resize text', 'size'), { min: 1, step: 0.5, unit: '%' })}
-          {num('Height', pct(t.h), (v) => set({ h: Math.max(0.01, (v ?? 1) / 100) }, 'Resize text', 'size'), { min: 1, step: 0.5, unit: '%' })}
+          {num('Left', pct(t.x), (v) => set({ x: (v ?? 0) / 100 }, 'Move text', 'move'), { step: 0.5, unit: '%', title: 'Left edge of the text box, in % of the width it shows on' })}
+          {num('Top', pct(t.y), (v) => set({ y: (v ?? 0) / 100 }, 'Move text', 'move'), { step: 0.5, unit: '%', title: 'Top edge of the text box, in % of the height it shows on' })}
+          {num('Width', pct(t.w), (v) => set({ w: Math.max(0.01, (v ?? 1) / 100) }, 'Resize text', 'size'), {
+            min: 1,
+            step: 0.5,
+            unit: '%',
+            title: 'Width of the text box in % (1 or more); lines wrap inside it'
+          })}
+          {num('Height', pct(t.h), (v) => set({ h: Math.max(0.01, (v ?? 1) / 100) }, 'Resize text', 'size'), {
+            min: 1,
+            step: 0.5,
+            unit: '%',
+            title: 'Height of the text box in % (1 or more)'
+          })}
         </div>
       )}
-      {slider('Opacity', t.opacity ?? 1, 0, 1, 0.01, `${Math.round((t.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Text opacity', 'opacity'))}
+      {slider('Opacity', t.opacity ?? 1, 0, 1, 0.01, `${Math.round((t.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Text opacity', 'opacity'), 'How solid the whole text is, 0–100 %')}
       <p className="hint">Drag the box on the preview to move it; drag its corner to resize.</p>
 
       {!quick && (
         <>
           <h4>Order and copies</h4>
           <div className="row wrap">
-            <button disabled={locked} onClick={() => editTexts('Bring text forward', (ts) => reorderText(ts, t.id, 'up'))}>
+            <button disabled={locked} title={tip('Draw this text over the text above it')} onClick={() => editTexts('Bring text forward', (ts) => reorderText(ts, t.id, 'up'))}>
               Forward
             </button>
-            <button disabled={locked} onClick={() => editTexts('Send text backward', (ts) => reorderText(ts, t.id, 'down'))}>
+            <button disabled={locked} title={tip('Draw this text under the text below it')} onClick={() => editTexts('Send text backward', (ts) => reorderText(ts, t.id, 'down'))}>
               Backward
             </button>
             <button
+              title="Add an unlocked copy of this text that changes on its own"
               onClick={() =>
                 editTexts('Duplicate text', (ts) => {
                   let n = ts.length + 1
@@ -698,6 +764,7 @@ function TextInspector({
               <select
                 value=""
                 disabled={locked}
+                title={tip('Give this text the font, size, colours, outline, shadow and plate of a saved style')}
                 onChange={(e) => {
                   const pr = presets.find((x) => x.id === e.target.value)
                   if (pr) set({ style: pr.style }, `Text style: ${pr.name}`)
@@ -713,10 +780,10 @@ function TextInspector({
             </label>
           )}
           <div className="row">
-            <input type="text" placeholder="Preset name" aria-label="Text preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+            <input type="text" placeholder="Preset name" aria-label="Text preset name" title="Name for saving this text’s style; the same name replaces that style" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
             <button
               disabled={!presetName.trim()}
-              title="Saves the font, size, colours, outline, shadow and plate for use in any project"
+              title={presetName.trim() ? 'Saves the font, size, colours, outline, shadow and plate for use in any project' : 'Type a preset name first'}
               onClick={() => {
                 const name = presetName.trim()
                 onPresets([...presets.filter((x) => x.name !== name), { id: `tp-${Date.now().toString(36)}`, name, style: t.style }])
@@ -732,6 +799,7 @@ function TextInspector({
         <button
           className="danger"
           disabled={locked}
+          title={tip('Delete this text from the project (Undo brings it back)')}
           onClick={() => {
             editTexts('Delete text', (ts) => ts.filter((x) => x.id !== t.id))
             selectLayer(null)

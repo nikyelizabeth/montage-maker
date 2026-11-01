@@ -109,6 +109,13 @@ function CacheReview({ onChanged }: { onChanged: () => void }): React.JSX.Elemen
                 </span>
                 <button
                   disabled={!u.files || busy !== null}
+                  title={
+                    !u.files
+                      ? 'Nothing to remove here'
+                      : busy !== null
+                        ? 'Wait for the current removal to finish'
+                        : `Delete these app-made files to free about ${formatBytes(u.bytes)}. The app makes them again when needed.`
+                  }
                   onClick={async () => {
                     setBusy(r.kind)
                     setMessage(null)
@@ -305,8 +312,15 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
       })}
       {bad.length > 0 && (
         <div className="row estimate-actions">
-          {bad.some((v) => v.id === outputVolume?.id) && <button onClick={onChooseOutputDir}>Choose another output folder…</button>}
-          <button onClick={() => setReview(!review)}>{review ? 'Hide removable app files' : 'Review removable app files…'}</button>
+          {bad.some((v) => v.id === outputVolume?.id) && (
+            <button title="Pick an output folder on a drive with more free space" onClick={onChooseOutputDir}>
+              Choose another output folder…
+            </button>
+          )}
+          <button
+            title={review ? 'Hide the list of removable app files' : 'See files the app made and can make again (such as the render cache) and free space by removing them'}
+            onClick={() => setReview(!review)}
+          >{review ? 'Hide removable app files' : 'Review removable app files…'}</button>
           {bad.some((v) => v.roles.includes('work') || v.roles.includes('cache')) && (
             <span className="muted small">The temporary and cache folders can’t be moved in this version.</span>
           )}
@@ -326,12 +340,16 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
             <div className="row">
               <progress value={sampling.fraction} max={1} aria-label="Sample progress" />
               <span className="small">{sampling.step}…</span>
-              <button onClick={() => void window.api.cancelSample()}>Cancel</button>
+              <button title="Stop measuring; the estimate keeps using the rough rates" onClick={() => void window.api.cancelSample()}>
+                Cancel
+              </button>
             </div>
           ) : (
             est.needsSample && (
               <div className="row">
-                <button onClick={() => void runSample()}>Measure a short sample</button>
+                <button title="Times a few seconds of this export on this computer (usually under a minute) to make the time estimate more reliable" onClick={() => void runSample()}>
+                  Measure a short sample
+                </button>
                 <InfoTip topic="the sample">
                   Prepares the clips behind the first few seconds of the first scene and composes them with this export’s encoder and quality, usually in under a minute.
                   Your project and media files aren’t changed; the temporary files are removed afterwards, and the clips it prepares are reused by the export.
@@ -343,7 +361,13 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
         </div>
       )}
 
-      <button ref={detailsRef} className="link" aria-expanded={details} onClick={() => setDetails(!details)}>
+      <button
+        ref={detailsRef}
+        className="link"
+        aria-expanded={details}
+        title={details ? 'Hide the breakdown' : 'Show time and size for each file, the stages, and disk space by drive'}
+        onClick={() => setDetails(!details)}
+      >
         {details ? '▾' : '▸'} Estimate details
       </button>
       {details && <EstimateDetails est={est} quick={quick} />}

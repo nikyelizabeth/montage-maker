@@ -32,7 +32,8 @@ const DEFAULT_DRAFT: ExportDraft = {
   collision: 'number'
 }
 
-let draft = DEFAULT_DRAFT
+let defaults = DEFAULT_DRAFT
+let draft = defaults
 let owner: string | null = null
 const saved = new Map<string, ExportDraft>()
 const listeners = new Set<() => void>()
@@ -48,9 +49,20 @@ const subscribe = (l: () => void): (() => void) => {
 export function switchExportDraft(filePath: string | null): void {
   if (owner) saved.set(owner, draft)
   owner = filePath
-  draft = (filePath && saved.get(filePath)) || DEFAULT_DRAFT
+  draft = (filePath && saved.get(filePath)) || defaults
   shared = { ...EMPTY_ESTIMATE }
   emit()
+}
+
+/** The settings' default for existing files; a dialog nobody has changed yet picks it up. */
+export function setExportDefaults(collision: ExportRequest['collision']): void {
+  if (defaults.collision === collision) return
+  const untouched = draft === defaults
+  defaults = { ...DEFAULT_DRAFT, collision }
+  if (untouched) {
+    draft = defaults
+    emit()
+  }
 }
 
 /** The project was saved (perhaps to a new file): its settings go with it. */

@@ -25,7 +25,10 @@ export function Section({ id, title, summary, warnings = [], info, open, onToggl
   return (
     <section ref={ref} className={`section ${open ? 'open' : 'closed'} ${className}`} data-section={id}>
       <header className="section-head">
-        <button className="section-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => onToggle(!open)}>
+        <button className="section-toggle" aria-expanded={open} aria-controls={bodyId}
+          title={`${open ? 'Collapse' : 'Expand'} this section. The text beside its name summarises the current settings.`}
+          onClick={() => onToggle(!open)}
+        >
           <span className="chevron" aria-hidden>
             {open ? '▾' : '▸'}
           </span>
@@ -38,6 +41,7 @@ export function Section({ id, title, summary, warnings = [], info, open, onToggl
             {!open && (
               <button
                 className="link"
+                title="Open this section and scroll to its warnings"
                 onClick={() => {
                   onToggle(true)
                   requestAnimationFrame(() => ref.current?.querySelector('.section-warnings')?.scrollIntoView({ block: 'nearest' }))

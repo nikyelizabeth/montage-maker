@@ -73,9 +73,12 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
   return (
     <div className="settings layers">
       <div className="row wrap">
-        <button onClick={() => void add()}>Add picture or video…</button>
+        <button title="Choose a picture, GIF or video to lay over the whole montage (transparent PNGs and videos keep their transparency)" onClick={() => void add()}>
+          Add picture or video…
+        </button>
         <select
           aria-label="Add a shape"
+          title="Add a rectangle, ellipse, line or other shape as a new overlay layer"
           value=""
           onChange={(e) => {
             if (e.target.value) addShape(e.target.value as ShapeType)
@@ -90,6 +93,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
         </select>
         <select
           aria-label="Add an animated preset"
+          title="Add an animated effect drawn by the app (or one of your saved ones) as a new overlay layer"
           value=""
           onChange={(e) => {
             const v = e.target.value
@@ -134,13 +138,14 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
                 role="option"
                 aria-selected={l.id === sel}
                 className={`${l.id === sel ? 'selected' : ''} ${l.hidden ? 'hidden-layer' : ''}`}
+                title="Select this layer to edit it below; drag it on the preview to move it"
                 onClick={() => selectLayer(l.id)}
               >
                 <button
                   className="icon-btn"
                   aria-pressed={!l.hidden}
                   aria-label={l.hidden ? `Show ${l.name}` : `Hide ${l.name}`}
-                  title={l.hidden ? 'Show' : 'Hide'}
+                  title={l.hidden ? 'Show this layer again in the preview and export' : 'Hide this layer in the preview and export (it is kept)'}
                   onClick={(e) => {
                     e.stopPropagation()
                     setLayer(l.id, { hidden: l.hidden ? undefined : true }, l.hidden ? 'Show layer' : 'Hide layer')
@@ -152,7 +157,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
                   className="icon-btn"
                   aria-pressed={!!l.locked}
                   aria-label={l.locked ? `Unlock ${l.name}` : `Lock ${l.name}`}
-                  title={l.locked ? 'Unlock' : 'Lock (no changes or dragging)'}
+                  title={l.locked ? 'Unlock this layer so it can be changed and dragged' : 'Lock this layer: no changes or dragging until unlocked'}
                   onClick={(e) => {
                     e.stopPropagation()
                     setLayer(l.id, { locked: l.locked ? undefined : true }, l.locked ? 'Unlock layer' : 'Lock layer')
@@ -213,6 +218,8 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   const locked = !!l.locked
   const [W, H] = parseResolution(p.render.resolution)
   const set = (patch: Partial<Layer>, label: string, coalesce?: string): void => setLayer(l.id, patch, label, coalesce ? `${coalesce}:${l.id}` : undefined)
+  /** Help text, or why the control is unavailable while the layer is locked. */
+  const tip = (text: string): string => (locked ? LOCKED_TIP : text)
   const scenes = p.arrangement.scenes
   const scene = scenes.find((s) => s.id === l.scene)
   const t = targetFraction(p, l)
@@ -240,7 +247,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
     set(patch, 'Resize layer', 'size')
   }
 
-  const num = (label: string, value: number, onChange: (v: number) => void, opts: { min?: number; max?: number; step?: number; unit?: string } = {}): React.JSX.Element => (
+  const num = (label: string, value: number, onChange: (v: number) => void, opts: { min?: number; max?: number; step?: number; unit?: string; title?: string } = {}): React.JSX.Element => (
     <label className="field">
       <span>{label}</span>
       <span className="row">
@@ -251,6 +258,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           max={opts.max}
           step={opts.step ?? 0.1}
           disabled={locked}
+          title={opts.title && tip(opts.title)}
           onChange={(e) => {
             const v = Number(e.target.value)
             if (Number.isFinite(v)) onChange(v)
@@ -261,10 +269,10 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
     </label>
   )
 
-  const slider = (label: string, value: number, min: number, max: number, step: number, text: string, onChange: (v: number) => void): React.JSX.Element => (
+  const slider = (label: string, value: number, min: number, max: number, step: number, text: string, onChange: (v: number) => void, title?: string): React.JSX.Element => (
     <label className="field slider">
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} disabled={locked} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" min={min} max={max} step={step} value={value} disabled={locked} title={title && tip(title)} onChange={(e) => onChange(Number(e.target.value))} />
       <span className="value">{text}</span>
     </label>
   )
@@ -285,13 +293,14 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
       {problem && <p className="warn-text small">{problem}</p>}
       <label className="field">
         <span>Name</span>
-        <input type="text" value={l.name} disabled={locked} onChange={(e) => set({ name: e.target.value }, 'Rename layer', 'name')} />
+        <input type="text" value={l.name} disabled={locked} title={tip('Name shown in the layer list (not drawn on the video)')} onChange={(e) => set({ name: e.target.value }, 'Rename layer', 'name')} />
       </label>
       <label className="field">
         <span>Shows on</span>
         <select
           value={scopeValue}
           disabled={locked}
+          title={tip('Where the layer is drawn: over the whole frame, cut to one panel of a scene, or following one clip')}
           onChange={(e) => {
             const v = e.target.value
             if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined, clip: undefined }, 'Layer over the whole frame')
@@ -325,12 +334,23 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
 
       <h4>Timing</h4>
       <div className="grid2">
-        {num('Start', sec(l.start), (v) => set({ start: Math.max(0, v) }, 'Layer start', 'start'), { min: 0, step: 0.1, unit: 's' })}
-        {num('Length', sec(l.duration), (v) => set({ duration: Math.max(0.05, v) }, 'Layer length', 'duration'), { min: 0.05, step: 0.1, unit: 's' })}
+        {num('Start', sec(l.start), (v) => set({ start: Math.max(0, v) }, 'Layer start', 'start'), {
+          min: 0,
+          step: 0.1,
+          unit: 's',
+          title: `Seconds from the start of the ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'} when the layer appears (0 or more)`
+        })}
+        {num('Length', sec(l.duration), (v) => set({ duration: Math.max(0.05, v) }, 'Layer length', 'duration'), {
+          min: 0.05,
+          step: 0.1,
+          unit: 's',
+          title: 'Seconds the layer stays on screen (0.05 or more)'
+        })}
       </div>
       <div className="row wrap">
         <button
           disabled={locked}
+          title={tip('Make the layer appear at the preview’s current position')}
           onClick={() => {
             const now = activePreview()?.now() ?? 0
             const base = l.target === 'clip' ? (own ? own.f0 / p.render.fps : 0) : l.target === 'panel' ? (scene?.start ?? 0) : 0
@@ -339,7 +359,15 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         >
           Start at playhead
         </button>
-        <button disabled={locked || span <= l.start} onClick={() => set({ duration: sec(span - l.start) }, 'Layer to the end')}>
+        <button
+          disabled={locked || span <= l.start}
+          title={tip(
+            span <= l.start
+              ? `The layer starts after the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
+              : `Make the layer last until the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
+          )}
+          onClick={() => set({ duration: sec(span - l.start) }, 'Layer to the end')}
+        >
           To the end
         </button>
       </div>
@@ -349,11 +377,12 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
             {num('Trim start', sec(l.in ?? 0), (v) => set({ in: v > 0 ? Math.min(v, Math.max(0, (item.naturalDuration ?? 0) - 0.05)) : undefined }, 'Layer in point', 'in'), {
               min: 0,
               step: 0.1,
-              unit: 's'
+              unit: 's',
+              title: 'Seconds skipped at the start of the overlay video or GIF (0 or more)'
             })}
             <label className="field">
               <span>When it ends</span>
-              <select value={l.end ?? 'loop'} disabled={locked} onChange={(e) => set({ end: e.target.value as LayerEnd }, 'Layer end')}>
+              <select value={l.end ?? 'loop'} disabled={locked} title={tip('What the overlay does when its video or GIF finishes before the layer ends')} onChange={(e) => set({ end: e.target.value as LayerEnd }, 'Layer end')}>
                 {(Object.keys(END_LABELS) as LayerEnd[]).map((k) => (
                   <option key={k} value={k}>
                     {END_LABELS[k]}
@@ -372,6 +401,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         <select
           value=""
           disabled={locked}
+          title={tip('Move and size the layer to a ready-made spot, such as a corner or the centre')}
           onChange={(e) => {
             const pl = PLACEMENTS.find((x) => x.id === e.target.value)
             if (pl) set(pl.box(sourceAspect ?? l.w * targetAspect / Math.max(1e-6, l.h), targetAspect), `Layer: ${pl.label.toLowerCase()}`)
@@ -386,33 +416,43 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         </select>
       </label>
       <div className="grid2">
-        {num('Left', pct(l.x), (v) => set({ x: v / 100 }, 'Move layer', 'move'), { step: 0.5, unit: '%' })}
-        {num('Top', pct(l.y), (v) => set({ y: v / 100 }, 'Move layer', 'move'), { step: 0.5, unit: '%' })}
-        {num('Width', pct(l.w), (v) => setSize('w', Math.max(0.005, v / 100)), { min: 0.5, step: 0.5, unit: '%' })}
-        {num('Height', pct(l.h), (v) => setSize('h', Math.max(0.005, v / 100)), { min: 0.5, step: 0.5, unit: '%' })}
+        {num('Left', pct(l.x), (v) => set({ x: v / 100 }, 'Move layer', 'move'), { step: 0.5, unit: '%', title: 'Left edge, in % of the width of the frame or panel it shows on' })}
+        {num('Top', pct(l.y), (v) => set({ y: v / 100 }, 'Move layer', 'move'), { step: 0.5, unit: '%', title: 'Top edge, in % of the height of the frame or panel it shows on' })}
+        {num('Width', pct(l.w), (v) => setSize('w', Math.max(0.005, v / 100)), {
+          min: 0.5,
+          step: 0.5,
+          unit: '%',
+          title: 'Width in % of the frame or panel it shows on (0.5 or more)'
+        })}
+        {num('Height', pct(l.h), (v) => setSize('h', Math.max(0.005, v / 100)), {
+          min: 0.5,
+          step: 0.5,
+          unit: '%',
+          title: 'Height in % of the frame or panel it shows on (0.5 or more)'
+        })}
       </div>
       <div className="row wrap">
-        <label className="check">
+        <label className="check" title="Changing the width also changes the height, and the other way round">
           <input type="checkbox" checked={keepAspect} onChange={(e) => setKeepAspect(e.target.checked)} /> Keep proportions
         </label>
         {sourceAspect && (
           <button
             disabled={locked}
-            title="Height from the width, so the picture isn't stretched"
+            title={tip("Set the height from the width, so the picture isn't stretched")}
             onClick={() => set({ h: (l.w * targetAspect) / sourceAspect }, 'Layer to its own shape')}
           >
             Unstretch
           </button>
         )}
       </div>
-      {slider('Rotation', l.rotation ?? 0, -180, 180, 1, `${l.rotation ?? 0}°`, (v) => set({ rotation: v || undefined }, 'Rotate layer', 'rotation'))}
-      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'))}
-      {slider('Fade in', l.fadeIn ?? 0, 0, 3, 0.05, `${(l.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Layer fade in', 'fadeIn'))}
-      {slider('Fade out', l.fadeOut ?? 0, 0, 3, 0.05, `${(l.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Layer fade out', 'fadeOut'))}
+      {slider('Rotation', l.rotation ?? 0, -180, 180, 1, `${l.rotation ?? 0}°`, (v) => set({ rotation: v || undefined }, 'Rotate layer', 'rotation'), 'Turn the layer, −180° to 180°')}
+      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'), 'How solid the layer is, 0–100 %; lower lets the montage show through')}
+      {slider('Fade in', l.fadeIn ?? 0, 0, 3, 0.05, `${(l.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Layer fade in', 'fadeIn'), 'Seconds the layer takes to fade in when it appears, 0–3')}
+      {slider('Fade out', l.fadeOut ?? 0, 0, 3, 0.05, `${(l.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Layer fade out', 'fadeOut'), 'Seconds the layer takes to fade out before it ends, 0–3')}
 
       <label className="field">
         <span>Blend</span>
-        <select value={l.blend ?? 'normal'} disabled={locked} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
+        <select value={l.blend ?? 'normal'} disabled={locked} title={tip('How the layer mixes with the picture under it; Normal simply covers it')} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
           {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
             <option key={b} value={b}>
               {BLEND_LABELS[b]}
@@ -432,10 +472,10 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           ) : (
             <>
               <label className="check">
-                <input type="checkbox" checked={!!l.sound} disabled={locked} onChange={(e) => set({ sound: e.target.checked || undefined }, e.target.checked ? 'Overlay sound on' : 'Overlay sound off')} /> Play its
+                <input type="checkbox" checked={!!l.sound} disabled={locked} title={tip('Mix this overlay video’s own sound into the preview and export')} onChange={(e) => set({ sound: e.target.checked || undefined }, e.target.checked ? 'Overlay sound on' : 'Overlay sound off')} /> Play its
                 sound
               </label>
-              {l.sound && slider('Level', l.gain ?? 0, -30, 12, 0.5, `${(l.gain ?? 0) > 0 ? '+' : ''}${(l.gain ?? 0).toFixed(1)} dB`, (v) => set({ gain: v || undefined }, 'Overlay level', 'gain'))}
+              {l.sound && slider('Level', l.gain ?? 0, -30, 12, 0.5, `${(l.gain ?? 0) > 0 ? '+' : ''}${(l.gain ?? 0).toFixed(1)} dB`, (v) => set({ gain: v || undefined }, 'Overlay level', 'gain'), 'Level of this overlay’s sound, −30 to +12 dB')}
               {!l.sound && <p className="hint">Video overlays are silent unless this is on. Solo on a panel or the music silences them.</p>}
             </>
           )}
@@ -446,16 +486,16 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
 
       <h4>Order and copies</h4>
       <div className="row wrap">
-        <button disabled={locked} onClick={() => editLayers('Bring layer forward', (ls) => reorderLayer(ls, l.id, 'up'))}>
+        <button disabled={locked} title={tip('Move this layer one step up, over the layer above it')} onClick={() => editLayers('Bring layer forward', (ls) => reorderLayer(ls, l.id, 'up'))}>
           Forward
         </button>
-        <button disabled={locked} onClick={() => editLayers('Send layer backward', (ls) => reorderLayer(ls, l.id, 'down'))}>
+        <button disabled={locked} title={tip('Move this layer one step down, under the layer below it')} onClick={() => editLayers('Send layer backward', (ls) => reorderLayer(ls, l.id, 'down'))}>
           Backward
         </button>
-        <button disabled={locked} onClick={() => editLayers('Bring layer to front', (ls) => reorderLayer(ls, l.id, 'top'))}>
+        <button disabled={locked} title={tip('Draw this layer over all the others')} onClick={() => editLayers('Bring layer to front', (ls) => reorderLayer(ls, l.id, 'top'))}>
           To front
         </button>
-        <button disabled={locked} onClick={() => editLayers('Send layer to back', (ls) => reorderLayer(ls, l.id, 'bottom'))}>
+        <button disabled={locked} title={tip('Draw this layer under all the others')} onClick={() => editLayers('Send layer to back', (ls) => reorderLayer(ls, l.id, 'bottom'))}>
           To back
         </button>
       </div>
@@ -490,6 +530,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         <button
           className="danger"
           disabled={locked}
+          title={tip('Delete this layer from the project (Undo brings it back)')}
           onClick={() => {
             editLayers('Delete layer', (ls) => removeLayers(ls, new Set([l.id])))
             selectLayer(null)
@@ -506,6 +547,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           <select
             value=""
             disabled={locked}
+            title={tip('Give this layer the position, size and look of a saved preset')}
             onChange={(e) => {
               const pr = presets.find((x) => x.id === e.target.value)
               if (pr) set(presetLook(pr, l), `Layer preset: ${pr.name}`)
@@ -521,10 +563,14 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         </label>
       )}
       <div className="row">
-        <input type="text" placeholder="Preset name" aria-label="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+        <input type="text" placeholder="Preset name" aria-label="Preset name" title="Name for saving this layer’s look; the same name replaces that preset" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
         <button
           disabled={!presetName.trim()}
-          title="Saves position, size, rotation, opacity, fades, blend, and the shape style or animated preset settings, for use in any project"
+          title={
+            presetName.trim()
+              ? 'Saves position, size, rotation, opacity, fades, blend, and the shape style or animated preset settings, for use in any project'
+              : 'Type a preset name first'
+          }
           onClick={() => {
             const look: LayerPreset['look'] = {
               x: l.x,
@@ -549,6 +595,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         {presets.length > 0 && (
           <select
             aria-label="Delete a preset"
+            title="Delete one of your saved layer presets (layers already using it are unchanged)"
             value=""
             onChange={(e) => {
               if (e.target.value) onPresets(presets.filter((x) => x.id !== e.target.value))
@@ -567,6 +614,8 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   )
 }
 
+const LOCKED_TIP = 'This layer is locked; unlock it in the list above to change it'
+
 function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; locked: boolean; onChange: (p: OverlayPreset, coalesce?: boolean) => void }): React.JSX.Element {
   const info = OVERLAY_PRESETS[p.kind]
   return (
@@ -574,7 +623,12 @@ function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; 
       <h4>Animated preset</h4>
       <label className="field">
         <span>Preset</span>
-        <select value={p.kind} disabled={locked} onChange={(e) => onChange({ ...p, kind: e.target.value as OverlayPresetKind, color: undefined })}>
+        <select
+          value={p.kind}
+          disabled={locked}
+          title={locked ? LOCKED_TIP : 'Which animated effect this layer draws'}
+          onChange={(e) => onChange({ ...p, kind: e.target.value as OverlayPresetKind, color: undefined })}
+        >
           {PRESET_KINDS.map((k) => (
             <option key={k} value={k} title={OVERLAY_PRESETS[k].help}>
               {OVERLAY_PRESETS[k].label}
@@ -586,12 +640,20 @@ function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; 
       {info.color && (
         <label className="field">
           <span>Colour</span>
-          <input type="color" value={p.color ?? info.color} disabled={locked} onChange={(e) => onChange({ ...p, color: e.target.value }, true)} />
+          <input type="color" value={p.color ?? info.color} disabled={locked} title={locked ? LOCKED_TIP : 'Main colour of the animation'} onChange={(e) => onChange({ ...p, color: e.target.value }, true)} />
         </label>
       )}
       <label className="field slider">
         <span>Intensity</span>
-        <input type="range" min={0} max={1} step={0.05} value={p.intensity ?? 0.5} disabled={locked} onChange={(e) => onChange({ ...p, intensity: Number(e.target.value) }, true)} />
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={p.intensity ?? 0.5}
+          disabled={locked}
+          title={locked ? LOCKED_TIP : 'How strong or busy the animation is, 0–100 %'}
+          onChange={(e) => onChange({ ...p, intensity: Number(e.target.value) }, true)} />
         <span className="value">{Math.round((p.intensity ?? 0.5) * 100)}%</span>
       </label>
       <label className="field slider">
@@ -603,6 +665,7 @@ function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; 
           step={0.25}
           value={Math.log2(p.speed ?? 1)}
           disabled={locked}
+          title={locked ? LOCKED_TIP : 'Animation speed, from 0.25× to 4×'}
           onChange={(e) => {
             const v = 2 ** Number(e.target.value)
             onChange({ ...p, speed: v === 1 ? undefined : v }, true)
@@ -611,7 +674,7 @@ function PresetFields({ preset: p, locked, onChange }: { preset: OverlayPreset; 
         <span className="value">{(p.speed ?? 1).toFixed(2)}×</span>
       </label>
       <div className="row wrap">
-        <button disabled={locked} title="Another random placement of the same preset" onClick={() => onChange({ ...p, seed: (p.seed ?? 0) + 1 })}>
+        <button disabled={locked} title={locked ? LOCKED_TIP : 'Another random placement of the same preset'} onClick={() => onChange({ ...p, seed: (p.seed ?? 0) + 1 })}>
           Vary
         </button>
       </div>
@@ -627,7 +690,7 @@ function ShapeFields({ shape: s, locked, onChange }: { shape: ShapeStyle; locked
       <h4>Shape</h4>
       <label className="field">
         <span>Shape</span>
-        <select value={s.type} disabled={locked} onChange={(e) => onChange({ ...s, type: e.target.value as ShapeType })}>
+        <select value={s.type} disabled={locked} title={locked ? LOCKED_TIP : 'Change the kind of shape, keeping its colours and position'} onChange={(e) => onChange({ ...s, type: e.target.value as ShapeType })}>
           {SHAPES.map((x) => (
             <option key={x.type} value={x.type}>
               {x.label}
@@ -639,31 +702,31 @@ function ShapeFields({ shape: s, locked, onChange }: { shape: ShapeStyle; locked
         <label className="field">
           <span>Fill</span>
           <span className="row">
-            <input type="checkbox" aria-label="Filled" checked={!!s.fill} disabled={locked} onChange={(e) => onChange({ ...s, fill: e.target.checked ? '#ffffff' : null })} />
-            {s.fill && <input type="color" aria-label="Fill colour" value={s.fill} disabled={locked} onChange={(e) => onChange({ ...s, fill: e.target.value }, true)} />}
+            <input type="checkbox" aria-label="Filled" checked={!!s.fill} disabled={locked} title={locked ? LOCKED_TIP : 'Fill the inside of the shape with a colour'} onChange={(e) => onChange({ ...s, fill: e.target.checked ? '#ffffff' : null })} />
+            {s.fill && <input type="color" aria-label="Fill colour" value={s.fill} disabled={locked} title={locked ? LOCKED_TIP : 'Colour inside the shape'} onChange={(e) => onChange({ ...s, fill: e.target.value }, true)} />}
           </span>
         </label>
       )}
       <label className="field">
         <span>{thin ? 'Colour' : 'Outline'}</span>
         <span className="row">
-          {!thin && <input type="checkbox" aria-label="Outlined" checked={!!s.stroke} disabled={locked} onChange={(e) => onChange({ ...s, stroke: e.target.checked ? '#000000' : null })} />}
+          {!thin && <input type="checkbox" aria-label="Outlined" checked={!!s.stroke} disabled={locked} title={locked ? LOCKED_TIP : 'Draw an outline around the shape'} onChange={(e) => onChange({ ...s, stroke: e.target.checked ? '#000000' : null })} />}
           {(s.stroke || thin) && (
-            <input type="color" aria-label={thin ? 'Colour' : 'Outline colour'} value={s.stroke ?? '#ffffff'} disabled={locked} onChange={(e) => onChange({ ...s, stroke: e.target.value }, true)} />
+            <input type="color" aria-label={thin ? 'Colour' : 'Outline colour'} value={s.stroke ?? '#ffffff'} disabled={locked} title={locked ? LOCKED_TIP : thin ? 'Colour of the line' : 'Colour of the outline'} onChange={(e) => onChange({ ...s, stroke: e.target.value }, true)} />
           )}
         </span>
       </label>
       {(s.stroke || thin) && (
         <label className="field slider">
           <span>Width</span>
-          <input type="range" min={1} max={40} step={1} value={s.strokeWidth} disabled={locked} onChange={(e) => onChange({ ...s, strokeWidth: Number(e.target.value) }, true)} />
+          <input type="range" min={1} max={40} step={1} value={s.strokeWidth} disabled={locked} title={locked ? LOCKED_TIP : 'Line thickness, 1–40 px at 1080 lines (scales with the export size)'} onChange={(e) => onChange({ ...s, strokeWidth: Number(e.target.value) }, true)} />
           <span className="value">{s.strokeWidth} px</span>
         </label>
       )}
       {s.type === 'rect' && (
         <label className="field slider">
           <span>Corners</span>
-          <input type="range" min={0} max={0.5} step={0.01} value={s.radius} disabled={locked} onChange={(e) => onChange({ ...s, radius: Number(e.target.value) }, true)} />
+          <input type="range" min={0} max={0.5} step={0.01} value={s.radius} disabled={locked} title={locked ? LOCKED_TIP : 'Corner rounding, from square (0 %) to fully round (100 %)'} onChange={(e) => onChange({ ...s, radius: Number(e.target.value) }, true)} />
           <span className="value">{Math.round(s.radius * 200)}%</span>
         </label>
       )}

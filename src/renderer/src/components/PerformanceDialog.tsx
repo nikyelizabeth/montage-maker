@@ -96,7 +96,11 @@ function Hardware({ snap, onRetest }: { snap: PerfSnapshot; onRetest: () => void
                 ? `Encoders tested ${new Date(hw.testedAt).toLocaleString()}${hw.fromCache ? ' (re-tested automatically after a driver, GPU or app change)' : ''}.`
                 : ''}
         </span>
-        <button disabled={busy} onClick={onRetest}>
+        <button
+          disabled={busy}
+          title={busy ? 'The hardware check is already running' : 'Checks the graphics hardware again and re-tests each encoder with a 1-second sample'}
+          onClick={onRetest}
+        >
           Test again
         </button>
       </div>
@@ -130,6 +134,7 @@ function NumberField({
         max={max}
         step={step}
         value={value}
+        title={`Whole number from ${min.toLocaleString()} to ${max.toLocaleString()}${step > 1 ? ` (arrows step by ${step})` : ''}. Applies to work started from now on.`}
         onChange={(e) => {
           const n = Number(e.target.value)
           if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, Math.round(n))))
@@ -162,7 +167,7 @@ function BudgetSummary({ b }: { b: Budget }): React.JSX.Element {
   )
 }
 
-function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQuality }): React.JSX.Element {
+export function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQuality }): React.JSX.Element {
   const [last, setLast] = useState<BenchmarkResult | null>(null)
   const [progress, setProgress] = useState<BenchProgress>({ running: false, step: '', fraction: 0 })
   const [error, setError] = useState<string | null>(null)
@@ -202,7 +207,7 @@ function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQual
             <div style={{ width: `${progress.fraction * 100}%` }} />
           </div>
           <div className="row">
-            <button className="danger" onClick={() => void window.api.perf.cancelBenchmark()}>
+            <button className="danger" title="Stops the benchmark and deletes its test media. No result is saved." onClick={() => void window.api.perf.cancelBenchmark()}>
               Cancel benchmark
             </button>
           </div>
@@ -211,7 +216,7 @@ function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQual
         <div className="row">
           <label className="small">
             Quality{' '}
-            <select value={q} onChange={(e) => setQ(e.target.value as OutputQuality)}>
+            <select value={q} title="The export quality level the benchmark measures. It doesn’t change your export settings." onChange={(e) => setQ(e.target.value as OutputQuality)}>
               {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((k) => (
                 <option key={k} value={k}>
                   {QUALITY_LABELS[k]}
@@ -219,7 +224,7 @@ function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQual
               ))}
             </select>
           </label>
-          <button disabled={!hwReady} title={hwReady ? '' : 'Waiting for the encoder tests to finish'} onClick={() => void run()}>
+          <button disabled={!hwReady} title={hwReady ? 'Times the CPU and each working hardware encoder on generated test media (about 1–3 minutes)' : 'Waiting for the encoder tests to finish'} onClick={() => void run()}>
             Run benchmark
           </button>
         </div>
@@ -318,7 +323,15 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
         <section>
           <h3>Mode</h3>
           {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
-            <label key={m} className="mode-option">
+            <label
+              key={m}
+              className="mode-option"
+              title={
+                m === 'custom'
+                  ? 'Set the encoder, files at a time, threads and memory yourself. Starts from what the current mode uses.'
+                  : 'Sets how much of this computer background work may use. Applies to new jobs; never changes export quality.'
+              }
+            >
               <input
                 type="radio"
                 name="perf-mode"
@@ -346,7 +359,11 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
             <div className="custom-box">
               <label className="perf-field">
                 <span>Video encoder</span>
-                <select value={settings.encoder} onChange={(e) => set({ encoder: e.target.value })}>
+                <select
+                  value={settings.encoder}
+                  title="Which encoder makes exported and converted video. Hardware encoders are usually faster; quality and file size can differ from the CPU."
+                  onChange={(e) => set({ encoder: e.target.value })}
+                >
                   <option value="auto">Best working encoder (automatic)</option>
                   <option value="cpu">CPU (x264) only</option>
                   {verified.map((t) => (
@@ -362,6 +379,7 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
                   type="checkbox"
                   checked={settings.hardwareSegments}
                   disabled={settings.encoder === 'cpu'}
+                  title={settings.encoder === 'cpu' ? 'Not available while the encoder is set to CPU only' : 'Uses the hardware encoder for the short clips prepared before the final encode too'}
                   onChange={(e) => set({ hardwareSegments: e.target.checked })}
                 />
                 Also prepare montage clips on the hardware encoder
@@ -423,7 +441,14 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
         <Benchmark hwReady={hw?.state === 'ready'} quality={quality} />
 
         <div className="modal-actions">
-          <button disabled={settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)} onClick={() => onChange({ ...DEFAULT_PERFORMANCE })}>
+          <button
+            disabled={settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)}
+            title={
+              settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)
+                ? 'Already using the Auto settings'
+                : 'Returns every performance setting to Auto. Jobs already queued keep their settings.'
+            }
+            onClick={() => onChange({ ...DEFAULT_PERFORMANCE })}>
             Reset to Auto
           </button>
           <button className="primary" onClick={onClose}>

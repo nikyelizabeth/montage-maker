@@ -15,7 +15,35 @@ import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
-import { serveFile } from './mediaProtocol'
+import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
+import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
+import {
+  changeAreaPassword,
+  createProtectedFolder,
+  createSeparateFolder,
+  dismissAllInterrupted,
+  importInterruptedAgain,
+  lockAllAreas,
+  lockAreas,
+  lockForSleep,
+  newRecoveryKey as newAreaRecoveryKey,
+  recoverArea,
+  setAutoLock,
+  setLockHooks,
+  setStrict,
+  setupShared,
+  startAutoLock,
+  unlockArea
+} from './library/protect'
+import {
+  encryptLibrary,
+  finishMoves,
+  leaveEncryptedMode,
+  planEncryptLibrary,
+  planTransfer,
+  runTransfer,
+  saveUnencryptedCopies
+} from './library/transfer'
 import {
   cancelProxies,
   clearProxies,
@@ -27,7 +55,9 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
-import { cleanStaleWork, makeWorkDir, workRoot } from './work'
+import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
+import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
+import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
 import { effectiveArrangement } from '../shared/montage/effects'
 import type { Loudness } from '../shared/montage/audio'
@@ -45,14 +75,25 @@ import {
   addRenderJob,
   cancelJob,
   changeJobOutputDir,
+  closeProjectJobs,
   continueOnCpu,
+  isLegacyExport,
+  setOutputDelivery,
+  openProjectJobs,
+  protectProjectJobs,
+  projectJobsActive,
+  unprotectProjectJobs,
   exportTargets,
   holdQueue,
   initJobs,
   jobOutputs,
+  onJobDone,
+  renderOutputs,
   jobProblems,
   listJobs,
+  lockPausedCount,
   pauseJob,
+  pauseJobsReading,
   queueAhead,
   removeJob,
   renderActive,
@@ -62,15 +103,73 @@ import {
   retryJob,
   saveJobsNow,
   addSplitJob,
-  splitEstimate
+  splitEstimate,
+  jobsRunning
 } from './jobs'
-import { probeSplitSource } from './split'
-import { cleanSplitSettings } from '../shared/split'
+import { probeSplitSource, sourceProblem } from './split'
+import { cleanSplitSettings, type SplitSettings } from '../shared/split'
+import { APP_DOMAIN, keyring } from './keyring'
+import { ProjectLockedError } from './projectFile'
 import {
+  changeProjectPassword,
+  newProjectRecoveryKey,
+  openProjectIds,
+  protectProject,
+  readProject,
+  readSession,
+  recoverProjectFile,
+  recoverSession,
+  unlockProjectFile,
+  unlockSession,
+  unprotectProject,
+  writeProtectedProject,
+  writeSession,
+  type ReadProject,
+  type SessionRead
+} from './projects'
+import {
+  addOutputs,
+  cancelImport,
+  checkLibraryMissing,
+  collectSources,
+  configureLibrary,
+  createLibrary,
+  currentLibrary,
+  emptyRemoved,
+  libraryDir,
+  libraryDirChanged,
+  onLibraryChange,
+  recordProjectUse,
+  relinkAssets,
+  runOp,
+  snapshot as librarySnapshot,
+  startImport,
+  findDuplicates,
+  findPathDuplicates,
+  forgetPathHashes,
+  libraryBusy,
+  setMaintenance,
+  type ImportHow
+} from './library/service'
+import { deliverOutputs, libraryOutput, prepareOutputs } from './library/outputs'
+import {
+  configurePreparation,
+  forgetSteps,
+  kickPreparation,
+  prepareNow,
+  prioritize,
+  setPlaybackActive,
+  setPrepPolicy,
+  stopPreparation
+} from './library/prepare'
+import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
+import {
+  getDataKey,
   getSecurityState,
   initSecurity,
   isEncrypted,
   isLocked,
+  lastActivityAt,
   lock,
   lockOnMinimizeEnabled,
   newRecoveryKey,
@@ -85,6 +184,9 @@ import {
   unlock
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { checkFolder } from './setupCheck'
+import { demoDir, prepareDemo } from './demo'
+import { draftFrom, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
@@ -96,13 +198,11 @@ import {
   encryptAll,
   isThumbnailPath,
   proxiesDir,
-  readAppJson,
   readProjectFile,
   readThumbnail,
   renderCacheDir,
   thumbsDir,
   updateWipeIndex,
-  writeAppJson,
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
@@ -110,7 +210,7 @@ import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/m
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
-import type { ConvertRequestItem, EstimateReply, RenderCheck, SampleReply } from '../shared/jobs'
+import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
   AUDIO_EXTS,
@@ -118,6 +218,10 @@ import {
   IMAGE_EXTS,
   VIDEO_EXTS,
   type AppSettings,
+  type AudioTrack,
+  type MediaItem,
+  type LockedProjectFile,
+  type LockedSession,
   type LockMode,
   type OpenedProject,
   type Project,
@@ -163,8 +267,16 @@ let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWi
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
+const prepPause = (): 'locked' | 'job' | null => (isLocked() ? 'locked' : jobsRunning() ? 'job' : null)
+
 async function ensureSettings(): Promise<AppSettings | null> {
-  if (!settings) settings = await loadSettings()
+  if (!settings) {
+    settings = await loadSettings()
+    if (settings) {
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause })
+      if (!isLocked()) kickPreparation()
+    }
+  }
   return settings
 }
 
@@ -173,12 +285,67 @@ async function sendPendingProject(): Promise<void> {
   const file = pendingProjectArg
   pendingProjectArg = null
   try {
-    const project = normalizeProject((await readProjectFile(file)) as Partial<Project>)
-    win.webContents.send('project:loaded', { project, filePath: file } satisfies OpenedProject)
-    await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    win.webContents.send('project:loaded', await openProjectFile(file))
   } catch {
     // Not a readable project file; start empty.
   }
+}
+
+/** Protected project files that asked for their password; only these can be unlocked by path. */
+const lockedFiles = new Set<string>()
+
+async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
+  try {
+    return await openedProject(file, await readProject(file))
+  } catch (err) {
+    if (!(err instanceof ProjectLockedError)) throw err
+    lockedFiles.add(file)
+    return { locked: { filePath: file, recovery: !!err.record.recovery } }
+  }
+}
+
+async function openedProject(file: string, read: ReadProject): Promise<OpenedProject> {
+  const project = normalizeProject(read.value as Partial<Project>)
+  await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+  void noteLibraryUse(file, project, !!read.protection)
+  if (read.protection) openProjectJobs(read.protection.id)
+  lockedFiles.delete(file)
+  return { project, filePath: file, protection: read.protection }
+}
+
+/**
+ * Remembers which Library assets a saved or opened project uses (for "used in" and safe removal).
+ * A project with its own password is recorded only in protected folders' (encrypted) indexes.
+ */
+async function noteLibraryUse(file: string, project: Project, protectedProject = false): Promise<void> {
+  const ids = [...project.media, ...project.audio, ...(project.layerMedia ?? [])].flatMap((m) => (m.assetId ? [m.assetId] : []))
+  const name = path.basename(file).replace(/(\.montage)?\.json$/i, '')
+  await recordProjectUse(file, name, [...new Set(ids)], isEncrypted() || protectedProject).catch(() => {})
+}
+
+/** The window writes its latest autosave now (before a project key is dropped). */
+let flushed: (() => void) | null = null
+function flushWindow(): Promise<void> {
+  if (!win || win.isDestroyed()) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      flushed = null
+      resolve()
+    }
+    const timer = setTimeout(done, 3000)
+    flushed = done
+    win!.webContents.send('project:flush')
+  })
+}
+
+/** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
+async function lockProjects(ids: string[]): Promise<void> {
+  if (!ids.length) return
+  await flushWindow()
+  for (const id of ids) await closeProjectJobs(id)
+  keyring.lock(ids)
+  if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
 }
 
 function createWindow(): void {
@@ -205,6 +372,8 @@ function createWindow(): void {
   })
   // The hidden text renderer would otherwise keep the app alive after the main window closes.
   win.on('closed', closeTextWorker)
+  // Windows signing out or shutting down: drop keys and remove temporary decrypted copies first.
+  win.on('session-end', () => void shutDown())
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -222,6 +391,23 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** A Library destination as sent by the window (null: not added to the Library). */
+function outputChoice(v: unknown): LibraryOutputChoice | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  return { folderId: typeof o['folderId'] === 'string' ? o['folderId'] : null, keepFile: o['keepFile'] !== false }
+}
+
+/** Split / Trim pieces go to the folder chosen in setup when the window didn't choose one. */
+const splitDefaults = (s: SplitSettings, current: AppSettings): SplitSettings => (s.dir || !current.folders?.split ? s : { ...s, dir: current.folders.split })
+
+/** A project's password record as sent back by the window. */
+function projectRecord(v: unknown): DomainRecord {
+  const r = v as DomainRecord | null
+  if (!r || r.kind !== 'project' || !/^[0-9a-f]{32}$/.test(String(r.id)) || r.id === APP_DOMAIN || !r.wrap) throw new Error('This project has no password.')
+  return r
+}
 
 /** The Export dialog's request, checked field by field (it comes from the renderer). */
 function exportRequest(v: unknown): ExportRequest {
@@ -251,11 +437,26 @@ function exportRequest(v: unknown): ExportRequest {
 
 function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
-  handle('settings:set', async (_e, next: AppSettings) => {
+  handle('settings:set', async (_e, incoming: AppSettings) => {
+    // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
+    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
+    // Only the known setup choices are kept (never anything typed into a password field).
+    next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
   })
+  handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
+  handle('demo:prepare', () => prepareDemo())
+  handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: str(title).slice(0, 200),
+      ...(current ? { defaultPath: str(current) } : {}),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('setup:info', () => ({ workDir: workRoot(), documents: app.getPath('documents'), libraryDir: libraryDir() }))
   handle('settings:chooseOutputDir', async () => {
     const current = (await ensureSettings()) ?? defaultSettings()
     const res = await dialog.showOpenDialog(win!, {
@@ -270,17 +471,27 @@ function registerIpc(): void {
     return settings.outputDir
   })
 
-  handle('session:get', async () => {
-    const raw = await readAppJson<unknown>('session')
-    if (!raw) return null
+  const sessionFrom = async (read: SessionRead | null): Promise<SessionData | LockedSession | null> => {
+    if (!read) return null
+    if ('locked' in read) return { lockedProject: { recovery: !!read.locked.recovery } }
     const current = (await ensureSettings()) ?? defaultSettings()
-    const session = normalizeSession(raw, current.render)
+    const session = normalizeSession(read.raw, current.render)
     // The next autosave rewrites it in the new format; keep the old one first.
-    if ((raw as { version?: number }).version !== session?.version) await backupAppFile('session')
-    return session
+    if (!read.protection && (read.raw as { version?: number }).version !== session?.version) await backupAppFile('session')
+    if (session && read.protection) openProjectJobs(read.protection.id)
+    return session && { ...session, protection: read.protection }
+  }
+  handle('session:get', async () => sessionFrom(await readSession()))
+  handle('session:unlock', async (_e, password: string) => {
+    const read = await unlockSession(str(password))
+    return read && !('locked' in read) ? sessionFrom(read) : { error: 'That password isn’t right.' }
+  })
+  handle('session:recover', async (_e, recoveryKey: string, next: string) => {
+    const read = await recoverSession(str(recoveryKey), str(next))
+    return read ? sessionFrom(read) : { error: 'That recovery key isn’t right.' }
   })
   handle('session:set', async (_e, data: SessionData) => {
-    await writeAppJson('session', data, true)
+    await writeSession(data)
     const p = data.project
     await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
@@ -383,7 +594,8 @@ function registerIpc(): void {
     const inside = (dir: string): boolean =>
       paths.some((p) => path.resolve(p).toLowerCase().startsWith(path.resolve(dir).toLowerCase()))
     // The output folder is skipped unless the user explicitly picked something inside it.
-    const exclude = [app.getPath('userData'), workRoot(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
+    // The app's own data is never imported, except the demo project's generated media when that is what was asked for.
+    const exclude = [...(inside(demoDir()) ? [] : [app.getPath('userData')]), workRoot(), libraryDir(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
     void scanPaths(scanId, paths, recursive, exclude, abort.signal, {
       onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('scan:progress', p),
       onPage: (p) => !e.sender.isDestroyed() && e.sender.send('scan:page', p)
@@ -405,14 +617,242 @@ function registerIpc(): void {
     return relink(items, res.filePaths[0], new AbortController().signal)
   })
 
+  handle('library:snapshot', () => librarySnapshot())
+  handle('library:create', async () => {
+    await createLibrary()
+    return librarySnapshot()
+  })
+  handle('library:chooseDir', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Library folder (an existing Library there is opened; nothing is moved)',
+      defaultPath: libraryDir(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const current = await ensureSettings()
+    if (!current) return null
+    // A restored copy shares its areas' ids with the original: start the other folder locked.
+    await lockAllAreas()
+    settings = { ...current, libraryDir: res.filePaths[0] }
+    await saveSettings(settings)
+    stopPreparation()
+    libraryDirChanged()
+    return res.filePaths[0]
+  })
+  handle('library:op', async (_e, op: LibraryOp) => {
+    const r = await runOp(op)
+    return { error: r.error, created: r.created }
+  })
+  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep') => {
+    if (how !== 'reference' && how !== 'copy') throw new Error('Choose reference or copy.')
+    return startImport(
+      paths.map(str),
+      how,
+      folderId ? str(folderId) : null,
+      !!recursive,
+      'import',
+      (p) => {
+        if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
+      },
+      dupes === 'keep' ? 'keep' : 'skip'
+    )
+  })
+  handle('library:setPolicy', async (_e, p: PrepPolicy) => {
+    if (!PREP_POLICIES.some((x) => x.id === p)) throw new Error('Unknown preparation setting.')
+    const current = await ensureSettings()
+    if (current) {
+      current.preparation = p
+      await saveSettings(current)
+    }
+    await setPrepPolicy(p)
+  })
+  handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:playing', (_e, on: boolean) => setPlaybackActive(!!on))
+  let dupSearch: AbortController | null = null
+  handle('library:findDuplicates', async (e, scope: string[] | null) => {
+    dupSearch?.abort()
+    const ac = (dupSearch = new AbortController())
+    try {
+      return await findDuplicates(Array.isArray(scope) ? scope.map(str) : null, ac.signal, (done, total) => {
+        if (!e.sender.isDestroyed()) e.sender.send('library:dupProgress', { done, total })
+      })
+    } finally {
+      if (dupSearch === ac) dupSearch = null
+    }
+  })
+  handle('library:cancelDuplicates', () => dupSearch?.abort(), true)
+  handle('library:pathDuplicates', async (_e, paths: string[]) => {
+    dupSearch?.abort()
+    const ac = (dupSearch = new AbortController())
+    try {
+      return await findPathDuplicates((Array.isArray(paths) ? paths : []).map(str), ac.signal)
+    } finally {
+      if (dupSearch === ac) dupSearch = null
+    }
+  })
+  handle('library:cancelImport', (_e, id: number) => cancelImport(Number(id)), true)
+  handle('library:checkMissing', () => checkLibraryMissing())
+  handle('library:relink', async (_e, ids: string[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Find moved Library files in…', properties: ['openDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return relinkAssets(ids.map(str), res.filePaths[0])
+  })
+  handle('library:emptyRemoved', () => emptyRemoved())
+
+  // Backups, restores and moves copy the Library folder byte for byte (nothing is decrypted).
+  let copying: AbortController | null = null
+  const switchable = new Set<string>()
+  const copyProgress = (e: Electron.IpcMainInvokeEvent) => (p: CopyProgress) => {
+    if (!e.sender.isDestroyed()) e.sender.send('library:copyProgress', p)
+  }
+  const pickFolder = async (title: string): Promise<string | null> => {
+    const res = await dialog.showOpenDialog(win!, { title, properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  }
+  /** Runs a whole-Library copy with nothing else changing the Library meanwhile. */
+  const exclusiveCopy = async <T>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    if (copying) throw new Error('A Library backup, restore or move is already running.')
+    if (libraryBusy()) throw new Error('Wait for the Library’s imports and moves to finish first.')
+    const free = await freeBytes(parent)
+    if (free < needBytes * 1.05 + 50e6) throw new Error(`Not enough free space there (about ${(needBytes / 1e9).toFixed(1)} GB needed, ${(free / 1e9).toFixed(1)} GB free).`)
+    copying = new AbortController()
+    setMaintenance(why)
+    stopPreparation()
+    try {
+      return await fn(copying.signal)
+    } finally {
+      copying = null
+      setMaintenance(null)
+      kickPreparation()
+    }
+  }
+  const librarySize = async (root: string): Promise<number> => (await libraryFiles(root)).reduce((n, f) => n + f.size, 0)
+  handle('library:cancelCopy', () => copying?.abort())
+  handle('library:backup', async (e) => {
+    const s = await currentLibrary()
+    if (!s) throw new Error('There is no Library to back up.')
+    const parent = await pickFolder('Folder to save the Library backup in')
+    if (!parent) return null
+    return exclusiveCopy('The Library is being backed up. Try again when that has finished.', await librarySize(s.root), parent, (signal) =>
+      backupLibrary(s.root, parent, signal, copyProgress(e))
+    )
+  })
+  handle('library:checkBackup', async (e): Promise<BackupCheck | null> => {
+    const dir = await pickFolder('Choose the Library backup folder')
+    if (!dir) return null
+    const { manifest, problems } = await verifyBackup(dir, undefined, copyProgress(e))
+    return { dir, createdAt: manifest.createdAt, mode: manifest.mode, areas: manifest.areas, files: manifest.files.length, bytes: manifest.files.reduce((n, f) => n + f.size, 0), problems }
+  })
+  handle('library:restore', async (e, dir: string) => {
+    const from = str(dir)
+    const { manifest } = await verifyBackup(from, undefined, () => {})
+    const parent = await pickFolder('Folder to restore the Library into (a new folder is made there)')
+    if (!parent) return null
+    const bytes = manifest.files.reduce((n, f) => n + f.size, 0)
+    const r = await exclusiveCopy('A Library backup is being restored. Try again when that has finished.', bytes, parent, (signal) => restoreBackup(from, parent, signal, copyProgress(e)))
+    switchable.add(path.resolve(r.dir).toLowerCase())
+    return r
+  })
+  /** Uses a Library folder restored or copied in this session; the previous folder is left as it is. */
+  const switchLibrary = async (dir: string): Promise<void> => {
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    await lockAllAreas()
+    settings = { ...current, libraryDir: dir }
+    await saveSettings(settings)
+    stopPreparation()
+    libraryDirChanged()
+    kickPreparation()
+  }
+  handle('library:switchTo', async (_e, dir: string) => {
+    const d = str(dir)
+    if (!switchable.has(path.resolve(d).toLowerCase())) throw new Error('Only a Library just restored or moved here can be opened this way.')
+    await switchLibrary(d)
+    return d
+  })
+  handle('library:move', async (e) => {
+    const s = await currentLibrary()
+    if (!s) throw new Error('There is no Library to move.')
+    if (jobsRunning()) throw new Error('Wait for running jobs to finish (or pause them) before moving the Library.')
+    const parent = await pickFolder('Folder to move the Library into (a new folder is made there)')
+    if (!parent) return null
+    const from = s.root
+    const r = await exclusiveCopy('The Library is being moved. Try again when that has finished.', await librarySize(from), parent, (signal) =>
+      copyLibraryTo(from, parent, signal, copyProgress(e))
+    )
+    // Only once the copy is complete and checked does the app use it; the old folder stays as it was.
+    await switchLibrary(r.dir)
+    return { ...r, from }
+  })
+  // Passwords pass through here to the key derivation only; they are never stored or logged.
+  handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
+  // `domain` null is the shared protected area; otherwise a folder with its own password.
+  const area = (d: unknown): string | null => (d ? str(d) : null)
+  handle('library:protectUnlock', (_e, password: string, domain: string | null) => unlockArea(area(domain), str(password)))
+  handle('library:protectRecover', (_e, recoveryKey: string, next: string, domain: string | null) =>
+    recoverArea(area(domain), str(recoveryKey), str(next))
+  )
+  handle('library:protectChangePassword', (_e, current: string, next: string, domain: string | null) =>
+    changeAreaPassword(area(domain), str(current), str(next))
+  )
+  handle('library:protectNewRecoveryKey', (_e, domain: string | null) => newAreaRecoveryKey(area(domain)))
+  handle('library:protectLock', (_e, domains: string[]) => lockAreas(Array.isArray(domains) ? domains.map(str) : []))
+  handle('library:protectLockAll', () => lockAllAreas())
+  handle('library:setAutoLock', (_e, a: { idleMinutes: number; onSleep: boolean }) =>
+    setAutoLock({ idleMinutes: Number(a?.idleMinutes) || 0, onSleep: !!a?.onSleep })
+  )
+  handle('library:newProtectedFolder', (_e, name: string, parent: string | null) => createProtectedFolder(str(name), parent ? str(parent) : null))
+  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: string, recovery: boolean) =>
+    createSeparateFolder(str(name), parent ? str(parent) : null, str(password), !!recovery)
+  )
+  handle('library:setStrict', async (_e, on: boolean) => {
+    await setStrict(!!on)
+    // Steps skipped under strict mode are done once it's off.
+    if (!on) await forgetSteps([])
+  })
+  handle('library:importInterrupted', (e) =>
+    importInterruptedAgain((p) => {
+      if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
+    })
+  )
+  handle('library:dismissInterrupted', () => dismissAllInterrupted())
+  handle('library:collect', (e, items: (MediaItem | AudioTrack)[], folderId: string) =>
+    collectSources(Array.isArray(items) ? items.filter((i) => i && typeof i.path === 'string') : [], str(folderId), (done, total) => {
+      if (!e.sender.isDestroyed()) e.sender.send('library:collectProgress', { done, total })
+    })
+  )
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(str) : [])
+  const kindOf = (v: unknown): 'move' | 'copy' => (v === 'copy' ? 'copy' : 'move')
+  const progressTo = (e: Electron.IpcMainInvokeEvent) => (p: TransferProgress) => {
+    if (!e.sender.isDestroyed()) e.sender.send('library:transferProgress', p)
+  }
+  handle('library:planTransfer', (_e, list: string[], folderId: string | null, kind: string) => planTransfer(ids(list), folderId ? str(folderId) : null, kindOf(kind)))
+  handle('library:transfer', (e, list: string[], folderId: string | null, kind: string) =>
+    runTransfer(ids(list), folderId ? str(folderId) : null, kindOf(kind), progressTo(e))
+  )
+  handle('library:planEncrypt', () => planEncryptLibrary())
+  handle('library:encrypt', (e) => encryptLibrary(progressTo(e)))
+  handle('library:leaveEncrypted', () => leaveEncryptedMode())
+  handle('library:saveCopies', async (e, list: string[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Save unencrypted copies in…', properties: ['openDirectory', 'createDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dir = res.filePaths[0]
+    if (path.resolve(dir).toLowerCase().startsWith(path.resolve(libraryDir()).toLowerCase())) return { error: 'Choose a folder outside the Library.' }
+    return saveUnencryptedCopies(ids(list), dir, progressTo(e))
+  })
+
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
-  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null } = {}) => {
+  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
     const plain = !!opts.plain
+    const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
+    if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
+      const projects = (await ensureSettings())?.folders?.projects
       const res = await dialog.showSaveDialog(win!, {
         title: plain ? 'Save unencrypted copy' : 'Save project',
-        defaultPath: opts.filePath ?? 'My Montage.montage.json',
+        defaultPath: opts.filePath ?? (projects ? path.join(projects, 'My Montage.montage.json') : 'My Montage.montage.json'),
         filters: [{ name: 'Montage project', extensions: ['json'] }]
       })
       if (res.canceled || !res.filePath) return null
@@ -422,36 +862,91 @@ function registerIpc(): void {
       const old = await readProjectFile(file).catch(() => null)
       if (old === null || isLegacyProject(old)) await backupProjectFile(file)
     }
-    await writeProjectFile(file, project, plain)
+    if (protection) await writeProtectedProject(file, project, protection)
+    else await writeProjectFile(file, project, plain)
     await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    if (!plain) void noteLibraryUse(file, project, !!protection)
     return file
   })
-  handle('project:open', async (): Promise<OpenedProject | null> => {
+  handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
+    const projects = (await ensureSettings())?.folders?.projects
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
+      ...(projects ? { defaultPath: projects } : {}),
       properties: ['openFile'],
       filters: [{ name: 'Montage project', extensions: ['json'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
-    const project = normalizeProject((await readProjectFile(res.filePaths[0])) as Partial<Project>)
-    await updateWipeIndex({ addProjects: [res.filePaths[0]], media: project.media.map((m) => m.path) })
-    return { project, filePath: res.filePaths[0] }
+    return openProjectFile(res.filePaths[0])
   })
 
   /** Only files already in the recent list can be opened this way. */
-  handle('project:openRecent', async (_e, file: string): Promise<OpenedProject | { error: string; gone?: boolean }> => {
+  handle('project:openRecent', async (_e, file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => {
     const current = (await ensureSettings()) ?? defaultSettings()
     const target = str(file)
     if (!current.ui.recent.includes(target)) return { error: 'That project is no longer in the recent list.', gone: true }
     if (!existsSync(target)) return { error: 'That project file no longer exists.', gone: true }
     try {
-      const project = normalizeProject((await readProjectFile(target)) as Partial<Project>)
-      await updateWipeIndex({ addProjects: [target], media: project.media.map((m) => m.path) })
-      return { project, filePath: target }
+      return await openProjectFile(target)
     } catch (err) {
       return { error: (err as Error).message }
     }
   })
+
+  // ---------- projects with their own password ----------
+  const wrongPassword = { error: 'That password isn’t right.' }
+  handle('project:unlockFile', async (_e, file: string, password: string) => {
+    const target = str(file)
+    if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
+    const read = await unlockProjectFile(target, str(password))
+    return read ? openedProject(target, read) : wrongPassword
+  })
+  handle('project:recoverFile', async (_e, file: string, recoveryKey: string, next: string) => {
+    const target = str(file)
+    if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
+    const read = await recoverProjectFile(target, str(recoveryKey), str(next))
+    return read ? openedProject(target, read) : { error: 'That recovery key isn’t right.' }
+  })
+  handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
+    const file = filePath ? str(filePath) : null
+    const made = await protectProject(str(password), !!recovery, file)
+    await protectProjectJobs(made.record.id, file)
+    return made
+  })
+  handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
+    const r = projectRecord(record)
+    if (!(await unprotectProject(r, str(password), filePath ? str(filePath) : null))) return wrongPassword
+    unprotectProjectJobs(r.id)
+    return { ok: true }
+  })
+  /**
+   * The window moved on from a protected project (another project, or its password was removed):
+   * its key is dropped, unless exports of it are still to finish (they hold it until the app locks).
+   */
+  handle('project:forget', async (_e, id: string) => {
+    const target = str(id)
+    if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+    await closeProjectJobs(target)
+    keyring.lock([target])
+  })
+  handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
+    const updated = await changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null)
+    return updated ? { record: updated } : wrongPassword
+  })
+  handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null))
+  handle('project:lock', (_e, id: string) => lockProjects(openProjectIds().filter((x) => x === str(id))))
+  /** The window's answer to `project:flush`; works while the app is locking, for protected autosaves only. */
+  handle(
+    'project:flushed',
+    async (_e, data: SessionData | null) => {
+      try {
+        if (data?.protection && keyring.isUnlocked(data.protection.id, 'project')) await writeSession(data)
+      } finally {
+        flushed?.()
+      }
+    },
+    true
+  )
 
   handle('storage:info', async (): Promise<StorageInfo> => {
     const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
@@ -467,9 +962,13 @@ function registerIpc(): void {
     if (kind === 'renderCache') {
       if (renderActive()) return { ok: false, error: 'An export that is rendering or paused still uses these clips. Let it finish, or remove it in Jobs, first.' }
       await clearRenderCache()
-    } else if (kind === 'proxies') await clearProxies()
-    else if (kind === 'thumbnails') await clearThumbnails()
-    else if (kind === 'backups') await clearBackups()
+    } else if (kind === 'proxies') {
+      await clearProxies()
+      await forgetSteps(['proxy', 'wave'])
+    } else if (kind === 'thumbnails') {
+      await clearThumbnails()
+      await forgetSteps(['thumb'])
+    } else if (kind === 'backups') await clearBackups()
     else return { ok: false, error: 'Unknown item.' }
     return { ok: true }
   })
@@ -549,18 +1048,37 @@ function registerIpc(): void {
     }
   })
   handle('estimate:cancelSample', () => sampling?.abort(), true)
-  handle('jobs:addRender', async (_e, project: Project, skippedInputs: string[], request?: unknown) => {
-    const current = (await ensureSettings()) ?? defaultSettings()
-    await updateWipeIndex({ outputDir: current.outputDir })
-    return addRenderJob(project, current.outputDir, (skippedInputs ?? []).map(str), request === undefined ? undefined : exportRequest(request))
-  })
+  handle(
+    'jobs:addRender',
+    async (_e, project: Project, skippedInputs: string[], request?: unknown, protectedBy?: string | null, projectFile?: string | null, library?: unknown) => {
+      const current = (await ensureSettings()) ?? defaultSettings()
+      const out = await libraryOutput(outputChoice(library), !!protectedBy)
+      if (!out.dir) await updateWipeIndex({ outputDir: current.outputDir })
+      const req = request === undefined || request === null ? undefined : exportRequest(request)
+      return addRenderJob(
+        project,
+        out.dir ?? current.outputDir,
+        (skippedInputs ?? []).map(str),
+        req,
+        protectedBy ? str(protectedBy) : null,
+        projectFile ? str(projectFile) : null,
+        out.library
+      )
+    }
+  )
   handle('export:targets', async (_e, project: Project, request: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
     return exportTargets(normalizeProject(project), current.outputDir, exportRequest(request))
   })
-  handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null) => {
+  handle('jobs:addConvert', async (_e, items: ConvertRequestItem[], s: ConvertSettings, sample: number | null, library?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
-    return addConvertJob(items, s, current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null)
+    try {
+      const out = await libraryOutput(outputChoice(library), false)
+      const root = out.dir ? path.join(out.dir, 'Converted') : (current.folders?.convert ?? path.join(current.outputDir, 'Converted'))
+      return addConvertJob(items, s, root, sample ? Math.max(1, Math.floor(sample)) : null, out.library)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
   })
   handle('split:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -582,8 +1100,8 @@ function registerIpc(): void {
       const src = await probeSplitSource(str(file))
       if (!src.streams.some((s) => s.type === 'video' || s.type === 'audio')) return { error: 'This file has no video or sound.' }
       return { source: src }
-    } catch {
-      return { error: 'The file can’t be read as video or sound.' }
+    } catch (err) {
+      return { error: sourceProblem(err) }
     }
   })
   /** One split estimate per window at a time, like export estimates. */
@@ -594,7 +1112,7 @@ function registerIpc(): void {
     estimating.set(key, abort)
     try {
       const current = (await ensureSettings()) ?? defaultSettings()
-      const reply = await splitEstimate(str(file), cleanSplitSettings(raw), current.outputDir, abort.signal)
+      const reply = await splitEstimate(str(file), splitDefaults(cleanSplitSettings(raw), current), current.outputDir, abort.signal)
       return abort.signal.aborted ? { token, stale: true } : { token, ...reply }
     } catch (err) {
       if (abort.signal.aborted) return { token, stale: true }
@@ -603,9 +1121,15 @@ function registerIpc(): void {
       if (estimating.get(key) === abort) estimating.delete(key)
     }
   })
-  handle('jobs:addSplit', async (_e, file: string, raw: unknown) => {
+  handle('jobs:addSplit', async (_e, file: string, raw: unknown, library?: unknown) => {
     const current = (await ensureSettings()) ?? defaultSettings()
-    return addSplitJob(str(file), cleanSplitSettings(raw), current.outputDir)
+    try {
+      const out = await libraryOutput(outputChoice(library), false)
+      const s = cleanSplitSettings(raw)
+      return addSplitJob(str(file), out.dir ? { ...s, dir: null } : splitDefaults(s, current), out.dir ?? current.outputDir, out.library)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
   })
   handle('convert:chooseDestination', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })
@@ -644,6 +1168,19 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  keyring.setAppKeySource(getDataKey)
+  configureLibrary(() => settings?.libraryDir)
+  onLibraryChange(() => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('library:changed')
+    if (!isLocked()) kickPreparation()
+  })
+  configurePreparation({ policy: 'balanced', pauseReason: prepPause })
+  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs })
+  // Exports queued before Library destinations were chosen keep the old behaviour: listed as references.
+  onJobDone((id, type) => {
+    // Not for projects with their own password: the plain index would tie their exports to the Library.
+    if (type === 'render' && isLegacyExport(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
+  })
   initSecurity({
     onChange: (state) => {
       win?.webContents.send('security:changed', state)
@@ -654,14 +1191,28 @@ app.whenReady().then(async () => {
         void forgetMeta()
         forgetPerfHistory()
         closeTextWorker()
+        stopPreparation()
+        forgetPathHashes()
+        // Locking the app locks protected Library folders too: jobs reading them pause first, then
+        // keys are zeroed and temporary copies removed. Protected projects autosave and lock too.
+        void lockAllAreas()
+          .finally(() => lockProjects(openProjectIds()))
+          .finally(() => {
+            keyring.lockAll()
+            void clearStaging()
+          })
         // Proxies are plain copies of private media, so with encryption on they don't survive a lock.
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
       } else {
         void sendPendingProject()
         void flushHardwareCache()
-        void ensureSettings().then(() => {
+        void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause })
+          // With encryption on, preview copies and sound outlines last one session.
+          if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
+          kickPreparation()
           return resumeQueue()
         })
       }
@@ -682,6 +1233,9 @@ app.whenReady().then(async () => {
   })
   await ensureSettings()
   void cleanStaleWork()
+  // Temporary decrypted copies left by a crash; strict mode is read from the Library each time.
+  await cleanStaleStaging()
+  configureAccess({ strict: async () => (await currentLibrary())?.manifest.strict ?? false })
   // Cached segments and proxies are plain video, so with encryption on they never outlive a session.
   if (isEncrypted()) {
     await clearRenderCache()
@@ -705,15 +1259,44 @@ app.whenReady().then(async () => {
   initBenchmark((p) => {
     if (win && !win.isDestroyed()) win.webContents.send('bench:progress', p)
   })
-  // Locking the computer or sleeping always locks the app when a lock is set.
-  powerMonitor.on('lock-screen', lock)
-  powerMonitor.on('suspend', lock)
+  // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
+  // unless their auto-lock setting says otherwise.
+  const sleeping = (): void => {
+    lock()
+    void lockForSleep()
+  }
+  powerMonitor.on('lock-screen', sleeping)
+  powerMonitor.on('suspend', sleeping)
+  setLockHooks({
+    locking: (domains) => {
+      if (win && !win.isDestroyed()) win.webContents.send('library:locked', domains)
+    },
+    pauseJobs: pauseJobsReading,
+    waitingJobs: lockPausedCount
+  })
+  startAutoLock(lastActivityAt)
+  // Moves into the unencrypted index that an interruption left half done.
+  void finishMoves().catch(() => {})
   protocol.handle('media', async (req) => {
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {
       if (isLocked()) return new Response(null, { status: 403 })
       const data = await readThumbnail(filePath).catch(() => null)
-      return data ? new Response(new Uint8Array(data), { headers: { 'content-type': 'image/jpeg' } }) : new Response(null, { status: 404 })
+      return data ? new Response(new Uint8Array(data), { headers: decryptedHeaders('image/jpeg') }) : new Response(null, { status: 404 })
+    }
+    // Encrypted Library items and their encrypted thumbnails / preview copies are decrypted as they're read.
+    if (isProtectedPath(filePath) || filePath.endsWith('.mmenc')) {
+      if (isLocked()) return new Response(null, { status: 403 })
+      const r = isProtectedPath(filePath) ? await resolveProtected(filePath) : null
+      if (isProtectedPath(filePath) && !r) return new Response(null, { status: 403 })
+      // Derived `.mmenc` files are decrypted only where the Library keeps them, not anywhere on disk.
+      if (!r) {
+        const lib = await currentLibrary()
+        if (!lib || !isInsideAny(filePath, [path.join(lib.root, 'cache'), path.join(lib.root, 'objects')])) return new Response(null, { status: 403 })
+      }
+      const reader = await openEncrypted(r ? r.file : filePath).catch(() => null)
+      if (!reader) return new Response(null, { status: 403 })
+      return serveReader(req, reader, r ? r.a.originalName : filePath.slice(0, -'.mmenc'.length))
     }
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
@@ -729,13 +1312,38 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', () => {
-  cancelBenchmark()
-  sampling?.abort()
-  closeTextWorker()
-  const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
-  void Promise.all([saveJobsNow(), flushMeta(), proxies]).finally(() => {
+/**
+ * Everything that must happen before the app ends, however it ends (window closed, an explicit quit, Windows
+ * signing out or shutting down): keys dropped, jobs saved and stopped, temporary decrypted copies removed.
+ * Runs once; copies a process still holds are removed at the next start.
+ */
+let shutdown: Promise<void> | null = null
+let shutdownDone = false
+function shutDown(): Promise<void> {
+  shutdown ??= (async () => {
+    keyring.lockAll()
+    cancelBenchmark()
+    sampling?.abort()
+    closeTextWorker()
+    const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
+    await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()
+    await clearStaging().catch(() => {})
+  })().finally(() => {
+    shutdownDone = true
+  })
+  return shutdown
+}
+
+app.on('window-all-closed', () => {
+  void shutDown().finally(() => {
     if (process.platform !== 'darwin') app.quit()
   })
+})
+
+// A quit that didn't come from closing the window waits for the same clean-up.
+app.on('before-quit', (e) => {
+  if (shutdownDone) return
+  e.preventDefault()
+  void shutDown().finally(() => app.quit())
 })

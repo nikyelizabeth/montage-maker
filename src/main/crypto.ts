@@ -1,12 +1,10 @@
 import { safeStorage } from 'electron'
-import { createCipheriv, createDecipheriv, randomBytes, randomInt, scryptSync } from 'node:crypto'
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
 
 /** File container: MAGIC | iv (12) | tag (16) | ciphertext */
 const MAGIC = Buffer.from('MMENC1')
 const ALGO = 'aes-256-gcm'
 const KDF = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
-const RECOVERY_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-const RECOVERY_LENGTH = 28
 
 export interface WrappedKey {
   salt: string
@@ -73,23 +71,7 @@ export function decryptBuffer(key: Buffer, buf: Buffer): Buffer {
 export const normalizeAnswers = (answers: string[]): string =>
   answers.map((a) => a.trim().toLowerCase().replace(/\s+/g, ' ')).join('\u0000')
 
-/** 28 Crockford base32 characters (140 bits), grouped XXXX-XXXX-... */
-export function generateRecoveryKey(): string {
-  const chars = Array.from({ length: RECOVERY_LENGTH }, () => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)])
-  return chars.join('').match(/.{4}/g)!.join('-')
-}
-
-/** Accepts the key with or without dashes, any case, and common look-alike characters. */
-export function normalizeRecoveryKey(input: string): string | null {
-  const raw = input
-    .toUpperCase()
-    .replace(/[^0-9A-Z]/g, '')
-    .replace(/O/g, '0')
-    .replace(/[IL]/g, '1')
-    .replace(/U/g, 'V')
-  if (raw.length !== RECOVERY_LENGTH) return null
-  return raw.match(/.{4}/g)!.join('-')
-}
+export { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
 
 /** Small JSON blobs sealed with the Windows account, readable without the user's secret. */
 export function sealJson(value: unknown): Buffer {

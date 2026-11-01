@@ -1,0 +1,1839 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  DEFAULT_QUERY,
+  PREP_POLICIES,
+  PROTECTION_STATE_LABEL,
+  assetTitle,
+  captureOf,
+  folderPath,
+  groupByMonth,
+  queryAssets,
+  usesOf,
+  type AssetKind,
+  type AssetView,
+  type DuplicateGroup,
+  type Folder,
+  type LibraryOp,
+  type LibraryPlace,
+  type LibraryQuery,
+  type LibrarySnapshot,
+  type LibrarySort,
+  type ProtectedArea
+} from '../../../shared/library'
+import { formatTime } from '../../../shared/timeline'
+import type { LibraryPrefs } from '../../../shared/types'
+import { useSelection } from '../selection'
+import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
+import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
+import { formatBytes } from './StorageDialog'
+import { InfoTip } from './InfoTip'
+import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
+import { Menu, type MenuItem } from './Menu'
+import {
+  ChangePasswordDialog,
+  InterruptedImport,
+  NewProtectedFolderDialog,
+  NewRecoveryKeyDialog,
+  ProtectionSection,
+  ProtectSetupDialog,
+  ProtectUnlockDialog
+} from './ProtectionDialogs'
+import { Thumb } from './Thumb'
+import { TitleEdit } from './TitleEdit'
+import { VirtualGrid } from './VirtualGrid'
+
+export interface LibraryPicker {
+  title: string
+  /** Which assets can be picked (others are shown dimmed). */
+  accept?: (a: AssetView) => boolean
+  multiple: boolean
+  onPick: (assets: AssetView[]) => void
+  onCancel: () => void
+}
+
+interface Props {
+  prefs: LibraryPrefs
+  onPrefs: (p: LibraryPrefs) => void
+  onAddToProject?: (assets: AssetView[]) => void
+  onNotice: (msg: string) => void
+  picker?: LibraryPicker
+  /** Paths of the files the open project uses (for finding identical ones). */
+  projectFiles?: () => string[]
+  /** Points the project's items at one file for each set of identical files (keys are lower-case paths). */
+  onUseOneFile?: (to: Record<string, string>) => void
+  /** Favourite source folders from setup: import shortcuts only. */
+  favorites?: string[]
+}
+
+type Entry = { type: 'head'; id: string; label: string; count: number } | { type: 'asset'; id: string; a: AssetView }
+
+const KIND_LABEL: Record<AssetKind, string> = { image: 'photo', gif: 'GIF', video: 'video', audio: 'sound' }
+const SORT_LABEL: Record<LibrarySort, string> = {
+  title: 'Title',
+  name: 'Original file name',
+  imported: 'Date imported',
+  captured: 'Date taken',
+  modified: 'File date',
+  type: 'Type',
+  duration: 'Length',
+  dimensions: 'Dimensions',
+  size: 'File size',
+  prep: 'Preparation state'
+}
+const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
+const DRAG_TYPE = 'application/x-mm-assets'
+
+type AreaAction = 'unlock' | 'change' | 'recovery'
+type NewProtectedParent = { id: string; name: string; protectedAlready: boolean } | null
+type ProtectDlg = { type: 'setup' } | { type: AreaAction; area: ProtectedArea; name?: string } | { type: 'newFolder'; parent: NewProtectedParent }
+const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type)
+
+/** "Where": inside the Library, or the original file's location. */
+const whereOf = (a: AssetView): string =>
+  a.storage.type === 'object' ? (a.storage.encrypted ? 'Encrypted copy in the Library' : a.plainCopy ? 'Unencrypted copy in the Library' : 'Copy in the Library') : a.storage.path
+
+function askText(title: string, initial = ''): Promise<string | null> {
+  return new Promise((resolve) => setPromptState({ title, initial, resolve }))
+}
+let setPromptState: (s: PromptState | null) => void = () => {}
+interface PromptState {
+  title: string
+  initial: string
+  resolve: (v: string | null) => void
+}
+
+export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, projectFiles, onUseOneFile, favorites = [] }: Props): React.JSX.Element {
+  const lib = useLibrary()
+  const { running, last } = useImports()
+  const [promptState, setPrompt] = useState<PromptState | null>(null)
+  setPromptState = setPrompt
+
+  useEffect(() => {
+    if (lib?.exists) void window.api.library.checkMissing()
+    // Only when the tab opens (or a Library appears), not on every change.
+  }, [lib?.exists, lib?.root])
+
+  useEffect(() => {
+    if (!last || picker) return
+    const parts = [`${last.cancelled ? 'Import stopped. ' : ''}Imported ${last.added.toLocaleString()} file${last.added === 1 ? '' : 's'}`]
+    if (last.already) parts.push(`${last.already.toLocaleString()} already in the Library`)
+    if (last.duplicates) parts.push(`${last.duplicates.toLocaleString()} exact duplicate${last.duplicates === 1 ? '' : 's'} of items already there skipped`)
+    if (last.skipped) parts.push(`${last.skipped.toLocaleString()} not supported or unreadable`)
+    if (last.failed) parts.push(`${last.failed.toLocaleString()} failed`)
+    onNotice(parts.join(', ') + (last.error ? `. ${last.error}` : '.'))
+    if (!last.failed) clearLastImport()
+  }, [last, onNotice, picker])
+
+  if (!lib) return <div className="library-ws loading">Loading the Library…</div>
+  if (!lib.exists) return <NoLibrary lib={lib} />
+  return (
+    <>
+      <Browser
+        lib={lib}
+        prefs={prefs}
+        onPrefs={onPrefs}
+        onAddToProject={onAddToProject}
+        onNotice={onNotice}
+        picker={picker}
+        running={running}
+        last={last}
+        projectFiles={projectFiles}
+        onUseOneFile={onUseOneFile}
+        favorites={favorites}
+      />
+      {promptState && (
+        <PromptDialog
+          {...promptState}
+          onDone={(v) => {
+            promptState.resolve(v)
+            setPrompt(null)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** The Library as a media picker (Montage, music, Split / Trim). */
+export function LibraryPickerDialog({ picker, ...rest }: Omit<Props, 'picker' | 'onAddToProject'> & { picker: LibraryPicker }): React.JSX.Element {
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && picker.onCancel()}>
+      <div className="modal lib-picker-modal" role="dialog" aria-modal="true" aria-label={picker.title}>
+        <LibraryView {...rest} picker={picker} />
+      </div>
+    </div>
+  )
+}
+
+function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="library-ws library-empty">
+      <div className="library-intro">
+        <h2>Library</h2>
+        <p>
+          The Library keeps media for reuse in any project: folders, collections, favourites, titles and finished exports. Files can stay where
+          they are (the Library just remembers them) or be copied into the Library folder. Everything stays on this computer.
+        </p>
+        <p className="muted">
+          Nothing is imported, copied or moved until you choose to. The Library folder is only created when you click Create.
+        </p>
+        <div className="field">
+          <span>Library folder</span>
+          <code className="path">{lib.root}</code>
+          {lib.free != null && <span className="muted small">{formatBytes(lib.free)} free on this drive</span>}
+        </div>
+        <div className="row">
+          <button
+            className="primary"
+            disabled={busy}
+            title={busy ? 'Creating the Library folder…' : 'Create an empty Library in the folder shown above. Nothing is imported yet.'}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await window.api.library.create()
+                await refreshLibrary()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Create the Library here
+          </button>
+          <button
+            disabled={busy}
+            title="Pick another folder. If it already holds a Library, that Library is opened."
+            onClick={async () => {
+              await window.api.library.chooseDir()
+              await refreshLibrary()
+            }}
+          >
+            Choose another folder…
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface BrowserProps extends Omit<Props, 'onNotice'> {
+  lib: LibrarySnapshot
+  onNotice: (msg: string) => void
+  running: ReturnType<typeof useImports>['running']
+  last: ReturnType<typeof useImports>['last']
+}
+
+function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
+  const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
+  const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
+  const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
+  const [removeAsk, setRemoveAsk] = useState<AssetView[] | null>(null)
+  const [protectDlg, setProtectDlg] = useState<ProtectDlg | null>(null)
+  const onArea = (type: AreaAction, domain: string, name?: string): void => {
+    const area = lib.protection.areas.find((a) => a.id === domain)
+    if (area) setProtectDlg({ type, area, name })
+  }
+  const [dropActive, setDropActive] = useState(false)
+  const [recursive, setRecursive] = useState(true)
+  const place = query.place
+  const setPlace = (p: LibraryPlace): void => setQuery((q) => ({ ...q, place: p.type === 'folder' ? { ...p, deep: prefs.deep } : p }))
+
+  useEffect(() => setQuery((q) => ({ ...q, sort: prefs.sort, desc: prefs.desc, place: q.place.type === 'folder' ? { ...q.place, deep: prefs.deep } : q.place })), [prefs.sort, prefs.desc, prefs.deep])
+
+  // A folder or collection that disappeared (removed, or its area locked) falls back to All media.
+  useEffect(() => {
+    if (place.type === 'folder' && !lib.folders.some((f) => f.id === place.id)) setPlace({ type: 'all' })
+    if (place.type === 'collection' && !lib.collections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
+  })
+
+  const pickerAccept = picker?.accept
+  const list = useMemo(() => {
+    const found = queryAssets(lib, query)
+    return pickerAccept ? found.filter(pickerAccept) : found
+  }, [lib, query, pickerAccept])
+  const selection = useSelection(list)
+
+  // What's on screen first: preparation does the top of the current list before the rest.
+  useEffect(() => {
+    if (picker) return
+    const t = setTimeout(() => {
+      const ids = list.slice(0, 80).flatMap((a) => (a.prep === 'queued' ? [a.id] : []))
+      if (ids.length) void window.api.library.prioritize(ids)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [list, picker])
+
+  const sel = (): AssetView[] => {
+    const ids = new Set(selection.ids())
+    return list.filter((a) => ids.has(a.id))
+  }
+  const entries = useMemo<Entry[]>(() => {
+    const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
+    if (!prefs.group || !dateSort || place.type === 'recent') return list.map((a) => ({ type: 'asset', id: a.id, a }))
+    return groupByMonth(list, query.sort).flatMap((g) => [
+      { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
+      ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
+    ])
+  }, [list, prefs.group, query.sort, place.type])
+
+  const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
+  const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
+  const folderId = place.type === 'folder' ? place.id : null
+  const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
+  const sharedId = lib.protection.areas.find((a) => a.kind === 'shared')?.id ?? null
+  /** The area a folder's items are stored in (null = unencrypted). */
+  const areaOf = (id: string | null): string | null => (id ? (lib.folders.find((f) => f.id === id)?.domain ?? null) : lib.mode === 'encrypted' ? sharedId : null)
+  const intoProtected = !!areaOf(folderId)
+  const [transfer, setTransfer] = useState<{ ids: string[]; folderId: string | null; kind: 'move' | 'copy' } | null>(null)
+  const [saveCopies, setSaveCopies] = useState<AssetView[] | null>(null)
+  const [colAdd, setColAdd] = useState<{ id: string; name: string; ids: string[] } | null>(null)
+  const [modeDlg, setModeDlg] = useState<'encrypt' | 'leave' | null>(null)
+
+  const op = useCallback(
+    async (o: LibraryOp): Promise<boolean> => {
+      // A move into a differently protected folder is a separate, confirmed step.
+      if (o.op === 'moveAssets') {
+        const to = areaOf(o.folderId)
+        if (lib.assets.some((a) => o.ids.includes(a.id) && a.domain !== to)) {
+          setTransfer({ ids: o.ids, folderId: o.folderId, kind: 'move' })
+          return false
+        }
+      }
+      if (o.op === 'addToCollection') {
+        const c = lib.collections.find((x) => x.id === o.id)
+        if (c && c.domain === null && lib.assets.some((a) => o.assetIds.includes(a.id) && a.domain)) {
+          setColAdd({ id: c.id, name: c.name, ids: o.assetIds })
+          return false
+        }
+      }
+      const r = await window.api.library.op(o)
+      if (r.error) onNotice(r.error)
+      return !r.error
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onNotice, lib]
+  )
+
+  const live = useRef({ selection, list })
+  live.current = { selection, list }
+  const handlers = useMemo(
+    () => ({
+      click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
+      rename: (id: string, text: string) => void op({ op: 'setTitle', ids: [id], title: text }),
+      favorite: (id: string, on: boolean) => void op({ op: 'setFavorite', ids: [id], favorite: on }),
+      dragStart: (e: React.DragEvent, id: string) => {
+        const s = live.current.selection
+        const ids = s.has(id) ? s.ids() : [id]
+        e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids))
+        e.dataTransfer.effectAllowed = 'copyMove'
+      },
+      open: (a: AssetView) => {
+        if (picker) return
+        if (a.path) void window.api.showItem(a.path)
+      }
+    }),
+    [op, picker]
+  )
+
+  const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean, dupes: 'skip' | 'keep'): Promise<void> => {
+    if (!paths.length) return
+    try {
+      await window.api.library.import(paths, how, folderId, rec, dupes)
+    } catch (err) {
+      onNotice(errText(err))
+    }
+  }
+
+  const accept = picker?.accept ?? (() => true)
+  const pickable = (): AssetView[] => sel().filter(accept)
+
+  const selectionItems: MenuItem[] = [
+    { label: 'Add to favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: true }) },
+    { label: 'Remove from favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: false }) },
+    {
+      label: 'Add tags…',
+      title: 'Add one or more tags to every selected item (used by search and the tag filter)',
+      onSelect: async () => {
+        const t = await askText('Tags to add (separate with commas)')
+        if (t) void op({ op: 'addTags', ids: selection.ids(), tags: t.split(',') })
+      }
+    },
+    ...(tags.length
+      ? [{ label: 'Remove tag', items: tags.map((t) => ({ label: t, onSelect: () => void op({ op: 'removeTags', ids: selection.ids(), tags: [t] }) })) }]
+      : []),
+    {
+      label: 'Set Library title…',
+      title: 'The title every project shows unless it gives its own. The file keeps its name.',
+      onSelect: async () => {
+        const t = await askText('Library title (empty shows the file name)', selection.count === 1 ? (sel()[0]?.title ?? '') : '')
+        if (t !== null) void op({ op: 'setTitle', ids: selection.ids(), title: t })
+      }
+    },
+    { separator: true, label: '' },
+    {
+      label: 'Move to folder',
+      title: 'A folder protected differently asks first: the items are stored again with its protection',
+      items: [
+        { label: 'No folder (unfiled)', onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: null }) },
+        ...lib.folders.map((f) => ({ label: folderPath(lib.folders, f.id).map((x) => x.name).join(' / '), onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: f.id }) }))
+      ]
+    },
+    {
+      label: 'Copy to folder',
+      title: 'New Library copies in that folder, stored with its protection (the originals stay)',
+      items: [
+        { label: 'No folder (unfiled)', onSelect: () => setTransfer({ ids: selection.ids(), folderId: null, kind: 'copy' }) },
+        ...lib.folders.map((f) => ({ label: folderPath(lib.folders, f.id).map((x) => x.name).join(' / '), onSelect: () => setTransfer({ ids: selection.ids(), folderId: f.id, kind: 'copy' }) }))
+      ]
+    },
+    {
+      label: 'Save unencrypted copy…',
+      title: 'Writes copies to a normal folder outside the Library (not added to the Library)',
+      onSelect: () => setSaveCopies(sel())
+    },
+    {
+      label: 'Add to collection',
+      items: [
+        ...lib.collections.map((c) => ({ label: c.name, onSelect: () => void op({ op: 'addToCollection', id: c.id, assetIds: selection.ids() }) })),
+        {
+          label: 'New collection…',
+          onSelect: async () => {
+            const name = await askText('Name of the new collection')
+            if (name) void op({ op: 'createCollection', name, assetIds: selection.ids() })
+          }
+        }
+      ]
+    },
+    ...(place.type === 'collection'
+      ? [{ label: 'Take out of this collection', title: 'The files stay in the Library', onSelect: () => void op({ op: 'removeFromCollection', id: place.id, assetIds: selection.ids() }) }]
+      : []),
+    { separator: true, label: '' },
+    {
+      label: 'Show in Explorer',
+      disabled: selection.count !== 1 || !sel()[0]?.path,
+      title:
+        selection.count !== 1
+          ? 'Select exactly one item to show its file'
+          : !sel()[0]?.path
+            ? 'This item has no file that can be shown (for example, an encrypted copy)'
+            : 'Open the folder holding this file, with the file highlighted',
+      onSelect: () => sel()[0]?.path && void window.api.showItem(sel()[0].path!) },
+    {
+      label: 'Prepare again now',
+      disabled: lib.prep.policy === 'pause',
+      title:
+        lib.prep.policy === 'pause'
+          ? 'Background preparation is paused; choose another setting first'
+          : 'Reads the files again and remakes what the preparation setting asks for (also retries items that need attention)',
+      onSelect: () => void window.api.library.prepareNow(selection.ids())
+    },
+    {
+      label: 'Find exact duplicates of these…',
+      title: 'Look for files with exactly the same content as the selected items. Nothing is removed unless you choose to.',
+      onSelect: () => setDupOpen({ type: 'ids', ids: selection.ids(), label: `The ${selection.count.toLocaleString()} selected item${selection.count === 1 ? '' : 's'}` })
+    },
+    { separator: true, label: '' },
+    {
+      label: 'Remove from Library…',
+      title: 'Asks first. Files outside the Library stay where they are; copies inside it go to its “removed” folder until you empty it.',
+      onSelect: () => setRemoveAsk(sel())
+    }
+  ]
+
+  return (
+    <div
+      className={`library-ws ${dropActive ? 'drop-active' : ''} ${picker ? 'is-picker' : ''}`}
+      onDragOver={(e) => {
+        if (!picker && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          setDropActive(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropActive(false)
+      }}
+      onDrop={(e) => {
+        setDropActive(false)
+        if (picker || !e.dataTransfer.files.length) return
+        e.preventDefault()
+        setImportAsk({ paths: Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)), recursive })
+      }}
+    >
+      <Sidebar
+        lib={lib}
+        place={place}
+        onPlace={setPlace}
+        op={op}
+        protection={
+          picker ? null : (
+            <ProtectionSection
+              lib={lib}
+              onNotice={onNotice}
+              onSetup={() => setProtectDlg({ type: 'setup' })}
+              onUnlock={(area) => setProtectDlg({ type: 'unlock', area })}
+              onNewFolder={() => setProtectDlg({ type: 'newFolder', parent: null })}
+              onChangePassword={(area) => setProtectDlg({ type: 'change', area })}
+              onNewRecoveryKey={(area) => setProtectDlg({ type: 'recovery', area })}
+              onEncryptLibrary={() => setModeDlg('encrypt')}
+              onLeaveEncrypted={() => setModeDlg('leave')}
+            />
+          )
+        }
+        onArea={picker ? undefined : onArea}
+        onNewProtected={picker ? undefined : (parent) => setProtectDlg({ type: 'newFolder', parent })}
+      />
+      <section className="lib-main" aria-label="Library items">
+        <div className="panel-header lib-head">
+          <h2>
+            {placeTitle(lib, place)} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>
+          </h2>
+          {!picker && (
+            <div className="row">
+              <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
+                Import files
+              </button>
+              <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
+                Import folder
+              </button>
+              {favorites.length > 0 && (
+                <select
+                  aria-label="Import from a favourite folder"
+                  title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
+                  value=""
+                  onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
+                >
+                  <option value="">Favourite folders…</option>
+                  {favorites.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <label className="check small" title="Also import files inside subfolders">
+                <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
+                include subfolders
+              </label>
+            </div>
+          )}
+        </div>
+        <ImportStatus running={running} last={picker ? null : last} onRetry={(paths) => setImportAsk({ paths, recursive: false })} />
+        {!picker && <InterruptedImport lib={lib} onNotice={onNotice} />}
+        <Toolbar lib={lib} query={query} setQuery={setQuery} prefs={prefs} onPrefs={onPrefs} tags={tags} />
+        <div className="library-bar">
+          <span className="muted small">
+            {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
+          </span>
+          <button
+            className="link"
+            title={list.length ? 'Select every item in the current list, including ones scrolled out of view' : 'Nothing in the current list to select'}
+            onClick={selection.selectAllMatching}
+            disabled={!list.length}
+          >
+            select all ({list.length.toLocaleString()})
+          </button>
+          {selection.count > 0 && (
+            <button className="link" title="Deselect everything (the items are not changed)" onClick={selection.clear}>
+              clear
+            </button>
+          )}
+          <div className="topbar-spacer" />
+          {!picker && missing.length > 0 && (
+            <button
+              className="danger-btn"
+              title="Look for moved files in a folder (same name and size first)"
+              onClick={async () => {
+                const r = await window.api.library.relink(missing.map((a) => a.id))
+                if (r) onNotice(`Found ${r.found.toLocaleString()} of ${r.total.toLocaleString()} missing files.`)
+              }}
+            >
+              Relink {missing.length.toLocaleString()} missing…
+            </button>
+          )}
+          {picker ? (
+            <>
+              <button onClick={picker.onCancel}>Cancel</button>
+              <button
+                className="primary"
+                disabled={!pickable().length || (!picker.multiple && pickable().length !== 1)}
+                title={
+                  !pickable().length
+                    ? 'Select an item that can be used here first (dimmed items can’t)'
+                    : !picker.multiple && pickable().length !== 1
+                      ? 'Select just one item'
+                      : `Use the selected item${pickable().length === 1 ? '' : 's'}`
+                }
+                onClick={() => picker.onPick(pickable())}
+              >
+                {picker.title}
+                {picker.multiple && pickable().length ? ` (${pickable().length.toLocaleString()})` : ''}
+              </button>
+            </>
+          ) : (
+            <>
+              {onAddToProject && (
+                <button
+                  disabled={!selection.count}
+                  title={
+                    selection.count
+                      ? 'Add the selected items to the open project (the Library title shows unless the project gives its own)'
+                      : 'Select one or more items first'
+                  }
+                  onClick={() => {
+                    const items = sel()
+                    onAddToProject(items)
+                    void op({ op: 'touch', ids: items.map((a) => a.id) })
+                  }}
+                >
+                  Add to project
+                </button>
+              )}
+              <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
+                Find duplicates…
+              </button>
+              <Menu label="Selected ▾" title="Favourites, tags, titles, folders, collections and removal" items={selectionItems} align="right" />
+            </>
+          )}
+        </div>
+        {list.length === 0 ? (
+          <div className="empty">
+            {lib.assets.length === 0 ? (
+              <>
+                Drop photos, GIFs, videos, sound files or whole folders here, or use Import.
+                <br />
+                <span className="muted">You'll be asked whether to leave the files where they are or copy them into the Library.</span>
+              </>
+            ) : (
+              'Nothing here matches.'
+            )}
+          </div>
+        ) : prefs.view === 'grid' ? (
+          <VirtualGrid
+            items={entries}
+            minCardWidth={prefs.thumb}
+            cardHeight={Math.round(prefs.thumb * 0.62) + 52}
+            getKey={(e) => e.id}
+            fullRow={(e) => e.type === 'head'}
+            renderCard={(e) =>
+              e.type === 'head' ? (
+                <GroupHead label={e.label} count={e.count} />
+              ) : (
+                <Card a={e.a} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} />
+              )
+            }
+          />
+        ) : (
+          <div className={`lib-rows ${prefs.view}`}>
+            {prefs.view === 'table' && (
+              <div className="lib-row lib-row-head" role="row">
+                <span>Title</span>
+                <span>Original file</span>
+                <span>Type</span>
+                <span>Length</span>
+                <span>Size (px)</span>
+                <span>File size</span>
+                <span>Taken</span>
+                <span>State</span>
+                <span>Where</span>
+              </div>
+            )}
+            <VirtualGrid
+              items={entries}
+              minCardWidth={100000}
+              cardHeight={prefs.view === 'table' ? 30 : 24}
+              gap={2}
+              overscan={10}
+              getKey={(e) => e.id}
+              fullRow={(e) => e.type === 'head'}
+              renderCard={(e) =>
+                e.type === 'head' ? (
+                  <GroupHead label={e.label} count={e.count} />
+                ) : (
+                  <Row a={e.a} table={prefs.view === 'table'} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} />
+                )
+              }
+            />
+          </div>
+        )}
+        {!picker && <PrepLine lib={lib} onShowAttention={() => setQuery((q) => ({ ...q, status: 'attention' }))} />}
+        {!picker && <StorageLine lib={lib} onNotice={onNotice} />}
+      </section>
+      {dupOpen && (
+        <DuplicatesDialog
+          lib={lib}
+          initial={dupOpen}
+          place={place.type === 'folder' || place.type === 'collection' ? { type: 'ids', ids: list.map((a) => a.id), label: `“${placeTitle(lib, place)}”` } : null}
+          projectFiles={projectFiles}
+          onUseOneFile={onUseOneFile}
+          onNotice={onNotice}
+          onClose={() => setDupOpen(null)}
+        />
+      )}
+      {importAsk && importAsk.paths.length > 0 && (
+        <ImportDialog
+          count={importAsk.paths.length}
+          folder={folderName}
+          protectedTarget={intoProtected}
+          lib={lib}
+          onChoose={(how, dupes) => {
+            const { paths, recursive: rec } = importAsk
+            setImportAsk(null)
+            void startImport(paths, how, rec, dupes)
+          }}
+          onCancel={() => setImportAsk(null)}
+        />
+      )}
+      {protectDlg?.type === 'setup' && (
+        <ProtectSetupDialog
+          onCancel={() => setProtectDlg(null)}
+          onDone={() => {
+            setProtectDlg(null)
+            onNotice('Protected folders are set up and unlocked. Use “+ New protected folder” to make one.')
+          }}
+        />
+      )}
+      {protectDlg?.type === 'unlock' && <ProtectUnlockDialog area={protectDlg.area} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
+      {protectDlg?.type === 'change' && (
+        <ChangePasswordDialog
+          area={protectDlg.area}
+          name={protectDlg.name}
+          onCancel={() => setProtectDlg(null)}
+          onDone={() => {
+            setProtectDlg(null)
+            onNotice('Password changed.')
+          }}
+        />
+      )}
+      {protectDlg?.type === 'recovery' && <NewRecoveryKeyDialog area={protectDlg.area} name={protectDlg.name} onCancel={() => setProtectDlg(null)} onDone={() => setProtectDlg(null)} />}
+      {protectDlg?.type === 'newFolder' && (
+        <NewProtectedFolderDialog
+          lib={lib}
+          parent={protectDlg.parent}
+          onCancel={() => setProtectDlg(null)}
+          onDone={async (id) => {
+            setProtectDlg(null)
+            await refreshLibrary()
+            setPlace({ type: 'folder', id, deep: prefs.deep })
+          }}
+        />
+      )}
+      {removeAsk && (
+        <RemoveDialog
+          assets={removeAsk}
+          lib={lib}
+          onConfirm={async () => {
+            const ids = removeAsk.map((a) => a.id)
+            setRemoveAsk(null)
+            if (await op({ op: 'remove', ids })) {
+              selection.clear()
+              onNotice(`Removed ${ids.length.toLocaleString()} item${ids.length === 1 ? '' : 's'} from the Library.`)
+            }
+          }}
+          onCancel={() => setRemoveAsk(null)}
+        />
+      )}
+      {transfer && <TransferDialog lib={lib} {...transfer} onNotice={onNotice} onClose={() => setTransfer(null)} />}
+      {saveCopies && <SaveCopiesDialog items={saveCopies} onNotice={onNotice} onClose={() => setSaveCopies(null)} />}
+      {colAdd && (
+        <CollectionAddDialog
+          name={colAdd.name}
+          onCancel={() => setColAdd(null)}
+          onConfirm={async () => {
+            const { id, ids } = colAdd
+            setColAdd(null)
+            const r = await window.api.library.op({ op: 'addToCollection', id, assetIds: ids })
+            if (r.error) onNotice(r.error)
+          }}
+        />
+      )}
+      {modeDlg === 'encrypt' && <EncryptLibraryDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
+      {modeDlg === 'leave' && <LeaveEncryptedDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
+    </div>
+  )
+}
+
+function placeTitle(lib: LibrarySnapshot, p: LibraryPlace): string {
+  switch (p.type) {
+    case 'all':
+      return 'All media'
+    case 'favorites':
+      return 'Favourites'
+    case 'recent':
+      return 'Recently used'
+    case 'exports':
+      return 'Finished exports'
+    case 'unfiled':
+      return 'Not in a folder'
+    case 'folder':
+      return folderPath(lib.folders, p.id).map((f) => f.name).join(' / ') || 'Folder'
+    case 'collection':
+      return lib.collections.find((c) => c.id === p.id)?.name ?? 'Collection'
+  }
+}
+
+function Sidebar({
+  lib,
+  place,
+  onPlace,
+  op,
+  protection,
+  onArea,
+  onNewProtected
+}: {
+  lib: LibrarySnapshot
+  place: LibraryPlace
+  onPlace: (p: LibraryPlace) => void
+  op: (o: LibraryOp) => Promise<boolean>
+  protection: React.ReactNode
+  onArea?: (type: AreaAction, domain: string, name?: string) => void
+  onNewProtected?: (parent: NewProtectedParent) => void
+}): React.JSX.Element {
+  const [dropOn, setDropOn] = useState<string | null>(null)
+  const children = useMemo(() => {
+    const m = new Map<string | null, Folder[]>()
+    for (const f of lib.folders) m.set(f.parent ?? null, [...(m.get(f.parent ?? null) ?? []), f])
+    for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    return m
+  }, [lib.folders])
+  const counts = useMemo(() => {
+    const c = { fav: 0, exports: 0, unfiled: 0 }
+    for (const a of lib.assets) {
+      if (a.favorite) c.fav++
+      if (a.origin !== 'import') c.exports++
+      if (!a.folderId) c.unfiled++
+    }
+    return c
+  }, [lib.assets])
+  const key = placeKey(place)
+
+  const dropProps = (target: string, onIds: (ids: string[]) => void): React.HTMLAttributes<HTMLElement> => ({
+    onDragOver: (e) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+      e.preventDefault()
+      setDropOn(target)
+    },
+    onDragLeave: () => setDropOn((d) => (d === target ? null : d)),
+    onDrop: (e) => {
+      const raw = e.dataTransfer.getData(DRAG_TYPE)
+      setDropOn(null)
+      if (!raw) return
+      e.preventDefault()
+      e.stopPropagation()
+      onIds(JSON.parse(raw) as string[])
+    }
+  })
+
+  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string): React.JSX.Element => (
+    <button
+      key={placeKey(p)}
+      className={`lib-place ${key === placeKey(p) ? 'active' : ''} ${dropOn === placeKey(p) ? 'drop-on' : ''}`}
+      aria-current={key === placeKey(p) ? 'true' : undefined}
+      title={tip}
+      onClick={() => onPlace(p)}
+      {...extra}
+    >
+      <span className="lib-place-label">{label}</span>
+      {count != null && <span className="muted small">{count.toLocaleString()}</span>}
+    </button>
+  )
+
+  const lockedDomains = new Set(lib.locked.map((l) => l.id))
+  const separate = (f: Folder): boolean => f.protection === 'separate'
+  const lockedTip = (domain: string): string => {
+    const kind = lib.protection.areas.find((a) => a.id === domain)?.kind
+    const state = kind === 'separate' ? PROTECTION_STATE_LABEL.needsPassword : PROTECTION_STATE_LABEL.locked
+    return `${state}. Its contents, names and thumbnails are hidden until it is unlocked.${onArea ? ' Click to unlock.' : ''}`
+  }
+  const tree = (parent: string | null, depth: number): React.ReactNode =>
+    (children.get(parent) ?? []).map((f) =>
+      f.domain && lockedDomains.has(f.domain) ? (
+        // A locked protected folder: only its neutral label is known.
+        <div key={f.id} style={{ paddingLeft: depth * 12 }}>
+          <button className="lib-place locked" title={lockedTip(f.domain)} onClick={() => onArea?.('unlock', f.domain!)} disabled={!onArea}>
+            <span className="lib-place-label">🔒 {f.name}</span>
+          </button>
+        </div>
+      ) : (
+      <div key={f.id} style={{ paddingLeft: depth * 12 }}>
+        <div className="lib-folder-row">
+          {item(
+            { type: 'folder', id: f.id, deep: true },
+            `${separate(f) ? '🔑' : f.domain ? '🔐' : '📁'} ${f.name}`,
+            null,
+            dropProps(`folder:${f.id}`, (ids) => void op({ op: 'moveAssets', ids, folderId: f.id })),
+            separate(f)
+              ? `${PROTECTION_STATE_LABEL.unlocked}, with its own password: files imported here are kept as encrypted copies`
+              : f.domain
+                ? `${f.protection === 'inherit' ? PROTECTION_STATE_LABEL.inherited : PROTECTION_STATE_LABEL.unlocked}: files imported here are kept as encrypted copies`
+                : 'Drop items here to move them into this folder'
+          )}
+          <Menu
+            label="⋯"
+            ariaLabel={`Folder ${f.name}`}
+            title="New subfolder, rename, move or remove this folder"
+            className="lib-folder-menu"
+            items={[
+              ...(separate(f) && onArea
+                ? [
+                    {
+                      label: 'Lock',
+                      title: 'Hide this folder’s contents, names and thumbnails until its password is entered again',
+                      onSelect: () => void window.api.library.protectLock([f.domain!])
+                    },
+                    { label: 'Change password…', onSelect: () => onArea('change', f.domain!, f.name) },
+                    {
+                      label: 'Recovery key…',
+                      title: 'Make a new recovery key for this folder; it opens only this folder’s protected area',
+                      onSelect: () => onArea('recovery', f.domain!, f.name)
+                    }
+                  ]
+                : []),
+              {
+                label: 'New subfolder…',
+                onSelect: async () => {
+                  const name = await askText('Name of the new folder')
+                  if (name) void op({ op: 'createFolder', name, parent: f.id })
+                }
+              },
+              ...(onNewProtected
+                ? [{ label: 'New protected folder inside…', onSelect: () => onNewProtected({ id: f.id, name: f.name, protectedAlready: !!f.domain }) }]
+                : []),
+              {
+                label: 'Rename…',
+                onSelect: async () => {
+                  const name = await askText('Folder name', f.name)
+                  if (name) void op({ op: 'renameFolder', id: f.id, name })
+                }
+              },
+              {
+                label: 'Move to',
+                items: [
+                  { label: 'Top level', onSelect: () => void op({ op: 'moveFolder', id: f.id, parent: null }) },
+                  ...lib.folders
+                    .filter((o) => o.id !== f.id)
+                    .map((o) => ({ label: folderPath(lib.folders, o.id).map((x) => x.name).join(' / '), onSelect: () => void op({ op: 'moveFolder', id: f.id, parent: o.id }) }))
+                ]
+              },
+              {
+                label: 'Remove (empty folders only)',
+                title: 'Removes the folder only if it holds no items or subfolders; move them out first',
+                onSelect: () => void op({ op: 'deleteFolder', id: f.id })
+              }
+            ]}
+          />
+        </div>
+        {tree(f.id, depth + 1)}
+      </div>
+      )
+    )
+
+  return (
+    <nav className="lib-side" aria-label="Library places">
+      {item({ type: 'all' }, 'All media', lib.assets.length, undefined, 'Show every unlocked item in the Library, in any folder')}
+      {item(
+        { type: 'favorites' },
+        '★ Favourites',
+        counts.fav,
+        dropProps('favorites', (ids) => void op({ op: 'setFavorite', ids, favorite: true })),
+        'Show items marked as favourites. Drop items here to mark them as favourites.'
+      )}
+      {item({ type: 'recent' }, 'Recently used', lib.recent.length, undefined, 'Show items recently added to a project, most recent first')}
+      {item({ type: 'exports' }, 'Finished exports', counts.exports, undefined, 'Videos made by Export (listed here automatically; the files stay where they were saved)')}
+      {item(
+        { type: 'unfiled' },
+        'Not in a folder',
+        counts.unfiled,
+        dropProps('unfiled', (ids) => void op({ op: 'moveAssets', ids, folderId: null })),
+        'Show items that are in no folder. Drop items here to take them out of their folder.'
+      )}
+      <div className="lib-side-head">
+        <span>Folders</span>
+        <button
+          className="link small"
+          title="New top-level folder"
+          onClick={async () => {
+            const name = await askText('Name of the new folder')
+            if (name) void op({ op: 'createFolder', name, parent: null })
+          }}
+        >
+          + New
+        </button>
+      </div>
+      {tree(null, 0)}
+      {lib.locked
+        // Areas inside a locked one aren't listed at all; the shared area is unlocked from the section below.
+        .filter((l) => (!l.folderId || !lib.folders.some((f) => f.id === l.folderId)) && !(l.parent && lockedDomains.has(l.parent)) && l.id !== lib.protection.areas.find((a) => a.kind === 'shared')?.id)
+        .map((l) => (
+          <button key={l.id} className="lib-place locked" title={lockedTip(l.id)} onClick={() => onArea?.('unlock', l.id)} disabled={!onArea}>
+            <span className="lib-place-label">🔒 {l.label}</span>
+          </button>
+        ))}
+      {protection}
+      <div className="lib-side-head">
+        <span>Collections</span>
+        <InfoTip topic="collections">Collections group items from anywhere in the Library without copying them or changing their protection. Removing an item from a collection keeps it in the Library.</InfoTip>
+        <button
+          className="link small"
+          title="New collection"
+          onClick={async () => {
+            const name = await askText('Name of the new collection')
+            if (name) void op({ op: 'createCollection', name, assetIds: [] })
+          }}
+        >
+          + New
+        </button>
+      </div>
+      {lib.collections.map((c) => (
+        <div key={c.id} className="lib-folder-row">
+          {item({ type: 'collection', id: c.id }, c.name, c.assetIds.length, dropProps(`collection:${c.id}`, (ids) => void op({ op: 'addToCollection', id: c.id, assetIds: ids })), 'Drop items here to add them')}
+          <Menu
+            label="⋯"
+            ariaLabel={`Collection ${c.name}`}
+            title="Rename or remove this collection"
+            className="lib-folder-menu"
+            items={[
+              {
+                label: 'Rename…',
+                onSelect: async () => {
+                  const name = await askText('Collection name', c.name)
+                  if (name) void op({ op: 'renameCollection', id: c.id, name })
+                }
+              },
+              { label: 'Remove collection (items stay in the Library)', onSelect: () => void op({ op: 'deleteCollection', id: c.id }) }
+            ]}
+          />
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+function Toolbar({
+  lib,
+  query,
+  setQuery,
+  prefs,
+  onPrefs,
+  tags
+}: {
+  lib: LibrarySnapshot
+  query: LibraryQuery
+  setQuery: React.Dispatch<React.SetStateAction<LibraryQuery>>
+  prefs: LibraryPrefs
+  onPrefs: (p: LibraryPrefs) => void
+  tags: string[]
+}): React.JSX.Element {
+  const set = (patch: Partial<LibraryQuery>): void => setQuery((q) => ({ ...q, ...patch }))
+  const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
+  return (
+    <div className="lib-toolbar row">
+      <input
+        type="search"
+        placeholder="Search titles, file names and tags"
+        aria-label="Search the Library"
+        title="Show only items whose title, original file name or tags contain every word typed. Filters this view only."
+        value={query.words}
+        onChange={(e) => set({ words: e.target.value })}
+      />
+      <select aria-label="Type" title="Show only one type of media, or all types. Filters this view only." value={query.kinds[0] ?? ''} onChange={(e) => set({ kinds: e.target.value ? [e.target.value as AssetKind] : [] })}>
+        <option value="">All types</option>
+        <option value="video">Videos</option>
+        <option value="image">Photos</option>
+        <option value="gif">GIFs</option>
+        <option value="audio">Sound</option>
+      </select>
+      <select aria-label="State" title="Preparation state, missing files and exact duplicates" value={query.status} onChange={(e) => set({ status: e.target.value as LibraryQuery['status'] })}>
+        <option value="all">Any state</option>
+        <option value="pending">Being prepared</option>
+        <option value="attention">Needs attention</option>
+        <option value="missing">Missing files</option>
+        <option value="duplicates">Exact duplicates</option>
+      </select>
+      {lib.mode !== 'plain' && (
+        <select aria-label="Protection" title="Unencrypted or encrypted items (locked areas never appear)" value={query.protection} onChange={(e) => set({ protection: e.target.value as LibraryQuery['protection'] })}>
+          <option value="all">Any protection</option>
+          <option value="plain">Unencrypted</option>
+          <option value="protected">Encrypted</option>
+        </select>
+      )}
+      {tags.length > 0 && (
+        <select aria-label="Tag" title="Show only items with this tag. Tags are added from Selected ▾ > Add tags…" value={query.tag ?? ''} onChange={(e) => set({ tag: e.target.value || null })}>
+          <option value="">Any tag</option>
+          {tags.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      )}
+      <label className="check small" title="Show only items marked as favourites (★). Filters this view only.">
+        <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
+      </label>
+      <div className="topbar-spacer" />
+      <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => onPrefs({ ...prefs, sort: e.target.value as LibrarySort })}>
+        {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
+          <option key={s} value={s}>
+            {SORT_LABEL[s]}
+          </option>
+        ))}
+      </select>
+      <button className="icon-btn" aria-label={prefs.desc ? 'Descending' : 'Ascending'} title={prefs.desc ? 'Newest, largest or last first (click to reverse)' : 'Oldest, smallest or first first (click to reverse)'} onClick={() => onPrefs({ ...prefs, desc: !prefs.desc })}>
+        {prefs.desc ? '↓' : '↑'}
+      </button>
+      <label className="check small" title={dateSort ? 'Group by month of the date being sorted on' : 'Grouping works with the date sorts'}>
+        <input type="checkbox" disabled={!dateSort} checked={prefs.group} onChange={(e) => onPrefs({ ...prefs, group: e.target.checked })} />
+        by month
+      </label>
+      <label className="check small" title="Folders also show what is in their subfolders">
+        <input type="checkbox" checked={prefs.deep} onChange={(e) => onPrefs({ ...prefs, deep: e.target.checked })} />
+        subfolders
+      </label>
+      <div className="seg" role="radiogroup" aria-label="View">
+        {(['grid', 'table', 'list'] as const).map((v) => (
+          <button key={v} role="radio" aria-checked={prefs.view === v} className={prefs.view === v ? 'active' : ''} aria-label={{ grid: 'Thumbnails', table: 'Details table', list: 'Compact list' }[v]}
+            title={{ grid: 'Show items as thumbnails', table: 'Show items as a table with type, length, size, date, state and location', list: 'Show items as a compact one-line list' }[v]} onClick={() => onPrefs({ ...prefs, view: v })}>
+            {{ grid: '▦', table: '☰', list: '≡' }[v]}
+          </button>
+        ))}
+      </div>
+      {prefs.view === 'grid' && (
+        <input
+          type="range"
+          min={90}
+          max={320}
+          step={10}
+          value={prefs.thumb}
+          aria-label="Thumbnail size"
+          title={`Thumbnail size: ${prefs.thumb} px (90–320 px). Changes only how big thumbnails are shown here.`}
+          onChange={(e) => onPrefs({ ...prefs, thumb: Number(e.target.value) })}
+        />
+      )}
+    </div>
+  )
+}
+
+const GroupHead = ({ label, count }: { label: string; count: number }): React.JSX.Element => (
+  <div className="lib-group-head">
+    {label} <span className="muted small">{count.toLocaleString()}</span>
+  </div>
+)
+
+interface ItemHandlers {
+  click: (e: React.MouseEvent, id: string) => void
+  rename: (id: string, text: string) => void
+  favorite: (id: string, on: boolean) => void
+  dragStart: (e: React.DragEvent, id: string) => void
+  open: (a: AssetView) => void
+}
+
+const tipOf = (a: AssetView): string =>
+  [assetTitle(a), `File: ${a.originalName}`, whereOf(a), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
+
+const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers }) {
+  return (
+    <div
+      className={`card lib-card ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
+      draggable
+      onDragStart={(e) => h.dragStart(e, a.id)}
+      onDoubleClick={() => h.open(a)}
+    >
+      <div className="thumb" onClick={(e) => h.click(e, a.id)} title={tipOf(a)}>
+        {!a.src ? (
+          <div className="thumb-placeholder">🔒</div>
+        ) : a.kind === 'audio' ? (
+          <div className="thumb-placeholder">🎵</div>
+        ) : (
+          <Thumb file={a.src} kind={a.kind} missing={a.missing} />
+        )}
+        <span className={`badge ${a.kind}`}>{KIND_LABEL[a.kind]}</span>
+        {a.storage.type === 'object' &&
+          (a.storage.encrypted ? (
+            <span className="lib-chip" title="Encrypted copy inside the Library (protected folder)">
+              🔐
+            </span>
+          ) : a.plainCopy ? (
+            <span className="lib-chip warn-chip" title="Unencrypted copy of an item that was encrypted: anyone who can open the Library folder can read it">
+              Unencrypted copy
+            </span>
+          ) : (
+            <span className="lib-chip" title="Kept inside the Library folder">
+              copy
+            </span>
+          ))}
+        {a.prep !== 'ready' && <span className="lib-chip prep" title={a.prepError ?? PREP_LABEL[a.prep]}>{PREP_LABEL[a.prep]}</span>}
+        <button
+          className={`lib-fav ${a.favorite ? 'on' : ''}`}
+          aria-pressed={a.favorite}
+          aria-label={a.favorite ? 'Remove from favourites' : 'Add to favourites'}
+          title={a.favorite ? 'Remove from favourites' : 'Add to favourites'}
+          onClick={(e) => {
+            e.stopPropagation()
+            h.favorite(a.id, !a.favorite)
+          }}
+        >
+          ★
+        </button>
+      </div>
+      <div className="card-body">
+        <div className="name">
+          <TitleEdit shown={assetTitle(a)} title={a.title} name={a.originalName} tip={tipOf(a)} onRename={(t) => h.rename(a.id, t)} />
+        </div>
+        <div className="muted small lib-meta">
+          {a.duration ? formatTime(a.duration) : ''} {a.width ? `${a.width}×${a.height}` : ''} {formatBytes(a.size)}
+        </div>
+      </div>
+    </div>
+  )
+})
+
+const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; table: boolean; selected: boolean; dim: boolean; h: ItemHandlers }) {
+  const taken = captureOf(a)
+  return (
+    <div
+      role="row"
+      className={`lib-row ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
+      draggable
+      onDragStart={(e) => h.dragStart(e, a.id)}
+      onClick={(e) => h.click(e, a.id)}
+      onDoubleClick={() => h.open(a)}
+      title={tipOf(a)}
+    >
+      <span className="lib-row-title">
+        {a.favorite ? '★ ' : ''}
+        {assetTitle(a)}
+      </span>
+      {table ? (
+        <>
+          <span>{a.originalName}</span>
+          <span>{KIND_LABEL[a.kind]}</span>
+          <span>{a.duration ? formatTime(a.duration) : ''}</span>
+          <span>{a.width ? `${a.width}×${a.height}` : ''}</span>
+          <span>{formatBytes(a.size)}</span>
+          <span title={a.captureDate ? 'Date taken (from the file)' : 'No date taken in the file; this is the file date'}>
+            {new Date(taken).toLocaleDateString()}
+            {a.captureDate ? '' : ' (file)'}
+          </span>
+          <span>{a.missing ? 'Missing' : PREP_LABEL[a.prep]}</span>
+          <span className="lib-row-where">{whereOf(a)}</span>
+        </>
+      ) : (
+        <span className="muted small">
+          {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''} {a.plainCopy ? '· unencrypted copy' : ''}
+        </span>
+      )}
+    </div>
+  )
+})
+
+function ImportStatus({ running, last, onRetry }: { running: BrowserProps['running']; last: BrowserProps['last']; onRetry: (paths: string[]) => void }): React.JSX.Element | null {
+  if (!running.length && !(last && last.failed)) return null
+  return (
+    <div className="busy column">
+      {running.map((p) => (
+        <div key={p.id} className="row">
+          <span>
+            {p.phase === 'scanning' ? 'Looking through files…' : 'Copying and checking…'} {p.found.toLocaleString()} found · {p.added.toLocaleString()} imported
+            {p.bytesTotal ? ` · ${formatBytes(p.bytesDone)} of ${formatBytes(p.bytesTotal)}` : ''}
+            {p.already ? ` · ${p.already.toLocaleString()} already in the Library` : ''}
+            {p.duplicates ? ` · ${p.duplicates.toLocaleString()} exact duplicates skipped` : ''}
+            {p.failed ? ` · ${p.failed.toLocaleString()} failed` : ''}
+          </span>
+          {p.bytesTotal > 0 && <progress max={p.bytesTotal} value={p.bytesDone} aria-label="Copy progress" />}
+          <button
+            className="link"
+            title="Stop this import. Files already imported stay in the Library; nothing partial is kept."
+            onClick={() => void window.api.library.cancelImport(p.id)}
+          >
+            cancel
+          </button>
+        </div>
+      ))}
+      {last && last.failed > 0 && (
+        <div className="row">
+          <span className="warn">
+            {last.failed.toLocaleString()} file{last.failed === 1 ? '' : 's'} could not be imported (unreadable, gone, or the disk is full). Nothing partial was kept.
+          </span>
+          {last.failedPaths.length > 0 && (
+            <button
+              title="Try importing the files that failed again (you'll be asked how to keep them)"
+              onClick={() => {
+                const paths = last.failedPaths
+                clearLastImport()
+                onRetry(paths)
+              }}
+            >
+              Retry
+            </button>
+          )}
+          <button className="link" title="Hide this message. The failed files are not retried." onClick={clearLastImport}>
+            dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: string) => void }): React.JSX.Element {
+  const [confirmEmpty, setConfirmEmpty] = useState(false)
+  const [copy, setCopy] = useState<CopyKind | null>(null)
+  const copies = `cop${lib.removedCount === 1 ? 'y' : 'ies'}`
+  return (
+    <div className="lib-storage muted small row">
+      <span title={lib.root}>Library folder: {lib.root}</span>
+      <span>· {formatBytes(lib.stored)} kept inside</span>
+      {lib.free != null && <span>· {formatBytes(lib.free)} free</span>}
+      <button
+        className="link small"
+        title="Use another folder. A Library already there is opened; this one stays where it is (nothing is moved)."
+        onClick={async () => {
+          if (await window.api.library.chooseDir()) await refreshLibrary()
+        }}
+      >
+        change…
+      </button>
+      <button className="link small" title="Copy the Library to a new folder, check it, then open it from there. The current folder is kept." onClick={() => setCopy('move')}>
+        move…
+      </button>
+      <button className="link small" title="A checked copy of the whole Library; encrypted folders stay encrypted" onClick={() => setCopy('backup')}>
+        back up…
+      </button>
+      <button className="link small" title="Check a backup and restore it into a new folder (the current Library is not replaced)" onClick={() => setCopy('restore')}>
+        restore…
+      </button>
+      {copy && <LibraryCopyDialog key={copy} kind={copy} onClose={() => setCopy(null)} onNotice={onNotice} />}
+      {lib.removedCount > 0 && (
+        <button
+          className="link small"
+          title="Copies removed from the Library are kept in its “removed” folder until you empty it. Asks before deleting them."
+          onClick={() => setConfirmEmpty(true)}
+        >
+          empty removed items ({lib.removedCount.toLocaleString()})
+        </button>
+      )}
+      {confirmEmpty && (
+        <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setConfirmEmpty(false)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-empty-title">
+            <h2 id="lib-empty-title">
+              Permanently delete {lib.removedCount.toLocaleString()} removed Library {copies}?
+            </h2>
+            <p>These are the Library's own copies of items you removed. Originals outside the Library are not affected.</p>
+            <div className="modal-actions row">
+              <button
+                className="danger-btn"
+                title="Delete the removed copies from the Library folder. This can't be undone, and it is an ordinary delete, not secure erasure. Originals outside the Library are untouched."
+                onClick={async () => {
+                  setConfirmEmpty(false)
+                  const n = await window.api.library.emptyRemoved()
+                  onNotice(`Deleted ${n.toLocaleString()} removed cop${n === 1 ? 'y' : 'ies'}.`)
+                }}
+              >
+                Delete permanently
+              </button>
+              <button onClick={() => setConfirmEmpty(false)} autoFocus>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ImportDialog({
+  count,
+  folder,
+  protectedTarget,
+  lib,
+  onChoose,
+  onCancel
+}: {
+  count: number
+  folder: string | null
+  protectedTarget: boolean
+  lib: LibrarySnapshot
+  onChoose: (how: 'reference' | 'copy', dupes: 'skip' | 'keep') => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const [dupes, setDupes] = useState<'skip' | 'keep'>('skip')
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="lib-import-title">
+        <h2 id="lib-import-title">
+          Import {count.toLocaleString()} {count === 1 ? 'item' : 'items'} {folder ? `into “${folder}”` : 'into the Library'}
+        </h2>
+        {protectedTarget ? (
+          <>
+            <p>This is a protected folder: the files are copied into the Library and the copies are encrypted.</p>
+            <div className="choice-grid">
+              <button className="choice" title="Start importing: encrypted copies are written inside the Library; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
+                <strong>Copy and encrypt</strong>
+                <span className="muted small">
+                  Each encrypted copy is checked against its original before it's listed. Needs about as much free space as the files
+                  {lib.free != null ? ` (${formatBytes(lib.free)} free)` : ''}.
+                </span>
+              </button>
+            </div>
+            <p className="warn small">
+              The originals stay where they are, unencrypted. They are never changed, moved or deleted by the app; remove them yourself if you no longer want unencrypted copies.
+            </p>
+          </>
+        ) : (
+          <p>How should the Library keep them?</p>
+        )}
+        {!protectedTarget && (
+          <div className="choice-grid">
+            <button className="choice" title="Start importing without copying: the Library records where each file is" onClick={() => onChoose('reference', dupes)}>
+              <strong>Leave them where they are</strong>
+              <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
+            </button>
+            <button className="choice" title="Start importing: each file is copied into the Library folder and checked; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
+              <strong>Copy them into the Library</strong>
+              <span className="muted small">
+                Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
+                {lib.free != null ? ` (${formatBytes(lib.free)} free)` : ''}.
+              </span>
+            </button>
+          </div>
+        )}
+        <fieldset className="lib-dupes">
+          <legend>{protectedTarget ? 'Files whose exact content is already in this protected area' : 'Files whose exact content is already in the Library'}</legend>
+          <label className="check small">
+            <input
+              type="radio"
+              name="lib-dupes"
+              checked={dupes === 'skip'}
+              title="Files identical byte for byte to an item already there are not imported again"
+              onChange={() => setDupes('skip')}
+            />
+            Skip them (the item already there is kept)
+          </label>
+          <label className="check small">
+            <input
+              type="radio"
+              name="lib-dupes"
+              checked={dupes === 'keep'}
+              title="Import identical files as separate items too (Find duplicates can list them later)"
+              onChange={() => setDupes('keep')}
+            />
+            Import them anyway (keep both)
+          </label>
+          <span className="muted small">Only files the same size as something already there are read to compare.</span>
+        </fieldset>
+        {!protectedTarget && <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>}
+        <div className="modal-actions row">
+          <button onClick={onCancel} autoFocus>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RemoveDialog({ assets, lib, onConfirm, onCancel }: { assets: AssetView[]; lib: LibrarySnapshot; onConfirm: () => void; onCancel: () => void }): React.JSX.Element {
+  const copies = assets.filter((a) => a.storage.type === 'object')
+  const refs = assets.length - copies.length
+  const uses = usesOf(lib, assets.map((a) => a.id))
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-remove-title">
+        <h2 id="lib-remove-title">
+          Remove {assets.length.toLocaleString()} item{assets.length === 1 ? '' : 's'} from the Library?
+        </h2>
+        <ul>
+          {refs > 0 && <li>{refs.toLocaleString()} only listed here: the files themselves stay where they are.</li>}
+          {copies.length > 0 && (
+            <li>
+              {copies.length.toLocaleString()} cop{copies.length === 1 ? 'y' : 'ies'} kept inside the Library: moved to its “removed” folder and kept until you empty it.
+            </li>
+          )}
+          <li>They also leave any collections. Projects keep their own clips until you change them.</li>
+        </ul>
+        {uses.length > 0 ? (
+          <>
+            <p className="warn">Used in {uses.length.toLocaleString()} known project{uses.length === 1 ? '' : 's'}:</p>
+            <ul className="lib-uses">
+              {uses.slice(0, 12).map((u) => (
+                <li key={u.path} title={u.path}>
+                  {u.name} ({u.assetIds.length.toLocaleString()} item{u.assetIds.length === 1 ? '' : 's'})
+                </li>
+              ))}
+              {uses.length > 12 && <li>…and {(uses.length - 12).toLocaleString()} more</li>}
+            </ul>
+            {uses.some((u) => u.assetIds.some((id) => copies.some((c) => c.id === id))) && (
+              <p className="muted small">Those projects will show removed copies as missing until they're restored or relinked.</p>
+            )}
+          </>
+        ) : (
+          <p className="muted small">No known project uses them.</p>
+        )}
+        <p className="muted small">
+          Only projects saved or opened since the Library was set up are known here; others may still use these files. Encrypted projects are never listed against unencrypted items, so
+          their names stay private.
+        </p>
+        <div className="modal-actions row">
+          <button
+            className="danger-btn"
+            title="Take these items out of the Library and its collections. Copies inside it go to the “removed” folder; files outside it are not deleted."
+            onClick={onConfirm}
+          >
+            Remove from Library
+          </button>
+          <button onClick={onCancel} autoFocus>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PrepLine({ lib, onShowAttention }: { lib: LibrarySnapshot; onShowAttention: () => void }): React.JSX.Element {
+  const counts = useMemo(() => {
+    const c = { queued: 0, processing: 0, attention: 0 }
+    for (const a of lib.assets) if (a.prep !== 'ready') c[a.prep]++
+    return c
+  }, [lib.assets])
+  const left = counts.queued + counts.processing
+  const { policy, paused } = lib.prep
+  const status =
+    policy === 'pause'
+      ? left
+        ? `Paused: ${left.toLocaleString()} waiting.`
+        : 'Paused.'
+      : !left
+        ? 'Everything is prepared.'
+        : paused === 'job'
+          ? `Waiting while a job runs: ${left.toLocaleString()} to prepare.`
+          : paused === 'playing'
+            ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
+            : `Preparing in the background: ${left.toLocaleString()} left.`
+  return (
+    <div className="lib-prep muted small row" aria-live="off">
+      <label className="row" title={PREP_POLICIES.find((p) => p.id === policy)?.help}>
+        Preparation
+        <select
+          value={policy}
+          title={`How much the Library prepares in the background, for every item. Now: ${PREP_POLICIES.find((p) => p.id === policy)?.help ?? ''}`}
+          onChange={(e) => void window.api.library.setPolicy(e.target.value as typeof policy)}
+          aria-label="Background preparation"
+        >
+          {PREP_POLICIES.map((p) => (
+            <option key={p.id} value={p.id} title={p.help}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <InfoTip topic="library-preparation">
+        Items are read in the background so the Library can show their details, thumbnails and sound outlines (and, with “Prepare for editing”, the small preview copies). It
+        waits while an export, conversion or split runs and while the preview plays. Items can be used in projects before they're prepared.{' '}
+        {PREP_POLICIES.map((p) => `${p.label}: ${p.help}`).join(' ')}
+      </InfoTip>
+      <span>{status}</span>
+      {counts.attention > 0 && (
+        <button className="link small warn" onClick={onShowAttention} title="Show the items that could not be prepared">
+          {counts.attention.toLocaleString()} need{counts.attention === 1 ? 's' : ''} attention
+        </button>
+      )}
+    </div>
+  )
+}
+
+type DupScope = { type: 'all' } | { type: 'ids'; ids: string[]; label: string } | { type: 'project' }
+
+function DuplicatesDialog({
+  lib,
+  initial,
+  place,
+  projectFiles,
+  onUseOneFile,
+  onNotice,
+  onClose
+}: {
+  lib: LibrarySnapshot
+  initial: DupScope
+  place: Extract<DupScope, { type: 'ids' }> | null
+  projectFiles?: () => string[]
+  onUseOneFile?: (to: Record<string, string>) => void
+  onNotice: (m: string) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const scopes: { key: string; label: string; scope: DupScope }[] = [
+    { key: 'all', label: 'Everything in the Library that is unlocked', scope: { type: 'all' } },
+    ...(place ? [{ key: 'place', label: `Items in ${place.label}`, scope: place }] : []),
+    ...(initial.type === 'ids' && initial !== place ? [{ key: 'selected', label: initial.label, scope: initial }] : []),
+    ...(projectFiles && onUseOneFile ? [{ key: 'project', label: 'Files the open project uses', scope: { type: 'project' } as DupScope }] : [])
+  ]
+  const [key, setKey] = useState(initial.type === 'ids' ? (initial === place ? 'place' : 'selected') : initial.type)
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [groups, setGroups] = useState<DuplicateGroup[] | null>(null)
+  const [fileGroups, setFileGroups] = useState<string[][] | null>(null)
+  const [keep, setKeep] = useState<Record<number, string>>({})
+  const [confirm, setConfirm] = useState<number | null>(null)
+  const byId = useMemo(() => new Map(lib.assets.map((a) => [a.id, a])), [lib.assets])
+
+  useEffect(() => window.api.library.onDuplicateProgress(setProgress), [])
+  useEffect(() => () => void window.api.library.cancelDuplicates(), [])
+
+  const run = async (): Promise<void> => {
+    const scope = scopes.find((s) => s.key === key)?.scope ?? { type: 'all' }
+    setBusy(true)
+    setGroups(null)
+    setFileGroups(null)
+    setKeep({})
+    setProgress(null)
+    try {
+      if (scope.type === 'project') setFileGroups(await window.api.library.pathDuplicates(projectFiles?.() ?? []))
+      else setGroups(await window.api.library.findDuplicates(scope.type === 'ids' ? scope.ids : null))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Items that left the Library (merged, removed, locked) drop out of the results.
+  const shown = (groups ?? []).map((g, i) => ({ g, i, members: g.ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])) })).filter((x) => x.members.length > 1 && !x.members.every((a) => a.keepDuplicate))
+  const reclaimable = (members: AssetView[], kept: string): number => members.reduce((n, a) => n + (a.id !== kept && a.storage.type === 'object' ? a.size : 0), 0)
+  const total = shown.reduce((n, x) => n + reclaimable(x.members, keep[x.i] ?? x.members[0].id), 0)
+
+  const merge = async (i: number, members: AssetView[]): Promise<void> => {
+    const kept = keep[i] ?? members[0].id
+    const r = await window.api.library.op({ op: 'consolidate', keep: kept, remove: members.filter((a) => a.id !== kept).map((a) => a.id) })
+    setConfirm(null)
+    if (r.error) onNotice(r.error)
+    else onNotice(`Kept one item; ${(members.length - 1).toLocaleString()} taken out of the Library.`)
+  }
+
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="modal lib-dup-modal" role="dialog" aria-modal="true" aria-labelledby="lib-dup-title">
+        <h2 id="lib-dup-title">Find exact duplicates</h2>
+        <p className="muted small">
+          Files count as duplicates only when their content is byte-for-byte the same (same size, same SHA-256). Using one file several times in a timeline is not a
+          duplicate. Locked areas are not searched. Nothing is removed unless you choose to.
+        </p>
+        <div className="row">
+          <label className="row">
+            Look in
+            <select
+              value={key}
+              title={busy ? 'Wait for the current search to finish, or cancel it' : 'Which items to compare. Locked areas are never searched.'}
+              onChange={(e) => setKey(e.target.value)}
+              disabled={busy}
+            >
+              {scopes.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary"
+            title={busy ? 'Comparing files; progress is shown below' : 'Compare the chosen items. Only files that share a size are read; nothing is changed.'}
+            onClick={() => void run()}
+            disabled={busy}
+          >
+            {busy ? 'Comparing…' : 'Find'}
+          </button>
+          {busy && (
+            <button className="link" title="Stop comparing. Nothing has been changed." onClick={() => void window.api.library.cancelDuplicates()}>
+              cancel
+            </button>
+          )}
+        </div>
+        {busy && progress && progress.total > 0 && (
+          <div className="row small">
+            <progress max={progress.total} value={progress.done} aria-label="Reading files to compare" />
+            {formatBytes(progress.done)} of {formatBytes(progress.total)} read (only files that share a size are read)
+          </div>
+        )}
+        {groups && (
+          <div className="lib-dup-list">
+            {shown.length === 0 ? (
+              <p>No exact duplicates found.</p>
+            ) : (
+              <p>
+                {shown.length.toLocaleString()} set{shown.length === 1 ? '' : 's'} of identical files. Keeping one of each frees {formatBytes(total)} inside the Library (files outside it
+                are only taken off the list; they stay where they are).
+              </p>
+            )}
+            {shown.map(({ g, i, members }) => {
+              const kept = keep[i] ?? members[0].id
+              const others = members.filter((a) => a.id !== kept)
+              const uses = usesOf(lib, others.map((a) => a.id))
+              const domains = new Set(members.map((a) => a.domain))
+              return (
+                <div key={i} className="lib-dup-group">
+                  <div className="row">
+                    <strong>
+                      {members.length} identical files · {formatBytes(g.size)} each
+                    </strong>
+                    <span className="muted small">frees {formatBytes(reclaimable(members, kept))}</span>
+                  </div>
+                  <table className="lib-dup-table">
+                    <tbody>
+                      {members.map((a) => (
+                        <tr key={a.id}>
+                          <td>
+                            <label className="check small">
+                              <input
+                                type="radio"
+                                name={`dup-${i}`}
+                                checked={kept === a.id}
+                                title="Choose this one as the item to keep if you use Keep one… (nothing changes yet)"
+                                onChange={() => setKeep((k) => ({ ...k, [i]: a.id }))}
+                              />
+                              keep
+                            </label>
+                          </td>
+                          <td title={a.originalName}>
+                            {assetTitle(a)}
+                            {a.title && <span className="muted small"> ({a.originalName})</span>}
+                          </td>
+                          <td className="muted small" title={whereOf(a)}>
+                            {whereOf(a)}
+                          </td>
+                          <td className="muted small">{a.domain ? 'Protected' : 'Unencrypted'}</td>
+                          <td className="muted small">{usesOf(lib, [a.id]).length ? `in ${usesOf(lib, [a.id]).length} known project(s)` : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {confirm === i ? (
+                    <div className="danger-box" role="alertdialog" aria-label="Take the others out">
+                      Keep “{assetTitle(byId.get(kept)!)}” and take {others.length.toLocaleString()} out of the Library? Their favourite mark, tags, title and collections move to
+                      the one kept.
+                      Copies inside the Library move to its “removed” folder until you empty it; files outside it stay where they are.
+                      {uses.length > 0 && (
+                        <div className="warn">
+                          Known projects use the ones taken out: {uses.map((u) => u.name).join(', ')}. They keep working while those files exist
+                          {others.some((a) => a.storage.type === 'object') ? ', but copies moved to “removed” show as missing there until restored' : ''}.
+                        </div>
+                      )}
+                      <div className="row" style={{ marginTop: 8 }}>
+                        <button
+                          className="danger"
+                          title="Keep the chosen item and take the others out of the Library. Copies inside it go to “removed”; files outside it are not deleted."
+                          onClick={() => void merge(i, members)}
+                        >
+                          Keep one, take the others out
+                        </button>
+                        <button onClick={() => setConfirm(null)} autoFocus>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="row">
+                      <button
+                        onClick={() => void window.api.library.op({ op: 'keepDuplicates', ids: members.map((a) => a.id), keep: true })}
+                        title="They're meant to be separate; stop listing them as duplicates"
+                      >
+                        Keep all
+                      </button>
+                      <button
+                        disabled={domains.size > 1}
+                        title={domains.size > 1 ? 'They are in different protection areas, which are never merged' : 'Keep the chosen one; the others leave the Library'}
+                        onClick={() => setConfirm(i)}
+                      >
+                        Keep one…
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {fileGroups && (
+          <ProjectDuplicates
+            groups={fileGroups}
+            onUse={(to) => {
+              onUseOneFile?.(to)
+              onNotice('The project now uses one file for each set of identical files (Undo brings the old paths back).')
+              setFileGroups(null)
+            }}
+          />
+        )}
+        <div className="modal-actions row">
+          <button onClick={onClose} autoFocus={!groups && !fileGroups}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ProjectDuplicates({ groups, onUse }: { groups: string[][]; onUse: (to: Record<string, string>) => void }): React.JSX.Element {
+  const [choice, setChoice] = useState<Record<number, string>>({})
+  if (!groups.length) return <p>No identical files among the files this project uses.</p>
+  return (
+    <div className="lib-dup-list">
+      <p>
+        The project uses {groups.length.toLocaleString()} set{groups.length === 1 ? '' : 's'} of identical files. You can point every use at one file of each set (no file
+        is moved or deleted; clips, timing and titles stay as they are).
+      </p>
+      {groups.map((g, i) => (
+        <div key={i} className="lib-dup-group">
+          {g.map((p) => (
+            <label key={p} className="check small" title={p}>
+              <input type="radio" name={`pdup-${i}`} checked={(choice[i] ?? g[0]) === p} onChange={() => setChoice((c) => ({ ...c, [i]: p }))} />
+              {p}
+            </label>
+          ))}
+        </div>
+      ))}
+      <button
+        title="Point every use of an identical file in the open project at the chosen one. No file is moved or deleted; Undo restores the old paths."
+        onClick={() => {
+          const to: Record<string, string> = {}
+          groups.forEach((g, i) => {
+            const target = choice[i] ?? g[0]
+            for (const p of g) if (p !== target) to[p.toLowerCase()] = target
+          })
+          onUse(to)
+        }}
+      >
+        Use the chosen file for each set
+      </button>
+    </div>
+  )
+}
+
+function PromptDialog({ title, initial, onDone }: { title: string; initial: string; onDone: (v: string | null) => void }): React.JSX.Element {
+  const [text, setText] = useState(initial)
+  return (
+    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
+      <form
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onSubmit={(e) => {
+          e.preventDefault()
+          onDone(text)
+        }}
+      >
+        <label className="field">
+          <span>{title}</span>
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />
+        </label>
+        <div className="modal-actions row">
+          <button className="primary" type="submit">
+            OK
+          </button>
+          <button type="button" onClick={() => onDone(null)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}

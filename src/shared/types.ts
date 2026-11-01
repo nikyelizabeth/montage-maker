@@ -5,6 +5,9 @@ import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
+import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
+import type { SetupState } from './setup'
+import type { TooltipPrefs } from './help'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -232,11 +235,15 @@ export interface MediaItem {
   alpha?: boolean
   /** Overlay videos: the video codec (explains missing transparency). */
   codec?: string
+  /** Library asset this item uses (stable across projects); absent for files added from disk. */
+  assetId?: string
 }
 
 export interface AudioTrack {
   id: string
   path: string
+  /** Library asset this track uses; absent for files added from disk. */
+  assetId?: string
   /** File name (from the path); kept when a title is given. */
   name: string
   /** Title shown in this project instead of the file name (see `displayTitle`). */
@@ -382,6 +389,13 @@ export interface SessionData {
   dirty: boolean
   /** When the session was autosaved (ms since 1970). */
   savedAt?: number
+  /** The project's own password (its wrapped key); the autosave is then sealed with that key. */
+  protection?: DomainRecord | null
+}
+
+/** The autosaved project has its own password and is locked. */
+export interface LockedSession {
+  lockedProject: { recovery: boolean }
 }
 
 export interface LegacySession {
@@ -416,7 +430,29 @@ export interface UiPrefs {
   recent: string[]
   /** Listening volume of the preview (dB). Never part of a project or an export. */
   monitor?: { db: number; mute: boolean }
+  /** How the Library tab was last shown. */
+  library?: LibraryPrefs
+  /** Interface scale (1: 100%). */
+  zoom?: number
+  /** Unset follows Windows' "Animation effects" setting. */
+  motion?: 'system' | 'reduce' | 'full'
+  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
+  tips?: TooltipPrefs
 }
+
+export interface LibraryPrefs {
+  view: 'grid' | 'table' | 'list'
+  /** Thumbnail width in the grid (CSS pixels). */
+  thumb: number
+  sort: LibrarySort
+  desc: boolean
+  /** Group by month (date sorts). */
+  group: boolean
+  /** Folders show what's in their subfolders too. */
+  deep: boolean
+}
+
+export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = { view: 'grid', thumb: 160, sort: 'imported', desc: true, group: false, deep: true }
 
 /** The listening volume's lowest setting; at or below it the preview is silent. */
 export const MONITOR_MIN_DB = -40
@@ -456,6 +492,24 @@ export interface AppSettings {
   exportPresets?: ExportPreset[]
   /** Filter looks (one filter or several in order) saved from the effect editors. */
   filterPresets?: FilterPreset[]
+  /** Library folder; unset uses the default (Documents, or the test data folder). */
+  libraryDir?: string
+  /** Background preparation of Library items; unset means Balanced. */
+  preparation?: PrepPolicy
+  /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */
+  folders?: {
+    projects?: string
+    convert?: string
+    split?: string
+    /** Offered when importing into the Library; nothing in them is imported until you choose to. */
+    favorites?: string[]
+  }
+  /** New projects ask for a password of their own. */
+  protectNewProjects?: boolean
+  /** What a new export does when its file exists; unset adds a number. */
+  exportCollision?: 'number' | 'replace'
+  /** First-run setup progress and choices (never passwords). */
+  setup?: SetupState
 }
 
 export interface FilterPreset {
@@ -569,6 +623,12 @@ export interface StorageInfo {
 export interface OpenedProject {
   project: Project
   filePath: string
+  protection?: DomainRecord | null
+}
+
+/** A project file with its own password that needs unlocking first. */
+export interface LockedProjectFile {
+  locked: { filePath: string; recovery: boolean }
 }
 
 /** Version 1 and 2 project files: no stored arrangement. */

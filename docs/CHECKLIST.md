@@ -20,15 +20,15 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] B1 Verification matrix (spec section 16), estimated vs actual
 - [x] B2 Packaged 1.1.0 (NSIS + zip), tag, stable branch, dev worktree, release notes
 
-## Phase C (planned only; not started until requested)
-- [ ] C1 Protection/data model and migrations
-- [ ] C2 Library organization/references/titles/views
-- [ ] C3 Preparation/caches/duplicates
-- [ ] C4 Shared-password encrypted folders and access layer
-- [ ] C5 Independent folder passwords and locks
-- [ ] C6 Individual project protection
-- [ ] C7 Whole-Library encryption/migrations
-- [ ] C8 Protected outputs/backups/restore/relocation
-- [ ] C9 First-run setup
-- [ ] C10 Tutorial button, contextual tours, help audit
-- [ ] C11 Security review, performance, packaged testing, regressions
+## Phase C (on `develop`, development identity)
+- [x] C1 Protection/data model and migrations
+- [x] C2 Library organization/references/titles/views
+- [x] C3 Preparation/caches/duplicates
+- [x] C4 Shared-password encrypted folders and access layer
+- [x] C5 Independent folder passwords and locks
+- [x] C6 Individual project protection
+- [x] C7 Whole-Library encryption/migrations
+- [x] C8 Protected outputs/backups/restore/relocation
+- [x] C9 First-run setup
+- [x] C10 Tutorial button, contextual tours, help audit
+- [x] C11 Security review, performance, packaged testing, regressions

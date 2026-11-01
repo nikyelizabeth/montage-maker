@@ -25,9 +25,13 @@ import {
   type SplitOutput,
   type SplitSettings
 } from '../../../shared/split'
+import { reportPlaying } from '../store/playback'
 import { editSplit, getSplit, openSplitFile, patchSplit, useSplit } from '../store/split'
 import { mediaUrl } from '../util'
 import { timeRange } from './ExportEstimate'
+import { PlainOutputNote } from './ProtectionDialogs'
+import { NO_LIBRARY, OutputDestination, libraryChoice, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 
 const DEBOUNCE_MS = 500
 const MAX_ROWS = 500
@@ -113,7 +117,16 @@ function Waveform({ file, duration }: { file: string; duration: number }): React
   )
 }
 
-export function SplitView({ onQueued }: { onQueued: (message: string) => void }): React.JSX.Element {
+export function SplitView({
+  onQueued,
+  onFromLibrary,
+  defaultDir = null
+}: {
+  onQueued: (message: string) => void
+  onFromLibrary?: () => void
+  /** The Split / Trim folder chosen in setup (null: the output folder's "Split"). */
+  defaultDir?: string | null
+}): React.JSX.Element {
   const st = useSplit()
   const { file, source: src, settings: s, result } = st
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null)
@@ -124,6 +137,8 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
   const [dragOver, setDragOver] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [queueError, setQueueError] = useState<string | null>(null)
+  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const lib = useLibrary()
   const token = useRef(0)
   const settingsKey = JSON.stringify(s)
 
@@ -148,6 +163,12 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
     setTime(0)
     setPlaying(false)
   }, [file])
+
+  useEffect(() => {
+    const me = {}
+    reportPlaying(me, playing)
+    return () => reportPlaying(me, false)
+  }, [playing])
 
   // The playhead follows playback smoothly.
   useEffect(() => {
@@ -189,9 +210,16 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
           <h2>Split / Trim</h2>
           <p>Cut a video or sound file into parts, or save From/To extracts. The original file is never changed.</p>
           {st.error && <p className="error">{st.error}</p>}
-          <button className="primary" onClick={() => void open()}>
-            Open a file…
-          </button>
+          <div className="row">
+            <button className="primary" title="Choose a video or sound file to cut. The file itself is only read, never changed." onClick={() => void open()}>
+              Open a file…
+            </button>
+            {onFromLibrary && (
+              <button title="Pick a video or sound file kept in the Library (finished exports included)" onClick={onFromLibrary}>
+                From Library…
+              </button>
+            )}
+          </div>
           <p className="muted small">Or drop a file here. Finished exports can be opened from the export window too.</p>
         </div>
       </div>
@@ -270,7 +298,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
   const queue = async (): Promise<void> => {
     setQueueing(true)
     setQueueError(null)
-    const r = await window.api.split.add(file, s)
+    const r = await window.api.split.add(file, s, libraryChoice(target))
     setQueueing(false)
     if (!r.ok) setQueueError(r.error ?? 'The job could not be queued.')
     else onQueued(`Split / Trim queued: ${n.toLocaleString()} file${n === 1 ? '' : 's'}. Follow it in Jobs.`)
@@ -286,13 +314,16 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
         <div className="panel-header">
           <h2 title={file}>{baseName(file)}</h2>
           <div className="row">
-            <button onClick={() => void open()}>Open another…</button>
+            <button title="Choose a different file to cut. Markers, extracts, From/To and the name are cleared; other settings stay." onClick={() => void open()}>
+              Open another…
+            </button>
           </div>
         </div>
         <div
           className={`split-preview${showsVideo ? '' : ' audio-only'}`}
           tabIndex={0}
           aria-label="Preview. Space plays or pauses; left and right arrows step one frame."
+          title="Preview only. Click here, then Space plays or pauses and the left/right arrows step one frame."
           onKeyDown={(e) => {
             if (e.key === ' ') {
               e.preventDefault()
@@ -320,13 +351,13 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
           {previewError && <p className="split-preview-note muted small">{previewError}</p>}
         </div>
         <div className="split-transport row">
-          <button onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
+          <button onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause the preview' : 'Play the preview from the playhead'}>
             {playing ? '⏸' : '▶'}
           </button>
-          <button onClick={() => seek(time - frameStep)} title={src.fps && !src.vfr ? 'One frame back' : 'Back 40 ms'}>
+          <button onClick={() => seek(time - frameStep)} title={src.fps && !src.vfr ? 'One frame back' : 'Back 40 ms'} aria-label={src.fps && !src.vfr ? 'One frame back' : 'Back 40 ms'}>
             ◀|
           </button>
-          <button onClick={() => seek(time + frameStep)} title={src.fps && !src.vfr ? 'One frame forward' : 'Forward 40 ms'}>
+          <button onClick={() => seek(time + frameStep)} title={src.fps && !src.vfr ? 'One frame forward' : 'Forward 40 ms'} aria-label={src.fps && !src.vfr ? 'One frame forward' : 'Forward 40 ms'}>
             |▶
           </button>
           <span className="split-clock" aria-live="off">
@@ -337,7 +368,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
             <button
               onClick={() => editSplit({ markers: [...s.markers, here] })}
               disabled={s.markers.some((m) => Math.abs(m - here) < 0.5 / g)}
-              title="Adds a split marker at the playhead"
+              title={s.markers.some((m) => Math.abs(m - here) < 0.5 / g) ? 'There is already a marker at the playhead' : 'Adds a split marker at the playhead'}
             >
               Add marker here
             </button>
@@ -350,17 +381,23 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
               <button
                 onClick={() => editSplit({ ranges: s.ranges.map((r, i) => (i === s.ranges.length - 1 ? { ...r, end: here } : r)) })}
                 disabled={!s.ranges.length || here <= s.ranges[s.ranges.length - 1].start}
-                title="Ends the last extract at the playhead"
+                title={
+                  !s.ranges.length
+                    ? 'Add an extract first'
+                    : here <= s.ranges[s.ranges.length - 1].start
+                      ? 'Move the playhead after the start of the last extract'
+                      : 'Ends the last extract at the playhead'
+                }
               >
                 End extract here
               </button>
             </>
           ) : (
             <>
-              <button onClick={() => editSplit({ within: { start: here, end: Math.max(here, within.end) } })} title="Work on the file from the playhead">
+              <button onClick={() => editSplit({ within: { start: here, end: Math.max(here, within.end) } })} title="Start the part of the file to cut at the playhead (turns on “Only part of the file”)">
                 Set From
               </button>
-              <button onClick={() => editSplit({ within: { start: Math.min(here, within.start), end: here } })} title="Work on the file up to the playhead">
+              <button onClick={() => editSplit({ within: { start: Math.min(here, within.start), end: here } })} title="End the part of the file to cut at the playhead (turns on “Only part of the file”)">
                 Set To
               </button>
             </>
@@ -371,6 +408,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
           role="slider"
           tabIndex={-1}
           aria-label="Position"
+          title="Click to move the playhead. Shaded blocks are the planned pieces; hover one for its times."
           aria-valuemin={0}
           aria-valuemax={src.duration}
           aria-valuenow={time}
@@ -419,6 +457,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
               Number of parts
               <input
                 inputMode="numeric"
+                title={`Whole number from 1 to ${(2000).toLocaleString()}. The file (or the chosen part of it) is cut into this many pieces of equal length.`}
                 value={st.countText}
                 onChange={(e) => {
                   patchSplit({ countText: e.target.value })
@@ -431,6 +470,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
                 <button
                   key={c}
                   className={s.count === c ? 'active' : ''}
+                  title={`Cut into ${c} equal parts`}
                   onClick={() => {
                     patchSplit({ countText: String(c) })
                     editSplit({ count: c })
@@ -448,14 +488,14 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
               Every
               <input
                 value={st.everyText}
-                title="Minutes:seconds or seconds, e.g. 5:00 or 90"
+                title="Length of each piece, as minutes:seconds or seconds, e.g. 5:00 or 90. Must be above zero."
                 onChange={(e) => {
                   patchSplit({ everyText: e.target.value })
                   editSplit({ every: parseTime(e.target.value) ?? NaN })
                 }}
               />
             </label>
-            <label className="check small">
+            <label className="check small" title="Usually the length doesn't divide evenly, leaving a short remainder at the end. Choose whether it is a file of its own.">
               <input type="checkbox" checked={s.keepShortLast} onChange={(e) => editSplit({ keepShortLast: e.target.checked })} />
               Keep a shorter last part as its own file (otherwise it joins the part before)
             </label>
@@ -471,16 +511,18 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
                 .map(({ m, i }) => (
                   <li key={i} className="row">
                     <TimeInput value={m} max={src.duration} label={`Marker ${i + 1}`} onChange={(t) => editSplit({ markers: s.markers.map((x, j) => (j === i ? t : x)) })} />
-                    <button className="link" onClick={() => seek(m)}>
+                    <button className="link" title="Move the playhead to this marker" onClick={() => seek(m)}>
                       Go to
                     </button>
-                    <button className="icon" aria-label={`Remove marker at ${splitTime(m)}`} onClick={() => editSplit({ markers: s.markers.filter((_, j) => j !== i) })}>
+                    <button className="icon" aria-label={`Remove marker at ${splitTime(m)}`} title="Remove this marker" onClick={() => editSplit({ markers: s.markers.filter((_, j) => j !== i) })}>
                       ✕
                     </button>
                   </li>
                 ))}
             </ul>
-            <button onClick={() => editSplit({ markers: [...s.markers, here] })}>Add a marker at {splitTime(here)}</button>
+            <button title="Adds a split marker at the playhead's current position" onClick={() => editSplit({ markers: [...s.markers, here] })}>
+              Add a marker at {splitTime(here)}
+            </button>
           </div>
         )}
         {s.mode === 'ranges' && (
@@ -492,18 +534,23 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
                   <TimeInput value={r.start} max={src.duration} label={`Extract ${i + 1} from`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, start: t } : x)) })} />
                   <span className="small">to</span>
                   <TimeInput value={r.end} max={src.duration} label={`Extract ${i + 1} to`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, end: t } : x)) })} />
-                  <button className="icon" aria-label={`Remove extract ${i + 1}`} onClick={() => editSplit({ ranges: s.ranges.filter((_, j) => j !== i) })}>
+                  <button className="icon" aria-label={`Remove extract ${i + 1}`} title="Remove this extract" onClick={() => editSplit({ ranges: s.ranges.filter((_, j) => j !== i) })}>
                     ✕
                   </button>
                 </li>
               ))}
             </ul>
-            <button onClick={() => editSplit({ ranges: [...s.ranges, { start: here, end: Math.min(src.duration, here + 10) }] })}>Add an extract at {splitTime(here)}</button>
+            <button
+              title="Adds an extract starting at the playhead (10 seconds; adjust its To)"
+              onClick={() => editSplit({ ranges: [...s.ranges, { start: here, end: Math.min(src.duration, here + 10) }] })}
+            >
+              Add an extract at {splitTime(here)}
+            </button>
           </div>
         )}
         {s.mode !== 'ranges' && (
           <div className="split-within-fields">
-            <label className="check small">
+            <label className="check small" title="Cut only between a From and To time; the rest of the file is left out of the pieces.">
               <input type="checkbox" checked={!!s.within} onChange={(e) => editSplit({ within: e.target.checked ? { start: 0, end: src.duration } : null })} />
               Only part of the file
             </label>
@@ -520,7 +567,14 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
         <h3>Method</h3>
         <div className="segmented" role="radiogroup" aria-label="Method">
           {(['fast', 'precise'] as const).map((m) => (
-            <button key={m} role="radio" aria-checked={s.method === m} className={s.method === m ? 'active' : ''} onClick={() => editSplit({ method: m })}>
+            <button key={m} role="radio" aria-checked={s.method === m} className={s.method === m ? 'active' : ''}
+              title={
+                m === 'fast'
+                  ? 'Copies the streams without re-encoding: quick and lossless, but cuts may move to the nearest keyframe'
+                  : 'Re-encodes the pieces: cuts land exactly where asked, but it is slower and not a lossless copy'
+              }
+              onClick={() => editSplit({ method: m })}
+            >
               {m === 'fast' ? 'Fast · original quality' : 'Precise · re-encode'}
             </button>
           ))}
@@ -530,7 +584,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
         {result?.encoder && !method.copy && <p className="muted small">Encoder: {result.encoder}</p>}
 
         <h3>Output</h3>
-        <label className="field">
+        <label className="field" title="File type of the pieces. “Same as the source” allows a fast lossless copy; other video formats re-encode every piece.">
           Format
           <select value={s.output} onChange={(e) => setOutput(e.target.value as SplitOutput)}>
             <option value="same" disabled={!outputInfo(src, 'same')}>
@@ -557,7 +611,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
           </select>
         </label>
         {info?.kind === 'audio' && (
-          <label className="field">
+          <label className="field" title="Encoding quality of the sound-only pieces. Higher settings can't add detail the source doesn't have.">
             Sound quality
             <select
               value={presetOfAudio(info.container as AudioContainer, s.audio, { keepSource: true }) ?? ''}
@@ -582,7 +636,7 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
             .filter((x) => info && !streamProblem(x, info.container) && (info.kind !== 'audio' || x.type === 'audio') && (x.type !== 'video' || x === video))
             .map((x) => (
               <li key={x.index}>
-                <label className="check small">
+                <label className="check small" title={info?.kind === 'audio' ? 'Use this sound stream in the sound-only pieces' : 'Include this stream in every piece'}>
                   <input
                     type={info?.kind === 'audio' ? 'radio' : 'checkbox'}
                     name="split-keep"
@@ -618,11 +672,11 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
 
         <h3>Fades (optional)</h3>
         <div className="row">
-          <label className="small">
+          <label className="small" title="Seconds, 0–60. Fades the picture and sound in at the start of each piece. 0 means no fade; any fade needs Precise.">
             In{' '}
             <input type="number" min={0} max={60} step={0.1} className="narrow" value={s.fadeIn} onChange={(e) => editSplit({ fadeIn: Math.max(0, Number(e.target.value) || 0) })} /> s
           </label>
-          <label className="small">
+          <label className="small" title="Seconds, 0–60. Fades the picture and sound out at the end of each piece. 0 means no fade; any fade needs Precise.">
             Out{' '}
             <input type="number" min={0} max={60} step={0.1} className="narrow" value={s.fadeOut} onChange={(e) => editSplit({ fadeOut: Math.max(0, Number(e.target.value) || 0) })} /> s
           </label>
@@ -630,15 +684,16 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
         <p className="muted small">No fades are added unless set here. Fades need the picture and sound re-encoded (Precise), so they take longer and aren’t a lossless copy.</p>
 
         <h3>Save as</h3>
-        <label className="field">
+        <label className="field" title="Base name for the pieces; each gets a part or extract number added. Blank uses the source file's name.">
           Name
           <input value={s.name} placeholder={baseName(file)} onChange={(e) => editSplit({ name: e.target.value })} />
         </label>
         <p className="small path" title={files[0] ? files[0].replace(/[\\/][^\\/]+$/, '') : undefined}>
-          {s.dir ?? 'Output folder › Split'}
+          {s.dir ?? defaultDir ?? 'Output folder › Split'}
         </p>
         <div className="row">
           <button
+            title="Pick the folder the pieces are saved in"
             onClick={async () => {
               const d = await window.api.split.chooseDir()
               if (d) editSplit({ dir: d })
@@ -647,12 +702,12 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
             Choose folder…
           </button>
           {s.dir && (
-            <button className="link" onClick={() => editSplit({ dir: null })}>
+            <button className="link" title="Go back to the default Split / Trim folder" onClick={() => editSplit({ dir: null })}>
               Use the output folder
             </button>
           )}
         </div>
-        <label className="field">
+        <label className="field" title="What happens when a piece's name is already taken in the folder. The source file is never replaced.">
           If a file exists
           <select value={s.collision} onChange={(e) => editSplit({ collision: e.target.value as SplitSettings['collision'] })}>
             <option value="number">Add a number</option>
@@ -664,6 +719,8 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
             {result.targets.existing.length.toLocaleString()} existing file{result.targets.existing.length === 1 ? '' : 's'} will be replaced (never the source).
           </p>
         )}
+        <OutputDestination value={target} onChange={setTarget} fileLabel="that folder" />
+        {target.keepFile && <PlainOutputNote paths={[file]} />}
 
         <h3>Planned files</h3>
         {problem ? (
@@ -738,7 +795,26 @@ export function SplitView({ onQueued }: { onQueued: (message: string) => void })
 
         {queueError && <p className="error small">{queueError}</p>}
         <div className="modal-actions">
-          <button className="primary" disabled={!!problem || !plan || !n || st.busy || queueing || est?.space === 'insufficient'} onClick={() => void queue()}>
+          <button
+            className="primary"
+            disabled={!!problem || !plan || !n || st.busy || queueing || est?.space === 'insufficient' || !!targetProblem(target, lib, false)}
+            title={
+              problem
+                ? 'Unavailable until the problem under Planned files is fixed'
+                : !plan || st.busy
+                  ? 'Working out the cuts…'
+                  : !n
+                    ? 'Nothing to save: no pieces are planned'
+                    : queueing
+                      ? 'Adding the job…'
+                      : est?.space === 'insufficient'
+                        ? 'Unavailable: not enough free disk space in the destination'
+                        : targetProblem(target, lib, false)
+                          ? `Unavailable: ${targetProblem(target, lib, false)}`
+                          : 'Adds the job to Jobs, where you can follow, pause or cancel it. The original file is not changed.'
+            }
+            onClick={() => void queue()}
+          >
             {queueing ? 'Queueing…' : action}
           </button>
         </div>

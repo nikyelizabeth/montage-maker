@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { StrictModeError, UnavailableError, mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { partPath } from './convert'
 import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
@@ -46,9 +47,15 @@ const rate = (r: unknown): number | null => {
   return Number.isFinite(v) && v > 0 && v < 1000 ? v : null
 }
 
+/** Why a file to split could not be read, in words for people. */
+export function sourceProblem(err: unknown): string {
+  return err instanceof StrictModeError || err instanceof UnavailableError ? err.message : 'The file can’t be read as video or sound.'
+}
+
 /** Streams, length, frame rate and container of a file to split. */
 export async function probeSplitSource(file: string, signal?: AbortSignal): Promise<SplitSource> {
-  const st = await stat(file)
+  const st = await mediaStat(file)
+  if (!st) throw new UnavailableError('The file is missing, or its protected folder is locked.')
   const json = await runCapture(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], signal)
   const data = JSON.parse(json) as { format?: Record<string, unknown>; streams?: Record<string, unknown>[] }
   const streams: SplitStream[] = (data.streams ?? []).map((s) => {
@@ -585,7 +592,7 @@ export async function recordSplitRun(copy: boolean, hardware: boolean, bytes: nu
 }
 
 /** The encoder a precise piece uses: the planned one for H.264 and export formats when it can, the CPU otherwise. */
-export function splitEncoder(src: SplitSource, s: SplitSettings, planned: EncoderRef): EncoderRef {
+export function splitEncoder(_src: SplitSource, s: SplitSettings, planned: EncoderRef): EncoderRef {
   if (isFormatOutput(s.output)) {
     const r = formatEncoderNow(exportFormat(s.output), planned)
     if (r.error) throw new Error(r.error)

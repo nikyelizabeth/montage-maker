@@ -6,6 +6,9 @@ import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/l
 import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
+import { PlainOutputNote } from './ProtectionDialogs'
+import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
@@ -41,6 +44,10 @@ interface Props {
   quick: boolean
   /** Opened from the toolbar estimate: the estimate details start open. */
   openDetails?: boolean
+  /** Normal file, Library folder, or both. */
+  target: OutputTarget
+  onTarget: (t: OutputTarget) => void
+  protectedProject: boolean
 }
 
 type Orientation = 'landscape' | 'vertical' | 'square'
@@ -139,7 +146,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [W, H] = parseResolution(s.resolution)
   const quality = s.quality ?? 'standard'
 
-  const blocked = !!problem || !current.ok || !targets || !!targets.error
+  const lib = useLibrary()
+  const blocked = !!problem || !current.ok || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -154,6 +162,23 @@ export function ExportSetup(props: Props): React.JSX.Element {
     onPresets([...presets.filter((p) => p.name !== next.name), next])
     setPresetName(null)
   }
+  const targetIssue = targetProblem(props.target, lib, props.protectedProject)
+  const exportWhy =
+    space === 'insufficient'
+      ? 'There isn’t enough disk space for this export (see above).'
+      : problem
+        ? problem
+        : !current.ok
+          ? current.checking
+            ? 'The chosen format is still being checked on this computer.'
+            : `The chosen format can’t be made on this computer: ${current.reason}`
+          : targets?.error
+            ? targets.error
+            : targetIssue
+              ? targetIssue
+              : !targets
+                ? 'Working out the file names…'
+                : 'Checks the files can be read, then adds this export to the Jobs queue'
   const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
   const matching = presets.find(
     (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container))
@@ -170,6 +195,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               <span>Preset</span>
               <select
                 aria-label="Saved preset"
+                title="Applies a saved format, quality, size, frame rate and sound to this export (saved with the project)"
                 value={matching?.id ?? ''}
                 onChange={(e) => {
                   const p = presets.find((x) => x.id === e.target.value)
@@ -185,18 +211,19 @@ export function ExportSetup(props: Props): React.JSX.Element {
               </select>
             </label>
             {presetName === null ? (
-              <button onClick={() => setPresetName('')}>Save as preset…</button>
+              <button title="Saves the current format, quality, size, frame rate and sound as a named preset for later exports" onClick={() => setPresetName('')}>Save as preset…</button>
             ) : (
               <>
                 <input
                   autoFocus
                   aria-label="Preset name"
                   placeholder="Preset name"
+                  title="Up to 80 characters. A preset with the same name is replaced. Press Enter to save."
                   value={presetName}
                   onChange={(e) => setPresetName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && savePreset()}
                 />
-                <button disabled={!presetName.trim()} onClick={savePreset}>
+                <button disabled={!presetName.trim()} title={presetName.trim() ? 'Saves the current export settings under this name' : 'Type a name for the preset first'} onClick={savePreset}>
                   Save
                 </button>
               </>
@@ -234,6 +261,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
               {(['landscape', 'vertical', 'square'] as Orientation[]).map((o) => (
                 <button
                   key={o}
+                  title={
+                    o === 'landscape'
+                      ? 'Wide 16:9 frame, e.g. 1920×1080. Changes the export size, not the layout.'
+                      : o === 'vertical'
+                        ? 'Tall 9:16 frame for phones, e.g. 1080×1920. Changes the export size, not the layout.'
+                        : 'Square 1:1 frame, e.g. 1080×1080. Changes the export size, not the layout.'
+                  }
                   className={preset && orientation === o ? 'active' : ''}
                   onClick={() => onRender({ resolution: sizeOf(o, SIZES.includes(short as (typeof SIZES)[number]) ? short : 1080) })}
                 >
@@ -243,6 +277,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </div>
             <select
               aria-label="Size"
+              title="Output size in pixels (720p to 4K) in the chosen orientation. Bigger takes longer and makes larger files."
               value={preset ? String(short) : 'custom'}
               onChange={(e) => e.target.value !== 'custom' && onRender({ resolution: sizeOf(orientation, Number(e.target.value)) })}
             >
@@ -253,7 +288,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               ))}
               {!preset && <option value="custom">{s.resolution.replace('x', '×')}</option>}
             </select>
-            <select aria-label="Frame rate" value={s.fps} onChange={(e) => onRender({ fps: Number(e.target.value) })}>
+            <select aria-label="Frame rate" title="Frames per second of the exported video. Higher is smoother but slower to make and larger." value={s.fps} onChange={(e) => onRender({ fps: Number(e.target.value) })}>
               {[...new Set([...FPS, s.fps])].sort((x, y) => x - y).map((n) => (
                 <option key={n} value={n}>
                   {n} fps
@@ -263,7 +298,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           </div>
           <label className="field">
             <span>Quality</span>
-            <select value={quality} onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
+            <select value={quality} title="Encoding quality of the exported video: higher looks better but makes bigger files. Each option shows the encoder setting used." onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
               {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
                 <option key={q} value={q}>
                   {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, likelyEncoder(fmt, perf))}
@@ -278,13 +313,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
         <section>
           <h3>What to export</h3>
           <div className="segmented small" role="group" aria-label="What to export">
-            <button className={scope === 'full' ? 'active' : ''} onClick={() => setScope('full')}>
+            <button className={scope === 'full' ? 'active' : ''} title={s.batchCount > 1 ? 'Exports every video in the batch, start to finish' : 'Exports the whole montage, start to finish'} onClick={() => setScope('full')}>
               {s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole montage'}
             </button>
-            <button className={scope === 'range' ? 'active' : ''} onClick={() => setScope('range')}>
+            <button className={scope === 'range' ? 'active' : ''} title="Exports only a From/To range, or splits the montage into equal parts" onClick={() => setScope('range')}>
               Part
             </button>
-            <button className={scope === 'panels' ? 'active' : ''} disabled={!!panelProblem} title={panelProblem ?? undefined} onClick={() => setScope('panels')}>
+            <button className={scope === 'panels' ? 'active' : ''} disabled={!!panelProblem} title={panelProblem ?? 'Exports one file per panel, each at the panel’s own size, on the same timeline'} onClick={() => setScope('panels')}>
               Each panel as its own file
             </button>
           </div>
@@ -296,10 +331,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
           )}
           {scope === 'range' && (
             <div className="segmented small" role="group" aria-label="One file or equal parts">
-              <button className={!equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'single' })}>
+              <button className={!equal ? 'active' : ''} title="Exports the From/To range as a single file" onClick={() => setSplit({ ...split, mode: 'single' })}>
                 One file (From/To)
               </button>
-              <button className={equal ? 'active' : ''} onClick={() => setSplit({ ...split, mode: 'equal' })}>
+              <button className={equal ? 'active' : ''} title="Cuts the export into a number of files of equal length" onClick={() => setSplit({ ...split, mode: 'equal' })}>
                 Split into equal parts
               </button>
             </div>
@@ -308,10 +343,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
             <div className="export-split">
               <div className="row">
                 <div className="segmented small" role="group" aria-label="What to split">
-                  <button className={split.over === 'all' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'all' })}>
+                  <button className={split.over === 'all' ? 'active' : ''} title="Divides the whole montage into the parts" onClick={() => setSplit({ ...split, over: 'all' })}>
                     Whole montage
                   </button>
-                  <button className={split.over === 'range' ? 'active' : ''} onClick={() => setSplit({ ...split, over: 'range' })}>
+                  <button className={split.over === 'range' ? 'active' : ''} title="Divides only the From/To range into the parts" onClick={() => setSplit({ ...split, over: 'range' })}>
                     From/To range
                   </button>
                 </div>
@@ -320,6 +355,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                   <input
                     className="part-count"
                     inputMode="numeric"
+                    title="How many files of equal length to make: a whole number from 1 to 2,000, and no more than the frames being split"
                     value={countText}
                     aria-invalid={!!splitProblem}
                     onChange={(e) => {
@@ -332,6 +368,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 {PART_SHORTCUTS.map((n) => (
                   <button
                     key={n}
+                    title={`Split into ${n} equal parts`}
                     className={split.count === n ? 'active' : ''}
                     onClick={() => {
                       setCountText(String(n))
@@ -362,11 +399,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
             <div className="row export-range">
               <label className="field">
                 <span>From (s)</span>
-                <input type="number" min={0} step={0.1} value={Number(range.start.toFixed(2))} onChange={(e) => setRange({ ...range, start: Number(e.target.value) })} />
+                <input type="number" min={0} step={0.1} title={`Where the export starts, in seconds from the start of the montage (0 to ${formatTime(a.duration)})`} value={Number(range.start.toFixed(2))} onChange={(e) => setRange({ ...range, start: Number(e.target.value) })} />
               </label>
               <label className="field">
                 <span>To (s)</span>
-                <input type="number" min={0} max={a.duration} step={0.1} value={Number(range.end.toFixed(2))} onChange={(e) => setRange({ ...range, end: Number(e.target.value) })} />
+                <input type="number" min={0} max={a.duration} step={0.1} title={`Where the export ends, in seconds from the start of the montage (up to ${formatTime(a.duration)})`} value={Number(range.end.toFixed(2))} onChange={(e) => setRange({ ...range, end: Number(e.target.value) })} />
               </label>
               <span className="muted small">
                 {rangeOk ? `${formatTime(range.end - range.start)} of ${formatTime(a.duration)}` : `Choose a part between 0 and ${formatTime(a.duration)}.`}
@@ -384,11 +421,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 return (
                   <div key={p.index} className="row">
                     <label className="check">
-                      <input type="checkbox" checked={on} onChange={() => setPicked(on ? picked.filter((x) => x !== p.index) : [...picked, p.index])} />
+                      <input type="checkbox" checked={on} title={`Makes a file of panel ${p.index + 1}`} onChange={() => setPicked(on ? picked.filter((x) => x !== p.index) : [...picked, p.index])} />
                       Panel {p.index + 1}
                       <span className="muted small">{rects[i] ? ` ${Math.round(rects[i].w)}×${Math.round(rects[i].h)}` : ''}</span>
                     </label>
-                    <select aria-label={`Panel ${p.index + 1} sound`} disabled={!on} value={file.sound} onChange={(e) => set({ sound: e.target.value as PanelSound })}>
+                    <select aria-label={`Panel ${p.index + 1} sound`} title={on ? 'Which sound goes into this panel’s file: the music, the panel’s own clip sound, both or none' : 'Tick the panel to export it first'} disabled={!on} value={file.sound} onChange={(e) => set({ sound: e.target.value as PanelSound })}>
                       {(Object.keys(SOUND_LABELS) as PanelSound[]).map((k) => (
                         <option key={k} value={k}>
                           {SOUND_LABELS[k]}
@@ -396,7 +433,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                       ))}
                     </select>
                     <label className="check">
-                      <input type="checkbox" disabled={!on} checked={file.overlays} onChange={() => set({ overlays: !file.overlays })} />
+                      <input type="checkbox" disabled={!on} title={on ? 'Includes the overlays and text placed on this panel. Overlays on the whole frame are always left out.' : 'Tick the panel to export it first'} checked={file.overlays} onChange={() => set({ overlays: !file.overlays })} />
                       Its overlays and text
                     </label>
                   </div>
@@ -416,14 +453,16 @@ export function ExportSetup(props: Props): React.JSX.Element {
             <span className="path" title={outputDir}>
               {outputDir}
             </span>
-            <button onClick={props.onChooseOutputDir}>Change…</button>
+            <button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>Change…</button>
           </div>
+          <OutputDestination value={props.target} onChange={props.onTarget} fileLabel="the output folder" protectedProject={props.protectedProject} />
+          {props.target.keepFile && <PlainOutputNote paths={[...project.media.map((m) => m.path), ...project.audio.map((a) => a.path)]} />}
           <div className="row">
             <label className="field">
               <span>Name</span>
-              <input value={name} placeholder="Montage_<date and time>" onChange={(e) => setName(e.target.value)} />
+              <input value={name} placeholder="Montage_<date and time>" title="File name without extension. Left empty, it’s Montage_ plus the date and time. Parts and batch videos are numbered." onChange={(e) => setName(e.target.value)} />
             </label>
-            <select aria-label="If the file exists" value={collision} onChange={(e) => setCollision(e.target.value as ExportRequest['collision'])}>
+            <select aria-label="If the file exists" title="What happens when a file of that name is already in the folder: number the new one so both are kept, or replace the old one" value={collision} onChange={(e) => setCollision(e.target.value as ExportRequest['collision'])}>
               <option value="number">If the name is taken, add a number</option>
               <option value="replace">If the name is taken, replace that file</option>
             </select>
@@ -459,7 +498,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             className="primary"
             autoFocus
             disabled={blocked || space === 'insufficient'}
-            title={space === 'insufficient' ? 'There isn’t enough disk space for this export (see above).' : undefined}
+            title={exportWhy}
             onClick={() => props.onExport(request)}
           >
             {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}

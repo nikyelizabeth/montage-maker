@@ -1,0 +1,331 @@
+import { stat } from 'node:fs/promises'
+import { PREP_VERSION, isProtectedPath, requeue, sourceKey, stepsNeeded, type Asset, type DomainIndex, type PrepPolicy, type PrepStatus, type PrepStep } from '../../shared/library'
+import { probeMedia } from '../ffmpeg'
+import { imageCaptureDate, imageMeta } from '../images'
+import { keyring } from '../keyring'
+import { prepareProxy, waveform } from '../proxies'
+import { scheduler } from '../scheduler'
+import { thumbnail } from '../thumbs'
+import { StrictModeError } from './access'
+import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
+import type { LibraryStore } from './store'
+
+/**
+ * Background preparation of Library items, one at a time at background priority: file details and
+ * capture dates, thumbnails, sound outlines and (for "Prepare for editing") preview copies. It reuses
+ * the app's existing thumbnail, waveform and proxy caches, waits while a job runs or the preview
+ * plays, and starts again where it stopped after a quit or crash (items left "processing" are
+ * queued again when the index loads). Items can be used in projects at any point.
+ */
+
+let policy: PrepPolicy = 'balanced'
+let pauseReason: () => 'locked' | 'job' | null = () => null
+let playing = false
+let paused: PrepStatus['paused'] = null
+let running = false
+let abort: AbortController | null = null
+let wake: (() => void) | null = null
+const first: string[] = []
+
+setPrepStatusSource(() => ({ policy, paused }))
+
+export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | null }): void {
+  policy = o.policy
+  pauseReason = o.pauseReason
+}
+
+export const prepPolicy = (): PrepPolicy => policy
+
+/** A new policy: items needing more work are queued, finished ones marked ready. */
+export async function setPrepPolicy(p: PrepPolicy): Promise<void> {
+  policy = p
+  if (p === 'pause') abort?.abort()
+  const s = await currentLibrary()
+  if (s) await saveChanged(s, requeue(s.openIndexes(), policy))
+  notify()
+  kickPreparation()
+}
+
+/** Queues these items again (including ones that needed attention) and does them first. */
+export async function prepareNow(ids: string[]): Promise<void> {
+  const s = await currentLibrary()
+  if (!s) return
+  const want = new Set(ids)
+  const changed: (string | null)[] = []
+  // Everything is done again: the file is read afresh, so changes since are noticed.
+  for (const ix of s.openIndexes())
+    for (const a of ix.assets)
+      if (want.has(a.id) && a.prepared) {
+        delete a.prepared
+        changed.push(ix.domain)
+      }
+  await saveChanged(s, [...changed, ...requeue(s.openIndexes(), policy, want)])
+  prioritize(ids)
+}
+
+/** Items someone is looking at or just added to a project go first. */
+export function prioritize(ids: string[]): void {
+  for (const id of ids.slice(0, 200).reverse()) {
+    const at = first.indexOf(id)
+    if (at >= 0) first.splice(at, 1)
+    first.unshift(id)
+  }
+  first.length = Math.min(first.length, 500)
+  kickPreparation()
+}
+
+/** The preview (or Split / Trim) is playing: preparation waits so playback stays smooth. */
+export function setPlaybackActive(on: boolean): void {
+  playing = on
+  if (on) abort?.abort()
+  else wake?.()
+}
+
+/** Stops the current item (it is queued again) without changing anything else; on lock or folder change. */
+export function stopPreparation(): void {
+  abort?.abort()
+  first.length = 0
+}
+
+/** After clearing thumbnails or preview copies: those steps count as not done any more. */
+export async function forgetSteps(steps: PrepStep[]): Promise<void> {
+  const s = await currentLibrary()
+  if (!s) return
+  const changed: (string | null)[] = []
+  for (const ix of s.openIndexes()) {
+    for (const a of ix.assets) {
+      if (!a.prepared?.steps.some((x) => steps.includes(x))) continue
+      a.prepared = { ...a.prepared, steps: a.prepared.steps.filter((x) => !steps.includes(x)) }
+      changed.push(ix.domain)
+    }
+  }
+  await saveChanged(s, [...changed, ...requeue(s.openIndexes(), policy)])
+  kickPreparation()
+}
+
+export function kickPreparation(): void {
+  if (running) {
+    wake?.()
+    return
+  }
+  void loop()
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    const t = setTimeout(done, ms)
+    function done(): void {
+      clearTimeout(t)
+      wake = null
+      resolve()
+    }
+    wake = done
+  })
+
+function setPaused(p: PrepStatus['paused']): void {
+  if (paused === p) return
+  paused = p
+  notify()
+}
+
+async function loop(): Promise<void> {
+  running = true
+  const dirty = new Set<string | null>()
+  let store: LibraryStore | null = null
+  let lastSave = Date.now()
+  let pending: { ix: DomainIndex; a: Asset }[] = []
+  const again = new Set<string>()
+  let checked = false
+  const flush = async (): Promise<void> => {
+    if (store && dirty.size) await saveChanged(store, [...dirty]).catch(() => {})
+    dirty.clear()
+    lastSave = Date.now()
+  }
+  try {
+    for (;;) {
+      if (policy === 'pause') break
+      const reason = pauseReason()
+      if (reason === 'locked') break
+      if (reason || playing) {
+        setPaused(reason ?? 'playing')
+        await flush()
+        await sleep(1500)
+        continue
+      }
+      setPaused(null)
+      const s = await currentLibrary()
+      if (!s) break
+      if (s !== store) {
+        await flush()
+        store = s
+        pending = []
+      }
+      const next = pick(s, pending)
+      if (!next) {
+        // Items from before this version (or ready under another setting) are checked against the policy, once a run.
+        if (!checked) for (const d of requeue(s.openIndexes(), policy)) dirty.add(d)
+        checked = true
+        pending = s.openIndexes().flatMap((ix) => ix.assets.filter((a) => a.prep === 'queued').map((a) => ({ ix, a })))
+        if (!pending.length) break
+        continue
+      }
+      const { ix, a } = next
+      const steps = stepsNeeded(policy, a)
+      if (!steps.length) {
+        a.prep = 'ready'
+        dirty.add(ix.domain)
+        continue
+      }
+      a.prep = 'processing'
+      notify()
+      const ac = (abort = new AbortController())
+      // A job starting mid-item (an export, conversion or split) stops it; it's queued again.
+      const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
+      try {
+        await prepareAsset(s, a, steps, ac.signal)
+        // Reading the details can reveal more to do (a video turns out to have sound): once more, straight away.
+        const more = !again.has(a.id) && stepsNeeded(policy, a).length > 0
+        if (more) {
+          again.add(a.id)
+          first.unshift(a.id)
+        }
+        a.prep = more ? 'queued' : 'ready'
+        delete a.prepError
+      } catch (err) {
+        // Its protected folder was locked mid-step: it waits for the next unlock.
+        if (ac.signal.aborted || (ix.domain && !keyring.isUnlocked(ix.domain, 'area'))) a.prep = 'queued'
+        else {
+          a.prep = 'attention'
+          a.prepError = friendly(err, assetPath(s, a))
+        }
+      } finally {
+        clearInterval(watch)
+      }
+      abort = null
+      dirty.add(ix.domain)
+      if (Date.now() - lastSave > 2000) await flush()
+      else notify()
+    }
+  } finally {
+    await flush()
+    setPaused(null)
+    running = false
+    abort = null
+  }
+}
+
+/** The next item: a prioritised one if any is queued, otherwise the next in the queue. */
+function pick(s: LibraryStore, pending: { ix: DomainIndex; a: Asset }[]): { ix: DomainIndex; a: Asset } | null {
+  while (first.length) {
+    const id = first.shift()!
+    for (const ix of s.openIndexes()) {
+      const a = ix.assets.find((x) => x.id === id)
+      if (a?.prep === 'queued') return { ix, a }
+    }
+  }
+  while (pending.length) {
+    const n = pending.shift()!
+    if (n.a.prep === 'queued' && n.ix.assets.includes(n.a)) return n
+  }
+  return null
+}
+
+function friendly(err: unknown, file: string | null): string {
+  const msg = (err as Error)?.message ?? String(err)
+  if (/ENOENT|no such file|missing/i.test(msg)) return 'The file is missing.'
+  if (/EACCES|EPERM|EBUSY/i.test(msg)) return 'The file could not be read (no permission, or in use).'
+  if (/unsupported image format|invalid data|moov atom|corrupt|truncated|premature end/i.test(msg)) return 'The file could not be read; it may be damaged or not what its name says.'
+  const line = msg.split('\n').filter(Boolean).slice(-1)[0] ?? ''
+  // Tool messages can quote the path; it's never kept with the error.
+  const clean = (file ? line.split(file).join('the file') : line).slice(0, 200)
+  return clean || 'Could not be prepared.'
+}
+
+function done(a: Asset, step: PrepStep): void {
+  const key = sourceKey(a)
+  const p = a.prepared
+  const prev = p && p.v === PREP_VERSION && p.source === key && p.version === a.version ? p.steps : []
+  a.prepared = { v: PREP_VERSION, source: key, version: a.version, steps: [...new Set([...prev, step])] }
+}
+
+/**
+ * Encrypted items are read through the access layer (their thumbnails, sound outlines and preview
+ * copies are stored encrypted). In strict mode, steps that would need a temporary decrypted copy are
+ * skipped and left undone, so they happen if strict mode is turned off.
+ */
+async function prepareAsset(s: LibraryStore, a: Asset, steps: PrepStep[], signal: AbortSignal): Promise<void> {
+  const file = assetSrc(s, a)
+  if (!file) throw new Error('The file is missing.')
+  for (const step of steps) {
+    if (signal.aborted) throw new Error('Cancelled.')
+    try {
+      if (step === 'meta') await readDetails(file, a, signal)
+      else if (step === 'thumb') {
+        if (!(await thumbnail(file, 'background'))) {
+          if (await strictBlocks(a)) continue
+          throw new Error('No picture could be read from this file.')
+        }
+      } else if (step === 'wave') {
+        if (!(await waveform(file)) && (await strictBlocks(a))) continue
+      } else if (step === 'proxy') await prepareProxy({ path: file, kind: a.kind === 'audio' ? 'audio' : a.kind }, signal)
+    } catch (err) {
+      if (err instanceof StrictModeError) continue
+      throw err
+    }
+    done(a, step)
+  }
+}
+
+/** True when strict mode is why a protected video or sound file couldn't be read. */
+async function strictBlocks(a: Asset): Promise<boolean> {
+  return a.storage.type === 'object' && a.storage.encrypted && a.kind !== 'image' && !!(await currentLibrary())?.manifest.strict
+}
+
+/** Format, streams, length, size, rotation, sound and the capture date; notices changed files. */
+async function readDetails(file: string, a: Asset, signal: AbortSignal): Promise<void> {
+  // An encrypted copy inside the Library never changes; a referenced file may have.
+  const st = isProtectedPath(file) ? { size: a.size, mtimeMs: a.mtimeMs } : await stat(file)
+  if (sourceKey({ size: st.size, mtimeMs: st.mtimeMs }) !== sourceKey(a)) {
+    a.size = st.size
+    a.mtimeMs = Math.round(st.mtimeMs)
+    a.version += 1
+    if (a.storage.type === 'reference') {
+      delete a.sha256
+      delete a.hashSource
+    }
+  }
+  await scheduler.run(
+    { lane: 'probe', priority: 'background', memMB: 30 },
+    async () => {
+      if (a.kind === 'image') {
+        const m = await imageMeta(file)
+        a.width = m.width
+        a.height = m.height
+        a.orientation = m.orientation
+        const date = await imageCaptureDate(file)
+        setCapture(a, date)
+        return
+      }
+      const p = await probeMedia(file, signal)
+      if (a.kind === 'audio' ? !p.hasAudio : !p.hasVideo) throw new Error(a.kind === 'audio' ? 'No sound could be read from this file.' : 'No picture could be read from this file.')
+      a.duration = p.duration
+      if (a.kind !== 'audio') {
+        a.width = p.width
+        a.height = p.height
+      }
+      a.hasAudio = p.hasAudio
+      const codec = p.videoCodec ?? p.audioCodec
+      if (codec) a.codec = codec
+      setCapture(a, p.created ?? null)
+    },
+    signal
+  )
+}
+
+function setCapture(a: Asset, date: string | null): void {
+  const t = date ? Date.parse(date) : NaN
+  // Cameras without a clock write 1970 or 1904; those aren't real dates.
+  if (isNaN(t) || new Date(t).getFullYear() < 1990) return
+  a.captureDate = new Date(t).toISOString()
+  a.captureSource = 'metadata'
+}

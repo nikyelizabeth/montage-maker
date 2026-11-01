@@ -23,6 +23,8 @@ import { effectiveArrangement, type FilterStep } from '../../../shared/montage/e
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { isProtectedPath } from '../../../shared/library'
+import { reportPlaying } from '../store/playback'
 import { drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
@@ -320,6 +322,8 @@ export class PreviewEngine {
   async play(): Promise<void> {
     if (!this.project) return
     this.wantPlaying = true
+    // Waiting for frames still counts as playing, so background work doesn't take the time it needs.
+    reportPlaying(this, true)
     if (this.clock.now() >= this.clock.duration - 1e-6) this.clock.seek(0)
     await this.clock.play()
     this.dirty = true
@@ -328,6 +332,7 @@ export class PreviewEngine {
 
   pause(): void {
     this.wantPlaying = false
+    reportPlaying(this, false)
     this.stalled = false
     this.clock.pause()
     this.videos.pauseAll()
@@ -1021,6 +1026,18 @@ export class PreviewEngine {
     if (after && left < LOOKAHEAD) visit(after, 0, LOOKAHEAD - left)
   }
 
+  /** Protected Library items were locked: stop, and drop every frame, element and preview loaded from them. */
+  forgetProtected(): void {
+    this.pause()
+    this.videos.destroy()
+    this.layerVideos.destroy()
+    this.images.clear()
+    this.music.unloadAll()
+    for (const k of [...this.proxies.keys()]) if (isProtectedPath(k)) this.proxies.delete(k)
+    for (const k of [...this.asked]) if (isProtectedPath(k)) this.asked.delete(k)
+    this.dirty = true
+  }
+
   destroy(): void {
     cancelAnimationFrame(this.raf)
     this.offProxy()
@@ -1030,6 +1047,7 @@ export class PreviewEngine {
     this.layerVideos.destroy()
     this.images.clear()
     this.music.destroy()
+    reportPlaying(this, false)
     this.clock.close()
     this.listeners.clear()
   }

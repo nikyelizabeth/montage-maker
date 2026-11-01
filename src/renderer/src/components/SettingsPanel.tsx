@@ -26,7 +26,8 @@ function Num({
   min = 0.1,
   step = 0.5,
   disabled,
-  label
+  label,
+  title
 }: {
   value: number
   onChange: (n: number) => void
@@ -34,6 +35,7 @@ function Num({
   step?: number
   disabled?: boolean
   label?: string
+  title?: string
 }): React.JSX.Element {
   return (
     <input
@@ -43,6 +45,7 @@ function Num({
       step={step}
       disabled={disabled}
       aria-label={label}
+      title={title}
       onChange={(e) => {
         const n = Number(e.target.value)
         if (isFinite(n) && n >= min) onChange(n)
@@ -66,22 +69,33 @@ export function ItemLengthFields({ settings: s, onChange }: Props): React.JSX.El
     <div className="settings">
       <label className="field">
         <span>Photos</span>
-        <Num value={s.photoDuration} onChange={(photoDuration) => onChange({ photoDuration })} />
+        <Num
+          value={s.photoDuration}
+          title="Seconds each photo stays on screen (0.1 or more), for the whole montage unless a panel or item sets its own"
+          onChange={(photoDuration) => onChange({ photoDuration })}
+        />
         <span className="muted">sec</span>
       </label>
       <label className="field">
         <span>GIFs</span>
-        <select value={s.gifUseNatural ? 'natural' : 'fixed'} onChange={(e) => onChange({ gifUseNatural: e.target.value === 'natural' })}>
+        <select
+          value={s.gifUseNatural ? 'natural' : 'fixed'}
+          title="Natural: each GIF plays its own full length. Fixed: every GIF lasts the number of seconds you set."
+          onChange={(e) => onChange({ gifUseNatural: e.target.value === 'natural' })}>
           <option value="natural">Natural length</option>
           <option value="fixed">Fixed</option>
         </select>
         {s.gifUseNatural ? (
           <>
             <span className="muted">min</span>
-            <Num value={s.gifMinDuration} min={0} label="Minimum GIF length" onChange={(gifMinDuration) => onChange({ gifMinDuration })} />
+            <Num
+              value={s.gifMinDuration}
+              min={0}
+              label="Minimum GIF length"
+              title="Shortest time a GIF stays on screen, in seconds (0 or more), even when its own length is shorter" onChange={(gifMinDuration) => onChange({ gifMinDuration })} />
           </>
         ) : (
-          <Num value={s.gifDuration} label="GIF length" onChange={(gifDuration) => onChange({ gifDuration })} />
+          <Num value={s.gifDuration} label="GIF length" title="Seconds each GIF stays on screen (0.1 or more)" onChange={(gifDuration) => onChange({ gifDuration })} />
         )}
         <span className="muted">sec</span>
       </label>
@@ -89,12 +103,13 @@ export function ItemLengthFields({ settings: s, onChange }: Props): React.JSX.El
         <span>Videos</span>
         <select
           value={s.videoUseNatural ? 'natural' : 'fixed'}
+          title="Natural: each video plays to its end. Fixed: only the first part of each video is shown, for the seconds you set."
           onChange={(e) => onChange({ videoUseNatural: e.target.value === 'natural' })}
         >
           <option value="natural">Natural length</option>
           <option value="fixed">Fixed</option>
         </select>
-        {!s.videoUseNatural && <Num value={s.videoDuration} label="Video length" onChange={(videoDuration) => onChange({ videoDuration })} />}
+        {!s.videoUseNatural && <Num value={s.videoDuration} label="Video length" title="Seconds of each video shown (0.1 or more)" onChange={(videoDuration) => onChange({ videoDuration })} />}
         {!s.videoUseNatural && <span className="muted">sec</span>}
       </label>
       <p className="hint">Per-item lengths on each card override these.</p>
@@ -112,19 +127,19 @@ export function MusicTimingFields({ settings: s, onChange }: Props): React.JSX.E
     <div className="settings">
       <div className="segmented" role="group" aria-label="Video length">
         {LENGTH_MODES.map((m) => (
-          <button key={m.id} className={s.lengthMode === m.id ? 'active' : ''} aria-pressed={s.lengthMode === m.id} onClick={() => onChange({ lengthMode: m.id })}>
+          <button key={m.id} className={s.lengthMode === m.id ? 'active' : ''} aria-pressed={s.lengthMode === m.id} title={m.hint} onClick={() => onChange({ lengthMode: m.id })}>
             {m.label}
           </button>
         ))}
       </div>
       <p className="hint">{LENGTH_MODES.find((m) => m.id === s.lengthMode)?.hint}</p>
-      <label className="check">
+      <label className="check" title="Start the music list again when it ends before the video; when off, the rest of the video is silent apart from video sound">
         <input type="checkbox" checked={s.loopAudio} onChange={(e) => onChange({ loopAudio: e.target.checked })} />
         Loop music if it's shorter than the video
       </label>
       <label className="field">
         <span>Music fade-out</span>
-        <Num value={s.audioFadeOut} min={0} onChange={(audioFadeOut) => onChange({ audioFadeOut })} />
+        <Num value={s.audioFadeOut} min={0} title="Seconds over which the sound fades out at the end of the video (0 for no fade)" onChange={(audioFadeOut) => onChange({ audioFadeOut })} />
         <span className="muted">sec</span>
       </label>
     </div>
@@ -141,7 +156,10 @@ export function OutputFields({ settings: s, onChange }: Props): React.JSX.Elemen
     <div className="settings">
       <label className="field">
         <span>Size</span>
-        <select value={s.resolution} onChange={(e) => onChange({ resolution: e.target.value as Resolution })}>
+        <select
+          value={s.resolution}
+          title="Picture size and shape of the exported video. The preview and layouts follow the new shape; the order of media is kept."
+          onChange={(e) => onChange({ resolution: e.target.value as Resolution })}>
           {RESOLUTIONS.map((r) => (
             <option key={r.id} value={r.id}>
               {r.label}
@@ -151,7 +169,10 @@ export function OutputFields({ settings: s, onChange }: Props): React.JSX.Elemen
       </label>
       <label className="field">
         <span>FPS</span>
-        <select value={s.fps} onChange={(e) => onChange({ fps: Number(e.target.value) })}>
+        <select
+          value={s.fps}
+          title="Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 60 is smoother but slower to export and larger."
+          onChange={(e) => onChange({ fps: Number(e.target.value) })}>
           {[24, 25, 30, 60].map((f) => (
             <option key={f} value={f}>
               {f}
@@ -183,9 +204,14 @@ export function BatchFields({ settings: s, onChange }: Props): React.JSX.Element
     <div className="settings">
       <label className="field">
         <span>Videos to make</span>
-        <Num value={s.batchCount} min={1} step={1} onChange={(n) => onChange({ batchCount: Math.round(n) })} />
+        <Num
+          value={s.batchCount}
+          min={1}
+          step={1}
+          title="How many videos one export makes from this project (1 or more)"
+          onChange={(n) => onChange({ batchCount: Math.round(n) })} />
       </label>
-      <label className="check">
+      <label className="check" title="Give every video after the first its own media order; the first always matches the preview">
         <input type="checkbox" checked={s.shuffleEachRender} onChange={(e) => onChange({ shuffleEachRender: e.target.checked })} />
         Randomize order for videos after the first
       </label>

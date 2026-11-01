@@ -15,6 +15,32 @@ interface JobPerf {
   needsCpu?: string
   /** Things worth checking in the result (e.g. the sound clips). */
   warnings?: string[]
+  /** Paused because a protected folder it reads was locked; resumes only once that folder is unlocked. */
+  lockPaused?: boolean
+}
+
+/**
+ * Where a job's finished files go in the Library, chosen when it is queued. The files are added once
+ * the job's work is done (encrypted copies for protected folders, checked before anything is removed).
+ */
+export interface LibraryOutput {
+  folderId: string | null
+  /** The area that folder stored into when queued (null = unencrypted). */
+  domain: string | null
+  /** Also a normal file in the output folder. Otherwise made in a temporary folder and removed once the Library has it. */
+  keepFile: boolean
+  /** Outputs the Library has (a resumed job doesn't make them again). */
+  delivered?: string[]
+  /** Output file → what projects use for it (the file, or the Library item's reference). */
+  refs?: Record<string, string>
+  /** The temporary folder the outputs are made in when no normal file is kept. */
+  temp?: string
+}
+
+/** Shared by all job types: where the outputs go besides the output folder. */
+interface JobOutput {
+  /** null: not added to the Library. Absent on exports queued before Library destinations existed. */
+  library?: LibraryOutput | null
 }
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -38,7 +64,7 @@ export interface ConvertUnit {
   pixels?: number
 }
 
-export interface ConvertJob extends JobPerf {
+export interface ConvertJob extends JobPerf, JobOutput {
   id: string
   type: 'convert'
   title: string
@@ -75,7 +101,7 @@ export interface RenderPart {
 /** Every file a render batch writes. */
 export const batchOutputs = (b: Pick<RenderBatch, 'out' | 'parts'>): string[] => (b.parts ? b.parts.map((p) => p.out) : b.out ? [b.out] : [])
 
-export interface RenderJob extends JobPerf {
+export interface RenderJob extends JobPerf, JobOutput {
   id: string
   type: 'render'
   title: string
@@ -99,6 +125,14 @@ export interface RenderJob extends JobPerf {
   measured?: JobMeasurement[]
   /** Stopped at a safe point because a drive it writes to ran low. */
   spacePaused?: boolean
+  /**
+   * Id of the project's own password. The saved record then holds only a stand-in project (render
+   * settings) and `sealed`: the real project and skipped inputs under that project's key.
+   */
+  protectedBy?: string
+  sealed?: string
+  /** The saved project file this export came from, so protecting that file can seal it too (kept inside `sealed`). */
+  projectFile?: string
 }
 
 export interface JobEstimate {
@@ -138,7 +172,7 @@ export interface SplitUnit {
   seconds?: number
 }
 
-export interface SplitJob extends JobPerf {
+export interface SplitJob extends JobPerf, JobOutput {
   id: string
   type: 'split'
   title: string
@@ -192,6 +226,7 @@ export interface JobSummary {
   fallback?: string
   needsCpu?: string
   warnings?: string[]
+  lockPaused?: boolean
   /** Render jobs: time before it starts, its processing time and when it should finish. */
   timing?: { waiting: Range | null; processing: Range | null; finishAt: number | null }
   estimate?: JobEstimate
@@ -200,6 +235,14 @@ export interface JobSummary {
   spacePaused?: boolean
   /** Split / Trim jobs: pieces are copied (true) or re-encoded. */
   copy?: boolean
+  /** The Library destination (the folder's name is looked up in the window, only while it's unlocked). */
+  library?: { folderId: string | null; domain: string | null; keepFile: boolean; delivered: number }
+}
+
+/** What the window asks for when queueing; the main process works out the area and checks it. */
+export interface LibraryOutputChoice {
+  folderId: string | null
+  keepFile: boolean
 }
 
 export interface JobProblem {

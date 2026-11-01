@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { scryptSync, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { rm, writeFile } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   generateDataKey,
@@ -23,6 +23,7 @@ import {
   type UnlockResult,
   type WipeScope
 } from '../shared/types'
+import { backupPath, loadVault, saveVault } from './vaultFile'
 
 interface VaultFile {
   version: 2
@@ -79,11 +80,18 @@ let blockedUntil = 0
 let backupFailures = 0
 let backupBlockedUntil = 0
 let lastActivity = Date.now()
+/** vault.json and its backup exist but neither can be read: the app stays locked (never "no lock"). */
+let damaged = false
+
+const DAMAGED_MESSAGE =
+  'The app lock file (vault.json) is damaged and its backup copy can’t be read, so Montage Maker stays locked. Restore vault.json from a backup of your Montage Maker data folder.'
 
 const hasLock = (): boolean => vault.mode !== 'off' || (legacy?.mode ?? 'off') !== 'off'
 
 async function persist(): Promise<void> {
-  await writeFile(vaultFile(), JSON.stringify(vault, null, 2), 'utf8')
+  // A damaged vault is left as it is on disk, for repair; it is never overwritten with a stand-in.
+  if (damaged) throw new Error(DAMAGED_MESSAGE)
+  await saveVault(vaultFile(), JSON.stringify(vault, null, 2))
 }
 
 function emit(): void {
@@ -97,10 +105,15 @@ function forgetKey(): void {
 
 export function initSecurity(h: SecurityHooks): void {
   hooks = h
-  try {
-    const loaded = JSON.parse(readFileSync(vaultFile(), 'utf8')) as Partial<VaultFile>
+  const found = loadVault(vaultFile())
+  if (found.kind === 'ok') {
+    const loaded = found.value as Partial<VaultFile>
     vault = { ...emptyVault(), ...loaded, policy: { ...DEFAULT_RETRY_POLICY, ...(loaded.policy ?? {}) } }
-  } catch {
+  } else if (found.kind === 'damaged') {
+    // Unknown lock: treat it as a locked, encrypted vault that no secret opens until the file is repaired.
+    damaged = true
+    vault = { ...emptyVault(), mode: 'password', encrypted: true }
+  } else {
     try {
       const old = JSON.parse(readFileSync(legacyFile(), 'utf8')) as LegacyFile
       if (old.mode !== 'off') legacy = old
@@ -155,6 +168,8 @@ export function noteActivity(): void {
   lastActivity = Date.now()
 }
 
+export const lastActivityAt = (): number => lastActivity
+
 function succeed(key: Buffer, viaBackup: boolean): void {
   dataKey = key
   locked = false
@@ -201,6 +216,7 @@ async function primaryFailure(): Promise<UnlockResult> {
 
 export async function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
   if (!locked) return { ok: true }
+  if (damaged) return { ok: false, error: DAMAGED_MESSAGE }
   const now = Date.now()
   const isBackup = method === 'master' || method === 'recovery'
 
@@ -415,6 +431,8 @@ export async function destroyVault(): Promise<void> {
   forgetKey()
   vault = emptyVault()
   legacy = null
+  damaged = false
+  await rm(backupPath(vaultFile()), { force: true })
   await rm(vaultFile(), { force: true })
   await rm(legacyFile(), { force: true })
 }

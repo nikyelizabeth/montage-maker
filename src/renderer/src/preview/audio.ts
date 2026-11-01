@@ -406,6 +406,11 @@ export class AudioMixer {
     for (const ch of this.channels.values()) for (const d of ch.decks) d.el.pause()
   }
 
+  /** Empties every deck; sources load again when next needed. */
+  unloadAll(): void {
+    for (const ch of this.channels.values()) for (const d of ch.decks) this.unload(d)
+  }
+
   destroy(): void {
     this.offMonitor()
     for (const ch of this.channels.values()) for (const d of ch.decks) this.unload(d)

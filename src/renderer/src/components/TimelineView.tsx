@@ -1108,29 +1108,44 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             >
               Split
             </button>
-            <button title="Duplicate the selected clips (Ctrl+D)" disabled={!count} onClick={duplicateSelected}>
+            <button
+              title={count ? 'Duplicate the selected clips (Ctrl+D)' : 'Select clips on the timeline to duplicate them (Ctrl+D)'}
+              disabled={!count}
+              onClick={duplicateSelected}
+            >
               Duplicate
             </button>
             <button
-              title={musicSel && !count ? 'Remove the selected music clip (Delete)' : 'Remove the selected clips from the timeline; the library keeps them (Delete)'}
+              title={
+                musicSel && !count
+                  ? 'Remove the selected music clip (Delete)'
+                  : count
+                    ? 'Remove the selected clips from the timeline; the library keeps them (Delete)'
+                    : 'Select clips or a music clip on the timeline to remove them (Delete)'
+              }
               disabled={!count && !musicSel}
               onClick={() => (musicSel && !count ? removeSelectedMusic() : removeSelected())}
             >
               Remove
             </button>
             <span className="tl-menu">
-              <button title="Select every clip like the selected one, anywhere in the montage" disabled={!count} aria-expanded={matchOpen} onClick={() => setMatchOpen((o) => !o)}>
+              <button
+                title={count ? 'Select every clip like the selected one, anywhere in the montage' : 'Select a clip first, then pick what the others should have in common'}
+                disabled={!count}
+                aria-expanded={matchOpen}
+                onClick={() => setMatchOpen((o) => !o)}
+              >
                 Select matching ▾
               </button>
               {matchOpen && (
                 <span className="tl-menu-list" role="menu" onMouseLeave={() => setMatchOpen(false)}>
-                  <button role="menuitem" onClick={() => selectMatching('source')}>
+                  <button role="menuitem" title="Every clip that uses the same media file" onClick={() => selectMatching('source')}>
                     Same file
                   </button>
-                  <button role="menuitem" onClick={() => selectMatching('kind')}>
+                  <button role="menuitem" title="Every photo, every GIF or every video, matching the selected clip" onClick={() => selectMatching('kind')}>
                     Same type (photo, GIF, video)
                   </button>
-                  <button role="menuitem" onClick={() => selectMatching('filter')}>
+                  <button role="menuitem" title="Every clip with the same filter settings as the selected clip" onClick={() => selectMatching('filter')}>
                     Same filter
                   </button>
                 </span>
@@ -1157,6 +1172,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               Discard hand edits and rebuild from the library and settings?
               <button
                 className="danger"
+                title="Rebuild the timeline from the library and settings; hand edits are discarded (Undo brings them back)"
                 onClick={() => {
                   setConfirmRebuild(false)
                   store.regenerate('Rebuild timeline')
@@ -1164,7 +1180,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               >
                 Rebuild
               </button>
-              <button onClick={() => setConfirmRebuild(false)}>Cancel</button>
+              <button title="Keep the hand-edited timeline as it is" onClick={() => setConfirmRebuild(false)}>
+                Cancel
+              </button>
             </span>
           ) : (
             <button
@@ -1183,7 +1201,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
           −
         </button>
-        <button className="icon-btn" aria-label="Fit" title="Fit the whole montage (0)" onClick={() => setZoom(null)}>
+        <button className="icon-btn" aria-label="Fit" title="Zoom to fit the whole montage in view (0)" onClick={() => setZoom(null)}>
           ↔
         </button>
         <button className="icon-btn" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel)" onClick={() => zoomTo(pps * 1.5, view.w / 2)}>

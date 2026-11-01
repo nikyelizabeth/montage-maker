@@ -2,6 +2,7 @@ import { AUDIO_CODECS, audioBitrate, type AudioFileFormat, type AudioQuality } f
 import { EXPORT_FORMATS, exportFormat, type ExportFormatId } from './exportFormats'
 import type { Range, SpaceStatus } from './estimate'
 import { MAX_PARTS, partSpans, partSuffix, partTime } from './parts'
+import { PROTECTED_NAME, isProtectedPath } from './library'
 
 /**
  * Split / Trim: cutting an existing video or sound file into pieces without a montage. The pieces
@@ -62,6 +63,43 @@ export interface SplitSource {
   videoStart?: number
   bitrate: number | null
   streams: SplitStream[]
+}
+
+/** A language tag that is only a code ("eng", "de", "pt-BR"), not free text. */
+const LANGUAGE_CODE = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i
+
+/**
+ * What a job record keeps of a source. For a protected item (`mmlib:`), whose job record may be saved
+ * unencrypted, stream titles (free text written by whoever made the file) are dropped and a language
+ * tag stays only as a short code. The job reads them from the file again when it runs (`withStreamTags`).
+ */
+export function recordedSource(src: SplitSource): SplitSource {
+  if (!isProtectedPath(src.path)) return src
+  return {
+    ...src,
+    streams: src.streams.map((s) => {
+      const out: SplitStream = { ...s }
+      delete out.title
+      if (!out.language || !LANGUAGE_CODE.test(out.language)) delete out.language
+      return out
+    })
+  }
+}
+
+/** The recorded source with each stream's title and language as the file has them now (same index, type and codec). */
+export function withStreamTags(recorded: SplitSource, probed: SplitSource): SplitSource {
+  const now = new Map(probed.streams.map((s) => [s.index, s]))
+  return {
+    ...recorded,
+    streams: recorded.streams.map((s) => {
+      const p = now.get(s.index)
+      if (!p || p.type !== s.type || p.codec !== s.codec) return s
+      const out: SplitStream = { ...s }
+      delete out.title
+      delete out.language
+      return { ...out, ...(p.language ? { language: p.language } : {}), ...(p.title ? { title: p.title } : {}) }
+    })
+  }
 }
 
 export interface SplitSettings {
@@ -513,6 +551,8 @@ export function pieceSuffix(mode: SplitMode, i: number, count: number): string {
 
 /** File name without folder and extension, cleaned of characters Windows refuses. */
 export function baseName(file: string): string {
+  // Outputs from encrypted Library items get a neutral name, never the item's id or real name.
+  if (isProtectedPath(file)) return PROTECTED_NAME
   return (file.split(/[\\/]/).pop() ?? file).replace(/\.[^.]+$/, '')
 }
 

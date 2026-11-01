@@ -22,6 +22,9 @@ import { useSelection } from '../selection'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { FilterBar } from './FilterBar'
 import { ScanStatus } from './MediaLibrary'
+import { PlainOutputNote } from './ProtectionDialogs'
+import { NO_LIBRARY, OutputDestination, libraryChoice, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 import { Thumb } from './Thumb'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -84,7 +87,12 @@ function Num({
 }
 
 function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<ConvertSettings>) => void; quick: boolean }): React.JSX.Element {
-  const quality = <Num label="JPEG quality" value={s.quality} min={1} max={100} onChange={(v) => set({ quality: v ?? 90 })} />
+  const quality = <Num
+      label="JPEG quality"
+      title="1–100. Higher keeps more detail but makes bigger files; 85–92 suits most photos. Applies to the converted files only."
+      value={s.quality}
+      min={1}
+      max={100} onChange={(v) => set({ quality: v ?? 90 })} />
   const videoQuality = s.videoQuality ?? 'standard'
   const crf = (
     <>
@@ -106,7 +114,7 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
       </label>
       <Num
         label="CPU fine-tune (CRF)"
-        title="Only used when the CPU (x264) encodes. Lower is better quality and bigger files; 18–23 looks great, 28 is small."
+        title="12–35. Only used when the CPU (x264) encodes. Lower is better quality and bigger files; 18–23 looks great, 28 is small."
         value={s.crf}
         min={12}
         max={35}
@@ -117,9 +125,19 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
   )
   const size = (
     <>
-      <Num label="Max width" value={s.maxWidth} min={16} blank="any" onChange={(v) => set({ maxWidth: v })} />
-      <Num label="Max height" value={s.maxHeight} min={16} blank="any" onChange={(v) => set({ maxHeight: v })} />
-      <label className="check">
+      <Num
+        label="Max width"
+        title="Pixels, 16 or more. Results are scaled down to fit, keeping their shape. Leave blank for no width limit."
+        value={s.maxWidth}
+        min={16}
+        blank="any" onChange={(v) => set({ maxWidth: v })} />
+      <Num
+        label="Max height"
+        title="Pixels, 16 or more. Results are scaled down to fit, keeping their shape. Leave blank for no height limit."
+        value={s.maxHeight}
+        min={16}
+        blank="any" onChange={(v) => set({ maxHeight: v })} />
+      <label className="check" title="Off: files already smaller than the limits keep their size. On: they are scaled up to fit, which can look soft.">
         <input type="checkbox" checked={s.allowUpscale} onChange={(e) => set({ allowUpscale: e.target.checked })} />
         Enlarge smaller files to fit
       </label>
@@ -131,7 +149,7 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
     case 'imageFormat':
       return (
         <>
-          <label className="field">
+          <label className="field" title="File format of the converted pictures">
             <span>Save as</span>
             <select value={s.imageFormat} onChange={(e) => set({ imageFormat: e.target.value as 'jpeg' | 'png' })}>
               <option value="jpeg">JPEG (smaller; transparent areas become white)</option>
@@ -147,27 +165,42 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
     case 'videoToGif':
       return (
         <>
-          <Num label="Width (px)" value={s.gifWidth} min={32} max={1920} onChange={(v) => set({ gifWidth: v ?? 480 })} />
-          <Num label="Frames per second" value={s.gifFps} min={1} max={50} onChange={(v) => set({ gifFps: v ?? 12 })} />
+          <Num
+            label="Width (px)"
+            title="GIF width in pixels, 32–1920; height follows the clip's shape. Wider GIFs are much bigger files."
+            value={s.gifWidth}
+            min={32}
+            max={1920} onChange={(v) => set({ gifWidth: v ?? 480 })} />
+          <Num
+            label="Frames per second"
+            title="1–50. More frames move more smoothly but make bigger files; 10–15 is typical for GIFs."
+            value={s.gifFps}
+            min={1}
+            max={50} onChange={(v) => set({ gifFps: v ?? 12 })} />
           <Num
             label="Longest clip (s)"
-            title="Longer videos are skipped unless you set a trim length"
+            title="Seconds, 1–600. Longer videos are skipped unless you set a trim length"
             value={s.gifMaxDuration}
             min={1}
             max={600}
             onChange={(v) => set({ gifMaxDuration: v ?? 10 })}
           />
-          <Num label="Start at (s)" value={s.trimStart} min={0} step={0.5} onChange={(v) => set({ trimStart: v ?? 0 })} />
+          <Num
+            label="Start at (s)"
+            title="Seconds into each clip where the GIF starts (0 or more, in 0.5 s steps). Used with Length below."
+            value={s.trimStart}
+            min={0}
+            step={0.5} onChange={(v) => set({ trimStart: v ?? 0 })} />
           <Num
             label="Length (s)"
-            title="Leave blank to use the whole clip"
+            title="Seconds of each clip to turn into a GIF (0.5 or more). Leave blank to use the whole clip"
             value={s.trimDuration}
             min={0.5}
             step={0.5}
             blank="whole clip"
             onChange={(v) => set({ trimDuration: v })}
           />
-          <label className="check">
+          <label className="check" title="Off: clips narrower than the width keep their own size. On: they are scaled up, which can look soft.">
             <input type="checkbox" checked={s.allowUpscale} onChange={(e) => set({ allowUpscale: e.target.checked })} />
             Enlarge clips narrower than the width
           </label>
@@ -177,7 +210,7 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
       return (
         <>
           {size}
-          <label className="field">
+          <label className="field" title="File format of the resized pictures. “Same format” keeps each file's type, except HEIC, which becomes JPEG.">
             <span>Save as</span>
             <select value={s.resizeFormat} onChange={(e) => set({ resizeFormat: e.target.value as ConvertSettings['resizeFormat'] })}>
               <option value="keep">Same format (HEIC becomes JPEG)</option>
@@ -200,7 +233,7 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
       const name = AUDIO_CODECS[q.codec].label.replace(/ \(.*\)$/, '')
       return (
         <>
-          <label className="field">
+          <label className="field" title="File type of the extracted sound. The quality choices below depend on it.">
             <span>Audio format</span>
             <select value={s.audioFormat} onChange={(e) => set({ audioFormat: e.target.value as AudioFileFormat })}>
               {AUDIO_FILE_FORMATS.map((f) => (
@@ -307,6 +340,9 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
   const [confirm, setConfirm] = useState<{ sample: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [presetName, setPresetName] = useState('')
+  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const lib = useLibrary()
+  const targetIssue = targetProblem(target, lib, false)
 
   const items = useMemo<ConvertSource[]>(() => (audio.length ? [...media, ...audio.map(audioSource)] : media), [media, audio])
   const visible = useMemo(() => {
@@ -326,12 +362,12 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
   }, [selection.ids, visible])
 
   const plan = useMemo(() => makePlan(selectedItems, s), [selectedItems, s])
-  const destination = s.destination ?? `${settings.outputDir}\\Converted\\${OPS[s.op].short}_<date and time>`
+  const destination = s.destination ?? `${settings.folders?.convert ?? `${settings.outputDir}\\Converted`}\\${OPS[s.op].short}_<date and time>`
 
   const start = async (sample: boolean): Promise<void> => {
     setError(null)
     const items = (sample ? plan.ok.slice(0, SAMPLE_SIZE) : plan.ok).map(toRequest)
-    const res = await window.api.jobs.addConvert(items, s, sample ? SAMPLE_SIZE : null)
+    const res = await window.api.jobs.addConvert(items, s, sample ? SAMPLE_SIZE : null, libraryChoice(target))
     setConfirm(null)
     if (!res.ok) setError(res.error ?? 'Could not start the conversion.')
     else onQueued(`${sample ? 'Sample' : 'Conversion'} of ${res.count!.toLocaleString()} files added to Jobs.`)
@@ -353,8 +389,15 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
             Files to convert <span className="muted">from your library of {media.length.toLocaleString()}</span>
           </h2>
           <div className="row">
-            <button onClick={async () => onImport(await window.api.pickFiles('media'))}>Add files</button>
-            <button onClick={async () => onImport(await window.api.pickFolder(), recursive)}>Add folder</button>
+            <button title="Choose pictures and videos to add to the library so they can be converted" onClick={async () => onImport(await window.api.pickFiles('media'))}>
+              Add files
+            </button>
+            <button
+              title="Add every picture and video in a folder to the library (and its subfolders when “subfolders” is ticked)"
+              onClick={async () => onImport(await window.api.pickFolder(), recursive)}
+            >
+              Add folder
+            </button>
             <label className="check small" title="Also add files inside subfolders">
               <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
               subfolders
@@ -364,7 +407,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
         {scan && <ScanStatus scan={scan} onCancel={onCancelScan} />}
         <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
         <div className="library-bar">
-          <label className="check small">
+          <label className="check small" title="Hide files this conversion can't use. Untick to see everything; unusable selected files are skipped and listed before you start.">
             <input type="checkbox" checked={onlyEligible} onChange={(e) => setOnlyEligible(e.target.checked)} />
             only show {OPS[s.op].acceptsLabel}
           </label>
@@ -372,11 +415,15 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
             <span className="muted small">
               {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
             </span>
-            <button className="link" onClick={selection.selectAllMatching}>
+            <button
+              className="link"
+              title={visible.length ? 'Select every file shown by the current filters, including ones scrolled out of view' : 'Nothing to select: no files match the current filters'}
+              onClick={selection.selectAllMatching}
+            >
               select all matching ({visible.length.toLocaleString()})
             </button>
             {selection.count > 0 && (
-              <button className="link" onClick={selection.clear}>
+              <button className="link" title="Deselect all files" onClick={selection.clear}>
                 clear
               </button>
             )}
@@ -401,7 +448,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
 
       <aside className="panel convert-side">
         <h2>Convert</h2>
-        <label className="field">
+        <label className="field" title="What to do with the selected files. Changing it updates which files are eligible and the settings below.">
           <span>Conversion</span>
           <select value={s.op} onChange={(e) => set({ op: e.target.value as ConvertOp })}>
             {(Object.keys(OPS) as ConvertOp[]).map((op) => (
@@ -422,6 +469,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
         </p>
         <div className="row">
           <button
+            title="Pick the folder the converted files are saved in. By default each run gets a new dated folder."
             onClick={async () => {
               const dir = await window.api.jobs.chooseDestination()
               if (dir) set({ destination: dir })
@@ -430,27 +478,29 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
             Choose folder…
           </button>
           {s.destination && (
-            <button className="link" onClick={() => set({ destination: null })}>
+            <button className="link" title="Go back to a new dated folder inside the default Converted folder" onClick={() => set({ destination: null })}>
               use default
             </button>
           )}
         </div>
-        <label className="check small">
+        <label className="check small" title="Recreate each file's subfolders (relative to the folder it was added from) inside the output folder, instead of putting everything in one folder.">
           <input type="checkbox" checked={s.keepFolders} onChange={(e) => set({ keepFolders: e.target.checked })} />
           Keep the original subfolder structure
         </label>
+        <OutputDestination value={target} onChange={setTarget} fileLabel="that folder" />
         <p className="muted small">Originals are never changed or deleted. Name clashes get “ (2)”, “ (3)”… added.</p>
 
         <h3>Presets</h3>
         <div className="row wrap">
           {settings.convertPresets.map((p) => (
             <span key={p.name} className="preset">
-              <button onClick={() => onSettings({ ...settings, convert: { ...DEFAULT_CONVERT, ...p.settings } })} title={describe(p.settings)}>
+              <button onClick={() => onSettings({ ...settings, convert: { ...DEFAULT_CONVERT, ...p.settings } })} title={`Load this preset's conversion settings: ${describe(p.settings)}`}>
                 {p.name}
               </button>
               <button
                 className="link"
-                title="Delete preset"
+                title={`Delete the preset “${p.name}” (doesn't affect any files)`}
+                aria-label={`Delete preset ${p.name}`}
                 onClick={() => onSettings({ ...settings, convertPresets: settings.convertPresets.filter((x) => x.name !== p.name) })}
               >
                 ✕
@@ -460,8 +510,16 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
           {settings.convertPresets.length === 0 && <span className="muted small">None saved yet.</span>}
         </div>
         <div className="row">
-          <input placeholder="Preset name" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
-          <button disabled={!presetName.trim()} onClick={savePreset}>
+          <input
+            placeholder="Preset name"
+            aria-label="Preset name"
+            title="Name for saving the current conversion and its settings as a preset. Using an existing name replaces that preset."
+            value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+          <button
+            disabled={!presetName.trim()}
+            title={presetName.trim() ? 'Save the current conversion and settings under this name' : 'Type a preset name first'}
+            onClick={savePreset}
+          >
             Save current
           </button>
         </div>
@@ -487,14 +545,36 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
                 </ul>
               )}
               <p className="muted small">{describe(s)}</p>
+              {target.keepFile && <PlainOutputNote paths={plan.ok.map((m) => m.path)} />}
             </>
           )}
           {error && <p className="error small">{error}</p>}
           <div className="row">
-            <button disabled={!plan.ok.length} onClick={() => setConfirm({ sample: true })} title={`Converts the first ${SAMPLE_SIZE} so you can check the result`}>
+            <button
+              disabled={!plan.ok.length || !!targetIssue}
+              onClick={() => setConfirm({ sample: true })}
+              title={
+                !plan.ok.length
+                  ? 'Select files this conversion can use first'
+                  : targetIssue
+                    ? `Unavailable: ${targetIssue}`
+                    : `Converts the first ${SAMPLE_SIZE} so you can check the result`
+              }
+            >
               Try a sample ({Math.min(SAMPLE_SIZE, plan.ok.length)})
             </button>
-            <button className="primary" disabled={!plan.ok.length} onClick={() => setConfirm({ sample: false })}>
+            <button
+              className="primary"
+              disabled={!plan.ok.length || !!targetIssue}
+              title={
+                !plan.ok.length
+                  ? 'Select files this conversion can use first'
+                  : targetIssue
+                    ? `Unavailable: ${targetIssue}`
+                    : 'Review a summary, then add the conversion to Jobs. Originals are not changed.'
+              }
+              onClick={() => setConfirm({ sample: false })}
+            >
               Convert {plan.ok.length.toLocaleString()}
             </button>
           </div>
@@ -542,9 +622,14 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
                 <tr>
                   <th>Saved to</th>
                   <td className="path">
-                    {destination}
-                    {confirm.sample ? '_sample' : ''}
-                    {s.keepFolders ? ' (keeping subfolders)' : ''}
+                    {target.keepFile && (
+                      <>
+                        {destination}
+                        {confirm.sample ? '_sample' : ''}
+                        {s.keepFolders ? ' (keeping subfolders)' : ''}
+                      </>
+                    )}
+                    {target.library && <div>{target.keepFile ? 'and the Library' : 'The Library only'}</div>}
                   </td>
                 </tr>
                 <tr>

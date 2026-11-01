@@ -106,3 +106,27 @@ test('history is bounded', () => {
   assert.equal(undos, 200)
   assert.equal(store.getState().dirty, true, 'the saved step fell out of the history')
 })
+
+test("undo never takes a project's password away; opening another project does", () => {
+  fresh()
+  store.edit('Before', (d) => void (d.render.photoDuration = 4))
+  const record = { id: 'a'.repeat(32), kind: 'project' as const, parent: null, wrap: { kdf: { N: 1024, r: 8, p: 1 }, salt: '', iv: '', tag: '', data: '' }, createdAt: '', changedAt: '' }
+  store.setProtection(record)
+  store.edit('After', (d) => void (d.render.photoDuration = 5))
+  while (store.getState().undoLabel) store.undo()
+  assert.equal(store.getState().protection, record)
+  store.load(store.emptyProject(DEFAULT_RENDER_SETTINGS), null)
+  assert.equal(store.getState().protection, null)
+})
+
+test("undo never takes a project's password away; opening another project does", () => {
+  fresh()
+  store.edit('Before', (d) => void (d.render.photoDuration = 4))
+  const record = { id: 'a'.repeat(32), kind: 'project' as const, parent: null, wrap: { kdf: { N: 1024, r: 8, p: 1 }, salt: '', iv: '', tag: '', data: '' }, createdAt: '', changedAt: '' }
+  store.setProtection(record)
+  store.edit('After', (d) => void (d.render.photoDuration = 5))
+  while (store.getState().undoLabel) store.undo()
+  assert.equal(store.getState().protection, record)
+  store.load(store.emptyProject(DEFAULT_RENDER_SETTINGS), null)
+  assert.equal(store.getState().protection, null)
+})

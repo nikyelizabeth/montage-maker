@@ -6,6 +6,7 @@ import { generateArrangement, recipeHash } from '../../../shared/montage/generat
 import { clampPanels } from '../../../shared/montage/layouts'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
+import type { DomainRecord } from '../../../shared/library'
 import { adoptExportDraft, switchExportDraft } from './exportRequest'
 
 enablePatches()
@@ -25,6 +26,11 @@ interface Step {
 export interface ProjectState {
   project: Project
   filePath: string | null
+  /**
+   * The project's own password (its wrapped key), or null. Kept outside the undo history so undo
+   * can never bring back an unprotected state that would then be autosaved in the clear.
+   */
+  protection: DomainRecord | null
   /** False until the autosaved session (or a new project) has been loaded. */
   ready: boolean
   dirty: boolean
@@ -57,6 +63,7 @@ export function emptyProject(render: RenderSettings): Project {
 let state: ProjectState = {
   project: emptyProject(DEFAULT_RENDER_SETTINGS),
   filePath: null,
+  protection: null,
   ready: false,
   dirty: false,
   undoLabel: null,
@@ -180,7 +187,7 @@ export const undo = (): void => move(past, future, (s) => s.inverse)
 export const redo = (): void => move(future, past, (s) => s.patches)
 
 /** Replaces the project (open, new, session restore). History starts fresh. */
-export function load(project: Project, filePath: string | null, dirty = false): void {
+export function load(project: Project, filePath: string | null, dirty = false, protection: DomainRecord | null = null): void {
   past = []
   future = []
   savedId = 0
@@ -188,7 +195,12 @@ export function load(project: Project, filePath: string | null, dirty = false): 
   // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
-  emit({ project: picked ? picked[0] : project, filePath, ready: true })
+  emit({ project: picked ? picked[0] : project, filePath, protection, ready: true })
+}
+
+/** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
+export function setProtection(protection: DomainRecord | null): void {
+  emit({ protection })
 }
 
 /** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */

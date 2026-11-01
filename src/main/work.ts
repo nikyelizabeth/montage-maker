@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, stat, statfs, writeFile } from 'node:fs/pr
 import os from 'node:os'
 import path from 'node:path'
 import { WORK_FOLDER } from './channel'
+import { isRunWorkFolder } from './privateRender'
 import { OUTPUT_MARKER } from './scan'
 
 /** All temporary work lives here so scans can skip it and leftovers can be cleaned up. */
@@ -15,13 +16,19 @@ export async function makeWorkDir(prefix: string): Promise<string> {
 
 /**
  * Removes work folders older than a day (left behind by crashes), and right away any text images a
- * crashed export left (they show the project's text, so they only exist while a job runs).
+ * crashed export left (they show the project's text, so they only exist while a job runs) and any
+ * export, sample or split subtitle work folder (panel streams, sound or subtitle text made from the
+ * sources; never reused by a later run, and nothing runs yet at start-up).
  */
 export async function cleanStaleWork(): Promise<void> {
   const entries = await readdir(workRoot(), { withFileTypes: true }).catch(() => [])
   const cutoff = Date.now() - 24 * 3600_000
   for (const e of entries) {
     const full = path.join(workRoot(), e.name)
+    if (e.isDirectory() && isRunWorkFolder(e.name)) {
+      await rm(full, { recursive: true, force: true }).catch(() => {})
+      continue
+    }
     if (e.isDirectory()) await rm(path.join(full, 'text'), { recursive: true, force: true }).catch(() => {})
     const { mtimeMs } = await stat(full).catch(() => ({ mtimeMs: Date.now() }))
     if (mtimeMs < cutoff) await rm(full, { recursive: true, force: true }).catch(() => {})
