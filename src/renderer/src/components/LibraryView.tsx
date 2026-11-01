@@ -189,6 +189,7 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
           <button
             className="primary"
             disabled={busy}
+            title={busy ? 'Creating the Library folder…' : 'Create an empty Library in the folder shown above. Nothing is imported yet.'}
             onClick={async () => {
               setBusy(true)
               try {
@@ -353,6 +354,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     { label: 'Remove from favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: false }) },
     {
       label: 'Add tags…',
+      title: 'Add one or more tags to every selected item (used by search and the tag filter)',
       onSelect: async () => {
         const t = await askText('Tags to add (separate with commas)')
         if (t) void op({ op: 'addTags', ids: selection.ids(), tags: t.split(',') })
@@ -408,7 +410,16 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
       ? [{ label: 'Take out of this collection', title: 'The files stay in the Library', onSelect: () => void op({ op: 'removeFromCollection', id: place.id, assetIds: selection.ids() }) }]
       : []),
     { separator: true, label: '' },
-    { label: 'Show in Explorer', disabled: selection.count !== 1 || !sel()[0]?.path, onSelect: () => sel()[0]?.path && void window.api.showItem(sel()[0].path!) },
+    {
+      label: 'Show in Explorer',
+      disabled: selection.count !== 1 || !sel()[0]?.path,
+      title:
+        selection.count !== 1
+          ? 'Select exactly one item to show its file'
+          : !sel()[0]?.path
+            ? 'This item has no file that can be shown (for example, an encrypted copy)'
+            : 'Open the folder holding this file, with the file highlighted',
+      onSelect: () => sel()[0]?.path && void window.api.showItem(sel()[0].path!) },
     {
       label: 'Prepare again now',
       disabled: lib.prep.policy === 'pause',
@@ -420,10 +431,15 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
     },
     {
       label: 'Find exact duplicates of these…',
+      title: 'Look for files with exactly the same content as the selected items. Nothing is removed unless you choose to.',
       onSelect: () => setDupOpen({ type: 'ids', ids: selection.ids(), label: `The ${selection.count.toLocaleString()} selected item${selection.count === 1 ? '' : 's'}` })
     },
     { separator: true, label: '' },
-    { label: 'Remove from Library…', onSelect: () => setRemoveAsk(sel()) }
+    {
+      label: 'Remove from Library…',
+      title: 'Asks first. Files outside the Library stay where they are; copies inside it go to its “removed” folder until you empty it.',
+      onSelect: () => setRemoveAsk(sel())
+    }
   ]
 
   return (
@@ -475,10 +491,10 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           </h2>
           {!picker && (
             <div className="row">
-              <button title="Import photos, GIFs, videos or sound files" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
+              <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
                 Import files
               </button>
-              <button title="Import a folder" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
+              <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
                 Import folder
               </button>
               {favorites.length > 0 && (
@@ -510,11 +526,16 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
           <span className="muted small">
             {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
           </span>
-          <button className="link" onClick={selection.selectAllMatching} disabled={!list.length}>
+          <button
+            className="link"
+            title={list.length ? 'Select every item in the current list, including ones scrolled out of view' : 'Nothing in the current list to select'}
+            onClick={selection.selectAllMatching}
+            disabled={!list.length}
+          >
             select all ({list.length.toLocaleString()})
           </button>
           {selection.count > 0 && (
-            <button className="link" onClick={selection.clear}>
+            <button className="link" title="Deselect everything (the items are not changed)" onClick={selection.clear}>
               clear
             </button>
           )}
@@ -537,6 +558,13 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
               <button
                 className="primary"
                 disabled={!pickable().length || (!picker.multiple && pickable().length !== 1)}
+                title={
+                  !pickable().length
+                    ? 'Select an item that can be used here first (dimmed items can’t)'
+                    : !picker.multiple && pickable().length !== 1
+                      ? 'Select just one item'
+                      : `Use the selected item${pickable().length === 1 ? '' : 's'}`
+                }
                 onClick={() => picker.onPick(pickable())}
               >
                 {picker.title}
@@ -548,7 +576,11 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
               {onAddToProject && (
                 <button
                   disabled={!selection.count}
-                  title="Add the selected items to the open project (the Library title shows unless the project gives its own)"
+                  title={
+                    selection.count
+                      ? 'Add the selected items to the open project (the Library title shows unless the project gives its own)'
+                      : 'Select one or more items first'
+                  }
                   onClick={() => {
                     const items = sel()
                     onAddToProject(items)
@@ -845,9 +877,17 @@ function Sidebar({
             items={[
               ...(separate(f) && onArea
                 ? [
-                    { label: 'Lock', onSelect: () => void window.api.library.protectLock([f.domain!]) },
+                    {
+                      label: 'Lock',
+                      title: 'Hide this folder’s contents, names and thumbnails until its password is entered again',
+                      onSelect: () => void window.api.library.protectLock([f.domain!])
+                    },
                     { label: 'Change password…', onSelect: () => onArea('change', f.domain!, f.name) },
-                    { label: 'Recovery key…', onSelect: () => onArea('recovery', f.domain!, f.name) }
+                    {
+                      label: 'Recovery key…',
+                      title: 'Make a new recovery key for this folder; it opens only this folder’s protected area',
+                      onSelect: () => onArea('recovery', f.domain!, f.name)
+                    }
                   ]
                 : []),
               {
@@ -876,7 +916,11 @@ function Sidebar({
                     .map((o) => ({ label: folderPath(lib.folders, o.id).map((x) => x.name).join(' / '), onSelect: () => void op({ op: 'moveFolder', id: f.id, parent: o.id }) }))
                 ]
               },
-              { label: 'Remove (empty folders only)', onSelect: () => void op({ op: 'deleteFolder', id: f.id }) }
+              {
+                label: 'Remove (empty folders only)',
+                title: 'Removes the folder only if it holds no items or subfolders; move them out first',
+                onSelect: () => void op({ op: 'deleteFolder', id: f.id })
+              }
             ]}
           />
         </div>
@@ -887,11 +931,23 @@ function Sidebar({
 
   return (
     <nav className="lib-side" aria-label="Library places">
-      {item({ type: 'all' }, 'All media', lib.assets.length)}
-      {item({ type: 'favorites' }, '★ Favourites', counts.fav, dropProps('favorites', (ids) => void op({ op: 'setFavorite', ids, favorite: true })), 'Drop items here to mark them as favourites')}
-      {item({ type: 'recent' }, 'Recently used', lib.recent.length, undefined, 'Items recently added to a project')}
+      {item({ type: 'all' }, 'All media', lib.assets.length, undefined, 'Show every unlocked item in the Library, in any folder')}
+      {item(
+        { type: 'favorites' },
+        '★ Favourites',
+        counts.fav,
+        dropProps('favorites', (ids) => void op({ op: 'setFavorite', ids, favorite: true })),
+        'Show items marked as favourites. Drop items here to mark them as favourites.'
+      )}
+      {item({ type: 'recent' }, 'Recently used', lib.recent.length, undefined, 'Show items recently added to a project, most recent first')}
       {item({ type: 'exports' }, 'Finished exports', counts.exports, undefined, 'Videos made by Export (listed here automatically; the files stay where they were saved)')}
-      {item({ type: 'unfiled' }, 'Not in a folder', counts.unfiled, dropProps('unfiled', (ids) => void op({ op: 'moveAssets', ids, folderId: null })))}
+      {item(
+        { type: 'unfiled' },
+        'Not in a folder',
+        counts.unfiled,
+        dropProps('unfiled', (ids) => void op({ op: 'moveAssets', ids, folderId: null })),
+        'Show items that are in no folder. Drop items here to take them out of their folder.'
+      )}
       <div className="lib-side-head">
         <span>Folders</span>
         <button
@@ -977,10 +1033,11 @@ function Toolbar({
         type="search"
         placeholder="Search titles, file names and tags"
         aria-label="Search the Library"
+        title="Show only items whose title, original file name or tags contain every word typed. Filters this view only."
         value={query.words}
         onChange={(e) => set({ words: e.target.value })}
       />
-      <select aria-label="Type" title="Show one type only" value={query.kinds[0] ?? ''} onChange={(e) => set({ kinds: e.target.value ? [e.target.value as AssetKind] : [] })}>
+      <select aria-label="Type" title="Show only one type of media, or all types. Filters this view only." value={query.kinds[0] ?? ''} onChange={(e) => set({ kinds: e.target.value ? [e.target.value as AssetKind] : [] })}>
         <option value="">All types</option>
         <option value="video">Videos</option>
         <option value="image">Photos</option>
@@ -1002,7 +1059,7 @@ function Toolbar({
         </select>
       )}
       {tags.length > 0 && (
-        <select aria-label="Tag" value={query.tag ?? ''} onChange={(e) => set({ tag: e.target.value || null })}>
+        <select aria-label="Tag" title="Show only items with this tag. Tags are added from Selected ▾ > Add tags…" value={query.tag ?? ''} onChange={(e) => set({ tag: e.target.value || null })}>
           <option value="">Any tag</option>
           {tags.map((t) => (
             <option key={t} value={t}>
@@ -1011,11 +1068,11 @@ function Toolbar({
           ))}
         </select>
       )}
-      <label className="check small" title="Only favourites">
-        <input type="checkbox" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
+      <label className="check small" title="Show only items marked as favourites (★). Filters this view only.">
+        <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
       </label>
       <div className="topbar-spacer" />
-      <select aria-label="Sort by" title="Sort order" value={prefs.sort} onChange={(e) => onPrefs({ ...prefs, sort: e.target.value as LibrarySort })}>
+      <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => onPrefs({ ...prefs, sort: e.target.value as LibrarySort })}>
         {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
           <option key={s} value={s}>
             {SORT_LABEL[s]}
@@ -1035,7 +1092,8 @@ function Toolbar({
       </label>
       <div className="seg" role="radiogroup" aria-label="View">
         {(['grid', 'table', 'list'] as const).map((v) => (
-          <button key={v} role="radio" aria-checked={prefs.view === v} className={prefs.view === v ? 'active' : ''} title={{ grid: 'Thumbnails', table: 'Details table', list: 'Compact list' }[v]} onClick={() => onPrefs({ ...prefs, view: v })}>
+          <button key={v} role="radio" aria-checked={prefs.view === v} className={prefs.view === v ? 'active' : ''} aria-label={{ grid: 'Thumbnails', table: 'Details table', list: 'Compact list' }[v]}
+            title={{ grid: 'Show items as thumbnails', table: 'Show items as a table with type, length, size, date, state and location', list: 'Show items as a compact one-line list' }[v]} onClick={() => onPrefs({ ...prefs, view: v })}>
             {{ grid: '▦', table: '☰', list: '≡' }[v]}
           </button>
         ))}
@@ -1048,7 +1106,7 @@ function Toolbar({
           step={10}
           value={prefs.thumb}
           aria-label="Thumbnail size"
-          title={`Thumbnail size: ${prefs.thumb} px`}
+          title={`Thumbnail size: ${prefs.thumb} px (90–320 px). Changes only how big thumbnails are shown here.`}
           onChange={(e) => onPrefs({ ...prefs, thumb: Number(e.target.value) })}
         />
       )}
@@ -1183,7 +1241,11 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
             {p.failed ? ` · ${p.failed.toLocaleString()} failed` : ''}
           </span>
           {p.bytesTotal > 0 && <progress max={p.bytesTotal} value={p.bytesDone} aria-label="Copy progress" />}
-          <button className="link" onClick={() => void window.api.library.cancelImport(p.id)}>
+          <button
+            className="link"
+            title="Stop this import. Files already imported stay in the Library; nothing partial is kept."
+            onClick={() => void window.api.library.cancelImport(p.id)}
+          >
             cancel
           </button>
         </div>
@@ -1195,6 +1257,7 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
           </span>
           {last.failedPaths.length > 0 && (
             <button
+              title="Try importing the files that failed again (you'll be asked how to keep them)"
               onClick={() => {
                 const paths = last.failedPaths
                 clearLastImport()
@@ -1204,7 +1267,7 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
               Retry
             </button>
           )}
-          <button className="link" onClick={clearLastImport}>
+          <button className="link" title="Hide this message. The failed files are not retried." onClick={clearLastImport}>
             dismiss
           </button>
         </div>
@@ -1244,7 +1307,7 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
       {lib.removedCount > 0 && (
         <button
           className="link small"
-          title="Copies removed from the Library are kept in its “removed” folder until you empty it"
+          title="Copies removed from the Library are kept in its “removed” folder until you empty it. Asks before deleting them."
           onClick={() => setConfirmEmpty(true)}
         >
           empty removed items ({lib.removedCount.toLocaleString()})
@@ -1260,6 +1323,7 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
             <div className="modal-actions row">
               <button
                 className="danger-btn"
+                title="Delete the removed copies from the Library folder. This can't be undone, and it is an ordinary delete, not secure erasure. Originals outside the Library are untouched."
                 onClick={async () => {
                   setConfirmEmpty(false)
                   const n = await window.api.library.emptyRemoved()
@@ -1305,7 +1369,7 @@ function ImportDialog({
           <>
             <p>This is a protected folder: the files are copied into the Library and the copies are encrypted.</p>
             <div className="choice-grid">
-              <button className="choice" onClick={() => onChoose('copy', dupes)}>
+              <button className="choice" title="Start importing: encrypted copies are written inside the Library; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
                 <strong>Copy and encrypt</strong>
                 <span className="muted small">
                   Each encrypted copy is checked against its original before it's listed. Needs about as much free space as the files
@@ -1322,11 +1386,11 @@ function ImportDialog({
         )}
         {!protectedTarget && (
           <div className="choice-grid">
-            <button className="choice" onClick={() => onChoose('reference', dupes)}>
+            <button className="choice" title="Start importing without copying: the Library records where each file is" onClick={() => onChoose('reference', dupes)}>
               <strong>Leave them where they are</strong>
               <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
             </button>
-            <button className="choice" onClick={() => onChoose('copy', dupes)}>
+            <button className="choice" title="Start importing: each file is copied into the Library folder and checked; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
               <strong>Copy them into the Library</strong>
               <span className="muted small">
                 Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
@@ -1338,11 +1402,23 @@ function ImportDialog({
         <fieldset className="lib-dupes">
           <legend>{protectedTarget ? 'Files whose exact content is already in this protected area' : 'Files whose exact content is already in the Library'}</legend>
           <label className="check small">
-            <input type="radio" name="lib-dupes" checked={dupes === 'skip'} onChange={() => setDupes('skip')} />
+            <input
+              type="radio"
+              name="lib-dupes"
+              checked={dupes === 'skip'}
+              title="Files identical byte for byte to an item already there are not imported again"
+              onChange={() => setDupes('skip')}
+            />
             Skip them (the item already there is kept)
           </label>
           <label className="check small">
-            <input type="radio" name="lib-dupes" checked={dupes === 'keep'} onChange={() => setDupes('keep')} />
+            <input
+              type="radio"
+              name="lib-dupes"
+              checked={dupes === 'keep'}
+              title="Import identical files as separate items too (Find duplicates can list them later)"
+              onChange={() => setDupes('keep')}
+            />
             Import them anyway (keep both)
           </label>
           <span className="muted small">Only files the same size as something already there are read to compare.</span>
@@ -1400,7 +1476,11 @@ function RemoveDialog({ assets, lib, onConfirm, onCancel }: { assets: AssetView[
           their names stay private.
         </p>
         <div className="modal-actions row">
-          <button className="danger-btn" onClick={onConfirm}>
+          <button
+            className="danger-btn"
+            title="Take these items out of the Library and its collections. Copies inside it go to the “removed” folder; files outside it are not deleted."
+            onClick={onConfirm}
+          >
             Remove from Library
           </button>
           <button onClick={onCancel} autoFocus>
@@ -1436,7 +1516,12 @@ function PrepLine({ lib, onShowAttention }: { lib: LibrarySnapshot; onShowAttent
     <div className="lib-prep muted small row" aria-live="off">
       <label className="row" title={PREP_POLICIES.find((p) => p.id === policy)?.help}>
         Preparation
-        <select value={policy} onChange={(e) => void window.api.library.setPolicy(e.target.value as typeof policy)} aria-label="Background preparation">
+        <select
+          value={policy}
+          title={`How much the Library prepares in the background, for every item. Now: ${PREP_POLICIES.find((p) => p.id === policy)?.help ?? ''}`}
+          onChange={(e) => void window.api.library.setPolicy(e.target.value as typeof policy)}
+          aria-label="Background preparation"
+        >
           {PREP_POLICIES.map((p) => (
             <option key={p.id} value={p.id} title={p.help}>
               {p.label}
@@ -1535,7 +1620,12 @@ function DuplicatesDialog({
         <div className="row">
           <label className="row">
             Look in
-            <select value={key} onChange={(e) => setKey(e.target.value)} disabled={busy}>
+            <select
+              value={key}
+              title={busy ? 'Wait for the current search to finish, or cancel it' : 'Which items to compare. Locked areas are never searched.'}
+              onChange={(e) => setKey(e.target.value)}
+              disabled={busy}
+            >
               {scopes.map((s) => (
                 <option key={s.key} value={s.key}>
                   {s.label}
@@ -1543,11 +1633,16 @@ function DuplicatesDialog({
               ))}
             </select>
           </label>
-          <button className="primary" onClick={() => void run()} disabled={busy}>
+          <button
+            className="primary"
+            title={busy ? 'Comparing files; progress is shown below' : 'Compare the chosen items. Only files that share a size are read; nothing is changed.'}
+            onClick={() => void run()}
+            disabled={busy}
+          >
             {busy ? 'Comparing…' : 'Find'}
           </button>
           {busy && (
-            <button className="link" onClick={() => void window.api.library.cancelDuplicates()}>
+            <button className="link" title="Stop comparing. Nothing has been changed." onClick={() => void window.api.library.cancelDuplicates()}>
               cancel
             </button>
           )}
@@ -1587,7 +1682,13 @@ function DuplicatesDialog({
                         <tr key={a.id}>
                           <td>
                             <label className="check small">
-                              <input type="radio" name={`dup-${i}`} checked={kept === a.id} onChange={() => setKeep((k) => ({ ...k, [i]: a.id }))} />
+                              <input
+                                type="radio"
+                                name={`dup-${i}`}
+                                checked={kept === a.id}
+                                title="Choose this one as the item to keep if you use Keep one… (nothing changes yet)"
+                                onChange={() => setKeep((k) => ({ ...k, [i]: a.id }))}
+                              />
                               keep
                             </label>
                           </td>
@@ -1616,7 +1717,11 @@ function DuplicatesDialog({
                         </div>
                       )}
                       <div className="row" style={{ marginTop: 8 }}>
-                        <button className="danger" onClick={() => void merge(i, members)}>
+                        <button
+                          className="danger"
+                          title="Keep the chosen item and take the others out of the Library. Copies inside it go to “removed”; files outside it are not deleted."
+                          onClick={() => void merge(i, members)}
+                        >
                           Keep one, take the others out
                         </button>
                         <button onClick={() => setConfirm(null)} autoFocus>
@@ -1686,6 +1791,7 @@ function ProjectDuplicates({ groups, onUse }: { groups: string[][]; onUse: (to: 
         </div>
       ))}
       <button
+        title="Point every use of an identical file in the open project at the chosen one. No file is moved or deleted; Undo restores the old paths."
         onClick={() => {
           const to: Record<string, string> = {}
           groups.forEach((g, i) => {

@@ -14,6 +14,12 @@ const BACKUP_LABELS: Record<BackupMethod, string> = {
   master: 'Master password'
 }
 
+const BACKUP_TIPS: Record<BackupMethod, string> = {
+  recovery: 'Unlock with the app recovery key you saved (not a protected-folder or project key)',
+  questions: 'Unlock by answering your security questions. Wrong answers count against the retry limit',
+  master: 'Unlock with your master password. It works even after a lockout'
+}
+
 const WIPE_WORDS = {
   appData: 'your app data (settings, library and projects) will be erased',
   appDataAndOutputs: 'your app data, rendered videos and converted files will be erased',
@@ -68,7 +74,11 @@ function UnlockScreen({ state }: Props): React.JSX.Element {
           <PrimaryUnlock state={state} />
         )}
         {!state.lockedOut && (
-          <button className="link" onClick={() => setForgot((f) => !f)}>
+          <button
+            className="link"
+            title={forgot ? 'Go back to entering your PIN or password' : 'Unlock with a recovery key, master password or security questions instead'}
+            onClick={() => setForgot((f) => !f)}
+          >
             {forgot ? `Back to ${state.mode === 'pin' ? 'PIN' : 'password'}` : `Forgot ${state.mode === 'pin' ? 'PIN' : 'password'}?`}
           </button>
         )}
@@ -150,7 +160,13 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           <div className="keypad">
             {KEYS.map((k, i) =>
               k ? (
-                <button key={i} disabled={retryIn > 0} onClick={() => pressDigit(k)}>
+                <button
+                  key={i}
+                  disabled={retryIn > 0}
+                  aria-label={k === '⌫' ? 'Delete last digit' : undefined}
+                  title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === '⌫' ? 'Delete the last digit (Backspace)' : undefined}
+                  onClick={() => pressDigit(k)}
+                >
                   {k}
                 </button>
               ) : (
@@ -174,12 +190,18 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
             value={value}
             disabled={retryIn > 0}
             placeholder="Password"
+            title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : 'Your app password. Press Enter to unlock'}
             onChange={(e) => {
               setValue(e.target.value)
               setError(null)
             }}
           />
-          <button type="submit" className="primary" disabled={retryIn > 0 || !value}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={retryIn > 0 || !value}
+            title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : !value ? 'Type your password first' : undefined}
+          >
             Unlock
           </button>
         </form>
@@ -208,7 +230,7 @@ function ForgotPanel({ methods, questions }: { methods: BackupMethod[]; question
       {methods.length > 1 && (
         <div className="segmented">
           {methods.map((m) => (
-            <button key={m} className={tab === m ? 'active' : ''} onClick={() => setTab(m)}>
+            <button key={m} className={tab === m ? 'active' : ''} title={BACKUP_TIPS[m]} onClick={() => setTab(m)}>
               {BACKUP_LABELS[m]}
             </button>
           ))}
@@ -255,6 +277,8 @@ function RecoveryForm(): React.JSX.Element {
         autoFocus
         className="mono"
         placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+        aria-label="App recovery key"
+        title="The app recovery key from Security > Recovery. Protected-folder and project keys don't work here"
         value={key}
         onChange={(e) => {
           setKey(e.target.value)
@@ -264,6 +288,7 @@ function RecoveryForm(): React.JSX.Element {
       <div className="row">
         <button
           type="button"
+          title="Choose the saved recovery key file; the app tries it straight away"
           onClick={async () => {
             const loaded = await window.api.security.loadRecoveryKeyFile()
             if (loaded) {
@@ -274,7 +299,12 @@ function RecoveryForm(): React.JSX.Element {
         >
           Load key file…
         </button>
-        <button type="submit" className="primary" disabled={disabled || !key.trim()}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={disabled || !key.trim()}
+          title={disabled ? 'Checking, or waiting before the next try' : !key.trim() ? 'Paste or load the recovery key first' : undefined}
+        >
           Unlock
         </button>
       </div>
@@ -298,13 +328,20 @@ function MasterForm(): React.JSX.Element {
         type="password"
         autoFocus
         placeholder="Master password"
+        aria-label="Master password"
+        title="The master password from Security > Recovery. It also lifts a lockout"
         value={value}
         onChange={(e) => {
           setValue(e.target.value)
           clear()
         }}
       />
-      <button type="submit" className="primary" disabled={disabled || !value}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={disabled || !value}
+        title={disabled ? 'Checking, or waiting before the next try' : !value ? 'Type your master password first' : undefined}
+      >
         Unlock
       </button>
       <div className="lock-error full">{message}</div>
@@ -331,6 +368,7 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
           <span>{p}</span>
           <input
             autoFocus={i === 0}
+            title="Not case-sensitive. A wrong set of answers counts as a failed attempt"
             value={answers[i] ?? ''}
             onChange={(e) => {
               setAnswers((a) => a.map((v, j) => (j === i ? e.target.value : v)))
@@ -340,7 +378,12 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
         </label>
       ))}
       <p className="hint">Answers aren't case-sensitive. Wrong answers count against your retry limit.</p>
-      <button type="submit" className="primary" disabled={disabled || answers.some((a) => !a.trim())}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={disabled || answers.some((a) => !a.trim())}
+        title={disabled ? 'Checking, or waiting before the next try' : answers.some((a) => !a.trim()) ? 'Answer every question first' : undefined}
+      >
         Unlock
       </button>
       <div className="lock-error">{message}</div>
@@ -374,6 +417,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             <button
               key={m}
               className={mode === m ? 'active' : ''}
+              title={m === 'pin' ? 'Unlock with a 4-digit number from now on' : 'Unlock with a password of at least 4 characters from now on'}
               onClick={() => {
                 setMode(m)
                 setSecret('')
@@ -397,6 +441,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             autoFocus
             inputMode={isPin ? 'numeric' : undefined}
             placeholder={isPin ? 'New PIN (4 digits)' : 'New password (at least 4 characters)'}
+            aria-label={isPin ? 'New PIN' : 'New password'}
             value={secret}
             onChange={(e) => setSecret(clean(e.target.value))}
           />
@@ -404,10 +449,17 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             type="password"
             inputMode={isPin ? 'numeric' : undefined}
             placeholder="Confirm"
+            aria-label={isPin ? 'Confirm new PIN' : 'Confirm new password'}
+            title={`Type the new ${isPin ? 'PIN' : 'password'} again to check for typos`}
             value={confirm}
             onChange={(e) => setConfirm(clean(e.target.value))}
           />
-          <button type="submit" className="primary" disabled={!secret || !confirm}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!secret || !confirm}
+            title={!secret || !confirm ? 'Fill in both boxes first' : 'Saves the new lock and opens the app'}
+          >
             Save and continue
           </button>
           <div className="lock-error">{error ?? ''}</div>

@@ -70,22 +70,42 @@ export function ProjectUnlockDialog({
             <p className="muted small">This project has its own password. {SEPARATE_NOTE}</p>
             <label className="field">
               <span>Project password</span>
-              <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+              <input
+                type="password"
+                autoComplete="current-password"
+                title="This project's own password. App and folder passwords don't open it"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                autoFocus
+              />
             </label>
           </>
         ) : (
           <>
             <label className="field">
               <span>Recovery key</span>
-              <input value={rk} onChange={(e) => setRk(e.target.value)} autoFocus spellCheck={false} autoComplete="off" />
+              <input
+                value={rk}
+                title="The recovery key saved when this project was protected. It opens this project only"
+                onChange={(e) => setRk(e.target.value)}
+                autoFocus
+                spellCheck={false}
+                autoComplete="off"
+              />
             </label>
             <label className="field">
               <span>New password</span>
-              <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+              <input
+                type="password"
+                autoComplete="new-password"
+                title={`At least ${MIN} characters. Replaces the forgotten password for this project`}
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+              />
             </label>
             <label className="field">
               <span>The same new password again</span>
-              <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
             </label>
             <p className="muted small">
               The project file and its autosave take the new password at once. Copies saved elsewhere keep the old one. The recovery key keeps working.
@@ -94,11 +114,29 @@ export function ProjectUnlockDialog({
         )}
         {error && <p className="warn">{error}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="primary" disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            title={
+              busy
+                ? 'Checking…'
+                : mode === 'password'
+                  ? !pw
+                    ? 'Type the project password first'
+                    : 'Opens the project until it is locked again'
+                  : recoverProblem ?? 'Sets the new password on the saved file and autosave, then opens the project'
+            }
+          >
             {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
           </button>
           {recovery && (
-            <button type="button" className="link" onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}>
+            <button
+              type="button"
+              className="link"
+              title={mode === 'password' ? "Use this project's recovery key to set a new password" : 'Go back to unlocking with the password'}
+              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
+            >
               {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
             </button>
           )}
@@ -157,21 +195,39 @@ export function ProtectProjectDialog({
         )}
         <label className="field">
           <span>Password</span>
-          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+          <input
+            type="password"
+            autoComplete="new-password"
+            title={`At least ${MIN} characters. Opens this project only`}
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            autoFocus
+          />
         </label>
         <label className="field">
           <span>The same password again</span>
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
         <label className="check">
-          <input type="checkbox" checked={recovery} onChange={(e) => setRecovery(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={recovery}
+            title="Shows a one-time key that can set a new password for this project only if you forget it"
+            onChange={(e) => setRecovery(e.target.checked)}
+          />
           Create a recovery key for this project (recommended)
         </label>
         {!recovery && (
           <div className="danger-box">
             <p>Without a recovery key, forgetting this password means the project can never be opened again, by you or anyone else.</p>
             <label className="check">
-              <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand
+              <input
+                type="checkbox"
+                checked={understood}
+                title="Needed to continue without a recovery key: a forgotten password then can't be recovered"
+                onChange={(e) => setUnderstood(e.target.checked)}
+              />
+              I understand
             </label>
           </div>
         )}
@@ -181,6 +237,11 @@ export function ProtectProjectDialog({
           <button
             className="primary"
             disabled={!!problem || busy}
+            title={
+              busy
+                ? 'Protecting…'
+                : problem ?? 'Encrypts the project file and its autosave with this password. Files the project uses are not encrypted'
+            }
             onClick={async () => {
               setBusy(true)
               setError(null)
@@ -262,20 +323,32 @@ export function ProjectPasswordDialog({
         </p>
         <label className="field">
           <span>Current password</span>
-          <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
+          <input
+            type="password"
+            autoComplete="current-password"
+            title="The password that opens this project now"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoFocus
+          />
         </label>
         <label className="field">
           <span>New password</span>
-          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} value={next} onChange={(e) => setNext(e.target.value)} />
         </label>
         <label className="field">
           <span>The same new password again</span>
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
         {error && <p className="warn">{error}</p>}
         {(next || again) && problem && <p className="muted small">{problem}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="primary" disabled={busy || !!problem}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Changing…' : problem ?? 'Re-saves the saved file and autosave under the new password. Copies saved elsewhere keep the old one'}
+          >
             {busy ? 'Changing…' : 'Change password'}
           </button>
           <button type="button" onClick={onCancel} disabled={busy}>
@@ -339,11 +412,31 @@ export function RemoveProjectPasswordDialog({
         </div>
         <label className="field">
           <span>Project password</span>
-          <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+          <input
+            type="password"
+            autoComplete="current-password"
+            title="Enter the current project password to confirm removing it"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            autoFocus
+          />
         </label>
         {error && <p className="warn">{error}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="danger" disabled={busy || !pw}>
+          <button
+            type="submit"
+            className="danger"
+            disabled={busy || !pw}
+            title={
+              busy
+                ? 'Removing…'
+                : !pw
+                  ? 'Type the project password first'
+                  : appEncrypted
+                    ? "Re-saves the project with only the app's own encryption"
+                    : 'Re-saves the project unencrypted. Anyone who can open the file can read it'
+            }
+          >
             {busy ? 'Removing…' : 'Remove password'}
           </button>
           <button type="button" onClick={onCancel} disabled={busy}>
@@ -384,6 +477,11 @@ export function ProjectRecoveryKeyDialog({
           <button
             className="primary"
             disabled={busy}
+            title={
+              record.recovery
+                ? 'Makes a new key for this project and shows it once; the old key stops working for the saved file and autosave'
+                : 'Makes a key for this project and shows it once'
+            }
             onClick={async () => {
               setBusy(true)
               setError(null)
@@ -417,11 +515,15 @@ export function LockedProjectPanel({ onUnlock, onNew, onOpen }: { onUnlock: () =
         <h2>🔒 Project locked</h2>
         <p>This project has its own password. Its contents stay encrypted until you unlock it.</p>
         <div className="row">
-          <button className="primary" onClick={onUnlock} autoFocus>
+          <button className="primary" title="Enter this project's password (or use its recovery key) to open it" onClick={onUnlock} autoFocus>
             Unlock…
           </button>
-          <button onClick={onNew}>New project</button>
-          <button onClick={onOpen}>Open…</button>
+          <button title="Start an empty project instead. The locked project stays saved and encrypted" onClick={onNew}>
+            New project
+          </button>
+          <button title="Open a different project file instead" onClick={onOpen}>
+            Open…
+          </button>
         </div>
       </div>
     </div>
@@ -491,7 +593,12 @@ export function CollectSourcesDialog({
               (folders.length ? (
                 <label className="field">
                   <span>Protected folder</span>
-                  <select value={folderId} onChange={(e) => setFolderId(e.target.value)} disabled={busy}>
+                  <select
+                    value={folderId}
+                    title={busy ? 'Copying…' : 'Unlocked protected folder that receives the encrypted copies'}
+                    onChange={(e) => setFolderId(e.target.value)}
+                    disabled={busy}
+                  >
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
@@ -513,6 +620,17 @@ export function CollectSourcesDialog({
               <button
                 className="primary"
                 disabled={busy || !unique.length || !folderId || tooLittle}
+                title={
+                  busy
+                    ? 'Copying…'
+                    : !unique.length
+                      ? 'Nothing to collect: every file is already in a protected folder'
+                      : !folderId
+                        ? 'Unlock or create a protected folder first'
+                        : tooLittle
+                          ? "Not enough free space on the Library's drive"
+                          : 'Copies, encrypts and verifies each file, then points the project at the copies. Originals stay unencrypted'
+                }
                 onClick={async () => {
                   setBusy(true)
                   setError(null)

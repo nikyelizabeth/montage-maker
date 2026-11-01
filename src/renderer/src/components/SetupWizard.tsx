@@ -24,6 +24,7 @@ import {
 import type { AppSettings, Resolution, SecurityState, UiPrefs } from '../../../shared/types'
 import { refreshLibrary, useLibrary } from '../store/library'
 import { Benchmark } from './PerformanceDialog'
+import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
 import { RESOLUTIONS } from './SettingsPanel'
@@ -35,6 +36,8 @@ interface Props {
   onPatch: (patch: Partial<AppSettings>) => void
   onClose: () => void
   onNotice: (m: string) => void
+  /** Opens the Tutorial panel (after Close, when chosen on the Interface step). */
+  onOpenTutorial?: () => void
 }
 
 type Phase = 'edit' | 'applying' | 'password' | 'done'
@@ -80,9 +83,11 @@ function FolderRow({
     <div className="setup-folder">
       <div className="row">
         <strong>{label}</strong>
-        <button onClick={onPick}>Choose…</button>
+        <button title="Picks another folder. Write access and free space are checked; nothing is saved until you click Apply." onClick={onPick}>
+          Choose…
+        </button>
         {onReset && value !== null && (
-          <button className="link small" onClick={onReset}>
+          <button className="link small" title={`Goes back to the default: ${fallback}`} onClick={onReset}>
             use default
           </button>
         )}
@@ -98,13 +103,18 @@ function FolderRow({
 }
 
 const MODE_TEXT: Record<UiPrefs['startMode'], string> = { last: 'The mode I used last', quick: 'Quick Mode', advanced: 'Advanced Mode' }
+const MODE_TIPS: Record<UiPrefs['startMode'], string> = {
+  last: 'Opens in whichever of Quick or Advanced Mode you used last',
+  quick: 'Always opens in Quick Mode: add media, pick a layout and length, export',
+  advanced: 'Always opens in Advanced Mode, with the timeline, scenes, effects, text and overlays'
+}
 
 function StartMode({ value, onChange }: { value: UiPrefs['startMode']; onChange: (v: UiPrefs['startMode']) => void }): React.JSX.Element {
   return (
     <fieldset className="setup-choices">
       <legend>Open the Montage workspace in</legend>
       {(Object.keys(MODE_TEXT) as UiPrefs['startMode'][]).map((m) => (
-        <label key={m} className="check">
+        <label key={m} className="check" title={MODE_TIPS[m]}>
           <input type="radio" name="setup-start" checked={value === m} onChange={() => onChange(m)} />
           {MODE_TEXT[m]}
         </label>
@@ -161,7 +171,7 @@ function HardwareAndBenchmark({ quality }: { quality: OutputQuality }): React.JS
 }
 
 /** First-run setup: choices are only kept until Apply; nothing is imported, encrypted or moved by it. */
-export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: Props): React.JSX.Element {
+export function SetupWizard({ settings, security, onPatch, onClose, onNotice, onOpenTutorial }: Props): React.JSX.Element {
   const lib = useLibrary()
   const autoLock = lib?.protection.autoLock ?? DEFAULT_AUTO_LOCK
   // What "no change" means: the settings when setup opened.
@@ -287,7 +297,12 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
           <ol className="setup-steps" aria-label="Steps">
             {SETUP_STEPS.map((s, i) => (
               <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
-                <button className="link small" disabled={phase !== 'edit' || stepBlocked} onClick={() => go(i)}>
+                <button
+                  className="link small"
+                  disabled={phase !== 'edit' || stepBlocked}
+                  title={phase !== 'edit' ? 'Not available while setup is applying' : stepBlocked ? 'Choose usable folders first' : 'Goes to this step. Choices made so far are kept.'}
+                  onClick={() => go(i)}
+                >
                   {s.label}
                 </button>
               </li>
@@ -397,6 +412,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 <div className="row">
                   <strong>Favourite source folders (optional)</strong>
                   <button
+                    title="Adds a shortcut offered when importing into the Library (up to 20). Nothing in the folder is imported or changed."
                     onClick={() =>
                       void pick('Add a favourite source folder', null, (d) => set({ favorites: [...draft.favorites.filter((f) => f.toLowerCase() !== d.toLowerCase()), d].slice(0, 20) }))
                     }
@@ -410,7 +426,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 {draft.favorites.map((f) => (
                   <div key={f} className="row">
                     <code className="path">{f}</code>
-                    <button className="link small" onClick={() => set({ favorites: draft.favorites.filter((x) => x !== f) })}>
+                    <button className="link small" title="Removes this shortcut only. The folder and its files aren’t touched." onClick={() => set({ favorites: draft.favorites.filter((x) => x !== f) })}>
                       remove
                     </button>
                   </div>
@@ -425,7 +441,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 <p>
                   <strong>App lock</strong> hides the app behind a PIN or password. It can also encrypt the app's own files (settings, autosave, saved lists). It doesn't encrypt your media
                   or project files. Currently: <strong>{security.mode === 'off' ? 'no lock' : security.mode === 'pin' ? 'PIN' : 'password'}</strong>.{' '}
-                  <button className="link small" onClick={() => setSecurity2(true)}>
+                  <button className="link small" title="Opens the app lock settings. Changes made there take effect straight away, separately from Apply." onClick={() => setSecurity2(true)}>
                     Set up the app lock…
                   </button>
                 </p>
@@ -459,7 +475,11 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               )}
               {plan.note && <p className="warn-text small">{plan.note}</p>}
               <label className="check">
-                <input type="checkbox" checked={draft.protectNewProjects} onChange={(e) => set({ protectNewProjects: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={draft.protectNewProjects}
+                  title="When you create a project, you’re asked whether to give it its own password. Existing projects aren’t changed."
+                  onChange={(e) => set({ protectNewProjects: e.target.checked })} />
                 Offer a password for each new project
                 <span className="muted small"> — asked when you create one; you can cancel it each time.</span>
               </label>
@@ -467,7 +487,10 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 <div className="row">
                   <label className="field small">
                     <span>Lock protected folders when idle for</span>
-                    <select value={draft.autoLock.idleMinutes} onChange={(e) => set({ autoLock: { ...draft.autoLock, idleMinutes: Number(e.target.value) } })}>
+                    <select
+                      value={draft.autoLock.idleMinutes}
+                      title="How long the app can go unused before protected folders lock again and need their password. Saved when you click Apply."
+                      onChange={(e) => set({ autoLock: { ...draft.autoLock, idleMinutes: Number(e.target.value) } })}>
                       {AUTO_LOCK_MINUTES.map((m) => (
                         <option key={m} value={m}>
                           {m === 0 ? 'Never' : m < 60 ? `${m} min` : `${m / 60} hour${m === 60 ? '' : 's'}`}
@@ -476,7 +499,11 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                     </select>
                   </label>
                   <label className="check small">
-                    <input type="checkbox" checked={draft.autoLock.onSleep} onChange={(e) => set({ autoLock: { ...draft.autoLock, onSleep: e.target.checked } })} />
+                    <input
+                      type="checkbox"
+                      checked={draft.autoLock.onSleep}
+                      title="Locks protected folders when Windows sleeps or the computer is locked, whatever the idle time"
+                      onChange={(e) => set({ autoLock: { ...draft.autoLock, onSleep: e.target.checked } })} />
                     Also when the computer sleeps or is locked
                   </label>
                 </div>
@@ -493,7 +520,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               <fieldset className="setup-choices">
                 <legend>How much of the computer jobs may use</legend>
                 {(['auto', 'balanced', 'max', ...(before.perfMode === 'custom' ? ['custom'] : [])] as PerfMode[]).map((m) => (
-                  <label key={m} className="check">
+                  <label key={m} className="check" title="How much of the processor, memory and graphics hardware background jobs may use. Never changes export quality.">
                     <input type="radio" name="setup-perf" checked={draft.perfMode === m} onChange={() => set({ perfMode: m })} />
                     <span>
                       {m === 'custom' ? 'Custom (keep my limits)' : MODE_LABELS[m].label}
@@ -505,7 +532,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               <fieldset className="setup-choices">
                 <legend>Preparing Library items in the background</legend>
                 {PREP_POLICIES.filter((p) => p.id !== 'pause' || before.preparation === 'pause').map((p) => (
-                  <label key={p.id} className="check">
+                  <label key={p.id} className="check" title="When thumbnails and preview copies of Library items are made in the background. Playback and exports come first.">
                     <input type="radio" name="setup-prep" checked={draft.preparation === p.id} onChange={() => set({ preparation: p.id })} />
                     <span>
                       {p.label}
@@ -522,7 +549,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
             <>
               <label className="field">
                 <span>Video format</span>
-                <select value={draft.format} onChange={(e) => set({ format: e.target.value as ExportFormatId })}>
+                <select value={draft.format} title="Starting video format for new projects and the Export dialog. Each export can still change it." onChange={(e) => set({ format: e.target.value as ExportFormatId })}>
                   {EXPORT_FORMATS.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.label}
@@ -534,7 +561,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               <div className="row">
                 <label className="field">
                   <span>Resolution</span>
-                  <select value={draft.resolution} onChange={(e) => set({ resolution: e.target.value as Resolution })}>
+                  <select value={draft.resolution} title="Starting picture size, in pixels, for new projects. The open project and existing projects keep theirs." onChange={(e) => set({ resolution: e.target.value as Resolution })}>
                     {[...RESOLUTIONS, ...(RESOLUTIONS.some((r) => r.id === draft.resolution) ? [] : [{ id: draft.resolution, label: draft.resolution }])].map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.label}
@@ -544,7 +571,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 </label>
                 <label className="field">
                   <span>Frame rate</span>
-                  <select value={draft.fps} onChange={(e) => set({ fps: Number(e.target.value) })}>
+                  <select value={draft.fps} title="Starting frames per second for new projects. Higher is smoother but slower to export and larger." onChange={(e) => set({ fps: Number(e.target.value) })}>
                     {[...new Set([...FPS_CHOICES, draft.fps])].map((f) => (
                       <option key={f} value={f}>
                         {f} fps
@@ -554,7 +581,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 </label>
                 <label className="field">
                   <span>Quality</span>
-                  <select value={draft.quality} onChange={(e) => set({ quality: e.target.value as OutputQuality })}>
+                  <select value={draft.quality} title="Starting export quality for new projects: higher looks better but makes bigger files" onChange={(e) => set({ quality: e.target.value as OutputQuality })}>
                     {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
                       <option key={q} value={q}>
                         {QUALITY_LABELS[q]}
@@ -565,7 +592,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               </div>
               <label className="field">
                 <span>If an export's file already exists</span>
-                <select value={draft.collision} onChange={(e) => set({ collision: e.target.value as SetupDraft['collision'] })}>
+                <select value={draft.collision} title="Starting choice for new exports when a file of the same name is already in the folder" onChange={(e) => set({ collision: e.target.value as SetupDraft['collision'] })}>
                   <option value="number">Add a number to the new file's name</option>
                   <option value="replace">Replace the existing file</option>
                 </select>
@@ -582,7 +609,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
               <label className="field">
                 <span>Interface scale</span>
-                <select value={draft.zoom} onChange={(e) => set({ zoom: Number(e.target.value) })}>
+                <select value={draft.zoom} title="Makes all text and controls larger or smaller. Applied when you click Apply." onChange={(e) => set({ zoom: Number(e.target.value) })}>
                   {ZOOMS.map((z) => (
                     <option key={z} value={z}>
                       {Math.round(z * 100)}%
@@ -592,11 +619,31 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
               </label>
               <label className="field">
                 <span>Motion</span>
-                <select value={draft.motion} onChange={(e) => set({ motion: e.target.value as MotionPref })}>
+                <select value={draft.motion} title="Whether panels and menus slide and fade. ‘As Windows is set’ follows the Windows Animation effects setting." onChange={(e) => set({ motion: e.target.value as MotionPref })}>
                   <option value="system">As Windows is set (Animation effects)</option>
                   <option value="reduce">Reduced: no sliding or fading</option>
                   <option value="full">Full</option>
                 </select>
+              </label>
+              <label className="field">
+                <span>Tooltips</span>
+                <select
+                  value={String(draft.tips)}
+                  title="Short explanations shown when you point at a control or reach it with the keyboard. The ⓘ buttons and the Tutorial work even when tooltips are off."
+                  onChange={(e) => set({ tips: e.target.value === 'off' ? 'off' : Number(e.target.value) })}
+                >
+                  {TOOLTIP_DELAYS.map((t) => (
+                    <option key={t.ms} value={t.ms}>
+                      Show after a {t.label.toLowerCase()} wait
+                    </option>
+                  ))}
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={draft.openTutorial} title="Opens the Tutorial panel when you close the finished setup" onChange={(e) => set({ openTutorial: e.target.checked })} />
+                Open the Tutorial when setup is done
+                <span className="muted small"> — topics for every part of the app and short tours of the page you're on. It's always on the Tutorial button at the top.</span>
               </label>
             </>
           )}
@@ -644,7 +691,14 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
 
         <div className="modal-actions row">
           {phase === 'done' ? (
-            <button className="primary" onClick={onClose} autoFocus>
+            <button
+              className="primary"
+              onClick={() => {
+                onClose()
+                if (draft.openTutorial) onOpenTutorial?.()
+              }}
+              autoFocus
+            >
               Close
             </button>
           ) : (
@@ -655,11 +709,16 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 </button>
               )}
               {last ? (
-                <button className="primary" disabled={phase !== 'edit'} onClick={() => void apply()}>
+                <button
+                  className="primary"
+                  disabled={phase !== 'edit'}
+                  title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
+                  onClick={() => void apply()}
+                >
                   {phase === 'applying' ? 'Applying…' : 'Apply'}
                 </button>
               ) : (
-                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : undefined} onClick={() => go(step + 1)}>
+                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => go(step + 1)}>
                   Next
                 </button>
               )}
@@ -681,7 +740,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice }: 
                 Finish later
               </button>
               {step > 0 && (
-                <button className="link small" disabled={phase !== 'edit'} onClick={skip}>
+                <button className="link small" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
                   Skip setup
                 </button>
               )}

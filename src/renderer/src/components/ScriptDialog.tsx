@@ -57,12 +57,16 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
       <div className="modal script-dialog" role="dialog" aria-modal="true" aria-labelledby="script-title">
         <h2 id="script-title">{replacing ? `Replace the text of “${replacing.name}”` : srt ? 'Import subtitles' : 'Add a script'}</h2>
         <div className="row wrap">
-          <button onClick={() => void open('txt')}>Open a text file…</button>
-          <button onClick={() => void open('srt')}>Open subtitles (.srt)…</button>
+          <button title="Load a plain text file into the box below, replacing what is there" onClick={() => void open('txt')}>
+            Open a text file…
+          </button>
+          <button title="Load a subtitle file into the box below; each subtitle keeps its own times" onClick={() => void open('srt')}>
+            Open subtitles (.srt)…
+          </button>
           {!replacing && (
             <label className="field">
               <span>Name</span>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+              <input type="text" value={name} title="Name shown in the list of texts (not drawn on the video)" onChange={(e) => setName(e.target.value)} />
             </label>
           )}
         </div>
@@ -76,7 +80,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
               value={source}
               onChange={(e) => setSource(e.target.value)}
             />
-            <label className="check">
+            <label className="check" title="Read the text as SRT subtitles, keeping each one's start and end times instead of splitting it">
               <input type="checkbox" checked={srt} onChange={(e) => setSrt(e.target.checked)} /> This is a subtitle file (SRT): keep its times
             </label>
             {!srt && (
@@ -86,7 +90,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
                   <label key={m.id} className="check">
                     <input type="radio" name="split" checked={split === m.id} onChange={() => setSplit(m.id)} /> {m.label}
                     {m.id === 'words' && split === 'words' && (
-                      <input type="number" aria-label="Words per block" min={1} max={60} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
+                      <input type="number" aria-label="Words per block" title="Words in each block, 1–60" min={1} max={60} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value) || 1))} />
                     )}
                   </label>
                 ))}
@@ -116,8 +120,15 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
           </div>
         </div>
         <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={!result.blocks.length} onClick={apply}>
+          <button title="Close without adding or changing any text" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={!result.blocks.length}
+            title={result.blocks.length ? `Use the ${result.blocks.length.toLocaleString()} blocks shown on the right` : 'Paste or open some text first'}
+            onClick={apply}
+          >
             {replacing ? 'Replace text' : srt ? 'Import subtitles' : 'Add script'}
           </button>
         </div>

@@ -21,6 +21,8 @@ interface Props {
   onView: (v: View) => void
   mode: EditorMode
   onMode: (m: EditorMode) => void
+  tutorialOpen: boolean
+  onTutorial: () => void
   jobs: JobSummary[]
   projectName: string
   filePath: string | null
@@ -69,8 +71,8 @@ function Ring({ value }: { value: number }): React.JSX.Element {
   )
 }
 
-/** Groups that move into the "More" menu when the window is narrow, first to go first ("estimate" shortens instead). */
-const HIDE_ORDER = ['view', 'lock', 'settings', 'estimate', 'undo', 'status'] as const
+/** Groups that move into the "More" menu when the window is narrow, first to go first ("estimate" shortens instead, before Settings goes). */
+const HIDE_ORDER = ['view', 'lock', 'estimate', 'settings', 'undo', 'status'] as const
 type Collapsible = (typeof HIDE_ORDER)[number]
 const GAP = 8
 const MORE_WIDTH = 44
@@ -249,6 +251,16 @@ export function TopBar(p: Props): React.JSX.Element {
           Export
         </button>
       )}
+      <button
+        className={`tutorial-btn${p.tutorialOpen ? ' active' : ''}`}
+        data-fixed
+        aria-pressed={p.tutorialOpen}
+        aria-keyshortcuts="F1"
+        title="Topics for every part of the app, a tour of this page and a demo project (F1). Nothing you're doing is interrupted."
+        onClick={p.onTutorial}
+      >
+        <span aria-hidden>?</span> Tutorial
+      </button>
       {show('settings') && (
         <span data-ov="settings">
           <Menu label="Settings ▾" title="Performance, security, storage and preferences" items={p.settingsItems} align="right" />

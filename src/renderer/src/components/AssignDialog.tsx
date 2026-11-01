@@ -34,16 +34,17 @@ export function AssignDialog({ count, layout, panels, title, onApply, onClose }:
               <input
                 type="checkbox"
                 disabled={!needsPanels}
+                title={needsPanels ? `Let these items play in panel ${i + 1}` : 'Not used with Leave shared'}
                 checked={chosen.includes(i)}
                 onChange={(e) => setChosen(e.target.checked ? [...chosen, i] : chosen.filter((x) => x !== i))}
               />
               Panel {i + 1}
             </label>
           ))}
-          <button className="link" disabled={!needsPanels} onClick={() => setChosen(choosable)}>
+          <button className="link" disabled={!needsPanels} title={needsPanels ? 'Tick every panel' : 'Not used with Leave shared'} onClick={() => setChosen(choosable)}>
             all
           </button>
-          <button className="link" disabled={!needsPanels} onClick={() => setChosen([])}>
+          <button className="link" disabled={!needsPanels} title={needsPanels ? 'Untick every panel' : 'Not used with Leave shared'} onClick={() => setChosen([])}>
             none
           </button>
         </div>
@@ -67,10 +68,13 @@ export function AssignDialog({ count, layout, panels, title, onApply, onClose }:
         )}
 
         <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
+          <button title="Close without changing any assignments" onClick={onClose}>
+            Cancel
+          </button>
           <button
             className="primary"
             disabled={needsPanels && chosen.length === 0}
+            title={needsPanels && chosen.length === 0 ? 'Tick at least one panel first' : 'Change which panels these items play in (Undo brings the old assignments back)'}
             onClick={() => onApply(chosen, mode)}
           >
             Apply

@@ -72,6 +72,7 @@ export function OverlayRuleFields({
         <span>Presets</span>
         <select
           value={mode}
+          title="Animated presets drawn inside each panel over its clips: none, one, several layered, or picked at random or in turn"
           onChange={(e) => {
             const m = e.target.value as Mode | 'inherit'
             if (m === 'inherit') onChange(null)
@@ -104,14 +105,14 @@ export function OverlayRuleFields({
                     </option>
                   ))}
                 </select>
-                <select aria-label="Blend" value={l.blend ?? 'normal'} onChange={(e) => setLooks(looks.map((x, j) => (j === i ? { ...x, blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) } : x)), rule.weights)}>
+                <select aria-label="Blend" title="How the preset mixes with the clip under it; Normal simply covers it" value={l.blend ?? 'normal'} onChange={(e) => setLooks(looks.map((x, j) => (j === i ? { ...x, blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) } : x)), rule.weights)}>
                   {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
                     <option key={b} value={b}>
                       {BLEND_LABELS[b]}
                     </option>
                   ))}
                 </select>
-                <label className="small" title="0..1 of the preset's own strength">
+                <label className="small" title="How strong or busy the preset is, 0–100 % of its own strength">
                   Intensity{' '}
                   <input
                     type="range"
@@ -142,6 +143,7 @@ export function OverlayRuleFields({
                   <button
                     className="icon-btn"
                     aria-label="Remove this preset"
+                    title="Remove this preset from the list"
                     onClick={() =>
                       setLooks(
                         looks.filter((_, j) => j !== i),
@@ -157,7 +159,12 @@ export function OverlayRuleFields({
           </ul>
           <div className="row wrap">
             {mode !== 'single' && (
-              <button onClick={() => setLooks([...looks, lookOf(PRESET_KINDS[looks.length % PRESET_KINDS.length])], rule.weights ? [...rule.weights, 1] : undefined)}>Add a preset</button>
+              <button
+                title={mode === 'stack' ? 'Add another preset drawn on top of these' : 'Add another preset to choose from'}
+                onClick={() => setLooks([...looks, lookOf(PRESET_KINDS[looks.length % PRESET_KINDS.length])], rule.weights ? [...rule.weights, 1] : undefined)}
+              >
+                Add a preset
+              </button>
             )}
             <EffectSample sample={{ kind: 'overlay', looks: mode === 'single' ? looks.slice(0, 1) : picks ? looks.slice(0, 1) : looks }} label={picks ? 'Sample (first preset)' : 'Sample'} />
           </div>
@@ -175,19 +182,19 @@ export function OverlayRuleFields({
           {picks && (
             <label className="field">
               <span>New pick</span>
-              <select value={rule.unit ?? 'clip'} onChange={(e) => set({ ...rule, unit: e.target.value === 'scene' ? 'scene' : undefined })}>
+              <select value={rule.unit ?? 'clip'} title="How often a new preset is picked: for each clip, or once per scene" onChange={(e) => set({ ...rule, unit: e.target.value === 'scene' ? 'scene' : undefined })}>
                 <option value="clip">For every clip</option>
                 <option value="scene">Once per scene (all its clips share it)</option>
               </select>
             </label>
           )}
           {mode === 'random' && (
-            <label className="check">
+            <label className="check" title="A random pick never repeats the preset just used">
               <input type="checkbox" checked={!!rule.noRepeat} onChange={(e) => set({ ...rule, noRepeat: e.target.checked || undefined })} /> Never the same preset twice in a row
             </label>
           )}
           {(inheritLabel || canAppend) && (
-            <label className="check">
+            <label className="check" title="On: these presets are drawn as well as the inherited ones. Off: only these are drawn.">
               <input type="checkbox" checked={!!rule.append} onChange={(e) => set({ ...rule, append: e.target.checked || undefined })} /> Add to the inherited overlays (instead of
               replacing them)
             </label>

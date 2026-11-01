@@ -7,6 +7,7 @@ import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
 import type { SetupState } from './setup'
+import type { TooltipPrefs } from './help'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -435,6 +436,8 @@ export interface UiPrefs {
   zoom?: number
   /** Unset follows Windows' "Animation effects" setting. */
   motion?: 'system' | 'reduce' | 'full'
+  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
+  tips?: TooltipPrefs
 }
 
 export interface LibraryPrefs {

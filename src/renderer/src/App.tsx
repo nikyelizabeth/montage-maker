@@ -50,7 +50,12 @@ import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
+import { TutorialPanel } from './help/TutorialPanel'
+import { TourOverlay } from './help/TourOverlay'
+import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
+import { installTooltips, setTooltipPrefs } from './help/tooltips'
+import { DEFAULT_TOOLTIPS } from '../../shared/help'
 import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
@@ -159,6 +164,9 @@ export default function App(): React.JSX.Element {
   const [showPrefs, setShowPrefs] = useState(false)
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
+  const [showTutorial, setShowTutorial] = useState(false)
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [focusPreview, setFocusPreview] = useState(false)
@@ -389,6 +397,9 @@ export default function App(): React.JSX.Element {
     if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
     else delete document.documentElement.dataset.motion
   }, [motion])
+  const tips = settings?.ui.tips
+  useEffect(() => installTooltips(), [])
+  useEffect(() => setTooltipPrefs(tips ?? DEFAULT_TOOLTIPS), [tips])
   const collision = settings?.exportCollision ?? 'number'
   useEffect(() => setExportDefaults(collision), [collision])
 
@@ -791,10 +802,55 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  /**
+   * The demo project: a new, unsaved project with generated sample media. Unsaved work is asked about
+   * first (as for New project) and no project file is ever overwritten.
+   */
+  const openDemo = useCallback(
+    () =>
+      guard('with the demo project', async () => {
+        setDemoBusy(true)
+        setNotice('Preparing the demo project…')
+        try {
+          const demo = await window.api.demo.prepare()
+          projectLoaded.current = true
+          projectLockRef.current = null
+          setProjectLock(null)
+          store.load(store.emptyProject(settingsRef.current!.render), null)
+          setSelectedPanel(0)
+          setView('montage')
+          await importPaths([demo.dir], false)
+          setNotice('Demo project opened. It is a new, unsaved project: try anything, and save it somewhere only if you want to keep it.')
+        } catch (err) {
+          setNotice(`Couldn't prepare the demo project: ${(err as Error).message}`)
+        } finally {
+          setDemoBusy(false)
+        }
+      }),
+    [guard, importPaths]
+  )
+
+  /** Starts a page tour, switching to its workspace and mode first (neither changes the project). */
+  const startTour = useCallback(
+    (id: TourId) => {
+      const t = tourFor(id)
+      setShowTutorial(false)
+      setView(t.view)
+      if (t.mode) setMode(t.mode)
+      setTour({ id, run: Date.now() })
+    },
+    [setMode]
+  )
+
   const commands = useRef({ newProject, openProject, saveProject })
   commands.current = { newProject, openProject, saveProject }
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey && unlockedRef.current) {
+        e.preventDefault()
+        setShowTutorial((v) => !v)
+        return
+      }
       if (!e.ctrlKey || e.altKey || !unlockedRef.current) return
       const k = e.key.toLowerCase()
       const c = commands.current
@@ -970,6 +1026,8 @@ export default function App(): React.JSX.Element {
         onView={setView}
         mode={mode}
         onMode={setMode}
+        tutorialOpen={showTutorial}
+        onTutorial={() => setShowTutorial(!showTutorial)}
         jobs={jobs}
         projectName={projectName}
         filePath={doc.filePath}
@@ -1209,8 +1267,26 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSetup && security && (
-        <SetupWizard settings={settings} security={security} onPatch={patchSettings} onClose={() => setShowSetup(false)} onNotice={setNotice} />
+        <SetupWizard
+          settings={settings}
+          security={security}
+          onPatch={patchSettings}
+          onClose={() => setShowSetup(false)}
+          onNotice={setNotice}
+          onOpenTutorial={() => setShowTutorial(true)}
+        />
       )}
+      {showTutorial && (
+        <TutorialPanel
+          view={view}
+          mode={mode}
+          onTour={startTour}
+          onDemo={() => void openDemo()}
+          demoBlocked={demoBusy ? 'The demo project is being prepared…' : null}
+          onClose={() => setShowTutorial(false)}
+        />
+      )}
+      {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
       {showIntro && (
         <SetupIntro
           onSetup={() => {

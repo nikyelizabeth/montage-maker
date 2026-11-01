@@ -40,7 +40,7 @@ export function TitlesDialog({ media, audio, onApply, onClose }: Props): React.J
                 type="text"
                 value={text[r.item.id] ?? r.item.title ?? ''}
                 placeholder={r.item.name}
-                title={r.item.path}
+                title={`${r.item.path}\nLeave empty to keep showing the file name. The file itself is never renamed.`}
                 onChange={(e) => setText((t) => ({ ...t, [r.item.id]: e.target.value }))}
                 onKeyDown={(e) => e.key === 'Enter' && apply()}
               />
@@ -49,8 +49,10 @@ export function TitlesDialog({ media, audio, onApply, onClose }: Props): React.J
         </div>
         {rows.length > shown.length && <p className="muted small">And {(rows.length - shown.length).toLocaleString()} more; title them from the library later.</p>}
         <div className="modal-actions">
-          <button onClick={onClose}>Skip</button>
-          <button className="primary" onClick={apply}>
+          <button title="Close without adding titles; the file names keep showing" onClick={onClose}>
+            Skip
+          </button>
+          <button className="primary" title="Show the titles typed above instead of the file names (Enter in a row does the same)" onClick={apply}>
             Save titles
           </button>
         </div>

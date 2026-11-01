@@ -42,6 +42,22 @@ const PRESET_QUESTIONS = [
   'What was your first job?'
 ]
 const CUSTOM = '__custom__'
+const TAB_TIPS: Record<Tab, string> = {
+  lock: 'Choose a PIN or password for the app lock, and when the app locks itself',
+  recovery: 'Recovery key, master password and security questions for when you forget the PIN or password',
+  protection: 'What happens after too many wrong PIN or password attempts',
+  encryption: "Encrypt the app's own files (settings, saved library, thumbnails, projects) with AES-256"
+}
+const MODE_TIPS: Record<LockMode, string> = {
+  off: 'No PIN or password. Saving this also removes recovery options, retry limits and app-file encryption',
+  pin: 'Unlock with a 4-digit number. Quick, but easier to guess than a password',
+  password: 'Unlock with a password of at least 4 characters'
+}
+const ACTION_TIPS: Record<RetryAction, string> = {
+  wait: 'Each further wrong try adds a longer wait before the next is allowed. Nothing is deleted',
+  master: 'After the limit only the master password or recovery key unlocks; PIN, password and questions stop working',
+  wipe: 'Deletes the chosen data after the limit. Normal deletion, not secure erasure, and it cannot be undone'
+}
 
 export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note }: Props): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('lock')
@@ -69,6 +85,7 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
             <button
               key={t}
               className={tab === t ? 'active' : ''}
+              title={TAB_TIPS[t]}
               onClick={() => {
                 setTab(t)
                 setMessage(null)
@@ -86,6 +103,11 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
               type="password"
               value={auth}
               placeholder="Required to change security settings"
+              title={
+                masterOnly
+                  ? 'Security settings are set to need the master password. It is only used to confirm changes here'
+                  : 'Confirms it is you before a change on these tabs is saved'
+              }
               onChange={(e) => setAuth(e.target.value)}
             />
           </label>
@@ -153,6 +175,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
           <button
             key={m}
             className={mode === m ? 'active' : ''}
+            title={MODE_TIPS[m]}
             onClick={() => {
               setMode(m)
               setSecret('')
@@ -180,6 +203,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
                 type="password"
                 inputMode={isPin ? 'numeric' : undefined}
                 placeholder={isPin ? '4 digits' : 'at least 4 characters'}
+                title={isPin ? 'Exactly 4 digits; anything else typed is ignored' : 'At least 4 characters'}
                 value={secret}
                 onChange={(e) => setSecret(isPin ? pinInput(e.target.value) : e.target.value)}
               />
@@ -190,13 +214,24 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
                 type="password"
                 inputMode={isPin ? 'numeric' : undefined}
                 value={confirm}
+                title={`Type the new ${isPin ? 'PIN' : 'password'} again to check for typos`}
                 onChange={(e) => setConfirm(isPin ? pinInput(e.target.value) : e.target.value)}
               />
             </label>
           </>
         )}
         {(mode !== 'off' || hasLock) && (
-          <button type="submit" className="primary">
+          <button
+            type="submit"
+            className="primary"
+            title={
+              mode === 'off'
+                ? state.encrypted
+                  ? 'Removes the lock, recovery options and retry limits, and decrypts your app files'
+                  : 'Removes the lock, recovery options and retry limits'
+                : 'Saves the new lock. Lock any time with the Lock button or Ctrl+L'
+            }
+          >
             {mode === 'off'
               ? 'Turn lock off'
               : !hasLock
@@ -216,6 +251,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
         <input
           type="checkbox"
           checked={state.lockOnMinimize}
+          title="Locks the app whenever its window is minimised. Has no effect until a PIN or password is set"
           onChange={(e) => window.api.security.setOptions({ ...state, lockOnMinimize: e.target.checked })}
         />
         Lock when the window is minimized
@@ -224,6 +260,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
         <span>Lock after inactivity</span>
         <select
           value={state.idleMinutes}
+          title="Locks the app after this many minutes without use. Has no effect until a PIN or password is set"
           onChange={(e) => window.api.security.setOptions({ ...state, idleMinutes: Number(e.target.value) })}
         >
           {IDLE_CHOICES.map((m) => (
@@ -291,11 +328,14 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
           <code>{newKey}</code>
           <p className="hint">This is the only time the key is shown. Save it now.</p>
           <div className="row">
-            <button onClick={() => void navigator.clipboard.writeText(newKey).then(() => setMessage({ ok: true, text: 'Copied.' }))}>
+            <button
+              title="Copies the key to the clipboard so you can paste it somewhere safe, such as a password manager"
+              onClick={() => void navigator.clipboard.writeText(newKey).then(() => setMessage({ ok: true, text: 'Copied.' }))}>
               Copy
             </button>
             <button
               className="primary"
+              title="Saves the key as a text file. Keep it somewhere other than this computer, e.g. a USB stick"
               onClick={async () => {
                 const file = await window.api.security.saveRecoveryKey(newKey)
                 if (file) setMessage({ ok: true, text: `Saved to ${file}` })
@@ -307,11 +347,20 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
         </div>
       )}
       <div className="row">
-        <button className="primary" onClick={() => void createKey()}>
+        <button
+          className="primary"
+          title={
+            state.hasRecoveryKey
+              ? 'Makes a new app recovery key; the old one stops working. It unlocks the app, not protected projects'
+              : 'Makes a one-time key that unlocks the app if you forget the PIN or password. Not for protected projects'
+          }
+          onClick={() => void createKey()}
+        >
           {state.hasRecoveryKey ? 'Create new key' : 'Create recovery key'}
         </button>
         {state.hasRecoveryKey && (
           <button
+            title="Stops the current app recovery key from working. Any saved copy of it becomes useless"
             onClick={async () => {
               const res = await run(() => window.api.security.removeRecoveryKey(auth), 'Recovery key removed.')
               if (res.ok) setNewKey(null)
@@ -334,15 +383,35 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
           void saveMaster()
         }}
       >
-        <input type="password" placeholder="New master password (at least 8 characters)" value={master} onChange={(e) => setMaster(e.target.value)} />
-        <input type="password" placeholder="Confirm" value={masterConfirm} onChange={(e) => setMasterConfirm(e.target.value)} />
+        <input
+          type="password"
+          aria-label="New master password"
+          title="At least 8 characters. Unlocks the app even after a lockout; choose something long you won't forget"
+          placeholder="New master password (at least 8 characters)"
+          value={master}
+          onChange={(e) => setMaster(e.target.value)}
+        />
+        <input
+          type="password"
+          aria-label="Confirm master password"
+          title="Type the new master password again to check for typos"
+          placeholder="Confirm"
+          value={masterConfirm}
+          onChange={(e) => setMasterConfirm(e.target.value)}
+        />
         <div className="row">
-          <button type="submit" className="primary" disabled={!master}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!master}
+            title={!master ? 'Type a new master password first' : 'Saves the master password. It unlocks the app even after a lockout'}
+          >
             {state.hasMaster ? 'Change master password' : 'Set master password'}
           </button>
           {state.hasMaster && (
             <button
               type="button"
+              title="Removes the master password. It will no longer unlock the app or lift a lockout"
               onClick={() => void run(() => window.api.security.setMaster(auth, null), 'Master password removed.')}
             >
               Remove
@@ -366,7 +435,11 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
       >
         {[0, 1, 2].map((i) => (
           <div key={i} className="question">
-            <select value={choices[i]} onChange={(e) => setChoices((c) => c.map((v, j) => (j === i ? e.target.value : v)))}>
+            <select
+              aria-label={`Security question ${i + 1}`}
+              title="Pick a question whose answer only you know and won't change, or write your own"
+              value={choices[i]}
+              onChange={(e) => setChoices((c) => c.map((v, j) => (j === i ? e.target.value : v)))}>
               {PRESET_QUESTIONS.map((q) => (
                 <option key={q} value={q}>
                   {q}
@@ -377,24 +450,40 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
             {choices[i] === CUSTOM && (
               <input
                 placeholder="Your question"
+                aria-label={`Your own question ${i + 1}`}
+                title="Write a question only you can answer"
                 value={custom[i]}
                 onChange={(e) => setCustom((c) => c.map((v, j) => (j === i ? e.target.value : v)))}
               />
             )}
             <input
               placeholder="Answer"
+              aria-label={`Answer to question ${i + 1}`}
+              title="You'll need to type this answer to unlock with the questions"
               value={answers[i]}
               onChange={(e) => setAnswers((a) => a.map((v, j) => (j === i ? e.target.value : v)))}
             />
           </div>
         ))}
         <div className="row">
-          <button type="submit" className="primary" disabled={answers.some((a) => !a.trim()) || prompts.some((p) => !p)}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={answers.some((a) => !a.trim()) || prompts.some((p) => !p)}
+            title={
+              prompts.some((p) => !p)
+                ? 'Write your own question in the empty question box first'
+                : answers.some((a) => !a.trim())
+                  ? 'Answer all three questions first'
+                  : 'Saves the three questions and answers, replacing any saved before'
+            }
+          >
             Save questions
           </button>
           {state.questions.length > 0 && (
             <button
               type="button"
+              title="Removes the security questions so they can no longer unlock the app"
               onClick={() => void run(() => window.api.security.setQuestions(auth, null, []), 'Security questions removed.')}
             >
               Remove
@@ -425,7 +514,10 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
     >
       <label className="field">
         <span>Wrong PIN/password attempts allowed</span>
-        <select value={policy.maxAttempts} onChange={(e) => set({ maxAttempts: Number(e.target.value) })}>
+        <select
+          value={policy.maxAttempts}
+          title="Wrong tries allowed before the action below happens. With no limit, each wrong try just adds a wait"
+          onChange={(e) => set({ maxAttempts: Number(e.target.value) })}>
           {ATTEMPT_CHOICES.map((n) => (
             <option key={n} value={n}>
               {n === 0 ? 'No limit (just slows down)' : `${n} attempts`}
@@ -444,6 +536,7 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
                 name="retry-action"
                 checked={policy.action === a}
                 disabled={a === 'master' && !hasBackup}
+                title={a === 'master' && !hasBackup ? 'Set a master password or recovery key first' : ACTION_TIPS[a]}
                 onChange={() => set({ action: a })}
               />
               {ACTION_LABELS[a]}
@@ -455,7 +548,10 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
             <div className="danger-box">
               <label className="field">
                 <span>What to erase</span>
-                <select value={policy.wipeScope} onChange={(e) => set({ wipeScope: e.target.value as WipeScope })}>
+                <select
+                  value={policy.wipeScope}
+                  title="Which data is deleted when the limit is reached. Files are deleted normally, not securely overwritten"
+                  onChange={(e) => set({ wipeScope: e.target.value as WipeScope })}>
                   {(Object.keys(SCOPE_LABELS) as WipeScope[]).map((s) => (
                     <option key={s} value={s}>
                       {SCOPE_LABELS[s]}
@@ -473,7 +569,11 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
                   <span>
                     This deletes your original media files too. Type <strong>DELETE</strong> to confirm.
                   </span>
-                  <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                  <input
+                    value={confirm}
+                    title="Type DELETE in capitals to allow erasing your original media files"
+                    onChange={(e) => setConfirm(e.target.value)}
+                  />
                 </label>
               )}
             </div>
@@ -486,13 +586,27 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
           type="checkbox"
           checked={policy.requireMasterForSettings}
           disabled={!state.hasMaster}
+          title={
+            !state.hasMaster
+              ? 'Set a master password on the Recovery tab first'
+              : 'When on, the PIN or password alone can no longer change security settings; only the master password can'
+          }
           onChange={(e) => set({ requireMasterForSettings: e.target.checked })}
         />
         Only allow the master password to change security settings
         {!state.hasMaster && <span className="hint"> (set a master password first)</span>}
       </label>
 
-      <button type="submit" className="primary" disabled={needsDelete && confirm !== 'DELETE'}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={needsDelete && confirm !== 'DELETE'}
+        title={
+          needsDelete && confirm !== 'DELETE'
+            ? 'Type DELETE above to confirm erasing original media first'
+            : 'Saves the retry limit and what happens when it is reached'
+        }
+      >
         Save protection settings
       </button>
     </form>
@@ -526,7 +640,11 @@ function EncryptionTab({ state, auth, run, setTab }: TabProps): React.JSX.Elemen
             Saved projects are encrypted too. Use “Save unencrypted copy” in the toolbar to share a project with
             someone else.
           </p>
-          <button disabled={busy} onClick={() => void toggle(false)}>
+          <button
+            disabled={busy}
+            title={busy ? 'Decrypting your app files…' : 'Decrypts your app files back to normal, readable files on this computer'}
+            onClick={() => void toggle(false)}
+          >
             {busy ? 'Decrypting…' : 'Turn encryption off'}
           </button>
         </>
@@ -539,15 +657,32 @@ function EncryptionTab({ state, auth, run, setTab }: TabProps): React.JSX.Elemen
                 your app data can never be recovered.
               </p>
               <div className="row">
-                <button onClick={() => setTab('recovery')}>Set up recovery first</button>
+                <button title="Opens the Recovery tab to add a recovery key or master password" onClick={() => setTab('recovery')}>Set up recovery first</button>
               </div>
               <label className="check">
-                <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I
+                <input
+                  type="checkbox"
+                  checked={understood}
+                  title="Needed to turn encryption on without a recovery key or master password"
+                  onChange={(e) => setUnderstood(e.target.checked)}
+                />
+                I
                 understand, turn it on anyway
               </label>
             </div>
           )}
-          <button className="primary" disabled={busy || (!hasBackup && !understood)} onClick={() => void toggle(true)}>
+          <button
+            className="primary"
+            disabled={busy || (!hasBackup && !understood)}
+            title={
+              busy
+                ? 'Encrypting your app files…'
+                : !hasBackup && !understood
+                  ? 'Set up recovery first, or tick the box to confirm you understand the risk'
+                  : "Encrypts the app's own files. This setting does not encrypt your original media or rendered videos"
+            }
+            onClick={() => void toggle(true)}
+          >
             {busy ? 'Encrypting…' : 'Turn encryption on'}
           </button>
         </>

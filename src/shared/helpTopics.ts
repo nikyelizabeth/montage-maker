@@ -1,0 +1,574 @@
+/**
+ * The Tutorial's topics: plain-language help for every part of the app, written against the
+ * labels the app shows today. Tours (the "Show me" buttons) are defined in `tours.ts`.
+ */
+
+import type { TourId } from './tours'
+
+export type { TourId }
+
+export type HelpTopicId =
+  | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects'
+  | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
+
+
+export interface HelpSection {
+  heading?: string
+  /** Plain paragraphs. */
+  text?: string[]
+  /** Numbered steps (actions in order). */
+  steps?: string[]
+  /** Short bullet points (tips, limits, what is/isn't affected). */
+  points?: string[]
+}
+
+export interface HelpTopic {
+  id: HelpTopicId
+  title: string
+  /** One sentence shown in the topic list and search results. */
+  summary: string
+  /** Extra search words (synonyms users might type). */
+  keywords: string[]
+  /** Workspace the topic is about, so the panel can offer it first there. */
+  view?: 'montage' | 'library' | 'convert' | 'split' | 'jobs'
+  /** The page tour that demonstrates it, if any. */
+  tour?: TourId
+  sections: HelpSection[]
+  related?: HelpTopicId[]
+}
+
+export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: 'getting-started',
+    title: 'Getting started',
+    summary: 'The five workspaces, Quick and Advanced Mode, projects, settings and where to find help.',
+    keywords: ['start', 'begin', 'overview', 'tabs', 'workspace', 'project', 'save', 'open', 'autosave', 'recover', 'demo', 'settings', 'tooltips', 'help', 'shortcuts', 'new'],
+    view: 'montage',
+    tour: 'quick',
+    sections: [
+      {
+        heading: 'The workspaces',
+        text: ['The tabs at the top switch between five workspaces. Switching never stops running jobs.'],
+        points: [
+          'Montage: build the video. Quick shows guided steps with the essentials; Advanced shows the media, preview, properties and timeline side by side. Both edit the same project.',
+          'Library: media kept for reuse in any project, with folders, collections, favourites and finished exports.',
+          'Convert: turn files into other formats or sizes.',
+          'Split / Trim: cut any video or sound file into parts or extracts.',
+          'Jobs: exports, conversions and splits run here in the background, one after another, and are remembered if the app closes.'
+        ]
+      },
+      {
+        heading: 'Projects',
+        points: [
+          'Project ▾ has New project (Ctrl+N), Open… (Ctrl+O), Open recent, Save (Ctrl+S) and Save as… (Ctrl+Shift+S).',
+          'The project name and Saved / Unsaved show at the top. Undo (Ctrl+Z) and Redo (Ctrl+Y) are next to them.',
+          'Your work is autosaved. If the app closes unexpectedly, the next start offers the recovered changes: Keep changes, or Discard and open saved file.'
+        ]
+      },
+      {
+        heading: 'Settings',
+        text: [
+          'Settings ▾ holds Performance… (hardware and how much of the computer jobs may use), Security… (app lock, recovery and encryption), Storage and cache… (disk space used by caches), Preferences… (start-up mode, tooltips, workspace layout, recent list) and Setup… (the step-by-step setup again; nothing changes until you apply it).'
+        ]
+      },
+      {
+        heading: 'Help while you work',
+        points: [
+          'Point at a control, or reach it with Tab, for a short tooltip. Change the wait or turn them off in Settings → Preferences → Tooltips.',
+          'The ⓘ buttons explain a section in more detail. They and the Tutorial work even with tooltips off.',
+          'The Tutorial button opens these topics. "Tour this page" points at the real controls one at a time; nothing in your project changes.',
+          'Open the demo project (in the Tutorial) opens a separate, untitled practice project with generated sample clips and music. You are asked about unsaved changes first, and your project file is never overwritten.'
+        ]
+      }
+    ],
+    related: ['quick-montage', 'advanced-editing', 'troubleshooting']
+  },
+  {
+    id: 'quick-montage',
+    title: 'Making a montage in Quick Mode',
+    summary: 'Five guided steps: Media, Layout and timing, Music, Preview and Export.',
+    keywords: ['quick', 'easy', 'simple', 'steps', 'add', 'import', 'media', 'photos', 'videos', 'drag', 'drop', 'randomize', 'shuffle', 'length', 'duration', 'music', 'export'],
+    view: 'montage',
+    tour: 'quick',
+    sections: [
+      {
+        heading: 'The five steps',
+        text: ['Choose Quick at the top of the Montage workspace. The numbered steps jump to their sections; a ⚠ means a step has something to check.'],
+        steps: [
+          'Media: Add files, Add folder (tick "subfolders" to include them), From Library…, or drop photos, GIFs, videos or folders onto the list. Sound files dropped here go to the music.',
+          'Layout and timing: pick a layout and set Item length, how long each photo, GIF and video stays on screen.',
+          'Music: Add music or From Library…. Songs play one after another. Under Video length, choose whether the video follows the media or the music.',
+          'Preview: play the montage as it will be exported (at a lower resolution), with the lengths of the media, music and video below.',
+          'Export: check the Export settings (size, frame rate, quality), then press Export video….'
+        ]
+      },
+      {
+        heading: 'Useful while building',
+        points: [
+          '🔀 Randomize shuffles the order of the media.',
+          'Click, Ctrl+click or Shift+click to select items; Remove takes them out of the project (the files stay on disk).',
+          'Titles adds a title over the montage or inserts a title card.',
+          'More options holds overlays, filters and transitions, sound levels, and exporting several videos at once.',
+          '"Est. export" next to Export shows how long the export will take on this computer.'
+        ]
+      },
+      {
+        text: ['Everything set in Quick Mode is kept when you switch to Advanced for finer control.']
+      }
+    ],
+    related: ['advanced-editing', 'layouts', 'export']
+  },
+  {
+    id: 'advanced-editing',
+    title: 'Advanced Mode and the timeline',
+    summary: 'The four regions, selecting and editing clips on the timeline, the clip inspector and titles.',
+    keywords: ['advanced', 'timeline', 'clip', 'edit', 'select', 'split', 'cut', 'duplicate', 'remove', 'delete', 'inspector', 'properties', 'undo', 'redo', 'title', 'rename', 'crop', 'flip', 'zoom', 'snap', 'trim'],
+    view: 'montage',
+    tour: 'advanced',
+    sections: [
+      {
+        heading: 'The regions',
+        text: [
+          'Advanced shows Library (your Media and Music) on the left, Preview in the middle, Properties on the right and the Timeline at the bottom. Drag the dividers to resize them; ⇤ ⇥ ⤓ hide a region and clicking its folded edge brings it back.',
+          'Properties holds Clips, Overlays, Titles & text, Layout and panels, Effects, Sound, Item length, Export settings and Several videos.'
+        ]
+      },
+      {
+        heading: 'Editing on the timeline',
+        points: [
+          'Click a clip to select it, Ctrl+click to add, Shift+click for a range, or drag across clips. Ctrl+A selects all; Esc clears.',
+          'Split (S) cuts at the playhead, Duplicate (Ctrl+D) copies, Remove (Delete) takes clips off the timeline (the media stays in the project).',
+          'Select matching ▾ finds clips with the same file, type or filter.',
+          'Drag clip edges to trim. With Snap ticked, trims line up with the playhead and clip and scene edges; hold Alt to bypass. Use − ↔ + (or the -, 0 and + keys) to zoom.',
+          'Once edited by hand, later media or setting changes show "Library or settings changed · Rebuild…". Rebuilding discards hand edits; Undo brings them back.'
+        ]
+      },
+      {
+        heading: 'Clips and titles',
+        points: [
+          'Clips (in Properties) changes length, filter, "Transition in", overlays, flip, crop, volume and EQ for the selected clips. "Apply to all occurrences of this source" copies them to every use of the same file.',
+          'Right-click a clip for "Title this clip…", "Rename … in this project…" and "Select every use of this file". Titles replace the file name on screen; the file itself is never renamed.',
+          'After adding files, "Give them titles…" names them all at once.'
+        ]
+      },
+      {
+        heading: 'View ▾',
+        text: ['Focus preview, Expand all sections, Collapse all sections and Restore workspace (resets this mode\'s sections and region sizes).']
+      }
+    ],
+    related: ['effects', 'layouts', 'overlays-titles']
+  },
+  {
+    id: 'layouts',
+    title: 'Layouts, scenes and panels',
+    summary: 'Fixed and automatic layouts, the layout designer, panels, mirrors, gaps and framing.',
+    keywords: ['layout', 'grid', 'panels', 'split screen', 'scenes', 'automatic', 'fixed', 'designer', 'mirror', 'gap', 'background', 'framing', 'fit', 'fill', 'adaptive', 'bars', 'blur', 'switching'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Fixed or Automatic',
+        points: [
+          'Fixed layout: one layout for the whole video. Choose a template, an Original grid, a Custom grid (columns × rows, then Use) or Design… to draw your own by dragging dividers and merging cells. Saved layouts appear with the templates. A layout can have up to 64 panels.',
+          'Automatic: the video becomes a sequence of scenes, each using one of the layouts you allow. Set Panels (fewest to most), Scene length, Panel shape and Geometry (a new layout every scene, or one layout with new media).',
+          'In Advanced Mode, select scenes in the timeline\'s Scenes row and press New layout to pick a different layout for them.'
+        ]
+      },
+      {
+        heading: 'Panels',
+        points: [
+          'Switching sets how panels change items: Independent, Synced, Cascade or Random.',
+          'Runs out early: Loop its media, Freeze on last item, Go black or Stretch its items to fit.',
+          'Select a panel to set what it plays: Auto (assigned + shared media), Only media assigned to this panel, or Mirror another panel. Use "Assign … to panels…" in Media to give items to panels.',
+          'Each panel can have its own flip, framing and "Randomize this panel\'s order".',
+          'Panel assignments and mirrors apply to fixed layouts only.'
+        ]
+      },
+      {
+        heading: 'Spacing and framing',
+        points: [
+          'Gap: space between panels. Background: the colour of gaps, bars and empty panels.',
+          'Framing: Fit shows the whole picture with bars; Fill crops to fill the panel; Adaptive fills unless too much would be cropped.',
+          'Bars (with Fit or Adaptive): Background colour or Blurred copy of the picture.'
+        ]
+      }
+    ],
+    related: ['quick-montage', 'advanced-editing', 'effects']
+  },
+  {
+    id: 'music-mixer',
+    title: 'Music, mixer and EQ',
+    summary: 'The music list, levels, mute and solo, EQ, loudness, the limiter and audio quality.',
+    keywords: ['music', 'audio', 'sound', 'song', 'mixer', 'volume', 'level', 'mute', 'solo', 'eq', 'equaliser', 'equalizer', 'bass', 'treble', 'loudness', 'normalize', 'lufs', 'limiter', 'narration', 'bitrate', 'aac'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Music',
+        text: [
+          'Add songs in the Music section with Add music or From Library…; reorder with ▲ ▼. They play one after another. Video length chooses whether the video follows the media or the music, and how the music ends. In Advanced Mode, music pieces can be split, removed and given titles on the timeline.'
+        ]
+      },
+      {
+        heading: 'The Mixer',
+        text: ['Mixer at the top opens a side panel without stopping playback.'],
+        points: [
+          'Listening volume: how loud the preview plays on this computer only. It is not saved in the project and never changes an export.',
+          'Master: level, EQ, Limiter (keeps peaks below -1 dBFS) and Normalize loudness (-14, -16 or -23 LUFS, off by default). The preview is normalized only after Measure now; the export always measures.',
+          'Music, Narration, Video sound (each panel and its clips) and Overlay sound have their own levels, M (mute) and S (solo) where offered.',
+          'Narration is only a label that groups tracks; it does not lower the music automatically.'
+        ]
+      },
+      {
+        heading: 'EQ',
+        points: [
+          'The basic view has Bass, Mid and Treble. "All bands" edits up to 8 bands with Output gain.',
+          'Presets: Flat, Voice clarity, Bass boost and Music. Bypass lets you hear it without the EQ while keeping the settings.',
+          'Clip EQ is in Clips; a music piece\'s EQ is in its fields.'
+        ]
+      },
+      {
+        heading: 'Audio quality',
+        text: [
+          'Encoding quality is separate from the mixer: set it in the Export dialog\'s Sound section. Quick Mode offers presets (Small, Standard, High, Highest); Advanced adds codec, bitrate, bit depth, sample rate and channels.'
+        ]
+      }
+    ],
+    related: ['export', 'effects', 'troubleshooting']
+  },
+  {
+    id: 'effects',
+    title: 'Effects and local overrides',
+    summary: 'Filters and transitions for the whole montage, a scene, a panel or single clips, with random and cycling rules.',
+    keywords: ['effects', 'filter', 'look', 'transition', 'dissolve', 'fade', 'sepia', 'vignette', 'random', 'cycle', 'stack', 'reshuffle', 'inherit', 'override', 'flashing', 'scope', 'scene', 'panel'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'What there is',
+        points: [
+          'Filters: None, Contrast + sharpen, Color boost, Sepia, Inverted colors, Vignette, B&W high contrast, Warm grade, Cool grade and Chromatic aberration, each with a strength.',
+          'Transitions: Hard cut, Cross-dissolve, Fade through colour, Spiral, Pulse zoom, Radial wipe, Breathe, Tunnel, Luma wipe and Inverse luma wipe. Some have direction, intensity and softness.',
+          'A transition longer than its clips allow plays as a cut.'
+        ]
+      },
+      {
+        heading: 'Where each effect applies',
+        text: [
+          'In Advanced Mode, Effects has a scope bar: Whole montage, Scene and Panel in a scene. Single clips are set in Clips. The narrowest setting wins.',
+          'Each card shows where its value comes from (Set here, From …, or Mixed) and offers Inherit, Override or Off, plus Reset. Switching to Inherit or Off keeps your rule, so Override brings it back.'
+        ]
+      },
+      {
+        heading: 'Rules and picks',
+        points: [
+          'Filter rules: One filter, Several filters in order (one look), Random pick among looks, or Looks in turn (cycle). Built-in looks and Save look keep favourite combinations.',
+          'Transition rules: One transition, Random pick among transitions, or Transitions in turn (cycle), with weights, every Nth, chance and no repeats.',
+          'Random and cycling picks are saved with the project; playing, saving and exporting never change them. Reshuffle makes new picks; Undo brings the old ones back.',
+          'Rapid flashing is off by default and carries a warning. The preview shows it only after "Show flashing in the preview".'
+        ]
+      },
+      {
+        heading: 'In Quick Mode',
+        text: ['More options → Filters and transitions has compact cards for the whole montage. Scenes, panels and single clips can override them in Advanced Mode.']
+      }
+    ],
+    related: ['overlays-titles', 'layouts', 'advanced-editing']
+  },
+  {
+    id: 'overlays-titles',
+    title: 'Overlays, titles and scripts',
+    summary: 'Animated presets, pictures and shapes over the video, titles, title cards, scripts and subtitles.',
+    keywords: ['overlay', 'layer', 'preset', 'hearts', 'vhs', 'lens flare', 'blend', 'shape', 'text', 'title', 'caption', 'title card', 'script', 'subtitles', 'srt', 'font', 'display title'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Overlays',
+        points: [
+          'In Overlays: Add picture or video…, Add a shape… or Add an animated preset…. Drag the selected layer on the preview to move it; drag its corner to resize.',
+          'The 11 animated presets are drawn by the app: Hearts, Spirals, Colors, Hypnotique, 5D, Rainbow, Twist, Circles, Color Rain, Old VHS and Subtle Lens Flares, with colour, intensity and speed.',
+          'Shows on: Whole frame, one panel, or one clip (it follows the clip when moved or trimmed).',
+          'Blend: normal, screen, multiply, add or overlay.',
+          '"Repeated inside panels" puts presets inside panels by rule. To keep whole-frame overlays off one clip, select it and tick "Mask whole-frame overlays over this clip" in Clips.'
+        ]
+      },
+      {
+        heading: 'Titles & text',
+        points: [
+          'Add title puts a title over the montage, starting at the playhead.',
+          'Insert title card… adds a card of its own; the montage gets longer by its length.',
+          'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
+          'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'
+        ]
+      },
+      {
+        heading: 'Display titles',
+        text: [
+          'Titles on files, clips and music pieces replace file names in the timeline, mixer and lists. They never rename the file and never change the export.'
+        ]
+      }
+    ],
+    related: ['effects', 'advanced-editing', 'export']
+  },
+  {
+    id: 'export',
+    title: 'Export, estimates and equal parts',
+    summary: 'Exporting the montage, what the estimate means, equal parts, where files go and the Jobs tab.',
+    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel'],
+    view: 'montage',
+    tour: 'jobs',
+    sections: [
+      {
+        heading: 'Exporting',
+        steps: [
+          'Press Export (or Export video… in Quick Mode) to open the Export video dialog.',
+          'Pick a Format (MP4, MOV, MKV, WebM), Picture size, frame rate, Quality and Sound. Save as preset… keeps these for later.',
+          'Under What to export choose Whole montage, Part, or Each panel as its own file.',
+          'Under Save to, set the folder (Change…), Name, and what happens if the name is taken: add a number, or replace that file.',
+          'Optionally tick "Add to the Library". The Result line says what you will end up with.',
+          'Press Export (Export N files for parts or panel files). The job runs in the Jobs tab.'
+        ]
+      },
+      {
+        heading: 'Equal parts',
+        text: [
+          'Part → Split into equal parts cuts the whole montage or a From/To range into any number of parts (2, 3, 4 and 10 are shortcuts). Parts differ by at most one frame, and "Show the parts" lists them. Files are named like Name_part_001_of_010.mp4.'
+        ]
+      },
+      {
+        heading: 'The estimate',
+        points: [
+          '"Est. export" next to Export updates shortly after you stop editing. Click it to open the dialog at the estimate details.',
+          '"—" means there isn\'t enough data from this computer yet; the dialog offers Measure a short sample.',
+          'Estimates are a range and get better after each export on this computer. A coloured dot means disk space is low or unknown.'
+        ]
+      },
+      {
+        heading: 'Jobs',
+        text: [
+          'Jobs shows progress with Pause, Resume, Cancel, Retry, Open folder, Play, Add to project and Open in Split / Trim. Unfinished jobs come back after a restart.'
+        ]
+      }
+    ],
+    related: ['split-trim', 'music-mixer', 'troubleshooting']
+  },
+  {
+    id: 'convert',
+    title: 'Converting files',
+    summary: 'Convert photos, videos and sound to other formats or sizes, try a sample, and choose where results go.',
+    keywords: ['convert', 'conversion', 'heic', 'jpeg', 'webp', 'gif', 'mp4', 'resize', 'audio', 'mp3', 'wav', 'flac', 'extract audio', 'preset', 'sample', 'format'],
+    view: 'convert',
+    tour: 'convert',
+    sections: [
+      {
+        heading: 'Converting',
+        steps: [
+          'Open the Convert tab. It lists your project\'s media; Add files and Add folder add more.',
+          'Choose a Conversion: HEIC/HEIF → JPEG, WebP/AVIF → JPEG or PNG, MOV/WebM/MKV/AVI → MP4, GIF → MP4, MP4/video → GIF, Resize photos, Resize videos, or Audio: extract or convert.',
+          'Set its options (quality, size, or the audio format: M4A, MP3, WAV or FLAC).',
+          'Select files on the left, or "select all matching".',
+          'Under Save to, keep "Save normal files in …" and/or tick "Add to the Library".',
+          'Press Try a sample to convert the first 5 files, or Convert to do them all. The job runs in Jobs.'
+        ]
+      },
+      {
+        heading: 'Good to know',
+        points: [
+          'Originals are never changed or deleted. Name clashes get " (2)", " (3)"… added.',
+          '"Copy the sound unchanged" (on by default) skips re-encoding when the sound is already in the target format.',
+          'Presets: type a name and Save current to reuse settings.',
+          'When a conversion finishes, Jobs offers Add to project (adds the files as new items) and Use in montage (points matching items at the converted files, keeping their panels and timing).'
+        ]
+      }
+    ],
+    related: ['split-trim', 'library', 'export']
+  },
+  {
+    id: 'split-trim',
+    title: 'Split / Trim',
+    summary: 'Cut any video or sound file into equal parts, regular pieces, at markers, or save From/To extracts.',
+    keywords: ['split', 'trim', 'cut', 'parts', 'pieces', 'extract', 'markers', 'clip', 'fast', 'precise', 'keyframe', 're-encode', 'subtitles', 'shorten'],
+    view: 'split',
+    tour: 'split',
+    sections: [
+      {
+        heading: 'Splitting a file',
+        steps: [
+          'Open the Split / Trim tab and use Open a file…, From Library…, or drop a file. Finished exports can also be opened from Jobs or the export dialog.',
+          'Pick a mode: Equal parts, Every… (a duration), Markers (use "Add marker here" under the preview, or type times) or Extract From/To (several ranges, each its own file).',
+          'Choose the Method, Output, Streams kept and optional Fades.',
+          'Check Planned files and the Estimate, then press Split into N files, Extract N files or Save the trimmed file. The job runs in Jobs.'
+        ]
+      },
+      {
+        heading: 'Fast or Precise',
+        points: [
+          'Fast · original quality copies the streams without re-encoding. Each cut moves to the keyframe at or before it; the table shows asked-for and planned times.',
+          'Precise · re-encode cuts on the exact frame, at very high quality, but takes longer. Fades need Precise.',
+          'The toolbar shows "Est. split" (Fast) or "Est. process" (Precise).'
+        ]
+      },
+      {
+        heading: 'Good to know',
+        points: [
+          'The original file is never changed. Pieces are named like Name_part_001_of_004.mp4 or Name_extract_001_of_002.mp4.',
+          'Output can match the source, use any export format, or be MP3, M4A, WAV or FLAC.',
+          'Text subtitles are cut and shifted to each piece.',
+          'Nothing from the montage (mixer, effects) applies here.'
+        ]
+      }
+    ],
+    related: ['export', 'convert', 'troubleshooting']
+  },
+  {
+    id: 'library',
+    title: 'Organising the Library',
+    summary: 'Import media, organise it with folders, collections and favourites, find duplicates, and back the Library up.',
+    keywords: ['library', 'import', 'folder', 'collection', 'favourite', 'favorite', 'tag', 'search', 'sort', 'duplicates', 'relink', 'missing', 'remove', 'backup', 'restore', 'move', 'prepare', 'thumbnails', 'reference', 'copy'],
+    view: 'library',
+    tour: 'library',
+    sections: [
+      {
+        heading: 'Importing',
+        text: [
+          'The first time, the Library tab shows its folder: press "Create the Library here" or "Choose another folder…". Then use Import files, Import folder, Favourite folders…, or drop files on the tab.',
+          'Each import asks whether to "Leave them where they are" (the Library remembers the path) or "Copy them into the Library" (a checked copy is kept inside it). By default, files whose exact content is already in the Library are skipped.'
+        ]
+      },
+      {
+        heading: 'Organising and finding',
+        points: [
+          'Places: All media, Favourites, Recently used, Finished exports (every finished export is listed automatically) and Not in a folder.',
+          'Folders can be nested; collections group items without moving them. Drag items onto folders, Favourites or collections.',
+          'Selected ▾ sets favourites, tags, the Library title, folder and collections. Library titles show in projects unless a project gives its own.',
+          'Search titles, file names and tags; filter by type, state or favourites; sort, group by month, and switch between grid, table and list.',
+          'Add to project puts the selected items into the open project. Media and Music also have From Library….'
+        ]
+      },
+      {
+        heading: 'Upkeep',
+        points: [
+          'Items are prepared in the background: Basic, Balanced (default), Prepare for editing (also preview copies) or Pause. Work waits while jobs run or the preview plays.',
+          'Find duplicates… lists files with exactly the same content: Keep all, or Keep one….',
+          'Remove from Library… leaves listed-only files where they are; Library copies move to removed items until you "empty removed items".',
+          'Relink … missing… looks for moved files in a folder.',
+          'The storage line has change…, move…, back up… and restore…. Each copy is checked; the current folder is never replaced.'
+        ]
+      }
+    ],
+    related: ['protection', 'quick-montage', 'convert']
+  },
+  {
+    id: 'protection',
+    title: 'Encryption, locks and recovery',
+    summary: 'The app lock, protected Library folders, whole-Library encryption, project passwords and recovery keys.',
+    keywords: ['password', 'pin', 'lock', 'unlock', 'encrypt', 'encryption', 'protected', 'security', 'recovery key', 'forgot', 'private', 'auto-lock', 'idle', 'sleep', 'strict'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'Three kinds of protection',
+        points: [
+          'App lock: Settings → Security… → Lock sets a PIN or password. Lock it with 🔒 Lock or Ctrl+L. The Encryption tab can also encrypt the app\'s own files (settings, projects, thumbnails).',
+          'Protected folders: in the Library\'s "Protected folders" section, set up a shared password, then "+ New protected folder". A folder can have its own password instead, which no other password opens. "Encrypt the whole Library…" moves everything into the encrypted area.',
+          'Project password: Project ▾ → Protect with password… encrypts that project, its autosave and its export jobs. It opens on any installation with its password.'
+        ]
+      },
+      {
+        heading: 'Recovery keys',
+        text: [
+          'Each password can have a recovery key, shown once when you set it up: use Copy or Save to file and keep it somewhere safe. A recovery key opens only its own folder, project or app lock. Without the password or its recovery key, encrypted items cannot be opened.'
+        ]
+      },
+      {
+        heading: 'What locking does',
+        points: [
+          'A locked folder shows only 🔒 and a neutral name such as "Protected folder"; its items stop playing and can\'t be opened.',
+          'Jobs reading a locked folder or project pause. Unlock it, then press Resume in Jobs.',
+          'Protected folders can lock when idle (Lock when idle for, 15 minutes by default) and when the computer sleeps or is locked. The app lock has its own Auto-lock in Settings → Security…. Project passwords don\'t lock by themselves: use Project ▾ → Lock project, or the app\'s Lock.'
+        ]
+      },
+      {
+        heading: 'Limits',
+        points: [
+          'Importing into a protected folder makes encrypted copies; the originals stay unencrypted and untouched.',
+          'Exports, conversions and splits are written unencrypted unless saved only to an encrypted Library folder.',
+          'Some work uses temporary decrypted copies, deleted afterwards. Deletion is not secure erasure. Strict mode avoids them but blocks video and sound work.',
+          'Retry limits and erasing data are in Settings → Security… → Protection and are off by default.'
+        ]
+      }
+    ],
+    related: ['library', 'troubleshooting', 'getting-started']
+  },
+  {
+    id: 'troubleshooting',
+    title: 'Troubleshooting',
+    summary: 'Fixes for missing files, slow or paused jobs, encoder problems, preview differences and where files go.',
+    keywords: ['problem', 'error', 'help', 'missing', 'relink', 'slow', 'performance', 'benchmark', 'disk', 'space', 'paused', 'stuck', 'encoder', 'gpu', 'cpu', 'preview', 'different', 'where', 'files', 'cache', 'locked'],
+    tour: 'jobs',
+    sections: [
+      {
+        heading: 'Common problems',
+        points: [
+          'Files missing: use "Relink … missing…" in Media (or in the Library) and choose the folder they moved to.',
+          'Exports are slow: open Settings → Performance…, try Auto (recommended) or Maximum performance, and Run benchmark. Clips prepared once are reused by later exports.',
+          'A job paused for low disk space: free some space or use Choose another output folder…, then Resume.',
+          'A job paused because a protected folder or project was locked: unlock it, then Resume in Jobs.',
+          'A hardware encoder fails: the piece is redone on the CPU (slower). If the planned encoder is unavailable before a job starts, it waits for Continue on CPU.',
+          'A protected item shows 🔒 or can\'t be read: unlock its folder in the Library.',
+          'The estimate shows "—": open the export dialog and use Measure a short sample.'
+        ]
+      },
+      {
+        heading: 'Preview and export differ slightly',
+        points: [
+          'The preview plays at a lower resolution, and a few effects, blend modes and the limiter are close approximations.',
+          'Flashing shows only after "Show flashing in the preview"; loudness normalization only after Measure now.',
+          'The preview mixes at most 16 panels\' sound; the export mixes them all.'
+        ]
+      },
+      {
+        heading: 'Where files go',
+        points: [
+          'Exports go to a Montage Maker folder in Videos unless you choose another; conversions and splits go to its Converted and Split folders. Settings → Setup… can change these.',
+          'Settings → Storage and cache… shows and clears caches. The work folder can\'t be moved in this version.'
+        ]
+      },
+      {
+        heading: 'Getting more help',
+        text: ['Use the ⓘ buttons next to sections, point at controls for tooltips (Settings → Preferences → Tooltips), or open the Tutorial and choose Tour this page.']
+      }
+    ],
+    related: ['export', 'protection', 'getting-started']
+  }
+]
+
+export const helpTopic = (id: HelpTopicId): HelpTopic => HELP_TOPICS.find((t) => t.id === id)!
+
+/** All of a topic's section text, lower-cased, for searching. */
+const bodyText = (t: HelpTopic): string =>
+  t.sections
+    .flatMap((s) => [s.heading ?? '', ...(s.text ?? []), ...(s.steps ?? []), ...(s.points ?? [])])
+    .join('\n')
+    .toLowerCase()
+
+const INDEX = HELP_TOPICS.map((t) => ({
+  topic: t,
+  title: t.title.toLowerCase(),
+  keywords: t.keywords.join('\n').toLowerCase(),
+  summary: t.summary.toLowerCase(),
+  body: bodyText(t)
+}))
+
+/** Case-insensitive search over title, summary, keywords and all text; best matches first (title > keywords > summary > body). */
+export function searchHelp(query: string): HelpTopic[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return [...HELP_TOPICS]
+  const scored: { topic: HelpTopic; score: number; order: number }[] = []
+  INDEX.forEach((e, order) => {
+    let score = 0
+    for (const w of words) {
+      const s = e.title.includes(w) ? 8 : e.keywords.includes(w) ? 4 : e.summary.includes(w) ? 2 : e.body.includes(w) ? 1 : 0
+      if (!s) return
+      score += s
+    }
+    scored.push({ topic: e.topic, score, order })
+  })
+  return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((s) => s.topic)
+}

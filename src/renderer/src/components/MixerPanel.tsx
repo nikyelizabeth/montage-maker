@@ -59,7 +59,7 @@ function Meter({ id }: { id: string }): React.JSX.Element {
     }
   }, [id])
   return (
-    <div className="meter-track mixer-meter" data-meter={id} ref={ref} title="Level in the preview">
+    <div className="meter-track mixer-meter" data-meter={id} ref={ref} title="Live level while the preview plays (before the listening volume)">
       <div className="meter-bar" />
     </div>
   )
@@ -88,7 +88,22 @@ function ClipLight(): React.JSX.Element {
 
 // ---------- Controls ----------
 
-function Fader({ label, db, onChange, disabled, title }: { label: string; db: number; onChange: (db: number, coalesce?: boolean) => void; disabled?: boolean; title?: string }): React.JSX.Element {
+function Fader({
+  label,
+  db,
+  onChange,
+  disabled,
+  title,
+  disabledTip
+}: {
+  label: string
+  db: number
+  onChange: (db: number, coalesce?: boolean) => void
+  disabled?: boolean
+  title?: string
+  /** Why the fader is unavailable when disabled. */
+  disabledTip?: string
+}): React.JSX.Element {
   const [text, setText] = useState(db.toFixed(1))
   useEffect(() => setText(db.toFixed(1)), [db])
   const commit = (): void => {
@@ -106,6 +121,7 @@ function Fader({ label, db, onChange, disabled, title }: { label: string; db: nu
         value={Math.max(-40, Math.min(12, db))}
         disabled={disabled}
         aria-label={`${label} level`}
+        title={disabled && disabledTip ? disabledTip : 'Level, −40 to +12 dB, in the preview and export. Double-click for 0 dB.'}
         onChange={(e) => onChange(Number(e.target.value), true)}
         onDoubleClick={() => onChange(0)}
       />
@@ -116,6 +132,7 @@ function Fader({ label, db, onChange, disabled, title }: { label: string; db: nu
         value={text}
         disabled={disabled}
         aria-label={`${label} level in dB`}
+        title={disabled && disabledTip ? disabledTip : 'Type an exact level, −60 to +24 dB; Enter or leaving the field applies it'}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -128,9 +145,9 @@ function Fader({ label, db, onChange, disabled, title }: { label: string; db: nu
   )
 }
 
-function Toggle({ on, label, title, onClick }: { on: boolean; label: string; title: string; onClick: () => void }): React.JSX.Element {
+function Toggle({ on, label, name, title, onClick }: { on: boolean; label: string; name?: string; title: string; onClick: () => void }): React.JSX.Element {
   return (
-    <button className={`toggle${on ? ' on' : ''}`} aria-pressed={on} title={title} onClick={onClick}>
+    <button className={`toggle${on ? ' on' : ''}`} aria-pressed={on} aria-label={name} title={title} onClick={onClick}>
       {label}
     </button>
   )
@@ -143,6 +160,8 @@ interface StripProps {
   db: number
   onDb: (db: number, coalesce?: boolean) => void
   disabled?: boolean
+  /** Why the level can't be changed while disabled. */
+  disabledTip?: string
   mute?: { on: boolean; onClick: () => void; title?: string }
   solo?: { on: boolean; onClick: () => void }
   eq?: { value: Eq | null | undefined; target: string; onChange: (eq: Eq | null, coalesce?: string) => void }
@@ -170,15 +189,24 @@ function Strip(s: StripProps): React.JSX.Element {
         )}
         {s.sub && <span className="muted small">{s.sub}</span>}
         <span className="strip-tools">
-          {s.mute && <Toggle on={s.mute.on} label="M" title={s.mute.title ?? 'Mute'} onClick={s.mute.onClick} />}
-          {s.solo && <Toggle on={s.solo.on} label="S" title="Solo: hear only soloed channels" onClick={s.solo.onClick} />}
+          {s.mute && (
+            <Toggle on={s.mute.on} label="M" name={`Mute ${s.label}`} title={s.mute.title ?? 'Mute this channel in the preview and export'} onClick={s.mute.onClick} />
+          )}
+          {s.solo && (
+            <Toggle on={s.solo.on} label="S" name={`Solo ${s.label}`} title="Solo: hear only soloed channels, in the preview and export" onClick={s.solo.onClick} />
+          )}
           {s.eq && (
-            <button className={`toggle${s.eq.value && !s.eq.value.bypass ? ' on' : ''}`} aria-expanded={eqOpen} title={`EQ: ${eqSummary(s.eq.value)}`} onClick={() => setEqOpen(!eqOpen)}>
+            <button
+              className={`toggle${s.eq.value && !s.eq.value.bypass ? ' on' : ''}`}
+              aria-expanded={eqOpen}
+              aria-label={`EQ of ${s.label}`}
+              title={`${eqOpen ? 'Hide' : 'Show'} the equaliser for this channel. Now: ${eqSummary(s.eq.value)}`}
+              onClick={() => setEqOpen(!eqOpen)}>
               EQ
             </button>
           )}
           {s.onLocate && (
-            <button className="icon" title="Locate in the timeline" aria-label={`Locate ${s.label} in the timeline`} onClick={s.onLocate}>
+            <button className="icon" title="Select this on the timeline and move the playhead to where it first plays" aria-label={`Locate ${s.label} in the timeline`} onClick={s.onLocate}>
               ⌖
             </button>
           )}
@@ -189,7 +217,7 @@ function Strip(s: StripProps): React.JSX.Element {
           )}
         </span>
       </div>
-      <Fader label={s.label} db={s.db} onChange={s.onDb} disabled={s.disabled} />
+      <Fader label={s.label} db={s.db} onChange={s.onDb} disabled={s.disabled} disabledTip={s.disabledTip} />
       {s.meter && <Meter id={s.meter} />}
       {s.note && <p className="hint">{s.note}</p>}
       {eqOpen && s.eq && <EqEditor value={s.eq.value} target={s.eq.target} onChange={s.eq.onChange} />}
@@ -213,11 +241,12 @@ function MonitorStrip(): React.JSX.Element {
           step={1}
           value={m.db}
           aria-label="Listening volume"
+          title="How loud the preview plays on this computer only; never saved or exported. Double-click for 0 dB."
           onChange={(e) => setMonitor({ ...m, db: Number(e.target.value) })}
           onDoubleClick={() => setMonitor({ ...m, db: 0 })}
         />
         <span className="value">{m.db <= MONITOR_MIN_DB ? 'Off' : dbText(m.db)}</span>
-        <Toggle on={m.mute} label="M" title="Mute the preview" onClick={() => setMonitor({ ...m, mute: !m.mute })} />
+        <Toggle on={m.mute} label="M" name="Mute the preview" title="Silence the preview on this computer; the export is unaffected" onClick={() => setMonitor({ ...m, mute: !m.mute })} />
       </div>
       <p className="hint">Only how loud the preview plays on this computer. It is not saved in the project and never changes an export, and the meters show the mix before it.</p>
     </section>
@@ -245,7 +274,19 @@ function NormalizeStatus({ project: p }: { project: Project }): React.JSX.Elemen
               : `Measured ${lufs.toFixed(1)} LUFS: the preview and the export apply ${dbText(normalizeGain(lufs, mix.normalize.target))}.`}
       </p>
       {st.error && <p className="hint">Measuring failed: {st.error}</p>}
-      <button disabled={st.running || !key || lufs !== undefined} onClick={() => void measureLoudness(p)} title="Mixes the whole montage's sound in the background and measures it">
+      <button
+        disabled={st.running || !key || lufs !== undefined}
+        onClick={() => void measureLoudness(p)}
+        title={
+          st.running
+            ? 'Measuring now…'
+            : !key
+              ? 'Open the preview first; it measures the mix the preview plays'
+              : lufs !== undefined
+                ? 'This mix is already measured'
+                : "Mixes the whole montage's sound in the background and measures it"
+        }
+      >
         Measure now
       </button>
     </div>
@@ -270,7 +311,7 @@ function MasterSection({ project: p }: { project: Project }): React.JSX.Element 
       <label className="check" title="Keeps peaks below -1 dBFS so loud moments don't distort. It only acts when a peak would go over.">
         <input type="checkbox" checked={mix.limiter} onChange={(e) => editMix(e.target.checked ? 'Turn on the limiter' : 'Turn off the limiter', { limiter: e.target.checked })} /> Limiter (keeps peaks below -1 dBFS)
       </label>
-      <label className="check">
+      <label className="check" title="Raise or lower the whole mix to a standard loudness, in the export (and the preview once measured)">
         <input
           type="checkbox"
           checked={!!mix.normalize}
@@ -281,6 +322,7 @@ function MasterSection({ project: p }: { project: Project }): React.JSX.Element 
           <select
             value={mix.normalize.target}
             aria-label="Loudness target"
+            title="Loudness the whole mix is brought to, in LUFS (higher is louder)"
             onChange={(e) => editMix('Loudness target', { normalize: { target: Number(e.target.value) } })}
             onClick={(e) => e.preventDefault()}
           >
@@ -333,6 +375,7 @@ function MusicSection({ project: p }: { project: Project }): React.JSX.Element |
         meter="music"
         db={mix.musicGain}
         disabled={mix.musicMute}
+        disabledTip="The music is muted; unmute it (M) to change its level"
         onDb={(musicGain, c) => editMix('Music level', { musicGain }, c ? 'mix:music' : undefined)}
         mute={{ on: mix.musicMute, onClick: () => editMix(mix.musicMute ? 'Unmute the music' : 'Mute the music', { musicMute: !mix.musicMute }) }}
         solo={{ on: mix.musicSolo, onClick: () => editMix('Solo the music', { musicSolo: !mix.musicSolo }) }}
@@ -362,7 +405,7 @@ function SourceRows({ project: p, refs, media }: { project: Project; refs: ClipR
               {displayTitle(m, c)}
             </span>
             <Fader label={displayTitle(m, c)} db={c.gain ?? 0} onChange={(gain, co) => applyToRefs([r], { gain }, 'Clip volume', co ? `mixer-clip:${c.id}` : undefined, false)} />
-            <button className="icon" title="Locate in the timeline" aria-label="Locate in the timeline" onClick={() => locateClips([r])}>
+            <button className="icon" title="Select this clip on the timeline and move the playhead to it" aria-label="Locate in the timeline" onClick={() => locateClips([r])}>
               ⌖
             </button>
           </div>
@@ -371,7 +414,7 @@ function SourceRows({ project: p, refs, media }: { project: Project; refs: ClipR
       {refs.length > SOURCE_ROWS && (
         <p className="hint">
           {(refs.length - SOURCE_ROWS).toLocaleString()} more clips.{' '}
-          <button className="link" onClick={() => locateClips(refs)}>
+          <button className="link" title="Select every one of these clips on the timeline" onClick={() => locateClips(refs)}>
             Select all {refs.length.toLocaleString()} in the timeline
           </button>{' '}
           to change them together in the clip properties.
@@ -397,7 +440,7 @@ function VideoSection({ project: p }: { project: Project }): React.JSX.Element {
   return (
     <section className="mixer-section">
       <h4>Video sound</h4>
-      <label className="check">
+      <label className="check" title="Mix the videos' own sound into the preview and export; when off, only music and overlay sound is heard">
         <input type="checkbox" checked={!mix.panelsMute} onChange={(e) => editMix(e.target.checked ? 'Include video sound' : 'Leave out video sound', { panelsMute: !e.target.checked })} /> Include the sound of the
         videos
       </label>
@@ -406,6 +449,7 @@ function VideoSection({ project: p }: { project: Project }): React.JSX.Element {
         meter="panels"
         db={mix.panelsGain}
         disabled={mix.panelsMute}
+        disabledTip="Video sound is off; tick “Include the sound of the videos” first"
         onDb={(panelsGain, c) => editMix('Video sound level', { panelsGain }, c ? 'mix:panels' : undefined)}
         onReset={() => editMix('Reset the video sound level', { panelsGain: 0 })}
       />
@@ -460,6 +504,7 @@ function OverlaySection({ project: p }: { project: Project }): React.JSX.Element
           meter={`overlay:${l.id}`}
           db={l.gain ?? 0}
           disabled={!l.sound}
+          disabledTip="This overlay is silent; switch its sound on (M) to set its level"
           onDb={(gain, c) => editLayerSound(l.id, { gain }, 'Overlay sound level', c ? `layer:${l.id}:gain` : undefined)}
           mute={{ on: !l.sound, title: l.sound ? 'Silence this overlay' : 'Switch its sound on', onClick: () => editLayerSound(l.id, { sound: !l.sound }, l.sound ? 'Silence overlay' : 'Overlay sound on') }}
           onLocate={() => locateLayer(l.id)}
@@ -484,7 +529,7 @@ export function MixerPanel(): React.JSX.Element {
       <header className="row">
         <strong>Mixer</strong>
         <span className="muted small">Levels: clip → panel → all panels → master; music piece → track → all music → master.</span>
-        <button className="icon" aria-label="Close the mixer" title="Close (Esc)" onClick={() => setMixerOpen(false)}>
+        <button className="icon" aria-label="Close the mixer" title="Close the mixer (Esc); playback carries on" onClick={() => setMixerOpen(false)}>
           ✕
         </button>
       </header>

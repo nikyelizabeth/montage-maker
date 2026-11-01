@@ -14,16 +14,22 @@ const KIND_LABELS: Record<MediaKind, string> = { image: 'Photos', gif: 'GIFs', v
 function NumberInput({
   value,
   onChange,
-  placeholder
+  placeholder,
+  label,
+  title
 }: {
   value: number | null
   onChange: (v: number | null) => void
   placeholder: string
+  label: string
+  title: string
 }): React.JSX.Element {
   return (
     <input
       type="number"
       min={0}
+      aria-label={label}
+      title={title}
       placeholder={placeholder}
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value === '' ? null : Math.max(0, Number(e.target.value)))}
@@ -50,9 +56,21 @@ export function FilterBar({ media, filter, onChange, matching }: Props): React.J
   const range = (label: string, lo: keyof LibraryFilter, hi: keyof LibraryFilter, unit: string): React.JSX.Element => (
     <label className="range">
       <span>{label}</span>
-      <NumberInput value={filter[lo] as number | null} onChange={(v) => set({ [lo]: v })} placeholder="min" />
+      <NumberInput
+        value={filter[lo] as number | null}
+        onChange={(v) => set({ [lo]: v })}
+        placeholder="min"
+        label={`${label} minimum`}
+        title={`Only show items with ${label.toLowerCase()} of at least this many ${unit} (0 or more). Leave empty for no lower limit. Filters the list only.`}
+      />
       <span>–</span>
-      <NumberInput value={filter[hi] as number | null} onChange={(v) => set({ [hi]: v })} placeholder="max" />
+      <NumberInput
+        value={filter[hi] as number | null}
+        onChange={(v) => set({ [hi]: v })}
+        placeholder="max"
+        label={`${label} maximum`}
+        title={`Only show items with ${label.toLowerCase()} of at most this many ${unit}. Leave empty for no upper limit. Items whose ${label.toLowerCase()} is unknown are hidden while a limit is set.`}
+      />
       <span className="muted">{unit}</span>
     </label>
   )
@@ -62,27 +80,42 @@ export function FilterBar({ media, filter, onChange, matching }: Props): React.J
       <div className="row wrap">
         <input
           className="search"
+          aria-label="Search name or folder"
+          title="Show only items whose name, title or folder contains every word typed here. Filters the list only; nothing is changed."
           placeholder="Search name or folder…"
           value={filter.text}
           onChange={(e) => set({ text: e.target.value })}
         />
         {(Object.keys(KIND_LABELS) as MediaKind[]).map((k) => (
-          <button key={k} className={`chip ${filter.kinds.includes(k) ? 'active' : ''}`} onClick={() => set({ kinds: toggle(filter.kinds, k) })}>
+          <button
+            key={k}
+            className={`chip ${filter.kinds.includes(k) ? 'active' : ''}`}
+            title={`${filter.kinds.includes(k) ? 'Stop limiting' : 'Limit'} the list to ${k === 'gif' ? 'GIFs' : KIND_LABELS[k].toLowerCase()}. Several types can be on at once; with none on, every type is shown.`}
+            onClick={() => set({ kinds: toggle(filter.kinds, k) })}
+          >
             {KIND_LABELS[k]}
           </button>
         ))}
-        <button className={`chip ${open ? 'active' : ''}`} onClick={() => setOpen((o) => !o)}>
+        <button
+          className={`chip ${open ? 'active' : ''}`}
+          title={open ? 'Hide the format, length, width, height and size filters (filters already set stay on).' : 'Show filters for file format, length, width, height and file size.'}
+          onClick={() => setOpen((o) => !o)}
+        >
           More filters{open ? ' ▴' : ' ▾'}
         </button>
         {missing > 0 && (
-          <button className={`chip danger ${filter.missingOnly ? 'active' : ''}`} onClick={() => set({ missingOnly: !filter.missingOnly })}>
+          <button
+            className={`chip danger ${filter.missingOnly ? 'active' : ''}`}
+            title={filter.missingOnly ? 'Show all items again, not only missing ones.' : 'Show only items whose original file can no longer be found at its saved location.'}
+            onClick={() => set({ missingOnly: !filter.missingOnly })}
+          >
             Missing {missing}
           </button>
         )}
         {isFilterActive(filter) && (
           <>
             <span className="muted small">{matching.toLocaleString()} match</span>
-            <button className="link" onClick={() => onChange(EMPTY_FILTER)}>
+            <button className="link" title="Clear every filter, including the search text, and show all items." onClick={() => onChange(EMPTY_FILTER)}>
               reset
             </button>
           </>
@@ -93,7 +126,12 @@ export function FilterBar({ media, filter, onChange, matching }: Props): React.J
           <div className="row wrap">
             <span className="muted small">Format</span>
             {exts.map(([e, n]) => (
-              <button key={e} className={`chip ${filter.exts.includes(e) ? 'active' : ''}`} onClick={() => set({ exts: toggle(filter.exts, e) })}>
+              <button
+                key={e}
+                className={`chip ${filter.exts.includes(e) ? 'active' : ''}`}
+                title={`${filter.exts.includes(e) ? 'Stop limiting' : 'Limit'} the list to ${e || 'files without an extension'} (${n.toLocaleString()} in the list). Several formats can be on at once.`}
+                onClick={() => set({ exts: toggle(filter.exts, e) })}
+              >
                 {e || '(none)'} <span className="muted">{n}</span>
               </button>
             ))}

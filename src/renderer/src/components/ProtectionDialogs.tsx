@@ -16,8 +16,14 @@ export function RecoveryKeyShown({ title, value, onDone }: { title: string; valu
           <code>{value}</code>
           <p className="hint">This is the only time the key is shown. Save it somewhere safe that isn't this computer only (a password manager, a file elsewhere, or printed).</p>
           <div className="row">
-            <button onClick={() => void navigator.clipboard.writeText(value).then(() => setSaved('Copied.'))}>Copy</button>
             <button
+              title="Copies the key to the clipboard so you can paste it into a password manager"
+              onClick={() => void navigator.clipboard.writeText(value).then(() => setSaved('Copied.'))}
+            >
+              Copy
+            </button>
+            <button
+              title="Saves the key as a text file. Keep a copy somewhere other than this computer"
               onClick={async () => {
                 const file = await window.api.security.saveRecoveryKey(value)
                 if (file) setSaved(`Saved to ${file}`)
@@ -29,7 +35,7 @@ export function RecoveryKeyShown({ title, value, onDone }: { title: string; valu
           {saved && <p className="hint">{saved}</p>}
         </div>
         <div className="modal-actions row">
-          <button className="primary" onClick={onDone}>
+          <button className="primary" title="Closes this. The key can't be shown again; you can only replace it with a new one" onClick={onDone}>
             I've saved it
           </button>
         </div>
@@ -68,21 +74,39 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
         </p>
         <label className="field">
           <span>Password</span>
-          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+          <input
+            type="password"
+            autoComplete="new-password"
+            title={`At least ${MIN} characters. Opens every folder that uses the shared password`}
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            autoFocus
+          />
         </label>
         <label className="field">
           <span>The same password again</span>
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
         <label className="check">
-          <input type="checkbox" checked={recovery} onChange={(e) => setRecovery(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={recovery}
+            title="Shows a one-time key that can set a new shared password if you forget it. It opens protected folders only"
+            onChange={(e) => setRecovery(e.target.checked)}
+          />
           Create a recovery key (recommended)
         </label>
         {!recovery && (
           <div className="danger-box">
             <p>Without a recovery key, forgetting this password means the files in protected folders can never be opened again, by you or anyone else.</p>
             <label className="check">
-              <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand
+              <input
+                type="checkbox"
+                checked={understood}
+                title="Needed to continue without a recovery key: a forgotten password then can't be recovered"
+                onChange={(e) => setUnderstood(e.target.checked)}
+              />
+              I understand
             </label>
           </div>
         )}
@@ -92,6 +116,7 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
           <button
             className="primary"
             disabled={!!problem || busy}
+            title={busy ? 'Setting up…' : problem ?? 'Sets the shared password. Nothing already in the Library is moved or encrypted'}
             onClick={async () => {
               setBusy(true)
               setError(null)
@@ -165,32 +190,70 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
         {mode === 'password' ? (
           <label className="field">
             <span>Password</span>
-            <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+            <input
+              type="password"
+              autoComplete="current-password"
+              title={area.kind === 'separate' ? "This folder's own password" : 'The shared password for protected folders'}
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoFocus
+            />
           </label>
         ) : (
           <>
             <label className="field">
               <span>Recovery key</span>
-              <input value={rk} onChange={(e) => setRk(e.target.value)} autoFocus spellCheck={false} autoComplete="off" />
+              <input
+                value={rk}
+                title="The recovery key saved when this password was set. Each key opens only its own protected area"
+                onChange={(e) => setRk(e.target.value)}
+                autoFocus
+                spellCheck={false}
+                autoComplete="off"
+              />
             </label>
             <label className="field">
               <span>New password</span>
-              <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+              <input
+                type="password"
+                autoComplete="new-password"
+                title={`At least ${MIN} characters. Replaces the forgotten password`}
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+              />
             </label>
             <label className="field">
               <span>The same new password again</span>
-              <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
             </label>
             <p className="muted small">The recovery key keeps working afterwards.</p>
           </>
         )}
         {error && <p className="warn">{error}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="primary" disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            title={
+              busy
+                ? 'Checking…'
+                : mode === 'password'
+                  ? !pw
+                    ? 'Type the password first'
+                    : 'Opens the contents until they are locked again'
+                  : recoverProblem ?? 'Sets the new password and unlocks; the recovery key keeps working'
+            }
+          >
             {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
           </button>
           {hasRecovery && (
-            <button type="button" className="link" onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}>
+            <button
+              type="button"
+              className="link"
+              title={mode === 'password' ? 'Use the recovery key to set a new password' : 'Go back to unlocking with the password'}
+              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
+            >
               {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
             </button>
           )}
@@ -241,20 +304,32 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
         <p className="muted small">The files stay as they are (the key that encrypts them is kept, under the new password). The recovery key, if there is one, keeps working.</p>
         <label className="field">
           <span>Current password</span>
-          <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
+          <input
+            type="password"
+            autoComplete="current-password"
+            title="The password that opens this area now"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoFocus
+          />
         </label>
         <label className="field">
           <span>New password</span>
-          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} value={next} onChange={(e) => setNext(e.target.value)} />
         </label>
         <label className="field">
           <span>The same new password again</span>
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
         {error && <p className="warn">{error}</p>}
         {(next || again) && problem && <p className="muted small">{problem}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="primary" disabled={busy || !!problem}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Changing…' : problem ?? 'The old password stops working. Files are not re-encrypted'}
+          >
             {busy ? 'Changing…' : 'Change password'}
           </button>
           <button type="button" onClick={onCancel} disabled={busy}>
@@ -286,6 +361,7 @@ export function NewRecoveryKeyDialog({ area, name, onDone, onCancel }: { area: P
           <button
             className="primary"
             disabled={busy}
+            title={area.recovery ? 'Makes a new key and shows it once; the old key stops working' : 'Makes a key and shows it once'}
             onClick={async () => {
               setBusy(true)
               setError(null)
@@ -380,7 +456,13 @@ export function NewProtectedFolderDialog({
         <h2 id="prot-new-title">{parent ? `New protected folder in “${parent.name}”` : 'New protected folder'}</h2>
         <label className="field">
           <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120} />
+          <input
+            value={name}
+            title="Up to 120 characters. Shown only while the folder is unlocked"
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+            maxLength={120}
+          />
         </label>
         <fieldset className="field">
           <legend>Password</legend>
@@ -399,7 +481,7 @@ export function NewProtectedFolderDialog({
             <input type="radio" name="prot-kind" checked={kind === 'shared'} disabled={!sharedOk} onChange={() => setKind('shared')} />
             The shared password (opens with the other protected folders)
           </label>
-          <label className="check">
+          <label className="check" title="A separate password and, if you choose, its own recovery key. Neither opens any other folder">
             <input type="radio" name="prot-kind" checked={kind === 'separate'} onChange={() => setKind('separate')} />
             Its own password (no other password opens it, not even the shared one)
           </label>
@@ -408,21 +490,32 @@ export function NewProtectedFolderDialog({
           <>
             <label className="field">
               <span>Password for this folder</span>
-              <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+              <input type="password" autoComplete="new-password" title={`At least ${MIN} characters. Opens this folder only`} value={pw} onChange={(e) => setPw(e.target.value)} />
             </label>
             <label className="field">
               <span>The same password again</span>
-              <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
             </label>
             <label className="check">
-              <input type="checkbox" checked={recovery} onChange={(e) => setRecovery(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={recovery}
+                title="Shows a one-time key that can set a new password for this folder only if you forget it"
+                onChange={(e) => setRecovery(e.target.checked)}
+              />
               Create a recovery key (recommended)
             </label>
             {!recovery && (
               <div className="danger-box">
                 <p>Without a recovery key, forgetting this password means the files in this folder can never be opened again, by you or anyone else.</p>
                 <label className="check">
-                  <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand
+                  <input
+                    type="checkbox"
+                    checked={understood}
+                    title="Needed to continue without a recovery key: a forgotten password then can't be recovered"
+                    onChange={(e) => setUnderstood(e.target.checked)}
+                  />
+                  I understand
                 </label>
               </div>
             )}
@@ -433,7 +526,12 @@ export function NewProtectedFolderDialog({
         {error && <p className="warn">{error}</p>}
         {(name || pw || again) && problem && <p className="muted small">{problem}</p>}
         <div className="modal-actions row">
-          <button type="submit" className="primary" disabled={busy || !!problem}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Creating…' : problem ?? 'Creates the empty folder. Files imported into it are encrypted copies'}
+          >
             {busy ? 'Creating…' : 'Create folder'}
           </button>
           <button type="button" onClick={onCancel} disabled={busy}>
@@ -553,6 +651,7 @@ export function ProtectionSection({
             <span>Lock when idle for</span>
             <select
               value={p.autoLock.idleMinutes}
+              aria-label="Lock protected folders when idle for"
               onChange={(e) => void window.api.library.setAutoLock({ ...p.autoLock, idleMinutes: Number(e.target.value) })}
             >
               {AUTO_LOCK_MINUTES.map((m) => (
@@ -562,7 +661,7 @@ export function ProtectionSection({
               ))}
             </select>
           </label>
-          <label className="check small">
+          <label className="check small" title="Locks every protected folder when the computer goes to sleep or its screen is locked">
             <input type="checkbox" checked={p.autoLock.onSleep} onChange={(e) => void window.api.library.setAutoLock({ ...p.autoLock, onSleep: e.target.checked })} />
             Also when the computer sleeps or is locked
           </label>
@@ -570,7 +669,7 @@ export function ProtectionSection({
       )}
       {anyOpen && (
         <div className="column">
-          <label className="check small" title="Never write temporary decrypted copies of protected items">
+          <label className="check small" title="Never write temporary decrypted copies of protected items. Some protected videos and sound files then can't be previewed, converted or exported">
             <input
               type="checkbox"
               checked={p.strict}
@@ -618,6 +717,7 @@ export function InterruptedImport({ lib, onNotice }: { lib: LibrarySnapshot; onN
         finished copies it hadn't listed yet were set aside with removed items. The originals were not touched.
       </span>
       <button
+        title="Imports the unfinished files again from their originals. Only folders that are unlocked are imported into"
         onClick={async () => {
           try {
             await window.api.library.importInterrupted()
@@ -628,7 +728,7 @@ export function InterruptedImport({ lib, onNotice }: { lib: LibrarySnapshot; onN
       >
         Import again
       </button>
-      <button className="link" onClick={() => void window.api.library.dismissInterrupted()}>
+      <button className="link" title="Hides this message without importing anything" onClick={() => void window.api.library.dismissInterrupted()}>
         dismiss
       </button>
     </div>

@@ -26,7 +26,12 @@ export function RelinkDialog({ matches, onApply, onClose }: Props): React.JSX.El
           {none.length.toLocaleString()} not found
         </p>
         <label className="check">
-          <input type="checkbox" checked={nameOnly} onChange={(e) => setNameOnly(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={nameOnly}
+            title="When on, files found with the same name but a different size are relinked too. Turn off to relink only exact name-and-size matches."
+            onChange={(e) => setNameOnly(e.target.checked)}
+          />
           Also use name-only matches (the file size differs, so it may be an edited copy)
         </label>
         <div className="relink-list">
@@ -42,7 +47,16 @@ export function RelinkDialog({ matches, onApply, onClose }: Props): React.JSX.El
         </div>
         <div className="modal-actions">
           <button onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={!chosen.length} onClick={() => onApply(chosen)}>
+          <button
+            className="primary"
+            disabled={!chosen.length}
+            title={
+              chosen.length
+                ? 'Point these project items at the files found (can be undone). Only the saved locations change; no files are moved, copied or edited.'
+                : 'Nothing to relink: no matches are included. Turn on name-only matches if any were found.'
+            }
+            onClick={() => onApply(chosen)}
+          >
             Relink {chosen.length.toLocaleString()} files
           </button>
         </div>

@@ -39,7 +39,7 @@ export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: (
         {scan.cached ? ` (${scan.cached.toLocaleString()} from cache)` : ''} · {scan.added.toLocaleString()} added
         {scan.skipped ? ` · ${scan.skipped.toLocaleString()} skipped` : ''}
       </span>
-      <button className="link" onClick={onCancel}>
+      <button className="link" title="Stop reading files; items already added stay in the project" onClick={onCancel}>
         cancel
       </button>
     </div>
@@ -136,22 +136,40 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           </span>
         </h2>
         <div className="row">
-          <button onClick={async () => onImport(await window.api.pickFiles('media'))}>Add files</button>
-          <button onClick={async () => onImport(await window.api.pickFolder(), recursive)}>Add folder</button>
+          <button title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={async () => onImport(await window.api.pickFiles('media'))}>
+            Add files
+          </button>
+          <button
+            title={`Add every photo, GIF and video in a folder${recursive ? ', including its subfolders' : ' (not its subfolders)'}`}
+            onClick={async () => onImport(await window.api.pickFolder(), recursive)}
+          >
+            Add folder
+          </button>
           {onFromLibrary && (
             <button title="Pick photos, GIFs and videos kept in the Library (their Library titles show unless you rename them here)" onClick={onFromLibrary}>
               From Library…
             </button>
           )}
-          <label className="check small" title="Also add files inside subfolders">
+          <label className="check small" title="When adding or dropping a folder, also add the files inside its subfolders">
             <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
             subfolders
           </label>
-          <button disabled={media.length < 2} onClick={onShuffle}>
+          <button
+            disabled={media.length < 2}
+            title={media.length < 2 ? 'Add at least two items to shuffle' : 'Shuffle the order of all items in this project (can be undone)'}
+            onClick={onShuffle}
+          >
             🔀 Randomize
           </button>
           <button
             disabled={media.length === 0}
+            title={
+              media.length === 0
+                ? 'No media to remove'
+                : selection.count
+                  ? 'Remove the selected items from this project (the files themselves are kept)'
+                  : 'Remove every item from this project (the files themselves are kept)'
+            }
             onClick={() => {
               const ids = new Set(selection.ids())
               onChange((list) => (ids.size ? list.filter((m) => !ids.has(m.id)) : []))
@@ -170,23 +188,28 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
           <div className="library-bar">
             <div className="tabs">
-              <button className={tab === 'all' ? 'active' : ''} onClick={() => setTab('all')}>
+              <button className={tab === 'all' ? 'active' : ''} title="Show every item in the project" onClick={() => setTab('all')}>
                 All {media.length.toLocaleString()}
               </button>
               {n > 1 && (
                 <>
-                  <button className={tab === 'shared' ? 'active' : ''} onClick={() => setTab('shared')}>
+                  <button
+                    className={tab === 'shared' ? 'active' : ''}
+                    title="Show items not assigned to a panel; they play in panels set to Auto"
+                    onClick={() => setTab('shared')}
+                  >
                     Shared {sharedCount.toLocaleString()}
                   </button>
                   {n <= 8 ? (
                     Array.from({ length: n }, (_, p) => (
-                      <button key={p} className={tab === p ? 'active' : ''} onClick={() => setTab(p)}>
+                      <button key={p} className={tab === p ? 'active' : ''} title={`Show items assigned to panel ${p + 1}`} onClick={() => setTab(p)}>
                         P{p + 1} {panelCounts[p].toLocaleString()}
                       </button>
                     ))
                   ) : (
                     <select
                       aria-label="Panel"
+                      title="Show the items assigned to one panel"
                       className={typeof tab === 'number' ? 'active' : ''}
                       value={typeof tab === 'number' ? String(tab) : ''}
                       onChange={(e) => e.target.value !== '' && setTab(Number(e.target.value))}
@@ -208,21 +231,29 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
                   ? `${selection.count.toLocaleString()} selected`
                   : 'Click, Ctrl+click or Shift+click to select'}
               </span>
-              <button className="link" onClick={selection.selectAllMatching}>
+              <button className="link" title="Select every item shown by the current tab and filters" onClick={selection.selectAllMatching}>
                 select all {visible.length === media.length ? '' : 'matching '}({visible.length.toLocaleString()})
               </button>
               {selection.count > 0 && (
-                <button className="link" onClick={selection.clear}>
+                <button className="link" title="Deselect all items" onClick={selection.clear}>
                   clear
                 </button>
               )}
               {missingIds.length > 0 && (
-                <button className="danger-btn" onClick={() => onRelink(missingIds)}>
+                <button className="danger-btn" title="Find moved or renamed files and point the project at their new location" onClick={() => onRelink(missingIds)}>
                   Relink {missingIds.length.toLocaleString()} missing…
                 </button>
               )}
               {n > 1 && (
-                <button disabled={visible.length === 0} onClick={() => onAssign(assignTargets())}>
+                <button
+                  disabled={visible.length === 0}
+                  title={
+                    visible.length === 0
+                      ? 'No items match the current tab and filters'
+                      : `Choose which panels the ${selection.count ? 'selected' : 'shown'} items can play in`
+                  }
+                  onClick={() => onAssign(assignTargets())}
+                >
                   Assign {selection.count ? 'selected' : 'shown'} to panels…
                 </button>
               )}
@@ -298,7 +329,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         h.drop(item.id)
       }}
     >
-      <div className="thumb" onClick={(e) => h.click(e, item.id)}>
+      <div className="thumb" title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder." onClick={(e) => h.click(e, item.id)}>
         <Thumb file={item.path} kind={item.kind} missing={item.missing} />
         <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
         <span className="index">{index + 1}</span>
@@ -339,7 +370,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
             step={0.5}
             placeholder={duration.toFixed(1)}
             value={item.durationOverride ?? ''}
-            title="Seconds for this item (leave blank to use the panel or global setting)"
+            title="Seconds this item stays on screen (0.1 or more). Leave blank to use the panel or montage setting."
             onChange={(e) =>
               h.patch(item.id, { durationOverride: e.target.value === '' ? null : Math.max(0.1, Number(e.target.value)) })
             }
@@ -348,14 +379,19 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           {item.naturalDuration != null && (
             <button
               className="link"
-              title="Use this clip's natural length"
+              title="Set this item's length to the clip's own full length"
               onClick={() => h.patch(item.id, { durationOverride: Number(item.naturalDuration!.toFixed(2)) })}
             >
               natural {formatTime(item.naturalDuration)}
             </button>
           )}
         </div>
-        <select value={item.filter} onChange={(e) => h.patch(item.id, { filter: e.target.value as FilterName | 'inherit' })}>
+        <select
+          value={item.filter}
+          aria-label="Filter"
+          title="Colour filter for this item only in the preview and export; 'global' follows the montage's filter settings"
+          onChange={(e) => h.patch(item.id, { filter: e.target.value as FilterName | 'inherit' })}
+        >
           <option value="inherit">Filter: global</option>
           {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
             <option key={f} value={f}>

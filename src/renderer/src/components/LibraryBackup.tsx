@@ -130,16 +130,21 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
         {error && <p className="error small">{error}</p>}
         <div className="modal-actions row">
           {busy ? (
-            <button onClick={() => void window.api.library.cancelCopy()}>Stop</button>
+            <button title="Stop copying. The unfinished copy is removed; the current Library is not changed." onClick={() => void window.api.library.cancelCopy()}>
+              Stop
+            </button>
           ) : done ? (
             <button className="primary" onClick={onClose} autoFocus>
               Close
             </button>
           ) : restored ? (
             <>
-              <button onClick={onClose}>Keep the current Library</button>
+              <button title="Keep using the Library you have now. The restored folder stays where it is and can be opened later." onClick={onClose}>
+                Keep the current Library
+              </button>
               <button
                 className="primary"
+                title="Switch the app to the restored Library. The current Library folder is left as it is; protected folders start locked."
                 onClick={async () => {
                   try {
                     await window.api.library.switchTo(restored)
@@ -158,22 +163,38 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
             <>
               <button onClick={onClose}>Cancel</button>
               {kind === 'backup' && (
-                <button className="primary" onClick={() => void backup()}>
+                <button
+                  className="primary"
+                  title="Pick a folder; the whole Library is copied into a new folder there and every file is checked against the original. The Library is not changed."
+                  onClick={() => void backup()}
+                >
                   Choose a folder and back up…
                 </button>
               )}
               {kind === 'move' && (
-                <button className="primary" onClick={() => void move()}>
+                <button
+                  className="primary"
+                  title="Pick where the Library should live. It is copied and checked there, then opened from there; the old folder is kept until you delete it yourself."
+                  onClick={() => void move()}
+                >
                   Choose the new location…
                 </button>
               )}
               {kind === 'restore' && (
-                <button className={check ? '' : 'primary'} onClick={() => void pick()}>
+                <button
+                  className={check ? '' : 'primary'}
+                  title="Pick a backup folder. It is checked completely before anything is restored; nothing changes yet."
+                  onClick={() => void pick()}
+                >
                   {check ? 'Choose another backup…' : 'Choose a backup…'}
                 </button>
               )}
               {kind === 'restore' && check && !check.problems.length && (
-                <button className="primary" onClick={() => void restore()}>
+                <button
+                  className="primary"
+                  title="Pick a location; the backup is copied into a new Library folder there and checked. The Library you have now is not replaced."
+                  onClick={() => void restore()}
+                >
                   Restore into a new folder…
                 </button>
               )}

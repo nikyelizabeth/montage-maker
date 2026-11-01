@@ -3888,7 +3888,185 @@ button.lib-place.locked:not(:disabled) {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.tip-pop {
+  position: fixed;
+  z-index: 1100;
+  max-width: 320px;
+  padding: 6px 9px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+.tip-pop.open {
+  opacity: 1;
+  visibility: visible;
+}
 .modal-actions .spacer {
+  flex: 1;
+}
+
+/* C10: Tutorial button, panel and page tours. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.tutorial-btn {
+  padding: 6px 9px;
+}
+.tutorial-btn span {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+}
+.tutorial-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.tutorial-panel {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 100vw);
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35);
+}
+.tutorial-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.tutorial-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.tutorial-head .spacer {
+  flex: 1;
+}
+.tutorial-body {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+}
+.tutorial-page {
+  padding: 10px;
+  margin-bottom: 12px;
+  background: var(--panel-2);
+  border-radius: 8px;
+}
+.tutorial-page h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.tutorial-page .row {
+  gap: 8px;
+}
+.tutorial-search {
+  display: block;
+}
+.tutorial-search input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.tutorial-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.tutorial-list li + li {
+  margin-top: 4px;
+}
+.tutorial-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+}
+.tutorial-topic h3 {
+  margin: 8px 0 4px;
+}
+.tutorial-topic h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.tutorial-topic p,
+.tutorial-topic li {
+  line-height: 1.5;
+}
+.tutorial-topic ol,
+.tutorial-topic ul {
+  padding-left: 20px;
+}
+.tour-spot {
+  position: fixed;
+  z-index: 1040;
+  border-radius: 8px;
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition:
+    left 0.2s ease,
+    top 0.2s ease,
+    width 0.2s ease,
+    height 0.2s ease;
+}
+.tour-card {
+  position: fixed;
+  z-index: 1050;
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tour-card h3 {
+  margin: 4px 0 6px;
+  font-size: 15px;
+}
+.tour-card p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+.tour-actions {
+  gap: 8px;
+  align-items: center;
+}
+.tour-actions .spacer {
   flex: 1;
 }
 

@@ -11,6 +11,7 @@ import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
 import { DEFAULT_AUTO_LOCK } from '../shared/library'
 import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
+import { cleanTooltips } from '../shared/help'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -65,7 +66,8 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
       : {}),
     ...(saved?.library ? { library: normalizeLibraryPrefs(saved.library) } : {}),
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
-    ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {})
+    ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
+    ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {})
   }
 }
 

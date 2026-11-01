@@ -175,6 +175,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
             <button onClick={onClose}>Cancel</button>
             {missing.length > 0 && (
               <button
+                title="Closes this check and opens Relink, so you can point the project at where the missing files are now"
                 onClick={() => {
                   onRelink(missing)
                   onClose()
@@ -183,7 +184,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
                 Find missing files…
               </button>
             )}
-            <button className="primary" onClick={() => void enqueue(all)}>
+            <button className="primary" title="Renders without these files. Only this render is affected; the project and Library are not changed." onClick={() => void enqueue(all)}>
               Skip {all.length.toLocaleString()} and render
             </button>
           </div>
@@ -274,20 +275,20 @@ export function RenderDialog(props: Props): React.JSX.Element {
             {job?.status === 'paused' && job.error && <p className="warn-text small">{job.error}</p>}
             <div className="modal-actions">
               {job?.needsCpu ? (
-                <button className="primary" onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
+                <button className="primary" title="Finishes this export with the processor (CPU) encoder instead of the graphics card. Usually slower." onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
                   Continue on CPU
                 </button>
               ) : job?.status === 'paused' ? (
                 <>
-                  {job.spacePaused && <button onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
-                  <button onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+                  {job.spacePaused && <button title="Saves this export to a folder on a drive with more free space, then carries on" onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
+                  <button title="Carries on from where this export paused" onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
                 </>
               ) : (
                 <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
                   Pause
                 </button>
               )}
-              <button className="danger" onClick={() => window.api.jobs.cancel(phase.id)}>
+              <button className="danger" title="Stops this export. A cancelled export can't be resumed; export again to start over." onClick={() => window.api.jobs.cancel(phase.id)}>
                 Cancel
               </button>
               <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
@@ -321,8 +322,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
                       ) : (
                         <>
                           <span title={o}>{o}</span>
-                          <button onClick={() => window.api.openPath(o)}>Play</button>
-                          <button onClick={() => window.api.showItem(o)}>Show in folder</button>
+                          <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
+                          <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
                         </>
                       )}
                       <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
@@ -342,7 +343,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
             ))}
             {job.error && <pre className="error">{job.error}</pre>}
             <div className="modal-actions">
-              {job.status === 'failed' && <button onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
+              {job.status === 'failed' && <button title="Tries the failed part of this export again with the same settings" onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
               <button onClick={onClose}>Close</button>
             </div>
           </>

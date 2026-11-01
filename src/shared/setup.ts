@@ -2,6 +2,7 @@ import { AUTO_LOCK_MINUTES, PREP_POLICIES, type AutoLock, type PrepPolicy } from
 import { EXPORT_FORMATS, type ExportFormatId } from './exportFormats'
 import { MODE_LABELS, type OutputQuality, type PerfMode } from './perf'
 import type { AppSettings, Resolution, UiPrefs } from './types'
+import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from './help'
 
 /**
  * First-run setup. Its progress is kept in the settings so an interrupted setup continues where it
@@ -45,6 +46,10 @@ export interface SetupDraft {
   collision: 'number' | 'replace'
   zoom: number
   motion: MotionPref
+  /** Hover/focus tooltips: off, or the delay in milliseconds. */
+  tips: 'off' | number
+  /** Open the Tutorial when setup is applied (not a setting). */
+  openTutorial: boolean
 }
 
 export interface SetupState {
@@ -98,7 +103,9 @@ export function cleanDraft(raw: unknown, base: SetupDraft): SetupDraft {
     fps: pick(d.fps, FPS_CHOICES, base.fps),
     collision: pick(d.collision, ['number', 'replace'] as const, base.collision),
     zoom: pick(d.zoom, ZOOMS, base.zoom),
-    motion: pick(d.motion, ['system', 'reduce', 'full'] as const, base.motion)
+    motion: pick(d.motion, ['system', 'reduce', 'full'] as const, base.motion),
+    tips: pick(d.tips, ['off', ...TOOLTIP_DELAYS.map((t) => t.ms)] as const, base.tips),
+    openTutorial: typeof d.openTutorial === 'boolean' ? d.openTutorial : base.openTutorial
   }
 }
 
@@ -143,7 +150,9 @@ export function draftFrom(s: AppSettings, autoLock: AutoLock): SetupDraft {
     fps: s.render.fps,
     collision: s.exportCollision ?? 'number',
     zoom: s.ui.zoom ?? 1,
-    motion: s.ui.motion ?? 'system'
+    motion: s.ui.motion ?? 'system',
+    tips: s.ui.tips && !s.ui.tips.show ? 'off' : (s.ui.tips?.delayMs ?? DEFAULT_TOOLTIPS.delayMs),
+    openTutorial: false
   }
 }
 
@@ -163,7 +172,13 @@ export function applyDraft(s: AppSettings, d: SetupDraft): AppSettings {
     // Set even when empty, so a patch merged over newer settings clears them too.
     folders: Object.keys(folders).length ? folders : undefined,
     outputDir: d.outputDir,
-    ui: { ...s.ui, startMode: d.startMode, zoom: d.zoom, motion: d.motion },
+    ui: {
+      ...s.ui,
+      startMode: d.startMode,
+      zoom: d.zoom,
+      motion: d.motion,
+      tips: d.tips === 'off' ? { show: false, delayMs: s.ui.tips?.delayMs ?? DEFAULT_TOOLTIPS.delayMs } : { show: true, delayMs: d.tips }
+    },
     render: { ...s.render, format: d.format, quality: d.quality, resolution: d.resolution, fps: d.fps },
     performance: { ...s.performance, mode: d.perfMode },
     preparation: d.preparation,
@@ -240,6 +255,9 @@ const LIBRARY_LABELS: Record<LibrarySetup, string> = {
   encrypted: 'Everything encrypted'
 }
 
+/** Tooltips as worded in the summary. */
+export const tipsLabel = (t: SetupDraft['tips']): string => (t === 'off' ? 'Off (info buttons and the Tutorial still work)' : `Shown after ${t / 1000} s`)
+
 /** One line per choice that differs from the current settings, for the summary. */
 export function setupChanges(before: SetupDraft, d: SetupDraft): string[] {
   const out: string[] = []
@@ -260,6 +278,8 @@ export function setupChanges(before: SetupDraft, d: SetupDraft): string[] {
     out.push(`New projects export as: ${EXPORT_FORMATS.find((f) => f.id === d.format)?.label ?? d.format}, ${d.resolution}, ${d.fps} fps, ${d.quality}`)
   if (d.collision !== before.collision) out.push(`If an export file exists: ${d.collision === 'replace' ? 'replace it' : 'add a number'}`)
   if (d.zoom !== before.zoom) out.push(`Interface scale: ${Math.round(d.zoom * 100)}%`)
+  if (d.tips !== before.tips) out.push(`Tooltips: ${tipsLabel(d.tips)}`)
+  if (d.openTutorial) out.push('Open the Tutorial afterwards')
   if (d.motion !== before.motion) out.push(`Motion: ${d.motion === 'system' ? 'as Windows is set' : d.motion === 'reduce' ? 'reduced' : 'full'}`)
   return out
 }
@@ -281,6 +301,7 @@ export function setupOverview(d: SetupDraft): Array<[string, string]> {
     ['Library preparation', PREP_POLICIES.find((p) => p.id === d.preparation)?.label ?? d.preparation],
     ['Export defaults', `${EXPORT_FORMATS.find((f) => f.id === d.format)?.label ?? d.format}, ${d.resolution}, ${d.fps} fps, ${d.quality}`],
     ['If an export file exists', d.collision === 'replace' ? 'Replace it' : 'Add a number'],
-    ['Interface', `${Math.round(d.zoom * 100)}% scale, motion ${d.motion === 'system' ? 'as Windows is set' : d.motion === 'reduce' ? 'reduced' : 'full'}`]
+    ['Interface', `${Math.round(d.zoom * 100)}% scale, motion ${d.motion === 'system' ? 'as Windows is set' : d.motion === 'reduce' ? 'reduced' : 'full'}`],
+    ['Tooltips', tipsLabel(d.tips)]
   ]
 }

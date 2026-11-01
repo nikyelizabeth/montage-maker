@@ -102,16 +102,16 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
         <button
           className="icon-btn"
           aria-label={s?.playing ? 'Pause' : 'Play'}
-          title={s?.playing ? 'Pause (Space)' : 'Play (Space)'}
+          title={!project.media.length ? 'Add media first' : s?.playing ? 'Pause (Space)' : 'Play the montage with its music (Space)'}
           disabled={!project.media.length}
           onClick={() => engine.current?.toggle()}
         >
           {s?.playing ? '❚❚' : '▶'}
         </button>
-        <button className="icon-btn" aria-label="Previous frame" title="Previous frame (,)" onClick={() => engine.current?.step(-1)}>
+        <button className="icon-btn" aria-label="Previous frame" title="Step back one frame (,)" onClick={() => engine.current?.step(-1)}>
           ⏮
         </button>
-        <button className="icon-btn" aria-label="Next frame" title="Next frame (.)" onClick={() => engine.current?.step(1)}>
+        <button className="icon-btn" aria-label="Next frame" title="Step forward one frame (.)" onClick={() => engine.current?.step(1)}>
           ⏭
         </button>
         <input
@@ -122,6 +122,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
           step={1 / fps}
           value={Math.min(time, duration)}
           aria-label="Playhead"
+          title="Drag to move through the preview; arrow keys step frame by frame"
           aria-valuetext={`${timecode(time, fps)} of ${timecode(duration, fps)}`}
           onChange={(e) => {
             const t = Number(e.target.value)
@@ -135,20 +136,20 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
         <span className="timecode" aria-live="off">
           {timecode(time, fps)} / {timecode(duration, fps)}
         </span>
-        <select aria-label="Preview resolution" title="Preview resolution" value={scale} onChange={(e) => setScale(Number(e.target.value) as PreviewScale)}>
+        <select aria-label="Preview resolution" title="Resolution of the preview only; lower plays more smoothly on slow computers. The export is unaffected." value={scale} onChange={(e) => setScale(Number(e.target.value) as PreviewScale)}>
           {SCALES.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>
-        <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Focus preview'} onClick={() => onFocus(!focus)}>
+        <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
           ⤢
         </button>
         <button
           className="icon-btn"
           aria-label="Full screen"
-          title="Full screen"
+          title="Show the preview on the whole screen (Esc to leave)"
           onClick={() => {
             if (document.fullscreenElement) void document.exitFullscreen()
             else void wrap.current?.requestFullscreen()

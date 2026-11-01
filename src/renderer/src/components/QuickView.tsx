@@ -56,7 +56,7 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
             <button
               key={s.n}
               className={warn ? 'has-warning' : ''}
-              title={warn ? d.warnings!.join('\n') : d.summary}
+              title={warn ? d.warnings!.join('\n') : `Go to step ${s.n}${d.summary ? `: ${d.summary}` : ''}`}
               onClick={() => {
                 if (!isOpen(d)) toggle(d.id, true)
                 requestAnimationFrame(() => {
@@ -111,7 +111,13 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
             <button
               className="render-btn"
               disabled={ctx.project.media.length === 0}
-              title={exportWarnings.length ? `Check first:\n${exportWarnings.join('\n')}` : undefined}
+              title={
+                ctx.project.media.length === 0
+                  ? 'Add media first'
+                  : exportWarnings.length
+                    ? `Check first:\n${exportWarnings.join('\n')}`
+                    : 'Open the export dialog to choose where to save the video and start rendering it'
+              }
               onClick={ctx.onExport}
             >
               {ctx.project.render.batchCount > 1 ? `Export ${ctx.project.render.batchCount} videos…` : 'Export video…'}

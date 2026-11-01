@@ -170,19 +170,19 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
         </p>
         <div className="designer-tools">
           <span>Columns</span>
-          <button onClick={() => update(resize(design, 'cols', -1))} disabled={design.cols.length <= 1} aria-label="Remove the last column">
+          <button onClick={() => update(resize(design, 'cols', -1))} disabled={design.cols.length <= 1} aria-label="Remove the last column" title={design.cols.length <= 1 ? 'A layout needs at least one column' : 'Remove the rightmost column'}>
             −
           </button>
           <strong>{design.cols.length}</strong>
-          <button onClick={() => update(resize(design, 'cols', 1))} disabled={design.cols.length >= MAX_LINES} aria-label="Add a column">
+          <button onClick={() => update(resize(design, 'cols', 1))} disabled={design.cols.length >= MAX_LINES} aria-label="Add a column" title={design.cols.length >= MAX_LINES ? `At most ${MAX_LINES} columns` : 'Add a column on the right'}>
             +
           </button>
           <span>Rows</span>
-          <button onClick={() => update(resize(design, 'rows', -1))} disabled={design.rows.length <= 1} aria-label="Remove the last row">
+          <button onClick={() => update(resize(design, 'rows', -1))} disabled={design.rows.length <= 1} aria-label="Remove the last row" title={design.rows.length <= 1 ? 'A layout needs at least one row' : 'Remove the bottom row'}>
             −
           </button>
           <strong>{design.rows.length}</strong>
-          <button onClick={() => update(resize(design, 'rows', 1))} disabled={design.rows.length >= MAX_LINES} aria-label="Add a row">
+          <button onClick={() => update(resize(design, 'rows', 1))} disabled={design.rows.length >= MAX_LINES} aria-label="Add a row" title={design.rows.length >= MAX_LINES ? `At most ${MAX_LINES} rows` : 'Add a row at the bottom'}>
             +
           </button>
           <button onClick={() => update({ ...design, cols: normalize(design.cols.map(() => 1)), rows: normalize(design.rows.map(() => 1)) })} title="Make every row and column the same size">
@@ -198,23 +198,35 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
               update(r.design)
               setPicked([Math.min(...picked)])
             }}
-            title="Join the selected panels into one panel spanning their cells"
+            title={picked.length < 2 ? 'Select two or more panels (Ctrl or Shift+click) to merge them' : 'Join the selected panels into one panel spanning their cells'}
           >
             Merge
           </button>
-          <button disabled={!canSplit} onClick={() => update(split(design, picked))} title="Break the selected panels back into single cells">
+          <button disabled={!canSplit} onClick={() => update(split(design, picked))} title={canSplit ? 'Break the selected panels back into single cells' : 'Select a merged panel to split it'}>
             Split
           </button>
-          <button disabled={!picked.length} onClick={() => update({ ...design, cells: design.cells.filter((_, i) => !picked.includes(i)) })} title="Remove the selected panels (their space shows the background)">
+          <button disabled={!picked.length} onClick={() => update({ ...design, cells: design.cells.filter((_, i) => !picked.includes(i)) })} title={picked.length ? 'Remove the selected panels (their space shows the background)' : 'Select panels to remove them'}>
             Remove
           </button>
-          <button disabled={!gaps.length} onClick={() => update({ ...design, cells: [...design.cells, ...gaps.map((g) => ({ ...g, cs: 1, rs: 1 }))] })} title="Put a panel in every empty cell">
+          <button disabled={!gaps.length} onClick={() => update({ ...design, cells: [...design.cells, ...gaps.map((g) => ({ ...g, cs: 1, rs: 1 }))] })} title={gaps.length ? 'Put a panel in every empty cell' : 'There are no empty cells'}>
             Fill gaps
           </button>
-          <button disabled={picked.length !== 1 || picked[0] === 0} onClick={() => move(-1)} title="Give the selected panel a lower number (panel numbers decide which media plays where)">
+          <button disabled={picked.length !== 1 || picked[0] === 0} onClick={() => move(-1)} title={
+            picked.length !== 1
+              ? 'Select one panel to renumber it'
+              : picked[0] === 0
+                ? 'This is already panel 1'
+                : 'Give the selected panel a lower number (panel numbers decide which media plays where)'
+          }>
             ← Earlier
           </button>
-          <button disabled={picked.length !== 1 || picked[0] >= design.cells.length - 1} onClick={() => move(1)} title="Give the selected panel a higher number">
+          <button disabled={picked.length !== 1 || picked[0] >= design.cells.length - 1} onClick={() => move(1)} title={
+            picked.length !== 1
+              ? 'Select one panel to renumber it'
+              : picked[0] >= design.cells.length - 1
+                ? 'This is already the last panel'
+                : 'Give the selected panel a higher number (panel numbers decide which media plays where)'
+          }>
             Later →
           </button>
         </div>
@@ -241,6 +253,7 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
               className={`designer-panel ${picked.includes(i) ? 'active' : ''}`}
               style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` }}
               aria-pressed={picked.includes(i)}
+              title="Click to select; Ctrl or Shift+click to select several. Delete removes it."
               onClick={(e) => select(i, e.ctrlKey || e.metaKey || e.shiftKey)}
               onKeyDown={(e) => {
                 if (e.key === 'Delete') update({ ...design, cells: design.cells.filter((_, k) => k !== i) })
@@ -260,6 +273,7 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
               role="separator"
               aria-orientation="vertical"
               aria-label={`Divider after column ${k + 1}`}
+              title="Drag, or focus and use the arrow keys, to resize the columns either side"
               tabIndex={0}
               onPointerDown={dragDivider('cols', k + 1)}
               onKeyDown={nudgeDivider('cols', k + 1)}
@@ -273,6 +287,7 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
               role="separator"
               aria-orientation="horizontal"
               aria-label={`Divider after row ${k + 1}`}
+              title="Drag, or focus and use the arrow keys, to resize the rows either side"
               tabIndex={0}
               onPointerDown={dragDivider('rows', k + 1)}
               onKeyDown={nudgeDivider('rows', k + 1)}
@@ -285,8 +300,17 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
         </p>
 
         <div className="designer-tools">
-          <input type="text" placeholder="Preset name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePreset()} />
-          <button disabled={!name.trim() || !!error} onClick={savePreset}>
+          <input
+            type="text"
+            placeholder="Preset name"
+            aria-label="Preset name"
+            title="Name for saving this design as a layout preset (up to 40 characters); an existing preset with the same name is replaced"
+            value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePreset()} />
+          <button
+            disabled={!name.trim() || !!error}
+            title={error ? 'Fix the problem shown above first' : !name.trim() ? 'Type a name first' : 'Save this design so it appears in the layout gallery of every project'}
+            onClick={savePreset}
+          >
             Save as preset
           </button>
           {presets.length > 0 && (
@@ -296,7 +320,7 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
                   <button className="link" onClick={() => update(toDesign(p.layout, W, H))} title="Load this preset into the designer">
                     {p.name}
                   </button>
-                  <button className="link" aria-label={`Delete preset ${p.name}`} title="Delete preset" onClick={() => onPresets(presets.filter((x) => x.id !== p.id))}>
+                  <button className="link" aria-label={`Delete preset ${p.name}`} title="Delete this saved layout (projects already using it keep their layout)" onClick={() => onPresets(presets.filter((x) => x.id !== p.id))}>
                     ×
                   </button>
                 </span>
@@ -306,8 +330,15 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
         </div>
 
         <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={!!error} onClick={() => onApply(designLayout(design))}>
+          <button onClick={onClose} title="Close the designer without changing the layout">
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={!!error}
+            title={error ? 'Fix the problem shown above first' : 'Use this design as the montage layout'}
+            onClick={() => onApply(designLayout(design))}
+          >
             Use this layout
           </button>
         </div>

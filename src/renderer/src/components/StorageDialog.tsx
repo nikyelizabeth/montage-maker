@@ -7,6 +7,13 @@ interface Props {
   onClose: () => void
 }
 
+const CLEAR_TIPS: Partial<Record<StorageKind, string>> = {
+  renderCache: 'Deletes the prepared clips. The next export prepares them again, so it takes longer. Projects aren’t changed.',
+  proxies: 'Deletes the preview copies. They’re made again when the preview needs them. Your media isn’t changed.',
+  thumbnails: 'Deletes the thumbnails. They’re made again when needed. Your media isn’t changed.',
+  backups: 'Asks first, then deletes the backups of projects converted from older versions. Current projects aren’t changed.'
+}
+
 const ROWS: { kind: StorageKind | 'work'; label: string; help: string; clear?: string }[] = [
   {
     kind: 'renderCache',
@@ -120,6 +127,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
                       {r.clear && r.kind !== 'work' && (
                         <button
                           disabled={!u.files || busy !== null}
+                          title={busy !== null ? 'Wait until the current clearing finishes' : !u.files ? 'Nothing to clear' : CLEAR_TIPS[r.kind as StorageKind]}
                           onClick={() => (r.kind === 'backups' ? setConfirmBackups(true) : void clear(r.kind as StorageKind))}
                         >
                           {busy === r.kind ? 'Clearing…' : r.clear}
@@ -137,7 +145,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
           <div className="danger-box" role="alertdialog" aria-label="Delete backups">
             Delete all project backups? They are the only copies of projects as they were before this version converted them.
             <div className="row" style={{ marginTop: 8 }}>
-              <button className="danger" onClick={() => void clear('backups')}>
+              <button className="danger" title="Deletes every project backup copy. This can’t be undone; your current projects aren’t changed." onClick={() => void clear('backups')}>
                 Delete backups
               </button>
               <button onClick={() => setConfirmBackups(false)} autoFocus>

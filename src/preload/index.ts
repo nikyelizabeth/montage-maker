@@ -74,6 +74,10 @@ const api = {
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
   /** Interface scale of this window (1: 100%). */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  /** Generates (once) the demo project's sample media and returns its folder. */
+  demo: {
+    prepare: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('demo:prepare')
+  },
   setup: {
     checkFolder: (dir: string): Promise<FolderCheck> => ipcRenderer.invoke('setup:checkFolder', dir),
     pickFolder: (title: string, current: string | null): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, current),

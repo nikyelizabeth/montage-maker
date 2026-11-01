@@ -127,7 +127,13 @@ export function TransferDialog({
                   <p>Some items lose their own password: the shared password will open them.</p>
                 )}
                 <label className="check">
-                  <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I understand
+                  <input
+                    type="checkbox"
+                    checked={ok}
+                    title="Confirms you have read the warning above. Required before these items can be moved or copied to weaker protection."
+                    onChange={(e) => setOk(e.target.checked)}
+                  />
+                  I understand
                 </label>
               </div>
             )}
@@ -142,7 +148,24 @@ export function TransferDialog({
         {busy && <Progress p={progress} />}
         {error && <p className="warn">{error}</p>}
         <div className="modal-actions row">
-          <button className="primary" disabled={!plan || busy || plan.short || (needsOk && !ok)} onClick={() => void run()}>
+          <button
+            className="primary"
+            disabled={!plan || busy || plan.short || (needsOk && !ok)}
+            title={
+              !plan
+                ? 'Still checking what this needs.'
+                : busy
+                  ? 'Working; progress is shown above.'
+                  : plan.short
+                    ? 'Not enough free space on the Library’s drive for the new copies.'
+                    : needsOk && !ok
+                      ? 'Tick “I understand” first: some items get weaker protection.'
+                      : kind === 'move'
+                        ? 'Move the items; each new copy is checked before any old copy inside the Library is set aside.'
+                        : 'Make new Library items in the destination; the originals stay as they are.'
+            }
+            onClick={() => void run()}
+          >
             {busy ? `${verb === 'Move' ? 'Moving' : 'Copying'}…` : `${verb} ${count(ids.length, 'item')}`}
           </button>
           <button onClick={onClose} disabled={busy}>
@@ -223,7 +246,22 @@ export function EncryptLibraryDialog({ onClose, onNotice }: { onClose: () => voi
         {busy && <Progress p={progress} />}
         {error && <p className="warn">{error}</p>}
         <div className="modal-actions row">
-          <button className="primary" disabled={!plan?.ready || busy || plan.short} onClick={() => void run()}>
+          <button
+            className="primary"
+            disabled={!plan?.ready || busy || plan.short}
+            title={
+              !plan
+                ? 'Still checking what this needs.'
+                : !plan.ready
+                  ? 'Unlock protected folders with the shared password first.'
+                  : busy
+                    ? 'Encrypting; progress is shown above.'
+                    : plan.short
+                      ? 'Not enough free space on the Library’s drive for the encrypted copies.'
+                      : 'Encrypt everything in the Library with the shared password. Files outside the Library are not changed and stay unencrypted.'
+            }
+            onClick={() => void run()}
+          >
             {busy ? 'Encrypting…' : 'Encrypt the Library'}
           </button>
           <button onClick={onClose} disabled={busy}>
@@ -252,6 +290,7 @@ export function LeaveEncryptedDialog({ onClose, onNotice }: { onClose: () => voi
         <div className="modal-actions row">
           <button
             disabled={busy}
+            title="Make the top level unencrypted again. Nothing is decrypted: items not in a folder go into an encrypted folder and every folder stays encrypted."
             onClick={async () => {
               setBusy(true)
               try {
@@ -301,6 +340,11 @@ export function SaveCopiesDialog({ items, onClose, onNotice }: { items: AssetVie
           <button
             className="primary"
             disabled={busy}
+            title={
+              busy
+                ? 'Saving; progress is shown above.'
+                : 'Pick a normal folder outside the Library and write unencrypted copies there. Existing files are not replaced; the Library is not changed.'
+            }
             onClick={async () => {
               setBusy(true)
               setError(null)
@@ -343,7 +387,11 @@ export function CollectionAddDialog({ name, onConfirm, onCancel }: { name: strin
           collection only while their folder is unlocked. Nothing is copied or moved.
         </p>
         <div className="modal-actions row">
-          <button className="primary" onClick={onConfirm}>
+          <button
+            className="primary"
+            title="List these items in the collection by id only. They stay encrypted and appear in it only while their folder is unlocked."
+            onClick={onConfirm}
+          >
             Add
           </button>
           <button onClick={onCancel}>Cancel</button>

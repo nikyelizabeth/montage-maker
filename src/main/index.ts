@@ -185,6 +185,7 @@ import {
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { checkFolder } from './setupCheck'
+import { demoDir, prepareDemo } from './demo'
 import { draftFrom, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
@@ -444,6 +445,7 @@ function registerIpc(): void {
     await updateWipeIndex({ outputDir: next.outputDir })
   })
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
+  handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
     const res = await dialog.showOpenDialog(win!, {
       title: str(title).slice(0, 200),
@@ -590,7 +592,8 @@ function registerIpc(): void {
     const inside = (dir: string): boolean =>
       paths.some((p) => path.resolve(p).toLowerCase().startsWith(path.resolve(dir).toLowerCase()))
     // The output folder is skipped unless the user explicitly picked something inside it.
-    const exclude = [app.getPath('userData'), workRoot(), libraryDir(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
+    // The app's own data is never imported, except the demo project's generated media when that is what was asked for.
+    const exclude = [...(inside(demoDir()) ? [] : [app.getPath('userData')]), workRoot(), libraryDir(), ...(inside(current.outputDir) ? [] : [current.outputDir])]
     void scanPaths(scanId, paths, recursive, exclude, abort.signal, {
       onProgress: (p) => !e.sender.isDestroyed() && e.sender.send('scan:progress', p),
       onPage: (p) => !e.sender.isDestroyed() && e.sender.send('scan:page', p)

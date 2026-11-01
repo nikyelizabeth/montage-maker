@@ -123,7 +123,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
     <div className="clip-inspector">
       <label className="field">
         <span>Apply to</span>
-        <select value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+        <select
+          value={scope}
+          title="Which clips the settings below change: the selected clips, their panel in this scene, their scene, or every clip"
+          onChange={(e) => setScope(e.target.value as Scope)}
+        >
           {(Object.keys(SCOPE_LABELS) as Scope[]).map((s) => (
             <option key={s} value={s} disabled={s !== 'all' && !selection.keys.size}>
               {SCOPE_LABELS[s]}
@@ -157,7 +161,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           placeholder={photoLen === MIXED ? 'Mixed' : ''}
           key={`${photoLen}:${scope}`}
           defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
-          title={photos.length ? 'Videos and GIFs are trimmed on the timeline instead' : 'No photos in these clips'}
+          title={
+            photos.length
+              ? 'Seconds each photo clip stays on screen (more than 0); press Enter or leave the field to apply. Videos and GIFs are trimmed on the timeline instead.'
+              : 'No photos in these clips; videos and GIFs are trimmed on the timeline instead'
+          }
           onFocus={touch}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           onBlur={(e) => {
@@ -169,7 +177,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
 
       <label className="field">
         <span>Flip</span>
-        <select value={flip} onChange={(e) => applyFields(scope, { flip: e.target.value as Flip }, 'Flip')}>
+        <select
+          value={flip}
+          title="Mirror these clips left to right and/or upside down, in the preview and export"
+          onChange={(e) => applyFields(scope, { flip: e.target.value as Flip }, 'Flip')}
+        >
           {flip === MIXED && (
             <option value={MIXED} disabled>
               Mixed
@@ -223,7 +235,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       <div className="row wrap">
         <button
           disabled={!usesPicks(project)}
-          title="New random and cycling filter and transition choices for these clips. Clips with their own fixed setting keep it. Undo brings the old choices back."
+          title={
+            usesPicks(project)
+              ? 'New random and cycling filter and transition choices for these clips. Clips with their own fixed setting keep it. Undo brings the old choices back.'
+              : 'Only needed when a filter or transition setting picks at random or cycles through several choices'
+          }
           onClick={() => reshuffleEffects(reshuffleScope(scope, clips), `Reshuffle effects (${SCOPE_LABELS[scope].toLowerCase()})`)}
         >
           Reshuffle effects
@@ -231,7 +247,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         {scope === 'selected' && (
           <button
             disabled={!uses}
-            title="Edits change only the selected clips. This copies their filter, transition, overlays, flip and crop to every other clip that shows the same photo or video."
+            title={
+              uses
+                ? 'Edits change only the selected clips. This copies their filter, transition, overlays, flip and crop to every other clip that shows the same photo or video.'
+                : 'No other clip shows the same photo or video'
+            }
             onClick={() => applyToSource()}
           >
             Apply to all occurrences of this source{uses ? ` (${uses.toLocaleString()} more)` : ''}
@@ -284,7 +304,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
             onKeyDown={touch}
             onChange={(e) => applyFields(scope, { gain: Number(e.target.value) }, 'Clip volume', key('gain'))}
             onDoubleClick={() => applyFields(scope, { gain: 0 }, 'Clip volume')}
-            title="The video's own sound, before its panel's level. Double-click for 0 dB."
+            title="The video's own sound, −40 to +12 dB, before its panel's level. Double-click for 0 dB."
           />
           <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
         </label>
@@ -319,6 +339,15 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
               min={min}
               max={max}
               value={pct(crop[k])}
+              title={
+                k === 'x'
+                  ? 'Left edge of the part of the picture kept, 0–95 % from the left'
+                  : k === 'y'
+                    ? 'Top edge of the part of the picture kept, 0–95 % from the top'
+                    : k === 'w'
+                      ? 'Width of the part of the picture kept, 5–100 %'
+                      : 'Height of the part of the picture kept, 5–100 %'
+              }
               onPointerDown={touch}
               onKeyDown={touch}
               onChange={(e) => setCrop({ [k]: Number(e.target.value) / 100 })}
@@ -326,7 +355,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
             <span className="value">{pct(crop[k])}%</span>
           </label>
         ))}
-        <button disabled={cropKey === JSON.stringify(FULL)} onClick={() => applyFields(scope, { crop: null }, 'Reset crop')}>
+        <button
+          disabled={cropKey === JSON.stringify(FULL)}
+          title={cropKey === JSON.stringify(FULL) ? 'These clips are not cropped' : 'Show the whole picture again for these clips'}
+          onClick={() => applyFields(scope, { crop: null }, 'Reset crop')}
+        >
           Reset crop
         </button>
       </fieldset>
