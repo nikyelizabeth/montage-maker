@@ -34,7 +34,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C11 Security review, performance, packaged testing, regressions
 
 ## Phase D (on `develop`, development identity; spec [spec/2026-10-31-browser-extraction-editing.md](spec/2026-10-31-browser-extraction-editing.md))
-- [ ] D1 Integration interfaces confirmed, regression checks; hover previews (shared media card)
+- [~] D1 Integration interfaces confirmed ([PHASE-D-INTEGRATION.md](PHASE-D-INTEGRATION.md)); next: regression baseline + hover previews (see HANDOFF "Next steps")
 - [ ] D2 Repeating text/scripts, text timeline tracks; preview panel selection, text editing, media drag/replace/framing
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors
 - [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
