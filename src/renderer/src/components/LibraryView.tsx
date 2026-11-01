@@ -61,6 +61,8 @@ interface Props {
   projectFiles?: () => string[]
   /** Points the project's items at one file for each set of identical files (keys are lower-case paths). */
   onUseOneFile?: (to: Record<string, string>) => void
+  /** Favourite source folders from setup: import shortcuts only. */
+  favorites?: string[]
 }
 
 type Entry = { type: 'head'; id: string; label: string; count: number } | { type: 'asset'; id: string; a: AssetView }
@@ -102,7 +104,7 @@ interface PromptState {
   resolve: (v: string | null) => void
 }
 
-export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, projectFiles, onUseOneFile }: Props): React.JSX.Element {
+export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, projectFiles, onUseOneFile, favorites = [] }: Props): React.JSX.Element {
   const lib = useLibrary()
   const { running, last } = useImports()
   const [promptState, setPrompt] = useState<PromptState | null>(null)
@@ -139,6 +141,7 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, 
         last={last}
         projectFiles={projectFiles}
         onUseOneFile={onUseOneFile}
+        favorites={favorites}
       />
       {promptState && (
         <PromptDialog
@@ -221,7 +224,7 @@ interface BrowserProps extends Omit<Props, 'onNotice'> {
   last: ReturnType<typeof useImports>['last']
 }
 
-function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last, projectFiles, onUseOneFile }: BrowserProps): React.JSX.Element {
+function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
@@ -478,6 +481,21 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
               <button title="Import a folder" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
                 Import folder
               </button>
+              {favorites.length > 0 && (
+                <select
+                  aria-label="Import from a favourite folder"
+                  title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
+                  value=""
+                  onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
+                >
+                  <option value="">Favourite folders…</option>
+                  {favorites.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              )}
               <label className="check small" title="Also import files inside subfolders">
                 <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
                 include subfolders

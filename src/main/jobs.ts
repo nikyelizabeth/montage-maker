@@ -502,12 +502,13 @@ function reserve(dir: string, base: string, ext: string, taken: Set<string>): st
 export async function addConvertJob(
   items: ConvertRequestItem[],
   settings: ConvertSettings,
-  outputDir: string,
+  /** Where a new dated folder is made when no destination is set (normally the output folder's "Converted"). */
+  convertRoot: string,
   sample: number | null,
   library: LibraryOutput | null = null
 ): Promise<{ ok: boolean; error?: string; id?: string; count?: number }> {
   const op = OPS[settings.op]
-  const destRoot = (library?.temp ? null : settings.destination) ?? path.join(outputDir, 'Converted', `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
+  const destRoot = (library?.temp ? null : settings.destination) ?? path.join(convertRoot, `${op.short}_${stamp()}${sample ? '_sample' : ''}`)
   const taken = new Set<string>()
   const units: ConvertUnit[] = []
   const asItem = (it: ConvertRequestItem): ConvertSource => ({

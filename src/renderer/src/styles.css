@@ -3795,3 +3795,119 @@ button.lib-place.locked:not(:disabled) {
 .lib-picker-modal .library-ws {
   flex: 1;
 }
+
+/* ---- First-run setup ---- */
+.modal.setup-wizard {
+  width: min(760px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+.setup-body {
+  overflow-y: auto;
+  min-height: 240px;
+  padding-right: 4px;
+}
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  counter-reset: step;
+}
+.setup-steps li {
+  counter-increment: step;
+}
+.setup-steps li button::before {
+  content: counter(step) '. ';
+}
+.setup-steps li.active button {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.setup-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.setup-folder .row {
+  align-items: center;
+  gap: 8px;
+}
+.setup-folder .path {
+  word-break: break-all;
+}
+.setup-choices {
+  border: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.setup-choices legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.setup-choices .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+}
+.setup-explain p {
+  margin: 0 0 8px;
+}
+.setup-hw {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  line-height: 1.6;
+}
+.setup-summary li,
+.setup-body ul li {
+  margin: 4px 0;
+}
+.setup-overview {
+  margin: 4px 0 10px;
+  max-height: 240px;
+  overflow: auto;
+}
+.setup-overview > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 34%) 1fr;
+  gap: 8px;
+  padding: 2px 0;
+}
+.setup-overview dt {
+  color: var(--muted);
+}
+.setup-overview dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.modal-actions .spacer {
+  flex: 1;
+}
+
+/* Reduced motion: chosen in setup, or Windows' "Animation effects" off unless set to full. */
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) *,
+  :root:not([data-motion='full']) *::before,
+  :root:not([data-motion='full']) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

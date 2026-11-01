@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import type { FolderCheck } from '../shared/setup'
 import type {
   AppSettings,
   AudioTrack,
@@ -71,6 +72,13 @@ const api = {
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
+  /** Interface scale of this window (1: 100%). */
+  setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  setup: {
+    checkFolder: (dir: string): Promise<FolderCheck> => ipcRenderer.invoke('setup:checkFolder', dir),
+    pickFolder: (title: string, current: string | null): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, current),
+    info: (): Promise<{ workDir: string; documents: string; libraryDir: string }> => ipcRenderer.invoke('setup:info')
+  },
 
   getSession: (): Promise<SessionData | LockedSession | null> => ipcRenderer.invoke('session:get'),
   setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),

@@ -332,7 +332,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
   }, [selection.ids, visible])
 
   const plan = useMemo(() => makePlan(selectedItems, s), [selectedItems, s])
-  const destination = s.destination ?? `${settings.outputDir}\\Converted\\${OPS[s.op].short}_<date and time>`
+  const destination = s.destination ?? `${settings.folders?.convert ?? `${settings.outputDir}\\Converted`}\\${OPS[s.op].short}_<date and time>`
 
   const start = async (sample: boolean): Promise<void> => {
     setError(null)

@@ -117,7 +117,16 @@ function Waveform({ file, duration }: { file: string; duration: number }): React
   )
 }
 
-export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: string) => void; onFromLibrary?: () => void }): React.JSX.Element {
+export function SplitView({
+  onQueued,
+  onFromLibrary,
+  defaultDir = null
+}: {
+  onQueued: (message: string) => void
+  onFromLibrary?: () => void
+  /** The Split / Trim folder chosen in setup (null: the output folder's "Split"). */
+  defaultDir?: string | null
+}): React.JSX.Element {
   const st = useSplit()
   const { file, source: src, settings: s, result } = st
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null)
@@ -654,7 +663,7 @@ export function SplitView({ onQueued, onFromLibrary }: { onQueued: (message: str
           <input value={s.name} placeholder={baseName(file)} onChange={(e) => editSplit({ name: e.target.value })} />
         </label>
         <p className="small path" title={files[0] ? files[0].replace(/[\\/][^\\/]+$/, '') : undefined}>
-          {s.dir ?? 'Output folder › Split'}
+          {s.dir ?? defaultDir ?? 'Output folder › Split'}
         </p>
         <div className="row">
           <button

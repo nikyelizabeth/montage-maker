@@ -6,6 +6,7 @@ import type { ExportFormatId } from './exportFormats'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
+import type { SetupState } from './setup'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -430,6 +431,10 @@ export interface UiPrefs {
   monitor?: { db: number; mute: boolean }
   /** How the Library tab was last shown. */
   library?: LibraryPrefs
+  /** Interface scale (1: 100%). */
+  zoom?: number
+  /** Unset follows Windows' "Animation effects" setting. */
+  motion?: 'system' | 'reduce' | 'full'
 }
 
 export interface LibraryPrefs {
@@ -488,6 +493,20 @@ export interface AppSettings {
   libraryDir?: string
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
+  /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */
+  folders?: {
+    projects?: string
+    convert?: string
+    split?: string
+    /** Offered when importing into the Library; nothing in them is imported until you choose to. */
+    favorites?: string[]
+  }
+  /** New projects ask for a password of their own. */
+  protectNewProjects?: boolean
+  /** What a new export does when its file exists; unset adds a number. */
+  exportCollision?: 'number' | 'replace'
+  /** First-run setup progress and choices (never passwords). */
+  setup?: SetupState
 }
 
 export interface FilterPreset {

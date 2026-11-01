@@ -49,6 +49,9 @@ import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { SetupIntro, SetupWizard } from './components/SetupWizard'
+import { setExportDefaults } from './store/exportRequest'
+import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
@@ -154,6 +157,8 @@ export default function App(): React.JSX.Element {
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
   const [showPrefs, setShowPrefs] = useState(false)
+  const [showSetup, setShowSetup] = useState(false)
+  const [showIntro, setShowIntro] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [focusPreview, setFocusPreview] = useState(false)
@@ -366,6 +371,26 @@ export default function App(): React.JSX.Element {
     saveTimer.current = window.setTimeout(() => window.api.setSettings(settingsRef.current!).catch(() => {}), 400)
   }, [])
   const updateSettings = patchSettings
+
+  // A new install opens the setup once; an existing one gets a short introduction instead.
+  const prompted = useRef(false)
+  useEffect(() => {
+    if (!settings || !unlocked || prompted.current) return
+    prompted.current = true
+    const p = startupPrompt(settings.setup)
+    if (p === 'setup') setShowSetup(true)
+    else if (p === 'intro') setShowIntro(true)
+  }, [settings, unlocked])
+
+  const zoom = settings?.ui.zoom ?? 1
+  useEffect(() => window.api.setZoom(zoom), [zoom])
+  const motion = settings?.ui.motion
+  useEffect(() => {
+    if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
+    else delete document.documentElement.dataset.motion
+  }, [motion])
+  const collision = settings?.exportCollision ?? 'number'
+  useEffect(() => setExportDefaults(collision), [collision])
 
   const setUi = useCallback(
     (fn: (ui: AppSettings['ui']) => AppSettings['ui']) => {
@@ -705,6 +730,7 @@ export default function App(): React.JSX.Element {
         setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
+        if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
       }),
     [guard]
   )
@@ -842,7 +868,9 @@ export default function App(): React.JSX.Element {
     { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
     { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
     { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
-    { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) }
+    { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
+    { separator: true, label: '' },
+    { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) }
   ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   const viewItems: MenuItem[] = [
@@ -981,6 +1009,7 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'split' && (
         <SplitView
+          defaultDir={settings.folders?.split ?? null}
           onQueued={(msg) => {
             setNotice(msg)
             setView('jobs')
@@ -1007,6 +1036,7 @@ export default function App(): React.JSX.Element {
           onNotice={setNotice}
           projectFiles={projectFiles}
           onUseOneFile={useOneFile}
+          favorites={settings.folders?.favorites}
         />
       )}
       {picker && (
@@ -1176,6 +1206,22 @@ export default function App(): React.JSX.Element {
           onChange={(ui) => patchSettings({ ui })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
+        />
+      )}
+      {showSetup && security && (
+        <SetupWizard settings={settings} security={security} onPatch={patchSettings} onClose={() => setShowSetup(false)} onNotice={setNotice} />
+      )}
+      {showIntro && (
+        <SetupIntro
+          onSetup={() => {
+            setShowIntro(false)
+            patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'started' } })
+            setShowSetup(true)
+          }}
+          onDismiss={() => {
+            setShowIntro(false)
+            patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'skipped' } })
+          }}
         />
       )}
       {pending && (

@@ -4,9 +4,12 @@ import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState,
 interface Props {
   state: SecurityState
   onClose: () => void
+  /** Only these tabs (setup leaves out retry limits and erasing). */
+  tabs?: Tab[]
+  note?: string
 }
 
-type Tab = 'lock' | 'recovery' | 'protection' | 'encryption'
+export type Tab = 'lock' | 'recovery' | 'protection' | 'encryption'
 type Message = { ok: boolean; text: string } | null
 
 const TAB_LABELS: Record<Tab, string> = {
@@ -40,7 +43,7 @@ const PRESET_QUESTIONS = [
 ]
 const CUSTOM = '__custom__'
 
-export function SecurityDialog({ state, onClose }: Props): React.JSX.Element {
+export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note }: Props): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('lock')
   const [auth, setAuth] = useState('')
   const [message, setMessage] = useState<Message>(null)
@@ -60,8 +63,9 @@ export function SecurityDialog({ state, onClose }: Props): React.JSX.Element {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal security" onClick={(e) => e.stopPropagation()}>
         <h2>Security</h2>
+        {note && <p className="muted small">{note}</p>}
         <div className="tabs">
-          {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
+          {tabs.map((t) => (
             <button
               key={t}
               className={tab === t ? 'active' : ''}

@@ -107,7 +107,7 @@ import {
   jobsRunning
 } from './jobs'
 import { probeSplitSource, sourceProblem } from './split'
-import { cleanSplitSettings } from '../shared/split'
+import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { keyring } from './keyring'
 import { ProjectLockedError } from './projectFile'
 import {
@@ -162,7 +162,7 @@ import {
   setPrepPolicy,
   stopPreparation
 } from './library/prepare'
-import { PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
+import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   getDataKey,
   getSecurityState,
@@ -184,6 +184,8 @@ import {
   unlock
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { checkFolder } from './setupCheck'
+import { draftFrom, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
@@ -394,6 +396,9 @@ function outputChoice(v: unknown): LibraryOutputChoice | null {
   return { folderId: typeof o['folderId'] === 'string' ? o['folderId'] : null, keepFile: o['keepFile'] !== false }
 }
 
+/** Split / Trim pieces go to the folder chosen in setup when the window didn't choose one. */
+const splitDefaults = (s: SplitSettings, current: AppSettings): SplitSettings => (s.dir || !current.folders?.split ? s : { ...s, dir: current.folders.split })
+
 /** A project's password record as sent back by the window. */
 function projectRecord(v: unknown): DomainRecord {
   const r = v as DomainRecord | null
@@ -432,10 +437,22 @@ function registerIpc(): void {
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
     const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
+    // Only the known setup choices are kept (never anything typed into a password field).
+    next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
   })
+  handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
+  handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: str(title).slice(0, 200),
+      ...(current ? { defaultPath: str(current) } : {}),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('setup:info', () => ({ workDir: workRoot(), documents: app.getPath('documents'), libraryDir: libraryDir() }))
   handle('settings:chooseOutputDir', async () => {
     const current = (await ensureSettings()) ?? defaultSettings()
     const res = await dialog.showOpenDialog(win!, {
@@ -827,9 +844,10 @@ function registerIpc(): void {
     if (protection && !keyring.isUnlocked(protection.id)) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
+      const projects = (await ensureSettings())?.folders?.projects
       const res = await dialog.showSaveDialog(win!, {
         title: plain ? 'Save unencrypted copy' : 'Save project',
-        defaultPath: opts.filePath ?? 'My Montage.montage.json',
+        defaultPath: opts.filePath ?? (projects ? path.join(projects, 'My Montage.montage.json') : 'My Montage.montage.json'),
         filters: [{ name: 'Montage project', extensions: ['json'] }]
       })
       if (res.canceled || !res.filePath) return null
@@ -846,8 +864,10 @@ function registerIpc(): void {
     return file
   })
   handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
+    const projects = (await ensureSettings())?.folders?.projects
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
+      ...(projects ? { defaultPath: projects } : {}),
       properties: ['openFile'],
       filters: [{ name: 'Montage project', extensions: ['json'] }]
     })
@@ -1049,7 +1069,8 @@ function registerIpc(): void {
     const current = (await ensureSettings()) ?? defaultSettings()
     try {
       const out = await libraryOutput(outputChoice(library), false)
-      return addConvertJob(items, s, out.dir ?? current.outputDir, sample ? Math.max(1, Math.floor(sample)) : null, out.library)
+      const root = out.dir ? path.join(out.dir, 'Converted') : (current.folders?.convert ?? path.join(current.outputDir, 'Converted'))
+      return addConvertJob(items, s, root, sample ? Math.max(1, Math.floor(sample)) : null, out.library)
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
@@ -1086,7 +1107,7 @@ function registerIpc(): void {
     estimating.set(key, abort)
     try {
       const current = (await ensureSettings()) ?? defaultSettings()
-      const reply = await splitEstimate(str(file), cleanSplitSettings(raw), current.outputDir, abort.signal)
+      const reply = await splitEstimate(str(file), splitDefaults(cleanSplitSettings(raw), current), current.outputDir, abort.signal)
       return abort.signal.aborted ? { token, stale: true } : { token, ...reply }
     } catch (err) {
       if (abort.signal.aborted) return { token, stale: true }
@@ -1100,7 +1121,7 @@ function registerIpc(): void {
     try {
       const out = await libraryOutput(outputChoice(library), false)
       const s = cleanSplitSettings(raw)
-      return addSplitJob(str(file), out.dir ? { ...s, dir: null } : s, out.dir ?? current.outputDir, out.library)
+      return addSplitJob(str(file), out.dir ? { ...s, dir: null } : splitDefaults(s, current), out.dir ?? current.outputDir, out.library)
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }

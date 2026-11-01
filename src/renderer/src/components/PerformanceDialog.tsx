@@ -162,7 +162,7 @@ function BudgetSummary({ b }: { b: Budget }): React.JSX.Element {
   )
 }
 
-function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQuality }): React.JSX.Element {
+export function Benchmark({ hwReady, quality }: { hwReady: boolean; quality: OutputQuality }): React.JSX.Element {
   const [last, setLast] = useState<BenchmarkResult | null>(null)
   const [progress, setProgress] = useState<BenchProgress>({ running: false, step: '', fraction: 0 })
   const [error, setError] = useState<string | null>(null)
