@@ -6,6 +6,7 @@ import { gutterPx } from '../../../shared/montage/layouts'
 import {
   blockSeconds,
   GENERIC_FONTS,
+  isScheduled,
   outsideTitleSafe,
   reorderText,
   scriptCues,
@@ -34,6 +35,7 @@ import {
 import { layoutText } from '../text/draw'
 import { COMMON_FONTS, fontAvailable, fontGeneration, installedFonts, onFontsChanged } from '../text/fonts'
 import { ScriptDialog, type ScriptDialogMode } from './ScriptDialog'
+import { TextRepeat } from './TextRepeat'
 
 const pct = (v: number): number => Math.round(v * 1000) / 10
 const sec = (v: number): number => Math.round(v * 100) / 100
@@ -65,6 +67,8 @@ export function overflowingBlocks(p: Project, t: TextScript): number[] {
 export function textProblem(p: Project, t: TextScript): string | null {
   if (!fontAvailable(t.style.font)) return `The font "${t.style.font}" isn't available: replace it, or import its file.`
   if (!t.blocks.some((b) => b.text.trim())) return 'It has no text.'
+  if (!scriptCues(t, p.arrangement, p.render.fps).length && isScheduled(t))
+    return t.target === 'panel' && !p.arrangement.scenes.some((s) => s.panels.some((x) => x.index === t.panel)) ? `No scene has panel ${(t.panel ?? 0) + 1}.` : 'Its repeat rule gives no appearances (check the range).'
   if (!scriptCues(t, p.arrangement, p.render.fps).length) return t.scene && !p.arrangement.scenes.some((s) => s.id === t.scene) ? 'Its scene is gone.' : 'It starts after the end of the montage.'
   const over = overflowingBlocks(p, t)
   if (over.length) return `${over.length === 1 ? `Block ${over[0]} doesn't` : `${over.length} blocks don't`} fit the box (make the box bigger or the text smaller).`
@@ -395,6 +399,7 @@ function TextInspector({
   const fps = p.render.fps
   const over = overflowingBlocks(p, t)
   const problem = textProblem(p, t)
+  const scheduled = isScheduled(t)
 
   const num = (label: string, value: number | '', onChange: (v: number | null) => void, opts: { min?: number; max?: number; step?: number; unit?: string; placeholder?: string; title?: string } = {}): React.JSX.Element => (
     <label className="field">
@@ -427,8 +432,12 @@ function TextInspector({
     </label>
   )
 
-  const scopeValue = t.target === 'panel' ? `${t.scene}|${t.panel}` : t.scene ? `scene|${t.scene}` : 'frame'
+  const scopeValue = t.target === 'panel' ? (t.scene === undefined ? `every|${t.panel}` : `${t.scene}|${t.panel}`) : t.scene ? `scene|${t.scene}` : 'frame'
   const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole montage' }]
+  // A panel in every scene that has it (by panel number): needs a repeat rule, hidden where the panel is missing.
+  ;[...new Set(scenes.flatMap((s) => s.panels.map((x) => x.index)))]
+    .sort((a, b) => a - b)
+    .forEach((n) => scopeOptions.push({ value: `every|${n}`, label: `Panel ${n + 1} in every scene (repeating)` }))
   const several = scenes.filter((s) => !s.card).length > 1
   let sceneNo = 0
   scenes.forEach((s) => {
@@ -458,6 +467,7 @@ function TextInspector({
               const v = e.target.value
               if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined }, 'Text over the whole montage')
               else if (v.startsWith('scene|')) set({ target: 'frame', scene: v.slice(6), panel: undefined }, 'Text on one scene')
+              else if (v.startsWith('every|')) set({ target: 'panel', scene: undefined, panel: Number(v.slice(6)), schedule: t.schedule ?? { mode: 'whole' } }, 'Text in a panel of every scene')
               else {
                 const [sceneId, panel] = v.split('|')
                 set({ target: 'panel', scene: sceneId, panel: Number(panel) }, 'Text in one panel')
@@ -546,9 +556,10 @@ function TextInspector({
       )}
 
       <h4>Timing</h4>
+      {!quick && t.scene === undefined && <TextRepeat project={p} text={t} locked={locked} tip={tip} set={set} />}
       <div className="grid2">
-        {num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
-        {num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
+        {!scheduled && num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
+        {!scheduled && num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
         {num('Each block', sec(t.perBlock), (v) => set({ perBlock: Math.max(0.1, v ?? 3) }, 'Seconds per block', 'perBlock'), {
           min: 0.1,
           step: 0.1,
@@ -575,7 +586,7 @@ function TextInspector({
           </label>
         </>
       )}
-      <div className="row wrap">
+      <div className="row wrap" hidden={scheduled}>
         <button
           disabled={locked}
           title={tip('Make the text start at the preview’s current position')}
@@ -592,7 +603,7 @@ function TextInspector({
         {cues.length
           ? `Shows ${cues.length.toLocaleString()} time${cues.length === 1 ? '' : 's'}, from ${formatTime(cues[0].f0 / fps)} to ${formatTime(cues[cues.length - 1].f1 / fps)}.`
           : 'Doesn’t show anywhere yet.'}
-        {(t.repeat ?? 1) > 1 || t.loop ? ' Repeats follow the rule; the blocks aren’t copied.' : ''}
+        {(t.repeat ?? 1) > 1 || t.loop || scheduled ? ' Repeats follow the rule; the blocks aren’t copied.' : ''}
       </p>
       {slider('Fade in', t.fadeIn ?? 0, 0, 2, 0.05, `${(t.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Text fade in', 'fadeIn'), 'Seconds each block takes to fade in, 0–2')}
       {slider('Fade out', t.fadeOut ?? 0, 0, 2, 0.05, `${(t.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Text fade out', 'fadeOut'), 'Seconds each block takes to fade out, 0–2')}

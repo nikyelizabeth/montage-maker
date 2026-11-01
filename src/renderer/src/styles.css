@@ -2778,6 +2778,20 @@ input.narrow {
   width: 56px;
   flex-shrink: 0;
 }
+.occ-list {
+  margin: 4px 0;
+  padding-left: 0;
+  list-style: none;
+  max-height: 300px;
+  overflow: auto;
+}
+.occ-list li {
+  border-bottom: 1px solid var(--border);
+  padding: 3px 0;
+}
+.occ-list li .layer-name {
+  flex: 1;
+}
 .modal.script-dialog {
   width: min(920px, 94vw);
 }
