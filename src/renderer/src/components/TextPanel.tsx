@@ -35,6 +35,7 @@ import {
 import { layoutText } from '../text/draw'
 import { COMMON_FONTS, fontAvailable, fontGeneration, installedFonts, onFontsChanged } from '../text/fonts'
 import { ScriptDialog, type ScriptDialogMode } from './ScriptDialog'
+import { TextFit } from './TextFit'
 import { TextRepeat } from './TextRepeat'
 
 const pct = (v: number): number => Math.round(v * 1000) / 10
@@ -400,6 +401,10 @@ function TextInspector({
   const over = overflowingBlocks(p, t)
   const problem = textProblem(p, t)
   const scheduled = isScheduled(t)
+  const fitted = !!t.fit && t.scene === undefined && !scheduled
+  const [find, setFind] = useState('')
+  const q = find.trim().toLowerCase()
+  const matches = t.blocks.map((b, i) => ({ b, i })).filter(({ b }) => !q || b.text.toLowerCase().includes(q))
 
   const num = (label: string, value: number | '', onChange: (v: number | null) => void, opts: { min?: number; max?: number; step?: number; unit?: string; placeholder?: string; title?: string } = {}): React.JSX.Element => (
     <label className="field">
@@ -488,8 +493,11 @@ function TextInspector({
         <textarea className="text-edit" rows={3} aria-label="Text" title={tip('The words shown; press Enter for a new line')} value={t.blocks[0].text} disabled={locked} onChange={(e) => set({ blocks: [{ ...t.blocks[0], text: e.target.value }] }, 'Edit text', 'text')} />
       ) : (
         <>
+          {t.blocks.length > 20 && (
+            <input type="search" className="block-find" placeholder="Find in blocks" aria-label="Find in blocks" title="List only the blocks containing these words" value={find} onChange={(e) => setFind(e.target.value)} />
+          )}
           <ol className="block-list">
-            {t.blocks.slice(0, shown).map((b, i) => (
+            {matches.slice(0, shown).map(({ b, i }) => (
               <li key={b.id} className={over.includes(i + 1) ? 'over' : ''}>
                 <textarea
                   rows={Math.min(4, Math.max(1, b.text.split('\n').length))}
@@ -529,9 +537,9 @@ function TextInspector({
               </li>
             ))}
           </ol>
-          {t.blocks.length > shown && (
+          {matches.length > shown && (
             <button className="small" title="List more blocks here (only the first ones are listed, to stay quick)" onClick={() => setShown(shown + 200)}>
-              Show more ({(t.blocks.length - shown).toLocaleString()} more blocks)
+              Show more ({(matches.length - shown).toLocaleString()} more blocks)
             </button>
           )}
           <div className="row wrap">
@@ -557,9 +565,10 @@ function TextInspector({
 
       <h4>Timing</h4>
       {!quick && t.scene === undefined && <TextRepeat project={p} text={t} locked={locked} tip={tip} set={set} />}
+      {!quick && t.scene === undefined && !scheduled && t.kind === 'script' && <TextFit project={p} text={t} locked={locked} tip={tip} set={set} />}
       <div className="grid2">
-        {!scheduled && num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
-        {!scheduled && num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
+        {!scheduled && !fitted && num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
+        {!scheduled && !fitted && num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
         {num('Each block', sec(t.perBlock), (v) => set({ perBlock: Math.max(0.1, v ?? 3) }, 'Seconds per block', 'perBlock'), {
           min: 0.1,
           step: 0.1,
@@ -573,20 +582,20 @@ function TextInspector({
         <>
           <div className="grid2">
             {num('Reading', t.reading ?? '', (v) => set({ reading: v && v > 0 ? v : undefined }, 'Reading speed', 'reading'), { min: 60, step: 10, unit: 'wpm', placeholder: 'off', title: 'Longer blocks stay up long enough to read at this many words per minute' })}
-            {num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), {
+            {!fitted && num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), {
               min: 1,
               step: 1,
               unit: '×',
               title: 'How many times the whole text plays through (1 or more)'
             })}
           </div>
-          <label className="check">
-            <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Start the blocks again from the first each time they run out')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop until it
+          <label className="check" hidden={fitted}>
+            <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Loop the whole block sequence: start again from the first block each time they run out (to show one caption again at set times, use Repeat above)')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop the sequence until it
             {t.span ? ` has run ${fmtSec(t.span)}` : scene ? ' scene ends' : ' montage ends'}
           </label>
         </>
       )}
-      <div className="row wrap" hidden={scheduled}>
+      <div className="row wrap" hidden={scheduled || fitted}>
         <button
           disabled={locked}
           title={tip('Make the text start at the preview’s current position')}

@@ -38,7 +38,8 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [ ] D2 Repeating text/scripts, text timeline tracks; preview panel selection, text editing, media drag/replace/framing
   - [x] Repeat schedules in the text model and timing (shared by preview and export)
   - [x] Schedule controls and appearance list in the Text panel (in-app check pending)
-  - [ ] Long scripts (§18)
+  - [x] Long scripts (§18): split by length, source kept, fit to range/scenes with refit, reports and explicit fixes, search (in-app check pending)
+  - [ ] Scrolling text (§18)
   - [ ] Text timeline tracks (§19)
   - [ ] Preview selection, in-preview text editing, media drag/replace/framing (§20–23)
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors

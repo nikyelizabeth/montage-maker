@@ -1,7 +1,7 @@
 import type { Project } from '../types'
 import { gutterPx, parseResolution, type PxRect } from './layouts'
 import { layerBox, targetRect } from './layers'
-import type { Arrangement, OccurrenceOverride, Scene, TextBlock, TextSchedule, TextScript, TextStyle } from './model'
+import type { Arrangement, OccurrenceOverride, Scene, TextBlock, TextFit, TextSchedule, TextScript, TextStyle } from './model'
 import { sceneFrames } from './resolve'
 
 /**
@@ -109,6 +109,7 @@ export const isScheduled = (s: TextScript): s is TextScript & { schedule: TextSc
 /** Every showing of every block, in output frames, with repeats and loops expanded and cut at the window. */
 export function scriptCues(s: TextScript, a: Arrangement, fps: number): Cue[] {
   if (isScheduled(s)) return trimOverlaps(scheduledParts(s, a, fps).flatMap((p) => p.cues)).slice(0, MAX_CUES)
+  s = fitScript(s, a, fps)
   const win = scriptWindow(s, a, fps)
   if (!win) return []
   const pass = scriptPass(s, fps)
@@ -451,9 +452,44 @@ export function reorderText(texts: TextScript[], id: string, to: 'up' | 'down'):
 
 // ---------- Splitting a script into blocks ----------
 
-export type SplitMode = 'lines' | 'paragraphs' | 'sentences' | 'words'
+export type SplitMode = 'lines' | 'paragraphs' | 'sentences' | 'words' | 'length'
 
-/** Splits pasted text into blocks: by line, by blank-line paragraph, by sentence, or every `n` words. */
+const chars = (t: string): number => [...t].length
+
+/**
+ * Packs a paragraph into pieces of at most `max` characters, breaking only between words (a word
+ * longer than `max` stays whole). Text without spaces (Chinese, Japanese…) breaks between the
+ * words `Intl.Segmenter` finds.
+ */
+function packWords(text: string, max: number): string[] {
+  const tokens: { t: string; sep: string }[] = []
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (chars(word) <= max || typeof Intl.Segmenter !== 'function') {
+      tokens.push({ t: word, sep: ' ' })
+      continue
+    }
+    let first = true
+    for (const seg of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(word)) {
+      tokens.push({ t: seg.segment, sep: first ? ' ' : '' })
+      first = false
+    }
+  }
+  const out: string[] = []
+  let cur = ''
+  for (const { t, sep } of tokens) {
+    if (cur && chars(cur) + chars(sep) + chars(t) > max) {
+      out.push(cur)
+      cur = t
+    } else cur = cur ? cur + sep + t : t
+  }
+  if (cur) out.push(cur)
+  return out
+}
+
+/**
+ * Splits pasted text into blocks: by line, by blank-line paragraph, by sentence, every `n` words,
+ * or ('length') paragraphs packed into blocks of at most `n` characters without splitting words.
+ */
 export function splitScript(text: string, mode: SplitMode, n = 8): string[] {
   const clean = text.replace(/\r\n?/g, '\n')
   let parts: string[]
@@ -469,6 +505,9 @@ export function splitScript(text: string, mode: SplitMode, n = 8): string[] {
         .replace(/\s*\n\s*/g, ' ')
         .split(/(?<=[.!?…]["'”’)]?)\s+(?=\S)/)
       break
+    case 'length':
+      parts = clean.split(/\n\s*\n/).flatMap((p) => packWords(p, Math.max(1, Math.floor(n))))
+      break
     default: {
       const all = clean.split(/\s+/).filter(Boolean)
       const size = Math.max(1, Math.floor(n))
@@ -477,6 +516,103 @@ export function splitScript(text: string, mode: SplitMode, n = 8): string[] {
     }
   }
   return parts.map((p) => p.trim()).filter(Boolean)
+}
+
+// ---------- Fitting scripts to time ----------
+
+/** Words per minute assumed for the too-short check when a script sets no reading speed. */
+export const DEFAULT_READING = 200
+
+/** Seconds a block needs to be read: its words at the script's reading speed (200 wpm unless set), at least half a second. */
+export function readableSeconds(s: Pick<TextScript, 'reading'>, b: TextBlock): number {
+  return Math.max(0.5, (words(b.text) * 60) / (s.reading && s.reading > 0 ? s.reading : DEFAULT_READING))
+}
+
+/** Lengths for `blocks` sharing `seconds` with `gap` between them: own lengths kept, the rest by text length or equally. */
+function share(blocks: TextBlock[], seconds: number, gap: number, weight: TextFit['weight']): number[] {
+  const own = blocks.reduce((n, b) => n + (b.duration && b.duration > 0 ? b.duration : 0), 0)
+  const free = blocks.filter((b) => !(b.duration && b.duration > 0))
+  const left = Math.max(0, seconds - Math.max(0, blocks.length - 1) * Math.max(0, gap) - own)
+  const w = (b: TextBlock): number => (weight === 'equal' ? 1 : Math.max(1, chars(b.text.trim())))
+  const total = free.reduce((n, b) => n + w(b), 0)
+  return blocks.map((b) => (b.duration && b.duration > 0 ? b.duration : total ? Math.max(1e-3, (left * w(b)) / total) : 1e-3))
+}
+
+/** The fit's range in montage seconds, or null when empty. */
+export function fitRange(f: TextFit, a: Arrangement): { from: number; to: number } | null {
+  const from = Math.max(0, f.from ?? 0)
+  const to = f.to !== undefined && f.to > 0 ? Math.min(a.duration, f.to) : a.duration
+  return to > from ? { from, to } : null
+}
+
+/**
+ * The script with its fit worked out for this montage: start and span from the range, block lengths
+ * (and starts, by scene) set. Other scripts are returned unchanged.
+ */
+export function fitScript(s: TextScript, a: Arrangement, fps: number): TextScript {
+  if (!s.fit || s.scene !== undefined || isScheduled(s) || !s.blocks.length) return s
+  const r = fitRange(s.fit, a)
+  if (!r) return { ...s, blocks: [] }
+  const base = { ...s, start: r.from, span: r.to - r.from, loop: undefined, repeat: undefined }
+  if (s.fit.mode === 'range') {
+    const d = share(s.blocks, r.to - r.from, s.gap, s.fit.weight)
+    return { ...base, blocks: s.blocks.map((b, i) => ({ ...b, duration: d[i], at: undefined })) }
+  }
+  const e = 0.5 / fps
+  const scenes = originalScenes(a).filter((x) => x.start >= r.from - e && x.start < r.to - e)
+  if (!scenes.length) return { ...s, blocks: [] }
+  const B = s.blocks.length
+  const S = scenes.length
+  const gap = Math.max(0, s.gap)
+  const out: TextBlock[] = []
+  for (let k = 0; k < Math.min(B, S); k++) {
+    const group = B <= S ? [s.blocks[k]] : s.blocks.slice(Math.floor((k * B) / S), Math.floor(((k + 1) * B) / S))
+    const sc = scenes[k]
+    const len = Math.min(sc.start + sc.duration, r.to) - sc.start
+    // The gap also separates the last block of a scene from the next scene's first.
+    const d = share(group, len - gap, gap, s.fit.weight)
+    let t = sc.start - r.from
+    group.forEach((b, j) => {
+      out.push({ ...b, at: t, duration: d[j] })
+      t += d[j] + gap
+    })
+  }
+  return { ...base, blocks: out }
+}
+
+/** Blocks (0-based) that never show, and those that show too briefly to read (`readableSeconds`). Repeating texts aren't checked. */
+export function scriptReport(s: TextScript, a: Arrangement, fps: number): { hidden: number[]; short: number[] } {
+  if (isScheduled(s)) return { hidden: [], short: [] }
+  const shortest = new Map<number, number>()
+  for (const c of scriptCues(s, a, fps)) shortest.set(c.block, Math.min(shortest.get(c.block) ?? Number.POSITIVE_INFINITY, c.f1 - c.f0))
+  const hidden: number[] = []
+  const short: number[] = []
+  s.blocks.forEach((b, i) => {
+    if (!b.text.trim()) return
+    const f = shortest.get(i)
+    if (f === undefined) hidden.push(i)
+    else if (f + 0.5 < readableSeconds(s, b) * fps) short.push(i)
+  })
+  return { hidden, short }
+}
+
+/** "Keep this timing": the fit's lengths and starts stored on the blocks, the fit removed. */
+export function bakeFit(s: TextScript, a: Arrangement, fps: number): TextScript {
+  if (!s.fit) return s
+  const f = fitScript(s, a, fps)
+  if (!f.blocks.length) return s
+  const { fit: _fit, ...rest } = f
+  return {
+    ...rest,
+    blocks: f.blocks.map((b) => ({ ...b, duration: Math.round(b.duration! * fps) / fps, ...(b.at !== undefined ? { at: Math.round(b.at * fps) / fps } : {}) }))
+  }
+}
+
+/** Deliberately drops the blocks that never show (nothing is dropped otherwise). */
+export function dropHiddenBlocks(s: TextScript, a: Arrangement, fps: number): TextScript {
+  const hidden = new Set(scriptReport(s, a, fps).hidden)
+  const blocks = s.blocks.filter((_, i) => !hidden.has(i))
+  return hidden.size && blocks.length ? { ...s, blocks } : s
 }
 
 // ---------- Subtitle files ----------

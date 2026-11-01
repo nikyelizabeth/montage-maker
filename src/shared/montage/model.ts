@@ -238,6 +238,22 @@ export interface TextScript {
    * `start`, for `span` (as before). Appearances are worked out from the rule, never stored.
    */
   schedule?: TextSchedule
+  /** The text as pasted or opened, before it was split into blocks (kept so it can be split again). */
+  source?: string
+  /**
+   * Fits the blocks to a time range or to scenes, worked out again whenever the montage changes
+   * (texts on the whole montage, without a repeat rule). Blocks with their own `duration` keep it.
+   */
+  fit?: TextFit
+}
+
+/** 'range': the blocks share the range (by text length unless 'equal'); 'scenes': spread over the original scenes in the range. */
+export interface TextFit {
+  mode: 'range' | 'scenes'
+  /** Montage seconds; unset: the start / the end of the montage. */
+  from?: number
+  to?: number
+  weight?: 'length' | 'equal'
 }
 
 /**

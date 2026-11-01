@@ -69,7 +69,7 @@ export function addTitle(): void {
 }
 
 /** A script from split blocks (or subtitle blocks with their own times), from the start. */
-export function addScript(name: string, blocks: Omit<TextBlock, 'id'>[]): void {
+export function addScript(name: string, blocks: Omit<TextBlock, 'id'>[], extra: Partial<TextScript> = {}): void {
   let id = ''
   const timed = blocks.some((b) => b.at !== undefined)
   editTexts(timed ? 'Import subtitles' : 'Add script', (texts) => {
@@ -87,7 +87,8 @@ export function addScript(name: string, blocks: Omit<TextBlock, 'id'>[]): void {
       gap: timed ? 0 : 0.2,
       fadeIn: timed ? undefined : 0.2,
       fadeOut: timed ? undefined : 0.2,
-      style: timed ? SUBTITLE_STYLE : { ...DEFAULT_STYLE, valign: 'bottom' }
+      style: timed ? SUBTITLE_STYLE : { ...DEFAULT_STYLE, valign: 'bottom' },
+      ...extra
     }
     return [...texts, t]
   })
@@ -95,9 +96,9 @@ export function addScript(name: string, blocks: Omit<TextBlock, 'id'>[]): void {
 }
 
 /** Replaces a script's blocks (from the split dialog). */
-export function replaceBlocks(id: string, blocks: Omit<TextBlock, 'id'>[]): void {
+export function replaceBlocks(id: string, blocks: Omit<TextBlock, 'id'>[], extra: Partial<TextScript> = {}): void {
   const ids = blockIds(blocks.length)
-  setText(id, { blocks: blocks.map((b, i) => ({ ...b, id: ids[i] })) }, 'Replace script text')
+  setText(id, { blocks: blocks.map((b, i) => ({ ...b, id: ids[i] })), ...extra }, 'Replace script text')
 }
 
 export const fmtSec = (s: number): string => `${(Math.round(s * 10) / 10).toFixed(1)} s`
