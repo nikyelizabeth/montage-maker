@@ -2700,6 +2700,32 @@ input.narrow {
   outline-color: var(--accent-2);
 }
 
+/* Adding and typing text on the preview (spec §21); editor only, never in exports. */
+.layer-handles.adding {
+  cursor: crosshair;
+  touch-action: none;
+}
+.draw-band {
+  position: absolute;
+  outline: 1.5px dashed var(--accent-2);
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.text-inplace {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  resize: none;
+  overflow: auto;
+  border: none;
+  outline: 1.5px solid var(--accent-2);
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.55);
+  white-space: pre-wrap;
+  z-index: 2;
+}
+
 /* Clicking panels in the preview (selected clip's cell, the card under the transport). */
 .layer-handles:focus-visible {
   outline: 2px solid var(--accent);

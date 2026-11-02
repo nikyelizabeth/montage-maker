@@ -4,8 +4,11 @@ import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../sha
 import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
 import { displayTitle } from '../../../shared/titles'
 import type { MediaItem, Project } from '../../../shared/types'
+import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/textPlace'
+import { activePreview } from '../preview/active'
 import { fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
-import { selectLayer, useLayerSelection } from '../store/layers'
+import { selectLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { addTextInPreview, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
 
 /** Something drawn over the panels at a point (an overlay layer or a text), top first. */
@@ -153,6 +156,26 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     choose({ frame: F, fx, fy, picks, at, hits }, at)
   }
 
+  /**
+   * Makes a text at the playhead (spec §21): in the panel under (fx, fy) when `scope` is 'panel' and
+   * a panel is there, else over the whole frame; a box of the default size centred on the point, or
+   * the box dragged to (tx, ty). Playback stops on the current frame first.
+   */
+  const addText = (fx: number, fy: number, scope: 'panel' | 'frame', to?: { fx: number; fy: number }): void => {
+    const eng = activePreview()
+    if (eng?.getState().playing) eng.pause()
+    const Fnow = Math.floor((eng?.now() ?? time) * fps + 1e-6)
+    const hit = scope === 'panel' ? hitPanels(effectiveArrangement(p), fps, W, H, gutter, Fnow, fx * W, fy * H)[0] : undefined
+    const panel: PreviewTextTarget | null = hit ? { target: 'panel', scene: hit.scene.id, panel: hit.panel.index } : null
+    const tf = panel ? targetFraction(p, panel) : null
+    const where: PreviewTextTarget = panel && tf ? panel : { target: 'frame' }
+    const t = tf ?? { x: 0, y: 0, w: 1, h: 1 }
+    const box = to ? boxFromDrag(fx, fy, to.fx, to.fy, t) : boxAtPoint(fx, fy, t, CLICK_BOX[where.target])
+    setCard(null)
+    clearSelection()
+    addTextInPreview(where, box, Fnow, t)
+  }
+
   /** The panel cell the keyboard starts from: the card's, else the selected clip's at the playhead. */
   const currentCell = (): { sceneIndex: number; cell: number } | null => {
     const pk = card?.picks.find((x) => x.kind === 'clip') as Extract<Pick, { kind: 'clip' }> | undefined
@@ -298,6 +321,16 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             )}
           </div>
         )}
+        <div className="panel-card-actions">
+          {hit && (
+            <button title={`Add a text at the playhead here, inside panel ${panelNo} of this scene (cut off at its edges). Type its words straight away.`} onClick={() => addText(c.fx, c.fy, 'panel')}>
+              Add text here <span className="muted small">(panel {panelNo})</span>
+            </button>
+          )}
+          <button title="Add a text at the playhead here, over the whole picture. Type its words straight away." onClick={() => addText(c.fx, c.fy, 'frame')}>
+            Add text here <span className="muted small">(whole frame)</span>
+          </button>
+        </div>
         {note && (
           <div className="small muted" role="status">
             {note}
@@ -343,5 +376,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onKey, outline, card: cardView, cardOpen: cardLive }
+  return { onPoint, onKey, addText, outline, card: cardView, cardOpen: cardLive }
 }

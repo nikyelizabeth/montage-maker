@@ -13,6 +13,7 @@ import {
   TITLE_STYLE,
   updateTexts
 } from '../../../shared/montage/text'
+import { newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
 import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
@@ -67,6 +68,79 @@ export function addTitle(): void {
     return [...texts, t]
   })
   if (id) selectLayer(id)
+}
+
+/** Where a text made in the preview goes: the whole frame, or one panel of a scene (cut off at its edges). */
+export type PreviewTextTarget = { target: 'frame' } | { target: 'panel'; scene: string; panel: number }
+
+/**
+ * A title made in the preview (spec §21) at output frame `F`, with its box (0..1 of the target);
+ * one undo step. It's selected (preview, Text panel, timeline) and its words open for editing.
+ */
+export function addTextInPreview(to: PreviewTextTarget, box: Frac, F: number, target: Frac): string {
+  let id = ''
+  editTexts('Add text', (texts, p) => {
+    const fps = p.render.fps
+    const scene = to.target === 'panel' ? p.arrangement.scenes.find((s) => s.id === to.scene) : undefined
+    if (to.target === 'panel' && !scene) return null
+    const { start, span } = scene ? newTextTiming(F, fps, scene.start, scene.duration) : newTextTiming(F, fps, 0, p.arrangement.duration)
+    id = newTextId(texts)
+    const t: TextScript = {
+      id,
+      name: 'Text',
+      kind: 'title',
+      ...(to.target === 'panel' ? { target: 'panel', scene: to.scene, panel: to.panel } : { target: 'frame' }),
+      start,
+      span,
+      ...box,
+      blocks: [{ id: 'b1', text: 'Your text' }],
+      perBlock: span,
+      gap: 0,
+      fadeIn: 0.5,
+      fadeOut: 0.5,
+      style: to.target === 'panel' ? { ...TITLE_STYLE, size: sizeForTarget(TITLE_STYLE.size, target) } : TITLE_STYLE
+    }
+    return [...texts, t]
+  })
+  if (id) {
+    selectLayer(id)
+    requestTextEdit(id)
+  }
+  return id
+}
+
+// ---- Editing a text's words in place on the preview ----
+
+let editRequest: { id: string; n: number } | null = null
+let editRequests = 0
+const editListeners = new Set<() => void>()
+
+/** Asks the preview to open its in-place editor on text `id` (after it's made there). */
+export function requestTextEdit(id: string): void {
+  editRequest = { id, n: ++editRequests }
+  for (const l of editListeners) l()
+}
+
+export const getTextEditRequest = (): { id: string; n: number } | null => editRequest
+
+export function useTextEditRequest(): { id: string; n: number } | null {
+  return useSyncExternalStore(
+    (cb) => {
+      editListeners.add(cb)
+      return () => editListeners.delete(cb)
+    },
+    () => editRequest
+  )
+}
+
+/** Sets the words of one block of a text (one undo step); nothing for locked texts or no change. */
+export function setBlockText(id: string, blockId: string, text: string): void {
+  editTexts('Edit text', (ts) => {
+    const t = ts.find((x) => x.id === id)
+    const b = t?.blocks.find((x) => x.id === blockId)
+    if (!t || !b || t.locked || b.text === text) return null
+    return updateTexts(ts, id, { blocks: t.blocks.map((x) => (x.id === blockId ? { ...x, text } : x)) })
+  })
 }
 
 /** A script from split blocks (or subtitle blocks with their own times), from the start. */

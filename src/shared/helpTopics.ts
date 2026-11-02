@@ -293,6 +293,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Titles & text',
         points: [
           'Add title puts a title over the montage, starting at the playhead.',
+          'On the preview: T+ (Add text), then click for a text box there or drag to draw one, in the panel clicked or over the whole picture; or "Add text here" on the card after clicking the picture. Double-click a selected text (or press Enter) to type its words in place: Enter adds a line, Ctrl+Enter or clicking elsewhere keeps them, Esc cancels.',
           'Insert title card… adds a card of its own; the montage gets longer by its length.',
           'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
           'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'

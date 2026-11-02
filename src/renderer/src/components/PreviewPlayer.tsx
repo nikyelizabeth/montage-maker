@@ -42,6 +42,9 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
   const [scale, setScale] = useState<PreviewScale>(0.5)
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
+  // "Add text" mode: the next click or drag on the picture makes a text (spec §21).
+  const [adding, setAdding] = useState(false)
+  const [addScope, setAddScope] = useState<'panel' | 'frame'>('panel')
 
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, scale)
@@ -71,13 +74,14 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
       if (ev.key === ' ' && ((ev.target as HTMLElement)?.tagName !== 'BUTTON' || inPlayer)) e.toggle()
       else if (ev.key === ',') e.step(-1)
       else if (ev.key === '.') e.step(1)
+      else if (ev.key === 'Escape' && adding) setAdding(false)
       else if (ev.key === 'Escape' && focus && !document.fullscreenElement) onFocus(false)
       else return
       ev.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focus, onFocus])
+  }, [focus, onFocus, adding])
 
   const s = st
   const fps = s?.fps ?? project.render.fps
@@ -98,7 +102,19 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
       <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
-        <LayerHandles project={project} time={time} canvas={canvas} onPoint={panels.onPoint} onKey={panels.onKey}>
+        <LayerHandles
+          project={project}
+          time={time}
+          canvas={canvas}
+          onPoint={panels.onPoint}
+          onKey={panels.onKey}
+          adding={adding}
+          onDraw={(a, b) => {
+            setAdding(false)
+            panels.addText(a.fx, a.fy, addScope, b ?? undefined)
+          }}
+          onAddingEnd={() => setAdding(false)}
+        >
           {panels.outline}
         </LayerHandles>
         {s?.buffering && (
@@ -152,6 +168,26 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
             </option>
           ))}
         </select>
+        <button
+          className="icon-btn"
+          aria-pressed={adding}
+          aria-label="Add text"
+          title={adding ? 'Leave Add text (Esc)' : 'Add text: then click the picture for a text box there, or drag to draw its box. It starts at the playhead; type its words straight away.'}
+          onClick={() => setAdding(!adding)}
+        >
+          T+
+        </button>
+        {adding && (
+          <select
+            aria-label="Add text in"
+            title="Where the new text goes: inside the panel you click (cut off at its edges, this scene only), or over the whole picture"
+            value={addScope}
+            onChange={(e) => setAddScope(e.target.value as 'panel' | 'frame')}
+          >
+            <option value="panel">In the panel clicked</option>
+            <option value="frame">Over the whole picture</option>
+          </select>
+        )}
         <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
           ⤢
         </button>

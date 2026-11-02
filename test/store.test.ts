@@ -158,3 +158,64 @@ test('preview Replace media: one undo step, timing kept, selection follows; a no
   store.redo()
   assert.deepEqual(store.getState().project, after)
 })
+
+test('preview Add text: one undo step, at the frame, in a panel or the frame; selected and opened for typing', async () => {
+  fresh()
+  const { addTextInPreview, getTextEditRequest, setBlockText } = await import('../src/renderer/src/store/texts')
+  const { getLayerSelection } = await import('../src/renderer/src/store/layers')
+  const before = store.getState().project
+  const fps = before.render.fps
+  const box = { x: 0.1, y: 0.2, w: 0.5, h: 0.2 }
+  const id = addTextInPreview({ target: 'frame' }, box, 2 * fps, { x: 0, y: 0, w: 1, h: 1 })
+  const p1 = store.getState().project
+  const t = p1.arrangement.texts!.find((x) => x.id === id)!
+  assert.equal(t.target, 'frame')
+  assert.equal(t.start, 2)
+  assert.equal(t.span, 4)
+  assert.deepEqual([t.x, t.y, t.w, t.h], [0.1, 0.2, 0.5, 0.2])
+  assert.equal(store.getState().undoLabel, 'Add text')
+  assert.equal(getLayerSelection(), id)
+  assert.equal(getTextEditRequest()?.id, id)
+
+  // In a panel of the last scene, timed from that scene's start.
+  const s = p1.arrangement.scenes.at(-1)!
+  const pi = s.panels.at(-1)!.index
+  const id2 = addTextInPreview({ target: 'panel', scene: s.id, panel: pi }, box, Math.round((s.start + 0.5) * fps), { x: 0.5, y: 0, w: 0.5, h: 1 })
+  const t2 = store.getState().project.arrangement.texts!.find((x) => x.id === id2)!
+  assert.deepEqual([t2.target, t2.scene, t2.panel], ['panel', s.id, pi])
+  assert.equal(t2.style.size, 110, 'half the frame keeps the full title size')
+  assert.ok(t2.start >= 0 && t2.start <= 0.5 + 1e-9 && t2.span! <= s.duration + 1e-9)
+  // A scene that's gone: nothing.
+  const p2 = store.getState().project
+  assert.equal(addTextInPreview({ target: 'panel', scene: 'nope', panel: 0 }, box, 0, box), '')
+  assert.equal(store.getState().project, p2)
+
+  // Typing in place: one step per edit; the same words or a locked text add none.
+  setBlockText(id, 'b1', 'Hello\nthere')
+  assert.equal(store.getState().project.arrangement.texts!.find((x) => x.id === id)!.blocks[0].text, 'Hello\nthere')
+  assert.equal(store.getState().undoLabel, 'Edit text')
+  const p3 = store.getState().project
+  setBlockText(id, 'b1', 'Hello\nthere')
+  assert.equal(store.getState().project, p3)
+  store.undo()
+  assert.equal(store.getState().project.arrangement.texts!.find((x) => x.id === id)!.blocks[0].text, 'Your text')
+  store.undo()
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+})
+
+test('preview typing never changes a locked text or other blocks', async () => {
+  fresh()
+  const { editTexts, setBlockText } = await import('../src/renderer/src/store/texts')
+  editTexts('seed text', () => [
+    { id: 'T1', name: 'S', kind: 'script', target: 'frame', start: 0, x: 0, y: 0, w: 1, h: 1, blocks: [{ id: 'b1', text: 'one' }, { id: 'b2', text: 'two' }], perBlock: 2, gap: 0, style: {} as never, fit: { mode: 'range' } },
+    { id: 'T2', name: 'L', kind: 'title', target: 'frame', start: 0, x: 0, y: 0, w: 1, h: 1, blocks: [{ id: 'b1', text: 'locked' }], perBlock: 2, gap: 0, style: {} as never, locked: true }
+  ])
+  setBlockText('T1', 'b2', 'TWO')
+  const ts = store.getState().project.arrangement.texts!
+  assert.deepEqual(ts[0].blocks, [{ id: 'b1', text: 'one' }, { id: 'b2', text: 'TWO' }])
+  assert.deepEqual(ts[0].fit, { mode: 'range' }, 'not refitted or resplit')
+  const p = store.getState().project
+  setBlockText('T2', 'b1', 'changed')
+  assert.equal(store.getState().project, p)
+})

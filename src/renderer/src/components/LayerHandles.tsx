@@ -1,12 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { layerFrames, layerItem } from '../../../shared/montage/layers'
 import { parseResolution } from '../../../shared/montage/layouts'
-import type { Layer, TextScript } from '../../../shared/montage/model'
-import { cueAt, SAFE_AREAS, scriptCues } from '../../../shared/montage/text'
+import type { Layer, TextScript, TextStyle } from '../../../shared/montage/model'
+import { cueAt, placeTexts, SAFE_AREAS, scriptCues, textScale } from '../../../shared/montage/text'
+import type { Frac } from '../../../shared/montage/textPlace'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { setLayer, targetFraction, useLayerSelection } from '../store/layers'
-import { setText, useSafeAreas } from '../store/texts'
+import { getState } from '../store/project'
+import { setBlockText, setText, useSafeAreas, useTextEditRequest } from '../store/texts'
+import { fontCss } from '../text/draw'
 import type { Cover } from './PreviewPanels'
 
 interface Props {
@@ -18,6 +21,12 @@ interface Props {
   /** A click on the picture at (fx, fy), 0..1, with the texts and overlays covering that point (top first). */
   onPoint: (fx: number, fy: number, covers: Cover[], e: { altKey: boolean }) => void
   onKey: (e: React.KeyboardEvent) => void
+  /** "Add text" mode: the next click or drag on the picture makes a text instead of selecting. */
+  adding?: boolean
+  /** A click (b null) or drag from a to b in add-text mode, points 0..1 of the picture. */
+  onDraw?: (a: { fx: number; fy: number }, b: { fx: number; fy: number } | null) => void
+  /** Esc in add-text mode. */
+  onAddingEnd?: () => void
   /** Drawn under the selected box (selected panels' outlines). */
   children?: React.ReactNode
 }
@@ -27,7 +36,22 @@ type Boxed = { kind: 'layer'; item: Layer } | { kind: 'text'; item: TextScript }
 
 type Drag = { kind: 'move' | 'size'; id: number; x0: number; y0: number; start: Boxed; w: number; h: number; moved: boolean }
 
+/** The words of one block being typed over its box (box 0..1 of the picture). */
+interface Editing {
+  id: string
+  blockId: string
+  name: string
+  text: string
+  box: Frac
+  style: TextStyle
+}
+
 let dragIds = 0
+
+/** A second press on the selected text within this time is a double-click (opens the editor). */
+const DOUBLE_MS = 350
+/** A press that moves less than this (CSS pixels) in add-text mode is a click. */
+const DRAW_CLICK_PX = 4
 
 /**
  * Everything the preview picks from: the selected overlay's or text's box (drag inside to move it,
@@ -36,11 +60,25 @@ let dragIds = 0
  * first, as they're drawn on top) to select one of them or the clip underneath. Starting a move
  * or resize pauses playback on the current frame. Optional title- and action-safe guides.
  */
-export function LayerHandles({ project: p, time, canvas, onPoint, onKey, children }: Props): React.JSX.Element | null {
+export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding = false, onDraw, onAddingEnd, children }: Props): React.JSX.Element | null {
   const sel = useLayerSelection()
   const safe = useSafeAreas()
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
+  const pending = useRef<number | null>(null)
+  const drawing = useRef<{ x0: number; y0: number; moved: boolean } | null>(null)
+  const [band, setBand] = useState<Frac | null>(null)
+  const [editing, setEditingState] = useState<Editing | null>(null)
+  const editRef = useRef<Editing | null>(null)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const noteTimer = useRef<number | null>(null)
+  const editReq = useTextEditRequest()
+  const handledReq = useRef(editReq?.n ?? 0)
+  const setEditing = (e: Editing | null): void => {
+    editRef.current = e
+    setEditingState(e)
+  }
   const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 })
   const [W, H] = parseResolution(p.render.resolution)
   useLayoutEffect(() => {
@@ -93,10 +131,159 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, childre
     }
     onPoint(fx, fy, covers, { altKey })
   }
+  /** A client point as 0..1 of the picture (clamped). */
+  const fracAt = (clientX: number, clientY: number): { fx: number; fy: number } | null => {
+    const r = root.current?.getBoundingClientRect()
+    if (!r || !r.width || !r.height) return null
+    return { fx: Math.min(1, Math.max(0, (clientX - r.left) / r.width)), fy: Math.min(1, Math.max(0, (clientY - r.top) / r.height)) }
+  }
+
+  const flash = (msg: string): void => {
+    setNote(msg)
+    if (noteTimer.current) window.clearTimeout(noteTimer.current)
+    noteTimer.current = window.setTimeout(() => setNote(null), 4000)
+  }
+  const cancelPending = (): void => {
+    if (pending.current) window.clearTimeout(pending.current)
+    pending.current = null
+  }
+  useEffect(
+    () => () => {
+      cancelPending()
+      if (noteTimer.current) window.clearTimeout(noteTimer.current)
+    },
+    []
+  )
+
+  /**
+   * Opens the editor over text `id` for the block showing at the playhead (spec §21); playback
+   * stops on the current frame. Locked texts and appearances with their own wording say why not.
+   */
+  const openEditor = (id: string): void => {
+    const proj = getState().project
+    const t = proj.arrangement.texts?.find((x) => x.id === id)
+    if (!t || t.hidden) return
+    if (t.locked) {
+      flash(`"${t.name}" is locked for editing. Unlock it in the Text panel to change its words.`)
+      return
+    }
+    const eng = activePreview()
+    if (eng?.getState().playing) eng.pause()
+    const fps = proj.render.fps
+    const [PW, PH] = parseResolution(proj.render.resolution)
+    const Fnow = Math.floor((eng?.now() ?? time) * fps + 1e-6)
+    let block = -1
+    let box: Frac | null = null
+    for (const pt of placeTexts(proj)) {
+      if (pt.script.id !== id) continue
+      const c = cueAt(pt.cues, Fnow)
+      if (!c) continue
+      if (pt.script.blocks[c.block]?.text !== t.blocks[c.block]?.text) {
+        flash('This appearance has its own wording. Change it in the Text panel (Repeat list).')
+        return
+      }
+      block = c.block
+      box = { x: pt.box.x / PW, y: pt.box.y / PH, w: pt.box.w / PW, h: pt.box.h / PH }
+      break
+    }
+    if (!box && t.blocks.length === 1) {
+      // Not on screen at this frame (or empty): a single block can still be typed in its own box.
+      const tf = targetFraction(proj, t)
+      if (tf) {
+        block = 0
+        box = { x: tf.x + t.x * tf.w, y: tf.y + t.y * tf.h, w: t.w * tf.w, h: t.h * tf.h }
+      }
+    }
+    if (!box || block < 0) {
+      flash('This text isn\'t showing at the playhead. Move the playhead to the block you want to change.')
+      return
+    }
+    const b = t.blocks[block]
+    setEditing({ id, blockId: b.id, name: t.name, text: b.text, box, style: t.style })
+  }
+
+  /** Closes the editor, keeping the words (one undo step when they changed) or not. */
+  const finish = (keep: boolean, refocus: boolean): void => {
+    const e = editRef.current
+    if (!e) return
+    setEditing(null)
+    if (keep) setBlockText(e.id, e.blockId, e.text)
+    if (refocus) root.current?.focus({ preventScroll: true })
+  }
+
+  // A text just made in the preview opens straight away for typing.
+  useEffect(() => {
+    if (!editReq || editReq.n === handledReq.current) return
+    handledReq.current = editReq.n
+    openEditor(editReq.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editReq])
+
+  useEffect(() => {
+    if (!editing) return
+    const a = area.current
+    a?.focus({ preventScroll: true })
+    a?.select()
+    // Only when an editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id, editing?.blockId])
+
   const pick = (e: React.PointerEvent): void => {
     if (e.button !== 0) return
     root.current?.focus({ preventScroll: true })
+    if (adding) {
+      e.preventDefault()
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      drawing.current = { x0: e.clientX, y0: e.clientY, moved: false }
+      return
+    }
     pickAt(e.clientX, e.clientY, e.altKey)
+  }
+  const drawMove = (e: React.PointerEvent): void => {
+    const d = drawing.current
+    if (!d) return
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAW_CLICK_PX) return
+    d.moved = true
+    const a = fracAt(d.x0, d.y0)
+    const b = fracAt(e.clientX, e.clientY)
+    if (a && b) setBand({ x: Math.min(a.fx, b.fx), y: Math.min(a.fy, b.fy), w: Math.abs(a.fx - b.fx), h: Math.abs(a.fy - b.fy) })
+  }
+  const drawEnd = (e: React.PointerEvent): void => {
+    const d = drawing.current
+    if (!d) return
+    drawing.current = null
+    setBand(null)
+    if (e.type !== 'pointerup') return
+    const a = fracAt(d.x0, d.y0)
+    if (a) onDraw?.(a, d.moved ? fracAt(e.clientX, e.clientY) : null)
+  }
+
+  const key = (e: React.KeyboardEvent): void => {
+    if (adding && e.key === 'Escape') {
+      e.preventDefault()
+      onAddingEnd?.()
+      return
+    }
+    if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && selected?.kind === 'text') {
+      e.preventDefault()
+      openEditor(selected.item.id)
+      return
+    }
+    onKey(e)
+  }
+
+  /** Keys in the editor stay there (no global shortcuts), except Esc, Ctrl+Enter, and save/lock after keeping the words. */
+  const editorKey = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      finish(false, true)
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault()
+      e.stopPropagation()
+      finish(true, true)
+    } else if (e.ctrlKey && !e.altKey && (e.key.toLowerCase() === 's' || e.key.toLowerCase() === 'l')) finish(true, false)
+    else e.stopPropagation()
   }
 
   const t = selected ? targetFraction(p, selected.item) : null
@@ -106,9 +293,16 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, childre
     e.stopPropagation()
     e.preventDefault()
     root.current.focus({ preventScroll: true })
+    if (selected.kind === 'text' && kind === 'move' && pending.current) {
+      // The second press of a double-click on the selected text: edit its words.
+      cancelPending()
+      openEditor(selected.item.id)
+      return
+    }
     if (selected.item.locked) {
       // A locked box can't move; a click on it still picks what's underneath.
-      pickAt(e.clientX, e.clientY, false)
+      if (selected.kind === 'text') laterPick(e.clientX, e.clientY)
+      else pickAt(e.clientX, e.clientY, false)
       return
     }
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
@@ -148,22 +342,43 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, childre
   const end = (e: React.PointerEvent): void => {
     const d = drag.current
     drag.current = null
-    // A click on the selected box without dragging: the next thing down at that point.
-    if (d && !d.moved && e.type === 'pointerup' && d.kind === 'move') pickAt(e.clientX, e.clientY, false)
+    // A click on the selected box without dragging: the next thing down at that point (for a text,
+    // once it's clear the click isn't the first half of a double-click).
+    if (d && !d.moved && e.type === 'pointerup' && d.kind === 'move') {
+      if (d.start.kind === 'text') laterPick(e.clientX, e.clientY)
+      else pickAt(e.clientX, e.clientY, false)
+    }
+  }
+  function laterPick(x: number, y: number): void {
+    cancelPending()
+    pending.current = window.setTimeout(() => {
+      pending.current = null
+      pickAt(x, y, false)
+    }, DOUBLE_MS)
   }
 
-  const item = selected?.item
+  const item = adding || editing ? undefined : selected?.item
   const rotation = selected?.kind === 'layer' ? selected.item.rotation : undefined
+  // The editor's type follows the drawn text: output pixels scaled to the picture on screen.
+  const shown = W > 0 ? box.width / W : 0
   return (
     <div
-      className="layer-handles"
+      className={`layer-handles ${adding ? 'adding' : ''}`}
       ref={root}
       style={box}
       tabIndex={0}
       role="application"
-      aria-label="Preview picture. Click a panel to select its clip, or a text or overlay. Arrow keys move between panels, Enter shows the selection's actions, Esc closes them."
+      aria-label={
+        adding
+          ? 'Add text: click for a text box here, or drag to draw its box. Esc leaves.'
+          : 'Preview picture. Click a panel to select its clip, or a text or overlay. Arrow keys move between panels, Enter shows the selection\'s actions or edits a selected text\'s words, Esc closes them.'
+      }
+      title={adding ? 'Click to add a text here, or drag to draw its box (Esc to cancel)' : undefined}
       onPointerDown={pick}
-      onKeyDown={onKey}
+      onPointerMove={drawMove}
+      onPointerUp={drawEnd}
+      onPointerCancel={drawEnd}
+      onKeyDown={key}
       onContextMenu={(e) => e.preventDefault()}
     >
       {safe && (
@@ -183,7 +398,11 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, childre
             height: `${item.h * t.h * 100}%`,
             transform: rotation ? `rotate(${rotation}deg)` : undefined
           }}
-          title={item.locked ? `${item.name} (locked)` : `${item.name}: drag to move, drag the corner to resize${selected!.kind === 'layer' ? ' (Shift: free)' : ''}`}
+          title={
+            item.locked
+              ? `${item.name} (locked)`
+              : `${item.name}: drag to move, drag the corner to resize${selected!.kind === 'layer' ? ' (Shift: free)' : '; double-click or Enter to edit its words'}`
+          }
           onPointerDown={begin('move')}
           onPointerMove={moveTo}
           onPointerUp={end}
@@ -192,8 +411,38 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, childre
           {!item.locked && <span className="layer-corner" aria-hidden onPointerDown={begin('size')} onPointerMove={moveTo} onPointerUp={end} onPointerCancel={end} />}
         </div>
       )}
+      {band && <div className="draw-band" style={pctBox(band)} aria-hidden />}
+      {editing && (
+        <textarea
+          ref={area}
+          className="text-inplace"
+          style={{
+            ...pctBox(editing.box),
+            font: fontCss(editing.style, textScale(W, H) * shown),
+            lineHeight: editing.style.lineHeight,
+            color: editing.style.color,
+            textAlign: editing.style.align,
+            textTransform: editing.style.uppercase ? 'uppercase' : undefined
+          }}
+          aria-label={`Words of ${editing.name}`}
+          title="Type the words. Enter: new line. Ctrl+Enter or click elsewhere: keep. Esc: cancel."
+          value={editing.text}
+          spellCheck
+          onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+          onKeyDown={editorKey}
+          onBlur={() => finish(true, false)}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      )}
+      {note && (
+        <div className="preview-badge" role="status">
+          {note}
+        </div>
+      )}
     </div>
   )
 }
+
+const pctBox = (b: Frac): React.CSSProperties => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
 
 const inset = (m: number): React.CSSProperties => ({ left: `${m * 100}%`, top: `${m * 100}%`, right: `${m * 100}%`, bottom: `${m * 100}%` })
