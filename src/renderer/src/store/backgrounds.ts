@@ -42,6 +42,26 @@ export function setBackground(
   )
 }
 
+const focusSubs = new Set<(t: BgTarget) => void>()
+/** A request made while no Effects panel was shown (its section closed): delivered when one mounts. */
+let pendingFocus: BgTarget | null = null
+
+/** Asks the Effects panel to show the background card of `t` (from the timeline's Backgrounds band). */
+export function focusBackground(t: BgTarget): void {
+  if (!focusSubs.size) pendingFocus = t
+  focusSubs.forEach((fn) => fn(t))
+}
+
+export function onFocusBackground(fn: (t: BgTarget) => void): () => void {
+  focusSubs.add(fn)
+  if (pendingFocus) {
+    const t = pendingFocus
+    pendingFocus = null
+    fn(t)
+  }
+  return () => focusSubs.delete(fn)
+}
+
 /** Probes files picked for backgrounds (pictures, GIFs, videos). Returns readable items and files that failed. */
 export async function pickBackgroundFiles(multi: boolean): Promise<{ items: MediaItem[]; failed: string[] }> {
   const paths = await window.api.pickFiles('media')

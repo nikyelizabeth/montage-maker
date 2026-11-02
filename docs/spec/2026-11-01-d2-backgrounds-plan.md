@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B7 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B8 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -253,3 +253,11 @@ B7 (2026-11-01):
 - The "Add title card" button became "Add scene…" in the Titles section (kinds Title card / Intro / Outro / Break / Empty scene); Quick mode has Add intro / Add outro beside it. The timeline's Scenes row (shown with 2+ scenes) has Add scene before/after (empty 3 s scene, inheriting) and Remove this inserted scene, Advanced only.
 - Intro and outro carry a scene-transition override at their own scope (fade through black, 1 s): it plays when a scene comes before them (always for an outro; for a second intro); the first scene of a montage has no incoming transition, so an intro at the start shows its title's 0.4 s fade-in only.
 - Panel files (`panelProject`) show inserted scenes with panels as their plain background (their panels belong to the whole frame); the estimate counts their panels (`!card || panels.length`).
+
+B8 (2026-11-01):
+- The band reads the resolved arrangement through a pure `backgroundBand` (`shared/montage/bgBand.ts`), not a separate resolver: blocks are the resolved `Scene.bg` items; a scene without items shows one "none" block that selects the scope deciding it (its own Off, else the montage).
+- "Change source" is per item ("Use a colour here…" / "Use a file here…" write `overrides[unit].source`; "Back to the picked background"); changing the rule's own sources stays in the card ("Edit … background"). "Own filter" is a second menu in the same place (the context menu has no submenus), one filter as in the card.
+- Reshuffle this item / this scene needed a narrower reshuffle: `ReshuffleScope` `{kind:'background', units}` re-picks only background scope keys of those units (the Picker's `fresh` test also receives the scope key), so a scene's clip filters and transitions keep their picks.
+- Filmstrip = the file's one thumbnail repeated, only at ≥ 100 px/s (one thumbnail per file exists; at fitted zoom one thumbnail plus the name).
+- Click on a block opens its card through `focusBackground` (Effects switches scope and scene, the section opens), rather than a selection the Effects panel follows.
+- The band is shown in both modes (Quick: view and click to the montage card; editing from the menu and boundary drags only in Advanced).

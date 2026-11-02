@@ -297,6 +297,17 @@ function item(unit: string, scope: string, f0: number, f1: number, u0: number, s
   }
 }
 
+/** The rule with the change of one item (unit id) set, or removed (`null` or nothing left in it). */
+export function withOverride(rule: BackgroundRule, unit: string, o: BgItemOverride | null): BackgroundRule {
+  const overrides = { ...(rule.overrides ?? {}) }
+  const clean = o ? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as BgItemOverride) : null
+  if (clean && Object.keys(clean).length) overrides[unit] = clean
+  else delete overrides[unit]
+  const next: BackgroundRule = { ...rule, overrides }
+  if (!Object.keys(overrides).length) delete next.overrides
+  return next
+}
+
 /**
  * Source seconds a video or GIF background shows `elapsed` seconds after f0 (looping, trimming or
  * freezing at `duration`); null after a trimmed end (the base colour shows).

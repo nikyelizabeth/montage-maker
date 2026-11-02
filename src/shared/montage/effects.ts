@@ -201,8 +201,8 @@ interface Track {
 export interface ResolveOptions {
   /** Batch video: later videos of a batch derive their picks from seed + batch and ignore saved ones. */
   batch?: number
-  /** Units to pick again (Reshuffle), with a fresh salt. */
-  fresh?: (unit: string) => boolean
+  /** Units to pick again (Reshuffle), with a fresh salt; `scope` is the pick's scope key. */
+  fresh?: (unit: string, scope: string) => boolean
   salt?: number
 }
 
@@ -255,7 +255,7 @@ class Picker {
     const tk = this.tracks.get(`${scope}|${track}`) ?? { unit: '', pick: -1, count: 0, last: -1 }
     const hash = this.hashOf(hashOf)
     let pick: number | undefined
-    const fresh = this.opts.fresh?.(unit) ?? false
+    const fresh = this.opts.fresh?.(unit, scope) ?? false
     if (!this.opts.batch && !fresh) {
       const saved = this.state?.picks?.[scope]
       if (saved && saved.rule !== hash) this.stale.add(scope)
@@ -534,15 +534,25 @@ export function copyPicks(a: Arrangement, from: string, to: string): void {
   for (const e of Object.values(picks)) if (from in e.at) e.at[to] = e.at[from]
 }
 
-/** What a reshuffle covers: everything, one scene, one panel in a scene, or some clips. */
-export type ReshuffleScope = { kind: 'project' } | { kind: 'scene'; scene: string } | { kind: 'panel'; scene: string; panel: string } | { kind: 'clips'; clips: string[] }
+/** What a reshuffle covers: everything, one scene, one panel in a scene, some clips, or some background items (unit ids). */
+export type ReshuffleScope =
+  | { kind: 'project' }
+  | { kind: 'scene'; scene: string }
+  | { kind: 'panel'; scene: string; panel: string }
+  | { kind: 'clips'; clips: string[] }
+  | { kind: 'background'; units: string[] }
 
 /**
  * Whether a unit is picked again by a reshuffle: clips (their filters and the transition into
  * them), scenes (scene-wide filters and the transition into the scene) and, for whole scenes,
  * their interval units.
  */
-export function reshuffleTest(a: Arrangement, scope: ReshuffleScope): (unit: string) => boolean {
+export function reshuffleTest(a: Arrangement, scope: ReshuffleScope): (unit: string, key?: string) => boolean {
+  if (scope.kind === 'background') {
+    // Only background picks (the item, its filter, transition in and presets) of these units.
+    const only = new Set(scope.units)
+    return (unit, key) => only.has(unit) && !!key && key.startsWith('background')
+  }
   const units = new Set<string>()
   const scenes = new Set<string>()
   if (scope.kind === 'clips') for (const id of scope.clips) units.add(id)

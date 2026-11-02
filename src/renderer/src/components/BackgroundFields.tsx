@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { BackgroundRule, BgEnd, BgFit, BgItem, BgItemOverride, BgSource, BgUnit } from '../../../shared/montage/background'
+import { withOverride, type BackgroundRule, type BgEnd, type BgFit, type BgItem, type BgItemOverride, type BgSource, type BgUnit } from '../../../shared/montage/background'
 import { effectiveArrangement, effectiveAt, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Scene } from '../../../shared/montage/model'
 import { insertedLabel } from '../../../shared/montage/scenes'
@@ -487,15 +487,7 @@ function ItemOverrides({
   for (const s of a.scenes) for (const it of s.bg ?? []) if (it.scope === scopeId && !seen.has(it.unit)) seen.add(it.unit), items.push({ it, scene: s })
   if (!items.length) return null
   const shown = items.slice(0, 100)
-  const put = (unit: string, o: BgItemOverride | null, coalesce?: boolean): void => {
-    const overrides = { ...(rule.overrides ?? {}) }
-    const clean = o ? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as BgItemOverride) : null
-    if (clean && Object.keys(clean).length) overrides[unit] = clean
-    else delete overrides[unit]
-    const next: BackgroundRule = { ...rule, overrides }
-    if (!Object.keys(overrides).length) delete next.overrides
-    set(next, coalesce)
-  }
+  const put = (unit: string, o: BgItemOverride | null, coalesce?: boolean): void => set(withOverride(rule, unit, o), coalesce)
   const what = (it: BgItem): string => (it.source === null ? 'Base colour' : it.source.kind === 'color' ? it.source.color : (displayTitle(p.layerMedia?.find((m) => m.id === (it.source as { sourceId: string }).sourceId)) || 'File'))
   const unitName = (it: BgItem, s: Scene): string =>
     it.unit.startsWith('i') ? `Interval ${Number(it.unit.slice(1)) + 1}` : it.unit.startsWith('c:') ? `Clip change` : sceneName(p, s)

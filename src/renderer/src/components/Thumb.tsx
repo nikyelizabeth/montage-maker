@@ -22,6 +22,9 @@ const subscribeLock = (fn: () => void): (() => void) => {
   return () => lockSubs.delete(fn)
 }
 
+/** Called when protected thumbnails are dropped (other caches of them drop theirs too). */
+export const onProtectedThumbsForgotten = subscribeLock
+
 /** Protected folders locked: their thumbnails are dropped and asked for again (refused while locked). */
 export function forgetProtectedThumbs(): void {
   for (const k of [...cache.keys()]) if (isProtectedPath(k)) cache.delete(k)

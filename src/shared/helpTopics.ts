@@ -309,6 +309,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Backgrounds in the timeline',
+        points: [
+          'The Bgs row under the scenes shows each background: colours as swatches, files with a thumbnail, hatched where the base colour shows. Darker parts are hidden by the panels.',
+          'Click a background to open its settings (the montage’s or the scene’s). Click the row’s label to fold it.',
+          'Right-click a background to give just that one its own colour, file or filter, skip it, reshuffle it or its scene, or switch its sound.',
+          'With a new background every few seconds, drag the start of one to move that change (less than half the interval either way). Per-scene and per-clip backgrounds follow their scene or clip.'
+        ]
+      },
+      {
         heading: 'Files, protection and older versions',
         points: [
           'Background files are kept with the overlay files of the project and relinked like them.',

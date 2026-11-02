@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { onFocusBackground } from '../store/backgrounds'
 import {
   effectiveAt,
   linkedPanels,
@@ -166,6 +167,17 @@ function reshuffleButton(scope: ReshuffleScope, label: string, p: Project): Reac
  */
 export function EffectsPanel({ project: p, compact, saved, onSaved }: { project: Project; compact?: boolean; saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const [level, setLevel] = useState<Level>('project')
+  // The timeline's Backgrounds band opens the card of an item's scope here.
+  const [focus, setFocus] = useState<{ scene: string } | null>(null)
+  useEffect(
+    () =>
+      onFocusBackground((t) => {
+        if (t.level === 'project' || compact) return setLevel('project')
+        setLevel('scene')
+        setFocus({ scene: t.scene })
+      }),
+    [compact]
+  )
   const multi = p.arrangement.scenes.length > 1
   const projectCats: EffectCategory[] = compact
     ? ['background', 'filter', 'transition', ...(multi ? (['sceneTransition'] as const) : [])]
@@ -204,17 +216,32 @@ export function EffectsPanel({ project: p, compact, saved, onSaved }: { project:
           {compact && <p className="hint small">Scenes, panels and single clips can override these in Advanced mode.</p>}
         </>
       ) : (
-        <SceneScopes project={p} level={level} saved={saved} onSaved={onSaved} />
+        <SceneScopes project={p} level={level} saved={saved} onSaved={onSaved} focus={focus} />
       )}
     </div>
   )
 }
 
-function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; level: 'scene' | 'panel'; saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
+function SceneScopes({
+  project: p,
+  level,
+  saved,
+  onSaved,
+  focus
+}: {
+  project: Project
+  level: 'scene' | 'panel'
+  saved: FilterPreset[]
+  onSaved: (list: FilterPreset[]) => void
+  focus?: { scene: string } | null
+}): React.JSX.Element {
   const a = p.arrangement
   const preview = usePreviewState()
   const selection = useSelection()
-  const [pickedScene, setPickedScene] = useState<string | null>(null)
+  const [pickedScene, setPickedScene] = useState<string | null>(focus?.scene ?? null)
+  useEffect(() => {
+    if (focus) setPickedScene(focus.scene)
+  }, [focus])
   const [pickedPanel, setPickedPanel] = useState<string | null>(null)
   const anchor = (selection.anchor ?? [...selection.keys][0] ?? '').split('/')
   // Follows the selected clip, else the playhead, until a scene is chosen here.
