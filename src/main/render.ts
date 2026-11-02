@@ -26,6 +26,7 @@ import { renderCacheDir } from './storage'
 import { renderDirs } from './privateRender'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
+import { sceneBaseColor } from '../shared/montage/background'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
@@ -260,9 +261,10 @@ function segmentKey(
   return createHash('sha1').update(parts.join('\n')).digest('hex')
 }
 
-function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined): Look {
+/** `background`: the scene's one colour (`sceneBaseColor`), which pads the panel's pictures. */
+function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined, background: string): Look {
   const f = panelFraming(s, cfg)
-  return { cw: rect.w, ch: rect.h, ...f, letterbox: s.letterbox === 'blur' ? 'blur' : 'color', background: validColor(s.background) }
+  return { cw: rect.w, ch: rect.h, ...f, letterbox: s.letterbox === 'blur' ? 'blur' : 'color', background: validColor(background) }
 }
 
 const sameLook = (a: Look, b: Look): boolean =>
@@ -287,7 +289,8 @@ function planScene(
   const scene = arrangement.scenes[index]
   const timeline = sceneTimeline(arrangement, byId, index)
   const rects = panelRects(scene.layout, W, H, gutterPx(s, W, H))
-  const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel]))
+  const base = sceneBaseColor(scene, s.background)
+  const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel], base))
   const laneIndex = new Map(timeline.lanes.map((l, i) => [l.panel, i]))
   const owner = new Map<number, number>()
   timeline.lanes.forEach((l, i) => {
@@ -580,7 +583,7 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   const sources = [...laneFiles.keys()]
   const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
   const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
-  const background = validColor(sc.scene.card?.color ?? s.background)
+  const background = sceneBaseColor(sc.scene, s.background)
   // Whole-picture filters, before overlays and texts are laid over it.
   const fl = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
   if (!lanes.length) {
@@ -815,6 +818,8 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
     sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
     ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
+    // Only when a background rule changed the scene's colour, so existing keys stay the same.
+    ...(sceneBaseColor(sc.scene, s.background) !== validColor(sc.scene.card?.color ?? s.background) ? [['base', sceneBaseColor(sc.scene, s.background)]] : []),
     ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : []),
     ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : [])
   ])

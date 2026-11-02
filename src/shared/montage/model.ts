@@ -1,5 +1,6 @@
 import type { AudioTrack, Eq, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 import type { EffectScopes, EffectState, FilterStep } from './effects'
+import type { BgItem } from './background'
 import type { DynamicLook } from './filters'
 
 /**
@@ -128,14 +129,28 @@ export interface Scene {
   frameLook?: FilterStep[]
   /** Effect settings of this scene (overrides of the project's). */
   effects?: EffectScopes
-  /** An inserted title card: no panels, a plain background, and texts that belong to the scene. */
+  /**
+   * A scene the user inserted (intro, outro, break; read it through `isInserted`). The persisted
+   * marker keeps its old name so 1.2 keeps such scenes in place and shows their colour.
+   */
   card?: TitleCard
+  /** The length was set by hand (stretched): a single scene no longer follows its longest lane. */
+  fixed?: boolean
+  /** Resolved only (`effectiveArrangement`): the background items of this scene, in time order. */
+  bg?: BgItem[]
 }
 
 export interface TitleCard {
-  /** #rrggbb background. */
+  /** #rrggbb background: the scene's colour, and the fallback older versions show. */
   color: string
+  /** What the scene was made as (labels and help). */
+  template?: 'intro' | 'outro' | 'break'
+  /** Phase E: a scene the app owns (kept and preserved; nothing reads it yet). */
+  owner?: { by: 'app'; entitlement: string; lock: ('remove' | 'move' | 'edit')[] }
 }
+
+/** Whether a scene was inserted by the user (intro, outro, break) rather than generated. */
+export const isInserted = (s: Scene): boolean => !!s.card
 
 /** The resolved montage: what plays where and when. Saved so reopening never reshuffles. */
 export interface Arrangement {

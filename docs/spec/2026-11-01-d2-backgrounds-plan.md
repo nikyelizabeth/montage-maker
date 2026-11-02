@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: for product-owner approval (senior-engineer review folded in, §10). No code yet. Build tasks are queued only after approval of this plan and the answers to §9.
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -197,3 +197,13 @@ Blockers (all folded in):
 
 Recommendations accepted: no covered-range skipping in export v1 (preview-only pause); whole-montage resolution order; clip-unit minimum length and tie rules; `continueLane` computed once per drag and extracted from the generator; whole-arrangement snapshot re-apply for stretch undo; roll's effect on the next scene's offset and texts defined; orphan override cleanup; `requires` added in `normalizeProject`; write `card.color` fallback for inserted scenes; document `Scene.fixed` ignored by 1.2, strict-mode preview limitation, `originalScenes` exclusion.
 Deferred: none. Still to measure: slice-padding cost at 64 panels (B3 spike).
+
+## Changes during build
+B1 (2026-11-01):
+- `backgroundTimeline(picker, scenes, projectRule, fps)` runs inside `resolveEffects` with its Picker instead of a separate `(project, arrangement, batch)` resolver: saved picks, stale handling, batch seeds, Reshuffle and memoisation (`resolvedFor`) come for free, and the result is on the resolved scene as `Scene.bg?: BgItem[]` (absent on the base colour), like `frameLook`. `coverage(scene, ctx)` is a separate pure function (it needs media sizes and panel framing).
+- `BgItem` gains `scope` and `u0` (the unit's start frame; `inPoint` = `in` + time since `u0`); `BackgroundRule` gains `minLength` (clip units, default 1 s; not in the pick hash). `bgSourceTime` gives the source time for loop/trim/freeze.
+- Interval `shift` is clamped to less than half an interval so boundaries stay ordered.
+- Inserted scenes take only their own scene rule (project rule ignored); without one they show `card.color` (identical output for title cards). B7 will need an explicit marker for new scenes that inherit the project background (§4.1).
+- Normalization keeps media options with unknown ids (resolving to the base colour at render time) instead of rewriting them, so the pick hash and saved picks stay; malformed options become the base colour in place (index kept).
+- Newer-file guard: `newerFileReason` + refusal in `project:save`; a newer file's arrangement is kept when opened. The read-only state in the window comes with B6 (UI). `KNOWN_FEATURES` is empty.
+- `sceneKeyOf` adds `['base', colour]` only when `sceneBaseColor` differs from the old `card.color ?? background`.

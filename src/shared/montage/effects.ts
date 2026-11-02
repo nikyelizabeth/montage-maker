@@ -1,5 +1,6 @@
 import { CUT, type FilterName, type RenderSettings, type Transition } from '../types'
 import type { DynamicLook } from './filters'
+import { backgroundTimeline, type BackgroundRule, type BgSubCategory } from './background'
 import { hashString } from './ids'
 import type { Arrangement, ClipInstance, OverlayLook, Scene, ScenePanel } from './model'
 
@@ -100,6 +101,8 @@ export interface EffectScopes {
   frame?: Scoped<FilterRule>
   /** Overlay presets inside the panels (whole-frame overlays are layers; see `Layer`). */
   overlay?: Scoped<OverlayRule>
+  /** What shows behind the panels (project and scene scopes only; see `background.ts`). Unset or off: the base colour. */
+  background?: Scoped<BackgroundRule>
 }
 
 export type EffectCategory = keyof EffectScopes
@@ -142,7 +145,8 @@ export function projectEffects(s: Pick<RenderSettings, 'effects' | 'filterMode' 
     transition: e.transition ?? transitionScope(s.transitions?.clips ?? CUT),
     sceneTransition: e.sceneTransition ?? transitionScope(s.transitions?.scenes ?? CUT),
     frame: e.frame ?? NO_FILTER,
-    overlay: e.overlay ?? { mode: 'off' }
+    overlay: e.overlay ?? { mode: 'off' },
+    background: e.background ?? { mode: 'off' }
   }
 }
 
@@ -155,7 +159,7 @@ export function legacyFilter(s: Pick<RenderSettings, 'filterMode' | 'alternateFi
 }
 
 /** Key of a scope in the saved picks: category and scope id ('project', a scene id, `scene/panel` or a clip id). */
-export const scopeKey = (category: EffectCategory, id: string): string => `${category}@${id}`
+export const scopeKey = (category: EffectCategory | BgSubCategory, id: string): string => `${category}@${id}`
 
 export const ruleHash = (rule: unknown): string => hashString(JSON.stringify(rule))
 
@@ -241,7 +245,7 @@ class Picker {
    * The option a rule picks for `unit` (-1: no effect this time). `track` names the sequence the
    * unit belongs to, for cycles, every-Nth counts and avoiding repeats.
    */
-  pick(rule: AnyRule, scope: string, unit: string, track: string): number {
+  pick(rule: AnyRule, scope: string, unit: string, track: string, hashOf: unknown = rule): number {
     const n = rule.options.length
     const fixed = rule.pick !== 'random' && rule.pick !== 'cycle' && (rule.every ?? 1) <= 1 && (rule.chance ?? 1) >= 1
     if (fixed) return n ? 0 : -1
@@ -249,7 +253,7 @@ class Picker {
     const known = this.memo.get(memoKey)
     if (known !== undefined) return known
     const tk = this.tracks.get(`${scope}|${track}`) ?? { unit: '', pick: -1, count: 0, last: -1 }
-    const hash = this.hashOf(rule)
+    const hash = this.hashOf(hashOf)
     let pick: number | undefined
     const fresh = this.opts.fresh?.(unit) ?? false
     if (!this.opts.batch && !fresh) {
@@ -462,10 +466,14 @@ export function resolveEffects(
       transition = resolveTransition(picker, chain, 'sceneTransition', scene.id, 'scenes')
     }
     const frameLook = resolveFrameLook(picker, fx.frame, scene)
-    const { frameLook: _f, ...rest } = scene
+    const { frameLook: _f, bg: _b, ...rest } = scene
     return { ...rest, panels, transition, ...(frameLook.length ? { frameLook } : {}) }
   })
-  return { arrangement: { ...a, scenes }, made: picker.made, stale: [...picker.stale] }
+  // Backgrounds walk the whole montage after the clips (clip units need their resolved transitions).
+  const bg = backgroundTimeline(picker, scenes, fx.background, fps)
+  // Scenes on the base colour carry no items; inserted scenes always say what they show (their own rule may be off).
+  const withBg = scenes.map((scene, i): Scene => (bg[i].length || scene.card ? { ...scene, bg: bg[i] } : scene))
+  return { arrangement: { ...a, scenes: withBg }, made: picker.made, stale: [...picker.stale] }
 }
 
 /** Resolutions per scene list: they depend only on the scenes, saved picks, effect settings and seed. */
@@ -552,6 +560,9 @@ export function reshuffleTest(a: Arrangement, scope: ReshuffleScope): (unit: str
     }
   return (unit) => {
     if (units.has(unit)) return true
+    // Background units: clip changes follow their clip; intervals belong to the whole montage.
+    if (unit.startsWith('c:')) return units.has(unit.slice(2))
+    if (/^i\d+$/.test(unit)) return scope.kind === 'project'
     const at = unit.indexOf('@')
     return at > 0 && scenes.has(unit.slice(0, at))
   }
@@ -576,12 +587,15 @@ export function reshuffle(
   return { made, stale, changed }
 }
 
-const picks = (s: Scoped<FilterRule | TransitionRule | OverlayRule> | undefined): boolean => {
+const rulePicks = (r: { pick: string; every?: number; chance?: number } | undefined): boolean =>
+  !!r && (r.pick === 'random' || r.pick === 'cycle' || (r.every ?? 1) > 1 || (r.chance ?? 1) < 1)
+const picks = (s: Scoped<FilterRule | TransitionRule | OverlayRule> | undefined): boolean => rulePicks(s?.mode === 'override' ? s.value : undefined)
+const bgPicks = (s: Scoped<BackgroundRule> | undefined): boolean => {
   const r = s?.mode === 'override' ? s.value : undefined
-  return !!r && (r.pick === 'random' || r.pick === 'cycle' || (r.every ?? 1) > 1 || (r.chance ?? 1) < 1)
+  return !!r && (rulePicks(r) || rulePicks(r.filter) || rulePicks(r.transition) || rulePicks(r.overlay))
 }
 const scopePicks = (e: EffectScopes | undefined): boolean =>
-  !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame) || picks(e.overlay))
+  !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame) || picks(e.overlay) || bgPicks(e.background))
 
 /** Whether any effect setting picks per unit (random, cycle, every Nth or a probability), so picks need saving. */
 export function usesPicks(p: { render: RenderSettings; arrangement: Arrangement }): boolean {
@@ -615,8 +629,8 @@ export function effectiveAt<T>(
   let out: Effective<Scoped<T>> = { value: project, source: project.mode === 'inherit' ? 'default' : 'project' }
   const steps: [ScopeLevel, EffectScopes | undefined][] = [
     ['scene', scene?.effects],
-    ['panel', category === 'sceneTransition' || category === 'frame' ? undefined : panel?.effects],
-    ['clip', category === 'sceneTransition' || category === 'frame' ? undefined : clip?.effects]
+    ['panel', category === 'sceneTransition' || category === 'frame' || category === 'background' ? undefined : panel?.effects],
+    ['clip', category === 'sceneTransition' || category === 'frame' || category === 'background' ? undefined : clip?.effects]
   ]
   for (const [level, e] of steps) {
     const s = e?.[category] as Scoped<T> | undefined

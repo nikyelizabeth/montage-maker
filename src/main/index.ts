@@ -207,7 +207,7 @@ import {
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
-import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
+import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -861,6 +861,8 @@ function registerIpc(): void {
     }
     if (existsSync(file)) {
       const old = await readProjectFile(file).catch(() => null)
+      const newer = newerFileReason(old)
+      if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
       if (old === null || isLegacyProject(old)) await backupProjectFile(file)
     }
     if (protection) await writeProtectedProject(file, project, protection)

@@ -1,5 +1,6 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
+import { usedExtraMedia } from '../../../shared/montage/background'
 import { clipPanel, defaultLayerBox, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
 import { keepInside, nudgeBy } from '../../../shared/montage/textSnap'
 import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
@@ -42,8 +43,8 @@ export function editLayers(label: string, fn: (layers: Layer[], p: Project) => L
       if (!next) return
       if (next.length) d.arrangement.layers = castDraft(next)
       else delete d.arrangement.layers
-      // Overlay files no layer uses any more are dropped with them.
-      const used = new Set(next.map((l) => l.sourceId).filter(Boolean))
+      // Overlay files no layer (or background) uses any more are dropped with them.
+      const used = usedExtraMedia({ render: p.render, arrangement: { ...p.arrangement, layers: next } })
       if (d.layerMedia && d.layerMedia.some((m) => !used.has(m.id))) {
         const keep = d.layerMedia.filter((m) => used.has(m.id))
         if (keep.length) d.layerMedia = keep

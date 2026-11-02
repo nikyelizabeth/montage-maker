@@ -11,12 +11,32 @@ import {
   type RenderSettings,
   type SessionData
 } from '../types'
+import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
 import { clampPanels, gridForCount, panelCount } from './layouts'
 import type { Arrangement, ClipInstance, Scene } from './model'
 
 export const PROJECT_VERSION = 4
+
+/**
+ * Features a project file may list in `requires` that this build understands. Version 4 grows by
+ * optional fields that older builds ignore safely; a feature goes here only when a file that uses
+ * it must not be saved over by a build that doesn't know it.
+ */
+export const KNOWN_FEATURES: readonly string[] = []
+
+/**
+ * Why this build must not save over a file (null when it may): the file was written by a newer
+ * version, or needs a feature this build doesn't know. Such files open, but saving needs a new name.
+ */
+export function newerFileReason(raw: unknown): string | null {
+  const x = raw as { version?: unknown; requires?: unknown } | null
+  if (!x || typeof x !== 'object') return null
+  if (typeof x.version === 'number' && x.version > PROJECT_VERSION) return 'It was made by a newer version of Montage Maker.'
+  const unknown = Array.isArray(x.requires) ? x.requires.filter((f) => typeof f === 'string' && !KNOWN_FEATURES.includes(f)) : []
+  return unknown.length ? `It uses features this version doesn't have (${unknown.join(', ')}).` : null
+}
 
 /** Files written by an older version (they get backed up before being overwritten). */
 export function isLegacyProject(raw: unknown): boolean {
@@ -73,15 +93,21 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   }
   const stored = (raw as Partial<Project>).arrangement
   let arrangement: Arrangement
-  if (raw.version === PROJECT_VERSION && validArrangement(stored)) arrangement = stored
+  // A newer file keeps its arrangement as far as this version can read it (saving over it is refused, see `newerFileReason`).
+  if ((raw.version ?? 0) >= PROJECT_VERSION && validArrangement(stored)) arrangement = stored
   else if (raw.version === 3 && validArrangement(stored)) arrangement = upgradeEffects(stored, render)
   else arrangement = generateArrangement(base)
+  const fixed = normalizeBackgrounds(render, arrangement)
+  arrangement = fixed.arrangement
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
+  const requires = (raw as Partial<Project>).requires
   return {
     version: 4,
     ...base,
+    render: fixed.render,
     arrangement,
+    ...(Array.isArray(requires) && requires.length ? { requires: requires.filter((f) => typeof f === 'string') } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
   }
@@ -94,7 +120,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
  * had of its own becomes its override. Mutates `render` (adds `effects`); returns the arrangement.
  */
 export function upgradeEffects(a: Arrangement, render: RenderSettings): Arrangement {
-  const fx = projectEffects(render)
+  const { background: _bg, ...fx } = projectEffects(render)
   render.effects = { ...(render.effects ?? {}), ...fx }
   const rule = fx.filter.mode === 'override' ? fx.filter.value : undefined
   const cycle = rule?.pick === 'cycle' ? rule : undefined

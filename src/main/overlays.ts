@@ -10,6 +10,7 @@ import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, t
 import { classify } from './scan'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
+import { extraMediaPaths } from '../shared/montage/background'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
@@ -430,8 +431,10 @@ async function textInput(
   return { input: ['-f', 'concat', '-safe', '0', '-i', list], chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: first, f1: last, blend: 'normal' }
 }
 
-/** Overlay files a render reads (layers that show). */
-export function overlayPaths(project: Pick<Project, 'layerMedia' | 'arrangement'>): string[] {
-  const ids = new Set((project.arrangement.layers ?? []).filter((l) => !l.hidden && l.sourceId).map((l) => l.sourceId!))
-  return (project.layerMedia ?? []).filter((m) => ids.has(m.id)).map((m) => m.path)
+/**
+ * Extra media files a render reads: overlay files of layers that show, and background files.
+ * Input checks and estimate signatures use it, so background files get both.
+ */
+export function overlayPaths(project: Pick<Project, 'layerMedia' | 'arrangement' | 'render'>): string[] {
+  return extraMediaPaths(project)
 }

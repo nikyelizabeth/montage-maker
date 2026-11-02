@@ -30,7 +30,8 @@ export const CATEGORY_TITLES: Record<EffectCategory, string> = {
   frame: 'Filter on the whole picture',
   transition: 'Transitions between clips',
   sceneTransition: 'Transitions between scenes',
-  overlay: 'Overlays inside panels'
+  overlay: 'Overlays inside panels',
+  background: 'Background'
 }
 
 export const CATEGORY_HELP: Record<EffectCategory, React.ReactNode> = {
@@ -57,7 +58,8 @@ export const CATEGORY_HELP: Record<EffectCategory, React.ReactNode> = {
       <p>Animated presets drawn again inside each panel, once per clip, so they follow the clip’s panel.</p>
       <p>Overlays drawn once over the whole frame are layers (Overlays section); a clip can’t switch those off, only mask them (Clips → Overlays).</p>
     </>
-  )
+  ),
+  background: <p>What shows behind the panels: the background colour, a picture, a video or a set of them. Set it for the whole montage or a scene.</p>
 }
 
 interface CardOpts {

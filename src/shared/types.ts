@@ -558,8 +558,13 @@ export interface Project {
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
   arrangement: Arrangement
-  /** Files used by overlay layers (not part of the montage's clips). */
+  /** Extra media: files used by overlay layers and backgrounds (not part of the montage's clips). */
   layerMedia?: MediaItem[]
+  /**
+   * Features this file needs (`KNOWN_FEATURES`). Builds that don't know one of them refuse to save
+   * over the file. Older versions ignore it.
+   */
+  requires?: string[]
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
 }

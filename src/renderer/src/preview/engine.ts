@@ -1,4 +1,5 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
+import { sceneBaseColor } from '../../../shared/montage/background'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, BlendMode, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -594,7 +595,7 @@ export class PreviewEngine {
     this.rects = this.rectsFor(scene)
     this.videos.idleFrom(scene.panels.length)
     const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
-    paint(this.g, this.scale, scene.card?.color ?? background, r.paints)
+    paint(this.g, this.scale, sceneBaseColor(scene, background), r.paints)
     this.filterScene(this.g, scene)
     return r.exact
   }
@@ -627,8 +628,8 @@ export class PreviewEngine {
     this.videos.idleFrom(Math.max(A.panels.length, B.panels.length))
     this.rects = this.rectsFor(p.arrangement.scenes[actIndex])
     const [pa, pb] = aActive ? [act, still] : [still, act]
-    const bgA = A.card?.color ?? background
-    const bgB = B.card?.color ?? background
+    const bgA = sceneBaseColor(A, background)
+    const bgB = sceneBaseColor(B, background)
     const m = mixAt(j, F - (j.at - j.before))
     if (m.show === 'both' || m.show === 'shaped') {
       paint(this.g, this.scale, bgA, pa.paints)

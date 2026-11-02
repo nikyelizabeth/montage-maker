@@ -100,7 +100,7 @@ function relayout(panel: ScenePanel): number {
  */
 export function settleEdits(a: Arrangement, fps: number): void {
   const frame = 1 / fps
-  // Title cards keep their own length; a single montage scene follows its clips.
+  // Title cards and stretched scenes keep their own length; a single montage scene follows its clips.
   const single = a.scenes.filter((s) => !s.card).length === 1
   for (const scene of a.scenes) {
     let longest = 0
@@ -108,7 +108,7 @@ export function settleEdits(a: Arrangement, fps: number): void {
       if (p.mirrorOf !== null) continue
       longest = Math.max(longest, relayout(p) - p.offset)
     }
-    if (single && !scene.card) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
+    if (single && !scene.card && !scene.fixed) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
   }
   let t = 0
   for (const scene of a.scenes) {
