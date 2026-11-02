@@ -54,15 +54,32 @@ export function boxFromDrag(ax: number, ay: number, bx: number, by: number, targ
 /**
  * When a new text shows: from frame `F` (the playhead) for `want` seconds, inside a stretch of
  * `length` seconds starting at `from` (the montage, or the panel's scene). Near the stretch's end
- * it starts earlier so it still covers the playhead. `start` is from the stretch's start, on a frame.
+ * it starts earlier so it still covers the playhead. `lead` (seconds) starts it that much (whole
+ * frames, rounded up) before the playhead, e.g. its fade-in, so the playhead frame isn't mid-fade;
+ * never before the stretch's start. `start` is from the stretch's start, on a frame; `into` is how
+ * far the playhead is into the new text (seconds) — less than `lead` when there was no room.
  */
-export function newTextTiming(F: number, fps: number, from: number, length: number, want = 4): { start: number; span: number } {
+export function newTextTiming(
+  F: number,
+  fps: number,
+  from: number,
+  length: number,
+  want = 4,
+  lead = 0
+): { start: number; span: number; into: number } {
   const span = Math.max(1 / fps, Math.min(want, length))
   const f0 = Math.round(from * fps)
   const last = Math.max(0, Math.floor((length - span) * fps + 1e-6))
-  const start = clamp(F - f0, 0, last) / fps
-  return { start, span }
+  const at = F - f0
+  const s = clamp(at - Math.max(0, Math.ceil(lead * fps - 1e-6)), 0, last)
+  return { start: s / fps, span, into: Math.max(0, at - s) / fps }
 }
+
+/**
+ * The fade-in for a new text made at the playhead: `fade`, or none when the text couldn't start a
+ * full fade before the playhead (at the very start of its stretch), so the playhead frame shows it.
+ */
+export const newTextFadeIn = (into: number, fade: number): number => (into + 1e-6 >= fade ? fade : 0)
 
 /** A title's font size that fits a smaller target: full size over half the frame or more, less inside small panels. */
 export function sizeForTarget(size: number, target: Frac): number {

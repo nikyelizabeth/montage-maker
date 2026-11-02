@@ -170,8 +170,10 @@ test('preview Add text: one undo step, at the frame, in a panel or the frame; se
   const p1 = store.getState().project
   const t = p1.arrangement.texts!.find((x) => x.id === id)!
   assert.equal(t.target, 'frame')
-  assert.equal(t.start, 2)
+  // Its fade-in runs before the playhead, so the paused playhead frame shows it fully.
+  assert.equal(t.start, 1.5)
   assert.equal(t.span, 4)
+  assert.equal(t.fadeIn, 0.5)
   assert.deepEqual([t.x, t.y, t.w, t.h], [0.1, 0.2, 0.5, 0.2])
   assert.equal(store.getState().undoLabel, 'Add text')
   assert.equal(getLayerSelection(), id)

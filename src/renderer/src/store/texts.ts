@@ -13,7 +13,7 @@ import {
   TITLE_STYLE,
   updateTexts
 } from '../../../shared/montage/text'
-import { newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
+import { newTextFadeIn, newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
 import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
@@ -45,23 +45,38 @@ const playhead = (p: Project): number => {
   return t > p.arrangement.duration - 0.5 ? 0 : Math.round(t * p.render.fps) / p.render.fps
 }
 
-/** A title over the montage, from the playhead, for four seconds. */
+/** A new text's fade-in (seconds). */
+const NEW_FADE = 0.5
+
+/**
+ * When a new text made at output frame `F` shows (inside the montage, or a scene from `from` for
+ * `length` s): it starts its fade-in before the playhead, so the paused playhead frame shows it fully;
+ * with no room for that (the stretch's first moments) it has no fade-in instead.
+ */
+function newTextTimes(F: number, fps: number, from: number, length: number): { start: number; span: number; fadeIn: number } {
+  const { start, span, into } = newTextTiming(F, fps, from, length, 4, NEW_FADE)
+  return { start, span, fadeIn: newTextFadeIn(into, NEW_FADE) }
+}
+
+/** A title over the montage, at the playhead, for four seconds. */
 export function addTitle(): void {
   let id = ''
   editTexts('Add title', (texts, p) => {
+    const fps = p.render.fps
+    const { start, span, fadeIn } = newTextTimes(Math.round(playhead(p) * fps), fps, 0, p.arrangement.duration)
     id = newTextId(texts)
     const t: TextScript = {
       id,
       name: 'Title',
       kind: 'title',
       target: 'frame',
-      start: playhead(p),
-      span: 4,
+      start,
+      span,
       ...TEXT_PLACEMENTS[0].box,
       blocks: [{ id: 'b1', text: 'Your title' }],
-      perBlock: 4,
+      perBlock: span,
       gap: 0,
-      fadeIn: 0.5,
+      fadeIn,
       fadeOut: 0.5,
       style: TITLE_STYLE
     }
@@ -83,7 +98,7 @@ export function addTextInPreview(to: PreviewTextTarget, box: Frac, F: number, ta
     const fps = p.render.fps
     const scene = to.target === 'panel' ? p.arrangement.scenes.find((s) => s.id === to.scene) : undefined
     if (to.target === 'panel' && !scene) return null
-    const { start, span } = scene ? newTextTiming(F, fps, scene.start, scene.duration) : newTextTiming(F, fps, 0, p.arrangement.duration)
+    const { start, span, fadeIn } = scene ? newTextTimes(F, fps, scene.start, scene.duration) : newTextTimes(F, fps, 0, p.arrangement.duration)
     id = newTextId(texts)
     const t: TextScript = {
       id,
@@ -96,7 +111,7 @@ export function addTextInPreview(to: PreviewTextTarget, box: Frac, F: number, ta
       blocks: [{ id: 'b1', text: 'Your text' }],
       perBlock: span,
       gap: 0,
-      fadeIn: 0.5,
+      fadeIn,
       fadeOut: 0.5,
       style: to.target === 'panel' ? { ...TITLE_STYLE, size: sizeForTarget(TITLE_STYLE.size, target) } : TITLE_STYLE
     }
