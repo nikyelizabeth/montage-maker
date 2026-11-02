@@ -119,26 +119,59 @@ function blurredCover(g: CanvasRenderingContext2D, p: PanelPaint, w: number, h: 
 }
 
 /**
+ * What lies behind the panels: the scene's base colour, or a drawn background picture (D2
+ * backgrounds). `picture` is canvas-sized (canvas pixels, like `g`). With `through` (show-through,
+ * plan §2.3) a cell's bars are its crop of the picture, as the export lays each contain clip on its
+ * slice of the background segment; otherwise bars are the colour and only gaps show the picture.
+ */
+export interface Backdrop {
+  color: string
+  picture?: CanvasImageSource | null
+  through?: boolean
+}
+
+const backdropOf = (b: string | Backdrop): Backdrop => (typeof b === 'string' ? { color: b } : b)
+
+/**
+ * Fills a cell (export pixels) with what its bars show: the colour, or with show-through the
+ * picture's crop at the cell (never flipped: the export's slice ends up unflipped in the frame).
+ */
+function fillCell(g: CanvasRenderingContext2D, scale: number, b: Backdrop, x: number, y: number, w: number, h: number): void {
+  if (b.picture && b.through) {
+    const r = { x: Math.round(x * scale), y: Math.round(y * scale), w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) }
+    g.save()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.drawImage(b.picture, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+    g.restore()
+    return
+  }
+  g.fillStyle = b.color
+  g.fillRect(x, y, w, h)
+}
+
+/**
  * Draws one montage frame. Geometry is in export pixels and scaled by `scale`, so the preview's
  * panel cells, letterboxing and crops match the exported video, just at a lower resolution.
  */
-export function paint(g: CanvasRenderingContext2D, scale: number, background: string, panels: PanelPaint[]): void {
+export function paint(g: CanvasRenderingContext2D, scale: number, background: string | Backdrop, panels: PanelPaint[]): void {
+  const b = backdropOf(background)
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.filter = 'none'
-  g.fillStyle = background
+  g.fillStyle = b.color
   g.fillRect(0, 0, g.canvas.width, g.canvas.height)
+  if (b.picture) g.drawImage(b.picture, 0, 0, g.canvas.width, g.canvas.height)
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
   for (const p of panels) {
-    if (p.shaped) paintShaped(g, scale, background, p, p.shaped)
-    else paintPanel(g, scale, background, p)
+    if (p.shaped) paintShaped(g, scale, b, p, p.shaped)
+    else paintPanel(g, scale, b, p)
   }
 }
 
 let shapedLayer: CanvasRenderingContext2D | null = null
 
 /** The incoming cell drawn on its own, then mixed with the outgoing one already on `g`. */
-function paintShaped(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint, f: ShapedFrame): void {
+function paintShaped(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint, f: ShapedFrame): void {
   const c = g.canvas
   if (!shapedLayer) shapedLayer = document.createElement('canvas').getContext('2d', { alpha: false })!
   const l = shapedLayer
@@ -148,8 +181,7 @@ function paintShaped(g: CanvasRenderingContext2D, scale: number, background: str
   }
   const { x, y, w, h } = p.rect
   l.setTransform(scale, 0, 0, scale, 0, 0)
-  l.fillStyle = background
-  l.fillRect(x, y, w, h)
+  fillCell(l, scale, background, x, y, w, h)
   l.imageSmoothingEnabled = true
   l.imageSmoothingQuality = 'high'
   paintPanel(l, scale, background, p)
@@ -166,7 +198,7 @@ function paintShaped(g: CanvasRenderingContext2D, scale: number, background: str
   g.restore()
 }
 
-function paintPanel(g: CanvasRenderingContext2D, scale: number, background: string, p: PanelPaint): void {
+function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint): void {
   const { x, y, w, h } = p.rect
   g.save()
   g.setTransform(scale, 0, 0, scale, 0, 0)
@@ -176,8 +208,10 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: stri
   if (p.alpha !== undefined) {
     // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
     g.globalAlpha = p.alpha
-    g.fillStyle = background
-    g.fillRect(x, y, w, h)
+    fillCell(g, scale, background, x, y, w, h)
+  } else if (background.picture && !background.through) {
+    // A media background without show-through: the export pads cells with the colour, only gaps show it.
+    fillCell(g, scale, background, x, y, w, h)
   }
   g.translate(x, y)
   // The export flips the whole padded cell (after letterboxing).

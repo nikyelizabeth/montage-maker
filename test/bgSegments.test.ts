@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sceneBaseColor, type BackgroundRule } from '../src/shared/montage/background'
+import { sceneBaseColor, showsThrough, type BackgroundRule } from '../src/shared/montage/background'
 import { resolveEffects, type Scoped } from '../src/shared/montage/effects'
 import { generateArrangement } from '../src/shared/montage/generate'
-import type { Arrangement } from '../src/shared/montage/model'
+import type { Arrangement, Scene } from '../src/shared/montage/model'
 import { insertCard } from '../src/shared/montage/text'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
-import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, type BgContext, type BgPlan } from '../src/main/bgSegments'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgContext, type BgPlan } from '../src/main/bgSegments'
+import { framedGraph, onSliceGraph, sliceGraph, sliceInput } from '../src/main/graphs'
 
 const FPS = 30
 const W = 1920
@@ -212,4 +213,52 @@ test('overlay presets on a background run on the montage clock', () => {
   // Where the piece is matters with presets (their loop), not without.
   const keys = plans(withBg(scenes(), rule)).map((x) => x!.key)
   assert.equal(new Set(keys).size, keys.length)
+})
+
+test('show-through: which scenes show their background in bars and gaps', () => {
+  const p = scenes()
+  const scene = (q: Project, i = 0): Scene => resolved(q).scenes[i]
+  // The base colour (no rule): nothing to show through.
+  assert.equal(showsThrough(scene(p), p.render.effects?.background), false)
+  const media = withBg(p, single('v1'))
+  assert.equal(showsThrough(scene(media), media.render.effects?.background), true)
+  const off = withBg(p, single('v1', { showThrough: false }))
+  assert.equal(showsThrough(scene(off), off.render.effects?.background), false)
+  // A scene's own rule decides for that scene.
+  const own = structuredClone(off)
+  own.arrangement.scenes[1].effects = { background: { mode: 'override', value: single('p1') } }
+  assert.equal(showsThrough(scene(own, 1), own.render.effects?.background), true)
+  assert.equal(showsThrough(scene(own, 0), own.render.effects?.background), false)
+})
+
+test('show-through: clip segments take their bars from their slice of the scene background', () => {
+  const bg = plans(withBg(scenes(), single('v1')))[0]!
+  const rect = { x: 960, y: 0 }
+  // Inside the scene (120 frames): the slice from that scene frame; wholly before the offset or after the end, none.
+  assert.deepEqual(slicePadAt(bg, rect, '', 30, 60), { file: bg.file, key: bg.key, x: 960, y: 0, from: 30, flip: '' })
+  assert.equal(slicePadAt(bg, rect, '', -60, 60), undefined)
+  assert.equal(slicePadAt(bg, rect, '', 120, 30), undefined)
+  assert.equal(slicePadAt(bg, rect, '', -10, 20)?.from, -10)
+  // Seeked to the frame (half a frame early), read only as long as needed.
+  const pad = slicePadAt(bg, rect, ',hflip', 45, 60)!
+  assert.deepEqual(sliceInput(pad, 60, FPS), ['-ss', (44.5 / 30).toFixed(6), '-t', (61 / 30).toFixed(6), '-i', bg.file])
+  assert.deepEqual(sliceInput({ ...pad, from: 0 }, 60, FPS).slice(0, 2), ['-t', (61 / 30).toFixed(6)])
+  // Cropped to the panel exactly, flipped like the lane (the composite flips it back), exactly `count` frames.
+  const g = sliceGraph(pad, 1, 960, 1080, 60, FPS)
+  assert.match(g, /^\[1:v\]setpts=PTS-STARTPTS,crop=960:1080:960:0:exact=1,hflip,setsar=1,tpad=stop=-1:stop_mode=clone,trim=end_frame=60,/)
+  // Frames before the scene repeat its first frame.
+  assert.match(sliceGraph({ ...pad, from: -10 }, 1, 960, 1080, 60, FPS), /setsar=1,tpad=start=10:start_mode=clone,tpad=stop=-1/)
+  // The fitted picture is laid centred on the slice, as `pad` centres it; no colour padding.
+  const clip = { item: { ...video, width: 1000, height: 1000 }, start: 0, duration: 2, hold: 0, filter: 'none' as const }
+  const look = { cw: 960, ch: 1080, fit: 'contain' as const, focusX: 0.5, focusY: 0.5, letterbox: 'color' as const, background: '#000000' }
+  const padded = framedGraph(clip, look, () => '', false)
+  const bare = framedGraph(clip, look, () => '', false, true)
+  assert.ok(padded.startsWith(bare) && /,pad=960:1080/.test(padded) && !/pad=/.test(bare))
+  const full = onSliceGraph(`${bare},setsar=1`, g, FPS)
+  assert.match(full, /\[fg\];\[1:v\].*\[bs\];\[bs\]\[fg\]overlay=x='floor\(\(W-w\)\/4\)\*2':y='floor\(\(H-h\)\/4\)\*2':eof_action=repeat,format=yuv420p\[v\]$/)
+  // Both sides on one frame grid, so they pair frame by frame.
+  assert.equal(full.match(/settb=AVTB,setpts=N\/\(30\*TB\)/g)?.length, 2)
+  // Blurred bars are untouched by `unpadded` (blur wins over show-through).
+  const blur = { ...look, letterbox: 'blur' as const }
+  assert.equal(framedGraph(clip, blur, () => '', false, true), framedGraph(clip, blur, () => '', false))
 })

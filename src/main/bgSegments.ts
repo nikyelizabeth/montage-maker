@@ -10,7 +10,7 @@ import { sceneFrames } from '../shared/montage/resolve'
 import { planJoins, type Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
-import { ffColor, framedGraph, joinGraph, type Look } from './graphs'
+import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
 import { maskInput, shapedKey } from './txgraph'
 
 /**
@@ -126,6 +126,16 @@ export function planBackground(scene: Scene, ctx: BgContext): BgPlan | undefined
   if (pieces.length === 1) return { key: pieces[0].key, file: pieces[0].file, frames, pieces }
   const key = hash(['bgscene', BG_VERSION, ...pieces.map((p) => p.key)])
   return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), frames, pieces }
+}
+
+/**
+ * Where a panel segment of a show-through scene takes its bars from: its slice of the scene's
+ * background segment. `from` is the segment's first scene frame (its place in the stream minus the
+ * lane's offset); a segment the scene never shows (wholly before or after it) keeps the colour.
+ */
+export function slicePadAt(bg: BgPlan, rect: { x: number; y: number }, flip: string, from: number, count: number): SlicePad | undefined {
+  if (from + count <= 0 || from >= bg.frames) return undefined
+  return { file: bg.file, key: bg.key, x: rect.x, y: rect.y, from, flip }
 }
 
 /** Every piece a plan needs encoded, handles of transitions included (before the transitions). */

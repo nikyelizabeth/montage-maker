@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1, B2 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B3 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -216,3 +216,12 @@ B2 (2026-11-01):
 - GIFs are not seeked: decoded from their start and cut (`-ignore_loop 0` when looping). Videos loop past their end with a second `-stream_loop` input after the seeked first pass; frozen past the end shows the source's last picture.
 - `graphs.ts` holds the framing/join graph builders shared with clip segments (moved out of `render.ts`, unchanged).
 - The estimate's sample (`sampleBatch`) leaves the background out (it times clips and composition); the plan-based estimate costs background segments (`BatchWorkload.backgrounds`), the extra full-size input in composition, presets, and their disk space.
+
+B3 (2026-11-01):
+- **Spike done through the app, not a standalone script** (unattended runs may not start FFmpeg or ad-hoc Node scripts directly): slice padding was built first and measured by real exports (1600x900, one 2 s scene of photos, video background; preparation time show-through off → on): 16 panels 0.68 s → 1.81 s, 64 panels 0.60 s → 4.92 s. Most of the 64-panel increase is lost reuse: with colour bars identical photo segments in different panels share one cache file, with slices each panel's segment is its own (position is in the key); the rest is one full-size background decode per segment. Judged acceptable for v1 (this is the worst case: stills, many panels; the estimate predicted 7.0 s and shows it); option A (in-graph masks) not needed. Frame comparison (2 panels, 1280x720): bar pixels equal the background video drawn on its own (mean difference ≤ 0.2 of 255) mid-clip, inside a dissolve and a radial wipe between contain clips, and after the scene cut; with show-through off they keep the base colour. Joins between a contain and a cover clip are covered by the graph tests only.
+- Show-through applies to fillers whatever the letterbox; blurred bars stay blurred (Q4). The rule's setting is read through `showsThrough(scene, projectRule)` (the deciding scope of the scene's items).
+- Segment key: `bgpad:<background key>,<scene frame>,<x>,<y>,<lane flip>` — the panel's position and the lane flip are added to the plan's `['bgpad', key, sceneStartFrame]`, because the slice depends on them. Mirrored panels in show-through scenes get their own streams (a shared stream would carry the other panel's slice).
+- The slice is cropped exactly (`crop …:exact=1`) and flipped like its lane, because the composite flips the whole lane stream; the fitted picture is centred as `pad` centres it. Segments the scene never shows (wholly before the lane's offset or after the scene) keep the colour.
+- Background pieces (and the join of multi-piece backgrounds) are now made **before** the clip segments, since slice-padded segments read the finished background segment.
+- Preview: `paint` takes a `Backdrop` (colour, optional canvas-sized picture, `through`); cells draw the picture's crop where they filled the colour (dissolve cells, shaped-transition cells), and without show-through cells over a media background fill the colour. The engine still passes the colour: the background picture comes with B4's decks, so the export-vs-preview parity check moves to B4.
+- Estimate: `backgrounds.padMpf` (full-size background pixels new slice-padded segments decode), costed at the lane-decode rate in preparation.

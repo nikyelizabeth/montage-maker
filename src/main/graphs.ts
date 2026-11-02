@@ -41,7 +41,8 @@ export type Fx = (w: number, h: number) => string
  * the vignette's shape), never on coloured bars. `original` looks (one first-version filter) keep
  * their old graphs, so their cached segments stay valid.
  */
-export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean): string {
+/** `unpadded`: contain fit with coloured bars stops at the fitted picture (the caller lays it on its own background). */
+export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, unpadded = false): string {
   const { cw, ch } = look
   const fit = clipFit(clip, look)
   if (fit === 'cover') {
@@ -69,7 +70,55 @@ export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean): 
     return `[0:v]format=yuv420p,tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover}${fx(cw, ch)},${blur},setsar=1[bg];[b]${fitted}${fx(fw, fh)},setsar=1[fg];${overlay}`
   }
   // Filters run before padding so letterbox bars keep their colour (e.g. under invert).
+  if (unpadded) return `[0:v]${fitted},format=yuv420p${fx(fw, fh)}`
   return `[0:v]${fitted},format=yuv420p${fx(fw, fh)},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
+}
+
+/**
+ * Background-slice padding (D2 backgrounds plan §2.3): in a scene whose gaps and bars show a media
+ * background, a contain-fit segment (or a filler) is laid on the part of the scene's background
+ * segment behind its panel, so the cell is the picture over its own background and transitions
+ * between cells mix the right pixels. No alpha anywhere.
+ */
+export interface SlicePad {
+  /** The scene's background segment (exactly the scene's frames). */
+  file: string
+  /** Its cache key (part of the segment key). */
+  key: string
+  /** The panel's rectangle in the frame. */
+  x: number
+  y: number
+  /** Scene frame of the segment's first frame (negative: before the scene starts, never shown). */
+  from: number
+  /** The lane's flip as a filter suffix: the slice is flipped here so the composite flips it back. */
+  flip: string
+}
+
+const s6 = (v: number): string => v.toFixed(6)
+
+/** Input arguments reading the slice's frames from `from` (seeked to the frame, not decoded from the start). */
+export function sliceInput(p: SlicePad, count: number, fps: number): string[] {
+  const at = Math.max(0, p.from)
+  const n = Math.max(1, count - (at - p.from))
+  // Half a frame early: the frame at `at` is the first one kept, the one before it is dropped.
+  return [...(at > 0 ? ['-ss', s6((at - 0.5) / fps)] : []), '-t', s6((n + 1) / fps), '-i', p.file]
+}
+
+/** Frames numbered on one grid, so the picture and its slice pair up frame by frame at any rate. */
+const grid = (fps: number): string => `settb=AVTB,setpts=N/(${fps}*TB)`
+
+/** The slice of input `input`: cropped to the panel, flipped like the lane, exactly `count` frames. */
+export function sliceGraph(p: SlicePad, input: number, cw: number, ch: number, count: number, fps: number): string {
+  const lead = Math.max(0, -p.from)
+  return (
+    `[${input}:v]setpts=PTS-STARTPTS,crop=${cw}:${ch}:${p.x}:${p.y}:exact=1${p.flip},setsar=1` +
+    `${lead ? `,tpad=start=${lead}:start_mode=clone` : ''},tpad=stop=-1:stop_mode=clone,trim=end_frame=${count},${grid(fps)}`
+  )
+}
+
+/** A fitted picture (`picture`: a chain from `[0:v]`, unlabelled) centred on its slice, as `pad` would centre it. */
+export function onSliceGraph(picture: string, slice: string, fps: number): string {
+  return `${picture},${grid(fps)}[fg];${slice}[bs];[bs][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2':eof_action=repeat,format=yuv420p[v]`
 }
 
 /**

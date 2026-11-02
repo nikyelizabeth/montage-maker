@@ -328,6 +328,17 @@ export function sceneBaseColor(scene: Scene, base: string | undefined): string {
 export const singleColorBackground = (scene: Scene): boolean =>
   !scene.bg || scene.bg.every((i) => i.source === null || i.source.kind === 'color') && new Set(scene.bg.map((i) => (i.source?.kind === 'color' ? i.source.color : ''))).size <= 1
 
+/**
+ * Whether a resolved scene's gaps and letterbox bars show its background (the deciding rule's
+ * `showThrough`, unset = true). False on the base colour (nothing to show).
+ */
+export function showsThrough(scene: Scene, project: Scoped<BackgroundRule> | undefined): boolean {
+  const it = scene.bg?.[0]
+  if (!it) return false
+  const rule = it.scope === 'project' ? project?.value : scene.effects?.background?.value
+  return rule?.showThrough !== false
+}
+
 /** Every background rule of a project: the project scope's and each scene's. */
 function backgroundRules(p: Pick<Project, 'render' | 'arrangement'>): BackgroundRule[] {
   const out: BackgroundRule[] = []

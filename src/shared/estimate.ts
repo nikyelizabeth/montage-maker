@@ -126,9 +126,10 @@ export interface BatchWorkload {
    * Background segments (scenes with a media background, D2 backgrounds): `segments` pieces the plan
    * uses, `fresh` still to make; for the fresh ones `mpf` output megapixel-frames, `srcMpf` pixels
    * decoded from videos and GIFs, `stills` photos, `filterMpf` filter cost (weighted by `lookCost`),
-   * `joinMpf` transitions between items, `presetMpf` overlay preset loops still to draw.
+   * `joinMpf` transitions between items, `presetMpf` overlay preset loops still to draw; `padMpf`
+   * background pixels new show-through clip segments decode for their bars (full size, then cropped).
    */
-  backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number }
+  backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number }
   /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
 }
@@ -272,6 +273,8 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       if (hwSeg) gpu += bg.mpf * R.segHw
       else cpu += bg.mpf * R.segX264
     }
+    // Show-through clips read their slice from the full-size background segment.
+    cpu += (bg?.padMpf ?? 0) * R.laneDecode
     const workers = Math.max(1, m.segmentWorkers)
     const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
     const masks = (w.segments.maskMpf ?? 0) * R.mask
