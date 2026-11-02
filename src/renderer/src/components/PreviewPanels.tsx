@@ -1,0 +1,347 @@
+import { useMemo, useRef, useState } from 'react'
+import { effectiveArrangement } from '../../../shared/montage/effects'
+import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
+import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
+import { displayTitle } from '../../../shared/titles'
+import type { MediaItem, Project } from '../../../shared/types'
+import { fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { selectLayer, useLayerSelection } from '../store/layers'
+import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
+
+/** Something drawn over the panels at a point (an overlay layer or a text), top first. */
+export interface Cover {
+  id: string
+  name: string
+  kind: 'layer' | 'text'
+}
+
+/** One thing a preview click can select, top first. */
+type Pick = { kind: 'cover'; cover: Cover } | { kind: 'clip'; hit: PanelHit; clip: number }
+
+interface Card {
+  /** Output frame and point of the click (for "select underneath" on a repeated click). */
+  frame: number
+  fx: number
+  fy: number
+  picks: Pick[]
+  /** Index into `picks` of what is selected. */
+  at: number
+  /** The panels under the point (one, or two inside a scene transition). */
+  hits: PanelHit[]
+}
+
+export interface PanelActions {
+  /** Shows the Layout and panels settings of a panel (index in the recipe). */
+  onPanelSettings?: (index: number) => void
+  /** Why a project item can't be put into a clip right now (missing, locked), or null. */
+  mediaProblem?: (m: MediaItem) => string | null
+  /** Leaves focus mode before opening a settings section. */
+  onLeaveFocus?: () => void
+}
+
+const SAME_SPOT = 0.006
+const LIST_MAX = 150
+
+/** Opens a settings section (expanding it if collapsed) and scrolls it, or `inner` inside it, into view. */
+export function openSection(id: string, inner?: string): boolean {
+  const sec = document.querySelector<HTMLElement>(`[data-section="${id}"]`)
+  if (!sec) return false
+  if (sec.classList.contains('closed')) sec.querySelector<HTMLButtonElement>('.section-toggle')?.click()
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const el = (inner && sec.querySelector<HTMLElement>(inner)) || sec
+      el.scrollIntoView({ block: 'nearest' })
+    })
+  )
+  return true
+}
+
+const sceneName = (p: Project, index: number): string => {
+  const scenes = p.arrangement.scenes
+  const s = scenes[index]
+  if (s?.card) return 'Title card'
+  const n = scenes.slice(0, index + 1).filter((x) => !x.card).length
+  return scenes.filter((x) => !x.card).length > 1 ? `Scene ${n}` : 'The montage'
+}
+
+const pct = (r: PxRect, W: number, H: number): React.CSSProperties => ({
+  left: `${(r.x / W) * 100}%`,
+  top: `${(r.y / H) * 100}%`,
+  width: `${(r.w / W) * 100}%`,
+  height: `${(r.h / H) * 100}%`
+})
+
+const roleLabel = { only: '', outgoing: 'Outgoing', incoming: 'Incoming' } as const
+
+/**
+ * Selecting clips by clicking the preview (spec §20). Clicking a panel selects the clip it shows at
+ * the playhead without moving the playhead or changing anything; texts and overlays drawn over the
+ * point come first, and clicking the same spot again (or Alt+click) selects what lies underneath.
+ * A card under the transport names the scope of each action. Arrow keys over the preview move to
+ * the neighbouring panel, Enter shows the card, Esc closes it.
+ */
+export function usePreviewPanels(p: Project, time: number, actions: PanelActions) {
+  const sel = useSelection()
+  const layerSel = useLayerSelection()
+  const [card, setCard] = useState<Card | null>(null)
+  const [replacing, setReplacing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const last = useRef<Card | null>(null)
+  last.current = card
+  const fps = p.render.fps
+  const [W, H] = parseResolution(p.render.resolution)
+  const gutter = gutterPx(p.render, W, H)
+  const F = Math.floor(time * fps + 1e-6)
+  const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media])
+
+  // Outline of the selected clips' panels (only while they're on screen; a few at most).
+  const keys = sel.keys
+  const outlined = useMemo(() => {
+    if (!keys.size || keys.size > 64) return []
+    const a = p.arrangement
+    return [...keys].flatMap((k) => {
+      const c = clipCells(a, k)
+      if (!c) return []
+      const scene = a.scenes[c.sceneIndex]
+      const rects = panelRects(scene.layout, W, H, gutter)
+      return [{ ...c, rects: c.cells.map((i) => rects[i]).filter(Boolean) }]
+    })
+  }, [keys, p.arrangement, W, H, gutter])
+
+  const choose = (c: Card, at: number): void => {
+    const pk = c.picks[at]
+    if (!pk) return
+    if (pk.kind === 'cover') {
+      selectLayer(pk.cover.id)
+      clearSelection()
+    } else {
+      const clip = pk.hit.clips[pk.clip]
+      selectLayer(null)
+      if (clip) setSelection([clip.key], clip.key)
+      else clearSelection()
+    }
+    setNote(null)
+    setReplacing(false)
+    setCard({ ...c, at })
+  }
+
+  const picksFor = (hits: PanelHit[], covers: Cover[]): Pick[] => {
+    const out: Pick[] = covers.map((cover) => ({ kind: 'cover', cover }))
+    for (const hit of hits) {
+      if (!hit.clips.length) out.push({ kind: 'clip', hit, clip: -1 })
+      // The side being drawn as the main picture first.
+      const order = hit.clips.map((_, i) => i).sort((x, y) => (x === hit.active ? -1 : y === hit.active ? 1 : x - y))
+      for (const i of order) out.push({ kind: 'clip', hit, clip: i })
+    }
+    return out
+  }
+
+  /** A click at (fx, fy), 0..1 of the picture, with what covers that point (top first). */
+  const onPoint = (fx: number, fy: number, covers: Cover[], e: { altKey: boolean }): void => {
+    const hits = hitPanels(effectiveArrangement(p), fps, W, H, gutter, F, fx * W, fy * H)
+    const picks = picksFor(hits, covers)
+    if (!picks.length) {
+      setCard(null)
+      return
+    }
+    const prev = last.current
+    const again = prev && prev.frame === F && Math.abs(prev.fx - fx) < SAME_SPOT && Math.abs(prev.fy - fy) < SAME_SPOT
+    let at = 0
+    if (again) at = (prev.at + 1) % picks.length
+    else if (e.altKey) at = Math.max(0, picks.findIndex((x) => x.kind === 'clip'))
+    choose({ frame: F, fx, fy, picks, at, hits }, at)
+  }
+
+  /** The panel cell the keyboard starts from: the card's, else the selected clip's at the playhead. */
+  const currentCell = (): { sceneIndex: number; cell: number } | null => {
+    const pk = card?.picks.find((x) => x.kind === 'clip') as Extract<Pick, { kind: 'clip' }> | undefined
+    if (pk) return { sceneIndex: pk.hit.sceneIndex, cell: pk.hit.cell }
+    const k = getSelection().anchor ?? [...getSelection().keys][0]
+    const c = k ? clipCells(p.arrangement, k) : null
+    return c && time >= c.from && time < c.to ? { sceneIndex: c.sceneIndex, cell: c.cells[0] } : null
+  }
+
+  const openCell = (sceneIndex: number, cell: number): void => {
+    const a = effectiveArrangement(p)
+    const s = scenesAt(a, fps, F).find((x) => x.index === sceneIndex)
+    const scene = a.scenes[sceneIndex]
+    if (!s || !scene?.panels[cell]) return
+    const rect = panelRects(scene.layout, W, H, gutter)[cell]
+    const hit: PanelHit = { scene, sceneIndex, cell, panel: scene.panels[cell], rect, sceneRole: s.role, ...panelShows(scene, cell, s.local, fps) }
+    const picks = picksFor([hit], [])
+    choose({ frame: F, fx: (rect.x + rect.w / 2) / W, fy: (rect.y + rect.h / 2) / H, picks, at: 0, hits: [hit] }, 0)
+  }
+
+  const onKey = (e: React.KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft']
+    const a = effectiveArrangement(p)
+    if (dir) {
+      const on = scenesAt(a, fps, F)[0]
+      if (!on || !a.scenes[on.index].panels.length) return
+      const cur = currentCell()
+      const from = cur && cur.sceneIndex === on.index ? cur.cell : -1
+      const rects = panelRects(a.scenes[on.index].layout, W, H, gutter).slice(0, a.scenes[on.index].panels.length)
+      const next = from < 0 ? 0 : neighbourCell(rects, from, dir)
+      if (next >= 0) openCell(on.index, next)
+    } else if (e.key === 'Enter') {
+      const cur = currentCell()
+      if (cur) openCell(cur.sceneIndex, cur.cell)
+      else if (scenesAt(a, fps, F)[0] && a.scenes[scenesAt(a, fps, F)[0].index].panels.length) openCell(scenesAt(a, fps, F)[0].index, 0)
+      else return
+    } else if (e.key === 'Escape' && card) setCard(null)
+    else return
+    e.preventDefault()
+  }
+
+  // The card closes when the selection moves to something it doesn't offer, or its scene is gone.
+  const pick = card?.picks[card.at]
+  const cardLive =
+    !!card &&
+    !!pick &&
+    card.hits.every((h) => p.arrangement.scenes.some((s) => s.id === h.scene.id)) &&
+    (pick.kind === 'cover' ? layerSel === pick.cover.id : pick.clip < 0 ? !sel.keys.size : sel.keys.has(pick.hit.clips[pick.clip]?.key ?? ''))
+
+  const outline = (
+    <>
+      {outlined.map((o) =>
+        time >= o.from && time < o.to
+          ? o.rects.map((r, i) => <div key={`${o.sceneIndex}:${o.cells[i]}`} className={`panel-outline ${i ? 'mirror' : ''}`} style={pct(r, W, H)} aria-hidden />)
+          : null
+      )}
+      {cardLive && pick!.kind === 'clip' && pick!.clip < 0 && <div className="panel-outline empty" style={pct(pick!.hit.rect, W, H)} aria-hidden />}
+    </>
+  )
+
+  const cardView = cardLive ? renderCard() : null
+
+  function renderCard(): React.JSX.Element {
+    const c = card!
+    const pk = pick!
+    const clipPick = (pk.kind === 'clip' ? pk : c.picks.find((x) => x.kind === 'clip')) as Extract<Pick, { kind: 'clip' }> | undefined
+    const hit = clipPick?.hit
+    const clip = hit && clipPick!.clip >= 0 ? hit.clips[clipPick!.clip] : null
+    const located = clip ? p.arrangement.scenes[hit!.sceneIndex]?.panels.find((x) => x.id === clip.ref.panel)?.clips.find((x) => x.id === clip.ref.clip) : null
+    const item = clip?.sourceId ? media.get(clip.sourceId) : undefined
+    const unavailable = item ? (actions.mediaProblem?.(item) ?? (item.missing ? 'Missing' : null)) : null
+    const panelNo = hit ? hit.panel.index + 1 : 0
+    const where = hit ? `Panel ${panelNo}${hit.panel.mirrorOf !== null ? ` (mirrors panel ${hit.panel.mirrorOf + 1})` : ''} · ${sceneName(p, hit.sceneIndex)}` : ''
+    const label = (x: Pick): string => {
+      if (x.kind === 'cover') return `${x.cover.kind === 'text' ? 'Text' : 'Overlay'}: ${x.cover.name}`
+      const cl = x.hit.clips[x.clip]
+      const it = cl?.sourceId ? media.get(cl.sourceId) : undefined
+      const name = !cl ? 'Empty (black)' : cl.sourceId ? displayTitle(it) || 'Missing item' : 'Black filler'
+      const side = [x.hit.sceneRole !== 'only' ? `${roleLabel[x.hit.sceneRole]} scene` : '', cl && cl.role !== 'only' ? `${roleLabel[cl.role]} clip` : ''].filter(Boolean).join(', ')
+      return `Panel ${x.hit.panel.index + 1}: ${name}${side ? ` (${side})` : ''}`
+    }
+    const go = (section: string, inner?: string): void => {
+      actions.onLeaveFocus?.()
+      setNote(openSection(section, inner) ? null : 'That section isn\'t shown here. Switch to Advanced to see it.')
+    }
+    const empty = !!clipPick && (!clip || !clip.sourceId)
+    const candidates = replacing ? replaceList() : []
+    return (
+      <div className="panel-card" role="region" aria-label="Selected in the preview">
+        <div className="panel-card-head">
+          <strong>{pk.kind === 'cover' ? label(pk) : clip ? label(pk) : `Panel ${panelNo}: empty`}</strong>
+          {hit && <span className="muted small"> {where}</span>}
+          <button className="icon-btn panel-card-close" aria-label="Close" title="Close (Esc)" onClick={() => setCard(null)}>
+            ✕
+          </button>
+        </div>
+        {c.picks.length > 1 && (
+          <div className="panel-card-picks" role="radiogroup" aria-label="What's under this point (top first)">
+            <span className="muted small">Here (top first; click the same spot again or Alt+click for underneath):</span>
+            {c.picks.map((x, i) => (
+              <button key={i} role="radio" aria-checked={i === c.at} className={`chip ${i === c.at ? 'on' : ''}`} onClick={() => choose(c, i)}>
+                {label(x)}
+              </button>
+            ))}
+          </div>
+        )}
+        {unavailable && <div className="small warn-text">This clip's item is {unavailable.toLowerCase()}: it shows as a note in the preview. Replace it, or unlock or relink it.</div>}
+        {empty && <div className="small muted">{clip ? 'This clip is a black filler.' : 'This panel has run out of clips here and shows black.'} Add media to fill it (the timing stays).</div>}
+        {hit && (
+          <div className="panel-card-actions">
+            {clip && (
+              <button title="Edit this clip only (its length, look, crop, sound) in Clips. Other clips are unchanged." onClick={() => go('clips')}>
+                Edit clip <span className="muted small">(this clip)</span>
+              </button>
+            )}
+            <button
+              title={`Settings of panel ${panelNo}: what it plays, framing, flip. They apply to panel ${panelNo} in every scene that has it.`}
+              onClick={() => {
+                actions.onPanelSettings?.(hit.panel.index)
+                go('layout', '[data-panel-settings]')
+              }}
+            >
+              Panel settings <span className="muted small">(panel {panelNo})</span>
+            </button>
+            <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
+              Scene layout <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : sceneName(p, hit.sceneIndex).toLowerCase()})</span>
+            </button>
+            <button
+              aria-expanded={replacing}
+              title={empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'}
+              onClick={() => setReplacing(!replacing)}
+            >
+              {empty ? 'Add media…' : 'Replace media…'} <span className="muted small">({clip ? 'this clip' : `panel ${panelNo} here`})</span>
+            </button>
+            {clip && (
+              <button
+                title="Scroll the timeline to this clip (the zoom stays)"
+                onClick={() => setNote(revealInTimeline(clip.key) ? null : 'The timeline isn\'t shown. Open it in Advanced to see this clip.')}
+              >
+                Reveal in timeline
+              </button>
+            )}
+          </div>
+        )}
+        {note && (
+          <div className="small muted" role="status">
+            {note}
+          </div>
+        )}
+        {replacing && hit && (
+          <div className="panel-card-replace">
+            <input type="search" placeholder="Find in project media" aria-label="Find in project media" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+            {!p.media.length && <div className="small muted">The project has no media yet. Add some under Media first.</div>}
+            <ul className="panel-card-list" aria-label="Project media">
+              {candidates.slice(0, LIST_MAX).map(({ m, problem }) => (
+                <li key={m.id}>
+                  <button
+                    disabled={!!problem || m.id === clip?.sourceId}
+                    title={problem ? `Can't be used: ${problem.toLowerCase()}` : m.id === clip?.sourceId ? 'Already in this clip' : `Use ${displayTitle(m)} here`}
+                    onClick={() => {
+                      setReplacing(false)
+                      if (clip) replaceClipMedia(clip.ref, m)
+                      else fillEmptyPanel(hit.scene.id, hit.lane.id, m)
+                      setCard(null)
+                    }}
+                  >
+                    {displayTitle(m)} <span className="muted small">{m.kind}{problem ? ` · ${problem.toLowerCase()}` : ''}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {candidates.length > LIST_MAX && <div className="small muted">{(candidates.length - LIST_MAX).toLocaleString()} more; type to narrow the list.</div>}
+            {located && item?.kind === 'video' && <div className="small muted">A replacement shorter than the clip loops, as clips do; its hold at the end stays.</div>}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  function replaceList(): { m: MediaItem; problem: string | null }[] {
+    const q = query.trim().toLowerCase()
+    const out: { m: MediaItem; problem: string | null }[] = []
+    for (const m of p.media) {
+      if (q && !displayTitle(m).toLowerCase().includes(q) && !m.name.toLowerCase().includes(q)) continue
+      out.push({ m, problem: actions.mediaProblem?.(m) ?? (m.missing ? 'Missing' : null) })
+    }
+    return out
+  }
+
+  return { onPoint, onKey, outline, card: cardView, cardOpen: cardLive }
+}

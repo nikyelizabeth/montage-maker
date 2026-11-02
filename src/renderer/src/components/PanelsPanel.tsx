@@ -244,7 +244,7 @@ export function PanelsPanel({
       )}
 
       <div className="panel-editor">
-        <h3>Panel {selected + 1}</h3>
+        <h3 data-panel-settings>Panel {selected + 1}</h3>
         {s.layout > 1 && !auto && (
           <select
             value={p.source}

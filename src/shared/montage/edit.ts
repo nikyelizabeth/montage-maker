@@ -332,6 +332,39 @@ export function normalizeCrop(r: Rect): Rect | null {
   return { x: q(x), y: q(y), w: q(w), h: q(h) }
 }
 
+/**
+ * Puts another item into a clip, keeping its place and length (so nothing else moves) and its
+ * effect, flip and sound settings. The new item starts from its beginning; a video shorter than
+ * the clip loops, as every clip does, and the clip's trailing hold stays. The old use's title and
+ * crop belonged to the old picture and are dropped. The Library item is not touched.
+ */
+export function replaceClipSource(a: Arrangement, r: ClipRef, item: MediaItem): boolean {
+  const at = locate(a, r)
+  if (!at || at.clip.sourceId === item.id) return false
+  const c = at.clip
+  c.sourceId = item.id
+  delete c.in
+  delete c.title
+  delete c.crop
+  return true
+}
+
+/**
+ * Fills the black end of a panel that has run out of clips: one clip of `item` from the end of its
+ * last clip to the end of the scene. Returns the new clip, or null when the panel isn't short.
+ */
+export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item: MediaItem): ClipRef | null {
+  const scene = a.scenes.find((s) => s.id === sceneId)
+  const panel = scene?.panels.find((p) => p.id === panelId)
+  if (!scene || !panel || panel.mirrorOf !== null) return null
+  const short = laneFit(scene, panel).short
+  if (short < 1e-6) return null
+  const start = panel.clips.reduce((t, c) => t + c.duration, 0)
+  const id = freshId(panel, `${panel.id}.${panel.clips.length}`)
+  panel.clips.push({ id, sourceId: item.id, start, duration: short, hold: 0, filter: 'none' })
+  return { scene: scene.id, panel: panel.id, clip: id }
+}
+
 /** Seconds a scene's panel falls short of the scene (shown black) and runs past it (cut off). */
 export function laneFit(scene: Scene, panel: ScenePanel): { short: number; over: number } {
   if (panel.mirrorOf !== null) return { short: 0, over: 0 }

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
-import { useSafeAreas } from '../store/texts'
 import { LayerHandles } from './LayerHandles'
+import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 
-interface Props {
+interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   project: Project
   focus: boolean
   onFocus: (on: boolean) => void
@@ -35,14 +35,13 @@ const typing = (el: EventTarget | null): boolean => {
 }
 
 /** Live preview with transport controls; Space plays/pauses, comma and full stop step one frame. */
-export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Element {
+export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
   const [scale, setScale] = useState<PreviewScale>(0.5)
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
-  const safe = useSafeAreas()
 
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, scale)
@@ -64,7 +63,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
-      if (ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target)) return
+      if (ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target)) return
       const e = engine.current
       if (!e) return
       const inPlayer = !!wrap.current?.contains(ev.target as Node)
@@ -86,12 +85,22 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
   const duration = s?.duration ?? 0
   const prep = s?.preparing
   const preparing = prep && prep.ready + prep.failed < prep.total
+  const panels = usePreviewPanels(project, time, {
+    onPanelSettings,
+    mediaProblem,
+    onLeaveFocus: () => {
+      if (document.fullscreenElement) void document.exitFullscreen()
+      if (focus) onFocus(false)
+    }
+  })
 
   return (
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
       <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
-        {(!!project.arrangement.layers?.length || !!project.arrangement.texts?.length || safe) && <LayerHandles project={project} time={time} canvas={canvas} />}
+        <LayerHandles project={project} time={time} canvas={canvas} onPoint={panels.onPoint} onKey={panels.onKey}>
+          {panels.outline}
+        </LayerHandles>
         {s?.buffering && (
           <div className="preview-badge" role="status">
             Buffering…
@@ -158,6 +167,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
           ⛶
         </button>
       </div>
+      {panels.card}
       {preparing && (
         <div className="preview-note muted small" role="status">
           Preparing previews ({prep!.ready.toLocaleString()} of {prep!.total.toLocaleString()}). Panels still waiting say so.

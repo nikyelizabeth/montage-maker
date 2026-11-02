@@ -199,7 +199,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
     clips: {
       id: 'clips',
       title: 'Clips',
-      summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline',
+      summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline or the preview',
       info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
       body: <ClipInspector saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: true }

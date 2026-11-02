@@ -2,10 +2,12 @@ import type { Draft } from 'immer'
 import {
   allRefs,
   duplicateClips,
+  fillPanel,
   locate,
   moveClips,
   refKey,
   removeClips,
+  replaceClipSource,
   setClipDuration,
   setClipFields,
   settleEdits,
@@ -55,6 +57,25 @@ export function scopeRefs(scope: Scope, project: Project = store.getState().proj
   if (!focus) return []
   if (scope === 'scene') return allRefs(a, (s) => s.id === focus[0])
   return allRefs(a, (s, p) => s.id === focus[0] && p.id === focus[1])
+}
+
+/** Puts another project item into one clip, keeping its timing (one undo step). */
+export function replaceClipMedia(r: ClipRef, item: MediaItem): void {
+  const at = locate(store.getState().project.arrangement, r)
+  if (!at || at.clip.sourceId === item.id) return
+  editClips(`Replace media with ${item.title || item.name}`, (a) => {
+    replaceClipSource(a as Arrangement, r, item)
+  })
+  setSelection([refKey(r)], refKey(r))
+}
+
+/** Fills a panel's black end with an item (one undo step); selects the new clip. */
+export function fillEmptyPanel(scene: string, panel: string, item: MediaItem): void {
+  let made: ClipRef | null = null
+  editClips(`Add ${item.title || item.name} to an empty panel`, (a) => {
+    made = fillPanel(a as Arrangement, scene, panel, item)
+  })
+  if (made) setSelection([refKey(made)], refKey(made))
 }
 
 export function removeSelected(): void {

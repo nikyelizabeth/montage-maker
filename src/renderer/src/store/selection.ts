@@ -57,3 +57,17 @@ function subscribe(l: () => void): () => void {
 export function useSelection(): Selection {
   return useSyncExternalStore(subscribe, getSelection)
 }
+
+const revealers = new Set<(key: string) => boolean>()
+
+/** Asks the timeline to scroll a clip into view (its zoom stays as it is). False when no timeline showed it. */
+export function revealInTimeline(key: string): boolean {
+  let shown = false
+  for (const r of revealers) if (r(key)) shown = true
+  return shown
+}
+
+export function onRevealInTimeline(fn: (key: string) => boolean): () => void {
+  revealers.add(fn)
+  return () => revealers.delete(fn)
+}

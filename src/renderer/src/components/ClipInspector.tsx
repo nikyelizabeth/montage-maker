@@ -86,7 +86,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
   if (!selection.keys.size && scope !== 'all')
     return (
       <p className="muted small">
-        Select clips in the timeline to change their length, filter, flip or crop. Ctrl+click adds clips, Shift+click selects a range, and “Select matching” finds similar
+        Select clips in the timeline (or click a panel in the preview) to change their length, filter, flip or crop. Ctrl+click adds clips, Shift+click selects a range, and “Select matching” finds similar
         clips anywhere in the montage.
       </p>
     )

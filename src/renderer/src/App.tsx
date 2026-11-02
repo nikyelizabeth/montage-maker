@@ -183,6 +183,12 @@ export default function App(): React.JSX.Element {
   const [unlockAsk, setUnlockAsk] = useState<UnlockAsk | null>(null)
   const [projectDialog, setProjectDialog] = useState<ProjectDialog | null>(null)
   const lib = useLibrary()
+  // Protected Library items that can be read right now (a locked area's items aren't listed).
+  const openProtected = useMemo(() => new Set((lib?.assets ?? []).flatMap((a) => (isProtectedPath(a.src) ? [protectedId(a.src)] : []))), [lib])
+  const mediaProblem = useCallback(
+    (m: MediaItem): string | null => (m.missing ? 'Missing' : isProtectedPath(m.path) && !openProtected.has(protectedId(m.path)) ? 'Locked' : null),
+    [openProtected]
+  )
   const layoutRef = useRef(1)
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
@@ -1004,7 +1010,7 @@ export default function App(): React.JSX.Element {
         }
       />
     ),
-    preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} />,
+    preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} onPanelSettings={setSelectedPanel} mediaProblem={mediaProblem} />,
     selectedPanel,
     onSelectPanel: setSelectedPanel,
     onRender: updateRender,

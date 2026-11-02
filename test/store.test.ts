@@ -130,3 +130,31 @@ test("undo never takes a project's password away; opening another project does",
   store.load(store.emptyProject(DEFAULT_RENDER_SETTINGS), null)
   assert.equal(store.getState().protection, null)
 })
+
+test('preview Replace media: one undo step, timing kept, selection follows; a no-op adds no step', async () => {
+  fresh()
+  const { replaceClipMedia } = await import('../src/renderer/src/store/clipEdits')
+  const { getSelection } = await import('../src/renderer/src/store/selection')
+  const before = store.getState().project
+  const s = before.arrangement.scenes[0]
+  const lane = s.panels.find((p) => p.mirrorOf === null && p.clips.length)!
+  const c = lane.clips[0]
+  const ref = { scene: s.id, panel: lane.id, clip: c.id }
+  const other = before.media.find((m) => m.id !== c.sourceId)!
+  replaceClipMedia(ref, other)
+  const after = store.getState().project
+  const nc = after.arrangement.scenes[0].panels.find((p) => p.id === lane.id)!.clips[0]
+  assert.equal(nc.sourceId, other.id)
+  assert.deepEqual([nc.start, nc.duration], [c.start, c.duration])
+  assert.equal(after.arrangement.duration, before.arrangement.duration)
+  assert.equal(after.arrangement.edited, true)
+  assert.match(store.getState().undoLabel ?? '', /^Replace media with /)
+  assert.deepEqual([...getSelection().keys], [`${s.id}/${lane.id}/${c.id}`])
+  // The same item again changes nothing and adds no step.
+  replaceClipMedia(ref, other)
+  assert.equal(store.getState().project, after)
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+  store.redo()
+  assert.deepEqual(store.getState().project, after)
+})

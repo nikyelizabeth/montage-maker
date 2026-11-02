@@ -17,7 +17,7 @@ import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
-import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle, titleTip } from '../../../shared/titles'
@@ -818,6 +818,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [playing, engine, pps])
+
+  // "Reveal in timeline" (from the preview): scroll the clip into view; the zoom stays.
+  const revealGeo = useRef({ model, pps, headerH, rowH, bottomH })
+  revealGeo.current = { model, pps, headerH, rowH, bottomH }
+  useEffect(
+    () =>
+      onRevealInTimeline((key) => {
+        const el = scroller.current
+        const g = revealGeo.current
+        const b = el && g.model.rows.flat().find((x) => x.key === key)
+        if (!el || !b || !el.clientWidth) return false
+        const x0 = b.x0 * g.pps
+        const x1 = b.x1 * g.pps
+        const span = el.clientWidth - LABEL_W - 24
+        if (x0 < el.scrollLeft || x1 > el.scrollLeft + span) el.scrollLeft = Math.max(0, x1 - x0 > span ? x0 - 12 : (x0 + x1) / 2 - span / 2)
+        const rowsH = el.clientHeight - g.headerH - g.bottomH
+        const top = b.row * g.rowH
+        if (top < el.scrollTop || top + g.rowH > el.scrollTop + rowsH) el.scrollTop = Math.max(0, top - Math.max(0, (rowsH - g.rowH) / 2))
+        el.focus({ preventScroll: true })
+        drawRef.current()
+        return true
+      }),
+    []
+  )
 
   // ---- Zoom ----
   const zoomTo = (next: number, anchorX: number): void => {
