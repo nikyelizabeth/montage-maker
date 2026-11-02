@@ -107,6 +107,29 @@ export function nudgeBy(dx: number, dy: number, t: Frac, W: number, H: number): 
   return { x: t.w > 0 && W > 0 ? dx / (W * t.w) : 0, y: t.h > 0 && H > 0 ? dy / (H * t.h) : 0 }
 }
 
+/**
+ * An overlay box (0..1 of its target) moved so it stays inside the target (spec §22). A box larger
+ * than the target along a side can only move while it still covers the target along that side.
+ */
+export function keepInside(b: Frac): Frac {
+  const clamp = (v: number, size: number): number => Math.min(Math.max(0, 1 - size), Math.max(Math.min(0, 1 - size), v))
+  return { ...b, x: clamp(b.x, b.w), y: clamp(b.y, b.h) }
+}
+
+/**
+ * An overlay box being resized from its bottom-right corner, limited to its target's right and
+ * bottom edges (never under `min`); `keepShape` limits both sides together so the proportions stay.
+ */
+export function limitSize(b: Frac, keepShape: boolean, min = 0.01): Frac {
+  const roomW = Math.max(min, 1 - Math.max(0, b.x))
+  const roomH = Math.max(min, 1 - Math.max(0, b.y))
+  if (keepShape && b.w > 0 && b.h > 0) {
+    const k = Math.min(1, roomW / b.w, roomH / b.h)
+    return { ...b, w: Math.max(min, b.w * k), h: Math.max(min, b.h * k) }
+  }
+  return { ...b, w: Math.max(min, Math.min(roomW, b.w)), h: Math.max(min, Math.min(roomH, b.h)) }
+}
+
 /** Arrow keys as a nudge in output pixels (Shift: 10), or null for other keys. */
 export function nudgeKey(key: string, shift: boolean): { dx: number; dy: number } | null {
   const n = shift ? 10 : 1

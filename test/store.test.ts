@@ -279,3 +279,60 @@ test('preview typing never changes a locked text or other blocks', async () => {
   setBlockText('T2', 'b1', 'changed')
   assert.equal(store.getState().project, p)
 })
+
+test('preview framing: a session is one undo step on this clip only; Esc (cancelStep) leaves no step', async () => {
+  fresh()
+  const { applyToRefs } = await import('../src/renderer/src/store/clipEdits')
+  const { panView, viewCrop, zoomView } = await import('../src/shared/montage/framing')
+  const before = store.getState().project
+  const s = before.arrangement.scenes[0]
+  const lane = s.panels.find((p) => p.mirrorOf === null && p.clips.length >= 2)!
+  const ref = { scene: s.id, panel: lane.id, clip: lane.clips[0].id }
+  const clips = () => store.getState().project.arrangement.scenes[0].panels.find((p) => p.id === lane.id)!.clips
+  let v = { x: 0, y: 0, w: 1, h: 1 }
+  for (let i = 0; i < 4; i++) {
+    v = panView(zoomView(v, 1.2), 0.05, 0)
+    applyToRefs([ref], { crop: viewCrop(v) }, 'Frame clip', 'frame:a', true)
+  }
+  assert.deepEqual(clips()[0].crop, viewCrop(v))
+  assert.equal(clips()[1].crop, undefined, 'other clips keep their framing')
+  assert.equal(store.getState().undoLabel, 'Frame clip (1 clip)')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole session undoes at once')
+  // Cancelled: back as it was, nothing in the history, still saved.
+  applyToRefs([ref], { crop: viewCrop(zoomView(v, 2)) }, 'Frame clip', 'frame:b', true)
+  assert.equal(store.cancelStep('frame:other'), false)
+  assert.equal(store.cancelStep('frame:b'), true)
+  assert.deepEqual(store.getState().project, before)
+  assert.equal(store.getState().undoLabel, 'seed', 'no step left by the cancelled session')
+  assert.equal(store.getState().dirty, false)
+  assert.equal(store.cancelStep('frame:b'), false, 'only once')
+})
+
+test('preview overlay actions: nudge stays inside the target and is one step; reset; locked overlays stay', async () => {
+  fresh()
+  const { editLayers, nudgeLayer, resetLayerPosition } = await import('../src/renderer/src/store/layers')
+  const { parseResolution } = await import('../src/shared/montage/layouts')
+  const mk = (id: string, locked?: boolean) => ({ id, name: id, shape: { type: 'rect' as const, fill: '#fff', stroke: null, strokeWidth: 6, radius: 0 }, target: 'frame' as const, start: 0, duration: 2, x: 0.1, y: 0.6, w: 0.3, h: 0.3, ...(locked ? { locked } : {}) })
+  editLayers('seed layers', () => [mk('A'), mk('L', true)])
+  const before = store.getState().project
+  const [W] = parseResolution(before.render.resolution)
+  const get = (id: string) => store.getState().project.arrangement.layers!.find((x) => x.id === id)!
+  nudgeLayer('A', 10, 0)
+  nudgeLayer('A', 1, 0)
+  assert.ok(Math.abs(get('A').x - (0.1 + 11 / W)) < 1e-12)
+  // Down past the bottom: it stops at the frame's edge.
+  for (let i = 0; i < 100; i++) nudgeLayer('A', 0, 10)
+  assert.ok(Math.abs(get('A').y - 0.7) < 1e-12)
+  assert.equal(store.getState().undoLabel, 'Nudge layer')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole burst undoes at once')
+  resetLayerPosition('A')
+  assert.deepEqual([get('A').x, get('A').y, get('A').w, get('A').h], [0.35, 0.35, 0.3, 0.3])
+  assert.equal(store.getState().undoLabel, 'Reset layer position')
+  const base = store.getState().project
+  resetLayerPosition('A')
+  nudgeLayer('L', 5, 5)
+  resetLayerPosition('L')
+  assert.equal(store.getState().project, base, 'no change, and locked overlays stay')
+})

@@ -149,7 +149,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Clips (in Properties) changes length, filter, "Transition in", overlays, flip, crop, volume and EQ for the selected clips. "Apply to all occurrences of this source" copies them to every use of the same file.',
           'Right-click a clip for "Title this clip…", "Rename … in this project…" and "Select every use of this file". Titles replace the file name on screen; the file itself is never renamed.',
           'After adding files, "Give them titles…" names them all at once.',
-          'Drag items from Media (or Library items) onto a panel of the preview: the panel lights up and a note says what the drop will do. Dropping replaces the clip shown there, keeping its place, length and settings (a shorter video loops; with several items, the first is used). Hold Shift to insert them before that clip instead, in order: later clips of that panel move later and the note shows the time added. A panel that has run out of clips is filled to its end. Locked items are refused; Library items are never changed. One Undo takes a drop back.'
+          'Drag items from Media (or Library items) onto a panel of the preview: the panel lights up and a note says what the drop will do. Dropping replaces the clip shown there, keeping its place, length and settings (a shorter video loops; with several items, the first is used). Hold Shift to insert them before that clip instead, in order: later clips of that panel move later and the note shows the time added. A panel that has run out of clips is filled to its end. Locked items are refused; Library items are never changed. One Undo takes a drop back.',
+          'Framing a clip: double-click a panel of the preview (where no text or overlay is drawn), or click it and choose "Frame this clip". Drag to move the picture inside the panel (it never goes past the picture\'s edges), use the mouse wheel or + and - to zoom about the pointer, and the arrow keys to nudge (Shift: 10 pixels). Enter, Done or a click outside the panel keeps it; Esc or Cancel puts it back. Reset framing goes back to the panel\'s own Fit or Fill. It changes this clip only (its crop) and is one Undo step. Under Fit the whole picture shows, so there is nothing to pan until you zoom in (or choose Fill for the panel). Locked media can\'t be framed.'
         ]
       },
       {
@@ -283,7 +284,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Overlays',
         points: [
-          'In Overlays: Add picture or video…, Add a shape… or Add an animated preset…. Drag the selected layer on the preview to move it; drag its corner to resize.',
+          'In Overlays: Add picture or video…, Add a shape… or Add an animated preset…. Drag the selected layer on the preview to move it; drag its corner to resize. It stays inside its panel or the whole frame and snaps to the centre lines and edges, the safe areas and other overlays (hold Alt to place it freely; Esc during a drag puts it back). With the overlay selected and the preview focused, the arrow keys nudge it by 1 pixel (Shift: 10). Reset position on the preview\'s card puts it back where its kind starts. Locked overlays don\'t move.',
           'The 11 animated presets are drawn by the app: Hearts, Spirals, Colors, Hypnotique, 5D, Rainbow, Twist, Circles, Color Rain, Old VHS and Subtle Lens Flares, with colour, intensity and speed.',
           'Shows on: Whole frame, one panel, or one clip (it follows the clip when moved or trimmed).',
           'Blend: normal, screen, multiply, add or overlay.',

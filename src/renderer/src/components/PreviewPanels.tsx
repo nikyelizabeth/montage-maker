@@ -12,7 +12,8 @@ import { activePreview } from '../preview/active'
 import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
 import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
 import { assetToMedia, useLibrary } from '../store/library'
-import { selectLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { useFraming } from './Framing'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
 
@@ -112,6 +113,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const gutter = gutterPx(p.render, W, H)
   const F = Math.floor(time * fps + 1e-6)
   const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media])
+  const framing = useFraming(p, F, media, actions.mediaProblem)
 
   // Outline of the selected clips' panels (only while they're on screen; a few at most).
   const keys = sel.keys
@@ -169,6 +171,16 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     if (again) at = (prev.at + 1) % picks.length
     else if (e.altKey) at = Math.max(0, picks.findIndex((x) => x.kind === 'clip'))
     choose({ frame: F, fx, fy, picks, at, hits }, at)
+  }
+
+  /**
+   * A double-click on the picture with nothing drawn over the point: framing mode for the clip the
+   * panel shows there (spec §22).
+   */
+  const onDoublePoint = (fx: number, fy: number): void => {
+    const hit = hitPanels(effectiveArrangement(p), fps, W, H, gutter, F, fx * W, fy * H)[0]
+    if (!hit || !hit.clips.length) return
+    if (framing.start(hit, Math.max(0, hit.active))) setCard(null)
   }
 
   /**
@@ -353,6 +365,12 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
           : null
       )}
       {cardLive && pick!.kind === 'clip' && pick!.clip < 0 && <div className="panel-outline empty" style={pct(pick!.hit.rect, W, H)} aria-hidden />}
+      {framing.view}
+      {framing.note && !framing.active && (
+        <div className="preview-badge" role="status" onPointerDown={() => framing.clearNote()}>
+          {framing.note}
+        </div>
+      )}
     </>
   )
 
@@ -405,8 +423,26 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         {unavailable && <div className="small warn-text">This clip's item is {unavailable.toLowerCase()}: it shows as a note in the preview. Replace it, or unlock or relink it.</div>}
         {empty && <div className="small muted">{clip ? 'This clip is a black filler.' : 'This panel has run out of clips here and shows black.'} Add media to fill it (the timing stays).</div>}
         {pk.kind === 'cover' && pk.cover.kind === 'text' && textActions(pk.cover.id)}
+        {pk.kind === 'cover' && pk.cover.kind === 'layer' && layerActions(pk.cover.id)}
         {hit && (
           <div className="panel-card-actions">
+            {clip && (
+              <button
+                disabled={!clip.sourceId || !!unavailable}
+                title={
+                  unavailable
+                    ? `This clip's item is ${unavailable.toLowerCase()}, so it can't be framed. Unlock or relink it, or replace it.`
+                    : !clip.sourceId
+                      ? 'A black filler has no picture to frame'
+                      : 'Move and zoom the picture inside this panel (this clip only): drag to pan, mouse wheel or +/- to zoom, arrows to nudge. Enter keeps, Esc cancels. Or double-click the panel.'
+                }
+                onClick={() => {
+                  if (framing.start(hit, clipPick!.clip)) setCard(null)
+                }}
+              >
+                Frame this clip <span className="muted small">(this clip)</span>
+              </button>
+            )}
             {clip && (
               <button title="Edit this clip only (its length, look, crop, sound) in Clips. Other clips are unchanged." onClick={() => go('clips')}>
                 Edit clip <span className="muted small">(this clip)</span>
@@ -527,7 +563,21 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     )
   }
 
-  function replaceList(): { m: MediaItem; problem: string | null }[] {
+  /** Reset position for an overlay picked in the preview (spec §22). */
+  function layerActions(id: string): React.JSX.Element | null {
+    const l = (p.arrangement.layers ?? []).find((x) => x.id === id)
+    if (!l) return null
+    const why = l.locked ? 'Locked: unlock it in Overlays first' : null
+    return (
+      <div className="panel-card-actions">
+        <button disabled={!!why} title={why ?? 'Put the overlay back where its kind is placed when added: a file centred, a shape in the middle, a preset over the whole frame or panel (one undo step)'} onClick={() => resetLayerPosition(id)}>
+          Reset position
+        </button>
+      </div>
+    )
+  }
+
+  function replaceList():{ m: MediaItem; problem: string | null }[] {
     const q = query.trim().toLowerCase()
     const out: { m: MediaItem; problem: string | null }[] = []
     for (const m of p.media) {
@@ -537,5 +587,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers }
+  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active }
 }

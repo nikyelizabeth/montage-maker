@@ -108,6 +108,7 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
           canvas={canvas}
           onPoint={panels.onPoint}
           onKey={panels.onKey}
+          onDoublePoint={panels.onDoublePoint}
           adding={adding}
           onDraw={(a, b) => {
             setAdding(false)

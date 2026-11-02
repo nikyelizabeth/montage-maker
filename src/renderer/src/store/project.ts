@@ -183,6 +183,23 @@ function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
   }
 }
 
+/**
+ * Takes back the newest step when it has key `key` (a drag or framing session cancelled with Esc),
+ * leaving nothing in the history. Returns whether there was such a step.
+ */
+export function cancelStep(key: string): boolean {
+  const last = past.at(-1)
+  if (!last || last.key !== key || future.length) return false
+  past.pop()
+  try {
+    emit({ project: applyPatches(state.project, last.inverse) })
+  } catch {
+    clearHistory()
+    emit({})
+  }
+  return true
+}
+
 export const undo = (): void => move(past, future, (s) => s.inverse)
 export const redo = (): void => move(future, past, (s) => s.patches)
 

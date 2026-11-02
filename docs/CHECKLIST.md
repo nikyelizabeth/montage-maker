@@ -43,7 +43,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
   - [x] Text timeline tracks (§19)
   - [x] Select panels in the preview (§20): hit test, scoped actions, Replace/Add media, Reveal in timeline, keyboard (panel monitor action waits for D3)
   - [x] Add and edit text in the preview (§21)
-  - [ ] Drag media and overlays in the preview: drop to replace/insert, framing, layout editing (§22)
+  - [ ] Drag media and overlays in the preview: drop to replace/insert, framing, layout editing (§22) — 22a drop and 22b framing/overlay drags done; 22c layout editing to do
   - [ ] Shared behaviour for text and preview editing (§23)
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors
 - [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock

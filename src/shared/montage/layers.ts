@@ -404,6 +404,17 @@ export function fittedBox(aspect: number, targetAspect: number, width = 0.4): Pi
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
 }
 
+/**
+ * Where a layer of its kind is placed when added (Reset position): a file centred at 0.4 of the
+ * width (`aspect`: its width / height), a shape in the middle (lines and arrows as a thin band),
+ * a preset over the whole target.
+ */
+export function defaultLayerBox(l: Pick<Layer, 'sourceId' | 'shape' | 'preset'>, aspect: number, targetAspect: number): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
+  if (l.shape) return l.shape.type === 'line' || l.shape.type === 'arrow' ? { x: 0.3, y: 0.46, w: 0.4, h: 0.08 } : { x: 0.35, y: 0.35, w: 0.3, h: 0.3 }
+  if (l.sourceId) return fittedBox(aspect > 0 ? aspect : 1, targetAspect > 0 ? targetAspect : 1, 0.4)
+  return { x: 0, y: 0, w: 1, h: 1 }
+}
+
 /** Built-in placements; `aspect` is the picture's width / height and `targetAspect` the frame's or panel's. */
 export const PLACEMENTS: { id: string; label: string; box: (aspect: number, targetAspect: number) => Pick<Layer, 'x' | 'y' | 'w' | 'h'> }[] = [
   { id: 'full', label: 'Fill the frame', box: () => ({ x: 0, y: 0, w: 1, h: 1 }) },

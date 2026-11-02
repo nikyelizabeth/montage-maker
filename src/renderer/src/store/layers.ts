@@ -1,6 +1,7 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { clipPanel, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
+import { clipPanel, defaultLayerBox, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
+import { keepInside, nudgeBy } from '../../../shared/montage/textSnap'
 import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
 import type { Layer, OverlayPreset, ShapeType } from '../../../shared/montage/model'
 import { OVERLAY_PRESETS } from '../../../shared/montage/overlayPresets'
@@ -107,8 +108,7 @@ export function addShape(type: ShapeType): void {
     const shape = thin
       ? { type, fill: null, stroke: '#ffffff', strokeWidth: 8, radius: 0 }
       : { type, fill: '#ffffff', stroke: null, strokeWidth: 6, radius: type === 'rect' ? 0.1 : 0 }
-    const box = thin ? { x: 0.3, y: 0.46, w: 0.4, h: 0.08 } : { x: 0.35, y: 0.35, w: 0.3, h: 0.3 }
-    return [...layers, { id, name: SHAPE_NAMES[type], shape, target: 'frame', ...timing(p, null), ...box, opacity: 0.8 }]
+    return [...layers, { id, name: SHAPE_NAMES[type], shape, target: 'frame', ...timing(p, null), ...defaultLayerBox({ shape }, 1, 1), opacity: 0.8 }]
   })
   if (id) selectLayer(id)
 }
@@ -134,6 +134,41 @@ export function targetFraction(p: Project, l: Pick<Layer, 'target' | 'scene' | '
   const [W, H] = parseResolution(p.render.resolution)
   const r = targetRect(l, p.arrangement, W, H, gutterPx(p.render, W, H))
   return r ? { x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H } : null
+}
+
+/**
+ * Moves overlay `id` by `dx`, `dy` output pixels (arrow keys on the preview), kept inside its panel
+ * or the frame; a burst of presses is one undo step. Locked layers don't move.
+ */
+export function nudgeLayer(id: string, dx: number, dy: number): void {
+  editLayers(
+    'Nudge layer',
+    (layers, p) => {
+      const l = layers.find((x) => x.id === id)
+      const tf = l && !l.locked ? targetFraction(p, l) : null
+      if (!l || !tf) return null
+      const [W, H] = parseResolution(p.render.resolution)
+      const m = nudgeBy(dx, dy, tf, W, H)
+      const b = keepInside({ x: l.x + m.x, y: l.y + m.y, w: l.w, h: l.h })
+      return b.x === l.x && b.y === l.y ? null : updateLayers(layers, id, { x: b.x, y: b.y })
+    },
+    `nudge:${id}`
+  )
+}
+
+/** Puts overlay `id` back where its kind is placed when added (`defaultLayerBox`); one undo step, nothing for locked layers or no change. */
+export function resetLayerPosition(id: string): void {
+  editLayers('Reset layer position', (layers, p) => {
+    const l = layers.find((x) => x.id === id)
+    const tf = l && !l.locked ? targetFraction(p, l) : null
+    if (!l || !tf) return null
+    const [W, H] = parseResolution(p.render.resolution)
+    const m = l.sourceId ? p.layerMedia?.find((x) => x.id === l.sourceId) : undefined
+    const aspect = m && m.width > 0 && m.height > 0 ? m.width / m.height : 1
+    const b = defaultLayerBox(l, aspect, (tf.w * W) / Math.max(1e-9, tf.h * H))
+    if (b.x === l.x && b.y === l.y && b.w === l.w && b.h === l.h) return null
+    return updateLayers(layers, id, b)
+  })
 }
 
 /** Why a layer doesn't show anywhere, or null. */
