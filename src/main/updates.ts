@@ -1,0 +1,55 @@
+import { app } from 'electron'
+import { autoUpdater } from 'electron-updater'
+import { CHANNEL } from './channel'
+import { getDataKey, isEncrypted } from './security'
+import { readAppJson, writeAppJson } from './storage'
+import { createUpdateChecker, type UpdateChecker, type UpdaterLike } from './updateCheck'
+import { cleanPrefs, RELEASE_SOURCE, updateChannel, type UpdatesView } from '../shared/updates'
+
+/**
+ * electron-updater set up for checking only: nothing downloads or installs (spec 31 part 2 adds that, asking first).
+ * The GitHub provider reads public release pages; no token, and nothing about the user's data is sent.
+ */
+function makeUpdater(): UpdaterLike {
+  const channel = updateChannel(CHANNEL)
+  const u = autoUpdater
+  u.logger = null
+  u.autoDownload = false
+  u.autoInstallOnAppQuit = false
+  u.setFeedURL({ ...RELEASE_SOURCE, channel })
+  u.channel = channel
+  // Setting a channel allows downgrades; an older or equal published version is never offered.
+  u.allowDowngrade = false
+  // The preview channel's releases are prereleases (1.3.0-preview.1); stable follows "latest" releases only.
+  u.allowPrerelease = channel === 'preview'
+  // A build run from a development folder doesn't check unless asked to (test runs of the update states).
+  if (!app.isPackaged && process.env['MM_UPDATE_DEV_CHECK'] === '1') u.forceDevUpdateConfig = true
+  return u as unknown as UpdaterLike
+}
+
+let checker: UpdateChecker | null = null
+let timer: NodeJS.Timeout | null = null
+
+export function initUpdates(onChange: (v: UpdatesView) => void): UpdateChecker {
+  let updater: UpdaterLike | null = null
+  checker = createUpdateChecker({
+    build: CHANNEL,
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    updater: () => (updater ??= makeUpdater()),
+    loadPrefs: async () => (isEncrypted() && !getDataKey() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
+    savePrefs: (p) => writeAppJson('updates', p),
+    now: () => Date.now(),
+    onChange
+  })
+  return checker
+}
+
+/** Automatic checks: shortly after start-up (or unlocking), then hourly ticks that check once a day. */
+export function startAutoChecks(): void {
+  if (!checker || timer) return
+  const c = checker
+  setTimeout(() => void c.autoTick(), 15_000).unref()
+  timer = setInterval(() => void c.autoTick(), 60 * 60 * 1000)
+  timer.unref()
+}

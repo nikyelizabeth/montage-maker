@@ -20,3 +20,9 @@ You are running a task that was planned in Claude chat. The planner can read thi
    Also copy the finished report to `planning/reports/<Id>.md` (create the folder if needed), so earlier reports aren't lost when the next task overwrites REPORT.md.
 6. Change the `Status:` line in `planning/TASK.md` to `done` (or `blocked`).
 7. Reply in chat with one line: the Result and "report written".
+
+## Unattended-run rules (added after two false "blocked" results)
+- Create and change files only with the Write and Edit tools, never with shell heredocs or `cat >`.
+- **Shell commands: one simple command per Bash call.** You are already in the repository folder, so never `cd`. No `&&`, `;`, subshells `( ... )`, pipes or redirects such as `| tail` or `2>&1`: the unattended permission mode refuses compound commands as a whole. Use exactly these forms: `git status --short`, `git diff --stat`, `git log --oneline -8`, `npm run typecheck`, `npm test`, `npm run build`, `git add <paths>`, `git commit -m "<message>"`, and the `planning/app` scripts as written in `planning/app/README.md`. If output is long, read it from the result; don't pipe it.
+- **A refused command is not a reason to stop.** Retry it as a single simple command (at least three different attempts, e.g. one command per call) before you consider anything blocked. Report Result: blocked only when a required step has no allowed route at all, and then name the step and the exact refused commands.
+- Run the checks the task requires before concluding anything about them.

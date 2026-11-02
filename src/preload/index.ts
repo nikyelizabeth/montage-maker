@@ -49,6 +49,7 @@ import type {
   TransferResult
 } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
+import type { UpdatesView } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
 import type { DeletePlan, DeleteResult } from '../shared/jobCleanup'
@@ -165,6 +166,13 @@ const api = {
     ready: (): void => ipcRenderer.send('text:ready'),
     onOverlay: (cb: (job: OverlayJob) => void): (() => void) => listen('overlay:job', cb),
     overlayDone: (r: OverlayJobResult): void => ipcRenderer.send('overlay:done', r)
+  },
+  updates: {
+    get: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:get'),
+    check: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:check'),
+    setAuto: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setAuto', on),
+    openReleases: (): Promise<void> => ipcRenderer.invoke('updates:openReleases'),
+    onChanged: (cb: (v: UpdatesView) => void): (() => void) => listen('updates:changed', cb)
   },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),

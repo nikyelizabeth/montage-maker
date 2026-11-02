@@ -36,6 +36,14 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "${productName} Setup ${version}.${ext}"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nikyelizabeth",
+        "repo": "montage-maker-releases",
+        "releaseType": "release"
+      }
+    ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "node_modules/ffprobe-static/**",
@@ -48,6 +56,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
     "ffprobe-static": "^3.1.0",
     "heic-decode": "^2.1.0",

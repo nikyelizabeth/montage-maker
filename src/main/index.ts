@@ -12,6 +12,8 @@ import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
+import { initUpdates, startAutoChecks } from './updates'
+import { RELEASES_URL } from '../shared/updates'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
@@ -267,6 +269,9 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+const updates = initUpdates((view) => {
+  if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+})
 let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
@@ -1223,6 +1228,12 @@ function registerIpc(): void {
   handle('bench:last', () => lastBenchmark())
   handle('bench:progress', () => benchProgress())
 
+  handle('updates:get', () => updates.load())
+  handle('updates:check', () => updates.check())
+  handle('updates:setAuto', (_e, on: unknown) => updates.setAuto(on === true))
+  // Only the fixed release page, never a URL from the window or the release feed.
+  handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
+
   handle('shell:openPath', (_e, p: string) => shell.openPath(p))
   handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
 }
@@ -1273,6 +1284,7 @@ app.whenReady().then(async () => {
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
+          void updates.load().then(() => updates.autoTick())
           return resumeQueue()
         })
       }
@@ -1363,6 +1375,8 @@ app.whenReady().then(async () => {
   })
   registerIpc()
   createWindow()
+  // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
+  void updates.load().then(() => startAutoChecks())
   // Encoder tests run in the background after the window is up; until they finish everything uses the CPU.
   void detectHardware().then(() => {
     if (!isLocked()) void loadBenchmarkHint()

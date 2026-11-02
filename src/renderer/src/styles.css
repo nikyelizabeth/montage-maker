@@ -2507,6 +2507,34 @@ input.narrow {
 .modal.storage-dialog {
   width: min(680px, 94vw);
 }
+.modal.updates-dialog {
+  width: min(600px, 94vw);
+}
+.updates-table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.updates-table th,
+.updates-table td {
+  text-align: left;
+  padding: 4px 12px 4px 0;
+  vertical-align: top;
+}
+.updates-table th {
+  font-weight: normal;
+  color: var(--muted);
+}
+.updates-status.error {
+  color: var(--danger);
+}
+.updates-notes {
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  margin: 6px 0;
+}
 
 /* ---- Layouts (gallery, panel map, designer) ---- */
 .layout-panel h3 {
