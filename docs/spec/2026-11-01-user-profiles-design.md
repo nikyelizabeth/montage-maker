@@ -7,6 +7,7 @@ Several people share one computer (and possibly one Windows login). Each person 
 
 ## Profiles and their data
 - Each profile has its own data folder, laid out like today's: `%APPDATA%\Montage Maker Stable\profiles\<id>\…` (dev: `Montage Maker Dev\profiles\…`). It holds settings, `vault.json`, jobs, the session autosave, caches and the work folder. Most code needs no change because it already reads paths from the data folder.
+- **Where a profile's data lives is the profile owner's choice**, hidden or not: the default location, any folder, or a removable drive. The slot or index stores only a folder id plus that location; for a hidden profile the location is inside its encrypted slot. A profile on a removable drive appears (or can be signed in to) only while the drive is connected; with the drive away, nothing of it remains on the PC except an indistinguishable slot. Moving a profile's data later uses a verified move, like the Library's existing move (copy, check, then switch), and never deletes the old copy until the new one checks out.
 - Per-profile defaults: Library `Documents\Montage Maker Library\<name>`, outputs `Videos\Montage Maker\<name>`.
 - Per-profile preferences: Quick/Advanced mode, interface scale, tooltips, tutorial progress, recent files.
 - Every profile has a **display name** (shown) and a **username** (typed to sign in to a hidden profile; unique, case-insensitive).
@@ -23,10 +24,16 @@ Several people share one computer (and possibly one Windows login). Each person 
 
 ## Visibility (per profile, chosen by its owner)
 - **Always shown** in the picker (display name).
-- **Shown for a while**: shown for a set time after its last use (e.g. 7 days), then hidden.
-- **Hidden**: never listed. Sign in by typing username + PIN/password.
-- Hiding changes only the listing. PIN, lock, recovery, sharing and everything else work as before.
-- `profiles.json` lists only visible profiles in plain text. Hidden profiles are stored as salted hashes of their usernames, which point to their data folder, so the file doesn't name them. With a known folder layout, the presence of extra data folders can't be fully hidden; the UI must not overclaim.
+- **Shown for a while**: shown for a set time after its last use (default 7 days, adjustable), then hidden.
+- **Hidden**: never listed. Sign in by typing username + password.
+- Hiding changes only the listing. Lock, recovery, sharing and everything else work as before.
+
+### Making hidden profiles hard to detect
+1. **Fixed slots, not a list.** Profile entries live in `profiles.bin`: a fixed number of equal-size slots (e.g. 16). Visible profiles' slots hold their display name and folder id. A hidden profile's slot is encrypted with a key derived from its username + password (the keyring's KDF), so only that pair can find it. Empty slots are random bytes. Someone reading the file can't tell hidden slots from empty ones. A visible-only index may be kept for speed but never mentions hidden profiles.
+2. **Random folder names for every profile**, never names. A few empty decoy folders are created up front, so the number of folders doesn't give away the number of profiles.
+3. **A hidden profile requires a password** (no 4-digit PIN; SECURITY.md notes PINs can be tried offline) and turns on app-file encryption for its own data folder.
+4. **No name leaks elsewhere:** the default output folder is inside the profile's encrypted Library or a location it picks (never `Videos\Montage Maker\<name>`); no Windows recent-files or jump-list entries; no named notifications or tray entries; process command lines use the random folder id only.
+5. **Honest wording** when choosing Hidden: it hides the profile from people using the app and from casual file browsing; someone with admin access to this Windows account can still see that Montage Maker data exists, and someone watching the machine while it's in use might notice activity.
 
 ## Admin
 - The **first (original) profile is admin**.
@@ -66,5 +73,4 @@ Free edition: probably **one profile** (to decide with Free/Pro). Pro: unlimited
 - **D8 (Library):** shared folders will need extra key wraps per member; keep wrap handling general.
 
 ## Still open
-- The default "shown for a while" period, and whether owners can pick any period.
 - Whether shared items count toward the Free edition's limits.

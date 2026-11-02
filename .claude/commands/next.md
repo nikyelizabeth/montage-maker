@@ -17,5 +17,6 @@ You are running a task that was planned in Claude chat. The planner can read thi
    - `Deviations / open questions:`
    - `In-app checks:` each check run, pass/fail, screenshot path (or "none")
    - `Manual checks needed:` things only the user can verify in the app
+   Also copy the finished report to `planning/reports/<Id>.md` (create the folder if needed), so earlier reports aren't lost when the next task overwrites REPORT.md.
 6. Change the `Status:` line in `planning/TASK.md` to `done` (or `blocked`).
 7. Reply in chat with one line: the Result and "report written".
