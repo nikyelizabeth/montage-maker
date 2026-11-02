@@ -36,6 +36,7 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten } from './Thumb'
+import { MAX_TILES_PER_FRAME, planRow, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
   id: string
@@ -288,6 +289,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const preview = usePreviewState()
   const [snap, setSnap] = useState(true)
   const [zoom, setZoom] = useState<number | null>(null)
+  /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
+  const [visual, setVisual] = useState<VisualSize | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
@@ -312,7 +315,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const bgY = RULER_H + (showScenes ? SCENE_H : 0)
   const bgH = bgOpen ? BG_H : BG_SHUT
   const headerH = bgY + bgH
-  const rowH = model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
+  const rowH = visual ? VISUAL_SIZES[visual] : model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
   const layerById = useMemo(() => new Map((a.layers ?? []).map((l) => [l.id, l])), [a.layers])
@@ -428,6 +431,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const lastRow = Math.min(model.rowCount - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
     const keys = getSelection().keys
     const d = drag.current
+    const tileBudget = { left: MAX_TILES_PER_FRAME }
+    thumbQueue.beginFrame()
 
     // Rows
     c.save()
@@ -479,6 +484,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.clip()
           c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
           c.restore()
+        }
+      }
+      if (visual) {
+        // Pictures only for the clips in view, at a level of detail that suits their width.
+        for (const op of planRow(row, t0, t1, pps, rowH, tileBudget)) {
+          const b = row[op.index]
+          const item = b.item
+          if (!item || item.missing) continue
+          const img = rowThumb(item.path, requestDraw)
+          if (!img || img === 'locked') continue
+          const x = X(b.x0)
+          const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+          c.save()
+          c.beginPath()
+          c.rect(Math.max(x, LABEL_W), y + 2, Math.min(x + w, g.w) - Math.max(x, LABEL_W), rowH - 4)
+          c.clip()
+          c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
+          for (const tx of op.xs) drawCover(c, img, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+          c.restore()
+          if (b.ref !== null && keys.has(b.key)) {
+            c.strokeStyle = '#fff'
+            c.lineWidth = 2
+            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+          }
         }
       }
       for (const s of model.shorts) {
@@ -2238,6 +2267,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap
           </label>
         )}
+        <select
+          className="tl-visual"
+          aria-label="Timeline thumbnails"
+          title="Thumbnails on the timeline clips (only the clips in view are drawn)"
+          value={visual ?? 'off'}
+          onChange={(e) => setVisual(e.target.value === 'off' ? null : (e.target.value as VisualSize))}
+        >
+          <option value="off">Compact</option>
+          <option value="small">Thumbnails S</option>
+          <option value="medium">Thumbnails M</option>
+          <option value="large">Thumbnails L</option>
+        </select>
         <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
           −
         </button>
@@ -2361,6 +2402,44 @@ function thumbFor(path: string, ready: () => void): HTMLImageElement | 'locked' 
   }
   if (t === null) return isProtectedPath(path) ? 'locked' : null
   return t === 'loading' || !t.complete || !t.naturalWidth ? null : t
+}
+
+/** Thumbnails wanted by the frame being drawn; fetched a few at a time (only the cached thumbnail, never a transcode). */
+const thumbQueue = new ThumbQueue()
+/** A cached thumbnail for a clip in view; asks for a missing one through the queue. */
+function rowThumb(path: string, ready: () => void): HTMLImageElement | 'locked' | null {
+  const t = bgThumbs.get(path)
+  if (t === undefined) {
+    thumbQueue.want(path)
+    queueMicrotask(() => pumpThumbs(ready))
+    return null
+  }
+  if (t === null) return isProtectedPath(path) ? 'locked' : null
+  return t === 'loading' || !t.complete || !t.naturalWidth ? null : t
+}
+function pumpThumbs(ready: () => void): void {
+  for (const path of thumbQueue.take()) {
+    if (bgThumbs.has(path)) {
+      thumbQueue.done(path)
+      continue
+    }
+    bgThumbs.set(path, 'loading')
+    void window.api
+      .thumbnail(path)
+      .then((p) => {
+        if (!p) return bgThumbs.set(path, null)
+        const img = new Image()
+        img.onload = () => ready()
+        img.onerror = () => bgThumbs.set(path, null)
+        img.src = mediaUrl(p)
+        bgThumbs.set(path, img)
+      })
+      .catch(() => bgThumbs.set(path, null))
+      .finally(() => {
+        thumbQueue.done(path)
+        ready()
+      })
+  }
 }
 
 /** Draws an image covering the box (centre crop). */
