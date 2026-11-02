@@ -55,3 +55,12 @@ Decisions the spec left open. They apply to the named stages; the spec stays aut
 6. **1.9:** rest of D10 (Security page reorganisation, Argon2id, password after 8 h, decoy), D11, D12 (Phase D complete).
 Each release: senior review for new architecture (D3, operation layer/indexing, AI runtime, AI Enhance, D4, D10), QA at the end, release with the product owner (backup, install, checks, publish).
 User profiles follow after 1.9 unless reprioritised.
+
+## Revised order: finish Phase D first (product owner, 2026-11-02)
+Goal: finish Phase D (D1-D12) while using the usage allowance efficiently. Everything not in the D1-D12 spec moves to after Phase D. Order from now on:
+1. **1.3.2** (automatic release): narrow-panel fixes + HDR *input* tone mapping (HDR plan tasks A1-A3). HDR *export* (plan tasks B0-B4, held in `planning/held/hdr-export/`) waits until after Phase D.
+2. **1.4:** D3 (detachable workspaces, panel monitors, window lifecycle/security) + D9 (custom thumbnails/captures, visual timeline, storyboard).
+3. **1.5:** D4-D8 (isolated Browser, sessions and saved passwords, media detection, extraction, Library destinations, Browser lock).
+4. **1.6:** D10-D12 (Security page, Argon2id, password after 8 h, limited PIN attempts, longer PINs, failed-attempt alerts and security log, section locks, decoy; background work; About/updates re-check, packaged integration, full regression). **Phase D complete.**
+5. After Phase D (not started): HDR export, operation layer + media indexing, AI assistant, AI Enhance, user profiles, Free/Pro licensing (design notes in `planning/designs/`, `docs/spec/2026-11-01-*-notes.md`).
+Working method for throughput: Sonnet for every task and review agent; medium effort; minimal checks (CLAUDE.md "Checks: keep them minimal"); automatic releases; planner check-ins about hourly.

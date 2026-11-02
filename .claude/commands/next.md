@@ -5,7 +5,7 @@ You are running a task that was planned in Claude chat. The planner can read thi
 
 1. Read `planning/TASK.md`. If its `Status:` line is not `ready`, stop and reply with one line saying there is no ready task.
 2. Follow `CLAUDE.md` and the docs it names. Do exactly the scope in TASK.md: nothing more. If TASK.md conflicts with HANDOFF, CHECKLIST or the specs, or something blocks you, stop and explain the problem in the report rather than guessing.
-3. Implement in small steps. Run `npm run typecheck` and the relevant tests (the full `npm test` before any commit). Consult `senior-engineer` / `qa-engineer` only if TASK.md asks for it or CLAUDE.md's triggers clearly apply.
+3. Implement in small steps. Run `npm run typecheck` and the tests that cover what you changed; the full `npm test` and `npm run build` once before the last commit of the task (see CLAUDE.md, "Checks: keep them minimal"). Consult `senior-engineer` / `qa-engineer` only if TASK.md asks for it or CLAUDE.md's triggers clearly apply.
    In-app checks: when the task touches UI behaviour, do what you can of its manual checks yourself with the isolated test instance, following `planning/app/README.md` (build, start, a short check script per behaviour, screenshot, stop). Report each as pass/fail with its screenshot path; leave only what can't be checked that way for the user.
 4. Commit only if TASK.md says to, using its commit message if one is given. Update HANDOFF/CHECKLIST only when TASK.md says the step completes.
 5. Overwrite `planning/REPORT.md` with these sections, keeping it concise:

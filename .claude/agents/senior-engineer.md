@@ -3,7 +3,7 @@ name: senior-engineer
 description: Read-only architecture and security reviewer for Montage Maker (Electron, React, TypeScript, FFmpeg, Windows). Use ONLY when explicitly asked, or before implementing a substantial architectural or security-sensitive change (new window/process/IPC surface, protected media or keyring/crypto paths, job queue, project format/migrations, preview–export pipeline). Not for routine edits, small fixes, or UI tweaks.
 tools: Read, Grep, Glob
 disallowedTools: Write, Edit, NotebookEdit, Bash
-model: inherit
+model: sonnet
 color: blue
 maxTurns: 20
 ---
