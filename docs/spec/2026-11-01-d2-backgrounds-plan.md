@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B5 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B6 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -238,3 +238,10 @@ B5 (2026-11-01):
 - Sound only where the export draws the background (`bgCoversScene`), so picture and sound agree. Item transitions fade each side within its own item (as clip joins in `audioEvents`), not across the B2 handles; a video continuing across a cut is merged into one event.
 - Panel files (`panelProject`) leave the background sound out (whole-frame). `panelProject` keeps `render.effects`, so their picture's background was not looked at here (B11 to check).
 - Preview: the `background` channel joins the overlay group bus (no new group meter); the strip meters its own channel.
+
+B6 (2026-11-01):
+- The background card lives in Effects (first card, montage and scene scopes; Quick mode: montage scope under More options, kinds only), not in a section of its own: it is an effect category and reuses `ScopeCard`. "None" is the montage scope's Off.
+- Choosing a single colour or file drops the set-only fields (unit, interval, weights, no-repeat, every/chance, item overrides, item transitions); a single video then keeps playing across cuts (B2) instead of restarting per interval. Override at a scene copies the inherited rule without its item overrides (unit ids belong to the scope they were made in).
+- Per-item own filter is one filter (no stacks) in this UI; the model's `FilterStep[]` allows more.
+- Read-only newer files: `OpenedProject.readOnly` (from `newerFileReason`) drives a banner and Save asks for a new name; the state is not kept in the autosaved session (after a restart, Save over the file is refused by the main process as before).
+- Inserted scenes: the scene card says the montage background doesn't reach them (B1 rule); B7 adds the marker for new scenes that inherit it.

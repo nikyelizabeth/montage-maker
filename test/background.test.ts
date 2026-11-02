@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  addExtraMedia,
   backgroundOnlyMedia,
+  cardFallbackColor,
   bgCoversScene,
   bgFrameAt,
   bgJoins,
@@ -432,4 +434,24 @@ test('pausing covered backgrounds: on by default, off with the option or while t
   assert.equal(at({ ...rule, sound: true }), false)
   const p = scenes()
   assert.equal(pausesWhenCovered(resolved(p).scenes[0], p.render.effects?.background), false)
+})
+
+test('inserted scenes keep a fallback colour for builds without backgrounds; picked files join extra media once', () => {
+  const colour: Scoped<BackgroundRule> = { mode: 'override', value: { pick: 'single', options: [{ kind: 'color', color: '#AA2200' }] } }
+  assert.equal(cardFallbackColor(colour, '#101010', '#333333'), '#aa2200')
+  const video: Scoped<BackgroundRule> = { mode: 'override', value: { pick: 'single', options: [{ kind: 'media', sourceId: 'v1' }] } }
+  assert.equal(cardFallbackColor(video, '#101010', '#333333'), '#101010')
+  const set: Scoped<BackgroundRule> = { mode: 'override', value: { pick: 'random', options: [{ kind: 'color', color: '#ffffff' }, { kind: 'color', color: '#000000' }] } }
+  assert.equal(cardFallbackColor(set, undefined, '#333333'), '#000000')
+  assert.equal(cardFallbackColor({ mode: 'off' }, '#101010', '#333333'), '#101010')
+  assert.equal(cardFallbackColor({ mode: 'inherit' }, '#101010', '#333333'), '#333333')
+  assert.equal(cardFallbackColor(null, '#101010', '#333333'), '#333333')
+
+  const a = extra('a')
+  const { list, ids } = addExtraMedia([a], [extra('b'), { ...extra('dup'), path: a.path }])
+  assert.deepEqual(
+    list.map((m) => m.id),
+    ['a', 'b']
+  )
+  assert.deepEqual(ids, ['b', 'a'])
 })

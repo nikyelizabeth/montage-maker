@@ -8,7 +8,7 @@ import type { TourId } from './tours'
 export type { TourId }
 
 export type HelpTopicId =
-  | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects'
+  | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
   | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
 
 
@@ -269,10 +269,56 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         heading: 'In Quick Mode',
-        text: ['More options → Filters and transitions has compact cards for the whole montage. Scenes, panels and single clips can override them in Advanced Mode.']
+        text: ['More options → Background, filters and transitions has compact cards for the whole montage. Scenes, panels and single clips can override them in Advanced Mode.']
       }
     ],
-    related: ['overlays-titles', 'layouts', 'advanced-editing']
+    related: ['backgrounds', 'overlays-titles', 'layouts', 'advanced-editing']
+  },
+  {
+    id: 'backgrounds',
+    title: 'Backgrounds',
+    summary: 'A colour, picture, video or set of backgrounds behind the panels, for the whole montage or one scene.',
+    keywords: ['background', 'backdrop', 'behind', 'colour', 'color', 'picture', 'image', 'video', 'gif', 'set', 'random', 'in order', 'gaps', 'letterbox', 'bars', 'show through', 'fit', 'fill', 'focus', 'loop', 'sound', 'locked', 'strict'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Choosing a background',
+        steps: [
+          'Open Effects (in Quick Mode: More options → Background, filters and transitions). The Background card is at the top.',
+          'Choose On, then Colour, Picture or video, or Set. None shows the base colour (Export settings).',
+          'For a picture or video, pick one of the project’s extra media files or use Choose file…. For a set, add colours and files and choose Random or In order.'
+        ]
+      },
+      {
+        heading: 'Scenes and single backgrounds',
+        text: [
+          'In Advanced Mode, the Scene scope gives one scene its own background (Override), none (Off), or the montage’s (Inherit). A set that runs over several scenes continues where it left off.',
+          'Single backgrounds lists each background the rule picked: skip one, give it its own colour, file or filter, or move the start of an every-few-seconds background a little.'
+        ]
+      },
+      {
+        heading: 'Advanced settings',
+        points: [
+          'New background: each scene (default), every few seconds, or whenever a panel changes clip. Weights, No repeats in a row, every Nth and chance work as in filter rules.',
+          'Fit: Fill the frame (with a focus point), Show whole, or Whole over a blurred copy. A video shorter than its time can loop, hold its last frame, or stop.',
+          'Show in gaps and bars: gaps between panels and letterbox bars around photos show the background. Blurred bars stay blurred.',
+          'Pause while covered: the preview stops decoding a video background while the panels hide it completely. The picture is the same.',
+          'Play its sound: mixes the video’s sound in; the Sound section then shows a Backgrounds strip. Off by default.',
+          'Filters, transitions between backgrounds and animated presets can be set on the background alone.',
+          'Random picks are saved with the project. Changing fit, sound or filters never reshuffles a set; Reshuffle does.'
+        ]
+      },
+      {
+        heading: 'Files, protection and older versions',
+        points: [
+          'Background files are kept with the overlay files of the project and relinked like them.',
+          'A protected Library file works while its folder is unlocked. Locked: the card says so, the preview shows the base colour and the export is refused until you unlock.',
+          'In strict mode protected videos and GIFs get no preview copies, so the preview shows the base colour; the export still works while unlocked.',
+          'Montage Maker 1.2 shows the base colour (or an inserted scene’s colour) instead of picture and video backgrounds. A project made by a newer version opens read-only: save it under another name.'
+        ]
+      }
+    ],
+    related: ['effects', 'overlays-titles', 'protection']
   },
   {
     id: 'overlays-titles',

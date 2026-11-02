@@ -155,6 +155,10 @@ export default function App(): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   /** Unsaved changes brought back from the last session's autosave. */
   const [recovered, setRecovered] = useState<{ filePath: string | null; savedAt: number | null } | null>(null)
+  /** A file made by a newer version (or needing unknown features): it can't be saved over, only under a new name. */
+  const [readOnly, setReadOnly] = useState<{ file: string; reason: string } | null>(null)
+  const readOnlyRef = useRef(readOnly)
+  readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
@@ -467,8 +471,9 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadProject = useCallback(
-    ({ project: p, filePath, protection }: OpenedProject) => {
+    ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
       projectLoaded.current = true
+      setReadOnly(newer ? { file: filePath, reason: newer } : null)
       projectLockRef.current = null
       setProjectLock(null)
       setRecovered(null)
@@ -728,7 +733,9 @@ export default function App(): React.JSX.Element {
       const s = store.getState()
       setSaving(true)
       try {
-        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: how === 'save' ? s.filePath : null, protection: s.protection })
+        // A read-only file is never saved over: Save asks for a new name.
+        const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)
+        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection })
         if (!saved) return false
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
@@ -1220,6 +1227,14 @@ export default function App(): React.JSX.Element {
           )}
           <button className="primary" onClick={() => setRecovered(null)}>
             Keep changes
+          </button>
+        </div>
+      )}
+      {readOnly && doc.filePath === readOnly.file && (
+        <div className="recovery-bar read-only-bar" role="status">
+          <span>Opened read-only: {readOnly.reason} Changes can be saved under another name; the file itself stays as it is.</span>
+          <button className="primary" title="Save this project as a new file" onClick={() => void saveProject('saveAs')}>
+            Save as…
           </button>
         </div>
       )}

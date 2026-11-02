@@ -637,6 +637,8 @@ export interface OpenedProject {
   project: Project
   filePath: string
   protection?: DomainRecord | null
+  /** Why this build must not save over the file (made by a newer version); it opens read-only. */
+  readOnly?: string
 }
 
 /** A project file with its own password that needs unlocking first. */

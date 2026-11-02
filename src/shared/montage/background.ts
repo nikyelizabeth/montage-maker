@@ -436,6 +436,34 @@ export function usedExtraMedia(p: Pick<Project, 'render' | 'arrangement'>, opts:
   return ids
 }
 
+/**
+ * The colour an inserted scene keeps in `card.color` when its background changes (plan §1.2), so
+ * builds that don't read backgrounds (stable 1.2) show something sensible: a single colour is that
+ * colour, media, sets and Off are the base colour, Inherit and Reset keep the current colour.
+ */
+export function cardFallbackColor(s: Scoped<BackgroundRule> | null | undefined, base: string | undefined, current: string): string {
+  if (!s || s.mode === 'inherit') return current
+  const b = validHex(base) ? base.toLowerCase() : '#000000'
+  const r = s.mode === 'override' ? s.value : undefined
+  const first = r?.options[0]
+  return r && r.pick === 'single' && first?.kind === 'color' && validHex(first.color) ? first.color.toLowerCase() : b
+}
+
+/**
+ * Adds picked files to the extra media list (`layerMedia`), reusing an item already there for the
+ * same path. Returns the new list and the ids of the picked files in order.
+ */
+export function addExtraMedia(list: MediaItem[], items: MediaItem[]): { list: MediaItem[]; ids: string[] } {
+  const out = [...list]
+  const ids: string[] = []
+  for (const it of items) {
+    const known = out.find((m) => m.path === it.path)
+    if (!known) out.push(it)
+    ids.push((known ?? it).id)
+  }
+  return { list: out, ids }
+}
+
 /** Ids of `layerMedia` items only backgrounds use (not any overlay). */
 export function backgroundOnlyMedia(p: Pick<Project, 'render' | 'arrangement'>): Set<string> {
   const layers = new Set((p.arrangement.layers ?? []).map((l) => l.sourceId).filter((x): x is string => !!x))

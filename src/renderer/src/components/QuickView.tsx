@@ -83,7 +83,7 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
             id="quickAdvanced"
             title="More options"
             summary={`${defs.effects.summary} · ${defs.batch.summary}`}
-            info="Overlays, filters and transitions, sound levels, and exporting several videos at once."
+            info="Overlays, the background, filters and transitions, sound levels, and exporting several videos at once."
             open={advancedOpen}
             onToggle={(o) => toggle('quickAdvanced', o)}
           >
@@ -94,7 +94,7 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
               </p>
             ))}
             {defs.layers.body}
-            <h3>Filters and transitions</h3>
+            <h3>Background, filters and transitions</h3>
             {defs.quickEffects.warnings?.map((w) => (
               <p key={w} className="warn-text small">
                 {w}

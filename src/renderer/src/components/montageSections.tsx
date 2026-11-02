@@ -8,6 +8,7 @@ import { PanelsPanel, panelsSummary } from './PanelsPanel'
 import { projectEffects } from '../../../shared/montage/effects'
 import { filterRuleText, transitionRuleText } from './EffectRules'
 import { EffectsPanel } from './EffectsPanel'
+import { backgroundRuleText } from './BackgroundFields'
 import {
   BatchFields,
   batchSummary,
@@ -74,7 +75,8 @@ function effectsSummary(p: Project): string {
       for (const c of pa.clips) if (c.effects) own++
     }
   }
-  return `Filters: ${filterRuleText(fx.filter)} · Transitions: ${transitionRuleText(fx.transition)}${own ? ` · ${own.toLocaleString()} local override${own === 1 ? '' : 's'}` : ''}`
+  const bg = fx.background?.mode === 'override' ? `Background: ${backgroundRuleText(fx.background, p)} · ` : ''
+  return `${bg}Filters: ${filterRuleText(fx.filter)} · Transitions: ${transitionRuleText(fx.transition)}${own ? ` · ${own.toLocaleString()} local override${own === 1 ? '' : 's'}` : ''}`
 }
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
@@ -168,7 +170,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Effects',
       summary: effectsSummary(p),
       warnings: transitionWarnings(p),
-      info: 'Filters, transitions and overlays repeated inside panels, for the whole montage, one scene, or one panel in a scene. Single clips are set in Clips. The narrowest setting wins; badges show where each one comes from.',
+      info: 'The background behind the panels, filters, transitions and overlays repeated inside panels, for the whole montage, one scene, or one panel in a scene. Single clips are set in Clips. The narrowest setting wins; badges show where each one comes from.',
       body: <EffectsPanel project={p} saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: false }
     },

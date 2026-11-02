@@ -311,7 +311,8 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
   void noteLibraryUse(file, project, !!read.protection)
   if (read.protection) openProjectJobs(read.protection.id)
   lockedFiles.delete(file)
-  return { project, filePath: file, protection: read.protection }
+  const readOnly = newerFileReason(read.value)
+  return { project, filePath: file, protection: read.protection, ...(readOnly ? { readOnly } : {}) }
 }
 
 /**
