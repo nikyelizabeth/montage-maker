@@ -1,8 +1,7 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
-import { sceneBaseColor } from '../../../shared/montage/background'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
-import type { Arrangement, BlendMode, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import {
   barBlurRadius,
@@ -32,7 +31,8 @@ import { mediaUrl } from '../util'
 import { Clock } from './clock'
 import { AudioMixer, type MixLevels } from './audio'
 import { measuredLufs, onLoudness } from './loudness'
-import { blurSigma, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
+import { BackgroundPainter } from './backgrounds'
+import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
 
@@ -74,8 +74,7 @@ const MAX_LAYER_VIDEOS = 8
 const MAX_TEXT_PIXELS = 32_000_000
 /** Seconds of upcoming clips whose proxies are requested ahead (interactive priority). */
 const LOOKAHEAD = 8
-/** Canvas composite operations matching the export's blends ('lighter' adds light weighted by alpha). */
-export const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
+export { COMPOSITE }
 /** How long the picture may lag during playback before the clock waits for it. */
 const STALL_MS = 250
 
@@ -94,6 +93,7 @@ export class PreviewEngine {
   private images: ImageCache
   private videos: VideoPool
   private layerVideos: VideoPool
+  private bg: BackgroundPainter
   private project: Project | null = null
   private items = new Map<string, MediaItem>()
   /** Panel rectangles per scene, for the current output size and gutter. */
@@ -131,6 +131,17 @@ export class PreviewEngine {
     this.images = new ImageCache(redraw)
     this.videos = new VideoPool(redraw)
     this.layerVideos = new VideoPool(redraw)
+    this.bg = new BackgroundPainter(
+      {
+        scale: () => this.scale,
+        size: () => [this.canvas.width, this.canvas.height],
+        images: this.images,
+        // Never a raw decode of a file that needs a proxy: the base colour shows until it is ready.
+        url: (m) => (needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)),
+        ask: (m) => this.ask(m)
+      },
+      redraw
+    )
     this.offProxy = window.api.preview.onProxy((r) => {
       if (!this.proxyPaths.includes(r.path) && !this.asked.has(r.path) && !this.audioKeys.has(r.path)) return
       this.proxies.set(r.path, 'file' in r ? mediaUrl(r.file) : false)
@@ -147,6 +158,7 @@ export class PreviewEngine {
     // Effects resolved once per change (memoized), so drawing never resolves them per frame.
     const p: Project = { ...raw, arrangement: effectiveArrangement(raw) }
     this.project = p
+    this.bg.setProject(p)
     if (prev?.media !== p.media) this.items = new Map(p.media.map((m) => [m.id, m]))
     const geometry = `${p.render.resolution}|${p.render.gutter ?? 0}`
     if (geometry !== this.geometry) {
@@ -227,6 +239,12 @@ export class PreviewEngine {
     for (const id of used) {
       const m = this.items.get(id)
       if (!m || m.missing || !needsProxy(m) || seen.has(m.path)) continue
+      seen.add(m.path)
+      reqs.push({ path: m.path, kind: m.kind })
+    }
+    // Background videos, GIFs and HEIC/TIFF photos, like panel media.
+    for (const m of this.bg.usedFiles()) {
+      if (!needsProxy(m) || seen.has(m.path)) continue
       seen.add(m.path)
       reqs.push({ path: m.path, kind: m.kind })
     }
@@ -338,6 +356,7 @@ export class PreviewEngine {
     this.clock.pause()
     this.videos.pauseAll()
     this.layerVideos.pauseAll()
+    this.bg.pause()
     this.music.pause()
     this.dirty = true
     this.emit(true)
@@ -392,6 +411,7 @@ export class PreviewEngine {
 
   diagnostics(): {
     videoElements: number
+    backgroundVideos: number
     images: { entries: number; bytes: number }
     musicDrift: number | null
     time: number
@@ -404,6 +424,7 @@ export class PreviewEngine {
     return {
       sync: { video: { ...this.videos.stats }, music: { ...this.music.stats } },
       videoElements: this.videos.count(),
+      backgroundVideos: this.bg.count(),
       images: this.images.stats(),
       musicDrift: this.music.drift(t),
       time: t,
@@ -456,6 +477,7 @@ export class PreviewEngine {
         this.stalled = true
         this.videos.pauseAll()
         this.layerVideos.pauseAll()
+        this.bg.pause()
         this.music.pause()
       }
     } else {
@@ -585,19 +607,25 @@ export class PreviewEngine {
     const fps = p.render.fps
     const background = p.render.background ?? '#000000'
     const at = sceneAtFrame(p.arrangement, F, fps)
-    if (!at) {
-      paint(this.g, this.scale, background, [])
-      return true
+    this.bg.begin()
+    try {
+      if (!at) {
+        paint(this.g, this.scale, background, [])
+        return true
+      }
+      const j = joinAt(this.sceneJoins().joins, F)
+      if (j && p.arrangement.scenes[j.index - 1]) return this.renderSceneJoin(j, F, frac, playing)
+      const { scene, index } = at
+      this.rects = this.rectsFor(scene)
+      this.videos.idleFrom(scene.panels.length)
+      const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
+      const b = this.bg.backdrop(scene, F, frac, playing, 0, true)
+      paint(this.g, this.scale, b.backdrop, r.paints)
+      this.filterScene(this.g, scene)
+      return r.exact && b.exact
+    } finally {
+      this.bg.end()
     }
-    const j = joinAt(this.sceneJoins().joins, F)
-    if (j && p.arrangement.scenes[j.index - 1]) return this.renderSceneJoin(j, F, frac, playing, background)
-    const { scene, index } = at
-    this.rects = this.rectsFor(scene)
-    this.videos.idleFrom(scene.panels.length)
-    const r = this.scenePaints(index, F - sceneFrames(scene, fps).f0, frac, playing, { role: 'solo' })
-    paint(this.g, this.scale, sceneBaseColor(scene, background), r.paints)
-    this.filterScene(this.g, scene)
-    return r.exact
   }
 
   /** The scene's whole-picture filters (before overlays and texts, as in the export). */
@@ -612,7 +640,7 @@ export class PreviewEngine {
    * incoming one) uses each panel's current element; the other stands still on its edge frame in
    * the element parked next to it.
    */
-  private renderSceneJoin(j: Join, F: number, frac: number, playing: boolean, background: string): boolean {
+  private renderSceneJoin(j: Join, F: number, frac: number, playing: boolean): boolean {
     const p = this.project!
     const fps = p.render.fps
     const A = p.arrangement.scenes[j.index - 1]
@@ -628,8 +656,11 @@ export class PreviewEngine {
     this.videos.idleFrom(Math.max(A.panels.length, B.panels.length))
     this.rects = this.rectsFor(p.arrangement.scenes[actIndex])
     const [pa, pb] = aActive ? [act, still] : [still, act]
-    const bgA = sceneBaseColor(A, background)
-    const bgB = sceneBaseColor(B, background)
+    // Backgrounds as their scenes: the playing side's moves, the standing side's is frozen on its edge frame.
+    const actScene = p.arrangement.scenes[actIndex]
+    const bAct = this.bg.backdrop(actScene, sceneFrames(actScene, fps).f0 + actFrame, frac, playing, 0, false)
+    const bStill = this.bg.backdrop(stillScene, sceneFrames(stillScene, fps).f0 + stillFrame, 0, false, 1, false)
+    const [bgA, bgB] = aActive ? [bAct.backdrop, bStill.backdrop] : [bStill.backdrop, bAct.backdrop]
     const m = mixAt(j, F - (j.at - j.before))
     if (m.show === 'both' || m.show === 'shaped') {
       paint(this.g, this.scale, bgA, pa.paints)
@@ -661,7 +692,7 @@ export class PreviewEngine {
       this.g.fillRect(0, 0, this.canvas.width, this.canvas.height)
       this.g.globalAlpha = 1
     }
-    return act.exact && still.exact
+    return act.exact && still.exact && bAct.exact && bStill.exact
   }
 
   private layer: CanvasRenderingContext2D | null = null
@@ -1044,6 +1075,7 @@ export class PreviewEngine {
     this.pause()
     this.videos.destroy()
     this.layerVideos.destroy()
+    this.bg.destroy()
     this.images.clear()
     this.music.unloadAll()
     for (const k of [...this.proxies.keys()]) if (isProtectedPath(k)) this.proxies.delete(k)
@@ -1058,6 +1090,7 @@ export class PreviewEngine {
     this.offLoudness()
     this.videos.destroy()
     this.layerVideos.destroy()
+    this.bg.destroy()
     this.images.clear()
     this.music.destroy()
     reportPlaying(this, false)

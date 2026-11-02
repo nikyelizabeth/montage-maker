@@ -3,7 +3,7 @@ import type { EffectScopes, FilterRule, FilterStep, Frequency, OverlayRule, Scop
 import { gutterPx, panelRects, parseResolution } from './layouts'
 import type { Arrangement, OverlayLook, Scene } from './model'
 import { clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from './resolve'
-import { transitionSpan } from './transitions'
+import { joinAt, mixAt, planJoins, transitionSpan, type Join, type Mix } from './transitions'
 
 /**
  * Backgrounds (D2 plan, docs/spec/2026-11-01-d2-backgrounds-plan.md): what shows behind the panels,
@@ -333,10 +333,81 @@ export const singleColorBackground = (scene: Scene): boolean =>
  * `showThrough`, unset = true). False on the base colour (nothing to show).
  */
 export function showsThrough(scene: Scene, project: Scoped<BackgroundRule> | undefined): boolean {
+  if (!scene.bg?.length) return false
+  return bgRuleOf(scene, project)?.showThrough !== false
+}
+
+/** The rule deciding a resolved scene's background items (undefined for title-card colours and the base colour). */
+export function bgRuleOf(scene: Scene, project: Scoped<BackgroundRule> | undefined): BackgroundRule | undefined {
   const it = scene.bg?.[0]
-  if (!it) return false
-  const rule = it.scope === 'project' ? project?.value : scene.effects?.background?.value
-  return rule?.showThrough !== false
+  if (!it) return undefined
+  return it.scope === 'project' ? project?.value : scene.effects?.background?.value
+}
+
+/**
+ * Whether the preview may stop decoding a scene's background while panels cover it (plan §2.4: the
+ * rule's `pauseCovered`, unset = true; never while its sound plays). The picture is the same either way.
+ */
+export function pausesWhenCovered(scene: Scene, project: Scoped<BackgroundRule> | undefined): boolean {
+  const rule = bgRuleOf(scene, project)
+  return !!rule && rule.pauseCovered !== false && !rule.sound
+}
+
+/** Whether a scene's items cover exactly its frames, end to end (otherwise the export keeps the colour). */
+export function bgCoversScene(scene: Scene, fps: number): boolean {
+  const items = scene.bg
+  if (!items?.length) return false
+  const { f0: S0, f1: S1 } = sceneFrames(scene, fps)
+  return S1 > S0 && items[0].f0 === S0 && items[items.length - 1].f1 === S1 && items.every((it, i) => i === 0 || it.f0 === items[i - 1].f1)
+}
+
+const bgJoinCache = new WeakMap<BgItem[], { fps: number; joins: Join[] }>()
+
+/** Transitions between a scene's items (output frames), as the export's background pieces mix them. */
+export function bgJoins(items: BgItem[], fps: number): Join[] {
+  const c = bgJoinCache.get(items)
+  if (c && c.fps === fps) return c.joins
+  const joins = planJoins(items.map((it) => ({ f0: it.f0, frames: it.f1 - it.f0, t: it.joinIn })), fps).joins
+  bgJoinCache.set(items, { fps, joins })
+  return joins
+}
+
+/** What a scene's background shows at output frame `F`: one item, or two mixed by a transition. */
+export interface BgFrame {
+  a: BgItem
+  b?: BgItem
+  join?: Join
+  mix?: Mix
+}
+
+export function bgFrameAt(items: BgItem[], F: number, fps: number): BgFrame | null {
+  if (!items.length) return null
+  const j = joinAt(bgJoins(items, fps), F)
+  if (j && items[j.index - 1]) return { a: items[j.index - 1], b: items[j.index], join: j, mix: mixAt(j, F - (j.at - j.before)) }
+  let lo = 0
+  let hi = items.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (items[mid].f0 <= F) lo = mid
+    else hi = mid - 1
+  }
+  return { a: items[lo] }
+}
+
+/**
+ * Media time that shows output frame `F` of a video or GIF background item, as the export's piece
+ * does (frame centres, like `decodeTime`): before its start (an incoming transition handle) it holds
+ * its first picture, past its end it plays on (outgoing handle), loops, freezes on the last picture
+ * or (null) is trimmed to the base colour. `still`: the picture doesn't move at this frame.
+ */
+export function bgVideoTime(it: Pick<BgItem, 'inPoint' | 'end' | 'f0'>, F: number, fps: number, duration: number | null): { time: number; still: boolean } | null {
+  const k = F - it.f0
+  const elapsed = (Math.max(0, k) + 0.5) / fps
+  const t = bgSourceTime(it, elapsed, duration)
+  if (t === null) return null
+  const d = duration && duration > 0 ? duration : null
+  const frozen = it.end === 'freeze' && d !== null && it.inPoint + elapsed >= d
+  return { time: Math.max(0, (d !== null ? Math.min(t, d) : t) - 0.0005), still: k < 0 || frozen }
 }
 
 /** Every background rule of a project: the project scope's and each scene's. */

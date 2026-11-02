@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { singleColorBackground, type BgItem } from '../shared/montage/background'
+import { bgCoversScene, bgJoins, singleColorBackground, type BgItem } from '../shared/montage/background'
 import { lookKey } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE } from '../shared/montage/filters'
 import type { Layer, Scene } from '../shared/montage/model'
 import type { PlacedLayer } from '../shared/montage/layers'
 import { OVERLAY_PRESETS } from '../shared/montage/overlayPresets'
 import { sceneFrames } from '../shared/montage/resolve'
-import { planJoins, type Join } from '../shared/montage/transitions'
+import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
@@ -102,10 +102,10 @@ function piece(it: BgItem, from: number, count: number, ctx: BgContext): BgPiece
  */
 export function planBackground(scene: Scene, ctx: BgContext): BgPlan | undefined {
   const items = scene.bg
-  if (!items?.length || singleColorBackground(scene)) return undefined
+  // The preview draws a picture under exactly the same conditions (`preview/backgrounds.ts`).
+  if (!items?.length || singleColorBackground(scene) || !bgCoversScene(scene, ctx.fps)) return undefined
   const { f0: S0, f1: S1 } = sceneFrames(scene, ctx.fps)
-  if (S1 <= S0 || items[0].f0 !== S0 || items[items.length - 1].f1 !== S1 || items.some((it, i) => i > 0 && it.f0 !== items[i - 1].f1)) return undefined
-  const { joins } = planJoins(items.map((it) => ({ f0: it.f0, frames: it.f1 - it.f0, t: it.joinIn })), ctx.fps)
+  const joins = bgJoins(items, ctx.fps)
   const into = new Map(joins.map((j) => [j.index, j]))
   const pieces: BgPiece[] = []
   items.forEach((it, i) => {

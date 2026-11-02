@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   backgroundOnlyMedia,
+  bgCoversScene,
+  bgFrameAt,
+  bgJoins,
   bgSourceTime,
+  bgVideoTime,
   coverage,
   extraMediaPaths,
   normalizeBackgroundRule,
+  pausesWhenCovered,
   sceneBaseColor,
   usedExtraMedia,
   type BackgroundRule,
@@ -17,6 +22,7 @@ import { generateArrangement, withoutFiles } from '../src/shared/montage/generat
 import { newerFileReason, normalizeProject, PROJECT_VERSION } from '../src/shared/montage/migrate'
 import type { Arrangement, Scene } from '../src/shared/montage/model'
 import { insertCard } from '../src/shared/montage/text'
+import { mixAt } from '../src/shared/montage/transitions'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
 
@@ -359,4 +365,71 @@ test('source time of video backgrounds: loop, trim, freeze', () => {
   assert.equal(bgSourceTime({ inPoint: 1, end: 'freeze' }, 6, 5), 5)
   assert.equal(bgSourceTime({ inPoint: 1, end: 'trim' }, 2, 5), 3)
   assert.equal(bgSourceTime({ inPoint: 0, end: 'loop' }, 2, null), 2)
+})
+
+test('preview drawing plan: items and transitions at a frame, as the export mixes them', () => {
+  const rule: BackgroundRule = {
+    pick: 'cycle',
+    options: [
+      { kind: 'media', sourceId: 'v1' },
+      { kind: 'media', sourceId: 'v2' }
+    ],
+    unit: 'interval',
+    interval: 2,
+    transition: { pick: 'single', options: [{ kind: 'dissolve', duration: 0.4 }] }
+  }
+  const q = withBg(scenes(), rule)
+  const s = resolved(q).scenes[0]
+  const list = s.bg!
+  assert.equal(list.length, 2)
+  assert.ok(bgCoversScene(s, FPS))
+  const joins = bgJoins(list, FPS)
+  assert.equal(joins.length, 1)
+  const j = joins[0]
+  assert.equal(j.at, list[1].f0)
+  // Outside the transition: one item; frames past the scene's items clamp to the nearest.
+  assert.deepEqual(bgFrameAt(list, list[0].f0, FPS), { a: list[0] })
+  assert.equal(bgFrameAt(list, j.at - j.before - 1, FPS)?.b, undefined)
+  assert.equal(bgFrameAt(list, j.at + j.after, FPS)?.a, list[1])
+  assert.equal(bgFrameAt(list, list[1].f1 + 50, FPS)?.a, list[1])
+  // Inside it: both items, with the join's weights.
+  for (const F of [j.at - j.before, j.at - 1, j.at, j.at + j.after - 1]) {
+    const fr = bgFrameAt(list, F, FPS)!
+    assert.equal(fr.a, list[0])
+    assert.equal(fr.b, list[1])
+    assert.deepEqual(fr.mix, mixAt(j, F - (j.at - j.before)))
+  }
+  // Items that don't reach the scene's end: no background picture (the export keeps the colour).
+  assert.equal(bgCoversScene({ ...s, bg: [list[0]] }, FPS), false)
+})
+
+test('preview video time of background items: handles, loop, freeze, trim', () => {
+  const it = { inPoint: 1, end: 'loop' as const, f0: 30 }
+  // Before its start (incoming handle): its first picture, standing still.
+  assert.deepEqual(bgVideoTime(it, 25, FPS, 5), { time: 1 + 0.5 / FPS - 0.0005, still: true })
+  assert.deepEqual(bgVideoTime(it, 30, FPS, 5), { time: 1 + 0.5 / FPS - 0.0005, still: false })
+  // Frame centres, wrapping at the file's end.
+  const wrap = bgVideoTime(it, 30 + 4 * FPS + 3, FPS, 5)!
+  assert.ok(Math.abs(wrap.time - (3.5 / FPS - 0.0005)) < 1e-9 && !wrap.still)
+  // Freeze: the last picture, still.
+  const fz = bgVideoTime({ ...it, end: 'freeze' }, 30 + 5 * FPS, FPS, 5)!
+  assert.ok(fz.still && Math.abs(fz.time - (5 - 0.0005)) < 1e-9)
+  // Trim: the base colour from the frame the export's piece stops playing (round((dur - in) * fps) frames).
+  const trim = { ...it, end: 'trim' as const, inPoint: 1.21 }
+  const play = Math.round((5 - 1.21) * FPS)
+  assert.ok(bgVideoTime(trim, 30 + play - 1, FPS, 5))
+  assert.equal(bgVideoTime(trim, 30 + play, FPS, 5), null)
+})
+
+test('pausing covered backgrounds: on by default, off with the option or while the sound plays', () => {
+  const rule: BackgroundRule = { pick: 'single', options: [{ kind: 'media', sourceId: 'v1' }] }
+  const at = (r: BackgroundRule): boolean => {
+    const q = withBg(scenes(), r)
+    return pausesWhenCovered(resolved(q).scenes[0], q.render.effects?.background)
+  }
+  assert.equal(at(rule), true)
+  assert.equal(at({ ...rule, pauseCovered: false }), false)
+  assert.equal(at({ ...rule, sound: true }), false)
+  const p = scenes()
+  assert.equal(pausesWhenCovered(resolved(p).scenes[0], p.render.effects?.background), false)
 })

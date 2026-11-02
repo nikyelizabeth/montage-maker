@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B3 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B4 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -225,3 +225,9 @@ B3 (2026-11-01):
 - Background pieces (and the join of multi-piece backgrounds) are now made **before** the clip segments, since slice-padded segments read the finished background segment.
 - Preview: `paint` takes a `Backdrop` (colour, optional canvas-sized picture, `through`); cells draw the picture's crop where they filled the colour (dissolve cells, shaped-transition cells), and without show-through cells over a media background fill the colour. The engine still passes the colour: the background picture comes with B4's decks, so the export-vs-preview parity check moves to B4.
 - Estimate: `backgrounds.padMpf` (full-size background pixels new slice-padded segments decode), costed at the lane-decode rate in preparation.
+
+B4 (2026-11-01):
+- The 2 background elements are a `VideoPool({ single: true })` with 2 slots of one element each (not one slot of 2 decks): each continuous stretch of one video alternates slots, so the current item plays on one while the next stretch is parked on the other, and both sides of an item transition (outgoing playing on, incoming holding its first picture, as B2's handles) or of a scene transition each have their own element. When both sides of a scene transition show the same stretch, the standing side takes the other element; if both are already busy (a scene transition coinciding with an item transition) the standing side shows its base colour.
+- The preview draws a background picture exactly when the export makes a background segment: `bgCoversScene` (items cover the scene end to end) and `bgJoins` moved from `planBackground` into `background.ts` and are used by both; `bgFrameAt` and `bgVideoTime` (frame-centre source time, `still` before the start or frozen) are the preview's per-frame plan.
+- Pause when covered applies only to a scene on its own (not during scene transitions) and draws nothing while covered (the panels hide it); preroll parks the element at the first uncovered frame from 0.5 s before. `pausesWhenCovered` also keeps the element playing while the rule's `sound` is on.
+- Parity measured against the export where the preview draws the background (pixels where show-through on/off differ): 0.1–1.6/255 outside clip dissolves, including a join between a contain and a cover clip under a radial wipe; inside dissolves the difference is the photos' own (also without a background).

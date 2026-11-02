@@ -164,11 +164,15 @@ const PRELOAD_PANELS = 16
 export class VideoPool {
   private decks: (Deck[] | undefined)[] = []
   private preload = true
+  private single: boolean
   private onFrame: () => void
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
 
-  constructor(onFrame: () => void) {
+  /** `single`: one element per slot, never a preloading second one (the background pool). */
+  constructor(onFrame: () => void, opts: { single?: boolean } = {}) {
     this.onFrame = onFrame
+    this.single = !!opts.single
+    if (this.single) this.preload = false
   }
 
   private make(): Deck {
@@ -197,7 +201,7 @@ export class VideoPool {
    * with many panels each gets one element (no preloading of its next clip) to bound the count.
    */
   setPanels(n: number): void {
-    const preload = n <= PRELOAD_PANELS
+    const preload = !this.single && n <= PRELOAD_PANELS
     if (preload !== this.preload) {
       this.preload = preload
       for (const pair of this.decks) while (pair && pair.length > (preload ? 2 : 1)) this.unload(pair.pop()!)
