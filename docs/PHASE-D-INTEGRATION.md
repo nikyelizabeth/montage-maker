@@ -60,3 +60,12 @@ Survey of `develop` at `4723ceb` (2026-10-31), for D1–D12. Paths are under `sr
 7. Lock-on-minimize, `session-end` and shutdown hooks are attached to `win` only; `shutDown()` runs on `window-all-closed`, so extra windows would keep keys alive after the main window closes. (D3)
 8. No proxy fallback in the engine; making proxies/thumbnails of protected videos needs `stagingTemp` (refused in strict mode). (D1 hover, D9)
 9. Downloads into the Library: no `download` origin, no provenance field; protected targets need `copy` + unlocked area; plain temp files must come from `outputStaging` (strict-refused) or `privateJobDir`. (D7/D8)
+
+## Planned after Phase D: user profiles
+Design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md). Each stage below must follow its "Constraints for Phase D":
+- D3: no global state outside the data folder; don't assume one app process per machine; single-instance lock per data folder.
+- D4/D5: partitions, cookies, remembered sessions and saved passwords live inside the data folder.
+- D8: keep key-wrap handling general (shared folders will add one wrap per member).
+- D10: lock, PIN policy, decoy, auto-close and Argon2id settings per data folder; unlock UI reusable for a profile picker and admin approval.
+- D11: hide/restore and background exports work for a windowless process; notifications suppressible.
+- D12: updater handles several running processes (ask all to close, or update on next start).

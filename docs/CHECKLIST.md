@@ -55,3 +55,6 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [ ] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock
 - [ ] D11 Background download/export policies, hide/restore, completion actions
 - [ ] D12 About/updates; packaged integration and regression verification
+
+## After Phase D (planned, not started)
+- [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
