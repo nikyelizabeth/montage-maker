@@ -99,6 +99,7 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { forgetCapture } from './preview/capture'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
@@ -305,6 +306,7 @@ export default function App(): React.JSX.Element {
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
         forgetProtectedThumbs()
+        forgetCapture()
         void refreshLibrary()
       }),
     []

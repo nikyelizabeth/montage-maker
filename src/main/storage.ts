@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
+import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
 
@@ -258,8 +259,10 @@ export async function dirUsage(dir: string): Promise<{ bytes: number; files: num
   return { bytes, files }
 }
 
+/** Clears the automatic thumbnails; pictures the user chose (custom-*) stay. */
 export async function clearThumbnails(): Promise<void> {
-  await rm(thumbsDir(), { recursive: true, force: true }).catch(() => {})
+  const names = await readdir(thumbsDir()).catch(() => [] as string[])
+  for (const n of names) if (!n.startsWith(CUSTOM_THUMB_PREFIX)) await rm(path.join(thumbsDir(), n), { recursive: true, force: true }).catch(() => {})
 }
 
 export async function clearBackups(): Promise<void> {

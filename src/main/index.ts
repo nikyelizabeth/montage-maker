@@ -20,6 +20,7 @@ import { RELEASES_URL } from '../shared/updates'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
+import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -678,6 +679,33 @@ function registerIpc(): void {
   })
   handle('scan:cancel', (_e, scanId: number) => scans.get(scanId)?.abort(), true)
   handle('media:thumbnail', (_e, file: string) => thumbnail(file))
+  // Custom thumbnails (spec 25): a captured frame, a picked file, or back to the automatic one.
+  handle('media:setThumbnail', async (_e, file: string, image: Uint8Array, sourceProtected: boolean) => {
+    await setCustomThumbnail(str(file), Buffer.from(image), !!sourceProtected)
+    return thumbnail(str(file))
+  })
+  handle('media:setThumbnailFromFile', async (_e, file: string) => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a picture for the thumbnail',
+      properties: ['openFile'],
+      filters: [{ name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) }]
+    })
+    if (res.canceled || !res.filePaths[0]) return false
+    const f = await frameOfFile(res.filePaths[0])
+    await setCustomThumbnail(str(file), f.data, f.sourceProtected)
+    return true
+  })
+  handle('media:resetThumbnail', (_e, file: string) => resetCustomThumbnail(str(file)))
+  handle('media:saveCapture', async (_e, image: Uint8Array) => {
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save the preview frame as a picture',
+      defaultPath: path.join(app.getPath('pictures'), 'Montage frame.png'),
+      filters: [{ name: 'PNG picture', extensions: ['png'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, Buffer.from(image))
+    return res.filePath
+  })
   handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
   handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Find missing files in…', properties: ['openDirectory'] })

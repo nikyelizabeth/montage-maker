@@ -3,6 +3,7 @@ import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
+import { captureCanvas } from '../preview/capture'
 import { LayerHandles } from './LayerHandles'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 
@@ -223,6 +224,19 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const fps = s?.fps ?? project.render.fps
   const time = scrub ?? s?.time ?? 0
   const duration = s?.duration ?? 0
+  const [note, setNote] = useState('')
+  /** Capture the composition at the playhead; saving writes a PNG, otherwise it is held for use as a thumbnail. */
+  const capture = async (save: boolean): Promise<void> => {
+    const c = canvas.current
+    if (!c) return
+    const got = await captureCanvas(c, project)
+    if (!got) return setNote('Nothing to capture.')
+    if (save) {
+      const p = await window.api.saveCapture(got.png).catch(() => null)
+      setNote(p ? 'Saved.' : '')
+    } else setNote('Frame captured' + (got.sourceProtected ? ' (protected media: protected items only)' : '') + '.')
+    window.setTimeout(() => setNote(''), 4000)
+  }
   const prep = s?.preparing
   const preparing = prep && prep.ready + prep.failed < prep.total
   const panels = usePreviewPanels(project, time, {
@@ -370,6 +384,27 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
             1:1
           </button>
         </span>
+        <button
+          className="icon-btn"
+          aria-label="Capture frame for a thumbnail"
+          title="Capture the whole picture at the playhead (titles and overlays included, no handles) and keep it: then choose Use captured preview frame as thumbnail on a Library item. Doesn't change the timeline."
+          disabled={!project.media.length}
+          onClick={() => void capture(false)}>
+          📷
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="Save frame as picture"
+          title="Save the whole picture at the playhead as a PNG file (at the preview resolution chosen here)"
+          disabled={!project.media.length}
+          onClick={() => void capture(true)}>
+          💾
+        </button>
+        {note && (
+          <span className="muted small" role="status">
+            {note}
+          </span>
+        )}
         <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
           ⤢
         </button>

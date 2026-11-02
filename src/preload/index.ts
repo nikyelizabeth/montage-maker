@@ -105,6 +105,10 @@ const api = {
   onScanPage: (cb: (p: ScanPage) => void): (() => void) => listen('scan:page', cb),
   onScanDone: (cb: (p: ScanSummary) => void): (() => void) => listen('scan:done', cb),
   thumbnail: (file: string): Promise<string | null> => ipcRenderer.invoke('media:thumbnail', file),
+  setThumbnail: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('media:setThumbnail', file, image, sourceProtected),
+  setThumbnailFromFile: (file: string): Promise<boolean> => ipcRenderer.invoke('media:setThumbnailFromFile', file),
+  resetThumbnail: (file: string): Promise<void> => ipcRenderer.invoke('media:resetThumbnail', file),
+  saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   findMissing: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findMissing', paths),
   relink: (items: { id: string; path: string; size?: number }[]): Promise<RelinkMatch[] | null> =>
     ipcRenderer.invoke('media:relink', items),

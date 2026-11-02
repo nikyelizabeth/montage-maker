@@ -40,7 +40,8 @@ import {
   ProtectSetupDialog,
   ProtectUnlockDialog
 } from './ProtectionDialogs'
-import { Thumb } from './Thumb'
+import { Thumb, refreshThumb } from './Thumb'
+import { lastCapture } from '../preview/capture'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -373,6 +374,28 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     }
   }
 
+  /** Custom thumbnails for the selected items (locked items and protection rules are enforced in the main process). */
+  const setThumbs = async (how: 'capture' | 'file' | 'reset'): Promise<void> => {
+    const items = sel().filter((a) => a.src)
+    if (!items.length) return onNotice('Nothing to change: the selected items are locked.')
+    const cap = lastCapture()
+    if (how === 'capture' && !cap) return onNotice('Capture a frame first: use the camera button under the preview.')
+    let done = 0
+    try {
+      for (const a of items) {
+        if (how === 'capture') await window.api.setThumbnail(a.src, cap!.png, cap!.sourceProtected)
+        else if (how === 'reset') await window.api.resetThumbnail(a.src)
+        else if (!(await window.api.setThumbnailFromFile(a.src))) return
+        refreshThumb(a.src)
+        done++
+      }
+      onNotice(how === 'reset' ? 'Thumbnail reset.' : `Thumbnail set for ${done} item${done === 1 ? '' : 's'}.`)
+    } catch (err) {
+      if (done) onNotice(`Thumbnail set for ${done}, then: ${errText(err)}`)
+      else onNotice(errText(err))
+    }
+  }
+
   const accept = picker?.accept ?? (() => true)
   const pickable = (): AssetView[] => sel().filter(accept)
 
@@ -398,6 +421,19 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         const t = await askText('Library title (empty shows the file name)', selection.count === 1 ? (sel()[0]?.title ?? '') : '')
         if (t !== null) void op({ op: 'setTitle', ids: selection.ids(), title: t })
       }
+    },
+    {
+      label: 'Thumbnail',
+      title: 'Choose the picture this item shows in the Library (the file itself and other apps are not affected)',
+      items: [
+        {
+          label: 'Use captured preview frame',
+          title: 'Uses the frame captured with the camera button under the preview. Frames from protected media only go to protected items.',
+          onSelect: () => void setThumbs('capture')
+        },
+        { label: 'Choose a picture or video frame…', title: 'Pick a photo, GIF or video; a video or GIF gives its first frame', onSelect: () => void setThumbs('file') },
+        { label: 'Reset to automatic thumbnail', onSelect: () => void setThumbs('reset') }
+      ]
     },
     { separator: true, label: '' },
     {

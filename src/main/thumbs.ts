@@ -11,6 +11,7 @@ import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
 import { IMAGE_EXTS } from '../shared/types'
 import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
 import { getMeta } from './metaCache'
+import { customThumbnail } from './customThumb'
 
 const SIZE = 320
 const inflight = new Map<string, Promise<string | null>>()
@@ -54,6 +55,9 @@ async function knownColor(file: string, info: { mtimeMs: number; size: number })
 const thumbFilter = (color: ColorInfo | undefined): string => `scale=${SIZE}:-2${needsConversion(color) ? `,${toSdr(color)}` : ''}`
 
 async function make(file: string, priority: Priority): Promise<string | null> {
+  // A picture the user chose wins over the automatic one (spec 25).
+  const custom = await customThumbnail(file).catch(() => null)
+  if (custom) return custom
   if (isProtectedPath(file)) return makeProtected(file, priority)
   const info = await stat(file).catch(() => null)
   if (!info) return null
