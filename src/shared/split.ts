@@ -3,6 +3,7 @@ import { EXPORT_FORMATS, exportFormat, type ExportFormatId } from './exportForma
 import type { Range, SpaceStatus } from './estimate'
 import { MAX_PARTS, partSpans, partSuffix, partTime } from './parts'
 import { PROTECTED_NAME, isProtectedPath } from './library'
+import type { ColorInfo } from './color'
 
 /**
  * Split / Trim: cutting an existing video or sound file into pieces without a montage. The pieces
@@ -65,6 +66,8 @@ export interface SplitSource {
   streams: SplitStream[]
   /** The picture is HDR (PQ or HLG): the player shows the SDR preview copy instead of the original. */
   hdr?: 'pq' | 'hlg'
+  /** Colour description of an HDR picture (set with `hdr`): a precise cut keeps it or tone-maps it (plan §2.1). */
+  color?: ColorInfo
 }
 
 /** A language tag that is only a code ("eng", "de", "pt-BR"), not free text. */

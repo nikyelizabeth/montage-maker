@@ -36,16 +36,18 @@ const ICONS: Record<MediaKind | 'audio', string> = { image: '🖼', gif: '🎞',
 
 /** A small cached preview; requested only after the card has stayed on screen briefly. */
 export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr }: { file: string; kind: MediaKind; missing?: boolean; preview?: boolean; hdr?: boolean }) {
-  const still = <ThumbImage file={file} kind={kind} missing={missing} />
+  const still = <ThumbImage file={file} kind={kind} missing={missing} hdr={hdr} />
   return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind} hdr={hdr}>{still}</HoverPreview> : still
 })
 
-const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: string; kind: MediaKind; missing?: boolean }) {
-  const [src, setSrc] = useState<string | null | undefined>(() => cache.get(file))
+const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file: string; kind: MediaKind; missing?: boolean; hdr?: boolean }) {
+  // An item found to be HDR after its thumbnail was cached gets a new entry (and a new, tone-mapped picture).
+  const ck = hdr ? `${file}#hdr` : file
+  const [src, setSrc] = useState<string | null | undefined>(() => cache.get(ck))
   const locks = useSyncExternalStore(subscribeLock, () => lockGeneration)
   useEffect(() => {
-    if (missing || cache.has(file)) {
-      setSrc(missing ? null : cache.get(file))
+    if (missing || cache.has(ck)) {
+      setSrc(missing ? null : cache.get(ck))
       return
     }
     setSrc(undefined)
@@ -56,7 +58,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: str
         .thumbnail(file)
         .then((p) => {
           const url = p ? mediaUrl(p) : null
-          remember(file, url)
+          remember(ck, url)
           if (alive) setSrc(url)
         })
         .catch(() => alive && setSrc(null))
@@ -65,7 +67,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: str
       alive = false
       window.clearTimeout(t)
     }
-  }, [file, missing, locks])
+  }, [file, ck, missing, locks])
   if (missing) return <div className="thumb-placeholder missing">missing</div>
   return src ? (
     <img src={src} decoding="async" draggable={false} />

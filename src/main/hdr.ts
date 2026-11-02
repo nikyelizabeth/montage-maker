@@ -128,6 +128,27 @@ export function shrinkForTonemap(w: number, h: number): string {
   return `scale=w='if(${big},${2 * w},iw)':h='if(${big},${2 * h},ih)':force_original_aspect_ratio=increase:force_divisible_by=2,`
 }
 
+/** `toSdr(c)` followed by a comma, or '' when the source needs no conversion (a prefix for a `-vf` chain). */
+export const toSdrPrefix = (c: ColorInfo | undefined): string => (needsConversion(c) ? `${toSdr(c)},` : '')
+
+/** Explicit colour tags for an encoder that keeps an HDR source's HDR (Split/Trim re-encode, plan §2.1). */
+export function hdrTagArgs(c: ColorInfo): string[] {
+  return ['-color_primaries', 'bt2020', '-color_trc', c.transfer === 'pq' ? 'smpte2084' : 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', c.range]
+}
+
+/** `-x265-params` additions that carry an HDR source's colour description (and, for PQ, its HDR10 metadata). */
+export function x265HdrParams(c: ColorInfo): string {
+  const p = [`colorprim=bt2020`, `transfer=${c.transfer === 'pq' ? 'smpte2084' : 'arib-std-b67'}`, 'colormatrix=bt2020nc']
+  if (c.transfer === 'pq') {
+    p.push('hdr10=1', 'hdr10-opt=1', 'repeat-headers=1')
+    if (c.mastering) {
+      p.push(`master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(${Math.round(c.mastering.maxLum * 10000)},${Math.round(c.mastering.minLum * 10000)})`)
+    }
+    if (c.maxCll) p.push(`max-cll=${Math.round(c.maxCll)},${Math.min(Math.round(c.maxCll), 400)}`)
+  }
+  return p.join(':')
+}
+
 /** Segment cache key part; empty for plain SDR sources (their keys stay as they were). */
 export function segmentKeyPart(c: ColorInfo | undefined): string {
   if (!needsConversion(c)) return ''
