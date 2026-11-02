@@ -205,7 +205,7 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
             {savedProject ? 'Stored beside the app settings, not inside the project file.' : 'Save the project first: a cover belongs to the saved project file.'}
             {cover && (
               <>
-                {' '}A cover is set. <img src={mediaUrl(cover)} alt="Current project cover" style={{ height: 36, verticalAlign: 'middle', borderRadius: 3 }} />
+                {' '}A cover is set. <img src={cover.startsWith("data:") ? cover : mediaUrl(cover)} alt="Current project cover" style={{ height: 36, verticalAlign: 'middle', borderRadius: 3 }} />
               </>
             )}
           </div>
@@ -240,11 +240,12 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
         )}
         {src && (
           <div className="thumb-stage">
-            {src.kind === 'capture' && capUrl && <img ref={setPic} src={capUrl} alt="" onLoad={() => setTick((n) => n + 1)} style={{ display: 'none' }} />}
-            {src.kind === 'file' && src.media !== 'video' && fileUrl && <img ref={setPic} src={fileUrl} alt="" onLoad={() => setTick((n) => n + 1)} style={{ display: 'none' }} />}
+            {src.kind === 'capture' && capUrl && <img crossOrigin="anonymous" ref={setPic} src={capUrl} alt="" onLoad={() => setTick((n) => n + 1)} style={{ display: 'none' }} />}
+            {src.kind === 'file' && src.media !== 'video' && fileUrl && <img crossOrigin="anonymous" ref={setPic} src={fileUrl} alt="" onLoad={() => setTick((n) => n + 1)} style={{ display: 'none' }} />}
             {src.kind === 'file' && src.media === 'video' && fileUrl && !refused && (
               <video
                 ref={setPic}
+                crossOrigin="anonymous"
                 src={fileUrl}
                 muted
                 preload="auto"

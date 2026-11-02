@@ -113,7 +113,7 @@ import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
-import { unloadProtectedMedia } from './util'
+import { mediaUrl, unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
 /** Stable empty list (the shared UI state compares by identity). */
@@ -294,6 +294,29 @@ export default function App(): React.JSX.Element {
       }),
     []
   )
+
+  /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
+  const [recentCovers, setRecentCovers] = useState<Record<string, string>>({})
+  const recentKey = settings?.ui.recent.join('|') ?? ''
+  useEffect(() => {
+    let live = true
+    const files = recentKey ? recentKey.split('|') : []
+    void Promise.all(files.map((f) => window.api.projectCover(f).catch(() => null))).then((urls) => {
+      if (!live) return
+      const next: Record<string, string> = {}
+      files.forEach((f, i) => {
+        const u = urls[i]
+        if (!u) return
+        if (u.startsWith('data:')) {
+          if (f === doc.filePath && !projectLock) next[f] = u
+        } else next[f] = mediaUrl(u)
+      })
+      setRecentCovers(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [recentKey, doc.filePath, projectLock])
 
   // Items moved to differently protected Library folders keep their id; the project follows them.
   useEffect(() => {
@@ -1186,7 +1209,7 @@ export default function App(): React.JSX.Element {
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
-    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, onSelect: () => openRecent(f) }))
+    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
     : [{ label: 'No recent projects', disabled: true }]
   const projectItems: MenuItem[] = [
     { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },

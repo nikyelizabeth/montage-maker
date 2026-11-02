@@ -222,6 +222,19 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
           role="listbox"
           aria-multiselectable
           aria-label={`Scenes, ${scenes.length.toLocaleString()}`}
+          tabIndex={0}
+          title="Arrow keys select the previous or next scene; Alt+Arrow moves the selected scene earlier or later; Home and End go to the first or last scene."
+          onKeyDown={(e) => {
+            const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+            if (dir && e.altKey) {
+              if (editable && selIdx >= 0 && selected.length === 1) onMove(scenes[selIdx].id, selIdx + dir)
+            } else if (dir) goTo((selIdx >= 0 ? selIdx : Math.max(0, current)) + dir)
+            else if (e.key === 'Home') goTo(0)
+            else if (e.key === 'End') goTo(scenes.length - 1)
+            else return
+            e.preventDefault()
+            e.stopPropagation()
+          }}
           onScroll={(e) => setScroll({ left: e.currentTarget.scrollLeft, w: e.currentTarget.clientWidth })}
         >
           <div style={{ width: contentW, height: 1, position: 'relative' }}>{tiles}</div>

@@ -910,6 +910,13 @@ function Sidebar({
     return c
   }, [lib.assets])
   const key = placeKey(place)
+  // Folder picture (spec 25): the first picture-bearing, present item filed directly in each folder. Protected items
+  // follow the usual rules (the Thumb shows nothing while their area is locked, and never plain pictures of them).
+  const folderPic = useMemo(() => {
+    const m = new Map<string, AssetView>()
+    for (const a of lib.assets) if (a.folderId && !a.missing && (a.kind === 'image' || a.kind === 'video' || a.kind === 'gif') && !m.has(a.folderId)) m.set(a.folderId, a)
+    return m
+  }, [lib.assets])
 
   const dropProps = (target: string, onIds: (ids: string[]) => void): React.HTMLAttributes<HTMLElement> => ({
     onDragOver: (e) => {
@@ -928,7 +935,7 @@ function Sidebar({
     }
   })
 
-  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string): React.JSX.Element => (
+  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string, pic?: AssetView): React.JSX.Element => (
     <button
       key={placeKey(p)}
       className={`lib-place ${key === placeKey(p) ? 'active' : ''} ${dropOn === placeKey(p) ? 'drop-on' : ''}`}
@@ -937,6 +944,11 @@ function Sidebar({
       onClick={() => onPlace(p)}
       {...extra}
     >
+      {pic && (
+        <span className="lib-folder-pic" aria-hidden>
+          <Thumb file={pic.src} kind={pic.kind === 'audio' ? 'image' : pic.kind} />
+        </span>
+      )}
       <span className="lib-place-label">{label}</span>
       {count != null && <span className="muted small">{count.toLocaleString()}</span>}
     </button>
@@ -970,7 +982,8 @@ function Sidebar({
               ? `${PROTECTION_STATE_LABEL.unlocked}, with its own password: files imported here are kept as encrypted copies`
               : f.domain
                 ? `${f.protection === 'inherit' ? PROTECTION_STATE_LABEL.inherited : PROTECTION_STATE_LABEL.unlocked}: files imported here are kept as encrypted copies`
-                : 'Drop items here to move them into this folder'
+                : 'Drop items here to move them into this folder',
+            folderPic.get(f.id)
           )}
           <Menu
             label="⋯"

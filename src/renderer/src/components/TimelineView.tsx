@@ -10,6 +10,7 @@ import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { Storyboard } from './Storyboard'
+import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../shared/storyboard'
 import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
 import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
 import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
@@ -293,6 +294,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
   const [visual, setVisual] = useState<VisualSize | null>(null)
   const [storyboard, setStoryboard] = useState(false)
+  /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
+  const [hiddenRows, setHiddenRows] = useState<ReadonlySet<number>>(() => new Set())
+  const [rowStep, setRowStep] = useState(0)
+  const [rowsOpen, setRowsOpen] = useState(false)
+  const [jumpQ, setJumpQ] = useState('')
+  const [jumpFound, setJumpFound] = useState<{ q: string; matches: number[]; at: number } | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
@@ -317,13 +324,21 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const bgY = RULER_H + (showScenes ? SCENE_H : 0)
   const bgH = bgOpen ? BG_H : BG_SHUT
   const headerH = bgY + bgH
-  const rowH = visual ? VISUAL_SIZES[visual] : model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
+  // Visible panel rows: collapsed ones are left out; `shownRows[p]` is the panel row drawn at position p.
+  const shownRows = useMemo(() => {
+    const out: number[] = []
+    for (let r = 0; r < model.rowCount; r++) if (!hiddenRows.has(r)) out.push(r)
+    return out.length ? out : [0]
+  }, [model.rowCount, hiddenRows])
+  const posOf = useMemo(() => new Map(shownRows.map((r, p) => [r, p])), [shownRows])
+  const baseRowH = visual ? VISUAL_SIZES[visual] : shownRows.length <= 8 ? 24 : shownRows.length <= 16 ? 18 : 12
+  const rowH = Math.max(8, Math.min(160, Math.round(baseRowH * Math.pow(1.25, rowStep))))
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
   const layerById = useMemo(() => new Map((a.layers ?? []).map((l) => [l.id, l])), [a.layers])
   const ovScroll = useRef(0)
   // As many text rows as fit beside the ruler, the scenes and two panel rows (at least one; the band scrolls).
-  const room = Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(model.rowCount, 2) * rowH) / TEXT_H)
+  const room = Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H)
   const ovShown = Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room))
   const ovH = ovShown ? ovShown * TEXT_H + 2 : 0
   const roomRows = room - ovShown
@@ -341,7 +356,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
   const contentW = Math.floor(LABEL_W + duration * pps + 24)
-  const contentH = headerH + model.rowCount * rowH + bottomH + 2
+  const contentH = headerH + shownRows.length * rowH + bottomH + 2
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -368,8 +383,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const rowAt = (y: number): number => {
     const g = geo()
     if (y < headerH || y >= g.h - bottomH) return -1
-    const r = Math.floor((y - headerH + g.sy) / rowH)
-    return r >= 0 && r < model.rowCount ? r : -1
+    const p = Math.floor((y - headerH + g.sy) / rowH)
+    return p >= 0 && p < shownRows.length ? shownRows[p] : -1
   }
   const inMusic = (y: number): boolean => {
     const h = geo().h
@@ -430,7 +445,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const rowsTop = headerH
     const rowsBottom = g.h - bottomH
     const firstRow = Math.max(0, Math.floor(g.sy / rowH))
-    const lastRow = Math.min(model.rowCount - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
+    const lastRow = Math.min(shownRows.length - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
     const keys = getSelection().keys
     const d = drag.current
     const tileBudget = { left: MAX_TILES_PER_FRAME }
@@ -445,8 +460,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const hatch = c.createPattern(hatchTile(col.danger), 'repeat')
     c.font = '10px system-ui, sans-serif'
     c.textBaseline = 'middle'
-    for (let r = firstRow; r <= lastRow; r++) {
-      const y = rowsTop + r * rowH - g.sy
+    for (let p = firstRow; p <= lastRow; p++) {
+      const r = shownRows[p]
+      const y = rowsTop + p * rowH - g.sy
       c.fillStyle = col.bg
       c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
       const row = model.rows[r]
@@ -545,8 +561,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     // Transitions
     for (const j of model.joins) {
-      if (j.row < firstRow || j.row > lastRow || j.to < t0 || j.from > t1) continue
-      const y = rowsTop + j.row * rowH - g.sy
+      const jp = posOf.get(j.row)
+      if (jp === undefined || jp < firstRow || jp > lastRow || j.to < t0 || j.from > t1) continue
+      const y = rowsTop + jp * rowH - g.sy
       drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff')
     }
     // Scene boundaries
@@ -564,13 +581,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.globalAlpha = 1
     // Drag feedback
     if (d?.kind === 'move' && d.marker) {
-      const y = rowsTop + d.marker.row * rowH - g.sy
+      const y = rowsTop + (posOf.get(d.marker.row) ?? 0) * rowH - g.sy
       c.fillStyle = d.target ? col.accent : col.danger
       c.fillRect(X(d.marker.t) - 1.5, y - 1, 3, rowH + 2)
     }
     if (d?.kind === 'marquee' && d.moved) {
-      const ya = rowsTop + Math.min(d.r0, d.r1) * rowH - g.sy
-      const yb = rowsTop + (Math.max(d.r0, d.r1) + 1) * rowH - g.sy
+      const pa = posOf.get(d.r0) ?? 0
+      const pb = posOf.get(d.r1) ?? 0
+      const ya = rowsTop + Math.min(pa, pb) * rowH - g.sy
+      const yb = rowsTop + (Math.max(pa, pb) + 1) * rowH - g.sy
       c.fillStyle = 'rgba(124,92,255,0.18)'
       c.strokeStyle = col.accent
       const xa = X(Math.min(d.t0, d.t1))
@@ -599,8 +618,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.beginPath()
     c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
     c.clip()
-    for (let r = firstRow; r <= lastRow; r++) {
-      const y = rowsTop + r * rowH - g.sy
+    for (let p = firstRow; p <= lastRow; p++) {
+      const r = shownRows[p]
+      const y = rowsTop + p * rowH - g.sy
       c.fillText(`P${r + 1}${model.mirrors.has(r) ? ' =' : ''}`, 6, y + rowH / 2)
     }
     c.restore()
@@ -813,7 +833,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillRect(x, top, w, h)
         label = item ? `${displayTitle(item)}${item.missing ? ' (missing)' : ''}` : 'Missing file'
         ink = '#000'
-        const img = bgOpen && item && !item.missing ? thumbFor(item.path, requestDraw) : null
+        const img = bgOpen && item && !item.missing ? rowThumb(item.path, requestDraw) : null
         if (img === 'locked') label += ' (locked)'
         else if (img) {
           // One thumbnail at the start; a filmstrip when zoomed in (near zoom) with room for several.
@@ -1130,8 +1150,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }, [playing, engine, pps])
 
   // "Reveal in timeline" (from the preview): scroll the clip into view; the zoom stays.
-  const revealGeo = useRef({ model, pps, headerH, rowH, bottomH })
-  revealGeo.current = { model, pps, headerH, rowH, bottomH }
+  const revealGeo = useRef({ model, pps, headerH, rowH, bottomH, posOf })
+  revealGeo.current = { model, pps, headerH, rowH, bottomH, posOf }
   useEffect(
     () =>
       onRevealInTimeline((key) => {
@@ -1144,7 +1164,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const span = el.clientWidth - LABEL_W - 24
         if (x0 < el.scrollLeft || x1 > el.scrollLeft + span) el.scrollLeft = Math.max(0, x1 - x0 > span ? x0 - 12 : (x0 + x1) / 2 - span / 2)
         const rowsH = el.clientHeight - g.headerH - g.bottomH
-        const top = b.row * g.rowH
+        const bp = g.posOf.get(b.row)
+        // A collapsed row is shown again when something in it is revealed.
+        if (bp === undefined) {
+          setHiddenRows((h) => {
+            const n = new Set(h)
+            n.delete(b.row)
+            return n
+          })
+          return true
+        }
+        const top = bp * g.rowH
         if (top < el.scrollTop || top + g.rowH > el.scrollTop + rowsH) el.scrollTop = Math.max(0, top - Math.max(0, (rowsH - g.rowH) / 2))
         el.focus({ preventScroll: true })
         drawRef.current()
@@ -2175,7 +2205,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (k === 'd' && ctrl) duplicateSelected()
     else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
     else if (k === 'escape') clearSelection()
-    else return
+    else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
+      // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
+      const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
+      if (i < 0) return
+      moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
+    } else return
     e.preventDefault()
     e.stopPropagation()
   }
@@ -2185,6 +2220,36 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const mediaPaths = useMemo(() => new Map(project.media.map((m) => [m.id, m.path])), [project.media])
   const mediaKinds = useMemo(() => new Map(project.media.map((m) => [m.id, m.kind])), [project.media])
   const mediaNames = useMemo(() => new Map(project.media.map((m) => [m.id, displayTitle(m)])), [project.media])
+  /** Jump box (spec 30): a scene number, a time, or text matched against scene and file names. Selects and moves the playhead; nothing is hidden or changed. */
+  const goToScene = (i: number): void => {
+    const n = Math.max(0, Math.min(a.scenes.length - 1, i))
+    const sc = a.scenes[n]
+    if (!sc) return
+    onSelectScenes?.([sc.id])
+    seek(sc.start)
+    revealTime(sc.start)
+  }
+  const sceneText = (i: number): string => {
+    const parts = [sceneLabels[i] ?? '', `scene ${i + 1}`]
+    for (const p of a.scenes[i].panels) for (const c of p.clips) if (c.sourceId) parts.push(mediaNames.get(c.sourceId) ?? '')
+    return parts.join(' ')
+  }
+  const runJump = (dir: 1 | -1): void => {
+    const j = parseJump(jumpQ)
+    if (!j) return
+    if (j.kind === 'scene') return goToScene(j.index)
+    if (j.kind === 'time') {
+      const i = sceneIndexAt(a.scenes, j.t)
+      if (i >= 0) onSelectScenes?.([a.scenes[i].id])
+      seek(j.t)
+      return revealTime(j.t)
+    }
+    const matches = jumpFound?.q === j.q ? jumpFound.matches : searchScenes(a.scenes.length, sceneText, j.q)
+    const at = jumpFound?.q === j.q ? jumpFound.at : sceneIndexAt(a.scenes, playhead.current)
+    const n = nextMatch(matches, at, dir)
+    setJumpFound({ q: j.q, matches, at: n })
+    if (n >= 0) goToScene(n)
+  }
   /** Scrolls the timeline so montage time `t` is in view. */
   const revealTime = (t: number): void => {
     const el = scroller.current
@@ -2296,6 +2361,74 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         <button className="icon-btn" aria-pressed={storyboard} title="Storyboard: scene tiles to jump around and reorder" onClick={() => setStoryboard((v) => !v)}>
           Storyboard
         </button>
+        <input
+          type="search"
+          className="tl-jump"
+          value={jumpQ}
+          placeholder="Jump: scene 12, 1:23, name"
+          aria-label="Jump to a scene, a time, or search scene and file names"
+          title="Type a scene number (12 or scene 12), a time (1:23, 90s, 2m) or part of a scene or file name, then Enter. Enter again goes to the next match; Shift+Enter to the previous. Nothing is hidden or changed."
+          onChange={(e) => {
+            setJumpQ(e.target.value)
+            setJumpFound(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') runJump(e.shiftKey ? -1 : 1)
+            e.stopPropagation()
+          }}
+        />
+        {jumpFound && (
+          <span className="muted small" role="status">
+            {jumpFound.matches.length ? `${jumpFound.matches.length >= 500 ? '500+' : jumpFound.matches.length} match${jumpFound.matches.length === 1 ? '' : 'es'}` : 'No match'}
+          </span>
+        )}
+        <span className="tl-rows">
+          <button
+            className="icon-btn"
+            aria-pressed={rowsOpen}
+            aria-expanded={rowsOpen}
+            title="Panel rows: show or collapse each panel row and change the row height. Only changes this view."
+            onClick={() => setRowsOpen((v) => !v)}
+          >
+            Rows{hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}
+          </button>
+          {rowsOpen && (
+            <div className="tl-rows-pop" role="group" aria-label="Panel rows">
+              <div className="tl-rows-head">
+                <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= 8} onClick={() => setRowStep((n) => n - 1)}>
+                  −
+                </button>
+                <span className="muted small">Row height {rowH}px</span>
+                <button aria-label="Taller rows" title="Taller rows" disabled={rowH >= 160} onClick={() => setRowStep((n) => n + 1)}>
+                  +
+                </button>
+                <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0))}>
+                  Reset
+                </button>
+              </div>
+              <div className="tl-rows-list">
+                {Array.from({ length: model.rowCount }, (_, r) => (
+                  <label key={r}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenRows.has(r)}
+                      disabled={!hiddenRows.has(r) && hiddenRows.size >= model.rowCount - 1}
+                      onChange={(e) =>
+                        setHiddenRows((h) => {
+                          const n = new Set(h)
+                          if (e.target.checked) n.delete(r)
+                          else n.add(r)
+                          return n
+                        })
+                      }
+                    />{' '}
+                    P{r + 1}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </span>
         <select
           className="tl-visual"
           aria-label="Timeline thumbnails"
@@ -2515,6 +2648,10 @@ function pumpThumbs(ready: () => void): void {
 /** Time-based filmstrip images (one wide picture per video or GIF), fetched one at a time for clips with room for a strip. */
 const stripImgs = new Map<string, HTMLImageElement | null | 'loading'>()
 const stripQueue = new ThumbQueue(1, 8)
+// A protected strip is decrypted pixels: forgotten on lock like the protected thumbnails.
+onProtectedThumbsForgotten(() => {
+  for (const k of [...stripImgs.keys()]) if (isProtectedPath(k)) stripImgs.delete(k)
+})
 function stripFor(path: string, duration: number, ready: () => void): HTMLImageElement | null {
   const t = stripImgs.get(path)
   if (t === undefined) {

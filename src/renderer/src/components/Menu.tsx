@@ -10,6 +10,8 @@ export interface MenuItem {
   /** Nested items open as a submenu inline (indented), e.g. recent projects. */
   items?: MenuItem[]
   separator?: boolean
+  /** A small picture shown before the label (e.g. a project cover in the recent list). */
+  picture?: string
 }
 
 interface Props {
@@ -132,6 +134,7 @@ export function Menu({ label, items, title, className, ariaLabel, align = 'left'
                   it.onSelect?.()
                 }}
               >
+                {it.picture && <img className="menu-pic" src={it.picture} alt="" />}
                 <span className="menu-label">{it.label}</span>
                 {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
               </button>

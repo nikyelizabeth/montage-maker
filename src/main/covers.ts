@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { isProtectedPath } from '../shared/library'
@@ -9,11 +9,16 @@ import { canEmbedCover } from '../shared/thumbCrop'
 import { FFPROBE, runCapture, runFfmpeg } from './ffmpeg'
 import { renameRetrying } from './atomic'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
+import { decryptBuffer, encryptBuffer } from './crypto'
+import { projectCoverKey } from './projects'
 
 /*
  * Project covers and export covers (spec 25). Additive, no project format change:
  *  - project cover: <userData>/thumbs/custom-project-<sha1(project file path)>.jpg (.enc while app encryption is on),
- *    so the automatic-thumbnail cleaner leaves it. Unprotected projects only; a picture from protected media is refused.
+ *    so the automatic-thumbnail cleaner leaves it. A picture from protected media is refused.
+ *  - cover of a password-protected project: only ever stored as <same name>.pcover, encrypted with that project's
+ *    key (never plain, never under app encryption alone). It is readable only while the project's password has
+ *    been entered here and is returned as an in-memory data URL (no file is written to be served).
  *  - export cover: a picture stored inside a finished MP4/M4V/MOV/MKV file (attached picture). Only the
  *    chosen file is rewritten, through a temporary copy that replaces it when ffmpeg succeeded. Players
  *    and websites decide for themselves whether they show it.
@@ -22,7 +27,6 @@ import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
 const coverOut = (project: string): string => path.join(thumbsDir(), `${customThumbName(`project-${createHash('sha1').update(path.resolve(project).toLowerCase()).digest('hex')}`)}.jpg`)
 
 function refuseProtected(project: string, sourceProtected: boolean): void {
-  if (isProtectedPath(project)) throw new Error('Covers for projects in protected folders are not supported yet.')
   if (sourceProtected) throw new Error('That picture comes from protected media, so it can’t become the cover of an unprotected project or file. Save an unencrypted copy first if you want that.')
 }
 
@@ -31,17 +35,41 @@ async function toJpeg(data: Buffer, side: number): Promise<Buffer> {
 }
 
 /** The project cover picture (readable through the media protocol), or null. */
-export function projectCover(project: string): string | null {
+export async function projectCover(project: string): Promise<string | null> {
   if (!project || isProtectedPath(project)) return null
+  const pk = await projectCoverKey(project)
+  if (pk.protected) {
+    const base = coverOut(project)
+    // A plain cover made before the project was protected must not stay on disk.
+    await rm(base, { force: true }).catch(() => {})
+    await rm(`${base}.enc`, { force: true }).catch(() => {})
+    const file = `${base}.pcover`
+    if (!pk.key || !existsSync(file)) return null
+    try {
+      return `data:image/jpeg;base64,${decryptBuffer(pk.key, await readFile(file)).toString('base64')}`
+    } catch {
+      return null
+    }
+  }
   return cachedThumbnail(coverOut(project))
 }
 
 export async function setProjectCover(project: string, image: Buffer, sourceProtected: boolean): Promise<string> {
   if (!project) throw new Error('Save the project first: a cover belongs to the saved project file.')
   refuseProtected(project, sourceProtected)
+  if (isProtectedPath(project)) throw new Error('Covers for projects in protected folders are not supported yet.')
   const jpeg = await toJpeg(image, CUSTOM_THUMB_SIDE)
   await mkdir(thumbsDir(), { recursive: true })
   const out = coverOut(project)
+  const pk = await projectCoverKey(project)
+  if (pk.protected) {
+    if (!pk.key) throw new Error('Unlock the project first.')
+    await rm(out, { force: true })
+    await rm(`${out}.enc`, { force: true })
+    await writeFile(`${out}.pcover`, encryptBuffer(pk.key, jpeg))
+    jpeg.fill(0)
+    return `${out}.pcover`
+  }
   await rm(`${out}.enc`, { force: true })
   await writeFile(out, jpeg)
   return sealThumbnail(out)
@@ -52,6 +80,7 @@ export async function resetProjectCover(project: string): Promise<void> {
   const out = coverOut(project)
   await rm(out, { force: true })
   await rm(`${out}.enc`, { force: true })
+  await rm(`${out}.pcover`, { force: true })
 }
 
 /** Writes `image` into `file` as its cover. Refused for files in protected folders and for unsupported types. */

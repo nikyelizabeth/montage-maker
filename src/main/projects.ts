@@ -180,3 +180,13 @@ export async function recoverSession(recoveryKey: string, next: string): Promise
   if (typeof inner.filePath === 'string') await rewrapFile(inner.filePath, record).catch(() => {})
   return { raw: inner, protection: record }
 }
+
+/**
+ * What the cover store needs about a project file: whether it is password-protected, its record id, and
+ * its key (null while locked here). Reads only the envelope header; nothing is decrypted.
+ */
+export async function projectCoverKey(file: string): Promise<{ protected: boolean; id: string | null; key: Buffer | null }> {
+  const raw = await readProjectFile(file).catch(() => null)
+  if (!isProtectedEnvelope(raw)) return { protected: false, id: null, key: null }
+  return { protected: true, id: raw.record.id, key: entered.has(raw.record.id) ? projectKey(raw.record.id) : null }
+}
