@@ -1,20 +1,39 @@
 import {
   autoCheckDefault,
   checkDue,
+  installBlockers,
   RELEASES_URL,
+  statusFromDownloadError,
   statusFromError,
   statusFromResult,
   updateChannel,
   type BuildChannel,
+  type AvailableUpdate,
   type CheckResultLike,
+  type InstallResult,
   type UpdatePrefs,
   type UpdatesView,
   type UpdateStatus
 } from '../shared/updates'
 
-/** The part of electron-updater's `autoUpdater` used for checking (install comes later, spec 31 part 2). */
+export interface ProgressLike {
+  percent?: number
+  transferred?: number
+  total?: number
+}
+
+/** The part of electron-updater's `autoUpdater` used here. */
 export interface UpdaterLike {
   checkForUpdates(): Promise<CheckResultLike | null>
+  /** Verifies the file against the sha512 in the release's yml; rejects (and discards the file) on a mismatch. */
+  downloadUpdate(token: CancelLike): Promise<unknown>
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void
+  autoInstallOnAppQuit: boolean
+  on(event: 'download-progress', cb: (p: ProgressLike) => void): unknown
+}
+
+export interface CancelLike {
+  cancel(): void
 }
 
 export interface CheckerDeps {
@@ -28,6 +47,12 @@ export interface CheckerDeps {
   savePrefs: (p: UpdatePrefs) => Promise<void>
   now: () => number
   onChange: (view: UpdatesView) => void
+  /** A fresh cancellation token for one download. */
+  newCancel: () => CancelLike
+  /** What is running in the app right now (the unsaved-changes part comes from the window with the install request). */
+  work: () => { jobsRunning: boolean; libraryBusy: boolean }
+  /** Runs just before restarting to install (the window writes its autosave). */
+  beforeInstall: () => Promise<void>
 }
 
 export interface UpdateChecker {
@@ -38,6 +63,13 @@ export interface UpdateChecker {
   setAuto(on: boolean): Promise<UpdatesView>
   /** Runs an automatic check when the preference is on and one is due; never throws. */
   autoTick(): Promise<void>
+  /** Downloads the available update (progress is reported through `onChange`). */
+  download(): Promise<UpdatesView>
+  cancelDownload(): UpdatesView
+  /** Restarts to install the downloaded update, unless something must be resolved first (then nothing happens). */
+  install(unsavedWork: boolean): Promise<InstallResult>
+  /** For this run only: install the downloaded update when the app is closed normally. */
+  setInstallOnQuit(on: boolean): UpdatesView
 }
 
 /** Update checking for the About / Updates area. Checks run in the main process and never block the editor. */
@@ -47,6 +79,10 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   let status: UpdateStatus = { state: 'idle' }
   let running: Promise<UpdatesView> | null = null
   let lastAttempt: number | undefined
+  let offered: AvailableUpdate | null = null
+  let downloading: { token: CancelLike; promise: Promise<UpdatesView>; cancelled: boolean } | null = null
+  let installOnQuit = false
+  let hooked = false
 
   const view = (): UpdatesView => ({
     version: d.version,
@@ -55,6 +91,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     packaged: d.packaged,
     signed: false,
     auto: prefs.auto ?? autoCheckDefault(d.build),
+    installOnQuit,
     lastCheck: prefs.lastCheck ?? null,
     status,
     releasesUrl: RELEASES_URL
@@ -72,6 +109,8 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   }
 
   const run = async (): Promise<UpdatesView> => {
+    // A downloaded or downloading update is kept as it is; checking again can't replace it.
+    if (status.state === 'downloading' || status.state === 'downloaded') return view()
     lastAttempt = d.now()
     status = { state: 'checking' }
     changed()
@@ -79,6 +118,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     try {
       const result = await d.updater().checkForUpdates()
       status = statusFromResult(channel, result)
+      offered = status.state === 'available' ? status : null
       answered = result !== null
     } catch (err) {
       status = statusFromError(err)
@@ -101,10 +141,71 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     return running
   }
 
+  const runDownload = async (target: AvailableUpdate, job: { token: CancelLike; cancelled: boolean }): Promise<UpdatesView> => {
+    const u = d.updater()
+    if (!hooked) {
+      hooked = true
+      u.on('download-progress', (p) => {
+        if (status.state !== 'downloading') return
+        const percent = Math.max(0, Math.min(100, Math.floor(typeof p.percent === 'number' && Number.isFinite(p.percent) ? p.percent : 0)))
+        // Reported per whole percent, so the window isn't flooded with updates.
+        if (percent === status.percent) return
+        status = { ...status, percent, transferred: p.transferred ?? 0, total: p.total ?? 0 }
+        changed()
+      })
+    }
+    status = { state: 'downloading', version: target.version, percent: 0, transferred: 0, total: 0 }
+    changed()
+    try {
+      await u.downloadUpdate(job.token)
+      status = { state: 'downloaded', version: target.version }
+      u.autoInstallOnAppQuit = installOnQuit
+    } catch (err) {
+      if (job.cancelled) {
+        status = { state: 'available', ...target }
+      } else {
+        status = statusFromDownloadError(err)
+        offered = null
+      }
+    }
+    return changed()
+  }
+
   return {
     view,
     load,
     check,
+    download() {
+      if (downloading) return downloading.promise
+      if (status.state !== 'available' || !offered) return Promise.resolve(view())
+      const job = { token: d.newCancel(), cancelled: false, promise: null as unknown as Promise<UpdatesView> }
+      job.promise = runDownload(offered, job).finally(() => (downloading = null))
+      downloading = job
+      return job.promise
+    },
+    cancelDownload() {
+      if (downloading && status.state === 'downloading') {
+        downloading.cancelled = true
+        downloading.token.cancel()
+      }
+      return view()
+    },
+    setInstallOnQuit(on) {
+      installOnQuit = on
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = on
+      return changed()
+    },
+    async install(unsavedWork) {
+      if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }
+      const blockers = installBlockers({ ...d.work(), unsavedWork })
+      if (blockers.length) return { ok: false, blockers, view: view() }
+      await d.beforeInstall().catch(() => {})
+      // Re-checked after the autosave: a job may have started while the window was writing.
+      const again = installBlockers({ ...d.work(), unsavedWork })
+      if (again.length) return { ok: false, blockers: again, view: view() }
+      d.updater().quitAndInstall(false, true)
+      return { ok: true, blockers: [], view: view() } satisfies InstallResult
+    },
     async setAuto(on) {
       await persist({ auto: on })
       return changed()

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { UpdatesView } from '../../../shared/updates'
+import { BLOCKER_TEXT, type InstallBlocker, type UpdatesView } from '../../../shared/updates'
 
 interface Props {
   onClose: () => void
+  /** Whether the open project has changes not saved to its file. */
+  hasUnsaved: () => boolean
 }
 
 const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString() : 'Never')
@@ -33,6 +35,22 @@ function StatusLine({ v }: { v: UpdatesView }): React.JSX.Element {
           </div>
         </div>
       )
+    case 'downloading':
+      return (
+        <div className="updates-status available">
+          <p>
+            <strong>Downloading {s.version}…</strong> {s.percent}%
+            {s.total > 0 ? ` (${(s.transferred / 1048576).toFixed(1)} of ${(s.total / 1048576).toFixed(1)} MB)` : ''}
+          </p>
+          <progress value={s.percent} max={100} aria-label="Download progress" data-testid="updates-progress" />
+        </div>
+      )
+    case 'downloaded':
+      return (
+        <p className="updates-status ok">
+          <strong>Version {s.version} is downloaded and verified.</strong> Restart to install it.
+        </p>
+      )
     case 'unable':
       return (
         <p className={`updates-status ${s.reason === 'noReleases' ? '' : 'error'}`} role="status">
@@ -43,8 +61,17 @@ function StatusLine({ v }: { v: UpdatesView }): React.JSX.Element {
 }
 
 /** About / Updates (spec 31): version, build and channel, signing status, and update checking. */
-export function UpdatesDialog({ onClose }: Props): React.JSX.Element {
+export function UpdatesDialog({ onClose, hasUnsaved }: Props): React.JSX.Element {
   const [v, setV] = useState<UpdatesView | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [blocked, setBlocked] = useState<InstallBlocker[]>([])
+
+  const install = async (): Promise<void> => {
+    const r = await window.api.updates.install(hasUnsaved())
+    setV(r.view)
+    setBlocked(r.blockers)
+    if (r.blockers.length) setConfirming(false)
+  }
 
   useEffect(() => {
     void window.api.updates.get().then(setV)
@@ -95,9 +122,22 @@ export function UpdatesDialog({ onClose }: Props): React.JSX.Element {
               <StatusLine v={v} />
             </div>
             <div className="row">
+              {v.status.state === 'available' && (
+                <button className="primary" onClick={() => void window.api.updates.download().then(setV)} title="Download this version now; nothing is installed until you choose to restart">
+                  Download update
+                </button>
+              )}
+              {v.status.state === 'downloading' && (
+                <button onClick={() => void window.api.updates.cancelDownload().then(setV)}>Cancel download</button>
+              )}
+              {v.status.state === 'downloaded' && (
+                <button className="primary" onClick={() => setConfirming(true)} title="Close Montage Maker and install the downloaded version">
+                  Restart to install
+                </button>
+              )}
               <button
                 onClick={() => void window.api.updates.check().then(setV)}
-                disabled={checking}
+                disabled={checking || v.status.state === 'downloading' || v.status.state === 'downloaded'}
                 title={checking ? 'A check is running' : 'Ask the release page whether a newer version is published'}
               >
                 {checking ? 'Checking…' : 'Check for updates'}
@@ -109,13 +149,48 @@ export function UpdatesDialog({ onClose }: Props): React.JSX.Element {
                 Open releases page
               </button>
             </div>
+            {blocked.length > 0 && v.status.state === 'downloaded' && (
+              <div className="updates-status error" role="alert" data-testid="updates-blocked">
+                <p>
+                  <strong>Not restarting yet.</strong>
+                </p>
+                <ul>
+                  {blocked.map((b) => (
+                    <li key={b}>{BLOCKER_TEXT[b]}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {confirming && v.status.state === 'downloaded' && (
+              <div className="updates-status available" role="alertdialog" aria-label="Confirm restart" data-testid="updates-confirm">
+                <p>
+                  <strong>Restart Montage Maker now to install {v.status.version}?</strong> Your projects, Library, keys, settings and recovery
+                  data are kept. Protected areas will be locked when the app closes.
+                </p>
+                <div className="row">
+                  <button className="primary" onClick={() => void install()} autoFocus>
+                    Restart and install
+                  </button>
+                  <button onClick={() => setConfirming(false)}>Not now</button>
+                </div>
+              </div>
+            )}
+            {v.status.state === 'downloaded' && (
+              <label className="row" title="Off by default. Nothing is installed when you close the app unless you tick this">
+                <input type="checkbox" checked={v.installOnQuit} onChange={(e) => void window.api.updates.setInstallOnQuit(e.target.checked).then(setV)} />
+                Also install it when I next close Montage Maker (this time only)
+              </label>
+            )}
             <label className="row" title="At start-up and then once a day; checks run in the background and never block editing">
               <input type="checkbox" checked={v.auto} onChange={(e) => void window.api.updates.setAuto(e.target.checked).then(setV)} />
               Check for updates automatically
             </label>
             <p className="hint">
-              Checks read the public release page on GitHub. Nothing about your projects, Library or keys is sent. Installing from inside the
-              app comes in a later version; until then, download the installer from the releases page.
+              Checks read the public release page on GitHub. Nothing about your projects, Library or keys is sent. Downloads come over HTTPS
+              from that release page, and the app checks each file against the checksum (sha512) published with the release; a file that
+              doesn’t match is discarded. Because builds aren’t code-signed yet, that check plus the HTTPS source is what protects the
+              download. Restarting to install waits while a job runs, the Library is busy, or the open project has unsaved changes, and
+              your projects, Library, keys and settings are kept.
             </p>
           </>
         )}

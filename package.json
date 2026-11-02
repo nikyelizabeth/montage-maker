@@ -34,7 +34,7 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "${productName} Setup ${version}.${ext}"
+      "artifactName": "Montage-Maker-Setup-${version}.${ext}"
     },
     "publish": [
       {

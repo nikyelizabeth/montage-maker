@@ -49,7 +49,7 @@ import type {
   TransferResult
 } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
-import type { UpdatesView } from '../shared/updates'
+import type { InstallResult, UpdatesView } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
 import type { DeletePlan, DeleteResult } from '../shared/jobCleanup'
@@ -171,6 +171,10 @@ const api = {
     get: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:get'),
     check: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:check'),
     setAuto: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setAuto', on),
+    download: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:download'),
+    cancelDownload: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:cancelDownload'),
+    setInstallOnQuit: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setInstallOnQuit', on),
+    install: (unsavedWork: boolean): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork),
     openReleases: (): Promise<void> => ipcRenderer.invoke('updates:openReleases'),
     onChanged: (cb: (v: UpdatesView) => void): (() => void) => listen('updates:changed', cb)
   },

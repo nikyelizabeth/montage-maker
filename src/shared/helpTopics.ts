@@ -627,6 +627,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Updating Montage Maker',
+        points: [
+          'Settings → About and updates… shows your version and checks the public release page. When a newer version is published, Download update fetches it; nothing installs until you choose Restart to install and confirm.',
+          'Each download is checked against the checksum published with the release, and a file that doesn’t match is discarded. Builds aren’t code-signed yet, so that check plus the HTTPS release source is what protects the download.',
+          'Restarting waits while a job is running, the Library is importing or moving files, or the open project has unsaved changes: finish, pause or cancel the job, or save the project, then try again. Your projects, Library, keys and settings are kept.',
+          '“Also install it when I next close Montage Maker” is off unless you tick it, and applies to that downloaded update only.'
+        ]
+      },
+      {
         heading: 'Preview and export differ slightly',
         points: [
           'The preview plays at a lower resolution, and a few effects, blend modes and the limiter are close approximations.',

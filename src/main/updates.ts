@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import { autoUpdater, CancellationToken } from 'electron-updater'
 import { CHANNEL } from './channel'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
@@ -7,7 +7,8 @@ import { createUpdateChecker, type UpdateChecker, type UpdaterLike } from './upd
 import { cleanPrefs, RELEASE_SOURCE, updateChannel, type UpdatesView } from '../shared/updates'
 
 /**
- * electron-updater set up for checking only: nothing downloads or installs (spec 31 part 2 adds that, asking first).
+ * electron-updater set up so nothing downloads or installs by itself: the user chooses Download, then Restart to install.
+ * electron-updater checks the download's sha512 against the release's latest.yml and discards a file that doesn't match.
  * The GitHub provider reads public release pages; no token, and nothing about the user's data is sent.
  */
 function makeUpdater(): UpdaterLike {
@@ -30,7 +31,13 @@ function makeUpdater(): UpdaterLike {
 let checker: UpdateChecker | null = null
 let timer: NodeJS.Timeout | null = null
 
-export function initUpdates(onChange: (v: UpdatesView) => void): UpdateChecker {
+export interface UpdateHooks {
+  onChange: (v: UpdatesView) => void
+  work: () => { jobsRunning: boolean; libraryBusy: boolean }
+  beforeInstall: () => Promise<void>
+}
+
+export function initUpdates(h: UpdateHooks): UpdateChecker {
   let updater: UpdaterLike | null = null
   checker = createUpdateChecker({
     build: CHANNEL,
@@ -40,7 +47,10 @@ export function initUpdates(onChange: (v: UpdatesView) => void): UpdateChecker {
     loadPrefs: async () => (isEncrypted() && !getDataKey() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
     savePrefs: (p) => writeAppJson('updates', p),
     now: () => Date.now(),
-    onChange
+    onChange: h.onChange,
+    newCancel: () => new CancellationToken(),
+    work: h.work,
+    beforeInstall: h.beforeInstall
   })
   return checker
 }

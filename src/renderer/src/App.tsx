@@ -1500,7 +1500,13 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
-      {showUpdates && <UpdatesDialog onClose={() => setShowUpdates(false)} />}
+      {showUpdates && <UpdatesDialog
+          onClose={() => setShowUpdates(false)}
+          hasUnsaved={() => {
+            const s = store.getState()
+            return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+          }}
+        />}
       {showPrefs && (
         <PreferencesDialog
           ui={settings.ui}

@@ -269,8 +269,12 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
-const updates = initUpdates((view) => {
-  if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+const updates = initUpdates({
+  onChange: (view) => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+  },
+  work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
+  beforeInstall: () => flushWindow()
 })
 let settings: AppSettings | null = null
 let nextScanId = 1
@@ -1231,6 +1235,10 @@ function registerIpc(): void {
   handle('updates:get', () => updates.load())
   handle('updates:check', () => updates.check())
   handle('updates:setAuto', (_e, on: unknown) => updates.setAuto(on === true))
+  handle('updates:download', () => updates.download())
+  handle('updates:cancelDownload', () => updates.cancelDownload())
+  handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
+  handle('updates:install', (_e, unsaved: unknown) => (isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false)))
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 

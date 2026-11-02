@@ -29,14 +29,55 @@ export const autoCheckDefault = (build: BuildChannel): boolean => build === 'sta
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
-export type UnableReason = 'offline' | 'rateLimit' | 'noReleases' | 'malformed' | 'notInstalled' | 'error'
+export type UnableReason = 'offline' | 'rateLimit' | 'noReleases' | 'malformed' | 'notInstalled' | 'downloadFailed' | 'checksum' | 'error'
+
+export interface AvailableUpdate {
+  version: string
+  name?: string
+  date?: string
+  notes: string
+}
 
 export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'upToDate'; latest?: string }
-  | { state: 'available'; version: string; name?: string; date?: string; notes: string }
+  | ({ state: 'available' } & AvailableUpdate)
+  | { state: 'downloading'; version: string; percent: number; transferred: number; total: number }
+  | { state: 'downloaded'; version: string }
   | { state: 'unable'; reason: UnableReason; message: string }
+
+/** Why an install (restart) must wait. The user resolves each one first; nothing is closed or discarded for them. */
+export type InstallBlocker = 'jobs' | 'library' | 'unsaved'
+
+export interface InstallContext {
+  /** An export, copy or other job is running. */
+  jobsRunning: boolean
+  /** The Library is importing or moving files (its protected area may be unlocked and in use). */
+  libraryBusy: boolean
+  /** The open project has changes that aren't saved to its file. */
+  unsavedWork: boolean
+}
+
+export function installBlockers(c: InstallContext): InstallBlocker[] {
+  const out: InstallBlocker[] = []
+  if (c.jobsRunning) out.push('jobs')
+  if (c.libraryBusy) out.push('library')
+  if (c.unsavedWork) out.push('unsaved')
+  return out
+}
+
+export const BLOCKER_TEXT: Record<InstallBlocker, string> = {
+  jobs: 'A job is running. Wait for it to finish, or pause or cancel it, then try again.',
+  library: 'The Library is importing or moving files. Wait for that to finish, then try again.',
+  unsaved: 'The open project has unsaved changes. Save it (or discard the changes) first, then try again.'
+}
+
+export interface InstallResult {
+  ok: boolean
+  blockers: InstallBlocker[]
+  view: UpdatesView
+}
 
 /** What the About / Updates area shows. */
 export interface UpdatesView {
@@ -48,6 +89,8 @@ export interface UpdatesView {
   /** Builds are not code-signed yet (decisions D12: signing before commercial release). */
   signed: false
   auto: boolean
+  /** Chosen for this run only: a downloaded update installs when the app is next closed normally. */
+  installOnQuit: boolean
   /** When a check last got an answer from the release source (ms since epoch). */
   lastCheck: number | null
   status: UpdateStatus
@@ -148,6 +191,8 @@ export const UNABLE_TEXT: Record<UnableReason, string> = {
   noReleases: 'No releases published yet for this channel.',
   malformed: 'Unable to check: the release information couldn’t be read.',
   notInstalled: 'Unable to check: this copy is running from a development folder, not an installed build.',
+  downloadFailed: 'The update could not be downloaded. Your installed version is unchanged.',
+  checksum: 'The downloaded update failed its integrity check (checksum mismatch) and was discarded. Your installed version is unchanged.',
   error: 'Unable to check for updates.'
 }
 
@@ -156,6 +201,17 @@ const unable = (reason: UnableReason, detail?: string): UpdateStatus => ({
   reason,
   message: detail ? `${UNABLE_TEXT[reason]} (${detail})` : UNABLE_TEXT[reason]
 })
+
+/** A failed download: a checksum mismatch is named as such; network trouble reads as offline; anything else is a plain failure. */
+export function statusFromDownloadError(err: unknown): UpdateStatus {
+  const e = (err && typeof err === 'object' ? err : {}) as { code?: unknown; message?: unknown }
+  const code = typeof e.code === 'string' ? e.code : ''
+  const msg = typeof e.message === 'string' ? e.message : String(err ?? '')
+  if (/checksum|sha512|sha256|ERR_CHECKSUM/i.test(`${code} ${msg}`)) return unable('checksum')
+  const s = statusFromError(err)
+  if (s.state === 'unable' && s.reason === 'offline') return s
+  return unable('downloadFailed', (code || msg.split('\n')[0]).slice(0, 160))
+}
 
 /** Maps an updater or network error to an honest state. Error text is shortened and never includes the feed. */
 export function statusFromError(err: unknown): UpdateStatus {
