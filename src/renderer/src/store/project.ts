@@ -81,6 +81,7 @@ let savedId = 0
 /** Unsaved changes that aren't in the history (restored dirty session, cleared history). */
 let looseDirty = false
 const listeners = new Set<() => void>()
+const deltaListeners = new Set<(state: ProjectState, patches: Patch[] | null) => void>()
 
 const topId = (): number => past.at(-1)?.id ?? 0
 
@@ -91,7 +92,8 @@ function clearHistory(): void {
   savedId = 0
 }
 
-function emit(patch: Partial<ProjectState>): void {
+/** `patches` take the previous project to the new one; leave them out when `patch.project` replaces it wholesale. */
+function emit(patch: Partial<ProjectState>, patches?: Patch[]): void {
   state = {
     ...state,
     ...patch,
@@ -101,6 +103,7 @@ function emit(patch: Partial<ProjectState>): void {
     revision: state.revision + 1
   }
   for (const l of listeners) l()
+  for (const l of deltaListeners) l(state, patch.project ? (patches ?? null) : [])
 }
 
 function weigh(patches: Patch[]): number {
@@ -137,7 +140,35 @@ function settlePicks(prev: Project, next: Project): readonly [Project, Patch[], 
   return produceWithPatches(next, (d) => void storePicks(d.arrangement as Project['arrangement'], r.made, r.stale))
 }
 
+/** In a view window (D3.4) edits, undo and redo go to the editor as intents; the state mirrors the editor's replica. */
+export interface ViewRouter {
+  edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions): void
+  undo(): void
+  redo(): void
+}
+let router: ViewRouter | null = null
+export function setViewRouter(r: ViewRouter | null): void {
+  router = r
+}
+
+/** View windows only: takes the editor's project as this store's state (no history, nothing replicated onward). */
+export function mirror(s: { project: Project; filePath: string | null; name: string | null; dirty: boolean; undoLabel: string | null; redoLabel: string | null; ready: boolean }): void {
+  state = { ...state, ...s, revision: state.revision + 1 }
+  for (const l of listeners) l()
+}
+
+const loadListeners = new Set<(project: Project, filePath: string | null) => void>()
+/** Called after a project is loaded (open, new, session restore): the editor closes the previous project's pop-outs. */
+export function onLoad(l: (project: Project, filePath: string | null) => void): () => void {
+  loadListeners.add(l)
+  return () => void loadListeners.delete(l)
+}
+
 export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions = {}): void {
+  if (router) {
+    if (opts.record !== false) router.edit(label, recipe, opts)
+    return
+  }
   let [next, patches, inverse] = produceWithPatches(state.project, (d) => {
     recipe(d)
     settle(d)
@@ -153,7 +184,7 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
     // Stored steps may point into what just changed; keep them valid by dropping them.
     if (patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
     if (!opts.silent) looseDirty = true
-    emit({ project: next })
+    emit({ project: next }, patches)
     return
   }
   const now = Date.now()
@@ -169,16 +200,17 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
   }
   future = []
   trimHistory()
-  emit({ project: next })
+  emit({ project: next }, patches)
 }
 
 function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
   const step = from.pop()
   if (!step) return
   try {
-    const project = applyPatches(state.project, pick(step))
+    const applied = pick(step)
+    const project = applyPatches(state.project, applied)
     to.push(step)
-    emit({ project })
+    emit({ project }, applied)
   } catch {
     // A patch no longer applies (shouldn't happen); start a clean history rather than corrupt the project.
     clearHistory()
@@ -191,11 +223,12 @@ function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
  * leaving nothing in the history. Returns whether there was such a step.
  */
 export function cancelStep(key: string): boolean {
+  if (router) return false
   const last = past.at(-1)
   if (!last || last.key !== key || future.length) return false
   past.pop()
   try {
-    emit({ project: applyPatches(state.project, last.inverse) })
+    emit({ project: applyPatches(state.project, last.inverse) }, last.inverse)
   } catch {
     clearHistory()
     emit({})
@@ -203,8 +236,8 @@ export function cancelStep(key: string): boolean {
   return true
 }
 
-export const undo = (): void => move(past, future, (s) => s.inverse)
-export const redo = (): void => move(future, past, (s) => s.patches)
+export const undo = (): void => (router ? router.undo() : move(past, future, (s) => s.inverse))
+export const redo = (): void => (router ? router.redo() : move(future, past, (s) => s.patches))
 
 /** Replaces the project (open, new, session restore). History starts fresh. */
 export function load(project: Project, filePath: string | null, dirty = false, protection: DomainRecord | null = null): void {
@@ -216,6 +249,7 @@ export function load(project: Project, filePath: string | null, dirty = false, p
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
   emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true })
+  for (const l of loadListeners) l(state.project, filePath)
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
@@ -265,6 +299,15 @@ export function reshuffleEffects(scope: ReshuffleScope, label = 'Reshuffle effec
 }
 
 export const getState = (): ProjectState => state
+
+/**
+ * Like `subscribe`, but with how the project changed: the patches from the previous project to this one, `[]` when only
+ * the file path, name or labels changed, or null when the project was replaced (open, new, restore) and no patches exist.
+ */
+export function subscribeDelta(l: (state: ProjectState, patches: Patch[] | null) => void): () => void {
+  deltaListeners.add(l)
+  return () => deltaListeners.delete(l)
+}
 
 export function subscribe(l: () => void): () => void {
   listeners.add(l)

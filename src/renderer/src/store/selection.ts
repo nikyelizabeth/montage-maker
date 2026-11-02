@@ -23,12 +23,33 @@ function emit(next: Selection): void {
 
 export const getSelection = (): Selection => sel
 
+/**
+ * In a pop-out window (D3.6) the selection belongs to the editor: a change is shown here at once and sent to the editor,
+ * which publishes the result to every window. The editor window has no router.
+ */
+let router: ((s: Selection) => void) | null = null
+export function setSelectionRouter(fn: ((s: Selection) => void) | null): void {
+  router = fn
+}
+
 export function setSelection(keys: Iterable<string>, anchor: string | null = sel.anchor): void {
-  emit({ keys: new Set(keys), anchor })
+  const next = { keys: new Set(keys), anchor }
+  emit(next)
+  router?.(next)
 }
 
 export const clearSelection = (): void => {
-  if (sel.keys.size || sel.anchor) emit({ keys: new Set(), anchor: null })
+  if (sel.keys.size || sel.anchor) setSelection([], null)
+}
+
+/** The editor's selection arrived (a pop-out window): shown without being sent back. */
+export function applyRemoteSelection(keys: Iterable<string>, anchor: string | null): void {
+  emit({ keys: new Set(keys), anchor })
+}
+
+export function subscribeSelection(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
 }
 
 export function selectedRefs(): ClipRef[] {

@@ -52,6 +52,9 @@ export async function refreshLibrary(): Promise<void> {
 }
 
 /** Forgets everything read from the Library (on lock); the next refresh reads it again. */
+/** The Library as last read (null while locked or before the first read); for code outside React. */
+export const librarySnapshot = (): LibrarySnapshot | null => snap
+
 export function forgetLibrary(): void {
   generation++
   snap = null

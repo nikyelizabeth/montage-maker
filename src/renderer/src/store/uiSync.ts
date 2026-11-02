@@ -1,0 +1,203 @@
+import { allRefs, refKey } from '../../../shared/montage/edit'
+import { emptyUi, parseUiIntent, type UiClock, type UiIntent, type UiState } from '../../../shared/uiSync'
+import { activePreview, onActivePreview } from '../preview/active'
+import { loudnessSnapshot, onLoudness } from '../preview/loudness'
+import { getMonitor, onMonitor, setMonitor } from '../preview/monitor'
+import type { PreviewEngine } from '../preview/engine'
+import { getSelection, setSelection, subscribeSelection } from './selection'
+import * as store from './project'
+
+/**
+ * Editor side of the shared UI state (D3.6, `shared/uiSync.ts`). It follows the selection store and the active
+ * preview, takes the rest (scenes, selected panel, saved looks, import progress, jobs) from `set()`, and publishes to
+ * the pop-out windows while there are any. A view's intent is validated and then run here: a `set` goes through the same
+ * setters the editor's own UI uses, a `cmd` through `run` (App's handlers, or the preview engine for transport).
+ */
+export interface UiSyncOptions {
+  /** App-owned commands (dialogs, the import scan, the export dialog, saved looks). */
+  run: (name: string, args: unknown) => void
+  setScenes: (ids: string[]) => void
+  setPanel: (i: number) => void
+}
+
+export interface UiSync {
+  /** The state App owns; published when it changed. */
+  set: (patch: Partial<Pick<UiState, 'scenes' | 'panel' | 'presets' | 'scan' | 'jobs' | 'performance'>>) => void
+  setViews: (n: number) => void
+  /** The full state for one view that just opened or asked again. */
+  snapshotTo: (viewId: number) => void
+  stop: () => void
+}
+
+const METER_MS = 100
+const WANT_MS = 3000
+
+export function startUiSync(o: UiSyncOptions): UiSync {
+  const api = window.api.ui
+  const state = emptyUi()
+  let views = 0
+  let except: number | undefined
+
+  const publish = (patch: Partial<UiState>, skip?: number): void => {
+    Object.assign(state, patch)
+    if (views > 0) api.publish({ kind: 'state', patch }, skip)
+  }
+
+  // Selection: what the editor's own UI or a view's intent set.
+  const selectionPatch = (): Partial<UiState> => {
+    const s = getSelection()
+    return { selection: { keys: [...s.keys], anchor: s.anchor } }
+  }
+  state.selection = selectionPatch().selection!
+  const offSelection = subscribeSelection(() => publish(selectionPatch(), except))
+
+  // The listening volume and the loudness measurements are the editor's too (it plays the sound).
+  state.monitor = getMonitor()
+  state.loudness = loudnessSnapshot()
+  const offMonitor = onMonitor((m) => publish({ monitor: m }))
+  const offLoudness = onLoudness(() => publish({ loudness: loudnessSnapshot() }))
+
+  // The preview clock and meters: only while views exist, and levels only while a view shows meters.
+  const wants = new Map<number, { ids: string[]; until: number }>()
+  const wantedIds = (): string[] | null => {
+    const now = Date.now()
+    const ids = new Set<string>()
+    let any = false
+    for (const [v, w] of wants) {
+      if (w.until < now) {
+        wants.delete(v)
+        continue
+      }
+      any = true
+      for (const id of w.ids) ids.add(id)
+    }
+    return any ? [...ids] : null
+  }
+  let engine: PreviewEngine | null = null
+  let offEngine: (() => void) | null = null
+  let lastMeter = 0
+  const clockOf = (e: PreviewEngine, withMeters: boolean): UiClock => {
+    const s = e.getState()
+    const ids = withMeters ? wantedIds() : null
+    return {
+      time: s.time,
+      now: e.now(),
+      duration: s.duration,
+      fps: s.fps,
+      playing: s.playing,
+      buffering: s.buffering,
+      preparing: s.preparing,
+      flashing: e.isFlashing,
+      loudnessKey: e.loudnessKey,
+      levels: ids ? e.levels() : state.clock?.levels ?? { music: 0, panels: 0, master: 0, clipping: false, dropped: 0 },
+      channels: ids ? e.channelLevels(ids) : (state.clock?.channels ?? {})
+    }
+  }
+  const sendClock = (force = false): void => {
+    if (!engine || views === 0) return
+    const t = performance.now()
+    if (!force && t - lastMeter < METER_MS) return
+    lastMeter = t
+    publish({ clock: clockOf(engine, true) })
+  }
+  const follow = (e: PreviewEngine | null): void => {
+    if (e === engine) return
+    offEngine?.()
+    engine = e
+    offEngine = e ? e.subscribe(() => sendClock()) : null
+    if (!e) publish({ clock: null })
+  }
+  const offActive = onActivePreview(follow)
+  follow(activePreview())
+  // Meters move without a state change while playing: keep sending while someone asked for them.
+  const timer = setInterval(() => {
+    if (engine && views > 0 && wantedIds()) sendClock()
+  }, METER_MS)
+
+  const exec = (name: string, args: unknown, from: number): void => {
+    const e = engine
+    switch (name) {
+      case 'seek':
+        e?.seek(args as number)
+        return
+      case 'play':
+        void e?.play()
+        return
+      case 'pause':
+        e?.pause()
+        return
+      case 'toggle':
+        e?.toggle()
+        return
+      case 'step':
+        e?.step(args as number)
+        return
+      case 'flash':
+        e?.setFlashing(args as boolean)
+        sendClock(true)
+        return
+      case 'meters': {
+        const a = args as { on: boolean; ids: string[] }
+        if (a.on) wants.set(from, { ids: a.ids, until: Date.now() + WANT_MS })
+        else wants.delete(from)
+        return
+      }
+      case 'monitor':
+        setMonitor(args as { db: number; mute: boolean })
+        return
+      default:
+        o.run(name, args)
+    }
+  }
+
+  const handle = (from: number, raw: unknown): void => {
+    const intent: UiIntent | null = parseUiIntent(raw)
+    if (!intent) return
+    if (intent.kind === 'cmd') {
+      exec(intent.name, intent.args, from)
+      return
+    }
+    except = from // the sender already shows what it set
+    try {
+      if (intent.key === 'selection') {
+        const v = intent.value as { keys: string[]; anchor: string | null }
+        const exists = new Set(allRefs(store.getState().project.arrangement).map(refKey))
+        const keys = v.keys.filter((k) => exists.has(k))
+        const anchor = v.anchor && exists.has(v.anchor) ? v.anchor : null
+        setSelection(keys, anchor)
+        // Something the sender asked for was dropped: tell it too.
+        if (keys.length !== v.keys.length || anchor !== v.anchor) publish(selectionPatch())
+      } else if (intent.key === 'scenes') o.setScenes(intent.value as string[])
+      else if (intent.key === 'panel') o.setPanel(intent.value as number)
+    } finally {
+      except = undefined
+    }
+  }
+  const offIntent = api.onIntent(({ from, intent }) => handle(from, intent))
+
+  return {
+    set: (patch) => {
+      // Only what changed is sent (App calls this on every render of the values it passes).
+      const changed: Partial<UiState> = {}
+      for (const k of Object.keys(patch) as (keyof typeof patch)[]) if (state[k] !== patch[k]) (changed as Record<string, unknown>)[k] = patch[k]
+      if (Object.keys(changed).length) publish(changed)
+    },
+    setViews: (n) => {
+      views = n
+      if (n > 0) sendClock(true)
+    },
+    snapshotTo: (viewId) => {
+      if (engine) state.clock = clockOf(engine, false)
+      api.snapshotTo(viewId, { kind: 'state', patch: { ...state, selection: selectionPatch().selection! } })
+    },
+    stop: () => {
+      offSelection()
+      offMonitor()
+      offLoudness()
+      offActive()
+      offEngine?.()
+      offIntent()
+      clearInterval(timer)
+    }
+  }
+}

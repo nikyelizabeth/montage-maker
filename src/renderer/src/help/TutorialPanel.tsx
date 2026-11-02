@@ -14,7 +14,7 @@ interface Props {
   onClose: () => void
 }
 
-const VIEW_NAMES: Record<TourView, string> = { montage: 'Montage', library: 'Library', convert: 'Convert', split: 'Split / Trim', jobs: 'Jobs' }
+const VIEW_NAMES: Record<TourView, string> = { montage: 'Montage', library: 'Library', convert: 'Convert', split: 'Split / Trim', jobs: 'Jobs', browser: 'Browser' }
 
 function TopicBody({ topic, onTopic, onTour }: { topic: HelpTopic; onTopic: (id: HelpTopicId) => void; onTour: (id: TourId) => void }): React.JSX.Element {
   return (

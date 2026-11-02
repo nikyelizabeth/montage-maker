@@ -49,6 +49,10 @@ export interface SecurityHooks {
   onWipe: (scope: WipeScope) => Promise<void>
   encryptAll: (key: Buffer) => Promise<void>
   decryptAll: (key: Buffer) => Promise<void>
+  /** Called while the key is still held, before it is dropped (windows other than the editor close here). */
+  beforeLock?: () => void
+  /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
+  beforeLockRemoved?: () => Promise<void>
 }
 
 const FREE_ATTEMPTS = 5
@@ -155,11 +159,15 @@ export const isEncrypted = (): boolean => vault.encrypted
 /** The data key, only while unlocked and only when encryption is on. */
 export const getDataKey = (): Buffer | null => (vault.encrypted && !locked ? dataKey : null)
 
+/** The app lock's key for things bound to it (saved passwords): only while a lock exists, is open and has a real secret. */
+export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsNewSecret ? dataKey : null)
+
 export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 
 export function lock(): void {
   if (!hasLock() || locked) return
   locked = true
+  hooks?.beforeLock?.()
   forgetKey()
   emit()
 }
@@ -301,6 +309,7 @@ export async function setPrimary(auth: string, mode: LockMode, secret: string): 
 
   if (mode === 'off') {
     if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
+    await hooks?.beforeLockRemoved?.().catch(() => {})
     if (vault.encrypted && dataKey) await hooks?.decryptAll(dataKey)
     vault = emptyVault(vault.options)
     forgetKey()
@@ -436,3 +445,12 @@ export async function destroyVault(): Promise<void> {
   await rm(vaultFile(), { force: true })
   await rm(legacyFile(), { force: true })
 }
+
+/** True when a PIN/password lock exists (what the Browser lock and other section locks are built on). */
+export const lockConfigured = (): boolean => hasLock()
+
+/**
+ * Checks the current PIN/password (or master password) without changing anything: the same check settings changes
+ * use. Section locks (Browser) call this to reopen; they have no secret of their own (D4 design §5).
+ */
+export const verifyAuth = (auth: string): boolean => !locked && authorize(auth)

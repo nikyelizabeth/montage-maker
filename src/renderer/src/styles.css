@@ -483,12 +483,30 @@ h3:first-child {
 /* Unit labels ("sec", "%", "dB"…) stay on one line next to their field. Without this the
    overflow-wrap rule above lets a flex/grid item shrink to one letter wide (vertical text). */
 .unit,
-.field > .muted,
-.row > .muted,
-label > .muted {
+input + .muted,
+select + .muted {
   white-space: nowrap;
   overflow-wrap: normal;
   flex-shrink: 0;
+}
+/* Other muted text in a row (descriptions) may wrap and shrink so it never widens the panel. */
+.field > .muted,
+.row > .muted,
+label > .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+input + .muted,
+select + .muted {
+  overflow-wrap: normal;
+}
+/* A description that follows a control (not a unit): wraps and shrinks like normal text. */
+input + .muted.desc,
+select + .muted.desc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 1;
+  min-width: 0;
 }
 .segmented {
   display: flex;
@@ -3655,6 +3673,24 @@ input.narrow {
   border-radius: 6px;
   padding: 6px 8px 8px;
   margin: 8px 0;
+  /* A fieldset's default min-width is its content's width, which keeps wide rows from wrapping
+     and pushes the card past the edge of a narrow inspector. */
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.scope-card select,
+.scope-card input[type='number'],
+.scope-card input[type='text'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.scope-card input[type='range'] {
+  min-width: 40px;
+  max-width: 100%;
+}
+.scope-card .row.wrap {
+  min-width: 0;
 }
 .scope-card legend {
   font-size: 12px;
@@ -3910,6 +3946,15 @@ input.narrow {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+.mixer-panel.windowed {
+  position: static;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .mixer-panel > header {
   position: sticky;
@@ -4795,3 +4840,288 @@ button.lib-place.locked:not(:disabled) {
   width: 100%;
   margin: 4px 0;
 }
+
+/* Detached workspace windows (D3.4) */
+.view-window { display: flex; flex-direction: column; height: 100vh; background: var(--bg, #0f1115); color: inherit; }
+.view-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
+.view-head .view-project { flex: 1; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-body { flex: 1; min-height: 0; overflow: auto; }
+.view-note { padding: 16px; opacity: 0.7; }
+.panel-detached { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 16px; opacity: 0.85; text-align: center; }
+
+/* Panel monitor windows (D3.5) */
+.monitor-body { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+.monitor-body canvas { max-width: 100%; max-height: 100%; object-fit: contain; background: #000; }
+.monitor-body canvas.monitor-off { visibility: hidden; }
+.monitor-inactive { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; text-align: center; padding: 16px; }
+.monitor-foot { flex: none; display: flex; gap: 10px; align-items: center; padding: 4px 10px; font-size: 12px; opacity: 0.85; }
+.monitor-foot .monitor-note { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monitor-head select { max-width: 130px; }
+
+/* ---- Storyboard strip (D9-3) ---- */
+.sb {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.sb-strip {
+  flex: 1;
+  height: 92px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.sb-tile {
+  position: absolute;
+  top: 0;
+  width: 116px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.sb-tile.on {
+  border-color: var(--accent, #4a9eff);
+  box-shadow: 0 0 0 1px var(--accent, #4a9eff);
+}
+.sb-tile.now .sb-cap {
+  text-decoration: underline;
+}
+.sb-tile.drop {
+  outline: 2px dashed var(--accent, #4a9eff);
+}
+.sb-pic {
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+.sb-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sb-cap {
+  font-size: 11px;
+  padding: 2px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+}
+
+/* Browser (D4) */
+.browser-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg);
+}
+.browser-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+.browser-tab.active {
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+.browser-tab-title {
+  background: none;
+  border: none;
+  color: var(--text);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  flex-wrap: wrap;
+}
+.browser-address {
+  flex: 1 1 260px;
+  min-width: 160px;
+  display: flex;
+}
+.browser-address input {
+  flex: 1;
+}
+.browser-bar button.active {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.browser-popups,
+.browser-note {
+  margin: 0 8px 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.browser-note {
+  border-color: var(--danger);
+}
+.browser-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.browser-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: var(--panel);
+  overflow: auto;
+}
+.browser-start,
+.browser-locked {
+  max-width: 520px;
+  margin: 40px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.browser-view > .browser-locked {
+  margin-top: 80px;
+}
+.browser-side {
+  width: 340px;
+  flex: none;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.browser-side h3,
+.browser-side h4 {
+  margin: 6px 0 0;
+}
+.browser-bm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.browser-bm.editing {
+  flex-direction: column;
+  align-items: stretch;
+}
+.browser-bm > .link:first-child {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-sites {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* Media on this page (D6) */
+.media-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.media-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.media-item.on {
+  border-color: var(--accent, #4a90d9);
+}
+.media-thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--bg, #222);
+}
+.media-thumb.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.modal.thumb-dialog { width: 560px; max-width: 94vw; display: flex; flex-direction: column; gap: 8px; }
+.thumb-dialog .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.thumb-dialog .thumb-stage { display: flex; justify-content: center; min-height: 40px; }
+.thumb-dialog .thumb-crop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.thumb-dialog .field { display: flex; gap: 8px; align-items: center; }
+.thumb-dialog .field input[type='range'] { flex: 1; }
+
+/* Storyboard navigation (D9 follow-up) */
+.sb-wrap { border-bottom: 1px solid var(--border); }
+.sb-wrap .sb { border-bottom: 0; }
+.sb-bar { display: flex; gap: 6px; align-items: center; padding: 4px 8px 0; }
+.sb-bar .sb-jump { width: 230px; }
+.sb-spacer { flex: 1; }
+.sb-tile.hit { outline: 2px solid #e0b030; }
+.sb-pic .hover-thumb, .sb-pic .thumb-placeholder { width: 100%; height: 100%; }
+.sb-nav { position: relative; height: 14px; margin: 0 8px 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; touch-action: none; }
+.sb-nav-win { position: absolute; top: 0; bottom: 0; background: rgba(74, 158, 255, 0.28); border: 1px solid var(--accent, #4a9eff); box-sizing: border-box; pointer-events: none; }
+.sb-nav-mark { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--accent, #4a9eff); pointer-events: none; }
+.sb-nav-mark.hit { background: #e0b030; }
+.sb-nav-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #e05050; pointer-events: none; }
+.sb-clips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px 6px; }
+.sb-clip { flex: 0 0 96px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-2); cursor: pointer; overflow: hidden; }
+.sb-clip .sb-pic { height: 52px; }
+.tl-toolbar .tl-jump { width: 170px; }
+.tl-rows { position: relative; display: inline-block; }
+.tl-rows-pop { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 220px; max-height: 60vh; overflow: auto; padding: 8px; background: var(--panel, #222); border: 1px solid var(--border, #444); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.tl-rows-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tl-rows-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; }
+.lib-folder-pic { display: inline-block; flex: none; width: 22px; height: 22px; margin-right: 6px; border-radius: 3px; overflow: hidden; vertical-align: middle; background: var(--bg, #1a1d24); }
+.lib-folder-pic img, .lib-folder-pic > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.menu-pic { width: 36px; height: 20px; object-fit: cover; border-radius: 2px; margin-right: 8px; vertical-align: middle; }

@@ -8,6 +8,7 @@
  * so nothing inside it can appear in search, favourites, recent items or All media.
  */
 import { COLOR_VERSION, type ColorInfo } from './color'
+import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
 
 export type DomainKind = 'library' | 'folder' | 'project'
@@ -215,7 +216,42 @@ export function duplicateGroups(assets: Asset[], scope?: Set<string>): Duplicate
   return groups.sort((a, b) => b.size * b.ids.length - a.size * a.ids.length)
 }
 
-export type AssetOrigin = 'import' | 'export' | 'convert' | 'split'
+export type AssetOrigin = 'import' | 'export' | 'convert' | 'split' | 'download'
+
+/**
+ * Where a downloaded item came from: the page it was on, as an address without credentials, query or
+ * fragment and with token-like path segments replaced by "…" (`redactUrl`), plus the page's title. Kept in the item's own index, so a
+ * protected folder keeps it encrypted.
+ */
+export interface AssetSource {
+  page: string
+  title?: string
+  at: string
+}
+
+/** A safe provenance record for a page address and title, or null when the address is not a web page. */
+export function sourceFromPage(pageUrl: string, pageTitle: string, at = new Date().toISOString()): AssetSource | null {
+  const page = redactedPageAddress(pageUrl)
+  if (!page) return null
+  const title = Array.from(pageTitle, (c) => (c < ' ' || c === '\u007f' ? ' ' : c))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200)
+  return { page, ...(title ? { title } : {}), at }
+}
+
+/** The record that goes with an item moved or copied to `toDomain` (null: the unencrypted index). A page address never leaves an encrypted index for an unencrypted one. */
+export const sourceAfterTransfer = (source: AssetSource | undefined, toDomain: string | null): AssetSource | undefined => (toDomain ? source : undefined)
+
+/**
+ * Whether a download's provenance may be written into the saved job list: only for an unencrypted destination, where the
+ * item's own index holds the same sanitised page address anyway. A protected destination keeps it in memory only.
+ */
+export const persistableSource = (domain: string | null): boolean => domain === null
+
+/** One line for tooltips: "Downloaded from <page> (<title>)". */
+export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${redactedPageAddress(s.page) ?? s.page}${s.title ? ` (${s.title})` : ''}` : '')
 
 export interface Asset {
   /** Stable for the life of the asset; projects and collections refer to this. */
@@ -259,6 +295,8 @@ export interface Asset {
   version: number
   missing?: boolean
   origin: AssetOrigin
+  /** For downloads: the page they came from (see `AssetSource`). */
+  source?: AssetSource
   /** Machine-made metadata, kept apart from the user's own edits (reserved for future analysis). */
   machine?: MachineMeta[]
   /** Made unencrypted from an encrypted item (moved or copied out of a protected area); shown as such. */
@@ -575,6 +613,8 @@ export type LibraryOp =
   | { op: 'deleteFolder'; id: string }
   | { op: 'setTitle'; ids: string[]; title: string }
   | { op: 'setFavorite'; ids: string[]; favorite: boolean }
+  /** Edits (or, with an empty page, removes) where a download came from; the address is cleaned like any other source. */
+  | { op: 'setSource'; ids: string[]; page: string; title: string }
   | { op: 'addTags'; ids: string[]; tags: string[] }
   | { op: 'removeTags'; ids: string[]; tags: string[] }
   | { op: 'moveAssets'; ids: string[]; folderId: string | null }
@@ -688,6 +728,19 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       for (const { ix, a } of assetsById(op.ids)) {
         if (title && title !== a.originalName) a.title = title
         else delete a.title
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'setSource': {
+      const found = assetsById(op.ids)
+      if (!found.length) return res({ error: 'That item is locked or no longer in the Library. Unlock its folder first.' })
+      const page = String(op.page ?? '').trim()
+      const next = page ? sourceFromPage(page, String(op.title ?? ''), now) : null
+      if (page && !next) return res({ error: 'Type a web address that starts with http:// or https://, or leave it empty to remove the source.' })
+      for (const { ix, a } of found) {
+        if (next) a.source = { ...next, at: a.source?.at ?? next.at }
+        else delete a.source
         changed.add(ix.domain)
       }
       return res()
@@ -1279,7 +1332,7 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
     list = list.filter((a) => order.has(a.id)).sort((x, y) => order.get(x.id)! - order.get(y.id)!)
   }
   const words = q.words.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}`.toLowerCase().includes(w)))
+  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}\n${a.source ? `${a.source.page} ${a.source.title ?? ''}` : ''}`.toLowerCase().includes(w)))
   if (q.kinds.length) list = list.filter((a) => q.kinds.includes(a.kind))
   if (q.favorites) list = list.filter((a) => a.favorite)
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag!))

@@ -1,0 +1,103 @@
+/**
+ * The only place that touches `ipcMain` and creates `BrowserWindow`s (D3 plan §1; `windows.ts` has the
+ * rules and is unit-tested). Every IPC handler goes through `guardedHandle`/`guardedOn`, every message to a
+ * window through `broadcast`, and every window through `createAppWindow`. `test/ipcGuard.test.ts` fails if
+ * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
+ */
+import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
+
+export const registry = new WindowRegistry<BrowserWindow>()
+
+const devUrl = (): string | undefined => process.env['ELECTRON_RENDERER_URL'] || undefined
+
+const gone = new Set<(id: number) => void>()
+/** Called with a window's id when it closes or its page dies, before it leaves the registry. */
+export function onWindowGone(fn: (id: number) => void): void {
+  gone.add(fn)
+}
+
+let sessionEnd: () => void = () => {}
+/** What every app window does when Windows signs out or shuts down (drop keys, remove decrypted copies). */
+export function onSessionEnd(fn: () => void): void {
+  sessionEnd = fn
+}
+
+const isView = (role: WindowRole): boolean => role === 'workspace' || role === 'monitor'
+
+/** The editor learns how many view windows there are (it only publishes while there is one). */
+function tellViews(): void {
+  broadcast('replica:views', registry.windows('workspace').length + registry.windows('monitor').length)
+}
+
+/** Registered before it loads anything; new windows and navigation away from the app are refused. */
+export function createAppWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
+  const w = new BrowserWindow(options)
+  const id = w.webContents.id
+  registry.register(id, role, w)
+  w.once('closed', () => {
+    for (const fn of gone) fn(id)
+    registry.unregister(id)
+    if (isView(role)) tellViews()
+  })
+  if (isView(role)) tellViews()
+  // A view whose page dies or hangs is destroyed, never waited for (a hung view must not hold up locking).
+  // The editor's own crash is handled by the app (it ends).
+  if (role !== 'editor') {
+    w.webContents.on('render-process-gone', () => w.destroy())
+    w.on('unresponsive', () => w.destroy())
+  }
+  w.on('session-end', () => sessionEnd())
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const offApp = (e: { preventDefault(): void }, url: string): void => {
+    if (!isAppUrl(url, devUrl())) e.preventDefault()
+  }
+  w.webContents.on('will-navigate', offApp)
+  w.webContents.on('will-redirect', offApp)
+  return w
+}
+
+/** Closes every window but the editor (they must not keep keys or the process alive after it). */
+export function closeOtherWindows(): void {
+  for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()
+}
+
+/** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
+export function closeViews(): void {
+  for (const role of ['workspace', 'monitor'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+}
+
+/** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */
+export function broadcast(channel: string, ...args: unknown[]): void {
+  for (const w of registry.targets(deliveryOf(channel))) if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+}
+
+/** Sends to one registered window (never to anything unregistered). */
+export function sendTo(id: number, channel: string, ...args: unknown[]): void {
+  for (const w of registry.windows()) if (w.webContents.id === id && !w.isDestroyed()) w.webContents.send(channel, ...args)
+}
+
+function senderOf(e: IpcMainInvokeEvent | IpcMainEvent): Sender {
+  const frame = e.senderFrame
+  return { id: e.sender.id, topFrame: !!frame && frame === e.sender.mainFrame, url: frame?.url ?? '' }
+}
+
+/** `ipcMain.handle` that refuses senders the registry doesn't allow for this channel. */
+export function guardedHandle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (registry.refusal(senderOf(e), channel, 'invoke', devUrl())) throw new Error('This window is not allowed to do that.')
+    return fn(e, ...args)
+  })
+}
+
+/** `ipcMain.on` that ignores senders the registry doesn't allow; returns the function that removes it. */
+export function guardedOn(channel: string, fn: (e: IpcMainEvent, ...args: unknown[]) => void): () => void {
+  const listener = (e: IpcMainEvent, ...args: unknown[]): void => {
+    if (registry.refusal(senderOf(e), channel, 'send', devUrl())) return
+    fn(e, ...args)
+  }
+  ipcMain.on(channel, listener)
+  return () => {
+    ipcMain.removeListener(channel, listener)
+  }
+}

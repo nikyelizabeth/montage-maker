@@ -12,6 +12,7 @@ import { applyToRefs } from '../store/clipEdits'
 import { editLayerSound, editMix, editPanelSound, editTrack, locateClips, locateLayer, locateTrack, setMixerOpen, soundClips } from '../store/mixer'
 import { useProjectState } from '../store/project'
 import { EqEditor } from './EqEditor'
+import { PopOutButton } from './PopOut'
 
 const dbText = (db: number): string => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 const meterDb = (v: number): number => (v > 0 ? Math.max(-60, 20 * Math.log10(v)) : -60)
@@ -541,22 +542,26 @@ function BackgroundSection({ project: p }: { project: Project }): React.JSX.Elem
 }
 
 /** The mixer: a side panel over the workspace that leaves playback and the workspace as they are. */
-export function MixerPanel(): React.JSX.Element {
+/** `windowed`: filling a window of its own (D3.6) instead of floating over the workspace. */
+export function MixerPanel({ windowed = false }: { windowed?: boolean } = {}): React.JSX.Element {
   const { project } = useProjectState()
   return (
     <aside
-      className="mixer-panel"
+      className={windowed ? 'mixer-panel windowed' : 'mixer-panel'}
       aria-label="Mixer"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setMixerOpen(false)
+        if (e.key === 'Escape' && !windowed) setMixerOpen(false)
       }}
     >
       <header className="row">
         <strong>Mixer</strong>
         <span className="muted small">Levels: clip → panel → all panels → master; music piece → track → all music → master.</span>
-        <button className="icon" aria-label="Close the mixer" title="Close the mixer (Esc); playback carries on" onClick={() => setMixerOpen(false)}>
-          ✕
-        </button>
+        {!windowed && <PopOutButton id="mixer" label="the Mixer" />}
+        {!windowed && (
+          <button className="icon" aria-label="Close the mixer" title="Close the mixer (Esc); playback carries on" onClick={() => setMixerOpen(false)}>
+            ✕
+          </button>
+        )}
       </header>
       <MonitorStrip />
       <MasterSection project={project} />

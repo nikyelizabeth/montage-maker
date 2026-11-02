@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { LibraryOutput, LibraryOutputChoice } from '../../shared/jobs'
-import { contentDomain, isProtectedPath, protectedId, protectedPath, type Asset } from '../../shared/library'
+import { contentDomain, isProtectedPath, protectedId, protectedPath, sourceFromPage, type Asset, type AssetSource } from '../../shared/library'
 import { keyring } from '../keyring'
 import { workRoot } from '../work'
 import { outputStaging, reopenOutputStaging } from './access'
-import { assetPath, currentLibrary, importAndWait } from './service'
+import { assetPath, currentLibrary, importAndWait, saveChanged } from './service'
 
 /**
  * Export, Convert and Split / Trim outputs that go into the Library (spec 28): to an unencrypted
@@ -14,6 +14,20 @@ import { assetPath, currentLibrary, importAndWait } from './service'
  * copy). When no normal file is wanted the job writes into a temporary folder (the area's restricted
  * staging for protected folders) and those files are removed only once the Library has checked copies.
  */
+
+/**
+ * Provenance for downloads, kept in memory only (a job file never holds an address): `rememberSource`
+ * returns the key a job stores in its `LibraryOutput`; delivering writes the record into the new
+ * item's own index (encrypted when the folder is).
+ */
+const sources = new Map<string, AssetSource>()
+export function rememberSource(src: AssetSource | null): string | undefined {
+  if (!src) return undefined
+  const key = randomBytes(8).toString('hex')
+  sources.set(key, src)
+  return key
+}
+export const forgetSource = (key: string | undefined): void => void (key && sources.delete(key))
 
 /** Checks the destination when a job is queued; `dir` replaces the output folder when no file is kept. */
 export async function libraryOutput(choice: LibraryOutputChoice | null, protectedProject: boolean): Promise<{ library: LibraryOutput | null; dir: string | null }> {
@@ -75,14 +89,24 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
   if (out.domain && !keyring.isUnlocked(out.domain, 'area')) return { failed: todo.length, error: 'its folder is locked' }
   if (contentDomain(out.folderId, s.openIndexes(), s.rootDomain) !== out.domain) return { failed: todo.length, error: 'its folder was removed or protected differently since the job was queued' }
   const byLower = new Map(todo.map((f) => [f.toLowerCase(), f]))
+  const source = out.source ?? (out.sourceKey ? sources.get(out.sourceKey) : undefined)
+  const since = Date.now() - 1000
   const got: string[] = []
+  const changedAreas = new Set<string | null>()
   const refs = { ...(out.refs ?? {}) }
   const r = await importAndWait(todo, out.keepFile && !out.domain ? 'reference' : 'copy', out.folderId, origin, signal, (file, a) => {
     const f = byLower.get(file.toLowerCase())
     if (!f) return
     got.push(f)
+    // Only items this delivery made: an exact copy the Library already had keeps what it has.
+    if (source && !a.source && Date.parse(a.importedAt) >= since) {
+      // A record saved by an older version may hold an unredacted path: clean it again on the way in.
+      a.source = sourceFromPage(source.page, source.title ?? '', source.at) ?? undefined
+      changedAreas.add(out.domain)
+    }
     refs[f] = a.storage.type === 'object' && a.storage.encrypted ? protectedPath(a) : (assetPath(s, a) ?? f)
   })
+  if (changedAreas.size) await saveChanged(s, [...changedAreas]).catch(() => {})
   out.delivered = [...(out.delivered ?? []), ...got]
   out.refs = refs
   if (!out.keepFile) for (const f of got) await rm(f, { force: true }).catch(() => {})

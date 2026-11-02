@@ -16,6 +16,8 @@ import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { useFraming } from './Framing'
+import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
+import { openPanelMonitor } from '../store/monitors'
 import { useLayoutEdit } from './LayoutEdit'
 import { PanelVisibility } from './PanelVisibility'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
@@ -472,6 +474,20 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             >
               Panel settings <span className="muted small">(panel {panelNo})</span>
             </button>
+            {advanced && (
+              <button
+                title={`Open panel ${panelNo} of this scene in a monitor window of its own, for example on another display. It follows the playhead, shows no sound and closing it keeps the panel.`}
+                onClick={() => {
+                  void openPanelMonitor({ scene: hit.scene.id, panel: hit.panel.id }, (id) => {
+                    const ref = parseMonitorId(id)
+                    return ref ? resolveMonitor(p, ref).label : 'a monitor'
+                  })
+                  setCard(null)
+                }}
+              >
+                Monitor <span className="muted small">(panel {panelNo} in this scene)</span>
+              </button>
+            )}
             {actions.onAddToPanel && !hit.scene.card && (
               <button
                 title={`Give panel ${panelNo} more files to draw its clips from: project media, files from disk, or (by right-click) Library items. Clips already placed stay unless you rebuild the panel.`}

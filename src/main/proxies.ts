@@ -1,3 +1,4 @@
+import { WantedOwners } from './owners'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
@@ -52,11 +53,15 @@ const queue = new Map<string, Pending>()
 const running = new Map<string, AbortController>()
 const failed = new Map<string, string>()
 let generation = 0
-let listener: ((r: ProxyResult) => void) | null = null
+const listeners = new Set<(r: ProxyResult) => void>()
 const MAX_RUNNING = 2
 
-export function onProxyReady(cb: (r: ProxyResult) => void): void {
-  listener = cb
+/** Any number of listeners (one per consumer); returns the function that removes this one. */
+export function onProxyReady(cb: (r: ProxyResult) => void): () => void {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
 }
 
 /** Cache key of a plain file's proxies; `suffix` is empty for SDR sources (their keys are unchanged). */
@@ -155,9 +160,24 @@ export async function prepareProxy(r: ProxyRequest, signal: AbortSignal): Promis
   }
 }
 
-/** Drops queued background work that is no longer wanted (running proxies finish). */
-export function setWanted(paths: Set<string>): void {
-  for (const [k, q] of queue) if (q.priority === 'background' && !paths.has(q.req.path)) queue.delete(k)
+const wantedBy = new WantedOwners()
+
+/** Drops queued background work that no window wants any more (running proxies finish). */
+function pruneUnwanted(): void {
+  for (const [k, q] of queue) if (q.priority === 'background' && !wantedBy.has(q.req.path)) queue.delete(k)
+}
+
+/** What one window (`owner`: its id) still needs; the queue keeps whatever any window wants. */
+export function setWanted(owner: number, paths: Set<string>): void {
+  wantedBy.set(owner, paths)
+  pruneUnwanted()
+}
+
+/** A window is gone (or the app locked): its wishes no longer count. */
+export function dropWanted(owner?: number): void {
+  if (owner === undefined) wantedBy.clear()
+  else wantedBy.drop(owner)
+  pruneUnwanted()
 }
 
 export function proxyQueueSize(): { queued: number; running: number } {
@@ -191,7 +211,7 @@ function pump(): void {
       })
       .then((res) => {
         running.delete(key)
-        if (gen === generation) listener?.(res)
+        if (gen === generation) for (const l of listeners) l(res)
         pump()
       })
   }

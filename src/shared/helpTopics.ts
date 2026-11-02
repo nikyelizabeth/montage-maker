@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser'
 
 
 export interface HelpSection {
@@ -30,7 +30,7 @@ export interface HelpTopic {
   /** Extra search words (synonyms users might type). */
   keywords: string[]
   /** Workspace the topic is about, so the panel can offer it first there. */
-  view?: 'montage' | 'library' | 'convert' | 'split' | 'jobs'
+  view?: 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
   /** The page tour that demonstrates it, if any. */
   tour?: TourId
   sections: HelpSection[]
@@ -566,6 +566,58 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'quick-montage', 'convert']
+  },
+  {
+    id: 'browser',
+    title: 'Browser',
+    summary: 'Browse websites in a walled-off tab: bookmarks, homepage, popup blocking and a lock.',
+    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'lock browser', 'search', 'download', 'extract', 'save video', 'media on this page'],
+    view: 'browser',
+    tour: 'browser',
+    sections: [
+      {
+        heading: 'What it is',
+        text: ['The Browser tab shows websites in a separate, isolated session. Pages cannot see your projects, media, Library, keys or this app, and they get no access to your files, camera or microphone.']
+      },
+      {
+        heading: 'Everyday use',
+        points: [
+          'Type an address or a search in the bar. The star bookmarks the page; Bookmarks has folders and search.',
+          'Settings sets the homepage ("Use current page", "Reset to default") and what opens at start: the homepage, a blank tab, or your previous tabs.',
+          'Popups a page opens by itself are blocked; a strip offers Allow once or Always allow for that site. This is not an ad blocker and does not make a site safe.',
+          'Some sites refuse sign-in in an embedded browser. Use Open externally for those.'
+        ]
+      },
+      {
+        heading: 'Saving media from a page',
+        points: [
+          'Only download media you have the right to save. Montage Maker saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
+          'Open "Media on this page", tick items, and choose Download selected or Extract & Convert selected. "Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
+          'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
+          'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
+        ]
+      },
+      {
+        heading: 'Sign-ins, history and clearing',
+        points: [
+          'Staying signed in (cookies) and saving passwords are different. This version keeps sign-ins only; it does not save passwords.',
+          'Clearing history, clearing cookies and site data (usually signs you out), and deleting bookmarks are separate buttons.',
+          'With "Stay signed in" off, a temporary session is used and wiped when the app closes. Websites and your PC may still keep traces elsewhere.'
+        ]
+      },
+      {
+        heading: 'Passwords and staying signed in',
+        text: [
+          'Staying signed in (cookies) and saving a password are separate. Settings lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
+          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Browser settings; clearing cookies or history does not delete them.'
+        ]
+      },
+      {
+        heading: 'Locking the Browser',
+        text: ['With a PIN or password lock set, Lock Browser closes every page and hides addresses, titles, bookmarks and history until you enter your PIN or password. Unlocking reloads the pages. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.']
+      }
+    ],
+    related: ['protection']
   },
   {
     id: 'protection',

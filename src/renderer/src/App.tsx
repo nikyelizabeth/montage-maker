@@ -1,6 +1,8 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
+import type { PerformanceSettings } from '../../shared/perf'
+import type { UiPresets } from '../../shared/uiSync'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
@@ -50,6 +52,7 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
+import { BrowserView } from './components/BrowserView'
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
 import { QuickView } from './components/QuickView'
@@ -99,38 +102,23 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
-import { unloadProtectedMedia } from './util'
+import { forgetCapture } from './preview/capture'
+import { ThumbnailDialog } from './components/ThumbnailDialog'
+import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
+import { applyIntent } from './store/intents'
+import { startReplication } from './store/replication'
+import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './store/renderEdits'
+import { Detached } from './components/PopOut'
+import { startUiSync, type UiSync } from './store/uiSync'
+import { startMonitorFeed, useOpenMonitors } from './store/monitors'
+import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
+import { startWorkspaceState, useDetached } from './store/workspace'
+import { mediaUrl, unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
-const SETTING_LABELS: Record<string, string> = {
-  photoDuration: 'photo length',
-  gifUseNatural: 'GIF length',
-  gifDuration: 'GIF length',
-  gifMinDuration: 'GIF minimum length',
-  videoUseNatural: 'video length',
-  videoDuration: 'video length',
-  layout: 'layout',
-  template: 'layout',
-  autoLayout: 'automatic layout',
-  gutter: 'gap',
-  background: 'background',
-  letterbox: 'bars',
-  panelTiming: 'panel timing',
-  unevenMode: 'uneven panels',
-  videoEnd: 'video end',
-  lengthMode: 'video length mode',
-  loopAudio: 'music loop',
-  audioFadeOut: 'music fade-out',
-  filterMode: 'filter',
-  alternateFilters: 'alternating filters',
-  resolution: 'resolution',
-  fps: 'frame rate',
-  fitMode: 'framing',
-  shuffleEachRender: 'batch shuffle',
-  batchCount: 'number of videos',
-  quality: 'quality',
-  format: 'export format'
-}
+/** Stable empty list (the shared UI state compares by identity). */
+const NO_PRESETS: never[] = []
+
 
 interface AssignRequest {
   ids: string[]
@@ -240,6 +228,41 @@ export default function App(): React.JSX.Element {
     void window.api.profile.get().then(setProfile)
   }, [])
 
+  // Views (D3.3) follow the project through the main process; nothing is sent while there are none.
+  // Pop-out windows (D3.4): which panels are detached; a loaded project closes the previous project's windows.
+  useEffect(() => {
+    const off = startWorkspaceState()
+    const offLoad = store.onLoad((p, filePath) => void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0))
+    return () => {
+      off()
+      offLoad()
+    }
+  }, [])
+  const detached = useDetached()
+  const monitors = useOpenMonitors()
+
+  useEffect(() => {
+    const rep = startReplication((m) => window.api.replica.publish(m))
+    const feed = startMonitorFeed()
+    const offViews = window.api.replica.onViews((n) => rep.setViews(n))
+    const offResync = window.api.replica.onResync((viewId) => {
+      const m = rep.snapshot()
+      if (m) window.api.replica.snapshotTo(viewId, m)
+      feed.resend() // a monitor that just opened also needs the clock and media urls
+    })
+    // A view's edit/undo/redo intent runs through the store; the answer goes back to that view only.
+    const offIntent = window.api.replica.onIntent(({ from, intent }) => {
+      window.api.replica.resultTo(from, applyIntent(intent, rep.rev))
+    })
+    return () => {
+      offViews()
+      offResync()
+      offIntent()
+      feed.stop()
+      rep.stop()
+    }
+  }, [])
+
   useEffect(() => {
     window.api.security.get().then(setSecurity)
     return window.api.security.onChanged((s) => {
@@ -265,10 +288,35 @@ export default function App(): React.JSX.Element {
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
         forgetProtectedThumbs()
+        forgetCapture()
+        closeThumbnailDialog()
         void refreshLibrary()
       }),
     []
   )
+
+  /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
+  const [recentCovers, setRecentCovers] = useState<Record<string, string>>({})
+  const recentKey = settings?.ui.recent.join('|') ?? ''
+  useEffect(() => {
+    let live = true
+    const files = recentKey ? recentKey.split('|') : []
+    void Promise.all(files.map((f) => window.api.projectCover(f).catch(() => null))).then((urls) => {
+      if (!live) return
+      const next: Record<string, string> = {}
+      files.forEach((f, i) => {
+        const u = urls[i]
+        if (!u) return
+        if (u.startsWith('data:')) {
+          if (f === doc.filePath && !projectLock) next[f] = u
+        } else next[f] = mediaUrl(u)
+      })
+      setRecentCovers(next)
+    })
+    return () => {
+      live = false
+    }
+  }, [recentKey, doc.filePath, projectLock])
 
   // Items moved to differently protected Library folders keep their id; the project follows them.
   useEffect(() => {
@@ -546,12 +594,7 @@ export default function App(): React.JSX.Element {
     patchSettings({ render: project.render })
   }, [project.render, doc.ready, patchSettings])
 
-  const updateRender = useCallback((patch: Partial<RenderSettings>) => {
-    const keys = Object.keys(patch)
-    store.edit(`Change ${keys.length === 1 ? (SETTING_LABELS[keys[0]] ?? keys[0]) : 'settings'}`, (d) => Object.assign(d.render, patch), {
-      coalesce: `render:${keys.join(',')}`
-    })
-  }, [])
+  const updateRender = editRender
 
   const loadProject = useCallback(
     ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
@@ -625,17 +668,10 @@ export default function App(): React.JSX.Element {
     if (prev && prev !== id) void window.api.project.forget(prev)
   }, [doc.protection])
 
-  const updatePanel = useCallback((i: number, patch: Partial<PanelConfig>) => {
-    store.edit(`Change panel ${i + 1}`, (d) => Object.assign(d.panels[i], patch), { coalesce: `panel:${i}:${Object.keys(patch).join(',')}` })
-  }, [])
+  const updatePanel = editPanel
 
-  const setMedia = useCallback((label: string, fn: (list: MediaItem[]) => MediaItem[], opts?: store.EditOptions) => {
-    const next = fn(store.getState().project.media)
-    store.edit(label, (d) => void (d.media = castDraft(next)), opts)
-  }, [])
-  const setAudio = useCallback((label: string, next: AudioTrack[]) => {
-    store.edit(label, (d) => void (d.audio = castDraft(next)))
-  }, [])
+  const setMedia = editMedia
+  const setAudio = editAudio
 
   // Scan results arrive in pages; each page is appended in one state update.
   useEffect(() => {
@@ -1050,6 +1086,108 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
+  // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
+  const uiRun = useRef<(name: string, args: unknown) => void>(() => {})
+  uiRun.current = (name, args) => {
+    const a = (args ?? {}) as Record<string, unknown>
+    const ids = Array.isArray(args) ? (args as string[]) : []
+    switch (name) {
+      case 'import':
+        void importPaths(a['paths'] as string[], a['recursive'] !== false)
+        break
+      case 'assign':
+        setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })
+        break
+      case 'addToPanel':
+        openPanelAdd(a['panel'] as number, a['ids'] ? { ids: a['ids'] as string[] } : {})
+        break
+      case 'relink':
+        void startRelink(ids)
+        break
+      case 'fromLibrary':
+        setPicker(
+          args === 'music'
+            ? {
+                title: 'Add to music',
+                multiple: true,
+                accept: (x) => !!x.src && (x.kind === 'audio' || (x.kind === 'video' && !!x.hasAudio)),
+                onPick: (assets) => {
+                  setPicker(null)
+                  addAssets(assets, 'music')
+                },
+                onCancel: () => setPicker(null)
+              }
+            : {
+                title: 'Add to project',
+                multiple: true,
+                accept: (x) => x.kind !== 'audio' && !!x.src,
+                onPick: (assets) => {
+                  setPicker(null)
+                  addAssets(assets, 'media')
+                },
+                onCancel: () => setPicker(null)
+              }
+        )
+        break
+      case 'cancelScan':
+        if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
+        break
+      case 'reroll':
+        if (store.getState().project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) break
+        store.regenerate('Reshuffle panels', true)
+        break
+      case 'export':
+        setRendering({ details: false })
+        break
+      case 'performance':
+        if (settingsRef.current) updateSettings({ ...settingsRef.current, performance: args as PerformanceSettings })
+        break
+      case 'jobOutputs':
+        if (a['use'] === true) void useJobOutputs(a['id'] as string)
+        else void addJobOutputs(a['id'] as string)
+        break
+      case 'openPerformance':
+        setShowPerf(true)
+        break
+      case 'openSplit':
+        setView('split')
+        void openSplitFile(args as string)
+        break
+      case 'presets': {
+        const list = a['list'] as never[]
+        if (a['kind'] === 'layout') patchSettings({ layoutPresets: list })
+        else if (a['kind'] === 'layer') patchSettings({ layerPresets: list })
+        else if (a['kind'] === 'text') patchSettings({ textPresets: list })
+        else if (a['kind'] === 'filter') patchSettings({ filterPresets: list })
+        break
+      }
+    }
+  }
+  const uiSync = useRef<UiSync | null>(null)
+  useEffect(() => {
+    const ui = startUiSync({ run: (n, a) => uiRun.current(n, a), setScenes: setSelectedScenes, setPanel: setSelectedPanel })
+    uiSync.current = ui
+    const offViews = window.api.replica.onViews((n) => ui.setViews(n))
+    const offResync = window.api.replica.onResync((id) => ui.snapshotTo(id))
+    return () => {
+      offViews()
+      offResync()
+      ui.stop()
+      uiSync.current = null
+    }
+  }, [])
+  const presetLists = useMemo(
+    () => ({ layout: settings?.layoutPresets ?? NO_PRESETS, layer: settings?.layerPresets ?? NO_PRESETS, text: settings?.textPresets ?? NO_PRESETS, filter: settings?.filterPresets ?? NO_PRESETS }),
+    [settings?.layoutPresets, settings?.layerPresets, settings?.textPresets, settings?.filterPresets]
+  ) as UiPresets
+  useEffect(() => uiSync.current?.set({ scenes: selectedScenes }), [selectedScenes])
+  useEffect(() => uiSync.current?.set({ panel: selectedPanel }), [selectedPanel])
+  useEffect(() => uiSync.current?.set({ presets: presetLists }), [presetLists])
+  useEffect(() => uiSync.current?.set({ scan }), [scan])
+  useEffect(() => uiSync.current?.set({ jobs }), [jobs])
+  useEffect(() => uiSync.current?.set({ performance: settings?.performance ?? null }), [settings?.performance])
+
   if (!security) return <div className="loading">Loading…</div>
   const displayName = profile?.displayName ?? FALLBACK_NAME
   const gateView =
@@ -1071,7 +1209,7 @@ export default function App(): React.JSX.Element {
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
-    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, onSelect: () => openRecent(f) }))
+    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
     : [{ label: 'No recent projects', disabled: true }]
   const projectItems: MenuItem[] = [
     { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },
@@ -1086,6 +1224,12 @@ export default function App(): React.JSX.Element {
       title: RENAME_TIP,
       disabled: !!projectLock,
       onSelect: () => setRenameAsk((n) => n + 1)
+    },
+    {
+      label: 'Project cover…',
+      title: 'Choose the picture that stands for this saved project (a captured frame, project media or a file, with crop). It is kept beside the app settings and does not change the project.',
+      disabled: !!projectLock,
+      onSelect: () => openThumbnailDialog({ target: { kind: 'project' } })
     },
     ...(security.encrypted || doc.protection
       ? [
@@ -1140,6 +1284,18 @@ export default function App(): React.JSX.Element {
     { label: 'Expand all sections', onSelect: () => setAllSections(true) },
     { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
     { separator: true, label: '' },
+    { label: 'Dock all windows', title: 'Close every pop-out and monitor window; the panels return to this window', disabled: !detached.length && !monitors.length, onSelect: () => void window.api.workspace.dockAll() },
+    {
+      label: `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`,
+      title: 'How many panel monitor windows can be open together (2 to 8). Click to change.',
+      onSelect: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) }))
+    },
+    { label: 'Reset workspace', title: 'Dock all windows and forget where they were', onSelect: () => void window.api.workspace.reset() },
+    {
+      label: settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on',
+      title: 'Bring pop-out windows back at the next start',
+      onSelect: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false }))
+    },
     {
       label: 'Restore workspace',
       title: `Reset the ${mode === 'quick' ? 'Quick' : 'Advanced'} Mode sections and region sizes`,
@@ -1264,7 +1420,7 @@ export default function App(): React.JSX.Element {
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
         mixerOpen={mixerOpen}
-        onMixer={() => setMixerOpen(!mixerOpen)}
+        onMixer={() => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen))}
         exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
@@ -1328,7 +1484,17 @@ export default function App(): React.JSX.Element {
           onNotice={setNotice}
         />
       )}
-      {view === 'jobs' && (
+      {view === 'browser' &&
+        (detached.includes('browser') ? (
+          <div className="panel-detached">
+            <p>The Browser is in its own window.</p>
+            <button onClick={() => void window.api.workspace.dock('browser')}>Dock it back</button>
+          </div>
+        ) : (
+          <BrowserView />
+        ))}
+      {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
+      {view === 'jobs' && !detached.includes('jobs') && (
         <JobsPanel
           jobs={jobs}
           performance={settings.performance}
@@ -1364,6 +1530,7 @@ export default function App(): React.JSX.Element {
           />
         ) : (
           <AdvancedView
+            detached={detached}
             ctx={ctx}
             layout={modeLayout}
             onLayout={setModeLayout}
@@ -1381,7 +1548,7 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
-      {view === 'montage' && !projectLock && mixerOpen && <MixerPanel />}
+      {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>
@@ -1460,6 +1627,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setPanelAdd(null)}
         />
       )}
+      <ThumbnailDialog />
       {relinkMatches && (
         <RelinkDialog matches={relinkMatches} onApply={applyRelink} onClose={() => setRelinkMatches(null)} />
       )}

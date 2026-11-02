@@ -447,6 +447,10 @@ export interface UiPrefs {
   tips?: TooltipPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
+  /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
+  rememberPopouts?: boolean
+  /** Panel monitor windows open at once (unset: 4, at most 8). */
+  maxMonitors?: number
 }
 
 export interface LibraryPrefs {
@@ -510,6 +514,8 @@ export interface AppSettings {
     projects?: string
     convert?: string
     split?: string
+    /** Where files saved from the Browser's "Media on this page" go; unset uses `Downloads` in the output folder. */
+    extract?: string
     /** Offered when importing into the Library; nothing in them is imported until you choose to. */
     favorites?: string[]
   }

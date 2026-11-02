@@ -2,12 +2,18 @@ import {
   app,
   BrowserWindow,
   dialog,
-  ipcMain,
   powerMonitor,
   protocol,
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import { registerReplicaRelay } from './replicaRelay'
+import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
+import { unbindStore } from './passwords'
+import { initExtract } from './extract'
+import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
+import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -17,6 +23,9 @@ import { RELEASES_URL } from '../shared/updates'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
+import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
+import { frameStrip } from './frameStrip'
+import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -53,6 +62,7 @@ import {
   pruneProxies,
   peekProxy,
   requestProxies,
+  dropWanted,
   setWanted,
   waveform,
   type ProxyPriority,
@@ -167,6 +177,7 @@ import {
   kickPreparation,
   prepareNow,
   prioritize,
+  releasePlayback,
   setPlaybackActive,
   setPrepPolicy,
   stopPreparation
@@ -180,6 +191,7 @@ import {
   isLocked,
   lastActivityAt,
   lock,
+  lockConfigured,
   lockOnMinimizeEnabled,
   newRecoveryKey,
   noteActivity,
@@ -190,7 +202,8 @@ import {
   setPolicy,
   setPrimary,
   setQuestions,
-  unlock
+  unlock,
+  verifyAuth
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
@@ -271,7 +284,7 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow | null = null
 const updates = initUpdates({
   onChange: (view) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+    if (!isLocked()) broadcast('updates:changed', view)
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
   beforeInstall: () => flushWindow()
@@ -304,7 +317,7 @@ async function sendPendingProject(): Promise<void> {
   const file = pendingProjectArg
   pendingProjectArg = null
   try {
-    win.webContents.send('project:loaded', await openProjectFile(file))
+    broadcast('project:loaded', await openProjectFile(file))
   } catch {
     // Not a readable project file; start empty.
   }
@@ -368,7 +381,7 @@ function flushWindow(): Promise<void> {
     }
     const timer = setTimeout(done, 3000)
     flushed = done
-    win!.webContents.send('project:flush')
+    broadcast('project:flush')
   })
 }
 
@@ -378,12 +391,13 @@ async function lockProjects(ids: string[]): Promise<void> {
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
   forgetTextWorker()
+  closeViews()
   keyring.lock(ids)
-  if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
+  broadcast('project:locked', ids)
 }
 
 function createWindow(): void {
-  win = new BrowserWindow({
+  win = createAppWindow('editor', {
     width: 1440,
     height: 900,
     minWidth: 1100,
@@ -404,10 +418,17 @@ function createWindow(): void {
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
-  // The hidden text renderer would otherwise keep the app alive after the main window closes.
-  win.on('closed', closeTextWorker)
-  // Windows signing out or shutting down: drop keys and remove temporary decrypted copies first.
-  win.on('session-end', () => void shutDown())
+  // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
+  // keys or the process alive after it.
+  win.on('close', () => void saveLayout())
+  win.on('closed', closeOtherWindows)
+  // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    flushed?.()
+    if (d.reason === 'clean-exit') return
+    closeOtherWindows()
+    void shutDown().finally(() => app.quit())
+  })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -418,7 +439,7 @@ function createWindow(): void {
 type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
-  ipcMain.handle(channel, (e, ...args) => {
+  guardedHandle(channel, (e, ...args) => {
     if (!allowWhenLocked && isLocked()) throw new Error('Montage Maker is locked.')
     return fn(e, ...args)
   })
@@ -480,6 +501,26 @@ function registerIpc(): void {
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
   })
+  // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
+  handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
+  handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  handle('workspace:dockAll', () => {
+    closeMonitors()
+    dockAll()
+  })
+  handle('workspace:reset', () => {
+    closeMonitors()
+    return resetWorkspace()
+  })
+  handle('workspace:state', () => detachedPanels())
+  handle('workspace:projectLoaded', (_e, open: unknown) => {
+    closeMonitors() // the panels of the previous project are gone
+    return projectLoaded(open === true)
+  })
+  // Panel monitors (D3.5): editor-only; a monitor can't open or close windows.
+  handle('monitor:open', (_e, ref: unknown, closeId?: unknown) => openMonitor(ref, closeId))
+  handle('monitor:close', (_e, id: unknown) => closeMonitor(id))
+  handle('monitor:state', () => openMonitors())
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
@@ -548,9 +589,7 @@ function registerIpc(): void {
     return /([0-9A-Z]{4}-){6}[0-9A-Z]{4}/i.exec(text)?.[0] ?? null
   }, true)
   // setPrimary is allowed during the forced reset after a recovery unlock.
-  ipcMain.handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) =>
-    setPrimary(str(auth), mode, str(secret))
-  )
+  handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) => setPrimary(str(auth), mode, str(secret)), true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -647,6 +686,50 @@ function registerIpc(): void {
   })
   handle('scan:cancel', (_e, scanId: number) => scans.get(scanId)?.abort(), true)
   handle('media:thumbnail', (_e, file: string) => thumbnail(file))
+  // Custom thumbnails (spec 25): a captured frame, a picked file, or back to the automatic one.
+  handle('media:frameStrip', (_e, file: string, duration: number) => frameStrip(str(file), Number(duration)))
+  handle('media:setThumbnail', async (_e, file: string, image: Uint8Array, sourceProtected: boolean) => {
+    await setCustomThumbnail(str(file), Buffer.from(image), !!sourceProtected)
+    return thumbnail(str(file))
+  })
+  handle('media:setThumbnailFromFile', async (_e, file: string) => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a picture for the thumbnail',
+      properties: ['openFile'],
+      filters: [{ name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) }]
+    })
+    if (res.canceled || !res.filePaths[0]) return false
+    const f = await frameOfFile(res.filePaths[0])
+    await setCustomThumbnail(str(file), f.data, f.sourceProtected)
+    return true
+  })
+  handle('media:resetThumbnail', (_e, file: string) => resetCustomThumbnail(str(file)))
+  // Frame picker / covers (spec 25): pick a source file, then project and export covers.
+  handle('media:pickPicture', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a photo, GIF or video',
+      properties: ['openFile'],
+      filters: [{ name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) }]
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('cover:project', (_e, project: string) => projectCover(str(project)))
+  handle('cover:setProject', async (_e, project: string, image: Uint8Array, sourceProtected: boolean) => {
+    await setProjectCover(str(project), Buffer.from(image), !!sourceProtected)
+    return projectCover(str(project))
+  })
+  handle('cover:resetProject', (_e, project: string) => resetProjectCover(str(project)))
+  handle('cover:embed', (_e, file: string, image: Uint8Array, sourceProtected: boolean) => embedCover(str(file), Buffer.from(image), !!sourceProtected))
+  handle('media:saveCapture', async (_e, image: Uint8Array) => {
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save the preview frame as a picture',
+      defaultPath: path.join(app.getPath('pictures'), 'Montage frame.png'),
+      filters: [{ name: 'PNG picture', extensions: ['png'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, Buffer.from(image))
+    return res.filePath
+  })
   handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
   handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Find missing files in…', properties: ['openDirectory'] })
@@ -705,7 +788,7 @@ function registerIpc(): void {
   })
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:playing', (_e, on: boolean) => setPlaybackActive(!!on))
+  handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
   let dupSearch: AbortController | null = null
   handle('library:findDuplicates', async (e, scope: string[] | null) => {
     dupSearch?.abort()
@@ -1032,11 +1115,11 @@ function registerIpc(): void {
     return { ok: true }
   })
 
-  handle('preview:proxies', async (_e, reqs: ProxyRequest[], priority: ProxyPriority) => {
+  handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
       .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha'].includes(r.kind))
       .slice(0, 20000)
-    if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
+    if (priority === 'background') setWanted(e.sender.id, new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
   handle('preview:peekProxy', async (_e, r: ProxyRequest) =>
@@ -1250,7 +1333,7 @@ app.whenReady().then(async () => {
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
   onLibraryChange(() => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('library:changed')
+    if (!isLocked()) broadcast('library:changed')
     if (!isLocked()) kickPreparation()
   })
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
@@ -1261,8 +1344,17 @@ app.whenReady().then(async () => {
     if (type === 'render' && isLegacyExport(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
   })
   initSecurity({
+    // The key is still held here: every view window goes first, without waiting for any of them.
+    // Saved Browser passwords are sealed with the lock's key; resealed with Windows protection only before it is destroyed.
+    beforeLockRemoved: unbindStore,
+    beforeLock: () => {
+      closeViews()
+      // Pending Browser changes are written while the key is still held; then every page is destroyed.
+      void flushBrowser().finally(forgetBrowser)
+      closeBrowserViews()
+    },
     onChange: (state) => {
-      win?.webContents.send('security:changed', state)
+      broadcast('security:changed', state)
       if (state.locked) {
         settings = null
         sampling?.abort()
@@ -1271,6 +1363,8 @@ app.whenReady().then(async () => {
         forgetPerfHistory()
         closeTextWorker()
         stopPreparation()
+        releasePlayback()
+        dropWanted()
         forgetPathHashes()
         // Locking the app locks protected Library folders too: jobs reading them pause first, then
         // keys are zeroed and temporary copies removed. Protected projects autosave and lock too.
@@ -1325,19 +1419,19 @@ app.whenReady().then(async () => {
     void pruneProxies()
   }
   onProxyReady((r) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('preview:proxy', r)
+    if (!isLocked()) broadcast('preview:proxy', r)
   })
   await initJobs(
     (summaries) => {
-      if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
+      if (!isLocked()) broadcast('jobs:changed', summaries)
     },
     () => settings?.taskConcurrency ?? 2
   )
   onPerfChange((budget, hardware) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('perf:changed', { hardware, budget })
+    if (!isLocked()) broadcast('perf:changed', { hardware, budget })
   })
   initBenchmark((p) => {
-    if (win && !win.isDestroyed()) win.webContents.send('bench:progress', p)
+    broadcast('bench:progress', p)
   })
   // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
   // unless their auto-lock setting says otherwise.
@@ -1346,10 +1440,16 @@ app.whenReady().then(async () => {
     void lockForSleep()
   }
   powerMonitor.on('lock-screen', sleeping)
-  powerMonitor.on('suspend', sleeping)
+  powerMonitor.on('suspend', () => {
+    // Every window pauses its playback; the app locks first when a lock is set (above).
+    broadcast('power:suspend')
+    sleeping()
+  })
+  powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
-      if (win && !win.isDestroyed()) win.webContents.send('library:locked', domains)
+      broadcast('library:locked', domains)
+      closeViews()
     },
     pauseJobs: pauseJobsReading,
     waitingJobs: lockPausedCount
@@ -1381,7 +1481,23 @@ app.whenReady().then(async () => {
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
   })
+  onSessionEnd(() => void shutDown())
+  // A closed or crashed window can't leave playback on or keep background work wanted.
+  onWindowGone((id) => {
+    releasePlayback(id)
+    dropWanted(id)
+  })
   registerIpc()
+  registerReplicaRelay()
+  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initExtract({
+    downloadsDir: async () => {
+      const cur = (await ensureSettings()) ?? defaultSettings()
+      return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
+    }
+  })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())
@@ -1403,6 +1519,9 @@ let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(): Promise<void> {
   shutdown ??= (async () => {
+    void saveLayout() // reads the open windows before closeViews() destroys them
+    closeViews()
+    await shutBrowser().catch(() => {})
     keyring.lockAll()
     cancelBenchmark()
     sampling?.abort()

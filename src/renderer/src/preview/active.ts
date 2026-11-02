@@ -12,6 +12,13 @@ export function setActivePreview(e: PreviewEngine | null): void {
   for (const l of listeners) l()
 }
 
+/** Calls `fn` whenever the active preview changes; returns the unsubscribe. */
+export function onActivePreview(fn: (e: PreviewEngine | null) => void): () => void {
+  const l = (): void => fn(active)
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
 export function activePreview(): PreviewEngine | null {
   return active
 }

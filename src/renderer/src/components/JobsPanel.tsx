@@ -1,11 +1,13 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
+import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
 import { archiveView, bulkTargets, finishedInList } from '../../../shared/jobCleanup'
 import { shortDuration, timeRange } from './ExportEstimate'
 import { formatTime } from '../../../shared/timeline'
 import type { JobProblem, JobSummary } from '../../../shared/jobs'
 import { folderPath, isProtectedPath } from '../../../shared/library'
+import { formatBytes } from '../../../shared/jobCleanup'
 import { useLibrary } from '../store/library'
 import { encoderLabel, MODE_LABELS, type Budget, type PerfMode, type PerformanceSettings } from '../../../shared/perf'
 
@@ -98,7 +100,14 @@ const JobRow = memo(function JobRow({
         <div style={{ width: `${Math.min(1, fraction) * 100}%` }} />
       </div>
       <div className="job-stats">
-        {job.type === 'convert' ? (
+        {job.type === 'extract' && job.extract ? (
+          <span>
+            {job.status === 'running' ? `${job.extract.stage[0]!.toUpperCase()}${job.extract.stage.slice(1)} · ` : ''}
+            {job.done.toLocaleString()} of {job.total.toLocaleString()} item{job.total === 1 ? '' : 's'}
+            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''}
+            {job.extract.bytes > 0 ? ` · ${formatBytes(job.extract.bytes)}${job.extract.totalBytes ? ` of ${formatBytes(job.extract.totalBytes)}` : ''}` : ''}
+          </span>
+        ) : job.type === 'convert' ? (
           <span>
             {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
             {job.total.toLocaleString()} total
@@ -127,7 +136,34 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       {job.render?.etaNote && job.status === 'running' && <p className="muted small">{job.render.etaNote}</p>}
-      {job.status === 'running' ? (
+      {job.extract && (
+        <div className="muted small">
+          <p>
+            Saves to {job.extract.destination}. {job.extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{job.extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
+          </p>
+          <ul className="extract-items">
+            {job.extract.items.map((it, i) => (
+              <li key={i} className={it.status === 'failed' ? 'error' : ''}>
+                {it.name} · {it.status === 'paused' ? 'paused' : it.status === 'done' ? 'done' : it.status === 'failed' ? 'failed' : it.stage.toLowerCase()}
+                {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
+                {it.note ? ` · ${it.note}` : ''}
+                {it.error ? ` · ${it.error}` : ''}
+                {it.tried && it.tried.length > 0 && (
+                  <details>
+                    <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
+                    <ul>
+                      {it.tried.map((t, k) => (
+                        <li key={k}>{t}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {job.status === 'running' && job.type !== 'extract' ? (
         <PerfStrip job={job} />
       ) : (
         <>
@@ -194,7 +230,12 @@ const JobRow = memo(function JobRow({
             {job.type === 'render' ? 'Retry' : 'Retry failed'}
           </button>
         )}
-        {(job.failed > 0 || job.skipped > 0) && (
+        {job.type === 'extract' && job.outputs.length > 0 && (
+          <button onClick={() => window.api.openPath(job.outputs[0]!.replace(/[\/][^\/]*$/, ''))} title="Open the folder the files were saved to">
+            Open folder
+          </button>
+        )}
+        {job.type !== 'extract' && (job.failed > 0 || job.skipped > 0) && (
           <button title={problems ? 'Hide the list of failed and skipped files' : 'List the files that failed or were skipped, with the reason for each'} onClick={() => void showProblems()}>
             {problems ? 'Hide' : 'Show'} problems
           </button>
@@ -244,7 +285,7 @@ const JobRow = memo(function JobRow({
             {job.archivedAt ? 'Restore to list' : 'Archive'}
           </button>
         )}
-        {!active && !gone && (job.done > 0 || job.outputs.length > 0) && (
+        {!active && !gone && job.type !== 'extract' && (job.done > 0 || job.outputs.length > 0) && (
           <button
             disabled={job.projectLocked}
             title={
@@ -335,6 +376,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
     <div className="jobs-panel">
       <div className="jobs-toolbar">
         <h2>Jobs</h2>
+        <PopOutButton id="jobs" label="Jobs" />
         <label title="Same setting as in Performance…. Applies to jobs added from now on.">
           Performance
           <select

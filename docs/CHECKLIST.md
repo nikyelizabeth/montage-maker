@@ -47,13 +47,20 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] Drag media and overlays in the preview: drop to replace/insert, framing, layout editing (§22) — 22a drop, 22b framing/overlay drags, 22c scene-layout editing; QA pass with no blockers
   - [x] Backgrounds, free-form scenes, timeline stretching (plan: spec/2026-11-01-d2-backgrounds-plan.md) — B1–B10, QA pass (B11) with no blockers
   - [x] Shared behaviour for text and preview editing (§23): Quick/Advanced exposure, one timing model, parts keep script timing, estimator text term, bounded long scripts, text forgotten on lock; QA pass with no blockers
-- [ ] D3 Shared-state detachable workspaces and montage-panel monitors
-- [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
-- [ ] D5 Remembered sessions and optional saved passwords
-- [ ] D6 Media on this page sidebar
-- [ ] D7 Extraction and Extract & Convert
-- [ ] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery)
-- [ ] D9 Custom thumbnails and captures; visual timeline and storyboard
+- [x] D3 Shared-state detachable workspaces and montage-panel monitors (plan: `docs/spec/2026-11-01-d3-plan.md`)
+  - [x] D3.1 Window registry, IPC sender validation, fan-out, shutdown fix
+  - [x] D3.2 Multi-window playback/wanted state, editor-only flush, lock path, suspend/resume
+  - [x] D3.3a Publisher/replica/`rev` protocol (no UI)
+  - [x] D3.3b View-mode bootstrap, intents, undo/redo intents
+  - [x] D3.4 Pop-out UI (Timeline view; other panels deferred), layout persistence, Dock all/Reset
+  - [x] D3.6 Pop-out for Properties, Media/Music, Mixer, Jobs and each large section (Preview and Library tools still open)
+  - [x] D3.5 Panel monitors (Panel content mode; crop-of-final deferred), then `qa-engineer` (no blockers left)
+- [x] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock (design `docs/spec/2026-11-02-d4-browser-design.md`; pop-out Browser window finished with D5; deferred: history viewer, per-site permission prompts)
+- [x] D5 Remembered sessions and optional saved passwords (sealed store: DPAPI + app-lock key; isolated-world capture and click-to-fill; management screen with authenticated reveal/copy; remembered sign-ins list; deferred: two-step logins, iframe forms, security-log entries for reveal/copy, in-app check of the lock-bound path)
+- [x] D6 Media on this page sidebar (detection and listing: isolated-world scan plus network-observed media, filters, grouping, selection and the D7 hand-off `setMediaHandler`; deferred: iframes/shadow DOM, auto-refresh on dynamic pages, in-app preview, blob/MSE streams, in-app check of the lock path, see HANDOFF D6)
+- [x] D7 Extraction and Extract & Convert (design `docs/spec/2026-11-02-d7-extraction-design.md`; direct files and HLS through the Browser session, Download selected and Extract & Convert to MP4/GIF/sound, folder and/or Library destination, Jobs entry with pause/resume/cancel/retry, pause on Browser lock; hardening pass done: Enhanced Compatibility mode, failure explanations, HLS byte ranges, orphan staging sweep, working Pause while converting, in-app lock and kill checks; deferred: range selection, DASH, HLS audio renditions, sample conversion, persisted extraction jobs, see HANDOFF D7)
+- [x] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery; page provenance stored under the destination's protection; fixed Extract & Convert into encrypted Library folders; deferred: unit tests for delivery/transfer provenance, in-app kill-mid-download and lock-during-conversion checks, see HANDOFF D8). Security pass (D7/D8): address-pinning proxy against DNS rebinding, per-hop cookies, path-token redaction, see HANDOFF)
+- [ ] D9 Custom thumbnails and captures (all built except whole-scene collapse and full-size capture while playing; see HANDOFF "D9 completion"; left unticked)
 - [ ] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock
 - [ ] D11 Background download/export policies, hide/restore, completion actions
 - [ ] D12 About/updates; packaged integration and regression verification

@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
+import type { Intent, IntentResult } from '../shared/intents'
+import type { ReplicaMessage } from '../shared/replica'
+import type { UiIntent, UiMessage } from '../shared/uiSync'
+import type { BrowserSnapshot } from '../shared/browser'
+import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
   AppSettings,
   AudioTrack,
@@ -102,6 +107,16 @@ const api = {
   onScanPage: (cb: (p: ScanPage) => void): (() => void) => listen('scan:page', cb),
   onScanDone: (cb: (p: ScanSummary) => void): (() => void) => listen('scan:done', cb),
   thumbnail: (file: string): Promise<string | null> => ipcRenderer.invoke('media:thumbnail', file),
+  frameStrip: (file: string, duration: number): Promise<string | null> => ipcRenderer.invoke('media:frameStrip', file, duration),
+  setThumbnail: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('media:setThumbnail', file, image, sourceProtected),
+  setThumbnailFromFile: (file: string): Promise<boolean> => ipcRenderer.invoke('media:setThumbnailFromFile', file),
+  resetThumbnail: (file: string): Promise<void> => ipcRenderer.invoke('media:resetThumbnail', file),
+  pickPicture: (): Promise<string | null> => ipcRenderer.invoke('media:pickPicture'),
+  projectCover: (project: string): Promise<string | null> => ipcRenderer.invoke('cover:project', project),
+  setProjectCover: (project: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('cover:setProject', project, image, sourceProtected),
+  resetProjectCover: (project: string): Promise<void> => ipcRenderer.invoke('cover:resetProject', project),
+  embedCover: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<void> => ipcRenderer.invoke('cover:embed', file, image, sourceProtected),
+  saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   findMissing: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findMissing', paths),
   relink: (items: { id: string; path: string; size?: number }[]): Promise<RelinkMatch[] | null> =>
     ipcRenderer.invoke('media:relink', items),
@@ -350,6 +365,63 @@ const api = {
     onTransferProgress: (cb: (p: TransferProgress) => void): (() => void) => listen('library:transferProgress', cb),
     onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
+  },
+
+  /** The isolated Browser (D4). Editor only; web pages get no preload at all. */
+  browser: {
+    get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
+    do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
+    bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
+    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb)
+  },
+
+  /** Pop-out workspace windows (D3.4). Editor only: a pop-out is closed (docked) with its own window. */
+  workspace: {
+    popOut: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:popOut', panel),
+    dock: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:dock', panel),
+    dockAll: (): Promise<void> => ipcRenderer.invoke('workspace:dockAll'),
+    reset: (): Promise<void> => ipcRenderer.invoke('workspace:reset'),
+    state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),
+    /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
+    projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),
+    onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)
+  },
+
+  /** Panel monitors (D3.5). Opening and closing are editor-only; a monitor only receives the editor's clock and media urls. */
+  monitor: {
+    open: (ref: MonitorRef, closeId?: string): Promise<{ result: 'opened' | 'focused' | 'refused' } | { result: 'full'; max: number; open: string[] }> => ipcRenderer.invoke('monitor:open', ref, closeId),
+    close: (id: string): Promise<boolean> => ipcRenderer.invoke('monitor:close', id),
+    state: (): Promise<string[]> => ipcRenderer.invoke('monitor:state'),
+    onState: (cb: (ids: string[]) => void): (() => void) => listen('monitor:state', cb),
+    /** Editor to every monitor. */
+    publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
+    onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */
+  replica: {
+    publish: (m: ReplicaMessage): void => ipcRenderer.send('replica:publish', m),
+    snapshotTo: (to: number, msg: ReplicaMessage): void => ipcRenderer.send('replica:snapshotTo', { to, msg }),
+    onViews: (cb: (n: number) => void): (() => void) => listen('replica:views', cb),
+    onResync: (cb: (viewId: number) => void): (() => void) => listen('replica:resync', cb),
+    request: (): void => ipcRenderer.send('replica:request'),
+    /** View to editor: an edit/undo/redo intent (D3.3b); the editor answers with `onResult`. */
+    sendIntent: (intent: Intent): void => ipcRenderer.send('replica:intent', intent),
+    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('replica:intent', cb),
+    resultTo: (to: number, result: IntentResult): void => ipcRenderer.send('replica:resultTo', { to, result }),
+    onResult: (cb: (r: IntentResult) => void): (() => void) => listen('replica:result', cb),
+    onResume: (cb: () => void): (() => void) => listen('power:resume', cb),
+    onMessage: (cb: (m: ReplicaMessage) => void): (() => void) => listen('replica:message', cb)
+  },
+
+  /** Shared UI state for pop-out windows (D3.6): the editor publishes, a view reads and sends intents. */
+  ui: {
+    publish: (msg: UiMessage, except?: number): void => ipcRenderer.send('ui:publish', { msg, except }),
+    snapshotTo: (to: number, msg: UiMessage): void => ipcRenderer.send('ui:snapshotTo', { to, msg }),
+    onMessage: (cb: (m: UiMessage) => void): (() => void) => listen('ui:message', cb),
+    send: (intent: UiIntent): void => ipcRenderer.send('ui:intent', intent),
+    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
+    focusEditor: (): void => ipcRenderer.send('ui:focusEditor')
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

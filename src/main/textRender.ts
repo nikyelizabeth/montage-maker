@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
+import type { BrowserWindow, IpcMainEvent } from 'electron'
+import { createAppWindow, guardedOn } from './ipcGuard'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { OverlayPreset } from '../shared/montage/model'
@@ -25,13 +26,15 @@ let active = 0
 const pending = new Map<number, (r: TextJobResult) => void>()
 const overlayPending = new Map<number, (r: OverlayJobResult) => void>()
 
-ipcMain.on('text:done', (e: IpcMainEvent, r: TextJobResult) => {
+guardedOn('text:done', (e: IpcMainEvent, ...a: unknown[]) => {
+  const r = a[0] as TextJobResult
   if (!worker || e.sender !== worker.webContents) return
   pending.get(r.id)?.(r)
   pending.delete(r.id)
 })
 
-ipcMain.on('overlay:done', (e: IpcMainEvent, r: OverlayJobResult) => {
+guardedOn('overlay:done', (e: IpcMainEvent, ...a: unknown[]) => {
+  const r = a[0] as OverlayJobResult
   if (!worker || e.sender !== worker.webContents) return
   overlayPending.get(r.id)?.(r)
   overlayPending.delete(r.id)
@@ -64,7 +67,7 @@ export function forgetTextWorker(): void {
 
 function open(): Promise<void> {
   if (worker && !worker.isDestroyed() && ready) return ready
-  const w = new BrowserWindow({
+  const w = createAppWindow('worker', {
     show: false,
     width: 64,
     height: 64,
@@ -72,15 +75,14 @@ function open(): Promise<void> {
   })
   worker = w
   ready = new Promise<void>((resolve, reject) => {
-    const onReady = (e: IpcMainEvent): void => {
+    const offReady = guardedOn('text:ready', (e) => {
       if (e.sender !== w.webContents) return
-      ipcMain.removeListener('text:ready', onReady)
+      offReady()
       resolve()
-    }
-    ipcMain.on('text:ready', onReady)
+    })
     w.webContents.once('did-fail-load', () => reject(new Error('The text renderer could not start.')))
     w.on('closed', () => {
-      ipcMain.removeListener('text:ready', onReady)
+      offReady()
       reject(new Error('The text renderer closed.'))
       if (worker === w) {
         worker = null
@@ -96,7 +98,6 @@ function open(): Promise<void> {
       }
     })
   })
-  w.webContents.on('will-navigate', (e) => e.preventDefault())
   if (process.env['ELECTRON_RENDERER_URL']) void w.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#text-worker`)
   else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { hash: 'text-worker' })
   return ready

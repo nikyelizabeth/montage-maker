@@ -1,0 +1,1147 @@
+/**
+ * The isolated Browser (D4; design `docs/spec/2026-11-02-d4-browser-design.md`). Each tab is a `WebContentsView`
+ * attached to the editor window, in its own session partition, with no preload, sandboxed, with node off and every
+ * permission refused. Web pages therefore can never reach `handle()`, the app's preload API, `media://` or any file.
+ * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
+ * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
+ */
+import { app, clipboard, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { randomUUID } from 'node:crypto'
+import {
+  addBlocked,
+  addBookmark,
+  addFolder,
+  addHistory,
+  checkHomepage,
+  checkUrl,
+  decidePopup,
+  defaultPrefs,
+  emptyData,
+  findBookmark,
+  fromTyped,
+  LOCKED_STATE,
+  MAX_TABS,
+  mayNavigate,
+  normalizeData,
+  normalizePrefs,
+  removeBookmark,
+  removeFolder,
+  renameFolder,
+  setSiteAllowed,
+  siteOf,
+  updateBookmark,
+  type BlockedPopup,
+  type BrowserData,
+  type BrowserPrefs,
+  type BrowserSnapshot,
+  type BrowserState,
+  type TabView
+} from '../shared/browser'
+import {
+  deleteLogin,
+  editLogin,
+  emptyStore,
+  fillScript,
+  infoOf,
+  loginsFor,
+  neverFor,
+  offerFor,
+  parseProbe,
+  PROBE_SCRIPT,
+  saveLogin,
+  savableOrigin,
+  type SavePrompt
+} from '../shared/passwords'
+import {
+  addNetwork,
+  classifyResponse,
+  contentTypeFromHeaders,
+  mergeMedia,
+  parseScan,
+  SCAN_SCRIPT,
+  sizeFromHeaders,
+  type MediaItem,
+  type MediaSelection
+} from '../shared/pageMedia'
+import { EXTRACT_NOTICE } from '../shared/extract'
+import { guardedHandle, sendTo } from './ipcGuard'
+import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
+import { readAppJson, writeAppJson } from './storage'
+
+export interface BrowserHooks {
+  /** The window that shows the Browser: its pop-out when detached, else the editor. */
+  editor: () => BrowserWindow | null
+  /** The app is locked (nothing here may run or be read). */
+  appLocked: () => boolean
+  /** A PIN/password lock exists, so a Browser lock has something to ask for. */
+  lockConfigured: () => boolean
+  /** Checks the current PIN/password (or master); never changes anything. */
+  verify: (auth: string) => boolean
+}
+
+interface Tab {
+  id: number
+  view: WebContentsView
+  url: string
+  title: string
+  loading: boolean
+  error: string | null
+  blocked: BlockedPopup[]
+  denied: string[]
+  lastGesture: number
+  nextBlocked: number
+  /** Saved logins offered for the page's origin while a sign-in form shows (user names only). */
+  logins: { id: string; username: string }[]
+  /** Which origin/store revision/form state `logins` was worked out for. */
+  loginKey: string
+  probing: boolean
+  again: boolean
+  /** What was last seen typed into a password field (main memory only), and when Enter or a click last happened. */
+  typed: { origin: string; username: string; password: string; at: number } | null
+  submitAt: number
+  /** A sign-in just made, waiting for the user's answer. Held in main memory only; the password never goes to the renderer. */
+  pending: { origin: string; username: string; password: string; existing?: string; at: number } | null
+  /** The last answered "Not now", so the same sign-in is not offered again at once. */
+  dismissed: string
+  /** Media on this page (D6): what the last scan found, what the network showed, and a counter that cancels stale scans. Main memory only. */
+  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean }
+}
+
+let hooks: BrowserHooks | null = null
+let data: BrowserData | null = null
+let loading: Promise<BrowserData> | null = null
+let locked = false
+let started = false
+let nextId = 1
+const tabs = new Map<number, Tab>()
+let active: number | null = null
+/** Addresses kept (in memory only) while the Browser lock is on, so unlocking can reopen them. */
+let held: { urls: string[]; active: number } | null = null
+let rect = { x: 0, y: 0, width: 0, height: 0 }
+let shown = false
+let dirty = false
+let saveTimer: NodeJS.Timeout | null = null
+const hardened = new WeakSet<Session>()
+/** Extraction (D7) vets requests that have no page behind them (its own downloads and their redirects). */
+let requestGuard: ((url: string) => Promise<boolean>) | null = null
+export function setRequestGuard(fn: (url: string) => Promise<boolean>): void {
+  requestGuard = fn
+}
+
+const GESTURE_QUIET = Number.POSITIVE_INFINITY
+const WEB_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:'])
+
+// --- Storage ---------------------------------------------------------------------------------------------------------
+
+async function load(): Promise<BrowserData> {
+  loading ??= readAppJson<unknown>('browser')
+    .then((raw) => (data = normalizeData(raw)))
+    .catch(() => (data = emptyData()))
+  return loading
+}
+
+function touch(): void {
+  dirty = true
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void flushBrowser(), 500)
+}
+
+/** Writes pending changes now (also called just before the app locks, while the key is still held). */
+export function flushBrowser(): Promise<void> {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
+  if (!dirty || !data) return Promise.resolve()
+  dirty = false
+  const snapshot = { ...data, session: openUrls() }
+  return writeAppJson('browser', snapshot).catch(() => {
+    dirty = true
+  })
+}
+
+const openUrls = (): string[] => [...tabs.values()].map((t) => t.url).filter((u) => !!u && mayNavigate(u))
+
+// --- Sessions --------------------------------------------------------------------------------------------------------
+
+/** The session tabs use: a persistent partition inside the data folder, or a temporary one that lives in memory. */
+function browserSession(): Session {
+  const prefs = data?.prefs ?? defaultPrefs()
+  const ses = electronSession.fromPartition(prefs.rememberSignIns ? 'persist:browser' : 'browser-temp')
+  if (!hardened.has(ses)) {
+    hardened.add(ses)
+    // Every permission request is refused and listed on the tab so the user knows why a feature did nothing.
+    ses.setPermissionRequestHandler((wc, permission, cb) => {
+      const tab = tabOf(wc.id)
+      if (tab && !tab.denied.includes(permission)) {
+        tab.denied = [...tab.denied, permission].slice(-8)
+        push()
+      }
+      cb(false)
+    })
+    ses.setPermissionCheckHandler(() => false)
+    ses.setDevicePermissionHandler(() => false)
+    ses.setDisplayMediaRequestHandler((_req, cb) => cb({}))
+    // A page can never write a file to disk. Extraction (D7) goes through the main process only: `extractionSession()`.
+    ses.on('will-download', (e) => e.preventDefault())
+    // Nothing but web schemes leaves this session: no file:, media: or other app/OS scheme, in any frame or sub-request.
+    ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
+      let ok = false
+      try {
+        ok = WEB_SCHEMES.has(new URL(details.url).protocol)
+      } catch {
+        ok = false
+      }
+      // Requests the main process makes for extraction (no page behind them) and each of their redirects must also pass the guard.
+      if (ok && !details.webContentsId && requestGuard && /^https?:/i.test(details.url)) {
+        void requestGuard(details.url).then((good) => cb({ cancel: !good }))
+        return
+      }
+      cb({ cancel: !ok })
+    })
+    // Media the page loads is noted by address, type and size only (D6); nothing is fetched and no header is kept.
+    ses.webRequest.onResponseStarted({ urls: ['<all_urls>'] }, (details) => {
+      if (locked || !details.webContentsId) return
+      const tab = tabOf(details.webContentsId)
+      if (!tab) return
+      const headers = (details.responseHeaders ?? {}) as Record<string, string[] | string | undefined>
+      const item = classifyResponse({ url: details.url, resourceType: details.resourceType, contentType: contentTypeFromHeaders(headers), contentLength: sizeFromHeaders(headers), status: details.statusCode })
+      if (!item) return
+      tab.media.net = addNetwork(tab.media.net, item)
+      mediaChanged(tab)
+    })
+    // Look like a normal browser: no "Electron" or app token (some sites refuse to sign in to an embedded app).
+    ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName().replace(/[^\w.-]/g, '')}\\/\\S+`, 'i'), ''))
+  }
+  return ses
+}
+
+// --- Tabs ------------------------------------------------------------------------------------------------------------
+
+const tabOf = (webContentsId: number): Tab | undefined => [...tabs.values()].find((t) => t.view.webContents.id === webContentsId)
+
+function describeError(code: number, text: string): string {
+  if (code === -105 || code === -137) return "That website's name could not be found. Check the address."
+  if (code === -106 || code === -109 || code === -118) return 'There is no internet connection, or the site did not answer.'
+  if (code === -102) return 'The website refused the connection.'
+  if (code <= -200 && code >= -299) return "The website's security certificate is not trusted, so it was not opened."
+  if (code === -3) return ''
+  return text ? `The page could not be loaded (${text.replace(/^net::/, '').replace(/_/g, ' ').toLowerCase()}).` : 'The page could not be loaded.'
+}
+
+function viewOf(t: Tab): TabView {
+  const wc = t.view.webContents
+  const nav = wc.navigationHistory
+  return {
+    id: t.id,
+    title: t.title,
+    url: t.url,
+    loading: t.loading,
+    canBack: !wc.isDestroyed() && nav.canGoBack(),
+    canForward: !wc.isDestroyed() && nav.canGoForward(),
+    error: t.error,
+    blocked: t.blocked,
+    denied: t.denied,
+    logins: t.logins,
+    media: { count: mergeMedia(t.media.scan, t.media.net).length, rev: t.media.rev, scanning: t.media.scanning },
+    savePrompt: t.pending ? ({ site: t.pending.origin, username: t.pending.username, update: !!t.pending.existing } satisfies SavePrompt) : null
+  }
+}
+
+function snapshot(): BrowserSnapshot {
+  const can = !!hooks?.lockConfigured()
+  if (locked || !data) return { state: LOCKED_STATE(can), data: null }
+  const { session: _s, history, ...rest } = data
+  return { state: { locked: false, canProtect: can, tabs: [...tabs.values()].map(viewOf), active }, data: { ...rest, historyCount: history.length } }
+}
+
+function push(): void {
+  if (hooks?.appLocked()) return
+  const snap = snapshot()
+  // A locked Browser reveals nothing, not even that tabs exist.
+  const host = hooks?.editor()
+  if (host && !host.isDestroyed()) sendTo(host.webContents.id, 'browser:state', snap)
+}
+
+/** Places the active page over the area the renderer reported; every other tab and a locked Browser are hidden. */
+function layout(): void {
+  const win = hooks?.editor()
+  const zoom = win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1
+  for (const t of tabs.values()) {
+    const live = shown && !locked && t.id === active && !!t.url && t.error === null
+    if (live) t.view.setBounds({ x: Math.round(rect.x * zoom), y: Math.round(rect.y * zoom), width: Math.max(0, Math.round(rect.width * zoom)), height: Math.max(0, Math.round(rect.height * zoom)) })
+    t.view.setVisible(live)
+  }
+}
+
+function openTab(url: string, activate = true): Tab | null {
+  const win = hooks?.editor()
+  if (!win || win.isDestroyed() || locked || tabs.size >= MAX_TABS) return null
+  const view = new WebContentsView({
+    webPreferences: {
+      // No preload and no node: a web page gets none of the app's API (D3 plan §1). The session is not the app's default
+      // one, so `media://` is not even registered for it.
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      devTools: false,
+      session: browserSession()
+    }
+  })
+  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
+  tabs.set(tab.id, tab)
+  win.contentView.addChildView(view)
+  view.setVisible(false)
+  wire(tab)
+  if (activate) active = tab.id
+  if (url) navigate(tab, url)
+  layout()
+  touch()
+  push()
+  return tab
+}
+
+function wire(tab: Tab): void {
+  const wc = tab.view.webContents
+  const sync = (): void => {
+    if (wc.isDestroyed()) return
+    const cur = wc.getURL()
+    if (cur && mayNavigate(cur)) tab.url = cur
+    tab.title = wc.getTitle() || tab.title
+    push()
+  }
+  wc.on('did-start-loading', () => {
+    tab.loading = true
+    tab.error = null
+    push()
+  })
+  wc.on('did-stop-loading', () => {
+    tab.loading = false
+    sync()
+    if (mediaOpen && tab.id === active) void scanMedia(tab)
+  })
+  wc.on('did-navigate', () => {
+    tab.logins = []
+    tab.loginKey = ''
+    sync()
+    layout()
+    if (data?.prefs.saveHistory && tab.url) {
+      data.history = addHistory(data.history, { url: tab.url, title: tab.title, at: Date.now() })
+      touch()
+    }
+  })
+  wc.on('did-navigate-in-page', sync)
+  // A sign-in form usually submits by navigating: read what was typed before the old page goes away.
+  wc.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) {
+      clearMedia(tab)
+      navigatingAway(tab)
+      void probe(tab)
+    }
+  })
+  wc.on('page-title-updated', (_e, title) => {
+    tab.title = title.slice(0, 200)
+    push()
+  })
+  wc.on('did-fail-load', (_e, code, text, _url, isMainFrame) => {
+    if (!isMainFrame) return
+    const msg = describeError(code, text)
+    if (!msg) return
+    tab.loading = false
+    tab.error = msg
+    layout()
+    push()
+  })
+  wc.on('render-process-gone', () => {
+    tab.loading = false
+    tab.error = 'This page stopped working. Reload it to try again.'
+    layout()
+    push()
+  })
+  // Pages may only be taken to web addresses, by link, script or redirect.
+  const guard = (e: { preventDefault(): void }, url: string): void => {
+    if (!mayNavigate(url)) e.preventDefault()
+  }
+  wc.on('will-navigate', guard)
+  wc.on('will-redirect', guard)
+  wc.on('will-frame-navigate', (e) => {
+    if (!mayNavigate(e.url)) e.preventDefault()
+  })
+  wc.on('devtools-opened', () => wc.closeDevTools())
+  // What counts as the user asking for a window: a mouse button or key pressed in this page just now.
+  wc.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown' || input.type === 'mouseDown') tab.lastGesture = Date.now()
+    // Enter or a click may submit a sign-in form: read what is typed before the page can navigate away.
+    if ((input.type === 'keyDown' && input.key === 'Enter') || input.type === 'mouseDown') {
+      tab.submitAt = Date.now()
+      void probe(tab)
+    }
+  })
+  wc.on('input-event' as never, ((_e: unknown, ev: { type?: string }) => {
+    if (ev?.type === 'mouseDown' || ev?.type === 'mouseUp' || ev?.type === 'rawKeyDown') tab.lastGesture = Date.now()
+    // Input that does not pass through before-input-event (for example Enter on a focused field) still counts as a submit.
+    if (ev?.type === 'mouseDown' || ev?.type === 'rawKeyDown') {
+      tab.submitAt = Date.now()
+      void probe(tab)
+    }
+  }) as never)
+  wc.setWindowOpenHandler((d) => {
+    const opener = tab.url || wc.getURL()
+    const decision = decidePopup({
+      blockPopups: data?.prefs.blockPopups !== false,
+      allowedSites: data?.prefs.allowedSites ?? [],
+      opener,
+      target: d.url,
+      sinceGestureMs: Date.now() - tab.lastGesture
+    })
+    if (decision === 'open') openTab(d.url)
+    else if (mayNavigate(d.url)) {
+      tab.blocked = addBlocked(tab.blocked, d.url, siteOf(opener) ?? '', tab.nextBlocked++)
+      push()
+    }
+    return { action: 'deny' }
+  })
+}
+
+function navigate(tab: Tab, url: string): void {
+  const ok = checkUrl(url)
+  if (!ok.ok) {
+    tab.error = ok.error
+    return
+  }
+  tab.url = ok.url
+  tab.error = null
+  tab.view.webContents.loadURL(ok.url).catch(() => {
+    // did-fail-load reports the reason; an aborted load (a newer navigation) needs nothing.
+  })
+}
+
+function closeTab(id: number): void {
+  const tab = tabs.get(id)
+  if (!tab) return
+  tabs.delete(id)
+  const win = hooks?.editor()
+  try {
+    if (win && !win.isDestroyed()) win.contentView.removeChildView(tab.view)
+  } catch {
+    // already detached
+  }
+  if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close({ waitForBeforeUnload: false })
+  if (active === id) active = [...tabs.keys()].pop() ?? null
+  layout()
+  touch()
+  push()
+}
+
+/**
+ * The Browser moved between the editor and its pop-out window (or back): pages are closed and reopened in the new host
+ * by reloading their addresses (a page cannot move between windows).
+ */
+export function rehostBrowser(): void {
+  if (locked || !started) return
+  const urls = [...tabs.values()].map((t) => t.url)
+  const idx = Math.max(0, [...tabs.keys()].indexOf(active ?? -1))
+  closeBrowserViews()
+  held = { urls, active: idx }
+  reopen = true
+}
+let reopen = false
+
+/** Destroys every page now (lock, shutdown): nothing keeps playing, loading or holding page memory. */
+export function closeBrowserViews(): void {
+  mediaOpen = false
+  for (const id of [...tabs.keys()]) closeTab(id)
+  active = null
+}
+
+// --- Saved passwords (D5) --------------------------------------------------------------------------------------------
+
+/** An isolated world: the page's own scripts cannot see or change what runs in it. */
+const WORLD = 2051
+const PENDING_MS = 120_000
+/** Raised whenever the saved logins change, so each tab works out its suggestions again. */
+let storeRev = 0
+let pollTimer: NodeJS.Timeout | null = null
+let clipTimer: NodeJS.Timeout | null = null
+let clipValue = ''
+
+/**
+ * Asks the page (top frame, isolated world) whether a sign-in form shows and what was typed into one. The origin
+ * always comes from the address the browser itself reports, never from the page. Nothing is injected on other schemes.
+ */
+async function probe(tab: Tab): Promise<void> {
+  const wc = tab.view.webContents
+  if (locked || wc.isDestroyed() || hooks?.appLocked() || !data) return
+  if (tab.probing) {
+    tab.again = true
+    return
+  }
+  const origin = savableOrigin(wc.getURL())
+  if (!origin) {
+    tab.typed = null
+    if (tab.logins.length) {
+      tab.logins = []
+      tab.loginKey = ''
+      push()
+    }
+    return
+  }
+  tab.probing = true
+  try {
+    // A page that is being replaced may never answer: give up after a moment rather than block the next look.
+    const raw: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PROBE_SCRIPT }]) as Promise<unknown>,
+      new Promise<unknown>((_r, rej) => setTimeout(() => rej(new Error('timeout')), 2000))
+    ])
+    if (wc.isDestroyed() || locked) return
+    const res = parseProbe(raw)
+    const same = savableOrigin(wc.getURL()) === origin
+    // What is typed now is remembered briefly: a sign-in that navigates away is saved from this, since the page may be
+    // gone before it can be asked again.
+    if (same && res.typed) tab.typed = { origin, ...res.typed, at: Date.now() }
+    if (same && res.cap) await consider(tab, origin, res.cap.username, res.cap.password)
+    const lk = `${origin}|${storeRev}|${res.form}`
+    if (same && lk !== tab.loginKey) {
+      tab.loginKey = lk
+      const cur = res.form ? await readStore() : null
+      tab.logins = cur && cur.state === 'ok' ? loginsFor(cur.store, origin).map((l) => ({ id: l.id, username: l.username })) : []
+      push()
+    }
+  } catch {
+    // The page went away or is not scriptable; nothing to offer.
+  } finally {
+    tab.probing = false
+    if (tab.again) {
+      tab.again = false
+      void probe(tab)
+    }
+  }
+}
+
+/** Turns a sign-in the user just made into a "Save password?" prompt (unless refused, unchanged or already asked). */
+async function consider(tab: Tab, origin: string, username: string, password: string): Promise<void> {
+  if (!data?.prefs.offerPasswords || tab.pending || !storeAvailability().ok) return
+  const key = `${origin}
+${username}
+${password}`
+  if (key === tab.dismissed) return
+  const cur = await readStore()
+  if (cur.state !== 'ok' && cur.state !== 'none') return
+  const o = offerFor(cur.state === 'ok' ? cur.store : emptyStore(), origin, username, password)
+  if (o.offer === 'none' || tab.pending || locked) return
+  tab.pending = { origin, username, password, ...(o.existing ? { existing: o.existing } : {}), at: Date.now() }
+  push()
+}
+
+/** The page is navigating away right after a click or Enter: offer to save what was typed (the sign-in most likely went through). */
+function navigatingAway(tab: Tab): void {
+  const t = tab.typed
+  tab.typed = null
+  if (t && Date.now() - t.at < 8000 && Date.now() - tab.submitAt < 3000) void consider(tab, t.origin, t.username, t.password)
+}
+
+function pollProbes(): void {
+  if (locked || hooks?.appLocked()) return
+  for (const t of tabs.values()) {
+    if (t.pending && Date.now() - t.pending.at > PENDING_MS) {
+      t.pending = null
+      push()
+    }
+  }
+  const t = active !== null ? tabs.get(active) : undefined
+  if (t && !t.loading && !t.error && t.url) void probe(t)
+}
+
+function stopPolling(): void {
+  if (pollTimer) clearInterval(pollTimer)
+  pollTimer = null
+}
+
+/** Puts a password on the clipboard for 30 seconds (cleared only if it is still there). */
+function copySecret(text: string): void {
+  clearClipboard()
+  clipboard.writeText(text)
+  clipValue = text
+  clipTimer = setTimeout(clearClipboard, 30_000)
+}
+
+export function clearClipboard(): void {
+  if (clipTimer) clearTimeout(clipTimer)
+  clipTimer = null
+  const mine = clipValue
+  clipValue = ''
+  if (!mine) return
+  try {
+    void Promise.resolve(clipboard.readText())
+      .then((now) => (now === mine ? clipboard.clear() : undefined))
+      .catch(() => {})
+  } catch {
+    // clipboard unavailable
+  }
+}
+
+// --- Media on this page (D6) -----------------------------------------------------------------------------------------
+// Detection only: the page is read in the isolated world (the one the password probe uses; it cannot see the page's
+// variables and nothing is sent to the page), and the session notes the media responses it sees. Nothing is
+// downloaded. The lists live in main memory per tab and go with the tab (close, navigation) or the Browser lock.
+
+/** The sidebar is open: only then are pages scanned. */
+let mediaOpen = false
+let mediaTimer: NodeJS.Timeout | null = null
+const SCAN_MS = 4000
+
+function mediaChanged(tab: Tab): void {
+  tab.media.rev++
+  if (mediaTimer) return
+  mediaTimer = setTimeout(() => {
+    mediaTimer = null
+    push()
+  }, 300)
+}
+
+/** A new page in the tab: its old list, and any scan still running for the old page, are discarded. */
+function clearMedia(tab: Tab): void {
+  tab.media.gen++
+  tab.media.scan = []
+  tab.media.net = []
+  tab.media.scanning = false
+  mediaChanged(tab)
+}
+
+/** Reads the page for media. A newer scan or a navigation makes an older answer stale and it is dropped. */
+async function scanMedia(tab: Tab): Promise<void> {
+  const wc = tab.view.webContents
+  if (locked || wc.isDestroyed() || hooks?.appLocked() || !data || !tab.url || tab.error) return
+  const gen = ++tab.media.gen
+  const url = wc.getURL()
+  if (!mayNavigate(url)) return
+  tab.media.scanning = true
+  push()
+  let found: MediaItem[] = []
+  try {
+    const raw: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: SCAN_SCRIPT }]) as Promise<unknown>,
+      new Promise<unknown>((_r, rej) => setTimeout(() => rej(new Error('timeout')), SCAN_MS))
+    ])
+    found = parseScan(raw)
+  } catch {
+    found = []
+  }
+  if (tab.media.gen !== gen || locked || wc.isDestroyed() || wc.getURL() !== url) return
+  tab.media.scan = found
+  tab.media.scanning = false
+  mediaChanged(tab)
+}
+
+/** The merged list for the sidebar (with thumbnails). Empty while locked. */
+function mediaList(tab: Tab): MediaItem[] {
+  return locked ? [] : mergeMedia(tab.media.scan, tab.media.net)
+}
+
+/** Extraction (D7) hears about Browser locks synchronously: 'locked' (Browser only), 'forgot' (the app locked), 'unlocked'. */
+type LockEvent = 'locked' | 'forgot' | 'unlocked'
+const lockListeners = new Set<(e: LockEvent) => void>()
+export function onBrowserLock(fn: (e: LockEvent) => void): void {
+  lockListeners.add(fn)
+}
+
+/** The session extraction downloads with (the same one the tabs use, so sign-ins apply); null while the Browser or the app is locked. */
+export const extractCompatMode = (): 'standard' | 'enhanced' => (data?.prefs.extractCompat === 'enhanced' ? 'enhanced' : 'standard')
+
+export function extractionSession(): Session | null {
+  return locked || hooks?.appLocked() || !data ? null : browserSession()
+}
+
+/** D7 registers here to receive what the user picked. Until then picking only keeps the selection in the sidebar. */
+let mediaHandler: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null = null
+export function setMediaHandler(fn: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null): void {
+  mediaHandler = fn
+}
+
+/** Resolves picked ids against the tab's own list (the renderer only sends ids, never addresses). */
+export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'convert', options?: unknown): MediaSelection | null {
+  const tab = tabs.get(tabId)
+  if (!tab || locked || !Array.isArray(ids)) return null
+  const want = new Set(ids.filter((i): i is string => typeof i === 'string'))
+  const items = mediaList(tab)
+    .filter((m) => want.has(m.id) && m.certainty !== 'unsupported')
+    .map(({ thumb: _t, ...rest }) => rest)
+  if (!items.length) return null
+  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode, options }
+}
+
+// --- Start, lock, unlock ---------------------------------------------------------------------------------------------
+
+async function start(): Promise<void> {
+  const d = await load()
+  if (started) return
+  started = true
+  pollTimer ??= setInterval(pollProbes, 1000)
+  if (d.prefs.protect && hooks?.lockConfigured()) {
+    locked = true
+    held = { urls: initialUrls(d), active: 0 }
+    return
+  }
+  openInitial(initialUrls(d))
+}
+
+function initialUrls(d: BrowserData): string[] {
+  if (d.prefs.startup === 'blank') return ['']
+  if (d.prefs.startup === 'restore' && d.session.length) return d.session
+  return [d.prefs.homepage]
+}
+
+function openInitial(urls: string[], activeIndex = 0): void {
+  const made = urls.map((u, i) => openTab(u, i === activeIndex))
+  if (made.every((t) => !t) && tabs.size === 0) openTab('')
+}
+
+/** Locks only the Browser: pages are destroyed, addresses stay in memory (never shown) so unlocking can reopen them. */
+export function lockBrowser(): boolean {
+  if (!hooks?.lockConfigured()) return false
+  if (locked) return true
+  const urls = [...tabs.values()].map((t) => t.url)
+  const idx = Math.max(0, [...tabs.keys()].indexOf(active ?? -1))
+  void flushBrowser()
+  closeBrowserViews()
+  clearClipboard()
+  held = { urls, active: idx }
+  locked = true
+  push()
+  for (const fn of lockListeners) fn('locked')
+  return true
+}
+
+/** The app itself locked: forget everything about the Browser (settings reload from disk after the next unlock). */
+export function forgetBrowser(): void {
+  for (const fn of lockListeners) fn('forgot')
+  closeBrowserViews()
+  clearClipboard()
+  stopPolling()
+  mediaOpen = false
+  held = null
+  data = null
+  loading = null
+  started = false
+  locked = false
+  dirty = false
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
+}
+
+let failures = 0
+let blockedUntil = 0
+
+/** Checks the PIN/password with a growing wait after repeated failures; null when it is right (or no lock exists). */
+function checkAuth(auth: unknown): string | null {
+  if (!hooks?.lockConfigured()) return null
+  const now = Date.now()
+  if (now < blockedUntil) return `Wait ${Math.ceil((blockedUntil - now) / 1000)} seconds before trying again.`
+  if (typeof auth !== 'string' || !auth || !hooks.verify(auth)) {
+    failures++
+    if (failures >= 3) blockedUntil = now + Math.min(60_000, 2 ** (failures - 3) * 2000)
+    return 'That PIN or password is not right.'
+  }
+  failures = 0
+  return null
+}
+
+async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: string }> {
+  if (!locked) return { ok: true }
+  const err = checkAuth(auth)
+  if (err) return { ok: false, error: err }
+  locked = false
+  const h = held
+  held = null
+  if (h) openInitial(h.urls, h.active)
+  else if (tabs.size === 0) openInitial(initialUrls(await load()))
+  push()
+  for (const fn of lockListeners) fn('unlocked')
+  return { ok: true }
+}
+
+/** Saves the open addresses and closes every page (clean exit). A temporary session is wiped. */
+export async function shutBrowser(): Promise<void> {
+  await flushBrowser()
+  closeBrowserViews()
+  clearClipboard()
+  stopPolling()
+  if (data && !data.prefs.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
+}
+
+// --- IPC -------------------------------------------------------------------------------------------------------------
+
+const tabFor = (id: unknown): Tab | undefined => (typeof id === 'number' ? tabs.get(id) : undefined)
+const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
+
+async function act(action: string, p: Record<string, unknown>): Promise<unknown> {
+  if (action === 'unlock') return unlockBrowser(p['auth'])
+  if (action === 'lock') return lockBrowser()
+  if (locked) return { ok: false, error: 'The Browser is locked.' }
+  const d = await load()
+  switch (action) {
+    case 'open': {
+      const typed = str(p['text'])
+      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      if (!r.ok) return r
+      const tab = openTab(r.url)
+      return tab ? { ok: true } : { ok: false, error: `Up to ${MAX_TABS} tabs can be open.` }
+    }
+    case 'activate':
+      if (tabFor(p['id'])) {
+        active = p['id'] as number
+        layout()
+        push()
+        if (mediaOpen) void scanMedia(tabs.get(active)!)
+      }
+      return { ok: true }
+    case 'close':
+      closeTab(p['id'] as number)
+      return { ok: true }
+    case 'go': {
+      const tab = tabFor(p['id'])
+      if (!tab) return { ok: false, error: 'No such tab.' }
+      const r = fromTyped(str(p['text']))
+      if (!r.ok) {
+        tab.error = r.error
+        layout()
+        push()
+        return r
+      }
+      navigate(tab, r.url)
+      layout()
+      push()
+      return { ok: true }
+    }
+    case 'home': {
+      const tab = tabFor(p['id'])
+      if (tab) {
+        navigate(tab, d.prefs.homepage)
+        layout()
+        push()
+      }
+      return { ok: true }
+    }
+    case 'back':
+    case 'forward':
+    case 'reload':
+    case 'stop': {
+      const tab = tabFor(p['id'])
+      if (!tab || tab.view.webContents.isDestroyed()) return { ok: false }
+      const wc = tab.view.webContents
+      if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+      else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+      else if (action === 'reload') {
+        if (!tab.url) return { ok: true }
+        tab.error = null
+        wc.reload()
+        layout()
+      } else if (action === 'stop') wc.stop()
+      return { ok: true }
+    }
+    case 'external': {
+      const tab = tabFor(p['id'])
+      const r = tab ? checkUrl(tab.url) : { ok: false as const, error: '' }
+      if (r.ok) await shell.openExternal(r.url)
+      return { ok: r.ok }
+    }
+    case 'popup': {
+      const tab = tabFor(p['id'])
+      const b = tab?.blocked.find((x) => x.id === p['popupId'])
+      if (!tab || !b) return { ok: false }
+      const mode = p['mode']
+      tab.blocked = tab.blocked.filter((x) => x.id !== b.id)
+      if (mode === 'always' && b.site) {
+        d.prefs.allowedSites = setSiteAllowed(d.prefs.allowedSites, b.site, true)
+        touch()
+      }
+      if (mode === 'once' || mode === 'always') openTab(b.url)
+      push()
+      return { ok: true }
+    }
+    case 'prefs': {
+      const before = d.prefs
+      const patch = (p['prefs'] ?? {}) as Record<string, unknown>
+      const next = normalizePrefs({ ...before, ...patch })
+      if ('homepage' in patch) {
+        const h = checkHomepage(str(patch['homepage']))
+        if (!h.ok) return h
+        next.homepage = h.url
+      }
+      if (next.protect && !hooks?.lockConfigured()) return { ok: false, error: 'Turn on a PIN or password lock in Security first; the Browser lock uses it.' }
+      d.prefs = next
+      // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
+      if (before.rememberSignIns !== next.rememberSignIns) {
+        const urls = [...tabs.values()].map((t) => t.url)
+        closeBrowserViews()
+        if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
+        if (next.saveHistory === false) d.history = []
+        openInitial(urls.length ? urls : [''])
+      }
+      if (!next.saveHistory) d.history = []
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'useCurrent': {
+      const tab = tabFor(p['id'])
+      if (tab && checkUrl(tab.url).ok) {
+        d.prefs.homepage = tab.url
+        touch()
+        push()
+      }
+      return { ok: true }
+    }
+    case 'bookmark': {
+      const tab = tabFor(p['id'])
+      if (!tab || !checkUrl(tab.url).ok) return { ok: false }
+      const existing = findBookmark(d.bookmarks, tab.url)
+      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url }, d.folders)
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'bookmarkAdd': {
+      d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title: str(p['title'], 200), url: str(p['url']), folder: p['folder'] == null ? null : str(p['folder'], 64) }, d.folders)
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'bookmarkEdit': {
+      const patch = (p['patch'] ?? {}) as Record<string, unknown>
+      d.bookmarks = updateBookmark(
+        d.bookmarks,
+        str(p['id'], 64),
+        {
+          ...('title' in patch ? { title: str(patch['title'], 200) } : {}),
+          ...('url' in patch ? { url: str(patch['url']) } : {}),
+          ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {})
+        },
+        d.folders
+      )
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'bookmarkRemove':
+      d.bookmarks = removeBookmark(d.bookmarks, str(p['id'], 64))
+      touch()
+      push()
+      return { ok: true }
+    case 'folderAdd':
+      d.folders = addFolder(d.folders, randomUUID(), str(p['name'], 200))
+      touch()
+      push()
+      return { ok: true }
+    case 'folderRename':
+      d.folders = renameFolder(d.folders, str(p['id'], 64), str(p['name'], 200))
+      touch()
+      push()
+      return { ok: true }
+    case 'folderRemove': {
+      const r = removeFolder(d.folders, d.bookmarks, str(p['id'], 64))
+      d.folders = r.folders
+      d.bookmarks = r.bookmarks
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'clearHistory':
+      d.history = []
+      touch()
+      push()
+      return { ok: true }
+    case 'clearSiteData': {
+      // Cookies, local storage, caches and cached sign-ins; usually signs the user out of every site.
+      const ses = browserSession()
+      await ses.clearStorageData()
+      await ses.clearCache()
+      await ses.clearAuthCache()
+      return { ok: true }
+    }
+    case 'clearBookmarks':
+      d.bookmarks = []
+      d.folders = []
+      touch()
+      push()
+      return { ok: true }
+    case 'resetSites':
+      d.prefs.allowedSites = []
+      touch()
+      push()
+      return { ok: true }
+    case 'bookmarkList':
+      return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
+    // --- Saved passwords (D5) ---
+    case 'pwSave':
+    case 'pwNever':
+    case 'pwDismiss': {
+      const tab = tabFor(p['id'])
+      const pend = tab?.pending
+      if (!tab || !pend) return { ok: false }
+      tab.pending = null
+      try {
+        if (action === 'pwSave') await updateStore((st) => saveLogin(st, { id: randomUUID(), origin: pend.origin, username: pend.username, password: pend.password, now: Date.now() }))
+        else if (action === 'pwNever') await updateStore((st) => neverFor(st, pend.origin))
+        else tab.dismissed = `${pend.origin}\n${pend.username}\n${pend.password}`
+      } catch (e) {
+        push()
+        return { ok: false, error: e instanceof Error ? e.message : 'Could not save.' }
+      }
+      storeRev++
+      tab.loginKey = ''
+      push()
+      return { ok: true }
+    }
+    case 'pwFill': {
+      const tab = tabFor(p['id'])
+      if (!tab) return { ok: false }
+      const wc = tab.view.webContents
+      // Only after the user's click on a suggestion, only on the exact origin the login was saved for, never while loading.
+      const origin = wc.isDestroyed() || wc.isLoading() ? null : savableOrigin(wc.getURL())
+      const cur = await readStore()
+      const login = origin && cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64) && l.origin === origin) : undefined
+      if (!login) return { ok: false, error: 'That saved password is for a different website.' }
+      const r: unknown = await (wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: fillScript(login.origin, login.username, login.password) }]) as Promise<unknown>).catch(() => 'error')
+      return r === 'ok' ? { ok: true } : { ok: false, error: 'No sign-in form was found to fill on this page.' }
+    }
+    case 'pwState': {
+      const avail = storeAvailability()
+      const cur = await readStore()
+      return {
+        ok: true,
+        available: avail.ok,
+        reason: avail.ok ? '' : avail.reason,
+        unreadable: cur.state === 'unreadable',
+        needsAuth: !!hooks?.lockConfigured(),
+        logins: cur.state === 'ok' ? cur.store.logins.map(infoOf) : [],
+        never: cur.state === 'ok' ? cur.store.never : []
+      }
+    }
+    case 'pwReveal':
+    case 'pwCopy': {
+      const err = checkAuth(p['auth'])
+      if (err) return { ok: false, error: err }
+      const cur = await readStore()
+      const login = cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64)) : undefined
+      if (!login) return { ok: false, error: 'That saved password was not found.' }
+      if (action === 'pwCopy') {
+        copySecret(login.password)
+        return { ok: true }
+      }
+      return { ok: true, password: login.password }
+    }
+    case 'pwEdit':
+    case 'pwDelete':
+    case 'pwNeverRemove': {
+      try {
+        const id = str(p['loginId'], 64)
+        await updateStore((st) =>
+          action === 'pwDelete'
+            ? deleteLogin(st, id)
+            : action === 'pwNeverRemove'
+              ? { ...st, never: st.never.filter((o) => o !== str(p['origin'])) }
+              : editLogin(st, id, { ...(typeof p['username'] === 'string' ? { username: p['username'] } : {}), ...(typeof p['password'] === 'string' ? { password: p['password'] } : {}) }, Date.now())
+        )
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'Could not change that.' }
+      }
+      storeRev++
+      push()
+      return { ok: true }
+    }
+    case 'pwDeleteAll':
+    case 'pwReset':
+      await removeStore()
+      storeRev++
+      for (const t of tabs.values()) {
+        t.logins = []
+        t.pending = null
+        t.loginKey = ''
+      }
+      push()
+      return { ok: true }
+    // Remembered sign-ins: which sites hold cookies, and signing out of one site without clearing everything.
+    case 'signins': {
+      const counts = new Map<string, number>()
+      for (const c of await browserSession().cookies.get({})) {
+        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+        if (host) counts.set(host, (counts.get(host) ?? 0) + 1)
+      }
+      return { ok: true, sites: [...counts].map(([site, count]) => ({ site, count })).sort((a, b) => a.site.localeCompare(b.site)).slice(0, 500) }
+    }
+    case 'signOutSite': {
+      const site = str(p['site'], 253).toLowerCase()
+      if (!/^[a-z0-9.-]+$/.test(site)) return { ok: false }
+      const ses = browserSession()
+      for (const c of await ses.cookies.get({})) {
+        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+        if (host === site) await ses.cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name).catch(() => {})
+      }
+      for (const scheme of ['https', 'http']) await ses.clearStorageData({ origin: `${scheme}://${site}` }).catch(() => {})
+      return { ok: true }
+    }
+    case 'mediaOpen': {
+      mediaOpen = p['open'] === true
+      const tab = active !== null ? tabs.get(active) : undefined
+      if (mediaOpen && tab && !tab.loading) void scanMedia(tab)
+      return { ok: true }
+    }
+    case 'mediaScan': {
+      const tab = tabFor(p['id'])
+      if (!tab) return { ok: false, error: 'No such tab.' }
+      await scanMedia(tab)
+      return { ok: true }
+    }
+    case 'mediaList': {
+      const tab = tabFor(p['id'])
+      return { ok: true, items: tab ? mediaList(tab) : [], rev: tab?.media.rev ?? 0 }
+    }
+    case 'mediaPick': {
+      const mode = p['mode'] === 'convert' ? 'convert' : 'download'
+      const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode, p['options'])
+      if (!sel) return { ok: false, error: 'Pick at least one item that can be fetched by address.' }
+      if (!d.prefs.extractNotice) return { ok: false, notice: true, error: EXTRACT_NOTICE }
+      if (!mediaHandler) return { ok: false, error: 'Extraction is not available.' }
+      return mediaHandler(sel)
+    }
+    default:
+      return { ok: false, error: 'Unknown Browser action.' }
+  }
+}
+
+export function initBrowser(h: BrowserHooks): void {
+  hooks = h
+  // Only the window that hosts the Browser (the editor, or its pop-out) may drive it.
+  const refuse = (e: { sender: { id: number } }): void => {
+    if (h.appLocked()) throw new Error('Montage Maker is locked.')
+    const host = h.editor()
+    if (!host || host.isDestroyed() || host.webContents.id !== e.sender.id) throw new Error('This window does not host the Browser.')
+  }
+  // Editor-only: the registry's view and monitor windows can't invoke these (windows.ts), web pages can't invoke anything.
+  guardedHandle('browser:get', async (e) => {
+    refuse(e)
+    await start()
+    if (reopen && !locked && held) {
+      reopen = false
+      const h2 = held
+      held = null
+      openInitial(h2.urls, h2.active)
+    }
+    return snapshot()
+  })
+  guardedHandle('browser:do', async (e, action: unknown, payload: unknown) => {
+    refuse(e)
+    await start()
+    return act(str(action, 40), (payload ?? {}) as Record<string, unknown>)
+  })
+  // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).
+  guardedHandle('browser:bounds', (e, r: unknown, visible: unknown) => {
+    refuse(e)
+    const o = (r ?? {}) as Record<string, unknown>
+    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(20000, v)) : 0)
+    rect = { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }
+    shown = visible === true
+    layout()
+  })
+}

@@ -67,7 +67,7 @@ export interface PreviewState {
 
 const PROXY_IMAGE_EXTS = ['.heic', '.heif', '.tif', '.tiff']
 const ext = (p: string): string => p.slice(p.lastIndexOf('.')).toLowerCase()
-const needsProxy = (m: MediaItem): boolean => m.kind !== 'image' || PROXY_IMAGE_EXTS.includes(ext(m.path))
+export const needsProxy = (m: MediaItem): boolean => m.kind !== 'image' || PROXY_IMAGE_EXTS.includes(ext(m.path))
 
 /** Moving overlay layers the preview plays at once (each keeps one video element). */
 const MAX_LAYER_VIDEOS = 8
@@ -279,6 +279,14 @@ export class PreviewEngine {
     if (e.channel === 'music') return mediaUrl(e.path)
     const url = this.proxies.get(proxyKey({ path: e.path, kind: 'audio' }))
     return url || null
+  }
+
+  /**
+   * The preview copy the editor holds for a file: its url, `false` when none can be made, `undefined` while not ready.
+   * Panel monitors (D3.5) load only what the editor supplies from here (it is the single source of staged urls).
+   */
+  proxyUrl(path: string): string | false | undefined {
+    return this.proxies.get(path)
   }
 
   /** Peak levels for the meters (since the last call). */

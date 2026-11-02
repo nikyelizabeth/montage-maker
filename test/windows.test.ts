@@ -1,0 +1,167 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { DELIVERY, WindowRegistry, deliveryOf, isAppUrl, type Sender } from '../src/main/windows'
+
+const DEV = 'http://localhost:5173'
+const APP_FILE = 'file:///C:/Users/me/AppData/Local/Programs/Montage%20Maker/resources/app.asar/out/renderer/index.html'
+const from = (id: number, over: Partial<Sender> = {}): Sender => ({ id, topFrame: true, url: APP_FILE, ...over })
+
+function setup(): WindowRegistry<string> {
+  const r = new WindowRegistry<string>()
+  r.register(1, 'editor', 'editor')
+  r.register(2, 'worker', 'worker')
+  r.register(3, 'workspace', 'timeline')
+  r.register(4, 'monitor', 'monitor')
+  return r
+}
+
+test('app urls: the dev server origin, or the packaged renderer page', () => {
+  assert.ok(isAppUrl(`${DEV}/index.html#text-worker`, DEV))
+  assert.ok(!isAppUrl('http://localhost:5174/', DEV))
+  assert.ok(!isAppUrl('https://example.com/', DEV))
+  assert.ok(isAppUrl(APP_FILE))
+  assert.ok(isAppUrl(`${APP_FILE}#text-worker`))
+  assert.ok(!isAppUrl('file:///C:/Users/me/Downloads/index.html'))
+  assert.ok(!isAppUrl('https://example.com/renderer/index.html'))
+  assert.ok(!isAppUrl('not a url'))
+})
+
+test('there is one editor, and messages default to it alone', () => {
+  const r = setup()
+  assert.throws(() => r.register(9, 'editor', 'second'))
+  assert.equal(r.editorId(), 1)
+  assert.deepEqual(r.targets('editor'), ['editor'])
+  assert.deepEqual(r.targets('all'), ['editor', 'timeline', 'monitor'])
+  assert.equal(deliveryOf('some:new-channel'), 'editor')
+  assert.equal(deliveryOf('project:flush'), 'editor')
+  assert.equal(deliveryOf('jobs:changed'), 'all')
+  // The hidden worker never receives broadcasts.
+  assert.ok(!r.targets('all').includes('worker'))
+})
+
+test('the editor may invoke anything; views and the worker nothing yet', () => {
+  const r = setup()
+  assert.equal(r.refusal(from(1), 'session:set', 'invoke'), null)
+  assert.equal(r.refusal(from(1), 'security:setPrimary', 'invoke'), null)
+  assert.ok(r.refusal(from(2), 'library:list', 'invoke'))
+  assert.ok(r.refusal(from(3), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(4), 'project:save', 'invoke'))
+})
+
+test('the worker may send only its three messages', () => {
+  const r = setup()
+  for (const c of ['text:ready', 'text:done', 'overlay:done']) assert.equal(r.refusal(from(2), c, 'send'), null)
+  assert.ok(r.refusal(from(2), 'text:openScript', 'send'))
+  assert.ok(r.refusal(from(3), 'text:done', 'send'))
+})
+
+test('unknown senders, sub-frames and foreign pages are refused', () => {
+  const r = setup()
+  assert.ok(r.refusal(from(99), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { topFrame: false }), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { url: 'https://example.com/' }), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { url: '' }), 'session:set', 'invoke'))
+  r.unregister(1)
+  assert.ok(r.refusal(from(1), 'session:set', 'invoke'))
+  assert.equal(r.editorId(), null)
+})
+
+test('everything but the editor is listed for closing', () => {
+  const r = setup()
+  assert.deepEqual(r.others(), ['worker', 'timeline', 'monitor'])
+  assert.deepEqual(r.windows('monitor'), ['monitor'])
+})
+
+test('every channel the main process sends has a delivery entry', () => {
+  const src = readFileSync('src/main/index.ts', 'utf8')
+  const sent = [...src.matchAll(/broadcast\('([^']+)'/g)].map((m) => m[1])
+  assert.ok(sent.length >= 10)
+  for (const c of sent) assert.ok(c in DELIVERY, `${c} has no delivery entry (it would go to the editor only)`)
+})
+
+/** Main-process sources other than the guard and its pure rules (which only mention these names in comments). */
+function mainSources(): { file: string; text: string }[] {
+  const out: { file: string; text: string }[] = []
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (p.endsWith('.ts')) out.push({ file: p.replace(/\\/g, '/'), text: readFileSync(p, 'utf8') })
+    }
+  }
+  walk('src/main')
+  return out.filter((f) => !f.file.endsWith('/ipcGuard.ts') && !f.file.endsWith('/windows.ts'))
+}
+
+test('only ipcGuard touches ipcMain, creates windows or sends to a window directly', () => {
+  for (const { file, text } of mainSources()) {
+    assert.doesNotMatch(text, /\bipcMain\b/, `${file} uses ipcMain; use guardedHandle/guardedOn`)
+    assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
+  }
+})
+
+test('web pages: only browser.ts makes WebContentsViews, and none gets a preload, node or the default session', () => {
+  for (const { file, text } of mainSources()) {
+    if (file.endsWith('/browser.ts')) continue
+    assert.doesNotMatch(text, /new WebContentsView\(/, `${file} makes a web view; only browser.ts may (isolated session, no preload)`)
+  }
+  const src = readFileSync('src/main/browser.ts', 'utf8')
+  const prefs = src.slice(src.indexOf('new WebContentsView('), src.indexOf('const tab: Tab'))
+  assert.doesNotMatch(prefs, /preload:/)
+  assert.match(prefs, /sandbox: true/)
+  assert.match(prefs, /nodeIntegration: false/)
+  assert.match(prefs, /contextIsolation: true/)
+  assert.match(prefs, /session: browserSession\(\)/)
+  assert.doesNotMatch(src, /defaultSession/)
+  assert.match(src, /setPermissionRequestHandler[^]*cb\(false\)/)
+  assert.equal(deliveryOf('browser:state'), 'editor')
+})
+
+test('replication: views get the editor’s messages, and may only ask for a snapshot', () => {
+  const r = setup()
+  assert.equal(deliveryOf('replica:message'), 'views')
+  assert.deepEqual(r.targets('views'), ['timeline', 'monitor'], 'the editor does not get its own publication')
+  assert.equal(deliveryOf('replica:resync'), 'editor')
+  assert.equal(deliveryOf('replica:views'), 'editor')
+  assert.equal(r.refusal(from(3), 'replica:request', 'send'), null)
+  assert.equal(r.refusal(from(4), 'replica:request', 'send'), null)
+  // D3.3b: intents go view to editor only; results and mutating channels stay out of a view's reach.
+  assert.equal(deliveryOf('replica:intent'), 'editor')
+  assert.equal(deliveryOf('replica:result'), 'views')
+  assert.equal(r.refusal(from(3), 'replica:intent', 'send'), null)
+  assert.ok(r.refusal(from(2), 'replica:intent', 'send'), 'the worker cannot send intents')
+  assert.ok(r.refusal(from(3), 'replica:resultTo', 'send'), 'a view cannot answer intents')
+  assert.ok(r.refusal(from(3), 'session:set', 'invoke') && r.refusal(from(3), 'project:save', 'invoke'), 'mutating channels stay editor-only')
+  assert.ok(r.refusal(from(3), 'replica:publish', 'send'), 'a view cannot publish')
+  assert.ok(r.refusal(from(3), 'replica:snapshotTo', 'send'))
+  assert.ok(r.refusal(from(2), 'replica:request', 'send'), 'nor can the worker')
+  assert.equal(r.refusal(from(1), 'replica:publish', 'send'), null)
+})
+
+test('workspace channels are editor-only (D3.4)', () => {
+  const r = setup()
+  for (const ch of ['workspace:popOut', 'workspace:dock', 'workspace:dockAll', 'workspace:reset', 'workspace:state', 'workspace:projectLoaded']) {
+    assert.equal(r.refusal(from(1), ch, 'invoke'), null, `${ch}: editor`)
+    assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: a view may not`)
+    assert.ok(r.refusal(from(2), ch, 'invoke'), `${ch}: nor the worker`)
+  }
+  assert.equal(deliveryOf('workspace:state'), 'editor')
+})
+
+test('shared UI state (D3.6): views read from the editor and send intents; the editor-only channels stay closed to them', () => {
+  const r = setup()
+  assert.equal(deliveryOf('ui:message'), 'views')
+  assert.equal(deliveryOf('ui:intent'), 'editor')
+  assert.equal(r.refusal(from(3), 'ui:intent', 'send'), null)
+  assert.equal(r.refusal(from(3), 'ui:focusEditor', 'send'), null)
+  assert.ok(r.refusal(from(4), 'ui:intent', 'send'), 'a monitor sends no intents')
+  assert.ok(r.refusal(from(2), 'ui:intent', 'send'), 'nor does the worker')
+  for (const ch of ['ui:publish', 'ui:snapshotTo']) assert.ok(r.refusal(from(3), ch, 'send'), `${ch}: a view cannot publish state`)
+  assert.equal(r.refusal(from(1), 'ui:publish', 'send'), null)
+  // What panels read and ask for is listed; project, settings, library, key and protection changes are not.
+  for (const ch of ['media:thumbnail', 'media:pickFiles', 'jobs:cancel', 'perf:hardware', 'library:snapshot']) assert.equal(r.refusal(from(3), ch, 'invoke'), null, ch)
+  for (const ch of ['session:set', 'project:save', 'settings:set', 'security:lock', 'library:op', 'library:protectLock', 'jobs:addRender', 'jobs:addConvert', 'scan:start', 'media:relink']) assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: editor only`)
+})

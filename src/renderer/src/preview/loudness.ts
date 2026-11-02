@@ -24,6 +24,20 @@ export const loudnessState = (): { running: boolean; error: string | null } => (
 /** Changes whenever a measurement starts, ends or fails (a snapshot for `useSyncExternalStore`). */
 export const loudnessVersion = (): number => version
 
+/** What the editor has measured, for the pop-out windows (D3.6). */
+export function loudnessSnapshot(): { running: boolean; error: string | null; measured: Record<string, number | null> } {
+  return { running: running !== null, error: lastError, measured: Object.fromEntries(measured) }
+}
+
+/** A pop-out window follows the editor's measurements. */
+export function mirrorLoudness(s: { running: boolean; error: string | null; measured: Record<string, number | null> }): void {
+  measured.clear()
+  for (const [k, v] of Object.entries(s.measured)) measured.set(k, v)
+  running = s.running ? 'running' : null
+  lastError = s.error
+  emit()
+}
+
 export function onLoudness(l: () => void): () => void {
   listeners.add(l)
   return () => listeners.delete(l)

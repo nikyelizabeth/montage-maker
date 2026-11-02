@@ -8,6 +8,7 @@ import {
   folderPath,
   groupByMonth,
   queryAssets,
+  sourceText,
   usesOf,
   type AssetKind,
   type AssetView,
@@ -20,6 +21,7 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
+import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
@@ -40,7 +42,9 @@ import {
   ProtectSetupDialog,
   ProtectUnlockDialog
 } from './ProtectionDialogs'
-import { Thumb } from './Thumb'
+import { Thumb, refreshThumb } from './Thumb'
+import { lastCapture } from '../preview/capture'
+import { openThumbnailDialog } from '../store/thumbDialog'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -373,6 +377,28 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     }
   }
 
+  /** Custom thumbnails for the selected items (locked items and protection rules are enforced in the main process). */
+  const setThumbs = async (how: 'capture' | 'file' | 'reset'): Promise<void> => {
+    const items = sel().filter((a) => a.src)
+    if (!items.length) return onNotice('Nothing to change: the selected items are locked.')
+    const cap = lastCapture()
+    if (how === 'capture' && !cap) return onNotice('Capture a frame first: use the camera button under the preview.')
+    let done = 0
+    try {
+      for (const a of items) {
+        if (how === 'capture') await window.api.setThumbnail(a.src, cap!.png, cap!.sourceProtected)
+        else if (how === 'reset') await window.api.resetThumbnail(a.src)
+        else if (!(await window.api.setThumbnailFromFile(a.src))) return
+        refreshThumb(a.src)
+        done++
+      }
+      onNotice(how === 'reset' ? 'Thumbnail reset.' : `Thumbnail set for ${done} item${done === 1 ? '' : 's'}.`)
+    } catch (err) {
+      if (done) onNotice(`Thumbnail set for ${done}, then: ${errText(err)}`)
+      else onNotice(errText(err))
+    }
+  }
+
   const accept = picker?.accept ?? (() => true)
   const pickable = (): AssetView[] => sel().filter(accept)
 
@@ -398,6 +424,42 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         const t = await askText('Library title (empty shows the file name)', selection.count === 1 ? (sel()[0]?.title ?? '') : '')
         if (t !== null) void op({ op: 'setTitle', ids: selection.ids(), title: t })
       }
+    },
+    ...(selection.count === 1
+      ? [
+          {
+            label: sel()[0]?.source ? 'Edit or remove download source…' : 'Add download source…',
+            title: 'Where this item was downloaded from (the page address without its query, shown in the details). In an encrypted folder it stays inside the protected index of that folder. Removing it does not touch the file.',
+            onSelect: async () => {
+              const a = sel()[0]
+              if (!a) return
+              const page = await askText('Page address it came from. Only the site and a shortened path are kept: the part after ? or #, and long or token-like parts of the path (shown as …), are never stored. Empty removes the source.', a.source ? (redactedPageAddress(a.source.page) ?? '') : '')
+              if (page === null) return
+              const title = page.trim() ? await askText('Page title (optional)', a.source?.title ?? '') : ''
+              if (title === null) return
+              void op({ op: 'setSource', ids: [a.id], page, title })
+            }
+          }
+        ]
+      : []),
+    {
+      label: 'Thumbnail',
+      title: 'Choose the picture this item shows in the Library (the file itself and other apps are not affected)',
+      items: [
+        {
+          label: 'Use captured preview frame',
+          title: 'Uses the frame captured with the camera button under the preview. Frames from protected media only go to protected items.',
+          onSelect: () => void setThumbs('capture')
+        },
+        {
+          label: 'Choose, frame and crop…',
+          title: 'Pick a frame from the captured preview, project media or a file (a video lets you choose the frame), crop and reposition it, then apply',
+          disabled: !sel().some((a) => a.src),
+          onSelect: () => openThumbnailDialog({ target: { kind: 'items', files: sel().filter((a) => a.src).map((a) => a.src) } })
+        },
+        { label: 'Choose a picture or video frame…', title: 'Pick a photo, GIF or video; a video or GIF gives its first frame', onSelect: () => void setThumbs('file') },
+        { label: 'Reset to automatic thumbnail', onSelect: () => void setThumbs('reset') }
+      ]
     },
     { separator: true, label: '' },
     {
@@ -848,6 +910,13 @@ function Sidebar({
     return c
   }, [lib.assets])
   const key = placeKey(place)
+  // Folder picture (spec 25): the first picture-bearing, present item filed directly in each folder. Protected items
+  // follow the usual rules (the Thumb shows nothing while their area is locked, and never plain pictures of them).
+  const folderPic = useMemo(() => {
+    const m = new Map<string, AssetView>()
+    for (const a of lib.assets) if (a.folderId && !a.missing && (a.kind === 'image' || a.kind === 'video' || a.kind === 'gif') && !m.has(a.folderId)) m.set(a.folderId, a)
+    return m
+  }, [lib.assets])
 
   const dropProps = (target: string, onIds: (ids: string[]) => void): React.HTMLAttributes<HTMLElement> => ({
     onDragOver: (e) => {
@@ -866,7 +935,7 @@ function Sidebar({
     }
   })
 
-  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string): React.JSX.Element => (
+  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string, pic?: AssetView): React.JSX.Element => (
     <button
       key={placeKey(p)}
       className={`lib-place ${key === placeKey(p) ? 'active' : ''} ${dropOn === placeKey(p) ? 'drop-on' : ''}`}
@@ -875,6 +944,11 @@ function Sidebar({
       onClick={() => onPlace(p)}
       {...extra}
     >
+      {pic && (
+        <span className="lib-folder-pic" aria-hidden>
+          <Thumb file={pic.src} kind={pic.kind === 'audio' ? 'image' : pic.kind} />
+        </span>
+      )}
       <span className="lib-place-label">{label}</span>
       {count != null && <span className="muted small">{count.toLocaleString()}</span>}
     </button>
@@ -908,7 +982,8 @@ function Sidebar({
               ? `${PROTECTION_STATE_LABEL.unlocked}, with its own password: files imported here are kept as encrypted copies`
               : f.domain
                 ? `${f.protection === 'inherit' ? PROTECTION_STATE_LABEL.inherited : PROTECTION_STATE_LABEL.unlocked}: files imported here are kept as encrypted copies`
-                : 'Drop items here to move them into this folder'
+                : 'Drop items here to move them into this folder',
+            folderPic.get(f.id)
           )}
           <Menu
             label="⋯"
@@ -1171,7 +1246,7 @@ interface ItemHandlers {
 }
 
 const tipOf = (a: AssetView): string =>
-  [assetTitle(a), `File: ${a.originalName}`, whereOf(a), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
+  [assetTitle(a), `File: ${a.originalName}`, whereOf(a), sourceText(a.source), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
 
 const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers }) {
   return (
@@ -1262,7 +1337,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
             {a.captureDate ? '' : ' (file)'}
           </span>
           <span>{a.missing ? 'Missing' : PREP_LABEL[a.prep]}</span>
-          <span className="lib-row-where">{whereOf(a)}</span>
+          <span className="lib-row-where" title={sourceText(a.source) || undefined}>{whereOf(a)}</span>
         </>
       ) : (
         <span className="muted small">
@@ -1742,7 +1817,7 @@ function DuplicatesDialog({
                             {assetTitle(a)}
                             {a.title && <span className="muted small"> ({a.originalName})</span>}
                           </td>
-                          <td className="muted small" title={whereOf(a)}>
+                          <td className="muted small" title={[whereOf(a), sourceText(a.source)].filter(Boolean).join(' · ')}>
                             {whereOf(a)}
                           </td>
                           <td className="muted small">{a.domain ? 'Protected' : 'Unencrypted'}</td>

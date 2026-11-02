@@ -3,12 +3,13 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
+import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser'
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
@@ -17,6 +18,8 @@ export const renderCacheDir = (): string => path.join(userDir(), 'render-cache')
 export const proxiesDir = (): string => path.join(userDir(), 'proxies')
 const plainPath = (name: AppFile): string => path.join(userDir(), `${name}.json`)
 const encPath = (name: AppFile): string => path.join(userDir(), `${name}.enc`)
+/** Saved Browser passwords (D5): deliberately not an AppFile, so backups, encryption sweeps and exports never touch it. */
+export const PASSWORDS_FILE = 'browser-passwords.bin'
 const indexPath = (): string => path.join(userDir(), 'wipe-index.bin')
 
 export class LockedError extends Error {
@@ -258,8 +261,10 @@ export async function dirUsage(dir: string): Promise<{ bytes: number; files: num
   return { bytes, files }
 }
 
+/** Clears the automatic thumbnails; pictures the user chose (custom-*) stay. */
 export async function clearThumbnails(): Promise<void> {
-  await rm(thumbsDir(), { recursive: true, force: true }).catch(() => {})
+  const names = await readdir(thumbsDir()).catch(() => [] as string[])
+  for (const n of names) if (!n.startsWith(CUSTOM_THUMB_PREFIX)) await rm(path.join(thumbsDir(), n), { recursive: true, force: true }).catch(() => {})
 }
 
 export async function clearBackups(): Promise<void> {
@@ -276,4 +281,5 @@ export async function removeAppData(): Promise<void> {
   await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(proxiesDir(), { recursive: true, force: true })
   await rm(indexPath(), { force: true })
+  await rm(path.join(userDir(), PASSWORDS_FILE), { force: true })
 }

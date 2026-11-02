@@ -40,6 +40,7 @@ import {
   type JobEstimate,
   type JobMeasurement,
   type JobProblem,
+  type JobStatus,
   type JobSummary,
   type LibraryOutput,
   type RenderBatch,
@@ -120,6 +121,11 @@ const sealedCopies = new WeakMap<Project, string>()
 
 /** What is saved of a job: a project with its own password is only ever written sealed. */
 function forDisk(j: Job): Job {
+  // A finished job no longer needs the page record it carried for the Library item (the item's own index holds it).
+  if (j.library?.source && (j.status === 'done' || j.status === 'cancelled')) {
+    const { source: _gone, ...lib } = j.library
+    return { ...j, library: lib } as Job
+  }
   if (j.type !== 'render' || !j.protectedBy || j.sealed) return j
   const { projectFile, ...rest } = j
   let sealed = sealedCopies.get(j.project)
@@ -368,6 +374,7 @@ export const jobsRunning = (): boolean => jobs.some((j) => j.status === 'running
 /** Summaries, with each queued export's waiting time: the queue runs one job at a time, in order. */
 export function listJobs(): JobSummary[] {
   const out = jobs.map(summarize)
+  const own = out.length
   const ahead = { low: 0, mid: 0, high: 0 }
   let known = true
   const now = Date.now()
@@ -393,7 +400,57 @@ export function listJobs(): JobSummary[] {
       ahead.high += left.high
     } else known = false
   })
-  return out
+  return out.slice(0, own).concat(external.flatMap((e) => e.list()))
+}
+
+/**
+ * Jobs that are not part of the one-at-a-time queue (extraction downloads, D7) register here: they are listed with the
+ * others and answer the same controls, but never wait for or block an export.
+ */
+export interface ExternalJobs {
+  list: () => JobSummary[]
+  pause: (id: string) => boolean
+  resume: (id: string) => boolean
+  cancel: (id: string) => boolean
+  retry: (id: string) => boolean
+  /** Removes finished records among `ids`; returns how many. */
+  remove: (ids: string[]) => number
+  archive: (ids: string[], on: boolean) => number
+  finishedIds: () => string[]
+  /** Library areas are locking: jobs saving into them stop. */
+  lockDomains: (domains: Set<string>) => void
+  lockPaused: () => number
+}
+const external: ExternalJobs[] = []
+export function registerExternalJobs(e: ExternalJobs): void {
+  external.push(e)
+}
+/** Lets an external job source refresh the Jobs list. */
+export const notifyJobs = (): void => notify()
+
+/** What an external job needs to know about a queued Convert job. */
+export function jobBrief(id: string): { status: JobStatus; done: number; total: number; failed: number; error?: string } | null {
+  const j = jobs.find((x) => x.id === id)
+  if (!j || j.type === 'render') return null
+  const s = summarizeJob(j)
+  return { status: j.status, done: s.done, total: s.total, failed: s.failed, error: j.error }
+}
+/** True once the saved job list has been read (it can't be while the app is locked). */
+export const jobsLoaded = (): boolean => loaded
+
+/** Local files and folders the saved Convert and Split jobs still need (inputs, outputs, temporary output folders). */
+export function referencedPaths(): string[] {
+  const out: string[] = []
+  for (const j of jobs) {
+    if (j.type === 'render' || j.status === 'done' || j.status === 'cancelled') continue
+    for (const u of j.units) out.push('src' in u ? u.src : '', u.out)
+    if (j.library?.temp) out.push(j.library.temp)
+  }
+  return out.filter(Boolean)
+}
+const watchers = new Set<() => void>()
+export function watchJobs(fn: () => void): void {
+  watchers.add(fn)
 }
 
 /** Batched so thousands of unit completions don't flood the renderer. */
@@ -402,6 +459,7 @@ function notify(): void {
   notifyTimer = setTimeout(() => {
     notifyTimer = undefined
     onChange(listJobs())
+    for (const w of watchers) w()
   }, 250)
 }
 
@@ -892,6 +950,7 @@ export async function changeJobOutputDir(id: string, dir: string): Promise<void>
 // ---------- controls ----------
 
 export function pauseJob(id: string): void {
+  if (external.some((e) => e.pause(id))) return
   const job = jobs.find((j) => j.id === id)
   if (job && (job.status === 'running' || job.status === 'queued')) {
     job.status = 'paused'
@@ -903,6 +962,7 @@ export function pauseJob(id: string): void {
 }
 
 export async function resumeJob(id: string): Promise<void> {
+  if (external.some((e) => e.resume(id))) return
   const job = jobs.find((j) => j.id === id)
   if (job && (job.status === 'paused' || job.status === 'failed')) {
     const locked = await lockedReason(job)
@@ -924,6 +984,7 @@ export async function resumeJob(id: string): Promise<void> {
 }
 
 export async function cancelJob(id: string): Promise<void> {
+  if (external.some((e) => e.cancel(id))) return
   const job = jobs.find((j) => j.id === id)
   if (!job || job.status === 'done' || job.status === 'cancelled') return
   job.status = 'cancelled'
@@ -933,6 +994,7 @@ export async function cancelJob(id: string): Promise<void> {
 }
 
 export function retryJob(id: string): void {
+  if (external.some((e) => e.retry(id))) return
   const job = jobs.find((j) => j.id === id)
   if (!job) return
   if (job.type === 'convert' || job.type === 'split') {
@@ -958,6 +1020,11 @@ export function removeJob(id: string): void {
 
 /** Takes records out of the list (finished files stay where they were saved). Active jobs are never removed. */
 export function removeJobs(ids: string[]): number {
+  const ext = external.reduce((n, e) => n + e.remove(ids), 0)
+  return ext + removeQueueJobs(ids)
+}
+
+function removeQueueJobs(ids: string[]): number {
   const want = new Set(bulkTargets(jobs.map(cleanupFacts), ids, 'remove').ok)
   if (running) want.delete(running.id)
   if (!want.size) return 0
@@ -973,14 +1040,14 @@ export function removeJobs(ids: string[]): number {
 /** Archives (or restores) finished, failed and cancelled jobs; returns how many changed. */
 export function archiveJobs(ids: string[], on: boolean): number {
   const want = new Set(ids)
-  let n = 0
+  let n = external.reduce((k, e) => k + e.archive(ids, on), 0)
   const now = Date.now()
   for (const j of jobs) if (want.has(j.id) && setArchived(j, on, now)) n++
   if (n) changed()
   return n
 }
 
-export const archiveAllFinished = (): number => archiveJobs(finishedInList(jobs), true)
+export const archiveAllFinished = (): number => archiveJobs([...finishedInList(jobs), ...external.flatMap((e) => e.finishedIds())], true)
 
 /** Clear archive: removes the archived records only; no file is touched. */
 export const clearArchive = (): number => removeJobs(jobs.filter((j) => j.archivedAt).map((j) => j.id))
@@ -1782,6 +1849,7 @@ export const isLegacyExport = (id: string): boolean => jobs.some((j) => j.id ===
 export async function pauseJobsReading(assetIds: Set<string>, domains: Set<string> = new Set()): Promise<void> {
   // Jobs saving into the area too: their outputs wait in its staging, which the lock removes.
   const reads = (j: Job): boolean => protectedInputs(j).some((p) => assetIds.has(protectedId(p) ?? '')) || (!!j.library?.domain && domains.has(j.library.domain))
+  for (const e of external) e.lockDomains(domains)
   const hit = jobs.filter((j) => (j.status === 'running' || j.status === 'queued' || j.status === 'paused') && reads(j))
   if (!hit.length) return
   for (const j of hit) {
@@ -1801,7 +1869,7 @@ export async function pauseJobsReading(assetIds: Set<string>, domains: Set<strin
   }
 }
 
-export const lockPausedCount = (): number => jobs.filter((j) => j.status === 'paused' && j.lockPaused).length
+export const lockPausedCount = (): number => jobs.filter((j) => j.status === 'paused' && j.lockPaused).length + external.reduce((n, e) => n + e.lockPaused(), 0)
 
 /** A render is running, about to, or paused part-way; its cached segments must stay put. */
 export function renderActive(): boolean {

@@ -76,9 +76,9 @@ test('the saved draft keeps only known choices (nothing typed into a password fi
 
 test('new installs get the setup, existing ones the introduction, and neither once finished or skipped', () => {
   assert.equal(startupPrompt(initialSetup('new')), 'setup')
-  assert.equal(startupPrompt({ ...initialSetup('new'), status: 'started', step: 2 }), 'setup')
+  assert.equal(startupPrompt({ ...initialSetup('new'), status: 'started', step: 2 }), null)
   assert.equal(startupPrompt(normalizeSetup(undefined, null)), 'intro')
-  assert.equal(startupPrompt({ ...initialSetup('existing'), status: 'started' }), 'setup')
+  assert.equal(startupPrompt({ ...initialSetup('existing'), status: 'started' }), null)
   assert.equal(startupPrompt({ ...initialSetup('new'), status: 'done' }), null)
   assert.equal(startupPrompt({ ...initialSetup('existing'), status: 'skipped' }), null)
   assert.equal(normalizeSetup({ kind: 'new', status: 'started', step: 99 }, null).step, 6)

@@ -137,10 +137,15 @@ export function normalizeSetup(raw: unknown, base: SetupDraft | null): SetupStat
   return out
 }
 
-/** Whether the setup (new install) or the introduction (existing install) opens by itself at start-up. */
+/**
+ * Whether the setup (new install) or the introduction (existing install) opens by itself at start-up. Only a
+ * setup nobody has touched asks, and only once: closing it part-way, skipping or finishing never brings it back
+ * by itself (Settings → Setup… continues where it stopped).
+ */
 export function startupPrompt(s: SetupState | undefined): 'setup' | 'intro' | null {
   if (!s || s.status === 'done' || s.status === 'skipped') return null
-  return s.kind === 'new' ? 'setup' : s.status === 'pending' ? 'intro' : 'setup'
+  if (s.status === 'started') return null
+  return s.kind === 'new' ? 'setup' : 'intro'
 }
 
 /** A draft that changes nothing: the current settings. */
