@@ -44,6 +44,8 @@ interface Card {
 export interface PanelActions {
   /** Shows the Layout and panels settings of a panel (index in the recipe). */
   onPanelSettings?: (index: number) => void
+  /** Opens "Add files to panel N…" for a panel (index in the recipe). */
+  onAddToPanel?: (index: number) => void
   /** Why a project item can't be put into a clip right now (missing, locked), or null. */
   mediaProblem?: (m: MediaItem) => string | null
   /** Leaves focus mode before opening a settings section. */
@@ -466,6 +468,17 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             >
               Panel settings <span className="muted small">(panel {panelNo})</span>
             </button>
+            {actions.onAddToPanel && !hit.scene.card && (
+              <button
+                title={`Give panel ${panelNo} more files to draw its clips from: project media, files from disk, or (by right-click) Library items. Clips already placed stay unless you rebuild the panel.`}
+                onClick={() => {
+                  setCard(null)
+                  actions.onAddToPanel?.(hit.panel.index)
+                }}
+              >
+                Add files to panel {panelNo}…
+              </button>
+            )}
             <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
               Scene layout <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : sceneName(p, hit.sceneIndex).toLowerCase()})</span>
             </button>

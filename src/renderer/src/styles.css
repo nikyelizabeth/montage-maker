@@ -3011,6 +3011,42 @@ input.narrow {
   text-align: left;
 }
 
+/* A panel's own files (Panel settings) and "Add files to panel N…" (task T22). */
+.panel-media {
+  margin: 4px 0 10px;
+}
+.panel-media > .row {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.panel-media .panel-card-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.panel-media .panel-card-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-media .panel-card-list button {
+  width: auto;
+  flex: none;
+  padding: 0 6px;
+}
+.panel-add {
+  max-width: 560px;
+}
+.panel-add .assign-modes {
+  margin: 8px 0;
+}
+.panel-add-media .panel-card-list {
+  margin-top: 4px;
+}
+
 /* ---- Titles and text ---- */
 .safe-area {
   position: absolute;

@@ -18,6 +18,8 @@ interface Props {
   panels: PanelConfig[]
   timeline: Timeline
   selected: number
+  /** The selected panel's own files (list, add, rebuild); shown when it plays its own media. */
+  mediaList?: React.ReactNode
   presets: LayoutPreset[]
   onSelect: (panel: number) => void
   onSettings: (patch: Partial<RenderSettings>) => void
@@ -112,6 +114,7 @@ export function PanelsPanel({
   panels,
   timeline,
   selected,
+  mediaList,
   presets,
   onSelect,
   onSettings,
@@ -288,6 +291,7 @@ export function PanelsPanel({
           </>
         ) : (
           <>
+            {!auto && mediaList}
             <label className="field">
               <span>Photos</span>
               <OptNum

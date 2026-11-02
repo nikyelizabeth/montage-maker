@@ -37,6 +37,11 @@ import { LockScreen } from './components/LockScreen'
 import { SecurityDialog } from './components/SecurityDialog'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
+import { PanelAddDialog, type PanelAddChoice } from './components/PanelAddDialog'
+import { PanelMediaList } from './components/PanelMediaList'
+import { addFilesToPanel, panelAddKey, rebuildPanelNow } from './store/panelMedia'
+import { panelAddRefusal, type PanelAddMode } from '../../shared/montage/panelAdd'
+import { normalizePanels } from '../../shared/project'
 import { TitlesDialog } from './components/TitlesDialog'
 import { renameAdded } from './store/titles'
 import { AudioPanel } from './components/AudioPanel'
@@ -127,6 +132,22 @@ interface AssignRequest {
   title: string
 }
 
+/** "Add files to panel N…" (task T22): the panel and what to start with. */
+interface PanelAddRequest {
+  panel: number
+  ids?: string[]
+  assets?: AssetView[]
+}
+
+/** Files read from disk for one panel: where they go, and whether the panel is rebuilt when reading is done. */
+interface ScanTarget {
+  panel: number
+  mode: PanelAddMode
+  rebuild: boolean
+  /** Undo key shared with the rest of the same add. */
+  key: string
+}
+
 const RENAME_TIP =
   'Rename the project (F2). A saved project’s file is renamed in its folder; rename it again to undo. Exports already made keep their names.'
 
@@ -152,8 +173,9 @@ export default function App(): React.JSX.Element {
   const { media, audio, panels } = project
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
+  const [panelAdd, setPanelAdd] = useState<PanelAddRequest | null>(null)
   const [scan, setScan] = useState<ScanProgress | null>(null)
-  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[] }>({ id: 0, newIds: [] })
+  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[]; target?: ScanTarget }>({ id: 0, newIds: [] })
   /** Files the last scan added, until they are titled or the offer is dismissed. */
   const [added, setAdded] = useState<{ media: string[]; audio: string[]; open: boolean } | null>(null)
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
@@ -565,7 +587,12 @@ export default function App(): React.JSX.Element {
       if (p.scanId !== scanRef.current.id) return
       if (p.media.length) scanRef.current.newIds.push(...p.media.map((m) => m.id))
       if (p.audio.length) (scanRef.current.newAudio ??= []).push(...p.audio.map((t) => t.id))
-      if (p.media.length || p.audio.length) {
+      const target = scanRef.current.target
+      if (target && p.media.length) {
+        // Files read for one panel: the whole add (its project items, the files, the rebuild) is one undo step.
+        addFilesToPanel({ panel: target.panel, ids: [], added: p.media, mode: target.mode, rebuild: false }, target.key)
+        if (p.audio.length) store.edit('Add files', (d) => void (d.audio = castDraft(store.getState().project.audio.concat(p.audio))), { coalesce: target.key, sticky: true })
+      } else if (p.media.length || p.audio.length) {
         // All pages of one scan are one undo step.
         store.edit(
           'Add files',
@@ -582,13 +609,15 @@ export default function App(): React.JSX.Element {
       if (s.scanId !== scanRef.current.id) return
       const ids = scanRef.current.newIds
       const newAudio = scanRef.current.newAudio ?? []
+      const target = scanRef.current.target
       scanRef.current = { id: 0, newIds: [] }
+      if (target?.rebuild) rebuildPanelNow(target.panel, target.key)
       setScan(null)
       setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
-      setNotice(parts.join(', '))
-      if (layoutRef.current > 1 && ids.length > 0) {
+      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : ''))
+      if (!target && layoutRef.current > 1 && ids.length > 0) {
         setAssign({ ids, title: `Add ${ids.length.toLocaleString()} new items to panels` })
       }
     })
@@ -599,12 +628,12 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  const importPaths = useCallback(async (paths: string[], recursive = true) => {
+  const importPaths = useCallback(async (paths: string[], recursive = true, target?: ScanTarget) => {
     if (paths.length === 0) return
     if (scanRef.current.id) await window.api.cancelScan(scanRef.current.id)
-    scanRef.current = { id: -1, newIds: [] }
+    scanRef.current = { id: -1, newIds: [], target }
     const id = await window.api.startScan(paths, recursive)
-    scanRef.current = { id, newIds: [] }
+    scanRef.current = { id, newIds: [], target }
     setScan({ scanId: id, found: 0, probed: 0, cached: 0, added: 0, skipped: 0, failed: 0, done: false, elapsed: 0 })
   }, [])
 
@@ -715,6 +744,35 @@ export default function App(): React.JSX.Element {
       }
     })
   }, [])
+
+  /** Opens "Add files to panel N…", or says why that panel can't take files of its own. */
+  const openPanelAdd = useCallback((panel: number, start: Omit<PanelAddRequest, 'panel'> = {}) => {
+    if (projectLockRef.current) return setNotice('The project is locked. Unlock it (Montage tab) before adding files to a panel.')
+    const why = panelAddRefusal(store.getState().project, panel)
+    if (why) return setNotice(why)
+    setPanelAdd({ panel, ...start })
+  }, [])
+
+  const applyPanelAdd = (req: PanelAddRequest, c: PanelAddChoice): void => {
+    setPanelAdd(null)
+    const key = `${panelAddKey(req.panel)}:${Date.now()}`
+    // Locked Library items have no source and are refused; protected ones use their mmlib: source.
+    const added = c.assets.map(assetToMedia).filter((m): m is MediaItem => !!m)
+    const fromDisk = c.paths.length > 0
+    if (c.ids.length || added.length) {
+      addFilesToPanel({ panel: req.panel, ids: c.ids, added, mode: c.mode, rebuild: c.rebuild && !fromDisk }, key)
+      if (added.length) {
+        void window.api.library.op({ op: 'touch', ids: c.assets.map((a) => a.id) })
+        void window.api.library.prioritize(c.assets.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
+      }
+    }
+    if (fromDisk) void importPaths(c.paths, false, { panel: req.panel, mode: c.mode, rebuild: c.rebuild, key })
+    const n = c.ids.length + added.length
+    if (n)
+      setNotice(
+        `Gave ${n.toLocaleString()} item${n === 1 ? '' : 's'} to panel ${req.panel + 1}${fromDisk ? '; reading the files from disk' : ''}. ${c.rebuild ? 'The panel is rebuilt with them.' : 'Clips already placed stay; the files join the panel for clips made from now on.'}`
+      )
+  }
 
   const applyAssign = (targets: number[], mode: AssignMode): void => {
     if (!assign) return
@@ -1034,6 +1092,7 @@ export default function App(): React.JSX.Element {
         onImport={importPaths}
         onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
         onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
+        onAddToPanel={(ids, panel) => openPanelAdd(panel, { ids })}
         onRelink={(ids) => void startRelink(ids)}
         onFromLibrary={() =>
           setPicker({
@@ -1068,7 +1127,17 @@ export default function App(): React.JSX.Element {
         }
       />
     ),
-    preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} onPanelSettings={setSelectedPanel} mediaProblem={mediaProblem} />,
+    preview: (
+      <PreviewPlayer
+        project={project}
+        focus={focusPreview}
+        onFocus={setFocusPreview}
+        onPanelSettings={setSelectedPanel}
+        onAddToPanel={(panel) => openPanelAdd(panel)}
+        mediaProblem={mediaProblem}
+      />
+    ),
+    panelMedia: (panel) => <PanelMediaList project={project} panel={panel} onAdd={() => openPanelAdd(panel)} />,
     selectedPanel,
     onSelectPanel: setSelectedPanel,
     onRender: updateRender,
@@ -1174,6 +1243,8 @@ export default function App(): React.JSX.Element {
           prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
           onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
           onAddToProject={(assets) => addAssets(assets)}
+          panelCount={r.autoLayout?.enabled ? 0 : r.layout}
+          onAddToPanel={(assets, panel) => openPanelAdd(panel, { assets })}
           onNotice={setNotice}
           projectFiles={projectFiles}
           onUseOneFile={useOneFile}
@@ -1306,6 +1377,18 @@ export default function App(): React.JSX.Element {
           title={assign.title}
           onApply={applyAssign}
           onClose={() => setAssign(null)}
+        />
+      )}
+      {panelAdd && (
+        <PanelAddDialog
+          panel={panelAdd.panel}
+          cfg={normalizePanels(panels, panelAdd.panel + 1)[panelAdd.panel]}
+          media={media}
+          ids={panelAdd.ids}
+          assets={panelAdd.assets}
+          mediaProblem={mediaProblem}
+          onApply={(c) => applyPanelAdd(panelAdd, c)}
+          onClose={() => setPanelAdd(null)}
         />
       )}
       {relinkMatches && (

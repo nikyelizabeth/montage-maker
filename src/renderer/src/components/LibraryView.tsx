@@ -30,6 +30,7 @@ import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
 import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
 import { Menu, type MenuItem } from './Menu'
+import { ContextMenu } from './ContextMenu'
 import {
   ChangePasswordDialog,
   InterruptedImport,
@@ -56,6 +57,9 @@ interface Props {
   prefs: LibraryPrefs
   onPrefs: (p: LibraryPrefs) => void
   onAddToProject?: (assets: AssetView[]) => void
+  /** Panels of the open project's fixed layout ("Add to panel N…"); 0 hides it. */
+  panelCount?: number
+  onAddToPanel?: (assets: AssetView[], panel: number) => void
   onNotice: (msg: string) => void
   picker?: LibraryPicker
   /** Paths of the files the open project uses (for finding identical ones). */
@@ -105,7 +109,7 @@ interface PromptState {
   resolve: (v: string | null) => void
 }
 
-export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, projectFiles, onUseOneFile, favorites = [] }: Props): React.JSX.Element {
+export function LibraryView({ prefs, onPrefs, onAddToProject, panelCount, onAddToPanel, onNotice, picker, projectFiles, onUseOneFile, favorites = [] }: Props): React.JSX.Element {
   const lib = useLibrary()
   const { running, last } = useImports()
   const [promptState, setPrompt] = useState<PromptState | null>(null)
@@ -136,6 +140,8 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, onNotice, picker, 
         prefs={prefs}
         onPrefs={onPrefs}
         onAddToProject={onAddToProject}
+        panelCount={panelCount}
+        onAddToPanel={onAddToPanel}
         onNotice={onNotice}
         picker={picker}
         running={running}
@@ -226,7 +232,7 @@ interface BrowserProps extends Omit<Props, 'onNotice'> {
   last: ReturnType<typeof useImports>['last']
 }
 
-function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
+function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToPanel, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
@@ -319,8 +325,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
 
   const live = useRef({ selection, list })
   live.current = { selection, list }
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; assets: AssetView[] } | null>(null)
+  const canPanel = !picker && !!onAddToPanel && panelCount > 0
   const handlers = useMemo(
     () => ({
+      menu: (e: React.MouseEvent, id: string) => {
+        if (!canPanel && !onAddToProject) return
+        e.preventDefault()
+        const s = live.current.selection
+        const ids = new Set(s.has(id) ? s.ids() : [id])
+        setCtxMenu({ x: e.clientX, y: e.clientY, assets: live.current.list.filter((a) => ids.has(a.id)) })
+      },
       click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
       rename: (id: string, text: string) => void op({ op: 'setTitle', ids: [id], title: text }),
       favorite: (id: string, on: boolean) => void op({ op: 'setFavorite', ids: [id], favorite: on }),
@@ -335,8 +350,19 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
         if (a.path) void window.api.showItem(a.path)
       }
     }),
-    [op, picker]
+    [op, picker, canPanel, onAddToProject]
   )
+
+  /** "Add to panel N…" for some Library items (locked items are refused in the dialog). */
+  const panelItems = (assets: () => AssetView[]): MenuItem[] =>
+    Array.from({ length: panelCount }, (_, i) => ({
+      label: `Panel ${i + 1}…`,
+      title: `Give these items to panel ${i + 1} of the open project; you choose whether the panel is rebuilt now. Locked items can't be added.`,
+      onSelect: () => {
+        const a = assets()
+        if (a.length) onAddToPanel!(a, i)
+      }
+    }))
 
   const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean, dupes: 'skip' | 'keep'): Promise<void> => {
     if (!paths.length) return
@@ -351,6 +377,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
   const pickable = (): AssetView[] => sel().filter(accept)
 
   const selectionItems: MenuItem[] = [
+    ...(canPanel ? [{ label: 'Add to panel', items: panelItems(sel) }, { separator: true, label: '' }] : []),
     { label: 'Add to favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: true }) },
     { label: 'Remove from favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: false }) },
     {
@@ -737,6 +764,19 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
       )}
       {transfer && <TransferDialog lib={lib} {...transfer} onNotice={onNotice} onClose={() => setTransfer(null)} />}
       {saveCopies && <SaveCopiesDialog items={saveCopies} onNotice={onNotice} onClose={() => setSaveCopies(null)} />}
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          onClose={() => setCtxMenu(null)}
+          items={[
+            ...(onAddToProject && !picker
+              ? [{ label: 'Add to project', title: 'Add these items to the open project', onSelect: () => onAddToProject(ctxMenu.assets) }]
+              : []),
+            ...panelItems(() => ctxMenu.assets).map((it, i) => ({ ...it, label: `Add to panel ${i + 1}…` }))
+          ]}
+        />
+      )}
       {colAdd && (
         <CollectionAddDialog
           name={colAdd.name}
@@ -1122,6 +1162,7 @@ const GroupHead = ({ label, count }: { label: string; count: number }): React.JS
 )
 
 interface ItemHandlers {
+  menu: (e: React.MouseEvent, id: string) => void
   click: (e: React.MouseEvent, id: string) => void
   rename: (id: string, text: string) => void
   favorite: (id: string, on: boolean) => void
@@ -1140,6 +1181,7 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
       onDragStart={(e) => h.dragStart(e, a.id)}
       onDragEnd={endDrag}
       onDoubleClick={() => h.open(a)}
+      onContextMenu={(e) => h.menu(e, a.id)}
     >
       <div className="thumb" onClick={(e) => h.click(e, a.id)} title={tipOf(a)}>
         {!a.src ? (
@@ -1201,6 +1243,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
       onDragEnd={endDrag}
       onClick={(e) => h.click(e, a.id)}
       onDoubleClick={() => h.open(a)}
+      onContextMenu={(e) => h.menu(e, a.id)}
       title={tipOf(a)}
     >
       <span className="lib-row-title">

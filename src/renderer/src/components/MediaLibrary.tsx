@@ -8,6 +8,7 @@ import { endDrag, startDrag } from '../store/dragPayload'
 import { useLibraryTitles } from '../store/library'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
+import { ContextMenu } from './ContextMenu'
 import { FilterBar } from './FilterBar'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
@@ -26,6 +27,8 @@ interface Props {
   onAssign: (ids: string[]) => void
   onRelink: (ids: string[]) => void
   onFromLibrary?: () => void
+  /** "Add to panel N…" from the right-click menu (fixed layouts). */
+  onAddToPanel?: (ids: string[], panel: number) => void
 }
 
 type Tab = 'all' | 'shared' | number
@@ -47,8 +50,9 @@ export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: (
   )
 }
 
-export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink, onFromLibrary }: Props): React.JSX.Element {
+export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink, onFromLibrary, onAddToPanel }: Props): React.JSX.Element {
   const [dragId, setDragId] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null)
   const [dropActive, setDropActive] = useState(false)
   const [tab, setTab] = useState<Tab>('all')
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
@@ -108,6 +112,11 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       dragEnd: () => {
         setDragId(null)
         endDrag()
+      },
+      menu: (e: React.MouseEvent, id: string) => {
+        e.preventDefault()
+        const s = live.current.selection
+        setMenu({ x: e.clientX, y: e.clientY, ids: s.has(id) ? s.ids() : [id] })
       },
       drop: (targetId: string) => {
         const from = live.current.dragId
@@ -297,6 +306,22 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           )}
         />
       )}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={
+            onAddToPanel && !settings.autoLayout?.enabled
+              ? Array.from({ length: n }, (_, i) => ({
+                  label: `Add to panel ${i + 1}…`,
+                  title: `Give ${menu.ids.length === 1 ? 'this item' : `these ${menu.ids.length.toLocaleString()} items`} to panel ${i + 1}; you choose whether the panel is rebuilt now`,
+                  onSelect: () => onAddToPanel(menu.ids, i)
+                }))
+              : [{ label: 'Add to panel…', disabled: true, title: 'Automatic layouts share all media between their panels' }]
+          }
+        />
+      )}
     </div>
   )
 }
@@ -316,6 +341,7 @@ interface CardProps {
     dragStart: (e: React.DragEvent, id: string) => void
     dragEnd: () => void
     drop: (id: string) => void
+    menu: (e: React.MouseEvent, id: string) => void
   }
 }
 
@@ -328,6 +354,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
       draggable
       onDragStart={(e) => h.dragStart(e, item.id)}
       onDragEnd={h.dragEnd}
+      onContextMenu={(e) => h.menu(e, item.id)}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (e.dataTransfer.types.includes('Files')) return
@@ -338,7 +365,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
     >
       <div
         className="thumb"
-        title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert)." onClick={(e) => h.click(e, item.id)}>
+        title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)}>
         <Thumb file={item.path} kind={item.kind} missing={item.missing} preview />
         <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
         <span className="index">{index + 1}</span>

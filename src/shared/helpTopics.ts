@@ -165,7 +165,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'layouts',
     title: 'Layouts, scenes and panels',
     summary: 'Fixed and automatic layouts, the layout designer, panels, mirrors, gaps and framing.',
-    keywords: ['layout', 'grid', 'panels', 'split screen', 'scenes', 'automatic', 'fixed', 'designer', 'mirror', 'gap', 'background', 'framing', 'fit', 'fill', 'adaptive', 'bars', 'blur', 'switching'],
+    keywords: ['layout', 'grid', 'panels', 'split screen', 'scenes', 'automatic', 'fixed', 'designer', 'mirror', 'gap', 'background', 'framing', 'fit', 'fill', 'adaptive', 'bars', 'blur', 'switching', 'add files to panel', 'assign', 'rebuild panel', 'own files'],
     view: 'montage',
     sections: [
       {
@@ -182,6 +182,9 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Switching sets how panels change items: Independent, Synced, Cascade or Random.',
           'Runs out early: Loop its media, Freeze on last item, Go black or Stretch its items to fit.',
           'Select a panel to set what it plays: Auto (assigned + shared media), Only media assigned to this panel, or Mirror another panel. Use "Assign … to panels…" in Media to give items to panels.',
+          'Add files to one panel at any time: "Add files to panel N…" in the preview panel card or in Panel settings, or right-click items in Media or the Library → Add to panel. Pick project media, files from disk or Library items (locked items can\'t be added). For an Auto panel, choose "Only its own files" (it switches to assigned media) or "Prefer them" (it stays Auto: the files always play there, plus its share of the shared media). Mirror panels and automatic layouts can\'t take files of their own.',
+          'Adding files never reshuffles what is already placed: they join the panel for clips made from now on (a lengthened scene, a rebuild, a setting change that rebuilds the montage). Choose "Rebuild this panel now" to remake that panel\'s clips from its files at once; other panels keep theirs, and it is one undo step.',
+          'Panel settings lists a panel\'s own files: take one out (✕) or move it up or down (the order it plays in, unless the panel is randomized), and Rebuild this panel now to apply the changes.',
           'Each panel can have its own flip, framing and "Randomize this panel\'s order".',
           'Panel assignments and mirrors apply to fixed layouts only.'
         ]

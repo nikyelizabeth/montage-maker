@@ -32,6 +32,8 @@ export interface MontageCtx {
   preview: React.ReactNode
   selectedPanel: number
   onSelectPanel: (i: number) => void
+  /** A panel's own files, shown in its Panel settings. */
+  panelMedia?: (panel: number) => React.ReactNode
   onRender: (patch: Partial<RenderSettings>) => void
   onPanel: (i: number, patch: Partial<PanelConfig>) => void
   onReroll: () => void
@@ -115,6 +117,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
           panels={p.panels}
           timeline={timeline}
           selected={Math.min(ctx.selectedPanel, maxPanelsShown(s) - 1)}
+          mediaList={ctx.panelMedia?.(Math.min(ctx.selectedPanel, maxPanelsShown(s) - 1))}
           presets={ctx.presets}
           onSelect={ctx.onSelectPanel}
           onSettings={ctx.onRender}

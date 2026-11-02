@@ -35,7 +35,7 @@ const typing = (el: EventTarget | null): boolean => {
 }
 
 /** Live preview with transport controls; Space plays/pauses, comma and full stop step one frame. */
-export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaProblem }: Props): React.JSX.Element {
+export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
@@ -91,6 +91,7 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
   const preparing = prep && prep.ready + prep.failed < prep.total
   const panels = usePreviewPanels(project, time, {
     onPanelSettings,
+    onAddToPanel,
     mediaProblem,
     onLeaveFocus: () => {
       if (document.fullscreenElement) void document.exitFullscreen()
