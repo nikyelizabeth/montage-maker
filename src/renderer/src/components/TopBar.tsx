@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
 import type { EditorMode, Project } from '../../../shared/types'
 import { Menu, type MenuItem } from './Menu'
@@ -26,6 +26,12 @@ interface Props {
   jobs: JobSummary[]
   projectName: string
   filePath: string | null
+  renameTitle: string
+  canRename: boolean
+  /** Bumped to open the name for editing (Project ▾ → Rename…). */
+  renameAsk: number
+  /** Null when renamed; otherwise why not, with a free name to offer. */
+  onRename: (name: string) => Promise<{ error: string; suggestion?: string } | null>
   status: SaveStatus
   undoLabel: string | null
   redoLabel: string | null
@@ -48,6 +54,77 @@ interface Props {
 }
 
 const ACTIVE = new Set(['running', 'queued', 'paused'])
+
+/** The project name, edited in place: Enter keeps, Esc (or leaving it unchanged) cancels. */
+function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['onRename']; onDone: () => void }): React.JSX.Element {
+  const [text, setText] = useState(name)
+  const [problem, setProblem] = useState<{ error: string; suggestion?: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+  const keep = async (value: string): Promise<void> => {
+    if (busy) return
+    if (value.trim() === name) return onDone()
+    setBusy(true)
+    const res = await onRename(value).catch((err: Error) => ({ error: err.message }))
+    setBusy(false)
+    if (res) {
+      setProblem(res)
+      input.current?.focus()
+    } else onDone()
+  }
+  return (
+    <span className="name-edit">
+      <input
+        ref={input}
+        className="project-name-input"
+        aria-label="Project name"
+        aria-invalid={!!problem}
+        value={text}
+        readOnly={busy}
+        size={Math.max(8, Math.min(40, text.length + 1))}
+        onChange={(e) => {
+          setText(e.target.value)
+          setProblem(null)
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void keep(text)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            onDone()
+          }
+        }}
+        onBlur={(e) => {
+          // Clicking the suggestion keeps the editor open; clicking anywhere else cancels.
+          if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('.name-edit')) return
+          if (!busy) onDone()
+        }}
+      />
+      {problem && (
+        <span className="name-problem" role="alert">
+          {problem.error}
+          {problem.suggestion && (
+            <button
+              title={`Use “${problem.suggestion}” instead`}
+              onClick={() => {
+                setText(problem.suggestion!)
+                void keep(problem.suggestion!)
+              }}
+            >
+              Use “{problem.suggestion}”
+            </button>
+          )}
+        </span>
+      )}
+    </span>
+  )
+}
 
 /** Average progress of unfinished jobs, 0..1. */
 function jobsProgress(jobs: JobSummary[]): number {
@@ -118,11 +195,23 @@ export function TopBar(p: Props): React.JSX.Element {
   // Widths change with labels (job count, status, mode), so measure after every render.
   useLayoutEffect(fit)
 
+  const [editing, setEditing] = useState(false)
+  const asked = useRef(p.renameAsk)
+  useEffect(() => {
+    if (p.renameAsk === asked.current) return
+    asked.current = p.renameAsk
+    if (p.canRename) setEditing(true)
+  }, [p.renameAsk, p.canRename])
+  useEffect(() => {
+    if (!p.canRename) setEditing(false)
+  }, [p.canRename])
+
   const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
-  const show = (k: Collapsible): boolean => !hidden.has(k)
+  // While the name is being edited it stays in the bar even when the window is narrow.
+  const show = (k: Collapsible): boolean => !hidden.has(k) || (k === 'status' && editing)
 
   const more: MenuItem[] = []
-  if (hidden.has('status')) more.push({ label: `${p.projectName} · ${statusText}`, disabled: true })
+  if (hidden.has('status')) more.push({ label: `${p.projectName} · ${statusText}`, title: p.renameTitle, disabled: !p.canRename, onSelect: () => setEditing(true) })
   if (hidden.has('undo')) {
     more.push({ label: p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo', shortcut: 'Ctrl+Z', disabled: !p.undoLabel, onSelect: p.onUndo })
     more.push({ label: p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo', shortcut: 'Ctrl+Y', disabled: !p.redoLabel, onSelect: p.onRedo })
@@ -132,7 +221,16 @@ export function TopBar(p: Props): React.JSX.Element {
   if (hidden.has('lock')) more.push({ label: 'Lock', shortcut: 'Ctrl+L', title: p.lockTitle, onSelect: p.onLock })
 
   return (
-    <header className="topbar" ref={bar}>
+    <header
+      className="topbar"
+      ref={bar}
+      onKeyDown={(e) => {
+        if (e.key !== 'F2' || e.ctrlKey || e.altKey || e.shiftKey || editing || !p.canRename) return
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+        e.preventDefault()
+        setEditing(true)
+      }}
+    >
       <div className="brand" data-fixed>
         Montage Maker
       </div>
@@ -198,8 +296,20 @@ export function TopBar(p: Props): React.JSX.Element {
       <div className="topbar-spacer" />
 
       {show('status') && (
-        <div className={`save-status ${p.status}`} data-ov="status" title={p.filePath ?? 'Not saved to a file yet'}>
-          <span className="project-name">{p.projectName}</span>
+        <div className={`save-status ${p.status}`} data-ov="status" title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
+          {editing ? (
+            <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
+          ) : (
+            <button
+              className="project-name"
+              title={`${p.filePath ?? 'Not saved to a file yet'}\n${p.renameTitle}`}
+              aria-keyshortcuts="F2"
+              disabled={!p.canRename}
+              onClick={() => setEditing(true)}
+            >
+              {p.projectName}
+            </button>
+          )}
           <span className="status-text">{statusText}</span>
         </div>
       )}

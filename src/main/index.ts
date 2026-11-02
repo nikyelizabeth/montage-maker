@@ -147,6 +147,7 @@ import {
   onLibraryChange,
   recordProjectUse,
   relinkAssets,
+  renameProjectUse,
   runOp,
   snapshot as librarySnapshot,
   startImport,
@@ -216,6 +217,8 @@ import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession } 
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
+import { isProjectFileName, planRename, projectNameOf, projectNameProblem } from '../shared/projectName'
+import { renameRetrying } from './atomic'
 import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
@@ -326,8 +329,21 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
  */
 async function noteLibraryUse(file: string, project: Project, protectedProject = false): Promise<void> {
   const ids = [...project.media, ...project.audio, ...(project.layerMedia ?? [])].flatMap((m) => (m.assetId ? [m.assetId] : []))
-  const name = path.basename(file).replace(/(\.montage)?\.json$/i, '')
+  const name = projectNameOf(file)
   await recordProjectUse(file, name, [...new Set(ids)], isEncrypted() || protectedProject).catch(() => {})
+}
+
+/** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
+async function writeProjectTo(file: string, project: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+  if (existsSync(file)) {
+    const old = await readProjectFile(file).catch(() => null)
+    const newer = newerFileReason(old)
+    if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
+    if (old === null || isLegacyProject(old)) await backupProjectFile(file)
+  }
+  if (protection) await writeProtectedProject(file, project, protection)
+  else await writeProjectFile(file, project, plain)
+  await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
 }
 
 /** The window writes its latest autosave now (before a project key is dropped). */
@@ -850,32 +866,52 @@ function registerIpc(): void {
   })
 
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
-  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
+  /** `name` is an unsaved project's own name, suggested in the dialog. */
+  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null; name?: string | null } = {}) => {
     const plain = !!opts.plain
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
     if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
+      const named = typeof opts.name === 'string' && !projectNameProblem(opts.name) ? `${opts.name.trim()}.montage.json` : 'My Montage.montage.json'
       const res = await dialog.showSaveDialog(win!, {
         title: plain ? 'Save unencrypted copy' : 'Save project',
-        defaultPath: opts.filePath ?? (projects ? path.join(projects, 'My Montage.montage.json') : 'My Montage.montage.json'),
+        defaultPath: opts.filePath ?? (projects ? path.join(projects, named) : named),
         filters: [{ name: 'Montage project', extensions: ['json'] }]
       })
       if (res.canceled || !res.filePath) return null
       file = res.filePath
     }
-    if (existsSync(file)) {
-      const old = await readProjectFile(file).catch(() => null)
-      const newer = newerFileReason(old)
-      if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
-      if (old === null || isLegacyProject(old)) await backupProjectFile(file)
-    }
-    if (protection) await writeProtectedProject(file, project, protection)
-    else await writeProjectFile(file, project, plain)
-    await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    await writeProjectTo(file, project, protection, plain)
     if (!plain) void noteLibraryUse(file, project, !!protection)
     return file
+  })
+  /**
+   * Saves the open project to its file, then renames that file in the same folder. A name already
+   * used there is refused with a free "Name (2)" suggestion. A protected file stays encrypted.
+   */
+  handle('project:rename', async (_e, file: string, name: string, project: Project, protectedBy: DomainRecord | null) => {
+    const from = str(file)
+    if (!isProjectFileName(from) || !existsSync(from)) return { error: 'The project file is no longer there. Save the project again first.' }
+    const protection = protectedBy ? projectRecord(protectedBy) : null
+    if (protection && !keyring.isUnlocked(protection.id, 'project')) return { error: 'This project is locked. Unlock it first.' }
+    const plan = planRename(from, str(name), existsSync)
+    if (plan.kind === 'refused') return { error: plan.error, ...(plan.suggestion ? { suggestion: plan.suggestion } : {}) }
+    try {
+      await writeProjectTo(from, project, protection, false)
+      if (plan.kind === 'same') return { filePath: from }
+      // Checked again just before: a rename on Windows would replace a file that appeared meanwhile.
+      if (plan.kind === 'move' && existsSync(plan.to)) return { error: `A project called “${str(name).trim()}” is already in that folder.` }
+      await renameRetrying(from, plan.to)
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+    await updateWipeIndex({ addProjects: [plan.to] })
+    void renameProjectUse(from, plan.to, projectNameOf(plan.to))
+      .catch(() => {})
+      .then(() => noteLibraryUse(plan.to, project, !!protection))
+    return { filePath: plan.to }
   })
   handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
     const projects = (await ensureSettings())?.folders?.projects

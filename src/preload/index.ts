@@ -106,7 +106,7 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   /** With `filePath` (and not `plain`) saves straight to it; otherwise asks where. */
-  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}): Promise<string | null> =>
+  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null; name?: string | null } = {}): Promise<string | null> =>
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
@@ -125,6 +125,13 @@ const api = {
     newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
       ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
     lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
+    /** Saves the project to its file, then renames that file (same folder). */
+    rename: (
+      file: string,
+      name: string,
+      p: Project,
+      protection: DomainRecord | null
+    ): Promise<{ filePath: string } | { error: string; suggestion?: string }> => ipcRenderer.invoke('project:rename', file, name, p, protection),
     /** Main asks for the latest autosave before it drops a project key; answer with `flushed`. */
     onFlush: (cb: () => void): (() => void) => listen('project:flush', cb),
     flushed: (s: SessionData | null): Promise<void> => ipcRenderer.invoke('project:flushed', s),

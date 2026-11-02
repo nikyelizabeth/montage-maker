@@ -60,8 +60,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Projects',
         points: [
-          'Project ▾ has New project (Ctrl+N), Open… (Ctrl+O), Open recent, Save (Ctrl+S) and Save as… (Ctrl+Shift+S).',
+          'Project ▾ has New project (Ctrl+N), Open… (Ctrl+O), Open recent, Save (Ctrl+S), Save as… (Ctrl+Shift+S) and Rename….',
           'The project name and Saved / Unsaved show at the top. Undo (Ctrl+Z) and Redo (Ctrl+Y) are next to them.',
+          'Click the project name (or press F2 in the top bar) to rename the project: Enter keeps the new name, Esc cancels. A saved project is saved and its file renamed in the same folder; rename it again to undo. A name already used in that folder is refused, with a free one such as “Name (2)” offered.',
           'Your work is autosaved. If the app closes unexpectedly, the next start offers the recovered changes: Keep changes, or Discard and open saved file.'
         ]
       },

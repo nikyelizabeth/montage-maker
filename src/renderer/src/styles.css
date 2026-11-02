@@ -1742,7 +1742,50 @@ input.narrow {
 .save-status .project-name {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: inherit;
+  font-size: inherit;
+  cursor: text;
+}
+.save-status .project-name:hover:not(:disabled) {
+  border-color: var(--border);
+}
+.save-status .project-name:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.save-status .name-edit {
+  position: relative;
+  display: inline-flex;
+}
+.save-status .project-name-input {
+  font-weight: 600;
+  padding: 1px 4px;
+  max-width: 260px;
+}
+.save-status .name-problem {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  width: max-content;
+  max-width: 340px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  white-space: normal;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
 }
 .save-status .status-text {
   color: var(--muted);

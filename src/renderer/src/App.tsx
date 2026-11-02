@@ -84,6 +84,7 @@ import {
   RemoveProjectPasswordDialog
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
+import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
@@ -125,6 +126,9 @@ interface AssignRequest {
   ids: string[]
   title: string
 }
+
+const RENAME_TIP =
+  'Rename the project (F2). A saved project’s file is renamed in its folder; rename it again to undo. Exports already made keep their names.'
 
 /** What the autosave writes; a project with its own password is sealed with it in the main process. */
 const sessionOf = (s: store.ProjectState): SessionData => ({
@@ -174,6 +178,8 @@ export default function App(): React.JSX.Element {
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
+  const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
@@ -736,7 +742,7 @@ export default function App(): React.JSX.Element {
       try {
         // A read-only file is never saved over: Save asks for a new name.
         const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)
-        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection })
+        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection, name: s.name })
         if (!saved) return false
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
@@ -752,6 +758,43 @@ export default function App(): React.JSX.Element {
       }
     },
     [addRecent]
+  )
+
+  /**
+   * Renames the project. A saved project is saved to its file, which is then renamed in its folder
+   * (recent list, autosave and export settings follow); an unsaved one just gets the name to suggest
+   * when it is first saved. Resolves to an error (with a free name to offer) or null when done.
+   */
+  const renameProject = useCallback(
+    async (name: string): Promise<{ error: string; suggestion?: string } | null> => {
+      const s = store.getState()
+      const problem = projectNameProblem(name)
+      if (problem) return { error: problem }
+      if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
+      if (!s.filePath) {
+        store.setName(name)
+        return null
+      }
+      if (name.trim() === projectNameOf(s.filePath)) return null
+      setSaving(true)
+      try {
+        const from = s.filePath
+        const res = await window.api.project.rename(from, name.trim(), s.project, s.protection)
+        if ('error' in res) return res
+        store.markSaved(res.filePath, s.project)
+        const ui = settingsRef.current?.ui
+        if (ui) patchSettings({ ui: { ...ui, recent: renamedRecent([from, ...ui.recent.filter((f) => f !== from)], from, res.filePath).slice(0, 10) } })
+        window.clearTimeout(sessionTimer.current)
+        await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+        setNotice(`Renamed to ${res.filePath}`)
+        return null
+      } catch (err) {
+        return { error: (err as Error).message }
+      } finally {
+        setSaving(false)
+      }
+    },
+    [patchSettings]
   )
 
   /** Runs `run` now, or after asking about unsaved changes (including a library never saved to a file). */
@@ -901,7 +944,7 @@ export default function App(): React.JSX.Element {
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   const mode = settings.ui.mode
   const modeLayout = settings.ui[mode]
-  const projectName = doc.filePath ? doc.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '') : 'Untitled'
+  const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
     ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, onSelect: () => openRecent(f) }))
@@ -913,6 +956,13 @@ export default function App(): React.JSX.Element {
     { separator: true, label: '' },
     { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
     { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },
+    {
+      label: 'Rename…',
+      shortcut: 'F2',
+      title: RENAME_TIP,
+      disabled: !!projectLock,
+      onSelect: () => setRenameAsk((n) => n + 1)
+    },
     ...(security.encrypted || doc.protection
       ? [
           {
@@ -1060,6 +1110,10 @@ export default function App(): React.JSX.Element {
         jobs={jobs}
         projectName={projectName}
         filePath={doc.filePath}
+        renameTitle={projectLock ? 'Unlock the project to rename it' : RENAME_TIP}
+        canRename={!projectLock}
+        renameAsk={renameAsk}
+        onRename={renameProject}
         status={saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'}
         undoLabel={doc.undoLabel}
         redoLabel={doc.redoLabel}
