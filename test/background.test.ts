@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   addExtraMedia,
   backgroundOnlyMedia,
+  BG_INTERVAL,
   cardFallbackColor,
   bgCoversScene,
   bgFrameAt,
@@ -186,6 +187,13 @@ test('interval units count montage time and continue across scene cuts', () => {
     ['i0', 0, 120],
     ['i0', 120, 134],
     ['i1', 134, 180]
+  ])
+  // Without a length the interval is BG_INTERVAL (4 s), the value the card shows (B11).
+  assert.equal(BG_INTERVAL, 4)
+  const unset = withBg(p, { pick: 'single', options: [{ kind: 'media', sourceId: 'v1' }], unit: 'interval' })
+  assert.deepEqual(items(resolved(unset)).slice(0, 2).map((i) => [i.unit, i.f0, i.f1]), [
+    ['i0', 0, 120],
+    ['i1', 120, 240]
   ])
 })
 

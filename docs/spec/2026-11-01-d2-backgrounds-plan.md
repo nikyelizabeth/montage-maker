@@ -276,3 +276,7 @@ B10 (2026-11-01):
 - "Limited to" means the whole bar stays inside: a move keeps the shown length and clamps (a bar filling its clip/scene/montage can't move, only be trimmed); panel layers count as scene overlays (their scene is the range). A moving picture that disappears at its end can't be trimmed past its clip.
 - A start trim doesn't change the layer's `in` point (it is a look key shared by linked copies); the picture starts from its in point at the new start, as when the start is typed in the Overlays panel.
 - Click selects the layer (the Overlays panel follows); no context menu in the band (not in B10's scope).
+
+B11 (2026-11-01):
+- `qa-engineer` review of B1–B10: no blockers. Panel files (`panelProject`) now drop the background rules (montage and scenes), not only the sound: the background is whole-frame, so a panel file shows the base colour behind its panel (B5's open note).
+- One interval default, `BG_INTERVAL` = 4 s (`background.ts`), shared by the resolver, normalization, the card (which showed 5 s) and the band.

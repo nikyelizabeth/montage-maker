@@ -28,7 +28,7 @@ import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../stor
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import type { MenuItem } from './Menu'
-import { withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
+import { BG_INTERVAL, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
 import { backgroundBand, bandBlockAt, bandIndexAfter, bgRulePicks, draggableBoundary, moveBoundary, type BandBlock } from '../../../shared/montage/bgBand'
 import { focusBackground, pickBackgroundFiles, setBackground, type BgTarget } from '../store/backgrounds'
 import { isProtectedPath } from '../../../shared/library'
@@ -1582,7 +1582,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           ? `${displayTitle(item)}${item.missing ? ' (missing)' : thumbFor(item.path, requestDraw) === 'locked' ? ' (locked)' : ''}`
           : 'Missing file (shows the base colour)'
     const card = !rule && b.scope !== 'project' && a.scenes[b.scene]?.card
-    const unit = rule && (rule.pick !== 'single' || rule.unit) ? (/^i\d+$/.test(b.unit) ? `Every ${rule.interval ?? 4} s (part ${Number(b.unit.slice(1)) + 1})` : b.unit.startsWith('c:') ? 'Until a panel changes clip' : 'One per scene') : ''
+    const unit = rule && (rule.pick !== 'single' || rule.unit) ? (/^i\d+$/.test(b.unit) ? `Every ${rule.interval ?? BG_INTERVAL} s (part ${Number(b.unit.slice(1)) + 1})` : b.unit.startsWith('c:') ? 'Until a panel changes clip' : 'One per scene') : ''
     const covered = bgBand.covered.some(([c0, c1]) => c0 < b.f1 && c1 > b.f0)
     const lines = [
       what,

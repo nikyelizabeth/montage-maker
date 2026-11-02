@@ -147,6 +147,8 @@ test('roll: the next scene gives up or takes the time; its content stays put on 
   const b = structuredClone(p.arrangement)
   assert.ok(stretchScene(b, s1.id, 3, opts(p, b, { roll: true })))
   near(b.scenes[1].duration, 5)
+  // Its offsets go 1 s earlier, clamped at 0 (so content at offset 0 starts 1 s earlier on the timeline).
+  b.scenes[1].panels.forEach((x, i) => near(x.offset, Math.max(0, lane0[i] - 1), 'offset clamped at 0'))
   for (let i = 0; i < 2; i++) assert.ok(laneEnd(b.scenes[1], i) >= b.scenes[1].panels[i].offset + 5 - 1e-6)
   // Roll at the last scene ripples.
   const c = structuredClone(p.arrangement)

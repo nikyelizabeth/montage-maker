@@ -13,6 +13,8 @@ import { joinAt, mixAt, planJoins, transitionSpan, type Join, type Mix } from '.
 
 /** fit: contain on the base colour; fill: cover with focus; blur: contain over a blurred cover. */
 export type BgFit = 'fit' | 'fill' | 'blur'
+/** Seconds per item of an interval unit when the rule doesn't say (the card shows the same). */
+export const BG_INTERVAL = 4
 /** A video or GIF shorter than its span: loop it, stop at its end (base colour after), or hold its last frame. */
 export type BgEnd = 'loop' | 'trim' | 'freeze'
 /** A colour, or a file of `Project.layerMedia`. */
@@ -179,7 +181,7 @@ function spansOf(rule: BackgroundRule, scope: string, scene: Scene, fps: number)
   if (S1 <= S0) return []
   const unit = rule.unit ?? 'scene'
   if (unit === 'interval') {
-    const I = Math.max(1, Math.round((rule.interval && rule.interval > 0 ? rule.interval : 4) * fps))
+    const I = Math.max(1, Math.round((rule.interval && rule.interval > 0 ? rule.interval : BG_INTERVAL) * fps))
     const origin = scope === 'project' ? 0 : S0
     let k = Math.floor((S0 - origin) / I)
     while (k > 0 && intervalBoundary(rule, origin, I, k, fps) > S0) k--
@@ -503,7 +505,7 @@ export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number,
     o && o.kind === 'media' && typeof o.sourceId === 'string' ? { kind: 'media', sourceId: o.sourceId } : o && o.kind === 'color' && validHex(o.color) ? o : { kind: 'color', color: baseColor }
   )
   if (x.unit !== undefined && !['scene', 'interval', 'clip'].includes(x.unit)) delete x.unit
-  if (x.interval !== undefined) x.interval = Math.max(1 / (fps || 30), Number(x.interval) || 4)
+  if (x.interval !== undefined) x.interval = Math.max(1 / (fps || 30), Number(x.interval) || BG_INTERVAL)
   if (x.fit !== undefined && !['fit', 'fill', 'blur'].includes(x.fit)) delete x.fit
   if (x.end !== undefined && !['loop', 'trim', 'freeze'].includes(x.end)) delete x.end
   if (x.overrides && typeof x.overrides === 'object') {

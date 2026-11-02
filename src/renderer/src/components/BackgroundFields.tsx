@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { withOverride, type BackgroundRule, type BgEnd, type BgFit, type BgItem, type BgItemOverride, type BgSource, type BgUnit } from '../../../shared/montage/background'
+import { BG_INTERVAL, withOverride, type BackgroundRule, type BgEnd, type BgFit, type BgItem, type BgItemOverride, type BgSource, type BgUnit } from '../../../shared/montage/background'
 import { effectiveArrangement, effectiveAt, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Scene } from '../../../shared/montage/model'
 import { insertedLabel } from '../../../shared/montage/scenes'
@@ -53,7 +53,7 @@ export function backgroundRuleText(s: Scoped<BackgroundRule> | undefined, p?: Pr
     return m ? displayTitle(m) : 'Missing file'
   }
   if (r.pick === 'single') return name(r.options[0])
-  const unit = r.unit === 'interval' ? `every ${r.interval ?? 5} s` : r.unit === 'clip' ? 'per clip change' : 'per scene'
+  const unit = r.unit === 'interval' ? `every ${r.interval ?? BG_INTERVAL} s` : r.unit === 'clip' ? 'per clip change' : 'per scene'
   return `${r.pick === 'random' ? 'Random' : 'In turn'}: ${r.options.length} backgrounds, ${unit}`
 }
 
@@ -343,7 +343,7 @@ function BackgroundRuleFields({ project: p, rule, set, compact, saved, onSaved, 
                 {rule.unit === 'interval' && (
                   <label className="field" title="Seconds of montage time per background">
                     <span>Seconds</span>
-                    <input type="number" min={0.5} step={0.5} style={{ width: '5em' }} value={rule.interval ?? 5} onChange={(e) => set({ ...rule, interval: Math.max(0.1, Number(e.target.value) || 5) }, true)} />
+                    <input type="number" min={0.5} step={0.5} style={{ width: '5em' }} value={rule.interval ?? BG_INTERVAL} onChange={(e) => set({ ...rule, interval: Math.max(0.1, Number(e.target.value) || BG_INTERVAL) }, true)} />
                   </label>
                 )}
                 {rule.unit === 'clip' && (

@@ -177,3 +177,22 @@ test('panel files leave out the background sound (whole-frame)', () => {
   assert.equal(audioMix(file.render).bgMute, true)
   assert.equal(bgEvents(file).length, 0)
 })
+
+test('panel files leave out the background picture too (B11): base colour behind the panel, other effects kept', () => {
+  const base = scenes({ autoLayout: { ...DEFAULT_AUTO_LAYOUT, enabled: false }, layout: 2 })
+  const p0 = withBg({ ...base, render: { ...base.render, effects: { frame: { mode: 'override', value: { pick: 'single', options: [[{ name: 'sepia' }]] } } } } }, video({ showThrough: true }))
+  const scene = p0.arrangement.scenes.findIndex((s) => !s.card)
+  const p: Project = {
+    ...p0,
+    arrangement: { ...p0.arrangement, scenes: p0.arrangement.scenes.map((s, i) => (i === scene ? { ...s, effects: { background: { mode: 'override' as const, value: video({ options: [{ kind: 'media', sourceId: 'v2' }] }) } } } : s)) }
+  }
+  assert.ok(resolved(p).scenes.some((s) => s.bg?.length))
+  const file = panelProject(p, { panel: 0, sound: 'both', overlays: false })
+  assert.equal(file.render.effects?.background, undefined)
+  assert.ok(file.render.effects?.frame)
+  assert.ok(file.arrangement.scenes.every((s) => !s.effects?.background))
+  assert.ok(resolved(file).scenes.every((s) => !s.bg?.length))
+  // The montage itself is unchanged.
+  assert.ok(p.render.effects?.background)
+  assert.ok(p.arrangement.scenes[scene].effects?.background)
+})
