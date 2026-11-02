@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1, B2 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -207,3 +207,12 @@ B1 (2026-11-01):
 - Normalization keeps media options with unknown ids (resolving to the base colour at render time) instead of rewriting them, so the pick hash and saved picks stay; malformed options become the base colour in place (index kept).
 - Newer-file guard: `newerFileReason` + refusal in `project:save`; a newer file's arrangement is kept when opened. The read-only state in the window comes with B6 (UI). `KNOWN_FEATURES` is empty.
 - `sceneKeyOf` adds `['base', colour]` only when `sceneBaseColor` differs from the old `card.color ?? background`.
+
+B2 (2026-11-01):
+- A scene's background segment is built from **pieces** (`main/bgSegments.ts`, pure): one per item body plus one per transition between items (mixed from two handle pieces with the clip-join graph, `joinGraph`/shaped masks), each encoded and cached like a clip segment and joined without re-encoding into the scene's file (one piece: that piece is the file). Pieces are keyed only by what changes their picture (file + signature, size, fit, focus for fill, base colour for fit/trim, end, source time, look, overlays + position), so unchanged items and stills shared by many scenes reuse one file. `planJoins` (was the private `plan` in `transitions.ts`) is exported for this.
+- Transition handles: the outgoing item keeps playing its source past its end; the incoming item holds its first picture before its start (`bgSourceTime` clamps at the in-point). B4's preview must draw the same.
+- **Single-source rules with scene units continue across cuts** (resolver change in `backgroundTimeline`): a `pick: 'single'` media rule at the same scope in adjacent scenes keeps the item's start (`u0`), so a project-wide video keeps playing as §2.1 intends instead of restarting at every scene. Sets still start each picked item at its in-point.
+- Overlay presets on backgrounds are laid on the piece by the overlay pass's own graph (`layersPlan`, split out of `prepareOverlays`), on the montage clock; colour items get the rule's filters (they are the picture), the base colour of `fit` bars and after a trimmed end does not (as letterbox bars).
+- GIFs are not seeked: decoded from their start and cut (`-ignore_loop 0` when looping). Videos loop past their end with a second `-stream_loop` input after the seeked first pass; frozen past the end shows the source's last picture.
+- `graphs.ts` holds the framing/join graph builders shared with clip segments (moved out of `render.ts`, unchanged).
+- The estimate's sample (`sampleBatch`) leaves the background out (it times clips and composition); the plan-based estimate costs background segments (`BatchWorkload.backgrounds`), the extra full-size input in composition, presets, and their disk space.

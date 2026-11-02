@@ -234,7 +234,14 @@ function validSource(s: BgSource | undefined): BgSource | null {
  */
 export function backgroundTimeline(picker: BgPicker, scenes: Scene[], project: Scoped<BackgroundRule>, fps: number): BgItem[][] {
   const hashes = new Map<BackgroundRule, Partial<BackgroundRule>>()
+  let last: BgItem | null = null
   return scenes.map((scene) => {
+    const items = sceneItems(scene, last)
+    last = items.length ? items[items.length - 1] : null
+    return items
+  })
+
+  function sceneItems(scene: Scene, before: BgItem | null): BgItem[] {
     const d = deciding(project, scene)
     const { f0: S0, f1: S1 } = sceneFrames(scene, fps)
     if (d === 'card') {
@@ -249,7 +256,10 @@ export function backgroundTimeline(picker: BgPicker, scenes: Scene[], project: S
       const pick = picker.pick(rule, key('background', d.scope), sp.unit, d.scope, hash)
       const o = rule.overrides?.[sp.unit]
       const source = o?.skip ? null : validSource(o?.source) ?? (pick >= 0 ? validSource(rule.options[pick]) : null)
-      const it = item(sp.unit, d.scope, sp.f0, sp.f1, sp.u0, source, rule, fps)
+      // One video for a whole scope (a single source per scene) keeps playing across the cut, as with intervals.
+      const continues =
+        rule.pick === 'single' && (rule.unit ?? 'scene') === 'scene' && !out.length && before && before.scope === d.scope && before.f1 === sp.f0 && sameMedia(before.source, source)
+      const it = item(sp.unit, d.scope, sp.f0, sp.f1, continues ? before.u0 : sp.u0, source, rule, fps)
       it.look = o?.filter ? realSteps(o.filter) : pickFilter(picker, rule.filter, d.scope, sp.unit)
       it.overlays = pickOverlays(picker, rule.overlay, d.scope, sp.unit)
       const prev = out[out.length - 1]
@@ -261,8 +271,10 @@ export function backgroundTimeline(picker: BgPicker, scenes: Scene[], project: S
       out.push(it)
     }
     return out
-  })
+  }
 }
+
+const sameMedia = (a: BgSource | null, b: BgSource | null): boolean => a?.kind === 'media' && b?.kind === 'media' && a.sourceId === b.sourceId
 
 function item(unit: string, scope: string, f0: number, f1: number, u0: number, source: BgSource | null, rule?: BackgroundRule, fps = 30): BgItem {
   const clamp = (v: number | undefined): number => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5)

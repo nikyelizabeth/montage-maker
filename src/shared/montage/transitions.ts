@@ -47,7 +47,8 @@ export function transitionSpan(t: Transition | undefined, fps: number): { before
   return { before, after: n - before }
 }
 
-function plan(spans: { f0: number; frames: number; t: Transition | undefined }[], fps: number): Joins {
+/** Joins between touching pictures, each with the transition into it (also background items, `backgroundSegments`). */
+export function planJoins(spans: { f0: number; frames: number; t: Transition | undefined }[], fps: number): Joins {
   const joins: Join[] = []
   const short: number[] = []
   // Frames at the start of each picture already used by the transition into it.
@@ -82,7 +83,7 @@ function plan(spans: { f0: number; frames: number; t: Transition | undefined }[]
 export function laneJoins(clips: { start: number; duration: number; hold: number; transition?: Transition }[], fps: number, def: Transition): Joins {
   if (clips.length < 2) return NO_JOINS
   if (def.kind === 'cut' && !clips.some((c) => c.transition && c.transition.kind !== 'cut')) return NO_JOINS
-  return plan(
+  return planJoins(
     clips.map((c) => ({ ...clipFrames(c, fps), t: c.transition ?? def })),
     fps
   )
@@ -92,7 +93,7 @@ export function laneJoins(clips: { start: number; duration: number; hold: number
 export function sceneJoins(a: Arrangement, fps: number, def: Transition): Joins {
   if (a.scenes.length < 2) return NO_JOINS
   if (def.kind === 'cut' && !a.scenes.some((s) => s.transition && s.transition.kind !== 'cut')) return NO_JOINS
-  return plan(
+  return planJoins(
     a.scenes.map((s) => {
       const { f0, f1 } = sceneFrames(s, fps)
       return { f0, frames: f1 - f0, t: s.transition ?? def }

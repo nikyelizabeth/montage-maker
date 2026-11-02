@@ -77,8 +77,20 @@ export async function prepareOverlays(
   work: string,
   signal: AbortSignal = new AbortController().signal
 ): Promise<OverlayPlan | null> {
-  const placed = placeLayers(project, a)
-  const texts = placeTexts(project, a)
+  return layersPlan(placeLayers(project, a), placeTexts(project, a), project, work, signal)
+}
+
+/**
+ * The inputs and graph that lay these layers and texts over a picture whose timestamps are output
+ * times (background segments use it for their overlay presets). Null when nothing shows.
+ */
+export async function layersPlan(
+  placed: PlacedLayer[],
+  texts: PlacedText[],
+  project: Pick<Project, 'render' | 'fonts'>,
+  work: string,
+  signal: AbortSignal = new AbortController().signal
+): Promise<OverlayPlan | null> {
   if (!placed.length && !texts.length) return null
   const s = project.render
   const F = s.fps
