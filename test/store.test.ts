@@ -206,6 +206,64 @@ test('preview Add text: one undo step, at the frame, in a panel or the frame; se
   assert.deepEqual(store.getState().project, before)
 })
 
+test('preview text actions: nudge burst, reset, order and remove are one undo step each; locked texts stay', async () => {
+  fresh()
+  const { editTexts, nudgeText, resetTextPosition, arrangeText, removeText, addTextInPreview } = await import('../src/renderer/src/store/texts')
+  const { parseResolution } = await import('../src/shared/montage/layouts')
+  const mk = (id: string, locked?: boolean) => ({ id, name: id, kind: 'title' as const, target: 'frame' as const, start: 0, x: 0.2, y: 0.2, w: 0.3, h: 0.1, blocks: [{ id: 'b1', text: id }], perBlock: 2, gap: 0, style: {} as never, ...(locked ? { locked } : {}) })
+  editTexts('seed text', () => [mk('A'), mk('B'), mk('L', true)])
+  const before = store.getState().project
+  const [W, H] = parseResolution(before.render.resolution)
+  const get = (id: string) => store.getState().project.arrangement.texts!.find((x) => x.id === id)!
+  // A burst of arrow presses: one step.
+  nudgeText('A', 1, 0)
+  nudgeText('A', 1, 0)
+  nudgeText('A', 0, 10)
+  assert.ok(Math.abs(get('A').x - (0.2 + 2 / W)) < 1e-12)
+  assert.ok(Math.abs(get('A').y - (0.2 + 10 / H)) < 1e-12)
+  assert.equal(store.getState().undoLabel, 'Nudge text')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole burst undoes at once')
+  // Locked: nothing moves, no step.
+  const base = store.getState().project
+  nudgeText('L', 5, 5)
+  resetTextPosition('L')
+  arrangeText('L', 'back')
+  removeText('L')
+  assert.equal(store.getState().project, base)
+  // Reset puts a title back in the centre placement.
+  resetTextPosition('A')
+  assert.deepEqual([get('A').x, get('A').y, get('A').w, get('A').h], [0.1, 0.35, 0.8, 0.3])
+  assert.equal(store.getState().undoLabel, 'Reset text position')
+  const reset = store.getState().project
+  resetTextPosition('A')
+  assert.equal(store.getState().project, reset, 'already there: no step')
+  // Order: to front, then backward; already at the back adds no step.
+  arrangeText('A', 'front')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'L', 'A'])
+  arrangeText('A', 'down')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'A', 'L'])
+  const ordered = store.getState().project
+  arrangeText('B', 'back')
+  arrangeText('B', 'down')
+  arrangeText('L', 'front')
+  arrangeText('L', 'up')
+  assert.equal(store.getState().project, ordered, 'already at the back / front: no step')
+  assert.equal(store.getState().undoLabel, 'Send text backward')
+  removeText('A')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'L'])
+  for (let i = 0; i < 4; i++) store.undo()
+  assert.deepEqual(store.getState().project, before)
+
+  // A text added in the montage's last 0.5 s has no fade-out (the playhead frame shows it fully).
+  const fps = before.render.fps
+  const last = Math.round(before.arrangement.duration * fps) - 1
+  const id = addTextInPreview({ target: 'frame' }, { x: 0.1, y: 0.1, w: 0.5, h: 0.2 }, last, { x: 0, y: 0, w: 1, h: 1 })
+  assert.equal(get(id).fadeOut, 0)
+  const id2 = addTextInPreview({ target: 'frame' }, { x: 0.1, y: 0.1, w: 0.5, h: 0.2 }, 2 * fps, { x: 0, y: 0, w: 1, h: 1 })
+  assert.equal(get(id2).fadeOut, 0.5)
+})
+
 test('preview typing never changes a locked text or other blocks', async () => {
   fresh()
   const { editTexts, setBlockText } = await import('../src/renderer/src/store/texts')

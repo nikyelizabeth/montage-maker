@@ -81,6 +81,13 @@ export function newTextTiming(
  */
 export const newTextFadeIn = (into: number, fade: number): number => (into + 1e-6 >= fade ? fade : 0)
 
+/**
+ * The fade-out for a new text made at the playhead, `into` seconds into its `span`: `fade`, or none
+ * when the playhead lies inside the last `fade` seconds (a text made near the end of its stretch),
+ * so the playhead frame shows it fully.
+ */
+export const newTextFadeOut = (into: number, span: number, fade: number): number => (span - into + 1e-6 >= fade ? fade : 0)
+
 /** A title's font size that fits a smaller target: full size over half the frame or more, less inside small panels. */
 export function sizeForTarget(size: number, target: Frac): number {
   return Math.max(8, Math.round(size * Math.min(1, 2 * Math.min(target.w, target.h))))

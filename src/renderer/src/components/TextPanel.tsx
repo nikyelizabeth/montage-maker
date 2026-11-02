@@ -9,7 +9,6 @@ import {
   isScheduled,
   MAX_SCROLL_CUES,
   outsideTitleSafe,
-  reorderText,
   scriptCues,
   TEXT_PLACEMENTS,
   textScale,
@@ -21,14 +20,15 @@ import { activePreview } from '../preview/active'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
+  arrangeText,
   duplicateTextById,
-  editTexts,
   fmtSec,
   importFonts,
   insertTitleCard,
   removeText,
   removeTitleCard,
   replaceFont,
+  resetTextPosition,
   setSafeAreas,
   setText,
   setTitleCardColor,
@@ -794,17 +794,28 @@ function TextInspector({
         </div>
       )}
       {slider('Opacity', t.opacity ?? 1, 0, 1, 0.01, `${Math.round((t.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Text opacity', 'opacity'), 'How solid the whole text is, 0–100 %')}
-      <p className="hint">Drag the box on the preview to move it; drag its corner to resize.</p>
+      <div className="row wrap">
+        <button disabled={locked} title={tip('Put the text box back in its default place and size: centre for titles, lower third for scripts, bottom for subtitles (one undo step)')} onClick={() => resetTextPosition(t.id)}>
+          Reset position
+        </button>
+      </div>
+      <p className="hint">Drag the box on the preview to move it (it snaps; hold Alt not to); drag its corner to resize. Arrow keys on the preview nudge it.</p>
 
       {!quick && (
         <>
           <h4>Order and copies</h4>
           <div className="row wrap">
-            <button disabled={locked} title={tip('Draw this text over the text above it')} onClick={() => editTexts('Bring text forward', (ts) => reorderText(ts, t.id, 'up'))}>
+            <button disabled={locked} title={tip('Draw this text over the text above it (Ctrl+] on the preview)')} onClick={() => arrangeText(t.id, 'up')}>
               Forward
             </button>
-            <button disabled={locked} title={tip('Draw this text under the text below it')} onClick={() => editTexts('Send text backward', (ts) => reorderText(ts, t.id, 'down'))}>
+            <button disabled={locked} title={tip('Draw this text under the text below it (Ctrl+[ on the preview)')} onClick={() => arrangeText(t.id, 'down')}>
               Backward
+            </button>
+            <button disabled={locked} title={tip('Draw this text over all other texts (Ctrl+Shift+] on the preview)')} onClick={() => arrangeText(t.id, 'front')}>
+              To front
+            </button>
+            <button disabled={locked} title={tip('Draw this text under all other texts (Ctrl+Shift+[ on the preview)')} onClick={() => arrangeText(t.id, 'back')}>
+              To back
             </button>
             <button
               title="Add an unlocked copy of this text that changes on its own"

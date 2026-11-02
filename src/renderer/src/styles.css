@@ -2705,6 +2705,24 @@ input.narrow {
   cursor: crosshair;
   touch-action: none;
 }
+.snap-guide {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent-2);
+  opacity: 0.9;
+}
+.snap-guide.x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+}
+.snap-guide.y {
+  left: 0;
+  right: 0;
+  height: 1px;
+  margin-top: -0.5px;
+}
 .draw-band {
   position: absolute;
   outline: 1.5px dashed var(--accent-2);

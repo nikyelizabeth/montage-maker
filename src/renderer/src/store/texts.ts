@@ -1,24 +1,28 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
 import type { Arrangement, TextBlock, TextScript } from '../../../shared/montage/model'
+import { parseResolution } from '../../../shared/montage/layouts'
 import {
   blockIds,
   DEFAULT_STYLE,
+  defaultTextBox,
   insertCard,
   newTextId,
   removeCard,
+  reorderText,
   setCardDuration,
   SUBTITLE_STYLE,
   TEXT_PLACEMENTS,
   TITLE_STYLE,
   updateTexts
 } from '../../../shared/montage/text'
-import { newTextFadeIn, newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
+import { newTextFadeIn, newTextFadeOut, newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
+import { nudgeBy } from '../../../shared/montage/textSnap'
 import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { loadImportedFonts } from '../text/fonts'
-import { getLayerSelection, selectLayer } from './layers'
+import { getLayerSelection, selectLayer, targetFraction } from './layers'
 import * as store from './project'
 
 /** One undoable change to the text list; `coalesce` merges typing or a drag into one step. */
@@ -53,9 +57,9 @@ const NEW_FADE = 0.5
  * `length` s): it starts its fade-in before the playhead, so the paused playhead frame shows it fully;
  * with no room for that (the stretch's first moments) it has no fade-in instead.
  */
-function newTextTimes(F: number, fps: number, from: number, length: number): { start: number; span: number; fadeIn: number } {
+function newTextTimes(F: number, fps: number, from: number, length: number): { start: number; span: number; fadeIn: number; fadeOut: number } {
   const { start, span, into } = newTextTiming(F, fps, from, length, 4, NEW_FADE)
-  return { start, span, fadeIn: newTextFadeIn(into, NEW_FADE) }
+  return { start, span, fadeIn: newTextFadeIn(into, NEW_FADE), fadeOut: newTextFadeOut(into, span, NEW_FADE) }
 }
 
 /** A title over the montage, at the playhead, for four seconds. */
@@ -63,7 +67,7 @@ export function addTitle(): void {
   let id = ''
   editTexts('Add title', (texts, p) => {
     const fps = p.render.fps
-    const { start, span, fadeIn } = newTextTimes(Math.round(playhead(p) * fps), fps, 0, p.arrangement.duration)
+    const { start, span, fadeIn, fadeOut } = newTextTimes(Math.round(playhead(p) * fps), fps, 0, p.arrangement.duration)
     id = newTextId(texts)
     const t: TextScript = {
       id,
@@ -77,7 +81,7 @@ export function addTitle(): void {
       perBlock: span,
       gap: 0,
       fadeIn,
-      fadeOut: 0.5,
+      fadeOut,
       style: TITLE_STYLE
     }
     return [...texts, t]
@@ -98,7 +102,7 @@ export function addTextInPreview(to: PreviewTextTarget, box: Frac, F: number, ta
     const fps = p.render.fps
     const scene = to.target === 'panel' ? p.arrangement.scenes.find((s) => s.id === to.scene) : undefined
     if (to.target === 'panel' && !scene) return null
-    const { start, span, fadeIn } = scene ? newTextTimes(F, fps, scene.start, scene.duration) : newTextTimes(F, fps, 0, p.arrangement.duration)
+    const { start, span, fadeIn, fadeOut } = scene ? newTextTimes(F, fps, scene.start, scene.duration) : newTextTimes(F, fps, 0, p.arrangement.duration)
     id = newTextId(texts)
     const t: TextScript = {
       id,
@@ -112,7 +116,7 @@ export function addTextInPreview(to: PreviewTextTarget, box: Frac, F: number, ta
       perBlock: span,
       gap: 0,
       fadeIn,
-      fadeOut: 0.5,
+      fadeOut,
       style: to.target === 'panel' ? { ...TITLE_STYLE, size: sizeForTarget(TITLE_STYLE.size, target) } : TITLE_STYLE
     }
     return [...texts, t]
@@ -329,8 +333,52 @@ export function duplicateTextById(id: string): void {
   if (made) selectLayer(made)
 }
 
+/**
+ * Moves text `id` by `dx`, `dy` output pixels (arrow keys on the preview); a burst of presses is one
+ * undo step. Locked texts don't move.
+ */
+export function nudgeText(id: string, dx: number, dy: number): void {
+  store.edit(
+    'Nudge text',
+    (d) => {
+      const p = current(d) as Project
+      const t = d.arrangement.texts?.find((x) => x.id === id)
+      if (!t || t.locked) return
+      const tf = targetFraction(p, t)
+      if (!tf) return
+      const [W, H] = parseResolution(p.render.resolution)
+      const m = nudgeBy(dx, dy, tf, W, H)
+      t.x += m.x
+      t.y += m.y
+    },
+    { coalesce: `nudge:${id}` }
+  )
+}
+
+/** Puts text `id` back in its default box (`defaultTextBox`); one undo step, nothing for locked texts or no change. */
+export function resetTextPosition(id: string): void {
+  editTexts('Reset text position', (ts) => {
+    const t = ts.find((x) => x.id === id)
+    if (!t || t.locked) return null
+    const b = defaultTextBox(t)
+    if (b.x === t.x && b.y === t.y && b.w === t.w && b.h === t.h) return null
+    return updateTexts(ts, id, b)
+  })
+}
+
+const ORDER_LABEL = { up: 'Bring text forward', down: 'Send text backward', front: 'Bring text to front', back: 'Send text to back' } as const
+
+/** Changes text `id`'s drawing order (one undo step); nothing for locked texts or when it's already there. */
+export function arrangeText(id: string, to: 'up' | 'down' | 'front' | 'back'): void {
+  editTexts(ORDER_LABEL[to], (ts) => {
+    if (ts.find((x) => x.id === id)?.locked) return null
+    const next = reorderText(ts, id, to)
+    return next === ts ? null : next
+  })
+}
+
 export function removeText(id: string): void {
-  editTexts('Delete text', (ts) => ts.filter((x) => x.id !== id || x.locked))
+  editTexts('Delete text', (ts) => (ts.some((x) => x.id === id && !x.locked) ? ts.filter((x) => x.id !== id) : null))
   if (getLayerSelection() === id && !store.getState().project.arrangement.texts?.some((x) => x.id === id)) selectLayer(null)
 }
 

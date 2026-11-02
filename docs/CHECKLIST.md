@@ -42,7 +42,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
   - [x] Scrolling text (§18) (export crop verified with FFmpeg in tests; in-app export check pending)
   - [x] Text timeline tracks (§19)
   - [x] Select panels in the preview (§20): hit test, scoped actions, Replace/Add media, Reveal in timeline, keyboard (panel monitor action waits for D3)
-  - [ ] Add and edit text in the preview (§21)
+  - [x] Add and edit text in the preview (§21)
   - [ ] Drag media and overlays in the preview: drop to replace/insert, framing, layout editing (§22)
   - [ ] Shared behaviour for text and preview editing (§23)
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors

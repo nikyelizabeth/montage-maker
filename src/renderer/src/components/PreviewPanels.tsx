@@ -8,7 +8,7 @@ import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/text
 import { activePreview } from '../preview/active'
 import { fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
 import { selectLayer, targetFraction, useLayerSelection } from '../store/layers'
-import { addTextInPreview, type PreviewTextTarget } from '../store/texts'
+import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
 
 /** Something drawn over the panels at a point (an overlay layer or a text), top first. */
@@ -285,6 +285,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         )}
         {unavailable && <div className="small warn-text">This clip's item is {unavailable.toLowerCase()}: it shows as a note in the preview. Replace it, or unlock or relink it.</div>}
         {empty && <div className="small muted">{clip ? 'This clip is a black filler.' : 'This panel has run out of clips here and shows black.'} Add media to fill it (the timing stays).</div>}
+        {pk.kind === 'cover' && pk.cover.kind === 'text' && textActions(pk.cover.id)}
         {hit && (
           <div className="panel-card-actions">
             {clip && (
@@ -362,6 +363,47 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             {located && item?.kind === 'video' && <div className="small muted">A replacement shorter than the clip loops, as clips do; its hold at the end stays.</div>}
           </div>
         )}
+      </div>
+    )
+  }
+
+  /** Reset position, layer order and Remove for a text picked in the preview (spec §21). */
+  function textActions(id: string): React.JSX.Element | null {
+    const texts = p.arrangement.texts ?? []
+    const i = texts.findIndex((x) => x.id === id)
+    if (i < 0) return null
+    const t = texts[i]
+    const why = t.locked ? 'Locked for editing: unlock it in the Text panel first' : null
+    const top = i === texts.length - 1
+    const bottom = i === 0
+    return (
+      <div className="panel-card-actions">
+        <button disabled={!!why} title={why ?? 'Put the text box back in its default place and size (one undo step)'} onClick={() => resetTextPosition(id)}>
+          Reset position
+        </button>
+        <button disabled={!!why || top} title={why ?? (top ? 'Already over every other text' : 'Draw it over the next text up (Ctrl+])')} onClick={() => arrangeText(id, 'up')}>
+          Forward
+        </button>
+        <button disabled={!!why || bottom} title={why ?? (bottom ? 'Already under every other text' : 'Draw it under the next text down (Ctrl+[)')} onClick={() => arrangeText(id, 'down')}>
+          Backward
+        </button>
+        <button disabled={!!why || top} title={why ?? (top ? 'Already over every other text' : 'Draw it over all other texts (Ctrl+Shift+])')} onClick={() => arrangeText(id, 'front')}>
+          To front
+        </button>
+        <button disabled={!!why || bottom} title={why ?? (bottom ? 'Already under every other text' : 'Draw it under all other texts (Ctrl+Shift+[)')} onClick={() => arrangeText(id, 'back')}>
+          To back
+        </button>
+        <button
+          className="danger"
+          disabled={!!why}
+          title={why ?? 'Delete this text from the project (Delete key; Undo brings it back)'}
+          onClick={() => {
+            removeText(id)
+            setCard(null)
+          }}
+        >
+          Remove text
+        </button>
       </div>
     )
   }

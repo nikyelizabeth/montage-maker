@@ -4,11 +4,12 @@ import { parseResolution } from '../../../shared/montage/layouts'
 import type { Layer, TextScript, TextStyle } from '../../../shared/montage/model'
 import { cueAt, placeTexts, SAFE_AREAS, scriptCues, textScale } from '../../../shared/montage/text'
 import type { Frac } from '../../../shared/montage/textPlace'
+import { fromFrame, nudgeKey, SNAP_PX, snapBox, snapLines, toFrame, type Guide, type SnapLines } from '../../../shared/montage/textSnap'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
-import { setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { getState } from '../store/project'
-import { setBlockText, setText, useSafeAreas, useTextEditRequest } from '../store/texts'
+import { arrangeText, nudgeText, removeText, setBlockText, setText, useSafeAreas, useTextEditRequest } from '../store/texts'
 import { fontCss } from '../text/draw'
 import type { Cover } from './PreviewPanels'
 
@@ -34,7 +35,20 @@ interface Props {
 /** Something with a box on the preview: an overlay layer or a text. */
 type Boxed = { kind: 'layer'; item: Layer } | { kind: 'text'; item: TextScript }
 
-type Drag = { kind: 'move' | 'size'; id: number; x0: number; y0: number; start: Boxed; w: number; h: number; moved: boolean }
+type Drag = {
+  kind: 'move' | 'size'
+  id: number
+  x0: number
+  y0: number
+  start: Boxed
+  w: number
+  h: number
+  moved: boolean
+  /** Alt was held on the press: a click picks underneath; a drag doesn't snap. */
+  alt: boolean
+  /** The target's frame box and the lines a text snaps to (null for overlays). */
+  snap: { t: Frac; lines: SnapLines; tol: { x: number; y: number } } | null
+}
 
 /** The words of one block being typed over its box (box 0..1 of the picture). */
 interface Editing {
@@ -68,6 +82,7 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
   const pending = useRef<number | null>(null)
   const drawing = useRef<{ x0: number; y0: number; moved: boolean } | null>(null)
   const [band, setBand] = useState<Frac | null>(null)
+  const [guides, setGuides] = useState<Guide[]>([])
   const [editing, setEditingState] = useState<Editing | null>(null)
   const editRef = useRef<Editing | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -264,12 +279,55 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
       onAddingEnd?.()
       return
     }
-    if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && selected?.kind === 'text') {
+    const d = drag.current
+    if (d && e.key === 'Escape') {
+      // Esc during a move or resize puts the box back where the drag started.
       e.preventDefault()
-      openEditor(selected.item.id)
+      drag.current = null
+      setGuides([])
+      if (d.moved) {
+        const { x, y, w, h } = d.start.item
+        if (d.start.kind === 'text') setText(d.start.item.id, { x, y, w, h }, 'Move text', `drag:${d.id}`)
+        else setLayer(d.start.item.id, { x, y, w, h }, 'Move layer', `drag:${d.id}`)
+      }
       return
     }
+    if (!adding && selected?.kind === 'text') {
+      const s = selected.item
+      const plain = !e.ctrlKey && !e.altKey && !e.metaKey
+      if (e.key === 'Enter' && plain && !e.shiftKey) {
+        e.preventDefault()
+        openEditor(s.id)
+        return
+      }
+      // Arrows nudge the selected text (1 output pixel, Shift: 10); with nothing selected they move between panels.
+      const n = plain ? nudgeKey(e.key, e.shiftKey) : null
+      if (n) {
+        e.preventDefault()
+        if (s.locked) flash(`"${s.name}" is locked for editing, so it doesn't move. Unlock it in the Text panel.`)
+        else nudgeText(s.id, n.dx, n.dy)
+        return
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && plain && !e.shiftKey) {
+        e.preventDefault()
+        if (s.locked) flash(`"${s.name}" is locked for editing. Unlock it in the Text panel to delete it.`)
+        else removeText(s.id)
+        return
+      }
+      // Ctrl+] / Ctrl+[ : forward / backward; with Shift to the front / back.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+        e.preventDefault()
+        if (s.locked) flash(`"${s.name}" is locked for editing. Unlock it in the Text panel to change its order.`)
+        else arrangeText(s.id, e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'up') : e.shiftKey ? 'back' : 'down')
+        return
+      }
+    }
     onKey(e)
+    // Esc with nothing else to close lets go of the text, so the arrow keys move between panels again.
+    if (e.key === 'Escape' && !e.defaultPrevented && !adding && selected?.kind === 'text') {
+      e.preventDefault()
+      selectLayer(null)
+    }
   }
 
   /** Keys in the editor stay there (no global shortcuts), except Esc, Ctrl+Enter, and save/lock after keeping the words. */
@@ -288,12 +346,13 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
 
   const t = selected ? targetFraction(p, selected.item) : null
   const begin = (kind: Drag['kind']) => (e: React.PointerEvent): void => {
-    // Alt+click selects what lies underneath (the picture's own click handler).
-    if (!selected || e.button !== 0 || e.altKey || !root.current || !t) return
+    if (!selected || e.button !== 0 || !root.current || !t) return
+    // Alt on a box that can't move: select what lies underneath (the picture's own click handler).
+    if (e.altKey && (selected.item.locked || selected.kind !== 'text')) return
     e.stopPropagation()
     e.preventDefault()
     root.current.focus({ preventScroll: true })
-    if (selected.kind === 'text' && kind === 'move' && pending.current) {
+    if (selected.kind === 'text' && kind === 'move' && pending.current && !e.altKey) {
       // The second press of a double-click on the selected text: edit its words.
       cancelPending()
       openEditor(selected.item.id)
@@ -307,7 +366,18 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
     }
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     const r = root.current.getBoundingClientRect()
-    drag.current = { kind, id: ++dragIds, x0: e.clientX, y0: e.clientY, start: selected, w: r.width * t.w, h: r.height * t.h, moved: false }
+    let snap: Drag['snap'] = null
+    if (selected.kind === 'text' && r.width > 0 && r.height > 0) {
+      // What a text snaps to: its target, safe areas (whole-frame texts) and the other texts on screen.
+      const others: Frac[] = []
+      for (const b of all) {
+        if (b.kind !== 'text' || b.item.id === selected.item.id || b.item.hidden || !showing(b)) continue
+        const ot = targetFraction(p, b.item)
+        if (ot) others.push(toFrame(b.item, ot))
+      }
+      snap = { t, lines: snapLines(t, selected.item.target === 'frame', others), tol: { x: SNAP_PX / r.width, y: SNAP_PX / r.height } }
+    }
+    drag.current = { kind, id: ++dragIds, x0: e.clientX, y0: e.clientY, start: selected, w: r.width * t.w, h: r.height * t.h, moved: false, alt: e.altKey, snap }
   }
   const moveTo = (e: React.PointerEvent): void => {
     const d = drag.current
@@ -327,8 +397,21 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
       if (isText) setText(l.id, patch, label.replace('layer', 'text'), `drag:${d.id}`)
       else setLayer(l.id, patch, label, `drag:${d.id}`)
     }
-    if (d.kind === 'move') apply({ x: l.x + dx, y: l.y + dy }, 'Move layer')
-    else {
+    // Texts snap to centre lines, edges, safe areas and other texts unless Alt is held (on the press or now).
+    const snapped = (b: Frac, mode: 'move' | 'size'): Frac => {
+      const s = d.snap
+      if (!s || d.alt || e.altKey) {
+        if (guides.length) setGuides([])
+        return b
+      }
+      const r = snapBox(toFrame(b, s.t), mode, s.lines, s.tol, 0.01 * Math.min(s.t.w, s.t.h))
+      setGuides(r.guides)
+      return fromFrame(r.box, s.t)
+    }
+    if (d.kind === 'move') {
+      const b = snapped({ x: l.x + dx, y: l.y + dy, w: l.w, h: l.h }, 'move')
+      apply({ x: b.x, y: b.y }, 'Move layer')
+    } else {
       let w = Math.max(0.01, l.w + dx)
       let h = Math.max(0.01, l.h + dy)
       if (!isText && !e.shiftKey && l.w > 0 && l.h > 0) {
@@ -336,16 +419,23 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
         w = l.w * k
         h = l.h * k
       }
+      if (isText) {
+        const b = snapped({ x: l.x, y: l.y, w, h }, 'size')
+        w = Math.max(0.01, b.w)
+        h = Math.max(0.01, b.h)
+      }
       apply({ w, h }, 'Resize layer')
     }
   }
   const end = (e: React.PointerEvent): void => {
     const d = drag.current
     drag.current = null
+    setGuides([])
     // A click on the selected box without dragging: the next thing down at that point (for a text,
-    // once it's clear the click isn't the first half of a double-click).
+    // once it's clear the click isn't the first half of a double-click; Alt+click at once).
     if (d && !d.moved && e.type === 'pointerup' && d.kind === 'move') {
-      if (d.start.kind === 'text') laterPick(e.clientX, e.clientY)
+      if (d.alt) pickAt(e.clientX, e.clientY, true)
+      else if (d.start.kind === 'text') laterPick(e.clientX, e.clientY)
       else pickAt(e.clientX, e.clientY, false)
     }
   }
@@ -371,7 +461,7 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
       aria-label={
         adding
           ? 'Add text: click for a text box here, or drag to draw its box. Esc leaves.'
-          : 'Preview picture. Click a panel to select its clip, or a text or overlay. Arrow keys move between panels, Enter shows the selection\'s actions or edits a selected text\'s words, Esc closes them.'
+          : 'Preview picture. Click a panel to select its clip, or a text or overlay. Arrow keys move between panels, or nudge a selected text (Shift: 10 pixels). Enter shows the selection\'s actions or edits a selected text\'s words, Esc closes them, then lets go of a selected text (Esc during a drag puts the box back). With a text selected, Delete removes it and Ctrl+] / Ctrl+[ bring it forward or send it backward (with Shift: to the front or back).'
       }
       title={adding ? 'Click to add a text here, or drag to draw its box (Esc to cancel)' : undefined}
       onPointerDown={pick}
@@ -401,7 +491,9 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
           title={
             item.locked
               ? `${item.name} (locked)`
-              : `${item.name}: drag to move, drag the corner to resize${selected!.kind === 'layer' ? ' (Shift: free)' : '; double-click or Enter to edit its words'}`
+              : selected!.kind === 'layer'
+                ? `${item.name}: drag to move, drag the corner to resize (Shift: free)`
+                : `${item.name}: drag to move, drag the corner to resize (it snaps to centres, edges and safe areas; hold Alt not to). Double-click or Enter: edit its words. Arrows: nudge (Shift: 10 px). Delete: remove. Ctrl+] / Ctrl+[: forward / backward.`
           }
           onPointerDown={begin('move')}
           onPointerMove={moveTo}
@@ -412,6 +504,9 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, adding 
         </div>
       )}
       {band && <div className="draw-band" style={pctBox(band)} aria-hidden />}
+      {guides.map((g, i) => (
+        <div key={i} className={`snap-guide ${g.axis}`} style={g.axis === 'x' ? { left: `${g.at * 100}%` } : { top: `${g.at * 100}%` }} aria-hidden />
+      ))}
       {editing && (
         <textarea
           ref={area}

@@ -475,13 +475,29 @@ export function updateTexts(texts: TextScript[], id: string, patch: Partial<Text
   })
 }
 
-export function reorderText(texts: TextScript[], id: string, to: 'up' | 'down'): TextScript[] {
+/**
+ * Moves a text in the drawing order (later = drawn over, in the preview and the export): one place
+ * up (forward) or down (backward), or to the front (top) or back (bottom). The same list when it
+ * can't move.
+ */
+export function reorderText(texts: TextScript[], id: string, to: 'up' | 'down' | 'front' | 'back'): TextScript[] {
   const i = texts.findIndex((t) => t.id === id)
-  const j = i + (to === 'up' ? 1 : -1)
-  if (i < 0 || j < 0 || j >= texts.length) return texts
+  const j = to === 'up' ? i + 1 : to === 'down' ? i - 1 : to === 'front' ? texts.length - 1 : 0
+  if (i < 0 || j < 0 || j >= texts.length || j === i) return texts
   const out = [...texts]
-  ;[out[i], out[j]] = [out[j], out[i]]
+  const [t] = out.splice(i, 1)
+  out.splice(j, 0, t)
   return out
+}
+
+/**
+ * A text's default box (Reset position): the placement texts of its kind are made with, as the box
+ * a text was first given isn't stored. Subtitles (blocks with their own times) → bottom; other
+ * scripts → lower third; titles → centre.
+ */
+export function defaultTextBox(t: Pick<TextScript, 'kind' | 'blocks'>): Pick<TextScript, 'x' | 'y' | 'w' | 'h'> {
+  const id = t.kind === 'script' ? (t.blocks.some((b) => b.at !== undefined) ? 'subtitle' : 'lower') : 'centre'
+  return { ...TEXT_PLACEMENTS.find((p) => p.id === id)!.box }
 }
 
 // ---------- Splitting a script into blocks ----------
