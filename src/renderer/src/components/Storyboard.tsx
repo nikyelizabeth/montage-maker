@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Scene } from '../../../shared/montage/model'
-import { onProtectedThumbsForgotten } from './Thumb'
+import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { clickSelection, dropIndex, sceneIndexAt, sceneSourceId, visibleRange } from '../../../shared/storyboard'
 
 /** Width of a tile (with its gap) in px. */
@@ -31,7 +31,10 @@ export function Storyboard({ scenes, labels, paths, selected, time, editable, th
   const [, bump] = useState(0)
   const [drag, setDrag] = useState<{ id: string; over: number } | null>(null)
   // Protected thumbnails are dropped on lock: redraw at once so no decrypted picture stays in the DOM.
-  useEffect(() => onProtectedThumbsForgotten(() => bump((n) => n + 1)), [])
+  useEffect(() => {
+    const offs = [onProtectedThumbsForgotten(() => bump((n) => n + 1)), onThumbRefreshed(() => bump((n) => n + 1))]
+    return () => offs.forEach((f) => f())
+  }, [])
   useEffect(() => {
     const el = box.current
     if (!el) return

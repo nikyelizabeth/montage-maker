@@ -24,6 +24,7 @@ import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
+import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -701,6 +702,22 @@ function registerIpc(): void {
     return true
   })
   handle('media:resetThumbnail', (_e, file: string) => resetCustomThumbnail(str(file)))
+  // Frame picker / covers (spec 25): pick a source file, then project and export covers.
+  handle('media:pickPicture', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a photo, GIF or video',
+      properties: ['openFile'],
+      filters: [{ name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) }]
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('cover:project', (_e, project: string) => projectCover(str(project)))
+  handle('cover:setProject', async (_e, project: string, image: Uint8Array, sourceProtected: boolean) => {
+    await setProjectCover(str(project), Buffer.from(image), !!sourceProtected)
+    return projectCover(str(project))
+  })
+  handle('cover:resetProject', (_e, project: string) => resetProjectCover(str(project)))
+  handle('cover:embed', (_e, file: string, image: Uint8Array, sourceProtected: boolean) => embedCover(str(file), Buffer.from(image), !!sourceProtected))
   handle('media:saveCapture', async (_e, image: Uint8Array) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the preview frame as a picture',

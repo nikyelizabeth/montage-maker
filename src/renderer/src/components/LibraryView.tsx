@@ -43,6 +43,7 @@ import {
 } from './ProtectionDialogs'
 import { Thumb, refreshThumb } from './Thumb'
 import { lastCapture } from '../preview/capture'
+import { openThumbnailDialog } from '../store/thumbDialog'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -431,6 +432,12 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           label: 'Use captured preview frame',
           title: 'Uses the frame captured with the camera button under the preview. Frames from protected media only go to protected items.',
           onSelect: () => void setThumbs('capture')
+        },
+        {
+          label: 'Choose, frame and crop…',
+          title: 'Pick a frame from the captured preview, project media or a file (a video lets you choose the frame), crop and reposition it, then apply',
+          disabled: !sel().some((a) => a.src),
+          onSelect: () => openThumbnailDialog({ target: { kind: 'items', files: sel().filter((a) => a.src).map((a) => a.src) } })
         },
         { label: 'Choose a picture or video frame…', title: 'Pick a photo, GIF or video; a video or GIF gives its first frame', onSelect: () => void setThumbs('file') },
         { label: 'Reset to automatic thumbnail', onSelect: () => void setThumbs('reset') }

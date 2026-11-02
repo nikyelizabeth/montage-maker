@@ -25,8 +25,16 @@ const subscribeLock = (fn: () => void): (() => void) => {
 /** Called when protected thumbnails are dropped (other caches of them drop theirs too). */
 export const onProtectedThumbsForgotten = subscribeLock
 
+const refreshSubs = new Set<(file: string) => void>()
+/** Other pictures of items (timeline, Storyboard) drop theirs when a custom thumbnail is set or reset. */
+export const onThumbRefreshed = (fn: (file: string) => void): (() => void) => {
+  refreshSubs.add(fn)
+  return () => refreshSubs.delete(fn)
+}
+
 /** A custom thumbnail was set or reset for this file: the card asks for its picture again. */
 export function refreshThumb(file: string): void {
+  refreshSubs.forEach((fn) => fn(file))
   cache.delete(file)
   cache.delete(file + "#hdr")
   lockGeneration++

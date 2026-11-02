@@ -36,7 +36,7 @@ import { focusBackground, pickBackgroundFiles, setBackground, type BgTarget } fr
 import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
-import { onProtectedThumbsForgotten } from './Thumb'
+import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { MAX_TILES_PER_FRAME, planRow, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -1096,6 +1096,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
   useEffect(requestDraw)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // Forgotten (lock) or replaced (custom thumbnail) pictures: draw again so the new state shows at once.
+  useEffect(() => {
+    const offs = [onProtectedThumbsForgotten(requestDraw), onThumbRefreshed(() => requestDraw())]
+    return () => offs.forEach((f) => f())
+  }, [])
 
   // While playing, follow the clock every frame (state updates come only ten times a second).
   const playing = !!preview?.playing
@@ -2409,6 +2414,9 @@ function luminance(hex: string): number {
 const bgThumbs = new Map<string, HTMLImageElement | null | 'loading'>()
 onProtectedThumbsForgotten(() => {
   for (const k of [...bgThumbs.keys()]) if (isProtectedPath(k)) bgThumbs.delete(k)
+})
+onThumbRefreshed((file) => {
+  bgThumbs.delete(file)
 })
 function thumbFor(path: string, ready: () => void): HTMLImageElement | 'locked' | null {
   const t = bgThumbs.get(path)

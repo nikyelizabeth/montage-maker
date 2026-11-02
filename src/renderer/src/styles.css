@@ -5093,3 +5093,10 @@ button.lib-place.locked:not(:disabled) {
   flex-direction: column;
   overflow-wrap: anywhere;
 }
+
+.modal.thumb-dialog { width: 560px; max-width: 94vw; display: flex; flex-direction: column; gap: 8px; }
+.thumb-dialog .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.thumb-dialog .thumb-stage { display: flex; justify-content: center; min-height: 40px; }
+.thumb-dialog .thumb-crop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.thumb-dialog .field { display: flex; gap: 8px; align-items: center; }
+.thumb-dialog .field input[type='range'] { flex: 1; }

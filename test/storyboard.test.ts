@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moveScene, retimeScenes } from '../src/shared/montage/scenes'
+import { keepOrder, moveScene, retimeScenes } from '../src/shared/montage/scenes'
 import type { Arrangement, Scene } from '../src/shared/montage/model'
 import { clickSelection, dropIndex, sceneIndexAt, sceneSourceId, visibleRange } from '../src/shared/storyboard'
 
@@ -61,4 +61,26 @@ test('sceneIndexAt, dropIndex, sceneSourceId, clickSelection', () => {
   assert.deepEqual(clickSelection(['a'], 'b', false), ['b'])
   assert.deepEqual(clickSelection(['a'], 'b', true), ['a', 'b'])
   assert.deepEqual(clickSelection(['a', 'b'], 'b', true), ['a'])
+})
+
+test('a move-locked scene stays pinned while others move around it', () => {
+  const a = { scenes: [scene('a', 1), scene('b', 1), scene('c', 1), scene('d', 1)], duration: 0 } as unknown as Arrangement
+  a.scenes[1].card = { template: 'intro', owner: { lock: ['move'] } } as never
+  retimeScenes(a)
+  assert.equal(moveScene(a, 1, 3), false)
+  assert.equal(moveScene(a, 0, 2), true)
+  assert.deepEqual(a.scenes.map((s) => s.id), ['c', 'b', 'a', 'd'])
+  assert.equal(moveScene(a, 3, 0), true)
+  assert.deepEqual(a.scenes.map((s) => s.id), ['d', 'b', 'c', 'a'])
+  assert.deepEqual(a.scenes.map((s) => s.start), [0, 1, 2, 3])
+})
+
+test('keepOrder keeps a hand reorder across regenerating', () => {
+  const old = arr()
+  moveScene(old, 2, 0) // c a b
+  const fresh = arr()
+  fresh.scenes.push(scene('d', 1))
+  const out = keepOrder(fresh, old)
+  assert.deepEqual(out.scenes.map((s) => s.id), ['c', 'a', 'b', 'd'])
+  assert.deepEqual(out.scenes.map((s) => s.start), [0, 5, 7, 10])
 })

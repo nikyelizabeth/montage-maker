@@ -103,6 +103,8 @@ import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
 import { forgetCapture } from './preview/capture'
+import { ThumbnailDialog } from './components/ThumbnailDialog'
+import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
 import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './store/renderEdits'
@@ -287,6 +289,7 @@ export default function App(): React.JSX.Element {
         unloadProtectedMedia()
         forgetProtectedThumbs()
         forgetCapture()
+        closeThumbnailDialog()
         void refreshLibrary()
       }),
     []
@@ -1199,6 +1202,12 @@ export default function App(): React.JSX.Element {
       disabled: !!projectLock,
       onSelect: () => setRenameAsk((n) => n + 1)
     },
+    {
+      label: 'Project cover…',
+      title: 'Choose the picture that stands for this saved project (a captured frame, project media or a file, with crop). It is kept beside the app settings and does not change the project.',
+      disabled: !!projectLock,
+      onSelect: () => openThumbnailDialog({ target: { kind: 'project' } })
+    },
     ...(security.encrypted || doc.protection
       ? [
           {
@@ -1595,6 +1604,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setPanelAdd(null)}
         />
       )}
+      <ThumbnailDialog />
       {relinkMatches && (
         <RelinkDialog matches={relinkMatches} onApply={applyRelink} onClose={() => setRelinkMatches(null)} />
       )}

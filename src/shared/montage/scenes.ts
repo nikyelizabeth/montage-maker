@@ -199,19 +199,60 @@ export function keepCards(fresh: Arrangement, old: Arrangement | undefined): Arr
   return a
 }
 
+/** True for scenes the app owns with a 'move' lock: they stay at their position. */
+const pinned = (s: Scene): boolean => !!s.card?.owner?.lock.includes('move')
+
 /**
  * Moves the scene at `from` so it ends up at index `to` (storyboard reordering). Scenes are re-timed
  * from the start; clips are scene-relative and scene-based texts and overlays follow their scene
  * (they name it). Texts and overlays timed on the whole montage keep their montage times. Scenes the
- * app owns with a 'move' lock are refused. False when nothing changed.
+ * app owns with a 'move' lock are refused and stay pinned at their own index (others shift around
+ * them; a target on a pinned slot goes to the next free slot in the travel direction). False when
+ * nothing changed.
  */
 export function moveScene(a: Arrangement, from: number, to: number): boolean {
   const n = a.scenes.length
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= n) return false
   const dest = Math.max(0, Math.min(n - 1, to))
-  if (dest === from || a.scenes[from].card?.owner?.lock.includes('move')) return false
-  const [s] = a.scenes.splice(from, 1)
-  a.scenes.splice(dest, 0, s)
+  if (dest === from || pinned(a.scenes[from])) return false
+  const slots: number[] = []
+  a.scenes.forEach((s, i) => {
+    if (!pinned(s)) slots.push(i)
+  })
+  const kf = slots.indexOf(from)
+  let kd = -1
+  if (dest > from) kd = slots.findIndex((p) => p >= dest)
+  else for (let k = slots.length - 1; k >= 0; k--) if (slots[k] <= dest) { kd = k; break }
+  if (kd < 0 || kd === kf) return false
+  const free = slots.map((p) => a.scenes[p])
+  const [s] = free.splice(kf, 1)
+  free.splice(kd, 0, s)
+  slots.forEach((p, k) => {
+    a.scenes[p] = free[k]
+  })
   retimeScenes(a)
   return true
+}
+
+/**
+ * Keeps a hand reorder across regenerating: generated scenes whose ids still exist in `old` take the
+ * order they had there (new ones keep their slot); inserted scenes are handled by `keepCards`.
+ */
+export function keepOrder(fresh: Arrangement, old: Arrangement | undefined): Arrangement {
+  if (!old) return fresh
+  const pos = new Map<string, number>()
+  old.scenes.filter((s) => !s.card).forEach((s, i) => pos.set(s.id, i))
+  const slots: number[] = []
+  fresh.scenes.forEach((s, i) => {
+    if (!s.card && pos.has(s.id)) slots.push(i)
+  })
+  const sorted = slots.map((i) => fresh.scenes[i]).sort((x, y) => pos.get(x.id)! - pos.get(y.id)!)
+  if (sorted.every((s, k) => s === fresh.scenes[slots[k]])) return fresh
+  const scenes = fresh.scenes.slice()
+  slots.forEach((p, k) => {
+    scenes[p] = sorted[k]
+  })
+  const a = { ...fresh, scenes }
+  retimeScenes(a)
+  return a
 }
