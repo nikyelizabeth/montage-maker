@@ -4,6 +4,7 @@ import { COLOR_VERSION } from '../../shared/color'
 import { probeMedia } from '../ffmpeg'
 import { imageCaptureDate, imageMeta } from '../images'
 import { keyring } from '../keyring'
+import { PlaybackOwners } from '../owners'
 import { prepareProxy, waveform } from '../proxies'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
@@ -21,7 +22,7 @@ import type { LibraryStore } from './store'
 
 let policy: PrepPolicy = 'balanced'
 let pauseReason: () => 'locked' | 'job' | null = () => null
-let playing = false
+const playbackBy = new PlaybackOwners()
 let paused: PrepStatus['paused'] = null
 let running = false
 let abort: AbortController | null = null
@@ -75,10 +76,24 @@ export function prioritize(ids: string[]): void {
   kickPreparation()
 }
 
-/** The preview (or Split / Trim) is playing: preparation waits so playback stays smooth. */
-export function setPlaybackActive(on: boolean): void {
-  playing = on
-  if (on) abort?.abort()
+/**
+ * A window's preview (or Split / Trim) is playing: preparation waits so playback stays smooth. Playback is on while any
+ * window reports it; `owner` is the window's id, so a window that closes can't leave it on.
+ */
+export function setPlaybackActive(on: boolean, owner = 0): void {
+  playbackBy.set(owner, on)
+  settlePlayback()
+}
+
+/** A window is gone (or the app locked): its playback no longer counts. */
+export function releasePlayback(owner?: number): void {
+  if (owner === undefined) playbackBy.clear()
+  else playbackBy.drop(owner)
+  settlePlayback()
+}
+
+function settlePlayback(): void {
+  if (playbackBy.active) abort?.abort()
   else wake?.()
 }
 
@@ -147,7 +162,7 @@ async function loop(): Promise<void> {
       if (policy === 'pause') break
       const reason = pauseReason()
       if (reason === 'locked') break
-      if (reason || playing) {
+      if (reason || playbackBy.active) {
         setPaused(reason ?? 'playing')
         await flush()
         await sleep(1500)

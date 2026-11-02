@@ -49,7 +49,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] Shared behaviour for text and preview editing (§23): Quick/Advanced exposure, one timing model, parts keep script timing, estimator text term, bounded long scripts, text forgotten on lock; QA pass with no blockers
 - [ ] D3 Shared-state detachable workspaces and montage-panel monitors (plan: `docs/spec/2026-11-01-d3-plan.md`)
   - [x] D3.1 Window registry, IPC sender validation, fan-out, shutdown fix
-  - [ ] D3.2 Multi-window playback/wanted state, editor-only flush, lock path, suspend/resume
+  - [x] D3.2 Multi-window playback/wanted state, editor-only flush, lock path, suspend/resume
   - [ ] D3.3a Publisher/replica/`rev` protocol (no UI)
   - [ ] D3.3b View-mode bootstrap, intents, undo/redo intents
   - [ ] D3.4 Pop-out UI, layout persistence, Dock all/Reset

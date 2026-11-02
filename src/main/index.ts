@@ -7,7 +7,7 @@ import {
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
-import { broadcast, closeOtherWindows, createAppWindow, guardedHandle, onSessionEnd } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -53,6 +53,7 @@ import {
   pruneProxies,
   peekProxy,
   requestProxies,
+  dropWanted,
   setWanted,
   waveform,
   type ProxyPriority,
@@ -167,6 +168,7 @@ import {
   kickPreparation,
   prepareNow,
   prioritize,
+  releasePlayback,
   setPlaybackActive,
   setPrepPolicy,
   stopPreparation
@@ -378,6 +380,7 @@ async function lockProjects(ids: string[]): Promise<void> {
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
   forgetTextWorker()
+  closeViews()
   keyring.lock(ids)
   broadcast('project:locked', ids)
 }
@@ -709,7 +712,7 @@ function registerIpc(): void {
   })
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:playing', (_e, on: boolean) => setPlaybackActive(!!on))
+  handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
   let dupSearch: AbortController | null = null
   handle('library:findDuplicates', async (e, scope: string[] | null) => {
     dupSearch?.abort()
@@ -1036,11 +1039,11 @@ function registerIpc(): void {
     return { ok: true }
   })
 
-  handle('preview:proxies', async (_e, reqs: ProxyRequest[], priority: ProxyPriority) => {
+  handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
       .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha'].includes(r.kind))
       .slice(0, 20000)
-    if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
+    if (priority === 'background') setWanted(e.sender.id, new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
   handle('preview:peekProxy', async (_e, r: ProxyRequest) =>
@@ -1265,6 +1268,8 @@ app.whenReady().then(async () => {
     if (type === 'render' && isLegacyExport(id)) void currentLibrary().then((lib) => lib && addOutputs(renderOutputs(id), 'export'))
   })
   initSecurity({
+    // The key is still held here: every view window goes first, without waiting for any of them.
+    beforeLock: closeViews,
     onChange: (state) => {
       broadcast('security:changed', state)
       if (state.locked) {
@@ -1275,6 +1280,8 @@ app.whenReady().then(async () => {
         forgetPerfHistory()
         closeTextWorker()
         stopPreparation()
+        releasePlayback()
+        dropWanted()
         forgetPathHashes()
         // Locking the app locks protected Library folders too: jobs reading them pause first, then
         // keys are zeroed and temporary copies removed. Protected projects autosave and lock too.
@@ -1350,10 +1357,16 @@ app.whenReady().then(async () => {
     void lockForSleep()
   }
   powerMonitor.on('lock-screen', sleeping)
-  powerMonitor.on('suspend', sleeping)
+  powerMonitor.on('suspend', () => {
+    // Every window pauses its playback; the app locks first when a lock is set (above).
+    broadcast('power:suspend')
+    sleeping()
+  })
+  powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
       broadcast('library:locked', domains)
+      closeViews()
     },
     pauseJobs: pauseJobsReading,
     waitingJobs: lockPausedCount
@@ -1386,6 +1399,11 @@ app.whenReady().then(async () => {
     return serveFile(req, filePath)
   })
   onSessionEnd(() => void shutDown())
+  // A closed or crashed window can't leave playback on or keep background work wanted.
+  onWindowGone((id) => {
+    releasePlayback(id)
+    dropWanted(id)
+  })
   registerIpc()
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
@@ -1408,6 +1426,7 @@ let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(): Promise<void> {
   shutdown ??= (async () => {
+    closeViews()
     keyring.lockAll()
     cancelBenchmark()
     sampling?.abort()

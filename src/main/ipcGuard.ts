@@ -11,6 +11,12 @@ export const registry = new WindowRegistry<BrowserWindow>()
 
 const devUrl = (): string | undefined => process.env['ELECTRON_RENDERER_URL'] || undefined
 
+const gone = new Set<(id: number) => void>()
+/** Called with a window's id when it closes or its page dies, before it leaves the registry. */
+export function onWindowGone(fn: (id: number) => void): void {
+  gone.add(fn)
+}
+
 let sessionEnd: () => void = () => {}
 /** What every app window does when Windows signs out or shuts down (drop keys, remove decrypted copies). */
 export function onSessionEnd(fn: () => void): void {
@@ -22,7 +28,16 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
   const w = new BrowserWindow(options)
   const id = w.webContents.id
   registry.register(id, role, w)
-  w.once('closed', () => registry.unregister(id))
+  w.once('closed', () => {
+    for (const fn of gone) fn(id)
+    registry.unregister(id)
+  })
+  // A view whose page dies or hangs is destroyed, never waited for (a hung view must not hold up locking).
+  // The editor's own crash is handled by the app (it ends).
+  if (role !== 'editor') {
+    w.webContents.on('render-process-gone', () => w.destroy())
+    w.on('unresponsive', () => w.destroy())
+  }
   w.on('session-end', () => sessionEnd())
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const offApp = (e: { preventDefault(): void }, url: string): void => {
@@ -36,6 +51,11 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
 /** Closes every window but the editor (they must not keep keys or the process alive after it). */
 export function closeOtherWindows(): void {
   for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()
+}
+
+/** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
+export function closeViews(): void {
+  for (const role of ['workspace', 'monitor'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
 }
 
 /** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */

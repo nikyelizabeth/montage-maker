@@ -49,6 +49,8 @@ export interface SecurityHooks {
   onWipe: (scope: WipeScope) => Promise<void>
   encryptAll: (key: Buffer) => Promise<void>
   decryptAll: (key: Buffer) => Promise<void>
+  /** Called while the key is still held, before it is dropped (windows other than the editor close here). */
+  beforeLock?: () => void
 }
 
 const FREE_ATTEMPTS = 5
@@ -160,6 +162,7 @@ export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 export function lock(): void {
   if (!hasLock() || locked) return
   locked = true
+  hooks?.beforeLock?.()
   forgetKey()
   emit()
 }

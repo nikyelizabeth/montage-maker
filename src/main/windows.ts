@@ -23,6 +23,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'perf:changed': 'all',
   'bench:progress': 'all',
   'project:locked': 'all',
+  'power:suspend': 'all',
+  'power:resume': 'all',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
