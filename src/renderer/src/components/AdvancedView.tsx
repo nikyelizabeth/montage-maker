@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
+import { VIEW_READY, type PanelId } from '../../../shared/workspace'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
 
 interface Props {
+  /** Panels shown in windows of their own (their slot shows a placeholder). */
+  detached: readonly PanelId[]
   ctx: MontageCtx
   layout: ModeLayout
   onLayout: (patch: Partial<ModeLayout>) => void
@@ -15,12 +18,13 @@ interface Props {
 type Region = 'left' | 'right' | 'bottom'
 const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260, 700], bottom: [90, 600] }
 const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', bottom: 'Timeline' }
+const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 const COLLAPSED = 30
 const CENTER_MIN = 240
 const SIDE_MIN = 200
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
-export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.JSX.Element {
+export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Props): React.JSX.Element {
   const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
@@ -59,10 +63,19 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
     />
   )
 
+  const panelOf = (r: Region): PanelId | undefined => {
+    const p = REGION_PANEL[r]
+    return p && VIEW_READY.includes(p) ? p : undefined
+  }
   const regionHead = (r: Region, extra?: React.ReactNode): React.JSX.Element => (
     <header className="region-head">
       <h2>{TITLES[r]}</h2>
       {extra}
+      {panelOf(r) && (
+        <button className="icon-btn" aria-label={`Show ${TITLES[r]} in its own window`} title={`Show the ${TITLES[r]} panel in a window of its own`} onClick={() => void window.api.workspace.popOut(panelOf(r)!)}>
+          ⧉
+        </button>
+      )}
       <button className="icon-btn" aria-label={`Hide ${TITLES[r]}`} title={`Hide the ${TITLES[r]} panel to give the other regions more room`} onClick={() => hide(r, true)}>
         {r === 'left' ? '⇤' : r === 'right' ? '⇥' : '⤓'}
       </button>
@@ -149,7 +162,16 @@ export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.
         ) : (
           <>
             {regionHead('bottom')}
-            <div className="region-body">{timeline}</div>
+            <div className="region-body">
+              {detached.includes('timeline') ? (
+                <div className="panel-detached">
+                  <span>Shown in a separate window.</span>
+                  <button onClick={() => void window.api.workspace.dock('timeline')}>Dock back</button>
+                </div>
+              ) : (
+                timeline
+              )}
+            </div>
           </>
         )}
       </div>

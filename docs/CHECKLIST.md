@@ -52,7 +52,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] D3.2 Multi-window playback/wanted state, editor-only flush, lock path, suspend/resume
   - [x] D3.3a Publisher/replica/`rev` protocol (no UI)
   - [x] D3.3b View-mode bootstrap, intents, undo/redo intents
-  - [ ] D3.4 Pop-out UI, layout persistence, Dock all/Reset
+  - [x] D3.4 Pop-out UI (Timeline view; other panels deferred), layout persistence, Dock all/Reset
   - [ ] D3.5 Panel monitors, then `qa-engineer`
 - [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
 - [ ] D5 Remembered sessions and optional saved passwords

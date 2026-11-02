@@ -8,6 +8,7 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { registerReplicaRelay } from './replicaRelay'
+import { detachedPanels, dock, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -410,6 +411,7 @@ function createWindow(): void {
   })
   // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
   // keys or the process alive after it.
+  win.on('close', () => void saveLayout())
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
@@ -490,6 +492,13 @@ function registerIpc(): void {
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
   })
+  // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
+  handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
+  handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  handle('workspace:dockAll', () => dockAll())
+  handle('workspace:reset', () => resetWorkspace())
+  handle('workspace:state', () => detachedPanels())
+  handle('workspace:projectLoaded', (_e, open: unknown) => projectLoaded(open === true))
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
@@ -1407,6 +1416,7 @@ app.whenReady().then(async () => {
   })
   registerIpc()
   registerReplicaRelay()
+  initWorkspaceWindows({ editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())
@@ -1428,6 +1438,7 @@ let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(): Promise<void> {
   shutdown ??= (async () => {
+    void saveLayout() // reads the open windows before closeViews() destroys them
     closeViews()
     keyring.lockAll()
     cancelBenchmark()

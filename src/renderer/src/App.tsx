@@ -101,6 +101,7 @@ import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
+import { startWorkspaceState, useDetached } from './store/workspace'
 import { unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
@@ -243,6 +244,17 @@ export default function App(): React.JSX.Element {
   }, [])
 
   // Views (D3.3) follow the project through the main process; nothing is sent while there are none.
+  // Pop-out windows (D3.4): which panels are detached; a loaded project closes the previous project's windows.
+  useEffect(() => {
+    const off = startWorkspaceState()
+    const offLoad = store.onLoad((p, filePath) => void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0))
+    return () => {
+      off()
+      offLoad()
+    }
+  }, [])
+  const detached = useDetached()
+
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
     const offViews = window.api.replica.onViews((n) => rep.setViews(n))
@@ -1162,6 +1174,13 @@ export default function App(): React.JSX.Element {
     { label: 'Expand all sections', onSelect: () => setAllSections(true) },
     { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
     { separator: true, label: '' },
+    { label: 'Dock all windows', title: 'Close every pop-out window; the panels return to this window', disabled: !detached.length, onSelect: () => void window.api.workspace.dockAll() },
+    { label: 'Reset workspace', title: 'Dock all windows and forget where they were', onSelect: () => void window.api.workspace.reset() },
+    {
+      label: settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on',
+      title: 'Bring pop-out windows back at the next start',
+      onSelect: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false }))
+    },
     {
       label: 'Restore workspace',
       title: `Reset the ${mode === 'quick' ? 'Quick' : 'Advanced'} Mode sections and region sizes`,
@@ -1386,6 +1405,7 @@ export default function App(): React.JSX.Element {
           />
         ) : (
           <AdvancedView
+            detached={detached}
             ctx={ctx}
             layout={modeLayout}
             onLayout={setModeLayout}

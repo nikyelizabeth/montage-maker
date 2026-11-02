@@ -140,7 +140,35 @@ function settlePicks(prev: Project, next: Project): readonly [Project, Patch[], 
   return produceWithPatches(next, (d) => void storePicks(d.arrangement as Project['arrangement'], r.made, r.stale))
 }
 
+/** In a view window (D3.4) edits, undo and redo go to the editor as intents; the state mirrors the editor's replica. */
+export interface ViewRouter {
+  edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions): void
+  undo(): void
+  redo(): void
+}
+let router: ViewRouter | null = null
+export function setViewRouter(r: ViewRouter | null): void {
+  router = r
+}
+
+/** View windows only: takes the editor's project as this store's state (no history, nothing replicated onward). */
+export function mirror(s: { project: Project; filePath: string | null; name: string | null; dirty: boolean; undoLabel: string | null; redoLabel: string | null; ready: boolean }): void {
+  state = { ...state, ...s, revision: state.revision + 1 }
+  for (const l of listeners) l()
+}
+
+const loadListeners = new Set<(project: Project, filePath: string | null) => void>()
+/** Called after a project is loaded (open, new, session restore): the editor closes the previous project's pop-outs. */
+export function onLoad(l: (project: Project, filePath: string | null) => void): () => void {
+  loadListeners.add(l)
+  return () => void loadListeners.delete(l)
+}
+
 export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions = {}): void {
+  if (router) {
+    if (opts.record !== false) router.edit(label, recipe, opts)
+    return
+  }
   let [next, patches, inverse] = produceWithPatches(state.project, (d) => {
     recipe(d)
     settle(d)
@@ -195,6 +223,7 @@ function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
  * leaving nothing in the history. Returns whether there was such a step.
  */
 export function cancelStep(key: string): boolean {
+  if (router) return false
   const last = past.at(-1)
   if (!last || last.key !== key || future.length) return false
   past.pop()
@@ -207,8 +236,8 @@ export function cancelStep(key: string): boolean {
   return true
 }
 
-export const undo = (): void => move(past, future, (s) => s.inverse)
-export const redo = (): void => move(future, past, (s) => s.patches)
+export const undo = (): void => (router ? router.undo() : move(past, future, (s) => s.inverse))
+export const redo = (): void => (router ? router.redo() : move(future, past, (s) => s.patches))
 
 /** Replaces the project (open, new, session restore). History starts fresh. */
 export function load(project: Project, filePath: string | null, dirty = false, protection: DomainRecord | null = null): void {
@@ -220,6 +249,7 @@ export function load(project: Project, filePath: string | null, dirty = false, p
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
   emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true })
+  for (const l of loadListeners) l(state.project, filePath)
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */

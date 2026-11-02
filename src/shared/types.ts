@@ -447,6 +447,8 @@ export interface UiPrefs {
   tips?: TooltipPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
+  /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
+  rememberPopouts?: boolean
 }
 
 export interface LibraryPrefs {

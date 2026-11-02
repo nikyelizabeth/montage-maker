@@ -1,0 +1,188 @@
+/**
+ * Workspace pop-out windows (D3.4): opens a panel in a window of its own, docks it back, remembers where windows
+ * were and keeps them on a visible display. The rules are in `shared/workspace.ts` (unit-tested); this file only
+ * connects them to Electron. Windows are made with `createAppWindow('workspace', …)`, so they are registered before
+ * they load and their rights come from the registry, never from the `?view=` in the URL.
+ */
+import { app, BrowserWindow, screen } from 'electron'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import {
+  clampBounds,
+  DEFAULT_SIZE,
+  isPanel,
+  mayRestore,
+  mayWrite,
+  MIN_SIZE,
+  OpenPanels,
+  PANEL_TITLES,
+  parseLayout,
+  serializeLayout,
+  type Area,
+  type PanelId,
+  type Rect,
+  type SavedWindow
+} from '../shared/workspace'
+import { broadcast, createAppWindow } from './ipcGuard'
+
+interface Hooks {
+  /** The editor window (pop-outs sit next to it). */
+  editor: () => BrowserWindow | null
+  isLocked: () => boolean
+  /** "Remember pop-outs" in the preferences. */
+  remember: () => boolean
+  /** A decoy session never reads or writes the real layout (no decoy sessions exist yet; profiles add them). */
+  isDecoy?: () => boolean
+}
+
+let hooks: Hooks | null = null
+const open = new OpenPanels()
+const wins = new Map<PanelId, BrowserWindow>()
+let restored = false
+let layoutSaved = false
+let file = ''
+
+const areas = (): Area[] => screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea }))
+
+export function initWorkspaceWindows(h: Hooks): void {
+  hooks = h
+  file = path.join(app.getPath('userData'), 'windows.json')
+  const reclamp = (): void => {
+    for (const [panel, w] of wins) {
+      if (w.isDestroyed() || w.isMaximized() || w.isFullScreen()) continue
+      const fitted = clampBounds(w.getBounds(), areas(), open.windows().find((s) => s.panel === panel)?.displayId)
+      w.setBounds(fitted)
+    }
+  }
+  screen.on('display-removed', reclamp)
+  screen.on('display-metrics-changed', reclamp)
+}
+
+const session = (projectOpen: boolean) => ({
+  decoy: !!hooks?.isDecoy?.(),
+  locked: !!hooks?.isLocked(),
+  projectOpen,
+  remember: !!hooks?.remember()
+})
+
+/** The editor learns which panels are in windows (its docked slot shows a placeholder for them). */
+function tell(): void {
+  broadcast('workspace:state', open.detached())
+}
+
+export const detachedPanels = (): PanelId[] => open.detached()
+
+/** Where a new window goes: beside the editor's display, offset a little for each window already open. */
+function defaultBounds(): Rect {
+  const ed = hooks?.editor()
+  const edBounds = ed && !ed.isDestroyed() ? ed.getBounds() : null
+  const list = areas()
+  const display = edBounds ? screen.getDisplayMatching(edBounds).workArea : (list[0]?.workArea ?? { x: 0, y: 0, ...DEFAULT_SIZE })
+  const n = open.detached().length * 28
+  return clampBounds({ x: display.x + 60 + n, y: display.y + 80 + n, ...DEFAULT_SIZE }, list)
+}
+
+/** Opens (or focuses) the window for `panel`. At most one window per panel. */
+export function popOut(panel: unknown, from?: SavedWindow): boolean {
+  if (!hooks || !isPanel(panel)) return false
+  if (hooks.isLocked()) return false
+  const existing = wins.get(panel)
+  if (existing && !existing.isDestroyed()) {
+    existing.focus()
+    return true
+  }
+  const bounds = from ? clampBounds(from.bounds, areas(), from.displayId) : defaultBounds()
+  const w = createAppWindow('workspace', {
+    ...bounds,
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
+    backgroundColor: '#0f1115',
+    title: `${PANEL_TITLES[panel]} · Montage Maker`,
+    autoHideMenuBar: true,
+    // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
+    // visible when the editor is minimised, which matters on a second monitor.
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: false,
+      autoplayPolicy: 'no-user-gesture-required'
+    }
+  })
+  wins.set(panel, w)
+  open.open({ panel, bounds, maximized: from?.maximized ?? false, displayId: screen.getDisplayMatching(bounds).id })
+  w.on('page-title-updated', (e) => e.preventDefault())
+  let timer: NodeJS.Timeout | null = null
+  const remember = (): void => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (w.isDestroyed()) return
+      const maximized = w.isMaximized()
+      open.update(panel, { maximized, ...(maximized ? {} : { bounds: w.getBounds() }), displayId: screen.getDisplayMatching(w.getBounds()).id })
+    }, 250)
+  }
+  w.on('move', remember)
+  w.on('resize', remember)
+  w.on('closed', () => {
+    if (timer) clearTimeout(timer)
+    if (wins.get(panel) === w) {
+      wins.delete(panel)
+      open.close(panel)
+      tell()
+    }
+  })
+  if (from?.maximized) w.maximize()
+  const q = `view=${panel}`
+  const dev = process.env['ELECTRON_RENDERER_URL']
+  if (dev) void w.loadURL(`${dev.replace(/\/$/, '')}/?${q}`)
+  else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { search: q })
+  tell()
+  return true
+}
+
+/** Closing a workspace window docks the panel back: the editor holds all state, so nothing is lost. */
+export function dock(panel: unknown): boolean {
+  if (!isPanel(panel)) return false
+  const w = wins.get(panel)
+  if (!w || w.isDestroyed()) return false
+  w.close()
+  return true
+}
+
+export function dockAll(): void {
+  for (const w of [...wins.values()]) if (!w.isDestroyed()) w.destroy()
+}
+
+/** Dock all, and forget the remembered layout. */
+export async function resetWorkspace(): Promise<void> {
+  dockAll()
+  open.clear()
+  tell()
+  await fs.rm(file, { force: true }).catch(() => {})
+}
+
+/**
+ * The editor loaded a project (open, switch, new, session restore). Windows of the previous project are closed; the
+ * first load of a run brings back the remembered pop-outs when allowed.
+ */
+export async function projectLoaded(projectOpen: boolean): Promise<void> {
+  dockAll()
+  if (restored) return
+  restored = true
+  if (!mayRestore(session(projectOpen))) return
+  const saved = parseLayout(await fs.readFile(file, 'utf8').catch(() => ''))
+  for (const s of saved) popOut(s.panel, s)
+}
+
+/** On a clean exit (before the windows are closed): writes `windows.json` unless locked or in a decoy session. */
+export async function saveLayout(): Promise<void> {
+  if (!hooks || !file || layoutSaved || !mayWrite(session(true))) return
+  layoutSaved = true // the first call of a run sees the windows; later ones (after they closed) must not overwrite it
+  const list = open.windows()
+  // Nothing open (all docked, or locking closed them): no layout to remember, the file goes.
+  if (!list.length) {
+    await fs.rm(file, { force: true }).catch(() => {})
+    return
+  }
+  await fs.writeFile(file, serializeLayout(list), 'utf8').catch(() => {})
+}
+

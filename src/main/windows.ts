@@ -31,6 +31,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'replica:resync': 'editor',
   'replica:intent': 'editor',
   'replica:result': 'views',
+  // Which panels are in windows: the editor's docked slots show a placeholder for them (D3.4).
+  'workspace:state': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'

@@ -354,6 +354,18 @@ const api = {
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
   },
 
+  /** Pop-out workspace windows (D3.4). Editor only: a pop-out is closed (docked) with its own window. */
+  workspace: {
+    popOut: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:popOut', panel),
+    dock: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:dock', panel),
+    dockAll: (): Promise<void> => ipcRenderer.invoke('workspace:dockAll'),
+    reset: (): Promise<void> => ipcRenderer.invoke('workspace:reset'),
+    state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),
+    /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
+    projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),
+    onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)
+  },
+
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */
   replica: {
     publish: (m: ReplicaMessage): void => ipcRenderer.send('replica:publish', m),

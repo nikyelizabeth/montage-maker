@@ -66,7 +66,7 @@ test('the main process wires owners and the lock path', () => {
   assert.match(src, /beforeLock: closeViews/)
   assert.match(src, /forgetTextWorker\(\)\s*closeViews\(\)\s*keyring\.lock\(ids\)/)
   assert.match(src, /broadcast\('library:locked', domains\)\s*closeViews\(\)/)
-  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*closeViews\(\)\s*keyring\.lockAll\(\)/)
+  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*(?:void saveLayout\(\)[^\n]*\s*)?closeViews\(\)\s*keyring\.lockAll\(\)/)
   // The app lock forgets what windows reported.
   assert.match(src, /releasePlayback\(\)\s*dropWanted\(\)/)
   const sec = readFileSync('src/main/security.ts', 'utf8')
