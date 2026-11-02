@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B8 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B9 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -261,3 +261,12 @@ B8 (2026-11-01):
 - Filmstrip = the file's one thumbnail repeated, only at ≥ 100 px/s (one thumbnail per file exists; at fitted zoom one thumbnail plus the name).
 - Click on a block opens its card through `focusBackground` (Effects switches scope and scene, the section opens), rather than a selection the Effects panel follows.
 - The band is shown in both modes (Quick: view and click to the montage card; editing from the menu and boundary drags only in Advanced).
+
+B9 (2026-11-01):
+- Edges are dragged in the Scenes row, which (as before) shows with 2+ scenes; a single-scene montage has no scene edge to drag (its length follows its lanes unless `fixed`). Only end edges: a scene's start edge is the previous scene's end.
+- **Alt flips ripple/roll** (§5.3), so it does not bypass snapping for scene edges; the Snap toggle does. The roll toggle is the "Scenes" label (click; "Scenes ⇄" when on) and a Scenes-row menu item; not saved.
+- The setting is `Arrangement.stretchFill` (`more` | `loop` | `hold` | `black`, unset = more; kept on regenerate), chosen in the Scenes-row menu. `more` falls back to the montage's uneven policy (`render.unevenMode`, 'stretch' as hold) when a panel has no sources (inserted scenes, empty pools); empty panels stay empty.
+- `continueLane(recipe, scene, panel, seed, used, seconds)`: fixed layouts use `laneLists` (the assignment + shuffle part of `buildTimeline`, extracted unchanged, same rng order); automatic layouts use the library in order (the generator's `Feed` list) and the scene's panels take turns with the new items. The project seed is used (batch shuffles are not followed). Items the scene shows are avoided first, then the list goes round again. `planStretch` caches each panel's sequence for the drag (lazily extended; the sequence is deterministic, so extending keeps its prefix).
+- Roll moving the next scene's start earlier lowers its panels' `offset`, clamped at 0 (no lane before 0): its lanes then fall short at the end and get the fill policy.
+- Scene-bound overlays (not clip overlays) and texts with a `span`: ending at the old end (within half a frame) → end at the new end; running past a shorter scene → cut at its end (so a later stretch extends them, as anchored). Texts without `span` already run to the scene end. A single-block title whose `perBlock` equalled the scene length follows it (the inserted-scene Length field's rule).
+- The timeline's zoom holds during the drag (found in the app: at fitted zoom the refit moved the edge away from the pointer).

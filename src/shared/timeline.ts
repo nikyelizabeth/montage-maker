@@ -135,15 +135,22 @@ export function shuffle<T>(list: T[], rand: () => number = Math.random): T[] {
   return out
 }
 
-export function buildTimeline(
-  media: MediaItem[],
-  audio: AudioTrack[],
-  panels: PanelConfig[],
-  s: RenderSettings,
-  seed = 1
-): Timeline {
+export interface LaneLists {
+  cfgs: PanelConfig[]
+  mirrorOf: (number | null)[]
+  /** Panels with a lane of their own. */
+  real: number[]
+  /** Each panel's items in play order (shuffled when the panel asks). */
+  lists: MediaItem[][]
+  unusedCount: number
+}
+
+/**
+ * Which items each panel of a fixed layout plays, in order: the generator's assignment (also used
+ * to continue a lane when a scene is stretched, `stretch.ts`). Shuffles draw from `rand`.
+ */
+export function laneLists(media: MediaItem[], panels: PanelConfig[], s: RenderSettings, rand: () => number): LaneLists {
   const n = s.layout
-  const rand = rng(seed)
   const cfgs = normalizePanels(panels, n).slice(0, n)
   const mirrorOf = resolveMirrors(cfgs, n)
   const real = cfgs.map((_, i) => i).filter((i) => mirrorOf[i] === null)
@@ -159,6 +166,18 @@ export function buildTimeline(
     else unusedCount++
   }
   for (const i of real) if (cfgs[i].shuffle) lists[i] = shuffle(lists[i], rand)
+  return { cfgs, mirrorOf, real, lists, unusedCount }
+}
+
+export function buildTimeline(
+  media: MediaItem[],
+  audio: AudioTrack[],
+  panels: PanelConfig[],
+  s: RenderSettings,
+  seed = 1
+): Timeline {
+  const rand = rng(seed)
+  const { cfgs, mirrorOf, real, lists, unusedCount } = laneLists(media, panels, s, rand)
   const durs = lists.map((list, i) => list.map((it) => Math.max(itemDuration(it, s, cfgs[i]), MIN_CLIP)))
 
   const synced = s.panelTiming !== 'independent'

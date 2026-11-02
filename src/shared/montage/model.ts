@@ -180,7 +180,12 @@ export interface Arrangement {
   texts?: TextScript[]
   /** Saved random and cycle picks of effects. Kept when the arrangement is regenerated. */
   fx?: EffectState
+  /** What panels show when a scene is stretched past their clips (unset: 'more'). Kept when the arrangement is regenerated. */
+  stretchFill?: StretchFill
 }
+
+/** Stretched scenes: more media from the panel's sources, its own clips again, its last picture held, or the background. */
+export type StretchFill = 'more' | 'loop' | 'hold' | 'black'
 
 export type TextAlign = 'left' | 'center' | 'right'
 

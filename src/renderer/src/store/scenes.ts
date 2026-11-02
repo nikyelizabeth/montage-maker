@@ -1,5 +1,7 @@
+import { castDraft } from 'immer'
 import { panelCount } from '../../../shared/montage/layouts'
-import type { Arrangement, LayoutRef } from '../../../shared/montage/model'
+import type { Arrangement, LayoutRef, StretchFill } from '../../../shared/montage/model'
+import { STRETCH_FILLS, planStretch, stretchScene, type StretchPlan } from '../../../shared/montage/stretch'
 import { SCENE_TEMPLATES, insertTemplate, sceneTitle, type SceneTemplate } from '../../../shared/montage/sceneTemplates'
 import { insertScene as insertSceneIn, removeScene as removeSceneIn, setSceneLength as setSceneLengthIn, setScenePanels as setScenePanelsIn } from '../../../shared/montage/scenes'
 import { selectLayer } from './layers'
@@ -103,6 +105,49 @@ export function setSceneColor(id: string, color: string, label = 'Scene colour')
     },
     { coalesce: `cardcolor:${id}`, sticky: true }
   )
+}
+
+/** The montage's "When a scene gets longer" setting (unset or unknown: add more media). */
+export function stretchFillOf(a: Arrangement): StretchFill {
+  return STRETCH_FILLS.some((f) => f.value === a.stretchFill) ? a.stretchFill! : 'more'
+}
+
+export function setStretchFill(fill: StretchFill): void {
+  const label = STRETCH_FILLS.find((f) => f.value === fill)?.label ?? fill
+  store.edit(`When a scene gets longer: ${label}`, (d) => {
+    if (fill === 'more') delete d.arrangement.stretchFill
+    else d.arrangement.stretchFill = fill
+  })
+}
+
+/** What a stretch drag works from: the arrangement at drag start and its lane continuations. */
+export interface StretchStart {
+  id: string
+  snapshot: Arrangement
+  plan: StretchPlan
+}
+
+export function startStretch(id: string): StretchStart {
+  const p = store.getState().project
+  return { id, snapshot: p.arrangement, plan: planStretch(p, p.arrangement) }
+}
+
+/**
+ * Live scene stretch during a drag (plan §5.3): every move re-applies the edit to the whole
+ * arrangement as it was at drag start, so the drag is one undo step. False when refused.
+ */
+export function stretchDrag(s: StretchStart, sceneId: string, duration: number, roll: boolean): boolean {
+  const next = JSON.parse(JSON.stringify(s.snapshot)) as Arrangement
+  const r = store.getState().project.render
+  const done = stretchScene(next, sceneId, duration, { fps: r.fps, roll, fill: stretchFillOf(next), uneven: r.unevenMode, plan: s.plan })
+  const current = store.getState().project.arrangement
+  // Back to where the drag started (e.g. dragged back): restore the snapshot within the same step.
+  if (!done && current === s.snapshot) return false
+  store.edit(roll && sceneId !== s.snapshot.scenes[s.snapshot.scenes.length - 1]?.id ? 'Roll scenes' : 'Stretch scene', (d) => void (d.arrangement = castDraft(done ? next : s.snapshot)), {
+    coalesce: `stretch:${s.id}`,
+    sticky: true
+  })
+  return done
 }
 
 /** Gives an inserted scene the panels of `layout` (null: none); the user adds media to them. */

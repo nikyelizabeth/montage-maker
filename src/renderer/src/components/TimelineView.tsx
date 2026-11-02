@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
-import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
-import { addSceneNextTo, removeScene } from '../store/scenes'
+import { addSceneNextTo, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
+import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
 import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
 import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
 import { overrideOccurrence } from '../../../shared/montage/text'
@@ -236,6 +237,8 @@ type Drag =
   | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }
   /** An interval boundary of a background rule: the item's start frame and the rule at drag start. */
   | { kind: 'bgshift'; id: string; target: BgTarget; unit: string; at: number; original: BackgroundRule; x: number; moved: boolean; snapAt: number | null }
+  /** A scene's end edge (plan §5.3): the arrangement at drag start; a click without dragging does `click`. */
+  | { kind: 'stretch'; start: StretchStart; scene: string; x: number; moved: boolean; snapAt: number | null; click: () => void; zoom: number | null }
 
 /** A press in the text band: the text as it was, and what is dragged (the whole text or one item, an edge or the body). */
 interface TextPress {
@@ -290,6 +293,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const bgBand = useMemo(() => backgroundBand(a, project.render, project.panels, media), [a, project.render, project.panels, media])
   const extra = useMemo(() => new Map((project.layerMedia ?? []).map((m) => [m.id, m])), [project.layerMedia])
   const [bgOpen, setBgOpen] = useState(true)
+  /** Scene edge drags roll (the next scene gives up or takes the time) instead of rippling; Alt flips it for one drag. */
+  const [roll, setRoll] = useState(false)
   /** Selected background item: `scope|unit`. */
   const [bgSel, setBgSel] = useState<string | null>(null)
   const bgY = RULER_H + (showScenes ? SCENE_H : 0)
@@ -507,7 +512,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(xa, ya, xb - xa, yb - ya)
       c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
     }
-    if ((d?.kind === 'trim' || ((d?.kind === 'text' || d?.kind === 'bgshift') && d.moved)) && d.snapAt !== null) {
+    if ((d?.kind === 'trim' || ((d?.kind === 'text' || d?.kind === 'bgshift' || d?.kind === 'stretch') && d.moved)) && d.snapAt !== null) {
       c.strokeStyle = col.accent
       c.setLineDash([3, 3])
       c.beginPath()
@@ -585,7 +590,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.panel
     c.fillRect(0, 0, LABEL_W, headerH)
     c.fillStyle = col.muted
-    if (showScenes) c.fillText('Scenes', 6, RULER_H + SCENE_H / 2)
+    if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, RULER_H + SCENE_H / 2)
     if (bgOpen) c.fillText('▾ Bgs', 3, bgY + BG_H / 2)
     else {
       c.font = '8px system-ui, sans-serif'
@@ -1512,14 +1517,29 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (inBg(y)) return bgPointerDown(e, x)
     if (showScenes && y < bgY) {
+      if (x < LABEL_W) {
+        if (editable) setRoll((v) => !v)
+        return
+      }
       const t = timeAt(x)
       const into = joinNear(x, y, -1)?.scene
       const s = into ? a.scenes.find((sc) => sc.id === into) : a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
-      if (s && onSelectScenes) {
+      const add = e.ctrlKey || e.metaKey || e.shiftKey
+      const click = (): void => {
+        if (!s || !onSelectScenes) return
         const on = selectedScenes.includes(s.id)
-        const add = e.ctrlKey || e.metaKey || e.shiftKey
         onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
       }
+      const edge = editable ? sceneEdgeAt(x) : null
+      if (edge && !stretchLocked(edge)) {
+        el.setPointerCapture(e.pointerId)
+        holdLength.current = duration
+        // The scale holds during the drag (a longer montage would refit and move the edge away from the pointer).
+        drag.current = { kind: 'stretch', start: startStretch(`${++dragIds}`), scene: edge.id, x, moved: false, snapAt: null, click, zoom }
+        setZoom(pps)
+        return
+      }
+      click()
       return
     }
     if (x < LABEL_W) return
@@ -1555,6 +1575,43 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (!editable) return
     const add = e.ctrlKey || e.metaKey || e.shiftKey
     drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
+  }
+
+  /** The scene whose end edge is under `x` in the scene strip. */
+  const sceneEdgeAt = (x: number): Scene | null => {
+    let best: Scene | null = null
+    let dist = EDGE_PX + 0.5
+    for (const s of a.scenes) {
+      const d = Math.abs(xOf(s.start + s.duration) - x)
+      if (d < dist) {
+        dist = d
+        best = s
+      }
+    }
+    return best
+  }
+
+  /**
+   * Snapping for a scene edge drag: the playhead, other scene edges and the scene's clip edges as
+   * they were at drag start, and whole seconds of the scene's length.
+   */
+  const stretchSnap = (snap0: Arrangement, id: string, t: number): { t: number; at: number | null } => {
+    const s = snap0.scenes.find((x) => x.id === id)
+    if (!snap || !s) return { t, at: null }
+    const tol = SNAP_PX / pps
+    let best = tol
+    let hit: number | null = null
+    const consider = (v: number): void => {
+      if (Math.abs(v - t) < best) {
+        best = Math.abs(v - t)
+        hit = v
+      }
+    }
+    consider(playhead.current)
+    for (const o of snap0.scenes) if (o.id !== id) consider(o.start + o.duration)
+    for (const p of s.panels) for (const c of p.clips) consider(s.start + c.start + c.duration - p.offset)
+    consider(s.start + Math.max(1, Math.round(t - s.start)))
+    return hit === null ? { t, at: null } : { t: hit, at: hit }
   }
 
   const joinNear = (x: number, y: number, r: number): JoinMark | null => {
@@ -1600,6 +1657,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             .filter(Boolean)
             .join('\n')
         : 'Click or drag to move the playhead'
+    } else if (showScenes && y < bgY && x < LABEL_W) {
+      cursor = editable ? 'pointer' : 'default'
+      tip = editable
+        ? `Dragging a scene's end ${roll ? 'rolls: the next scene gets shorter or longer, nothing else moves' : 'ripples: everything after it moves'}. Click to switch to ${roll ? 'ripple' : 'roll'}; hold Alt while dragging for ${roll ? 'ripple' : 'roll'}.`
+        : 'Scenes'
+    } else if (showScenes && y < bgY && editable && sceneEdgeAt(x)) {
+      const s = sceneEdgeAt(x)!
+      cursor = stretchLocked(s) ? 'not-allowed' : 'ew-resize'
+      tip = stretchLocked(s)
+        ? 'This scene belongs to the app and keeps its length.'
+        : `Drag to make this scene longer or shorter (${roll ? 'roll: the next scene gives up or takes the time' : 'ripple: later scenes, texts and overlays move; music stays'}; Alt: ${roll ? 'ripple' : 'roll'}). When it gets longer, clips cut off at its end show again, then: ${STRETCH_FILLS.find((f) => f.value === stretchFillOf(a))!.label.toLowerCase()} (right-click to change).`
     } else if (join) {
       tip = [
         join.label,
@@ -1684,6 +1752,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const next = moveBoundary(d.original, d.unit, d.at, s.t * fps, fps)
       if (next) setBackground(d.target, 'Move background change', { mode: 'override', value: next }, { coalesce: `bg-shift:${d.id}` })
       el.style.cursor = 'ew-resize'
+    } else if (d.kind === 'stretch') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      const s0 = d.start.snapshot.scenes.find((s) => s.id === d.scene)
+      if (s0) {
+        const s = stretchSnap(d.start.snapshot, d.scene, timeAt(x))
+        d.snapAt = s.at
+        stretchDrag(d.start, d.scene, s.t - s0.start, roll !== e.altKey)
+      }
+      el.style.cursor = 'ew-resize'
     } else if (d.kind === 'mtrim') {
       const t = snapTime(timeAt(x), e.altKey).t
       trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
@@ -1719,7 +1797,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
     else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
     else if (d.kind === 'bgshift' && !d.moved) openBackground(d.target)
-    else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
+    else if (d.kind === 'stretch') {
+      setZoom(d.zoom)
+      if (!d.moved) d.click()
+    } else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
     else if (d.kind === 'marquee' && !d.moved) {
       if (!d.base.size) clearSelection()
       seek(d.t0)
@@ -1777,6 +1858,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
       ]
       if (s.card && a.scenes.some((x) => !x.card)) items.push({ separator: true, label: '' }, { label: `Remove this ${insertedLabel(s).toLowerCase()}`, onSelect: () => removeScene(s.id) })
+      const fill = stretchFillOf(a)
+      items.push(
+        { separator: true, label: '' },
+        { label: `${roll ? '✓ ' : ''}Scene edges roll (Alt flips while dragging)`, title: 'Dragging a scene end changes the next scene instead of moving everything after it', onSelect: () => setRoll((v) => !v) },
+        { label: 'When a scene gets longer:', disabled: true, title: 'What panels show once their clips run out in a stretched scene' },
+        ...STRETCH_FILLS.map((f) => ({ label: `${f.value === fill ? '✓ ' : '   '}${f.label}`, onSelect: () => setStretchFill(f.value) }))
+      )
       setMenu({ ...at, items })
       return
     }

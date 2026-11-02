@@ -56,8 +56,9 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const texts = r.arrangement?.texts
   // So do effect settings of scenes and panels (by id) and saved effect picks.
   const fx = r.arrangement?.fx
+  const stretchFill = r.arrangement?.stretchFill
   const kept = keepCards(
-    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}) },
+    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}), ...(stretchFill ? { stretchFill } : {}) },
     r.arrangement
   )
   return r.arrangement ? keepScopes(kept, r.arrangement) : kept
