@@ -29,6 +29,7 @@ import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
@@ -37,7 +38,7 @@ import { clipFrames, panelFraming, sceneFrames } from '../shared/montage/resolve
 import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/transitions'
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
-import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
+import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
 import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
@@ -270,8 +271,11 @@ function planScene(
   const F = s.fps
   const [W, H] = parseResolution(s.resolution)
   const scene = arrangement.scenes[index]
-  const timeline = sceneTimeline(arrangement, byId, index)
-  const rects = panelRects(scene.layout, W, H, gutterPx(s, W, H))
+  // Hidden panels (opacity 0) aren't decoded or composed; their timing is the scene's anyway.
+  const all = sceneTimeline(arrangement, byId, index)
+  const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
+  const timeline = { ...all, lanes: shown.lanes }
+  const rects = shown.rects
   const base = sceneBaseColor(scene, s.background)
   const { f0, f1 } = sceneFrames(scene, F)
   const media = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))
@@ -605,9 +609,17 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   lanes.forEach((lane) => {
     // Offsets are whole frames, matching the frame-exact lanes.
     const offset = Math.round(lane.offset * s.fps)
-    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}[p${lane.panel}]`)
+    // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
+    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}${ffOpacity(lane.opacity)}[p${lane.panel}]`)
   })
-  const plain = !sc.bg && isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
+  const plain = plainStack({
+    mediaBackground: !!sc.bg,
+    plainGrid: isPlainGrid(sc.scene.layout, gutterPx(s, W, H)),
+    background,
+    rects,
+    lanes,
+    panels: sc.scene.panels.length
+  })
   if (plain) {
     const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
     if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
@@ -824,6 +836,8 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     sc.rects,
     sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
     sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
+    // Only scenes with see-through panels (hidden ones are left out of the lanes above).
+    ...(sc.timeline.lanes.some((l) => l.opacity !== undefined) ? [['opacity', sc.timeline.lanes.map((l) => alpha8(l.opacity ?? 1))]] : []),
     ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
     // Only when a background rule changed the scene's colour, so existing keys stay the same.
     ...(sceneBaseColor(sc.scene, s.background) !== validColor(sc.scene.card?.color ?? s.background) ? [['base', sceneBaseColor(sc.scene, s.background)]] : []),
@@ -1162,7 +1176,8 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     finalEncoder: ctx.finalEncoder.kind,
     scenes: arrangement.scenes.length,
     multiScene: arrangement.scenes.length > 1,
-    panels: Math.max(1, ...content.map((x) => x.panels.length)),
+    // Hidden panels aren't decoded.
+    panels: Math.max(1, ...content.map((x) => shownPanelCount(x.panels))),
     streams: Math.max(1, ...scenes.map((sc) => sc.lanes.length)),
     segments: { total: unique.size, cached, shared, fresh, blurred, filtered, filterMpf, shapedMpf, maskMpf, codecs, allMpf },
     lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
@@ -1221,7 +1236,8 @@ export async function sampleBatch(
   const [W, H] = parseResolution(s.resolution)
   const arrangement = batchArrangement(project, b)
   const byId = new Map(project.media.map((m) => [m.id, m]))
-  const index = arrangement.scenes.findIndex((x) => !x.card && x.panels.length > 0)
+  // The first scene that decodes something (scenes whose panels are all hidden decode nothing).
+  const index = arrangement.scenes.findIndex((x) => !x.card && shownPanelCount(x.panels) > 0)
   if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
   const segEnc = segmentEncoderFor(plan.segmentEncoder, s)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
@@ -1302,7 +1318,7 @@ export async function sampleBatch(
     finalEncoder: finalEnc.kind,
     scenes: 1,
     multiScene: false,
-    panels: Math.max(1, ...content.map((x) => x.panels.length)),
+    panels: Math.max(1, ...content.map((x) => shownPanelCount(x.panels))),
     streams: sc.lanes.length,
     segments: {
       total: picked.todo.length + picked.reused.length,

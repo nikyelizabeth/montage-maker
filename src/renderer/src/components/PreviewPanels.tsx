@@ -17,6 +17,7 @@ import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { useFraming } from './Framing'
 import { useLayoutEdit } from './LayoutEdit'
+import { PanelVisibility } from './PanelVisibility'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
 
@@ -512,6 +513,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             )}
           </div>
         )}
+        {hit && <PanelVisibility key={`${hit.scene.id}/${hit.panel.id}`} sceneId={hit.scene.id} panelId={hit.panel.id} quick={!advanced} onDeleted={() => setCard(null)} />}
         <div className="panel-card-actions">
           {hit && (
             <button title={`Add a text at the playhead here, inside panel ${panelNo} of this scene (cut off at its edges). Type its words straight away.`} onClick={() => addText(c.fx, c.fy, 'panel')}>

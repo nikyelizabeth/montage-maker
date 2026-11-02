@@ -49,6 +49,8 @@ export interface Lane {
   itemCount: number
   /** Length of one pass through the panel's media before fitting. */
   passLength: number
+  /** The panel's opacity in its scene, 0..1, only when below fully shown (see `panelOpacity.ts`). */
+  opacity?: number
 }
 
 export interface Timeline {

@@ -471,7 +471,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 return (
                   <div key={p.index} className="row">
                     <label className="check">
-                      <input type="checkbox" checked={on} title={`Makes a file of panel ${p.index + 1}`} onChange={() => setPicked(on ? picked.filter((x) => x !== p.index) : [...picked, p.index])} />
+                      <input type="checkbox" checked={on} title={`Makes a file of panel ${p.index + 1}, with its own media fully shown (its opacity or Hide in the montage doesn’t apply to this file)`} onChange={() => setPicked(on ? picked.filter((x) => x !== p.index) : [...picked, p.index])} />
                       Panel {p.index + 1}
                       <span className="muted small">{rects[i] ? ` ${Math.round(rects[i].w)}×${Math.round(rects[i].h)}` : ''}</span>
                     </label>

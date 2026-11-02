@@ -3145,6 +3145,33 @@ input.narrow {
   gap: 4px;
   align-items: center;
 }
+.panel-visibility {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-visibility .row {
+  gap: 6px;
+  align-items: center;
+}
+.panel-visibility input[type='range'] {
+  flex: 1;
+  min-width: 80px;
+}
+.panel-visibility input.num {
+  width: 56px;
+}
+.panel-delete-confirm {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-delete-confirm p {
+  margin: 0;
+}
 .panel-card-picks .chip.on {
   background: var(--accent);
   border-color: var(--accent);
