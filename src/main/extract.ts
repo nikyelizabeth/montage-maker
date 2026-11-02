@@ -44,8 +44,9 @@ import { extractionSession, onBrowserLock, setMediaHandler, setRequestGuard } fr
 import { runFfmpeg, probeMedia, type ProbeInfo } from './ffmpeg'
 import { addConvertJob, cancelJob, jobBrief, notifyJobs, registerExternalJobs, watchJobs } from './jobs'
 import { keyring } from './keyring'
-import { privateJobDir } from './library/access'
-import { deliverOutputs, libraryOutput } from './library/outputs'
+import { outputStaging, privateJobDir } from './library/access'
+import { sourceFromPage } from '../shared/library'
+import { deliverOutputs, forgetSource, libraryOutput, prepareOutputs, rememberSource } from './library/outputs'
 import { checkSpace, workRoot } from './work'
 
 export interface ExtractHooks {
@@ -96,6 +97,8 @@ interface XJob {
   opts: ExtractOptions
   units: Unit[]
   staging: string
+  /** Further staging folders (Convert outputs in a protected area's restricted staging). */
+  extraDirs: string[]
   destDir: string
   lib: LibraryOutput | null
   destination: string
@@ -476,7 +479,9 @@ async function queueConverts(job: XJob): Promise<void> {
   for (const [op, units] of byOp) {
     const lib = job.lib ? { ...job.lib, delivered: undefined, refs: undefined } : null
     if (lib?.temp) {
-      lib.temp = path.join(job.staging, `conv-${op}`)
+      // A protected area's outputs must sit directly in its restricted staging, so they get a folder of their own there.
+      lib.temp = lib.domain ? await outputStaging(lib.domain) : path.join(job.staging, `conv-${op}`)
+      if (lib.domain) job.extraDirs.push(lib.temp)
       await mkdir(lib.temp, { recursive: true })
     }
     const items = units.map((u) => ({
@@ -518,7 +523,10 @@ async function finish(job: XJob): Promise<void> {
   job.finishedAt = Date.now()
   job.converts = failed ? job.converts : []
   // The plaintext originals and the staging folder go as soon as nothing needs them.
-  if (!failed) await rm(job.staging, { recursive: true, force: true }).catch(() => {})
+  if (!failed) {
+    await dropStaging(job)
+    forgetSource(job.lib?.sourceKey)
+  }
   changed(true)
 }
 
@@ -548,9 +556,14 @@ function drive(job: XJob): void {
   })
   job.driving = run.finally(() => {
     job.driving = null
-    if (job.status === 'cancelled') void rm(job.staging, { recursive: true, force: true }).catch(() => {})
+    if (job.status === 'cancelled') void dropStaging(job)
     changed(true)
   })
+}
+
+/** Removes everything a job staged (the plaintext originals, partial downloads, Convert outputs). */
+async function dropStaging(job: XJob): Promise<void> {
+  for (const d of [job.staging, ...job.extraDirs]) await rm(d, { recursive: true, force: true }).catch(() => {})
 }
 
 const find = (id: string): XJob | undefined => jobs.find((j) => j.id === id)
@@ -591,7 +604,17 @@ function resume(id: string): boolean {
   j.lockPaused = undefined
   delete j.archivedAt
   const go = (): void => {
-    if (j.status === 'paused') void mkdir(j.staging, { recursive: true }).then(() => drive(j))
+    // A lock removed a protected area's staging: it is made again restricted, not just as a folder.
+    const ready = j.lib?.domain && j.lib.temp === j.staging ? prepareOutputs(j.lib) : mkdir(j.staging, { recursive: true })
+    if (j.status === 'paused')
+      void ready.then(
+        () => drive(j),
+        () => {
+          j.status = 'failed'
+          j.error = 'The protected staging folder could not be made again. Start the download again.'
+          changed(true)
+        }
+      )
   }
   if (j.driving) void j.driving.then(go)
   else go()
@@ -604,9 +627,10 @@ function cancel(id: string): boolean {
   if (!j) return false
   if (j.status === 'done' || j.status === 'cancelled' || j.status === 'failed') return true
   stop(j, 'cancelled')
+  forgetSource(j.lib?.sourceKey)
   j.finishedAt = Date.now()
   for (const c of j.converts) void cancelJob(c)
-  if (!j.driving) void rm(j.staging, { recursive: true, force: true }).catch(() => {})
+  if (!j.driving) void dropStaging(j)
   changed(true)
   return true
 }
@@ -634,7 +658,8 @@ function remove(ids: string[]): number {
     const j = find(id)
     if (!j || live(j) || j.status === 'paused') continue
     jobs.splice(jobs.indexOf(j), 1)
-    void rm(j.staging, { recursive: true, force: true }).catch(() => {})
+    forgetSource(j.lib?.sourceKey)
+    void dropStaging(j)
     n++
   }
   if (n) changed(true)
@@ -677,7 +702,8 @@ function browserEvent(e: 'locked' | 'forgot' | 'unlocked'): void {
         if (u.status !== 'done') ((u.status = 'failed'), (u.error = 'Stopped because the app was locked.'))
       }
       for (const c of j.converts) void cancelJob(c)
-      void rm(j.staging, { recursive: true, force: true }).catch(() => {})
+      forgetSource(j.lib?.sourceKey)
+      void dropStaging(j)
     }
   }
   changed(true)
@@ -803,8 +829,9 @@ async function startExtraction(sel: MediaSelection): Promise<{ ok: boolean; erro
     opts,
     units,
     staging,
+    extraDirs: [],
     destDir,
-    lib: out.library,
+    lib: out.library ? { ...out.library, sourceKey: rememberSource(sourceFromPage(sel.pageUrl, sel.pageTitle)) } : null,
     destination: destinationText(opts, !!out.library?.domain),
     converts: [],
     stage: 'waiting',

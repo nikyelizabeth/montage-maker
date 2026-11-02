@@ -217,6 +217,38 @@ export function duplicateGroups(assets: Asset[], scope?: Set<string>): Duplicate
 
 export type AssetOrigin = 'import' | 'export' | 'convert' | 'split' | 'download'
 
+/**
+ * Where a downloaded item came from: the page it was on, as an address without credentials, query or
+ * fragment (those can carry signed tokens), plus the page's title. Kept in the item's own index, so a
+ * protected folder keeps it encrypted.
+ */
+export interface AssetSource {
+  page: string
+  title?: string
+  at: string
+}
+
+/** A safe provenance record for a page address and title, or null when the address is not a web page. */
+export function sourceFromPage(pageUrl: string, pageTitle: string, at = new Date().toISOString()): AssetSource | null {
+  let u: URL
+  try {
+    u = new URL(pageUrl)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+  const page = `${u.protocol}//${u.host}${u.pathname}`.slice(0, 300)
+  const title = Array.from(pageTitle, (c) => (c < ' ' || c === '\u007f' ? ' ' : c))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200)
+  return { page, ...(title ? { title } : {}), at }
+}
+
+/** One line for tooltips: "Downloaded from <page> (<title>)". */
+export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${s.page}${s.title ? ` (${s.title})` : ''}` : '')
+
 export interface Asset {
   /** Stable for the life of the asset; projects and collections refer to this. */
   id: string
@@ -259,6 +291,8 @@ export interface Asset {
   version: number
   missing?: boolean
   origin: AssetOrigin
+  /** For downloads: the page they came from (see `AssetSource`). */
+  source?: AssetSource
   /** Machine-made metadata, kept apart from the user's own edits (reserved for future analysis). */
   machine?: MachineMeta[]
   /** Made unencrypted from an encrypted item (moved or copied out of a protected area); shown as such. */
@@ -1279,7 +1313,7 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
     list = list.filter((a) => order.has(a.id)).sort((x, y) => order.get(x.id)! - order.get(y.id)!)
   }
   const words = q.words.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}`.toLowerCase().includes(w)))
+  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}\n${a.source ? `${a.source.page} ${a.source.title ?? ''}` : ''}`.toLowerCase().includes(w)))
   if (q.kinds.length) list = list.filter((a) => q.kinds.includes(a.kind))
   if (q.favorites) list = list.filter((a) => a.favorite)
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag!))

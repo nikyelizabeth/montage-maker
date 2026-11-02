@@ -8,6 +8,7 @@ import {
   folderPath,
   groupByMonth,
   queryAssets,
+  sourceText,
   usesOf,
   type AssetKind,
   type AssetView,
@@ -1207,7 +1208,7 @@ interface ItemHandlers {
 }
 
 const tipOf = (a: AssetView): string =>
-  [assetTitle(a), `File: ${a.originalName}`, whereOf(a), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
+  [assetTitle(a), `File: ${a.originalName}`, whereOf(a), sourceText(a.source), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
 
 const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers }) {
   return (
@@ -1298,7 +1299,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
             {a.captureDate ? '' : ' (file)'}
           </span>
           <span>{a.missing ? 'Missing' : PREP_LABEL[a.prep]}</span>
-          <span className="lib-row-where">{whereOf(a)}</span>
+          <span className="lib-row-where" title={sourceText(a.source) || undefined}>{whereOf(a)}</span>
         </>
       ) : (
         <span className="muted small">
@@ -1778,7 +1779,7 @@ function DuplicatesDialog({
                             {assetTitle(a)}
                             {a.title && <span className="muted small"> ({a.originalName})</span>}
                           </td>
-                          <td className="muted small" title={whereOf(a)}>
+                          <td className="muted small" title={[whereOf(a), sourceText(a.source)].filter(Boolean).join(' · ')}>
                             {whereOf(a)}
                           </td>
                           <td className="muted small">{a.domain ? 'Protected' : 'Unencrypted'}</td>

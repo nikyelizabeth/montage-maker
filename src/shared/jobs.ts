@@ -35,6 +35,8 @@ export interface LibraryOutput {
   refs?: Record<string, string>
   /** The temporary folder the outputs are made in when no normal file is kept. */
   temp?: string
+  /** Opaque key of an in-memory provenance record (downloads); lost on restart, never an address. */
+  sourceKey?: string
 }
 
 /** Shared by all job types: where the outputs go besides the output folder. */

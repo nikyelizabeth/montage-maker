@@ -74,3 +74,14 @@ test('Extract & Convert picks a preset per item', () => {
   assert.ok('keep' in opFor('image', 'a.jpg', 'mp4'))
   assert.ok('keep' in opFor('audio', 'a.mp3', 'mp4'))
 })
+
+test('provenance keeps the page without credentials, query or fragment', async () => {
+  const { sourceFromPage, sourceText } = await import('../src/shared/library')
+  const s = sourceFromPage('https://user:pw@example.com/watch/clip?token=SECRET&sig=1#t=5', 'A\u0000 title\n with\tcontrols', '2026-11-02T00:00:00Z')
+  assert.deepEqual(s, { page: 'https://example.com/watch/clip', title: 'A title with controls', at: '2026-11-02T00:00:00Z' })
+  assert.ok(!JSON.stringify(s).includes('SECRET') && !JSON.stringify(s).includes('pw'))
+  assert.equal(sourceFromPage('file:///c:/a.mp4', 't'), null)
+  assert.equal(sourceFromPage('not a url', 't'), null)
+  assert.equal(sourceFromPage('https://a.com/x', '  ')?.title, undefined)
+  assert.equal(sourceText(s ?? undefined), 'Downloaded from https://example.com/watch/clip (A title with controls)')
+})
