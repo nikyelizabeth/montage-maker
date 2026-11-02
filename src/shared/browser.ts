@@ -37,6 +37,8 @@ export interface BrowserPrefs {
   offerPasswords: boolean
   /** The first-use notice about saving only media you have the right to save was accepted. */
   extractNotice: boolean
+  /** Media extraction: 'enhanced' reads stubborn streams and files more patiently and tolerantly; the safety guards never change. */
+  extractCompat: 'standard' | 'enhanced'
 }
 
 export const defaultPrefs = (): BrowserPrefs => ({
@@ -48,7 +50,8 @@ export const defaultPrefs = (): BrowserPrefs => ({
   rememberSignIns: true,
   protect: false,
   offerPasswords: true,
-  extractNotice: false
+  extractNotice: false,
+  extractCompat: 'standard'
 })
 
 export interface Bookmark {
@@ -177,7 +180,8 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     rememberSignIns: o['rememberSignIns'] !== false,
     protect: o['protect'] === true,
     offerPasswords: o['offerPasswords'] !== false,
-    extractNotice: o['extractNotice'] === true
+    extractNotice: o['extractNotice'] === true,
+    extractCompat: o['extractCompat'] === 'enhanced' ? 'enhanced' : 'standard'
   }
 }
 

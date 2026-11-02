@@ -89,7 +89,7 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
   if (out.domain && !keyring.isUnlocked(out.domain, 'area')) return { failed: todo.length, error: 'its folder is locked' }
   if (contentDomain(out.folderId, s.openIndexes(), s.rootDomain) !== out.domain) return { failed: todo.length, error: 'its folder was removed or protected differently since the job was queued' }
   const byLower = new Map(todo.map((f) => [f.toLowerCase(), f]))
-  const source = out.sourceKey ? sources.get(out.sourceKey) : undefined
+  const source = out.source ?? (out.sourceKey ? sources.get(out.sourceKey) : undefined)
   const since = Date.now() - 1000
   const got: string[] = []
   const changedAreas = new Set<string | null>()

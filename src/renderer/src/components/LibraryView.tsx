@@ -424,6 +424,23 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         if (t !== null) void op({ op: 'setTitle', ids: selection.ids(), title: t })
       }
     },
+    ...(selection.count === 1
+      ? [
+          {
+            label: sel()[0]?.source ? 'Edit or remove download source…' : 'Add download source…',
+            title: 'Where this item was downloaded from (the page address without its query, shown in the details). In an encrypted folder it stays inside the protected index of that folder. Removing it does not touch the file.',
+            onSelect: async () => {
+              const a = sel()[0]
+              if (!a) return
+              const page = await askText('Page address it came from (empty removes the source; the part after ? or # is never kept)', a.source?.page ?? '')
+              if (page === null) return
+              const title = page.trim() ? await askText('Page title (optional)', a.source?.title ?? '') : ''
+              if (title === null) return
+              void op({ op: 'setSource', ids: [a.id], page, title })
+            }
+          }
+        ]
+      : []),
     {
       label: 'Thumbnail',
       title: 'Choose the picture this item shows in the Library (the file itself and other apps are not affected)',

@@ -37,6 +37,8 @@ export interface LibraryOutput {
   temp?: string
   /** Opaque key of an in-memory provenance record (downloads); lost on restart, never an address. */
   sourceKey?: string
+  /** The sanitised page record, saved with the job only for an unencrypted destination so it survives a restart (see `persistableSource`). */
+  source?: { page: string; title?: string; at: string }
 }
 
 /** Shared by all job types: where the outputs go besides the output folder. */
@@ -215,7 +217,9 @@ export interface ExtractProgress {
   convert: boolean
   /** Where the results go, in words, with their protection. */
   destination: string
-  items: { name: string; status: UnitStatus | 'paused'; stage: string; bytes: number; totalBytes: number | null; note?: string; error?: string }[]
+  items: { name: string; status: UnitStatus | 'paused'; stage: string; bytes: number; totalBytes: number | null; note?: string; error?: string; tried?: string[]; enhancedMayHelp?: boolean }[]
+  /** The extraction mode the job runs in. */
+  compat?: 'standard' | 'enhanced'
 }
 
 export interface JobSummary {

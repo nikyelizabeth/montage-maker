@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
+import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media'
@@ -400,6 +401,28 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       <SignIns act={act} />
       <h4>Saved passwords</h4>
       <Passwords act={act} offer={p.offerPasswords} setOffer={(v) => set({ offerPasswords: v })} />
+      <h4>Media extraction</h4>
+      <label>
+        <span>Compatibility</span>
+        <select value={p.extractCompat} onChange={(e) => set({ extractCompat: e.target.value })}>
+          <option value="standard">Standard (recommended)</option>
+          <option value="enhanced">Enhanced Compatibility</option>
+        </select>
+      </label>
+      <p className="muted small">
+        Applies to the next media you save from a page. Enhanced Compatibility is for media that fails in Standard mode. It only makes the app more patient and tolerant when reading what a website sends:
+      </p>
+      <ul className="muted small">
+        {COMPAT_CHANGES.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      <p className="muted small">Never changed by either mode:</p>
+      <ul className="muted small">
+        {HARD_GUARDS.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
       <h4>Clear</h4>
       <p className="muted small">Each of these is separate, and none of them touches saved passwords (delete those above). Clearing cookies and site data usually signs you out of websites.</p>
       <div className="row wrap">

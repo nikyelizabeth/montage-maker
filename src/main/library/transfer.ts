@@ -9,6 +9,7 @@ import {
   organizeForEncrypted,
   organizeForMixed,
   planTransferOf,
+  sourceAfterTransfer,
   transferAction,
   type Asset,
   type DomainIndex,
@@ -147,7 +148,8 @@ async function transferOne(
     }
     for (const k of ['prepared', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const) delete next[k]
     // The page address a download came from stays encrypted: it never goes into the unencrypted index.
-    if (!to) delete next.source
+    next.source = sourceAfterTransfer(a.source, to)
+    if (!next.source) delete next.source
     if (!to && (from || a.plainCopy)) next.plainCopy = true
     if (kind === 'copy') next.importedAt = new Date().toISOString()
     if (kind === 'move') next.moving = { from }

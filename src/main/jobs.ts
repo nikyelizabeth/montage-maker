@@ -121,6 +121,11 @@ const sealedCopies = new WeakMap<Project, string>()
 
 /** What is saved of a job: a project with its own password is only ever written sealed. */
 function forDisk(j: Job): Job {
+  // A finished job no longer needs the page record it carried for the Library item (the item's own index holds it).
+  if (j.library?.source && (j.status === 'done' || j.status === 'cancelled')) {
+    const { source: _gone, ...lib } = j.library
+    return { ...j, library: lib } as Job
+  }
   if (j.type !== 'render' || !j.protectedBy || j.sealed) return j
   const { projectFile, ...rest } = j
   let sealed = sealedCopies.get(j.project)
@@ -429,6 +434,19 @@ export function jobBrief(id: string): { status: JobStatus; done: number; total: 
   if (!j || j.type === 'render') return null
   const s = summarizeJob(j)
   return { status: j.status, done: s.done, total: s.total, failed: s.failed, error: j.error }
+}
+/** True once the saved job list has been read (it can't be while the app is locked). */
+export const jobsLoaded = (): boolean => loaded
+
+/** Local files and folders the saved Convert and Split jobs still need (inputs, outputs, temporary output folders). */
+export function referencedPaths(): string[] {
+  const out: string[] = []
+  for (const j of jobs) {
+    if (j.type === 'render' || j.status === 'done' || j.status === 'cancelled') continue
+    for (const u of j.units) out.push('src' in u ? u.src : '', u.out)
+    if (j.library?.temp) out.push(j.library.temp)
+  }
+  return out.filter(Boolean)
 }
 const watchers = new Set<() => void>()
 export function watchJobs(fn: () => void): void {

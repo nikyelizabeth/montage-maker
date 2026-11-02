@@ -128,6 +128,12 @@ export function setRequestGuard(fn: (url: string) => Promise<boolean>): void {
   requestGuard = fn
 }
 
+/** Extraction hears which address each page-less connection (and redirect hop) really reached, to catch a name that changed its answer. */
+let connectGuard: ((url: string, ip: string) => void) | null = null
+export function setConnectGuard(fn: (url: string, ip: string) => void): void {
+  connectGuard = fn
+}
+
 const GESTURE_QUIET = Number.POSITIVE_INFINITY
 const WEB_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:'])
 
@@ -198,7 +204,12 @@ function browserSession(): Session {
       cb({ cancel: !ok })
     })
     // Media the page loads is noted by address, type and size only (D6); nothing is fetched and no header is kept.
+    ses.webRequest.onBeforeRedirect({ urls: ['<all_urls>'] }, (details) => {
+      if (!details.webContentsId && details.ip) connectGuard?.(details.url, details.ip)
+    })
     ses.webRequest.onResponseStarted({ urls: ['<all_urls>'] }, (details) => {
+      const ip = (details as { ip?: string }).ip
+      if (!details.webContentsId && ip) connectGuard?.(details.url, ip)
       if (locked || !details.webContentsId) return
       const tab = tabOf(details.webContentsId)
       if (!tab) return
@@ -646,6 +657,8 @@ export function onBrowserLock(fn: (e: LockEvent) => void): void {
 }
 
 /** The session extraction downloads with (the same one the tabs use, so sign-ins apply); null while the Browser or the app is locked. */
+export const extractCompatMode = (): 'standard' | 'enhanced' => (data?.prefs.extractCompat === 'enhanced' ? 'enhanced' : 'standard')
+
 export function extractionSession(): Session | null {
   return locked || hooks?.appLocked() || !data ? null : browserSession()
 }

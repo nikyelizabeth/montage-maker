@@ -3,6 +3,7 @@
  * sidebar sends, how Extract & Convert maps items to converter presets, and the wording. `main/extract.ts` runs them.
  * Addresses can carry signed tokens, so nothing here (or in any message built here) shows a query string.
  */
+import { alternateRef, tolerantPlaylist, type CompatRules, type FailureCode } from './extractCompat'
 import type { LibraryOutputChoice } from './jobs'
 import type { MediaKind } from './pageMedia'
 
@@ -173,15 +174,6 @@ export function looksLikeHtml(head: Uint8Array): boolean {
   return s.startsWith('<!doctype html') || s.startsWith('<html') || s.startsWith('<head') || s.startsWith('<?xml') || s.startsWith('{"error')
 }
 
-/** A message for an HTTP status, with no address in it. */
-export function statusMessage(status: number): string {
-  if (status === 401 || status === 403) return 'The website refused the download. It may need you to sign in, or it may not allow saving this media.'
-  if (status === 404 || status === 410) return 'The file is not there any more (the link may have expired). Reload the page and try again.'
-  if (status === 429) return 'The website asked to slow down (too many requests). Try again later.'
-  if (status >= 500) return 'The website had a problem and did not send the file. Try again later.'
-  return `The website answered with an unexpected status (${status}).`
-}
-
 /** Resume only when the server confirms the same file and the same start. */
 export function resumeStartOk(status: number, contentRange: string | null, offset: number): boolean {
   if (status !== 206 || !contentRange) return false
@@ -202,11 +194,26 @@ export interface HlsSegment {
   key: HlsKey | null
   /** URL of the fMP4 initialization section in effect, or ''. */
   map: string
+  /** The part of the resource this segment is (EXT-X-BYTERANGE), inclusive offsets. */
+  range?: { start: number; end: number }
+  /** Byte range of the initialization section, if it is one. */
+  mapRange?: { start: number; end: number }
 }
 export type HlsParse =
   | { type: 'master'; variants: { url: string; bandwidth: number; height: number }[] }
   | { type: 'media'; segments: HlsSegment[] }
-  | { type: 'refused'; reason: string }
+  | { type: 'refused'; reason: string; code: FailureCode }
+
+const refuse = (reason: string, code: FailureCode): HlsParse => ({ type: 'refused', reason, code })
+
+/** `length[@offset]` as an inclusive range; without an offset it follows `prevEnd`. */
+export function byteRange(spec: string, prevEnd: number): { start: number; end: number } | null {
+  const m = spec.trim().match(/^(\d{1,15})(?:@(\d{1,15}))?$/)
+  if (!m) return null
+  const len = Number(m[1])
+  const start = m[2] !== undefined ? Number(m[2]) : prevEnd + 1
+  return len > 0 ? { start, end: start + len - 1 } : null
+}
 
 const attrs = (line: string): Record<string, string> => {
   const out: Record<string, string> = {}
@@ -221,26 +228,31 @@ const resolve = (base: string, ref: string): string => {
   }
 }
 
-/** Reads an HLS playlist. DRM, live streams, byte ranges and unknown encryption are refused with a reason. */
-export function parseHls(text: string, base: string): HlsParse {
+/** Reads an HLS playlist. DRM, live streams and unknown encryption are refused with a reason. `rules` (Enhanced mode) only makes the reading more tolerant. */
+export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules, 'tolerantParsing' | 'alternateUrlForms'>): HlsParse {
+  const text = rules?.tolerantParsing ? tolerantPlaylist(rawText) : rawText
+  const ref = (r: string): string => resolve(base, rules?.alternateUrlForms ? alternateRef(r) : r)
   const lines = text.split(/\r?\n/).map((l) => l.trim())
-  if (lines[0] !== '#EXTM3U') return { type: 'refused', reason: 'This is not a valid stream playlist.' }
-  if (lines.some((l) => l.startsWith('#EXT-X-SESSION-KEY') && !/METHOD=NONE/.test(l))) return { type: 'refused', reason: 'This stream is protected (DRM), so it cannot be saved.' }
+  if (lines[0] !== '#EXTM3U') return refuse('This is not a valid stream playlist.', 'hls-invalid')
+  if (lines.some((l) => l.startsWith('#EXT-X-SESSION-KEY') && !/METHOD=NONE/.test(l))) return refuse('This stream is protected (DRM), so it cannot be saved.', 'drm')
   if (lines.some((l) => l.startsWith('#EXT-X-STREAM-INF'))) {
     const variants: { url: string; bandwidth: number; height: number }[] = []
     for (let i = 0; i < lines.length; i++) {
       if (!lines[i]!.startsWith('#EXT-X-STREAM-INF')) continue
       const a = attrs(lines[i]!)
       const next = lines.slice(i + 1).find((l) => l && !l.startsWith('#'))
-      const url = next ? resolve(base, next) : ''
+      const url = next ? ref(next) : ''
       if (url) variants.push({ url, bandwidth: Number(a['BANDWIDTH']) || 0, height: Number(a['RESOLUTION']?.split('x')[1]) || 0 })
     }
-    return variants.length ? { type: 'master', variants: variants.slice(0, 50) } : { type: 'refused', reason: 'The stream has no playable version.' }
+    return variants.length ? { type: 'master', variants: variants.slice(0, 50) } : refuse('The stream has no playable version.', 'hls-empty')
   }
-  if (!lines.includes('#EXT-X-ENDLIST')) return { type: 'refused', reason: 'This looks like a live stream, which cannot be saved as a file.' }
+  if (!lines.includes('#EXT-X-ENDLIST')) return refuse('This looks like a live stream, which cannot be saved as a file.', 'live')
   let seq = 0
   let key: HlsKey | null = null
   let map = ''
+  let mapRange: { start: number; end: number } | undefined
+  let pending: string | null = null
+  const ends = new Map<string, number>()
   const segments: HlsSegment[] = []
   for (const l of lines) {
     if (l.startsWith('#EXT-X-MEDIA-SEQUENCE:')) seq = Number(l.split(':')[1]) || 0
@@ -249,23 +261,35 @@ export function parseHls(text: string, base: string): HlsParse {
       const method = a['METHOD'] ?? 'NONE'
       if (method === 'NONE') key = null
       else if (method === 'AES-128' && (!a['KEYFORMAT'] || a['KEYFORMAT'] === 'identity') && a['URI']) {
-        const uri = resolve(base, a['URI'])
-        if (!uri) return { type: 'refused', reason: 'The stream key address is not valid.' }
+        const uri = ref(a['URI'])
+        if (!uri) return refuse('The stream key address is not valid.', 'key')
         key = { uri, iv: (a['IV'] ?? '').replace(/^0x/i, '').padStart(a['IV'] ? 32 : 0, '0').toLowerCase() }
-      } else return { type: 'refused', reason: 'This stream is protected (DRM), so it cannot be saved.' }
+      } else return refuse('This stream is protected (DRM), so it cannot be saved.', 'drm')
     } else if (l.startsWith('#EXT-X-MAP')) {
       const a = attrs(l)
-      if (a['BYTERANGE']) return { type: 'refused', reason: 'This stream uses byte ranges, which are not supported yet.' }
-      map = a['URI'] ? resolve(base, a['URI']) : ''
-    } else if (l.startsWith('#EXT-X-BYTERANGE')) return { type: 'refused', reason: 'This stream uses byte ranges, which are not supported yet.' }
+      map = a['URI'] ? ref(a['URI']) : ''
+      mapRange = undefined
+      if (a['BYTERANGE']) {
+        mapRange = byteRange(a['BYTERANGE'], -1) ?? undefined
+        if (!mapRange) return refuse('The stream has an invalid byte range.', 'hls-invalid')
+      }
+    } else if (l.startsWith('#EXT-X-BYTERANGE:')) pending = l.slice(l.indexOf(':') + 1)
     else if (l && !l.startsWith('#')) {
-      const url = resolve(base, l)
-      if (!url) return { type: 'refused', reason: 'The stream has an invalid segment address.' }
-      segments.push({ url, seq: seq + segments.length, key, map })
-      if (segments.length > MAX_SEGMENTS) return { type: 'refused', reason: 'The stream has too many parts to save.' }
+      const url = ref(l)
+      if (!url) return refuse('The stream has an invalid segment address.', 'hls-invalid')
+      let range: { start: number; end: number } | undefined
+      if (pending !== null) {
+        const r = byteRange(pending, ends.get(url) ?? -1)
+        if (!r) return refuse('The stream has an invalid byte range.', 'hls-invalid')
+        range = r
+        ends.set(url, r.end)
+        pending = null
+      }
+      segments.push({ url, seq: seq + segments.length, key, map, ...(range ? { range } : {}), ...(mapRange && map ? { mapRange } : {}) })
+      if (segments.length > MAX_SEGMENTS) return refuse('The stream has too many parts to save.', 'hls-too-many')
     }
   }
-  return segments.length ? { type: 'media', segments } : { type: 'refused', reason: 'The stream has no parts.' }
+  return segments.length ? { type: 'media', segments } : refuse('The stream has no parts.', 'hls-empty')
 }
 
 /** The best version: the tallest, then the highest bit rate. */

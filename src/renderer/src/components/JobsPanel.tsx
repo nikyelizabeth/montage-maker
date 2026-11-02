@@ -139,7 +139,7 @@ const JobRow = memo(function JobRow({
       {job.extract && (
         <div className="muted small">
           <p>
-            Saves to {job.extract.destination}.{job.extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
+            Saves to {job.extract.destination}. {job.extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{job.extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
           </p>
           <ul className="extract-items">
             {job.extract.items.map((it, i) => (
@@ -148,6 +148,16 @@ const JobRow = memo(function JobRow({
                 {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
                 {it.note ? ` · ${it.note}` : ''}
                 {it.error ? ` · ${it.error}` : ''}
+                {it.tried && it.tried.length > 0 && (
+                  <details>
+                    <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
+                    <ul>
+                      {it.tried.map((t, k) => (
+                        <li key={k}>{t}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </li>
             ))}
           </ul>

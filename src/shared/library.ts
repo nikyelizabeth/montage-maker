@@ -246,6 +246,15 @@ export function sourceFromPage(pageUrl: string, pageTitle: string, at = new Date
   return { page, ...(title ? { title } : {}), at }
 }
 
+/** The record that goes with an item moved or copied to `toDomain` (null: the unencrypted index). A page address never leaves an encrypted index for an unencrypted one. */
+export const sourceAfterTransfer = (source: AssetSource | undefined, toDomain: string | null): AssetSource | undefined => (toDomain ? source : undefined)
+
+/**
+ * Whether a download's provenance may be written into the saved job list: only for an unencrypted destination, where the
+ * item's own index holds the same sanitised page address anyway. A protected destination keeps it in memory only.
+ */
+export const persistableSource = (domain: string | null): boolean => domain === null
+
 /** One line for tooltips: "Downloaded from <page> (<title>)". */
 export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${s.page}${s.title ? ` (${s.title})` : ''}` : '')
 
@@ -609,6 +618,8 @@ export type LibraryOp =
   | { op: 'deleteFolder'; id: string }
   | { op: 'setTitle'; ids: string[]; title: string }
   | { op: 'setFavorite'; ids: string[]; favorite: boolean }
+  /** Edits (or, with an empty page, removes) where a download came from; the address is cleaned like any other source. */
+  | { op: 'setSource'; ids: string[]; page: string; title: string }
   | { op: 'addTags'; ids: string[]; tags: string[] }
   | { op: 'removeTags'; ids: string[]; tags: string[] }
   | { op: 'moveAssets'; ids: string[]; folderId: string | null }
@@ -722,6 +733,19 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       for (const { ix, a } of assetsById(op.ids)) {
         if (title && title !== a.originalName) a.title = title
         else delete a.title
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'setSource': {
+      const found = assetsById(op.ids)
+      if (!found.length) return res({ error: 'That item is locked or no longer in the Library. Unlock its folder first.' })
+      const page = String(op.page ?? '').trim()
+      const next = page ? sourceFromPage(page, String(op.title ?? ''), now) : null
+      if (page && !next) return res({ error: 'Type a web address that starts with http:// or https://, or leave it empty to remove the source.' })
+      for (const { ix, a } of found) {
+        if (next) a.source = { ...next, at: a.source?.at ?? next.at }
+        else delete a.source
         changed.add(ix.domain)
       }
       return res()
