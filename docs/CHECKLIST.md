@@ -59,7 +59,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [ ] D6 Media on this page sidebar
 - [ ] D7 Extraction and Extract & Convert
 - [ ] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery)
-- [ ] D9 Custom thumbnails and captures (part 1 done: Library items, full-preview capture; part 2 done: thumbnail/filmstrip visual timeline; part 3 next: storyboard and navigation)
+- [ ] D9 Custom thumbnails and captures (part 1 done: Library items, full-preview capture; part 2 done: thumbnail/filmstrip visual timeline; part 3 done: storyboard; still open: per-panel capture, covers, time-based filmstrips, overview navigator/jump/search, storyboard hover/browser, see HANDOFF D9 part 3)
 - [ ] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock
 - [ ] D11 Background download/export policies, hide/restore, completion actions
 - [ ] D12 About/updates; packaged integration and regression verification

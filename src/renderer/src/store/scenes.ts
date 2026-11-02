@@ -3,7 +3,7 @@ import { panelCount } from '../../../shared/montage/layouts'
 import type { Arrangement, LayoutRef, StretchFill } from '../../../shared/montage/model'
 import { STRETCH_FILLS, planStretch, stretchScene, type StretchPlan } from '../../../shared/montage/stretch'
 import { SCENE_TEMPLATES, insertTemplate, sceneTitle, type SceneTemplate } from '../../../shared/montage/sceneTemplates'
-import { insertScene as insertSceneIn, removeScene as removeSceneIn, setSceneLength as setSceneLengthIn, setScenePanels as setScenePanelsIn } from '../../../shared/montage/scenes'
+import { insertScene as insertSceneIn, moveScene as moveSceneIn, removeScene as removeSceneIn, setSceneLength as setSceneLengthIn, setScenePanels as setScenePanelsIn } from '../../../shared/montage/scenes'
 import { selectLayer } from './layers'
 import * as store from './project'
 
@@ -155,5 +155,15 @@ export function setScenePanels(id: string, layout: LayoutRef | null): void {
   const n = layout ? panelCount(layout) : 0
   store.edit(n ? `Scene panels (${n})` : 'Remove scene panels', (d) => {
     setScenePanelsIn(d.arrangement as unknown as Arrangement, id, layout)
+  })
+}
+
+/** Storyboard: moves a scene to index `to` (one undo step; later scenes are re-timed). */
+export function moveScene(id: string, to: number): void {
+  const a = store.getState().project.arrangement
+  const from = a.scenes.findIndex((x) => x.id === id)
+  if (from < 0 || from === to || a.scenes[from].card?.owner?.lock.includes('move')) return
+  store.edit(`Move scene ${from + 1} to ${Math.max(1, Math.min(a.scenes.length, to + 1))}`, (d) => {
+    moveSceneIn(d.arrangement as unknown as Arrangement, from, to)
   })
 }

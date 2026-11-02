@@ -198,3 +198,20 @@ export function keepCards(fresh: Arrangement, old: Arrangement | undefined): Arr
   retimeScenes(a)
   return a
 }
+
+/**
+ * Moves the scene at `from` so it ends up at index `to` (storyboard reordering). Scenes are re-timed
+ * from the start; clips are scene-relative and scene-based texts and overlays follow their scene
+ * (they name it). Texts and overlays timed on the whole montage keep their montage times. Scenes the
+ * app owns with a 'move' lock are refused. False when nothing changed.
+ */
+export function moveScene(a: Arrangement, from: number, to: number): boolean {
+  const n = a.scenes.length
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= n) return false
+  const dest = Math.max(0, Math.min(n - 1, to))
+  if (dest === from || a.scenes[from].card?.owner?.lock.includes('move')) return false
+  const [s] = a.scenes.splice(from, 1)
+  a.scenes.splice(dest, 0, s)
+  retimeScenes(a)
+  return true
+}

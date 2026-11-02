@@ -9,7 +9,8 @@ import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
-import { addSceneNextTo, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
+import { Storyboard } from './Storyboard'
+import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
 import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
 import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
 import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
@@ -291,6 +292,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [zoom, setZoom] = useState<number | null>(null)
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
   const [visual, setVisual] = useState<VisualSize | null>(null)
+  const [storyboard, setStoryboard] = useState(false)
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
@@ -2166,6 +2168,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   const count = selection.keys.size
+  const sceneLabels = a.scenes.map((s, i) => scenes?.find((x) => x.id === s.id)?.label ?? `Scene ${i + 1}`)
+  const mediaPaths = useMemo(() => new Map(project.media.map((m) => [m.id, m.path])), [project.media])
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
@@ -2267,6 +2271,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap
           </label>
         )}
+        <button className="icon-btn" aria-pressed={storyboard} title="Storyboard: scene tiles to jump around and reorder" onClick={() => setStoryboard((v) => !v)}>
+          Storyboard
+        </button>
         <select
           className="tl-visual"
           aria-label="Timeline thumbnails"
@@ -2289,6 +2296,27 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           +
         </button>
       </div>
+      {storyboard && (
+        <Storyboard
+          scenes={a.scenes}
+          labels={sceneLabels}
+          paths={mediaPaths}
+          selected={selectedScenes}
+          time={preview?.time ?? 0}
+          editable={editable}
+          thumb={rowThumb}
+          onPick={(ids, scene) => {
+            onSelectScenes?.(ids)
+            seek(scene.start)
+            const el = scroller.current
+            if (el) {
+              const x0 = scene.start * pps
+              if (x0 < el.scrollLeft || x0 > el.scrollLeft + el.clientWidth - LABEL_W - 24) el.scrollLeft = Math.max(0, x0 - 12)
+            }
+          }}
+          onMove={moveScene}
+        />
+      )}
       <div className="tl-body">
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
         <div
