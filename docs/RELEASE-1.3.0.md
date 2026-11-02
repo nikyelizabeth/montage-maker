@@ -34,6 +34,7 @@ Both are **unsigned**, so Windows SmartScreen warns on first launch ("More info"
 - Downgrading: a project with background files edited in 1.2.0 loses them, and 1.2.0 ignores fixed (stretched) scenes. Open a copy if you need to go back.
 - Preview vs export: small colour differences remain (clip dissolves on photos up to about 12–18/255; about 7/255 from colour conversion); zoom transitions and blend modes differ slightly at extreme colours.
 - Not checked by eye yet: an export of an edited scene layout compared with the preview; free-form scenes in Quick; mixer and background behaviour with locked protected media; other DPI scales; screen readers; touch.
+- Not hand-checked before release: preview-versus-export agreement for text in split exports, preview text editing, edited layouts, framing, backgrounds and scene stretching were covered by automated tests and the in-app test harness, but the owner's by-eye comparison checklist was deferred to normal use of the installed build.
 - The preview mixes at most 16 panel channels; a media background that meets a scene transition together with an item transition shows its base colour for those frames.
 - Equal parts exports are limited to 2,000; hardware encoders other than NVENC are untested.
 - Full list, with measurements: "Unresolved issues" in `docs/HANDOFF.md`.
