@@ -1,0 +1,199 @@
+# D2 plan: backgrounds, free-form scenes and timeline stretching
+
+Status: for product-owner approval (senior-engineer review folded in, §10). No code yet. Build tasks are queued only after approval of this plan and the answers to §9.
+Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
+
+## 0. What exists today (the baseline this builds on)
+- **Background** is one colour, `render.background` (output-only key), plus `render.letterbox` ('color' | 'blur'). Export: per-clip segments are fitted *and padded* to the panel rectangle with that colour (`framedGraph`, `src/main/render.ts:364`), then `sceneGraphRaw` (`render.ts:576`) overlays the lanes on a `color=` source (or xstack for a plain black grid). Preview: `paint()` (`preview/compositor.ts:125`) fills the colour, then `paintPanel` draws each cell (bars filled with the colour on alpha cells).
+- **Title cards** are scenes with `card: { color }`, `panels: []`, `layout: custom []` (`shared/montage/text.ts:735` `insertCard`, `removeCard`, `setCardDuration`, `keepCards`; store `store/texts.ts:201`). `keepCards` puts them back after regeneration; `shiftAfter` moves montage-timed texts/layers; scene-bound texts/layers move with their scene for free. Export: `sceneGraphRaw` with no lanes = `color=` of the card colour. Scene key includes `['card', color]`.
+- **Effects** (A1): `EffectScopes` categories with `Scoped<Rule>` (inherit/override/off), the `Picker` (`effects.ts:213`, random by weight, cycle, every/chance, noRepeat, saved picks in `arrangement.fx.picks` under `scopeKey(category, id)`, stale on rule-hash change, Reshuffle scopes). `render.effects` is an output key, so effects never change `recipeHash`.
+- **Overlay media** live in `Project.layerMedia` (protection, relink, mixer and jobs walk it; but several places only count items an overlay uses — see §1.1 blocker 1). Overlay video sound: `overlayEvents` (`shared/montage/audio.ts:405`), silent unless `sound`.
+- **Preview decks**: `VideoPool` (`preview/decoders.ts:164`), 2 decks per panel (1 above 16 panels); layer videos max 8; proxies for videos/GIFs/HEIC.
+- **Timeline** (`components/TimelineView.tsx`): clip edge trims (`trimDrag`, lane-internal; later clips in the lane move, the scene keeps its length), music trims (`trimMusicDrag`, within the source), text band moves/trims (`textTrack.ts`). **Not possible today:** scene edge drags (only cards have a length field), overlays on the timeline at all, extending music past its source. A single generated scene's length follows its longest lane (`settleEdits`, `edit.ts:101`).
+- **Format**: `PROJECT_VERSION = 4`. Texts, layers, music edits, fx were added to v4 as optional fields without a bump. **Stable 1.2.0 has no "newer file" guard**: a file with `version: 5` falls through `normalizeProject` to `generateArrangement` — the arrangement (all edits) is silently replaced, and `isLegacyProject` (v < 4) makes no backup before 1.2 overwrites it. This drives the format decision in §1.3.
+
+## 1. Model
+### 1.1 Backgrounds as an effect category
+Add `background?: Scoped<BackgroundRule>` to `EffectScopes` (project and scene scopes only; like `frame`). Reuses inherit/override/off, the scope UI (`ScopeCard`), saved picks, stale handling and Reshuffle. Being under `render.effects` it is output-only: it never regenerates the arrangement.
+
+```ts
+// shared/montage/background.ts (new)
+type BgFit = 'fit' | 'fill' | 'blur'          // contain on the base colour | cover with focus | contain over a blurred cover
+type BgEnd = 'loop' | 'trim' | 'freeze'        // video/GIF shorter than its span: loop, stop at its end (base colour after), hold last frame
+interface BgSource { kind: 'color'; color: string } | { kind: 'media'; sourceId: string }   // sourceId: Project.layerMedia item
+interface BackgroundRule extends Frequency {
+  pick: 'single' | 'random' | 'cycle'          // 'single' = one source; random/cycle = a background set
+  options: BgSource[]
+  weights?: number[]; noRepeat?: boolean
+  unit?: 'scene' | 'interval' | 'clip'         // per scene (default) | every `interval` s | whenever a panel changes clip
+  interval?: number
+  fit?: BgFit; focusX?: number; focusY?: number
+  end?: BgEnd; in?: number                     // in-point for single video backgrounds
+  filter?: FilterRule                          // background-only filters (Picker, unit = background item)
+  transition?: TransitionRule                  // between background items (Picker, unit = incoming item)
+  overlay?: OverlayRule                        // presets drawn on the background, under the panels
+  sound?: boolean; gain?: number               // muted unless `sound` (mixer strip "Backgrounds")
+  showThrough?: boolean                        // unset = true: gaps and letterbox bars show the background
+  pauseCovered?: boolean                       // unset = true (see §2.4)
+  overrides?: Record<string, BgItemOverride>   // per item (unit id): skip, own source, own filter, boundary shift
+}
+```
+- **none** = `mode: 'off'` → the project base colour `render.background` (today's behaviour). **Colour** = single colour option. **Image / video / GIF** = single media option. **Background set** = random/cycle over several options, with weights, `noRepeat`, `every`/`chance` exactly as A1 (-1 pick = base colour).
+- Project default = project scope; per-scene override = scene scope. Scene `inherit` continues the project rule's unit sequence (one track across scenes), so cycles continue and interval units count montage time.
+- **Units and stable picks** (saved in `fx.picks`, so reopening never reshuffles, like A1): `scene` → the scene id; `interval` → `i<k>` (k-th interval of the scope's range; stable under time edits); `clip` → `c:<id of the first clip starting at that boundary>` (follows clip moves). Scope keys `background@project` / `background@<sceneId>`. Batch videos use seed + batch (A1 rule).
+- **Pick hash (review blocker 2)**: the Picker's stale test hashes the whole rule (`effects.ts:252,257`). Background picks hash only the picking fields (`pick, options, weights, noRepeat, every, chance, unit, interval`), so changing fit, sound, show-through, a nested rule or an override never reshuffles the set. The nested `filter`/`transition`/`overlay` rules get their own scope keys (`background.filter@<id>` etc.; `scopeKey` is widened to accept these sub-keys).
+- **Clip units**: a minimum item length (default 1 s; boundaries closer than that merge into the earlier item), ties at the same frame are one boundary, and a boundary inside a clip transition counts at the transition's start.
+- **Resolution order**: `backgroundTimeline` always walks the whole montage in scene order (cycle/noRepeat depend on track state), and is memoised per arrangement/render like `placeLayers`; the preview never resolves partial ranges.
+- `overrides` are keyed by unit id; normalization drops orphans (unit ids whose scene no longer exists after a regenerate).
+- **Clip-level**: backgrounds are not clips; the useful equivalent is the per-item override (`overrides[unit]`: skip, replace source, own filter, shift the boundary), like text appearance overrides. Panel/clip effect scopes don't apply to backgrounds. The existing `frame` category already filters the composed picture including the background; whole-frame layers already go above.
+- **Media list**: background files go into `Project.layerMedia` (doc becomes "extra media: overlays and backgrounds"). A new top-level list is not an option: both 1.2.0 and dev `normalizeProject` rebuild the project's top level and drop unknown fields.
+- **Review blocker 1**: several places treat `layerMedia` as "files overlays use" and would drop or skip background files: `editLayers` (`store/layers.ts:45-51`) deletes items no layer uses; `overlayPaths` (`main/overlays.ts:434`) feeds `checkInputs` (`render.ts:2026`) and the estimator's signatures (`main/estimate.ts:288`), so background files would get no missing-file check and an empty signature (stale cache); `withoutFiles` (`generate.ts:229`) ignores `layerMedia` entirely. Fix in B1: one shared `usedExtraMedia(project)` (overlay sources + every background option, saved pick and override source) used by all of them, plus `withoutFiles` covering background sources.
+- Downgrade limitation (documented): stable 1.2's `editLayers` still drops background files from `layerMedia` when the user edits overlays in 1.2; reopened here, the affected backgrounds fall back to the base colour and the relink dialog does not offer them (the item is gone). Acceptable for a downgrade path.
+
+### 1.2 Free-form scenes
+- A scene may have **0..64 panels**. The persisted marker of a user-inserted scene stays `card` (so stable 1.2 keeps it in place, §1.3); code reads it through `isInserted(s)` and the UI calls them "scenes" (intro/outro/break), not cards.
+- `TitleCard` grows optional fields: `template?: 'intro' | 'outro' | 'break'` (labels, help), `owner?: { by: 'app'; entitlement: string; lock: ('remove' | 'move' | 'edit')[] }` (Phase E: app-owned scenes; inert until then, see §4.4).
+- An inserted scene's look comes from its scene-scope `background` rule. **Migration of title cards** (identical output): a card without a scene background rule resolves to a single colour `card.color`. No data rewrite is needed; `card.color` stays the fallback colour that 1.2 shows. Setting a scene background on an inserted scene also writes `card.color` (the colour itself, or the base colour for media), so 1.2 shows a sensible fallback.
+- "Every N scenes" text schedules count `originalScenes` (`text.ts:136`), which skip inserted scenes; inserted scenes with panels stay excluded (they are user-made breaks, not generated content). Documented in help.
+- Panels in an inserted scene: the user picks a layout (existing layout picker / §22c editor) and adds media (§20 Replace/Add, §22a drop, `insertClips`/`fillPanel`). They are never regenerated; `keepCards` already copies the whole scene.
+- `Scene.fixed?: boolean`: the length was set by hand (stretched); `settleEdits` stops making a single scene follow its longest lane.
+
+### 1.3 Project format: stay on version 4 (deviation from the task's "version bump")
+A bump to 5 would make stable 1.2.0 regenerate the montage silently and overwrite the file without a backup (§0). All changes above are additive and degrade safely in 1.2: inserted scenes keep `card.color` (1.2 shows the colour), unknown effect categories/fields are ignored, panels in inserted scenes still compose over the card colour.
+- Recommendation: **stay on v4, additive**, and add now a forward guard for later versions: `Project.requires?: string[]` (feature names the file needs). This and later builds refuse to save over a file whose `requires` lists an unknown feature, or whose `version` is above `PROJECT_VERSION` (open read-only, "made by a newer version"). 1.2 ignores both, so this protects future readers only.
+- `normalizeProject` (`migrate.ts:81`) rebuilds the top level, so `requires` must be added there explicitly (1.2 drops it on save; harmless).
+- 1.2 ignores `Scene.fixed`: a clip edit in 1.2 snaps a stretched single scene back to its longest lane (`edit.ts:111`). Documented.
+- Normalization (`normalizeProject`): validate the background rule (drop unknown source ids into base colour, clamp interval ≥ 1 frame), keep `card` scenes with panels, allow `scenes.length ≥ 1` with zero-panel scenes (already valid).
+
+### 1.4 Cache keys and recipe hash
+- `recipeHash` unchanged (backgrounds live in effects; inserted scenes and stretches in the arrangement; edits set `edited`).
+- **One resolved scene colour (review blocker 4)**: today `lookFor` (`render.ts:265`) pads segments with `s.background` while `sceneKeyOf`/`sceneGraphRaw` and the preview (`engine.ts:585,597`) use `card.color ?? s.background`. B1/B2 introduce `sceneBaseColor(scene, resolved)` and feed it to `lookFor`, `sceneGraphRaw`, `sceneKeyOf` and `paint`. Keys stay identical wherever that colour equals today's value (all existing projects: generated scenes use `s.background`; card scenes have no lanes, so no segments). A colour set whose colour changes inside a scene counts as "not a single colour".
+- Panel segment keys unchanged except for contain-fit segments in **show-through scenes with a media background**, whose padding is the background slice (§2.3): their key adds `['bgpad', bgSegmentKey, sceneStartFrame]`.
+- Scene composite key (`sceneKeyOf`) adds `['bg', bgSegmentKey]` **only when the scene's resolved background is not a single colour**; colour backgrounds keep the `color=` input, `['card', color]` stays for cards, so every existing cached scene and segment stays valid.
+- Background segment key: `BG_VERSION, W, H, fps, tag, frames, [items: kind, path|sig, in, frames, fit, focus, end, lookKey(filter), overlay key], joins (kind, before, after, shapedKey)`. Signatures come from `usedExtraMedia` (blocker 1). Batch videos: picks differ per batch, so the key differs through the items (no batch field needed).
+
+## 2. Export
+### 2.1 Where backgrounds enter the graph
+One shared pure resolver, `backgroundTimeline(project, arrangement, batch)` → per scene `BgItem[] { unit, f0, f1, source, inPoint, fit, end, look, overlays, joinIn }`, plus `coverage(scene)`; export, preview, timeline band, mixer and estimator all use it (single source of truth for parity, like `placeLayers`).
+- Per scene with a media background: a **background segment** (W×H, exactly the scene's frames) is rendered and cached like a clip segment: source scaled by fit (`fill` = cover crop with focus; `fit` = contain padded with the base colour; `blur` = the existing blurred-cover branch at W×H), in-point and `loop` (`-stream_loop` / `loop` filter) / `trim` (base colour after) / `freeze` (`tpad clone`), background filters (same `ffLook` pipeline as clips), background overlay presets (`overlayMerge` frames), transitions between items via the existing `joinGraph` / `shapedGraph` (whole-frame join segments, as clip joins).
+- `sceneGraphRaw` uses the background segment as `[b0]` instead of `color=`; the xstack fast path is used only for colour backgrounds. Title-card scenes (no lanes) with a media background are just the background segment (+ frame look).
+- Background continuing across scene boundaries: each scene renders its own slice with in-point = source time at the scene's first frame, so a project-wide video keeps playing across cuts. **Scene transitions**: today the join freezes both scenes' edge frames (`sceneJoinArgs`, tpad clone). v1 keeps that for backgrounds too (identical to the preview's "still" scene). Refinement (task B3b, optional): extend the background segments by the join handles so only panels freeze.
+- Images as backgrounds: one-frame input looped (as overlays do); cost is one scaled still per scene.
+
+### 2.2 Audio
+`backgroundEvents()` in `shared/montage/audio.ts`, modelled on `overlayEvents`: only when `sound`, channel `background` (one mixer strip, gain/mute/solo/EQ), source time = the same formula as the picture (loop/trim/freeze → silence after trim, silence on freeze), item fades from background transitions. Included in `loudnessKey`. Any solo silences it (as overlays).
+
+### 2.3 Show-through of gaps and letterbox bars
+- Gaps (gutters, layout space, panels edited shorter = filler segments) show `[b0]` automatically once it is the background stream.
+- **Letterbox bars** are baked into the yuv420p segments today. (The first draft used black padding + x264 mask lanes + premultiplied overlay; review blocker 3: limited-range yuv420p masks carry alpha 16–235 and black padding is Y=16, so it bleeds ~6 % and lifts the bars.) **Chosen: background-slice padding.** For contain-fit clips in show-through scenes with a media background, the segment's padding is the background itself: the segment graph takes the scene's cached background segment as a second input, trims it to the segment's scene-time frames (scene start frame + lane offset), crops the panel rectangle, and overlays the fitted picture centred on it instead of `pad=…:color`. A crossfade of two such cells is `wA·(A|bg) + wB·(B|bg)`, which is exactly the right picture, and shaped joins are exact too; no alpha anywhere. Filler segments (lane shorter than the scene) are the background slice too.
+- Cost: those segments decode the cached background segment (cropped early) and are invalidated when the background changes (key above). B3 starts with a **frame-comparison and timing spike** (16 and 64 panels, video background); if decoding a W×H background per lane is too slow, fall back to option A from the review: full-range `gray` 0/255 masks generated inside the compose graph and RGB (`gbrap`) blending.
+- Not needed (old graphs, old keys) when: the background is a single colour (padding with it is identical), `showThrough` is off, the clip is cover-fit, or `letterbox: 'blur'` (blurred bars are opaque; blur wins — open question Q4).
+
+### 2.4 "Pause background when fully covered"
+- **Coverage** is computed from the arrangement, never at runtime: a frame range is covered when the panel rectangles tile the whole frame (pixel union = W×H, gutter 0) and every visible panel's segment fills its cell opaquely (cover fit, matching aspect, blur bars, or show-through off) and no lane is in a filler. Computed per segment boundary, so it is cheap.
+- **Semantics (as specified: "stops decoding; resumes in step with time")**: the background's source time is always a pure function of montage time (`t_src = in + (t − itemStart)` wrapped by loop/trim/freeze), in preview and export alike. While covered, the **preview** pauses/unloads the background deck; on uncover it resumes at `t_src(t)`, prerolled 0.5 s ahead (coverage is known in advance). The picture is identical with the option on or off. Default on. If background sound is included, the preview keeps the deck playing (audio).
+- **Export (review recommendation 1, accepted)**: v1 does not skip covered ranges — output is identical either way, the background segment is cached per scene, and it removes a key dimension. Revisit only if the estimator shows background decoding dominating.
+- If the product owner wants a visible "hold my place" pause instead (the video continues from where it was hidden), the same coverage drives `t_src = in + uncovered seconds so far` in both preview and export (then coverage does enter the background key). Q1.
+
+### 2.5 Cost and caching
+- Extra per scene with a media background: one W×H decode+scale (+ filter) background segment, cached per scene (unchanged scenes reuse it); compose decodes one more input; show-through contain segments decode the cropped background slice. Colour backgrounds cost nothing new.
+- Estimator: new workload terms `backgrounds: { mpf, moving, stills, paddedSegmentMpf }` costed with the existing calibrated rates (segment prepare per MPF, `layerImage` for stills, one overlay step per frame for the base input, prepare MPF for slice-padded segments), and the estimate's "assemble" note mentions background segments. Disk estimate counts background segments like clip segments.
+
+## 3. Preview engine
+### 3.1 Background decks
+- A separate `VideoPool` for backgrounds with **2 decks** (current item and the next, preloaded for transitions between items and scene boundaries); never counts against the panel pool or the 64-panel / 16-preload rules. Adds at most 2 video elements (note in PHASE-D-INTEGRATION's "no global cap" item).
+- Proxies: background videos/GIFs/HEIC are added to the engine's background proxy request set (`engine.ts:219`) like panel media; no proxy yet → the base colour with the usual "preparing" state, never a raw decode of a non-proxied file.
+- Images through `ImageCache`; filters through `filterGL` (CSS filter fallback, as panels); blur fit through the existing `blurredCover`.
+
+### 3.2 Draw order
+`paint()` gets a background paint instead of a colour: base colour → background item(s) (crossfade/shaped transition between items via `transitionGL`, crossfade fallback without WebGL2, as today) → background overlay presets → panels → frame look → overlays → texts (unchanged above). In show-through cells, wherever `paintPanel`/`paintShaped` fill the cell with the colour today (`compositor.ts:151,179`), they draw the background canvas's crop of that cell instead — the same "cell = picture over its own background" the export builds (§2.3), so clip joins (alpha and shaped) need no new GL program. No-WebGL fallback stays a crossfade (existing accepted gap).
+Scene joins: the still scene's background is frozen at its edge frame, like its panels (matches export v1).
+
+## 4. Free-form scenes
+### 4.1 Adding scenes
+- **Add scene** anywhere (scene strip context menu "Add scene before/after", Advanced; and the existing "Add title card" becomes "Add scene" with a template choice). New scene: inserted, given length, background inherited from the project (or the template's), no panels. Panels: "Add panels" opens the layout picker (0 = none); media are added with the existing preview/timeline actions.
+- Removing an inserted scene removes its scene-bound texts/layers (as `removeCard`); later content ripples back.
+
+### 4.2 Quick intro/outro
+- `shared/montage/sceneTemplates.ts`: `intro` (3 s, inherits the project background or a dark colour, a title text "Title" centred, scene transition in from black / fade), `outro` (3 s, "Thanks for watching", fade to black), `break` (2 s, no text). Editable after insertion like any scene (text in §21 editing, background in the scene's background card).
+- Quick mode buttons **Add intro** (inserts after the existing leading intros) and **Add outro** (appends after existing trailing outros). Multiple allowed. One undo step each.
+
+### 4.3 Title-card store functions
+`insertTitleCard`/`removeTitleCard`/`setTitleCardLength`/`setTitleCardColor` become thin wrappers over `insertScene`/`removeScene`/`setSceneLength`/scene background, keeping the old behaviour (tests for identical output: a v4 project with cards exports to the same scene keys).
+
+### 4.4 Entitlement-locked scenes (Phase E, not built)
+`card.owner` marks an app-owned scene; shared edit helpers (`removeScene`, `setSceneLength`, move, text/background edits) will check `canEdit(scene, action, entitlement)`. Phase E decides whether Free-edition intro/outro are stored (and protected against JSON edits by re-injecting them at export from `appScenes(entitlement)`) or injected only at export. No format change is needed either way. Now: the field is typed and preserved; nothing reads it.
+
+## 5. Timeline
+### 5.1 Backgrounds band
+A collapsible band under the scene strip (like the text band, `TEXT_H`-sized rows): one row of resolved `BgItem`s (colour swatch / thumbnail / filmstrip at near zoom, base colour as hatched "none"), joins drawn like clip joins, covered ranges dimmed. Click selects the scope (scene background or project default) and opens its card; context menu: change source, reshuffle this item / this scene, skip this item, own filter, sound on/off, "Edit project background". Lazily drawn only for visible ranges.
+
+### 5.2 Stretching: what exists and what is added
+| Item | Today | Added |
+|---|---|---|
+| Clips | edge trims (lane-internal; later clips in the lane move; scene length kept) | none (videos past their end: existing hold; loop by duplicating is out of scope) |
+| Texts | move/trim (D2 4b) | none |
+| Music | trim within the source | none (past the source: Q6) |
+| **Scenes** | only cards' length field | drag a scene's end edge (start edge = previous scene's end) |
+| **Backgrounds** | — | interval mode: drag a boundary between two items (`overrides[unit].shift`); scene/clip units follow their edges (tooltip says why) |
+| **Overlays** | not on the timeline | an Overlays band (rows like the text band, `textTrack` row logic): move and trim edges; clip overlays limited to their clip; scene overlays to their scene |
+
+### 5.3 Scene stretch rules
+- **Ripple (default)**: later scenes move by the change; montage-timed texts/layers/text ranges after the edge move (`shiftAfter`); scene-bound ones move with their scene. Music does not move (it is the soundtrack; Q5). **Roll** (hold Alt, or toggle in the band header): the next scene shrinks/grows by the same amount, nothing else moves. No "overwrite" (scenes can't overlap).
+- **Inside a stretched generated scene**: first, clips already in the lane but cut off by the scene end (`laneFit.over`) are revealed again (shrinking never deletes clips, so stretch back restores them). Beyond that, per panel, recommended default **draw more media from the panel's source rules** (`continueLane(recipe, panel, seed, used)`: the generator's assignment for that panel, continuing its shuffle, avoiding the scene's current clips — extracted from `buildTimeline`/`autoArrangement`, not rewritten), materialised as clips so preview and export agree. The continuation sequence is computed **once at drag start** and each move takes a prefix of it, so a growing drag only adds clips and never reshuffles; alternative per the panel's uneven policy (`loop` = repeat the lane, `hold` = longer hold on the last clip, `black` = the background shows through). Inserted scenes' panels use the uneven policy (they have no pool). A setting in the band menu: "When a scene gets longer: Add more media / Repeat / Hold / Show background".
+- **Scene-bound texts/layers keep their timing relative to the scene start** (seconds from the start do not scale): reading time stays right and positions the user set stay put; texts without `span` already run to the scene end; a text or layer whose end was at the old scene end (within one frame) is extended to the new end ("anchored to the end"). Shrinking clips them at the scene end (not deleted). Fitted texts (`fit`) recompute anyway.
+- Shrinking below one frame is refused; locked (owner) scenes refuse.
+- `Scene.fixed = true` on stretched scenes (single scenes stop following their lanes).
+- **Roll details**: the next scene's start moves; its panels' `offset` grows by the same amount (it starts later in its lanes, so its content stays aligned to the timeline, like an NLE roll), and its scene-bound texts/layers keep their times from its (new) start, with the end-anchor rule above. Rolling past the next scene's length − 1 frame is refused.
+- **Undo**: one drag = one undo step with coalesce key `stretch:<dragId>`. Unlike `trimDrag` (which restores only the clip), every move re-applies the edit to the **whole arrangement snapshot taken at drag start** (ripple moves texts, layers and later scenes), and the step label is "Stretch scene" / "Roll scenes".
+- Snap: playhead, scene/clip edges, whole seconds (existing snap, Alt bypasses).
+
+## 6. Mixer, estimator, help, protection
+- **Mixer**: a "Backgrounds" strip (gain, mute, solo, EQ) shown when any background has `sound`; muted by default.
+- **Estimator**: §2.5; title-card time term unchanged; free scenes with panels count like scenes.
+- **Help/tours**: help topics "Backgrounds", "Intros, outros and scenes", "Stretching in the timeline"; tooltips for the band, show-through, pause; Quick tour step for Add intro/outro. Quick mode exposes: project background (none/colour/image/video/set with simple random/in-order), Add intro/outro; Advanced: scene overrides, units, filters/transitions/overlays on backgrounds, show-through, pause, sound.
+- **Protection**: background media are `layerMedia` items: protected Library items keep `mmlib:` paths, are resolved only while unlocked (`resolveProtected`); a locked area → export refused with the standard locked-media message, preview shows the locked placeholder colour, the Backgrounds band and Replace lists say "locked"; proxies/thumbs follow the protected-cache rules (strict mode refuses staging, as today). Project protection counts include them (via `layerMedia`, once blocker 1 is fixed). In strict mode protected video backgrounds get no proxies (PHASE-D-INTEGRATION hazard 8), so the preview stays on the base colour; the background card and band say "preview unavailable in strict mode" (export still works while unlocked).
+
+## 7. Task breakdown (each a commit with tests + in-app checks)
+- **B1 Model and resolver**: `BackgroundRule` in `EffectScopes`, picking-only hash and sub-scope keys, `TitleCard` fields, `Scene.fixed`, `requires` + newer-version guard, normalization (orphan overrides); `usedExtraMedia` used by `editLayers`, `overlayPaths`/`checkInputs`/estimate signatures, `withoutFiles`; `sceneBaseColor` feeding `lookFor`/`sceneGraphRaw`/`sceneKeyOf`/`paint`; `shared/montage/background.ts` (`backgroundTimeline`, units incl. clip-unit minimum, picks, overrides, `coverage`); unit tests (picks stable/saved, not stale after non-picking edits, units, cards resolve to their colour, editing overlays keeps background files, coverage cases, existing projects keep identical keys). No UI.
+- **B2 Export of media backgrounds**: background segments (fit/fill/blur, loop/trim/freeze, filters, item transitions, overlay presets), `sceneGraphRaw` base input, keys (test: colour-background and card projects keep identical segment and scene keys), estimator terms. In-app: export a project with an image, a video and a set.
+- **B3 Show-through**: spike first (frame comparison + timing at 16/64 panels); then background-slice padding for contain segments and fillers, preview cells drawing the background crop. Parity check export vs preview frames (crossfade and a shaped join between contain and cover clips over a video background). B3b (optional) live background through scene transitions.
+- **B4 Preview background decks**: pool, proxies, draw order, pause/preroll, no-WebGL fallback; in-app parity screenshots.
+- **B5 Background sound + mixer strip** (+ loudness key test).
+- **B6 Background UI**: project and scene cards (Quick/Advanced), sets with weights/no-repeat/units, per-item overrides, protection states, help topics.
+- **B7 Free-form scenes**: Add scene anywhere, panels in inserted scenes, templates + Quick Add intro/outro, store wrappers (identical-output tests for title cards), `owner` preserved.
+- **B8 Backgrounds band**: view, select, context menu, interval boundary drags.
+- **B9 Scene stretching**: edge drags, ripple/roll, lane extension policies incl. `continueLane`, scene-bound text/layer rules, `fixed`, undo grouping; tests for ripple/roll/shrink-restore/undo.
+- **B10 Overlays band**: overlay rows, move/trim, clip/scene limits.
+- **B11 `qa-engineer` review** of B1–B10 with test/typecheck output; record findings. Then §23 and the D2 close.
+
+## 8. Risks
+1. **Stable 1.2 compatibility**: avoided by staying on v4 (additive); 1.2 shows colour fallbacks for media backgrounds and loses nothing on open/save (exception: editing overlays in 1.2 drops background files from `layerMedia`, §1.1). A bump would silently destroy edits in 1.2.
+2. **Export cost**: a W×H background decode per scene, and per show-through contain segment; mitigated by per-scene caching, still images, early cropping, and slice padding only where needed. The B3 spike decides between slice padding and in-graph masks. Estimator must show it.
+3. **Preview/export parity** of show-through cells. Slice padding keeps the maths trivial; still needs the frame-comparison check in B3.
+4. **Video element count** (+2 background decks; no global cap yet — PHASE-D-INTEGRATION hazard; D3 windows multiply it).
+5. **Stable picks for clip-change units** when clips are deleted (unit id disappears → a new pick for the boundary; acceptable, documented).
+6. **Draw-more-media** must be deterministic during a live drag and must not reshuffle other scenes.
+7. Entitlement-locked scenes stored in the project can be edited by hand; Phase E decides enforcement (§4.4).
+
+## 9. Open questions for the product owner (recommended defaults)
+1. **Pause when covered**: invisible speed-up resuming in step with the timeline (as written; default on), or a visible "hold my place" pause? → *In step.*
+2. **Format**: stay on version 4 (additive) instead of bumping to 5, because a bumped file silently loses all edits in stable 1.2.0? → *Stay on v4.*
+3. **Stretched scene content**: draw more media from the panel's sources by default, or repeat/hold/show background? → *Draw more media; per-montage setting.*
+4. **Blur letterbox + media background**: blurred bars stay (blur wins) or the background shows through? → *Blur wins; show-through applies to colour bars.*
+5. **Music on ripple**: stays put (soundtrack) or moves with the content after the edge? → *Stays put.*
+6. **Extending music past its source / looping a piece**: out of scope for this part? → *Out of scope.*
+7. **Free-floating background items** (place a background clip at any time, independent of scenes/rules): needed now? → *Not now; rules + per-item overrides cover it.*
+8. **Default unit for sets**: per scene, or every N seconds? → *Per scene.*
+
+## 10. Senior-engineer review (2026-11-01)
+Verdict: **proceed with changes**; staying on v4 is right. The 1.2.0 analysis was confirmed against `git show v1.2.0:src/shared/montage/migrate.ts` (same regenerate path, no backup for a v5 file; 1.2 also rebuilds the project's top level and has `card`, `layers`, `layerMedia`).
+
+Blockers (all folded in):
+1. Background files in `layerMedia` would be deleted by `editLayers`, skipped by `overlayPaths`/`checkInputs`/estimate signatures and ignored by `withoutFiles` → `usedExtraMedia` (§1.1, B1).
+2. Whole-rule pick hash would reshuffle sets on any setting change → picking-only hash, sub-scope keys for nested rules (§1.1).
+3. Mask/premultiplied maths wrong in limited-range yuv420p → background-slice padding, spike first, in-graph full-range masks as fallback (§2.3, §3.2, B3).
+4. Segment padding colour vs scene colour disagree (`lookFor` vs `card.color ?? s.background`) → one `sceneBaseColor` (§1.4).
+
+Recommendations accepted: no covered-range skipping in export v1 (preview-only pause); whole-montage resolution order; clip-unit minimum length and tie rules; `continueLane` computed once per drag and extracted from the generator; whole-arrangement snapshot re-apply for stretch undo; roll's effect on the next scene's offset and texts defined; orphan override cleanup; `requires` added in `normalizeProject`; write `card.color` fallback for inserted scenes; document `Scene.fixed` ignored by 1.2, strict-mode preview limitation, `originalScenes` exclusion.
+Deferred: none. Still to measure: slice-padding cost at 64 panels (B3 spike).
