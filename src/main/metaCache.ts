@@ -1,4 +1,5 @@
 import { isProtectedPath } from '../shared/library'
+import { COLOR_VERSION, type ColorInfo } from './hdr'
 import { isLocked } from './security'
 import { readAppJson, writeAppJson } from './storage'
 
@@ -18,6 +19,9 @@ export interface MetaEntry {
   failed?: boolean
   /** Video codec as FFprobe names it (entries from older versions have none). */
   codec?: string
+  /** Video colour description; `colorV` says which version of the detection wrote it (older entries have none and are probed once more). */
+  color?: ColorInfo
+  colorV?: number
 }
 
 type Stored = [string, MetaEntry][]
@@ -55,6 +59,16 @@ export async function metaCodecs(): Promise<(file: string) => string | undefined
   await load()
   const map = entries!
   return (file) => map.get(file)?.codec
+}
+
+/** Looks up recorded video colours without touching the files (for estimates). Only entries from the current detection count. */
+export async function metaColors(): Promise<(file: string) => ColorInfo | undefined> {
+  await load()
+  const map = entries!
+  return (file) => {
+    const e = map.get(file)
+    return e?.colorV === COLOR_VERSION ? e.color : undefined
+  }
 }
 
 /** Details of encrypted Library items are never kept here; they live in the item's encrypted index. */

@@ -57,6 +57,7 @@ function plans(p: Project, over: Partial<BgContext> = {}): (BgPlan | undefined)[
       base: sceneBaseColor(s, p.render.background),
       media: new Map((p.layerMedia ?? []).map((m) => [m.id, m])),
       signatures: new Map([[photo.path, '100|1'], [video.path, '200|2'], [gif.path, '300|3']]),
+      colors: new Map(),
       tag: '',
       cache: 'C:/cache',
       ...over

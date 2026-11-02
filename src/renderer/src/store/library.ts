@@ -133,7 +133,8 @@ export function assetToMedia(a: AssetView): MediaItem | null {
     mtime: Math.round(a.mtimeMs),
     orientation: a.orientation,
     hasAudio: a.hasAudio,
-    assetId: a.id
+    assetId: a.id,
+    ...(a.color && a.color.transfer !== 'sdr' ? { hdr: a.color.transfer } : {})
   }
 }
 

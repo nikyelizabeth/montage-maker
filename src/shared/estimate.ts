@@ -83,6 +83,8 @@ export interface BatchWorkload {
     filtered: number
     /** Megapixel-frames of fresh filtered segments, weighted by how heavy their looks are (`lookCost`). */
     filterMpf?: number
+    /** Megapixel-frames of fresh HDR source pictures converted to SDR (tone mapping costs about ten times a plain scale). */
+    hdrMpf?: number
     /** Megapixel-frames of fresh shaped transitions (zoomed and mixed through a mask). */
     shapedMpf?: number
     /** Mask frames the app generates for them, once per style and size (one thread, in the app itself). */
@@ -158,6 +160,8 @@ const R = {
   frame: 0.004,
   blur: 0.012,
   filter: 0.006,
+  /** Tone mapping an HDR source to SDR, per source megapixel-frame (measured ≈ 25 ms for a 1080p frame, 10× a plain scale). */
+  hdr: 0.012,
   join: 0.01,
   /** Segment encode: x264 veryfast core-seconds, or hardware encoder seconds, per megapixel-frame. */
   segX264: 0.009,
@@ -264,7 +268,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     }
     const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
     const avgMpf = count ? freshMpf / count : 0
-    cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped
+    cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped + (w.segments.hdrMpf ?? 0) * R.hdr
     // Background segments: full-size pictures made like clip segments (decode, frame, filter, encode).
     const bg = w.backgrounds
     if (bg?.fresh) {

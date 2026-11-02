@@ -164,6 +164,24 @@ export function SplitView({
     setPlaying(false)
   }, [file])
 
+  // An HDR picture is tone-mapped to SDR in the preview copy (the browser would show the original with different colours).
+  const hdrSource = !!src?.hdr && src.path === file
+  useEffect(() => {
+    if (!file || !hdrSource) return
+    let live = true
+    const off = window.api.preview.onProxy((r) => {
+      if (!live || r.path !== file) return
+      if ('file' in r) setProxy(r.file)
+    })
+    void window.api.preview.proxies([{ path: file, kind: 'video' }], 'interactive').then((r) => {
+      if (live && r[file]) setProxy(r[file])
+    })
+    return () => {
+      live = false
+      off()
+    }
+  }, [file, hdrSource])
+
   useEffect(() => {
     const me = {}
     reportPlaying(me, playing)

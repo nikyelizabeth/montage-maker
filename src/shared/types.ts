@@ -242,6 +242,8 @@ export interface MediaItem {
   codec?: string
   /** Library asset this item uses (stable across projects); absent for files added from disk. */
   assetId?: string
+  /** HDR transfer of a video, filled by scanning; only for the badge and notes (planning reads the file's colour at export). */
+  hdr?: 'pq' | 'hlg'
 }
 
 export interface AudioTrack {

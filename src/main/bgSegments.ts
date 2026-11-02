@@ -10,6 +10,8 @@ import { sceneFrames } from '../shared/montage/resolve'
 import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
+import { needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
+import { sdrPrefix } from './segmentGraph'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
 import { maskInput, shapedKey } from './txgraph'
 
@@ -39,6 +41,8 @@ export interface BgPiece {
   lead: number
   /** Source seconds at the first frame after `lead` (videos and GIFs). */
   start: number
+  /** The video's colour description when it needs converting to SDR (HDR or BT.2020). */
+  sdrIn?: ColorInfo
   /** A transition between two items: mixes two handle pieces (encoded first) instead of reading a source. */
   join?: { a: BgPiece; b: BgPiece; j: Join }
 }
@@ -61,6 +65,8 @@ export interface BgContext {
   media: Map<string, MediaItem>
   /** Source path -> "size|mtime". */
   signatures: Map<string, string>
+  /** Source path -> colour description (HDR sources get tone-mapped; read from the pre-render check). */
+  colors: Map<string, ColorInfo>
   /** Segment encoder tag ('' for the CPU). */
   tag: string
   cache: string
@@ -92,8 +98,12 @@ function piece(it: BgItem, from: number, count: number, ctx: BgContext): BgPiece
   if (it.look.length) parts.push(FILTER_PIPELINE, lookKey(it.look))
   // Presets run on the montage's clock, so where the piece is matters.
   if (it.overlays.length) parts.push(it.overlays, from)
+  // An HDR (or BT.2020) video is tone-mapped to SDR: its pieces get their own keys; SDR keys stay as they were.
+  const found = media && media.kind === 'video' ? ctx.colors.get(media.path) : undefined
+  const sdrIn = needsConversion(found) ? found : undefined
+  if (sdrIn) parts.push(segmentKeyPart(sdrIn))
   const key = hash(parts)
-  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), item: it, media, color, from, count, lead, start }
+  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), item: it, media, color, from, count, lead, start, ...(sdrIn ? { sdrIn } : {}) }
 }
 
 /**
@@ -245,7 +255,8 @@ function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boole
     return { inputs, graph: finish(framed, null), pipe: pipeImage || undefined }
   }
   const s6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'
-  const restamp = `setpts=PTS-STARTPTS,fps=${F}`
+  // Both inputs of a looped video go through the same conversion (HDR sources only).
+  const restamp = `${sdrPrefix(clip, look, p.sdrIn)}setpts=PTS-STARTPTS,fps=${F}`
   const onPicture = (src: string): string => `${src};${framed.replace(/^\[0:v\]/, '[src]')}`
   const gif = m.kind === 'gif'
   const loop = it.end === 'loop' && dur !== null
@@ -256,7 +267,7 @@ function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boole
     const seek = !gif && dur > 1 ? ['-ss', s6(dur - 1)] : []
     return {
       inputs: [...(gif ? ['-ignore_loop', '1'] : []), ...seek, '-i', m.path],
-      graph: finish(onPicture('[0:v]setpts=PTS-STARTPTS,reverse,trim=end_frame=1,setpts=PTS-STARTPTS[src]'), null)
+      graph: finish(onPicture(`[0:v]setpts=PTS-STARTPTS,reverse,trim=end_frame=1,setpts=PTS-STARTPTS${p.sdrIn ? `,${toSdr(p.sdrIn)}` : ''}[src]`), null)
     }
   }
   const play = it.end === 'trim' && dur !== null ? Math.max(1, Math.min(playable, Math.round((dur - t0) * F))) : null

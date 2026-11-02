@@ -3,6 +3,7 @@ import { opendir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { probeMedia } from './ffmpeg'
 import { imageMeta } from './images'
+import { COLOR_VERSION, hdrField, needsColorProbe } from './hdr'
 import { getMeta, putMeta, type CachedKind, type MetaEntry } from './metaCache'
 import { scheduler } from './scheduler'
 import { isProtectedPath } from '../shared/library'
@@ -89,7 +90,7 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
   const size = info.size
   const mtime = Math.round(info.mtimeMs)
   const hit = noCache ? null : await getMeta(file, size, mtime)
-  if (hit) return { meta: hit, cached: true, size, mtime }
+  if (hit && !needsColorProbe(hit)) return { meta: hit, cached: true, size, mtime }
 
   const meta = await scheduler.run({ lane: 'probe', priority: 'normal', memMB: kind === 'image' ? 20 : 30 }, async (): Promise<MetaEntry> => {
     const base = { size, mtime, kind, duration: null, width: 0, height: 0, orientation: 1, hasAudio: false, hasAlpha: false }
@@ -100,7 +101,7 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
       }
       const p = await probeMedia(file, signal)
       const failed = kind === 'audio' ? !p.hasAudio || !p.duration : !p.hasVideo
-      return { ...base, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined, codec: p.videoCodec ?? undefined }
+      return { ...base, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined, codec: p.videoCodec ?? undefined, ...(p.color ? { color: p.color } : {}), ...(kind === 'video' || kind === 'gif' ? { colorV: COLOR_VERSION } : {}) }
     } catch (err) {
       if (signal.aborted) throw err
       return { ...base, failed: true }
@@ -209,7 +210,8 @@ export async function scanPaths(
               mtime: r.mtime,
               orientation: meta.orientation,
               hasAudio: meta.hasAudio,
-              root
+              root,
+              ...hdrField(meta.color)
             })
           }
         })

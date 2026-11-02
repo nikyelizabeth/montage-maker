@@ -91,10 +91,11 @@ export type HoverSource = { as: 'img' | 'video'; url: string } | null
  * What a card plays: GIFs as an image of the original; videos as their existing preview copy, else the original
  * (plain or `mmlib:` while unlocked). Only local files: anything that looks like a remote URL is refused.
  */
-export function hoverSource(kind: string, file: string, proxy: string | null, toUrl: (file: string) => string): HoverSource {
+export function hoverSource(kind: string, file: string, proxy: string | null, toUrl: (file: string) => string, hdr = false): HoverSource {
   if (!file || /^[a-z][a-z0-9+.-]+:\/\//i.test(file)) return null
   if (kind === 'gif') return { as: 'img', url: toUrl(file) }
-  if (kind === 'video') return { as: 'video', url: toUrl(proxy ?? file) }
+  // An HDR original would be shown with the wrong colours: only its tone-mapped preview copy is played.
+  if (kind === 'video') return hdr && !proxy ? null : { as: 'video', url: toUrl(proxy ?? file) }
   return null
 }
 

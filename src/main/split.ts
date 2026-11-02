@@ -5,6 +5,8 @@ import path from 'node:path'
 import { partPath } from './convert'
 import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
+import { hdrField, isHdr, toSdr, type ColorInfo } from './hdr'
+import { matchHdr, type VideoEncode } from './splitVideo'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
 import { formatEncoderNow, videoFrames } from './render'
@@ -106,7 +108,9 @@ export async function probeSplitSource(file: string, signal?: AbortSignal): Prom
     start: Number(fmt.start_time) || 0,
     videoStart: Number.isFinite(videoStart) && Math.abs(videoStart) < 10 ? videoStart : 0,
     bitrate: Number(fmt.bit_rate) || null,
-    streams
+    streams,
+    ...hdrField(info.color ?? undefined),
+    ...(isHdr(info.color ?? undefined) ? { color: info.color! } : {})
   }
 }
 
@@ -244,8 +248,12 @@ const X265_FORMATS = new Set(['yuv420p', 'yuv422p', 'yuv444p', 'yuv420p10le', 'y
 const PRORES_PROFILES: Record<string, number> = { Proxy: 0, LT: 1, Standard: 2, HQ: 3, '4444': 4, '4444 XQ': 5 }
 const is8bit420 = (f: string | undefined): boolean => !f || /^(yuv420p|yuvj420p|nv12)$/.test(f)
 
-/** Encoder settings that keep a video stream's codec (and pixel format where the encoder can), at very high quality. */
-export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number): EncodeArgs & { label: string } {
+/** Encoder settings that keep a video stream's codec at very high quality; HDR sources: see `matchHdr`. */
+export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number, color?: ColorInfo): VideoEncode {
+  return isHdr(color) ? matchHdr(st, color!, (s) => matchPlain(s, enc, threads)) : matchPlain(st, enc, threads)
+}
+
+function matchPlain(st: SplitStream, enc: EncoderRef, threads: number): EncodeArgs & { label: string } {
   const t = String(threads)
   const fmt = st.pixFmt
   switch (st.codec) {
@@ -411,8 +419,10 @@ export function pieceArgs(
     ? Math.max(0, Math.min(piece.at, (src.videoStart ?? 0) + (firstFrame(piece.at) - 0.5) / src.fps!))
     : Math.max(0, piece.at - PRE_ROLL)
   const pre = piece.at - from
-  let encode: (EncodeArgs & { label: string }) | null = null
-  if (keepsVideo) encode = isFormatOutput(s.output) ? { ...formatEncodeArgs(exportFormat(s.output), enc, { quality: 'high', preset: 'medium', threads }), label: encoderLabel(enc) } : matchVideo(v!, enc, threads)
+  let encode: VideoEncode | null = null
+  // Export formats are 8-bit SDR here, so an HDR source is tone-mapped for them (plan §2.1).
+  if (keepsVideo) encode = isFormatOutput(s.output) ? { ...formatEncodeArgs(exportFormat(s.output), enc, { quality: 'high', preset: 'medium', threads }), label: encoderLabel(enc), tonemap: isHdr(src.color) } : matchVideo(v!, enc, threads, src.color)
+  const tone = encode?.tonemap && src.color ? [toSdr(src.color)] : []
   const fadeV = (len: number): string[] => [
     ...(s.fadeIn > 0 ? [`fade=t=in:st=0:d=${Math.min(s.fadeIn, len)}`] : []),
     ...(s.fadeOut > 0 ? [`fade=t=out:st=${Math.max(0, len - s.fadeOut)}:d=${Math.min(s.fadeOut, len)}`] : [])
@@ -438,7 +448,7 @@ export function pieceArgs(
       const lag = cfr ? (src.videoStart ?? 0) + firstFrame(piece.at) / src.fps! - piece.at : 0
       const startPts = lag > 0.0005 ? `setpts=PTS-STARTPTS+${sec(lag)}/TB` : 'setpts=PTS-STARTPTS'
       const chain = cfr ? [`trim=end_frame=${frames}`, startPts] : [`trim=start=${sec(pre)}:duration=${sec(len)}`, 'setpts=PTS-STARTPTS']
-      const filters = [...chain, ...fadeV(len)].join(',') + (encode?.filterSuffix ?? '')
+      const filters = [...chain, ...tone, ...fadeV(len)].join(',') + (encode?.filterSuffix ?? '')
       args.push(`-filter:${o}`, filters, ...encode!.codec)
       // A whole-frame time base would round the lag up to a frame and push the last frame past `-t`.
       if (lag > 0.0005) args.push(`-enc_time_base:${o}`, '-1')
@@ -613,7 +623,7 @@ export async function estimateSplitJob(src: SplitSource, s: SplitSettings, outpu
     if (v && s.keep.includes(v.index) && outputInfo(src, s.output)?.kind !== 'audio') {
       try {
         const enc = splitEncoder(src, s, budget.encoder)
-        const label = isFormatOutput(s.output) ? encoderLabel(enc) : matchVideo(v, enc, budget.threadsPerWorker).label
+        const label = isFormatOutput(s.output) ? encoderLabel(enc) : matchVideo(v, enc, budget.threadsPerWorker, src.color).label
         encoder = label
         hardware = !/^CPU/.test(label)
       } catch (err) {

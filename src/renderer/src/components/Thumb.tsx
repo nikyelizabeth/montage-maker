@@ -35,17 +35,19 @@ export function forgetProtectedThumbs(): void {
 const ICONS: Record<MediaKind | 'audio', string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵' }
 
 /** A small cached preview; requested only after the card has stayed on screen briefly. */
-export const Thumb = memo(function Thumb({ file, kind, missing, preview }: { file: string; kind: MediaKind; missing?: boolean; preview?: boolean }) {
-  const still = <ThumbImage file={file} kind={kind} missing={missing} />
-  return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind}>{still}</HoverPreview> : still
+export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr }: { file: string; kind: MediaKind; missing?: boolean; preview?: boolean; hdr?: boolean }) {
+  const still = <ThumbImage file={file} kind={kind} missing={missing} hdr={hdr} />
+  return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind} hdr={hdr}>{still}</HoverPreview> : still
 })
 
-const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: string; kind: MediaKind; missing?: boolean }) {
-  const [src, setSrc] = useState<string | null | undefined>(() => cache.get(file))
+const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file: string; kind: MediaKind; missing?: boolean; hdr?: boolean }) {
+  // An item found to be HDR after its thumbnail was cached gets a new entry (and a new, tone-mapped picture).
+  const ck = hdr ? `${file}#hdr` : file
+  const [src, setSrc] = useState<string | null | undefined>(() => cache.get(ck))
   const locks = useSyncExternalStore(subscribeLock, () => lockGeneration)
   useEffect(() => {
-    if (missing || cache.has(file)) {
-      setSrc(missing ? null : cache.get(file))
+    if (missing || cache.has(ck)) {
+      setSrc(missing ? null : cache.get(ck))
       return
     }
     setSrc(undefined)
@@ -56,7 +58,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: str
         .thumbnail(file)
         .then((p) => {
           const url = p ? mediaUrl(p) : null
-          remember(file, url)
+          remember(ck, url)
           if (alive) setSrc(url)
         })
         .catch(() => alive && setSrc(null))
@@ -65,7 +67,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing }: { file: str
       alive = false
       window.clearTimeout(t)
     }
-  }, [file, missing, locks])
+  }, [file, ck, missing, locks])
   if (missing) return <div className="thumb-placeholder missing">missing</div>
   return src ? (
     <img src={src} decoding="async" draggable={false} />
@@ -91,7 +93,7 @@ function release(v: HTMLVideoElement | null): void {
  * Plays a muted, looping preview over the thumbnail after a short hover, or from the ▶ button.
  * Never touches selection, edits or the project's sound; only existing preview copies are used (none is made).
  */
-function HoverPreview({ file, kind, children }: { file: string; kind: MediaKind; children: React.ReactNode }): React.JSX.Element {
+function HoverPreview({ file, kind, hdr, children }: { file: string; kind: MediaKind; hdr?: boolean; children: React.ReactNode }): React.JSX.Element {
   const [phase, setPhase] = useState<Phase>('idle')
   const [source, setSource] = useState<HoverSource>(null)
   const [full, setFull] = useState<HoverSource>(null)
@@ -106,7 +108,7 @@ function HoverPreview({ file, kind, children }: { file: string; kind: MediaKind;
         const peek = kind === 'video' ? window.api.preview.peekProxy({ path: file, kind: 'video' }).catch(() => null) : Promise.resolve(null)
         void peek.then((proxy) => {
           if (g !== gen.current) return
-          const s = hoverSource(kind, file, proxy, mediaUrl)
+          const s = hoverSource(kind, file, proxy, mediaUrl, !!hdr)
           setSource(s)
           setPhase(s ? 'loading' : 'error')
         })
@@ -118,7 +120,7 @@ function HoverPreview({ file, kind, children }: { file: string; kind: MediaKind;
         setPhase((p) => (p === 'error' ? p : 'idle'))
       }
     }),
-    [file, kind]
+    [file, kind, hdr]
   )
   // Unmounted (scrolled out of a VirtualGrid) or a different file: stop.
   useEffect(() => {

@@ -366,8 +366,11 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
       <div
         className="thumb"
         title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)}>
-        <Thumb file={item.path} kind={item.kind} missing={item.missing} preview />
-        <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
+        <Thumb file={item.path} kind={item.kind} missing={item.missing} preview hdr={!!item.hdr} />
+        <span className={`badge ${item.kind}`} title={item.hdr ? `HDR video (${item.hdr === 'pq' ? 'HDR10 / PQ' : 'HLG'})` : undefined}>
+          {item.kind === 'image' ? 'photo' : item.kind}
+          {item.hdr ? ' HDR' : ''}
+        </span>
         <span className="index">{index + 1}</span>
         <button
           className="remove"

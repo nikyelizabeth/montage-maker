@@ -9,6 +9,8 @@ import { openImage } from './images'
 import { scheduler, type Priority } from './scheduler'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
 import { IMAGE_EXTS } from '../shared/types'
+import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
+import { getMeta } from './metaCache'
 
 const SIZE = 320
 const inflight = new Map<string, Promise<string | null>>()
@@ -29,15 +31,36 @@ export function thumbnail(file: string, priority: Priority = 'interactive'): Pro
 /** Bump to remake every thumbnail after a change in how they're made (1 = the original key). */
 const THUMB_VERSION = 1
 
+/** Cache key of a plain file's thumbnail; `suffix` is empty for SDR sources (their keys are unchanged). */
+const plainKey = (file: string, info: { mtimeMs: number; size: number }, suffix = ''): string =>
+  createHash('sha1')
+    .update(`${file}|${info.mtimeMs}|${info.size}${THUMB_VERSION > 1 ? `|v${THUMB_VERSION}` : ''}${suffix}`)
+    .digest('hex')
+
+/** Cache key of a protected item's thumbnail. */
+const protectedKey = (a: { id: string; version: number }, suffix = ''): string => createHash('sha1').update(`${a.id}|${a.version}|v${THUMB_VERSION}${suffix}`).digest('hex')
+
+/** Only videos can be HDR (GIFs and photos are SDR here). */
+const mayBeHdr = (file: string): boolean => !IMAGE_EXTS.includes(path.extname(file).toLowerCase()) && path.extname(file).toLowerCase() !== '.gif'
+
+/** The colour already recorded for a plain file (never probed here: plan §7.6). */
+async function knownColor(file: string, info: { mtimeMs: number; size: number }): Promise<ColorInfo | undefined> {
+  if (!mayBeHdr(file)) return undefined
+  const e = await getMeta(file, info.size, Math.round(info.mtimeMs))
+  return e?.colorV === COLOR_VERSION ? e.color : undefined
+}
+
+/** Scale to the thumbnail size, then (HDR or BT.2020 sources) to SDR BT.709. */
+const thumbFilter = (color: ColorInfo | undefined): string => `scale=${SIZE}:-2${needsConversion(color) ? `,${toSdr(color)}` : ''}`
+
 async function make(file: string, priority: Priority): Promise<string | null> {
   if (isProtectedPath(file)) return makeProtected(file, priority)
   const info = await stat(file).catch(() => null)
   if (!info) return null
   const dir = thumbsDir()
   await mkdir(dir, { recursive: true })
-  const key = createHash('sha1')
-    .update(`${file}|${info.mtimeMs}|${info.size}${THUMB_VERSION > 1 ? `|v${THUMB_VERSION}` : ''}`)
-    .digest('hex')
+  const color = await knownColor(file, info)
+  const key = plainKey(file, info, previewKeySuffix(color))
   const out = path.join(dir, `${key}.jpg`)
   const cached = cachedThumbnail(out)
   if (cached) return cached
@@ -52,7 +75,7 @@ async function make(file: string, priority: Priority): Promise<string | null> {
       } else {
         for (const seek of ['1', '0']) {
           try {
-            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', `scale=${SIZE}:-2`, '-q:v', '5', '-threads', '1', part])
+            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', part])
             if (existsSync(part)) break
           } catch {
             // Clips shorter than the seek point produce no frame; retry from the start.
@@ -73,13 +96,15 @@ async function make(file: string, priority: Priority): Promise<string | null> {
 export async function forgetThumbnail(file: string): Promise<void> {
   const info = await stat(file).catch(() => null)
   if (!info) return
-  const key = createHash('sha1')
-    .update(`${file}|${info.mtimeMs}|${info.size}${THUMB_VERSION > 1 ? `|v${THUMB_VERSION}` : ''}`)
-    .digest('hex')
-  const out = path.join(thumbsDir(), `${key}.jpg`)
-  await rm(out, { force: true }).catch(() => {})
-  await rm(`${out}.enc`, { force: true }).catch(() => {})
+  // Both variants: the plain key and the tone-mapped (HDR) one.
+  for (const suffix of ['', previewKeySuffix(ANY_HDR)]) {
+    const out = path.join(thumbsDir(), `${plainKey(file, info, suffix)}.jpg`)
+    await rm(out, { force: true }).catch(() => {})
+    await rm(`${out}.enc`, { force: true }).catch(() => {})
+  }
 }
+
+const ANY_HDR: ColorInfo = { transfer: 'pq', wide: true, bits: 10, range: 'tv' }
 
 /**
  * Thumbnails of encrypted Library items are kept encrypted with their area's key inside the Library,
@@ -89,7 +114,8 @@ export async function forgetThumbnail(file: string): Promise<void> {
 async function makeProtected(file: string, priority: Priority): Promise<string | null> {
   const r = await resolveProtected(file)
   if (!r) return null
-  const key = createHash('sha1').update(`${r.a.id}|${r.a.version}|v${THUMB_VERSION}`).digest('hex')
+  const color = mayBeHdr(file) && r.a.colorV === COLOR_VERSION ? r.a.color : undefined
+  const key = protectedKey(r.a, previewKeySuffix(color))
   const out = path.join(cacheDir(r.s, r.domain, 'thumbs'), `${key}.jpg.mmenc`)
   if (existsSync(out)) return out
   return scheduler.run({ lane: 'thumb', priority, threads: 1, memMB: 64 }, async () => {
@@ -102,7 +128,7 @@ async function makeProtected(file: string, priority: Priority): Promise<string |
       if (!part) return null
       try {
         for (const seek of ['1', '0']) {
-          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', `scale=${SIZE}:-2`, '-q:v', '5', '-threads', '1', part]).catch(() => {})
+          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', part]).catch(() => {})
           if (existsSync(part)) break
         }
         jpeg = existsSync(part) ? await readFile(part) : null

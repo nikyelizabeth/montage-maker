@@ -6,7 +6,8 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
-import { localArgs } from './protectedPaths'
+import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
+import { localArgs, localFile } from './protectedPaths'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -143,9 +144,21 @@ export interface ProbeInfo {
   alpha: boolean
   /** Recording date from the container's tags, when present (ISO text). */
   created?: string | null
+  /** The video's colour description (null: no video stream). */
+  color: ColorInfo | null
 }
 
+/** Protected items are decrypted once; the stream read, the first-frame read and the duration fallback share that copy. */
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
+  const local = await localFile(file, signal)
+  try {
+    return await probeLocal(local.file, signal)
+  } finally {
+    local.release()
+  }
+}
+
+async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
   const json = await runCapture(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file], signal)
   const data = JSON.parse(json)
   const streams: { codec_type: string; codec_name?: string; [k: string]: unknown }[] = data.streams ?? []
@@ -160,7 +173,23 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
   if (rotation === 90 || rotation === 270) [width, height] = [height, width]
   let duration: number | null = candidates[0] ?? null
   if (duration === null && video) duration = await packetDuration(file, signal)
+  let color: ColorInfo | null = null
+  if (video) {
+    const stream = video as ProbeStream
+    let frame: ProbeFrame | undefined
+    // HDR10 metadata sits in the first frame's side data; only worth a second call for PQ.
+    if (stream.color_transfer === 'smpte2084') {
+      const out = await runCapture(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#1', '-show_frames', '-print_format', 'json', file], signal).catch(() => '')
+      try {
+        frame = (JSON.parse(out) as { frames?: ProbeFrame[] }).frames?.[0]
+      } catch {
+        frame = undefined
+      }
+    }
+    color = colorOf(stream, frame)
+  }
   return {
+    color,
     duration,
     width,
     height,
@@ -178,7 +207,20 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
   }
 }
 
-const ALPHA_FMT = /^(yuva|rgba|bgra|argb|abgr|gbrap|ya[18]|pal8)/
+let hdrFiltersCache: Promise<boolean> | undefined
+
+/**
+ * Whether this FFmpeg build has the filters HDR→SDR conversion needs (`zscale`, `tonemap`). Without them
+ * HDR clips are used unconverted, as before, and the UI says so.
+ */
+export function hdrFilters(): Promise<boolean> {
+  hdrFiltersCache ??= runCapture(FFMPEG, ['-hide_banner', '-filters'])
+    .then((t) => /\bzscale\b/.test(t) && /\btonemap\b/.test(t))
+    .catch(() => false)
+  return hdrFiltersCache
+}
+
+const ALPHA_FMT =/^(yuva|rgba|bgra|argb|abgr|gbrap|ya[18]|pal8)/
 
 /** Bits per sample of a lossless or PCM stream; null for lossy codecs, which have no fixed depth. */
 function audioBits(s: Record<string, unknown>): number | null {

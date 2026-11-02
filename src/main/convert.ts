@@ -2,6 +2,7 @@ import { copyFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { videoEncodeArgs } from './encoders'
 import { probeMedia, runFfmpeg } from './ffmpeg'
+import { toSdrPrefix } from './hdr'
 import { imageMeta, openImage } from './images'
 import { canCopyAudio, convertAudio, outputExt, planUnit, type ConvertSettings, type ConvertSource } from '../shared/convert'
 import { audioEncodeArgs } from '../shared/audioQuality'
@@ -82,8 +83,12 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
   const enc = (): ReturnType<typeof videoEncodeArgs> =>
     videoEncodeArgs(ctx.encoder, { quality: s.videoQuality ?? qualityFromCrf(s.crf), crf: s.crf, preset: 'medium', threads: ctx.threads })
   const audio = ['-c:a', 'aac', '-b:a', '160k']
+  // HDR (and BT.2020) sources become SDR BT.709 (plan §2.1); SDR sources: nothing is added and nothing is probed.
+  const color = s.op === 'extractAudio' ? undefined : (await probeMedia(src, signal).catch(() => null))?.color ?? undefined
+  const tone = toSdrPrefix(color)
 
-  if (ctx.hwDecode && ctx.encoder.kind === 'nvenc' && (s.op === 'videoToMp4' || s.op === 'resizeVideo') && (await gpuDecodable(src, signal))) {
+  // There is no tonemap_cuda, so HDR sources take the CPU path.
+  if (!tone && ctx.hwDecode && ctx.encoder.kind === 'nvenc' && (s.op === 'videoToMp4' || s.op === 'resizeVideo') && (await gpuDecodable(src, signal))) {
     const scale =
       s.op === 'resizeVideo' ? `${fitScale(s.maxWidth, s.maxHeight, s.allowUpscale, 'scale_cuda')}:format=yuv420p` : 'scale_cuda=w=trunc(iw/2)*2:h=trunc(ih/2)*2:format=yuv420p'
     // Frames stay on the GPU, so the CPU pixel-format option is left out.
@@ -104,18 +109,18 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
   switch (s.op) {
     case 'videoToMp4': {
       const e = enc()
-      await runFfmpeg([...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', even + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part], { signal })
+      await runFfmpeg([...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', tone + even + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part], { signal })
       return undefined
     }
     case 'gifToMp4': {
       const e = enc()
-      await runFfmpeg([...e.pre, '-i', src, '-vf', even + e.filterSuffix, ...e.codec, '-an', '-movflags', '+faststart', part], { signal })
+      await runFfmpeg([...e.pre, '-i', src, '-vf', tone + even + e.filterSuffix, ...e.codec, '-an', '-movflags', '+faststart', part], { signal })
       return undefined
     }
     case 'resizeVideo': {
       const e = enc()
       await runFfmpeg(
-        [...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', fitScale(s.maxWidth, s.maxHeight, s.allowUpscale) + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part],
+        [...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', tone + fitScale(s.maxWidth, s.maxHeight, s.allowUpscale) + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part],
         { signal }
       )
       return undefined
@@ -126,7 +131,7 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
       const trim = [...(s.trimStart > 0 ? ['-ss', String(s.trimStart)] : []), ...(length ? ['-t', length.toFixed(3)] : [])]
       const width = s.allowUpscale ? `${s.gifWidth}` : `min(iw\\,${s.gifWidth})`
       const graph =
-        `[0:v]fps=${s.gifFps},scale=w='${width}':h=-1:flags=lanczos,split[a][b];` +
+        `[0:v]${tone}fps=${s.gifFps},scale=w='${width}':h=-1:flags=lanczos,split[a][b];` +
         `[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`
       await runFfmpeg([...trim, '-i', src, '-filter_complex', graph, '-loop', '0', ...T, part], { signal })
       return undefined

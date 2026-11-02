@@ -29,3 +29,11 @@ Both are optional, never run by default, never run in parallel, and never for sm
 
 ## Planning in Claude chat
 Tasks are planned in Claude chat and written to `planning/TASK.md` (gitignored). `/next` runs a `ready` task and writes `planning/REPORT.md` for the planner to read. Don't edit TASK.md apart from its Status line.
+
+## Checks: keep them minimal (owner's instruction, 2026-11-02)
+- While working: `npm run typecheck` and only the test files that cover what you changed (`node --import ./test/ts-hooks.mjs --test test/<file>.test.ts`). Add a small test for new pure logic only where it is cheap.
+- Full `npm test` and `npm run build`: once, before the **last** commit of a stage or a release-prep task, not before every commit. (The automatic release script runs the full suite, typecheck, build and a smoke start of the built app anyway.)
+- In-app harness checks: only for UI behaviour that unit tests can't show, and only the one or two checks that matter most. Skip screenshots of unchanged areas.
+- Review agents (`qa-engineer`, `senior-engineer`, both on Sonnet): `qa-engineer` only at the end of a whole stage; `senior-engineer` only for the written design of new architecture. Never both for the same step.
+- This does not relax tests for encryption, keys, locking, protected media, or preview/export agreement: those keep their tests.
+- If a task's own text asks for more or fewer checks than this section, follow the task text.

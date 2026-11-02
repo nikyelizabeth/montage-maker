@@ -442,6 +442,7 @@ h3:first-child {
 
 .settings .field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
@@ -478,6 +479,16 @@ h3:first-child {
 .panel p,
 .warn-box p {
   overflow-wrap: anywhere;
+}
+/* Unit labels ("sec", "%", "dB"…) stay on one line next to their field. Without this the
+   overflow-wrap rule above lets a flex/grid item shrink to one letter wide (vertical text). */
+.unit,
+.field > .muted,
+.row > .muted,
+label > .muted {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
 }
 .segmented {
   display: flex;
@@ -3718,6 +3729,47 @@ input.narrow {
 }
 .step-row {
   margin: 4px 0;
+}
+/* Filter controls wrap onto more rows in a narrow inspector instead of overflowing. */
+.step-row > select {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 100%;
+}
+.step-row > label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.step-row > label input[type='range'] {
+  flex: 1 1 60px;
+  min-width: 40px;
+}
+.filter-rule .grid2,
+.transition-rule .grid2,
+.look-editor .grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  column-gap: 10px;
+}
+.filter-rule .field,
+.transition-rule .field,
+.look-editor .field {
+  min-width: 0;
+}
+.filter-rule .field.slider,
+.transition-rule .field.slider,
+.look-editor .field.slider,
+.weights .row {
+  flex-wrap: wrap;
+}
+.filter-rule .field.slider,
+.transition-rule .field.slider,
+.look-editor .field.slider {
+  grid-template-columns: minmax(min-content, auto) minmax(40px, 1fr) auto;
 }
 .more-details > summary {
   cursor: pointer;

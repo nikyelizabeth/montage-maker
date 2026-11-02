@@ -206,7 +206,7 @@ export async function runBenchmark(quality: OutputQuality): Promise<BenchmarkRes
     dir = await makeWorkDir('bench')
     const { media, convertSrc } = await generate(dir, signal)
     const project = benchmarkProject(media, quality)
-    const { signatures } = await checkInputs(project, signal)
+    const { signatures, colors } = await checkInputs(project, signal)
     const encoders: EncoderRef[] = [
       CPU_ENCODER,
       ...verifiedEncoders(hw).map((t) => refFromTest(hw, t)).filter((e) => !isBlocked(e))
@@ -233,6 +233,7 @@ export async function runBenchmark(quality: OutputQuality): Promise<BenchmarkRes
         await renderBatch(project, 0, out, {
           signal,
           signatures,
+          colors,
           plan,
           waitIfPaused: async () => {},
           onProgress: (p) => report(`${name}: montage (${p.stage})`, start + share * 0.75 * p.local),
