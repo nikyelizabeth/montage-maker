@@ -3,3 +3,6 @@ out/
 dist/
 dist-dev/
 *.log
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+planning/
