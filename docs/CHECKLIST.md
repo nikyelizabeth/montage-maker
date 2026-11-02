@@ -47,7 +47,13 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] Drag media and overlays in the preview: drop to replace/insert, framing, layout editing (§22) — 22a drop, 22b framing/overlay drags, 22c scene-layout editing; QA pass with no blockers
   - [x] Backgrounds, free-form scenes, timeline stretching (plan: spec/2026-11-01-d2-backgrounds-plan.md) — B1–B10, QA pass (B11) with no blockers
   - [x] Shared behaviour for text and preview editing (§23): Quick/Advanced exposure, one timing model, parts keep script timing, estimator text term, bounded long scripts, text forgotten on lock; QA pass with no blockers
-- [ ] D3 Shared-state detachable workspaces and montage-panel monitors
+- [ ] D3 Shared-state detachable workspaces and montage-panel monitors (plan: `docs/spec/2026-11-01-d3-plan.md`)
+  - [x] D3.1 Window registry, IPC sender validation, fan-out, shutdown fix
+  - [ ] D3.2 Multi-window playback/wanted state, editor-only flush, lock path, suspend/resume
+  - [ ] D3.3a Publisher/replica/`rev` protocol (no UI)
+  - [ ] D3.3b View-mode bootstrap, intents, undo/redo intents
+  - [ ] D3.4 Pop-out UI, layout persistence, Dock all/Reset
+  - [ ] D3.5 Panel monitors, then `qa-engineer`
 - [ ] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock
 - [ ] D5 Remembered sessions and optional saved passwords
 - [ ] D6 Media on this page sidebar

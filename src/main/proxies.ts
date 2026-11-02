@@ -52,11 +52,15 @@ const queue = new Map<string, Pending>()
 const running = new Map<string, AbortController>()
 const failed = new Map<string, string>()
 let generation = 0
-let listener: ((r: ProxyResult) => void) | null = null
+const listeners = new Set<(r: ProxyResult) => void>()
 const MAX_RUNNING = 2
 
-export function onProxyReady(cb: (r: ProxyResult) => void): void {
-  listener = cb
+/** Any number of listeners (one per consumer); returns the function that removes this one. */
+export function onProxyReady(cb: (r: ProxyResult) => void): () => void {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
 }
 
 /** Cache key of a plain file's proxies; `suffix` is empty for SDR sources (their keys are unchanged). */
@@ -191,7 +195,7 @@ function pump(): void {
       })
       .then((res) => {
         running.delete(key)
-        if (gen === generation) listener?.(res)
+        if (gen === generation) for (const l of listeners) l(res)
         pump()
       })
   }

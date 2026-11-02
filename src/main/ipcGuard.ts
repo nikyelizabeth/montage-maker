@@ -1,0 +1,69 @@
+/**
+ * The only place that touches `ipcMain` and creates `BrowserWindow`s (D3 plan §1; `windows.ts` has the
+ * rules and is unit-tested). Every IPC handler goes through `guardedHandle`/`guardedOn`, every message to a
+ * window through `broadcast`, and every window through `createAppWindow`. `test/ipcGuard.test.ts` fails if
+ * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
+ */
+import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
+
+export const registry = new WindowRegistry<BrowserWindow>()
+
+const devUrl = (): string | undefined => process.env['ELECTRON_RENDERER_URL'] || undefined
+
+let sessionEnd: () => void = () => {}
+/** What every app window does when Windows signs out or shuts down (drop keys, remove decrypted copies). */
+export function onSessionEnd(fn: () => void): void {
+  sessionEnd = fn
+}
+
+/** Registered before it loads anything; new windows and navigation away from the app are refused. */
+export function createAppWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
+  const w = new BrowserWindow(options)
+  const id = w.webContents.id
+  registry.register(id, role, w)
+  w.once('closed', () => registry.unregister(id))
+  w.on('session-end', () => sessionEnd())
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const offApp = (e: { preventDefault(): void }, url: string): void => {
+    if (!isAppUrl(url, devUrl())) e.preventDefault()
+  }
+  w.webContents.on('will-navigate', offApp)
+  w.webContents.on('will-redirect', offApp)
+  return w
+}
+
+/** Closes every window but the editor (they must not keep keys or the process alive after it). */
+export function closeOtherWindows(): void {
+  for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()
+}
+
+/** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */
+export function broadcast(channel: string, ...args: unknown[]): void {
+  for (const w of registry.targets(deliveryOf(channel))) if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+}
+
+function senderOf(e: IpcMainInvokeEvent | IpcMainEvent): Sender {
+  const frame = e.senderFrame
+  return { id: e.sender.id, topFrame: !!frame && frame === e.sender.mainFrame, url: frame?.url ?? '' }
+}
+
+/** `ipcMain.handle` that refuses senders the registry doesn't allow for this channel. */
+export function guardedHandle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (registry.refusal(senderOf(e), channel, 'invoke', devUrl())) throw new Error('This window is not allowed to do that.')
+    return fn(e, ...args)
+  })
+}
+
+/** `ipcMain.on` that ignores senders the registry doesn't allow; returns the function that removes it. */
+export function guardedOn(channel: string, fn: (e: IpcMainEvent, ...args: unknown[]) => void): () => void {
+  const listener = (e: IpcMainEvent, ...args: unknown[]): void => {
+    if (registry.refusal(senderOf(e), channel, 'send', devUrl())) return
+    fn(e, ...args)
+  }
+  ipcMain.on(channel, listener)
+  return () => {
+    ipcMain.removeListener(channel, listener)
+  }
+}

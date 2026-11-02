@@ -2,12 +2,12 @@ import {
   app,
   BrowserWindow,
   dialog,
-  ipcMain,
   powerMonitor,
   protocol,
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import { broadcast, closeOtherWindows, createAppWindow, guardedHandle, onSessionEnd } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -271,7 +271,7 @@ protocol.registerSchemesAsPrivileged([
 let win: BrowserWindow | null = null
 const updates = initUpdates({
   onChange: (view) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+    if (!isLocked()) broadcast('updates:changed', view)
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
   beforeInstall: () => flushWindow()
@@ -304,7 +304,7 @@ async function sendPendingProject(): Promise<void> {
   const file = pendingProjectArg
   pendingProjectArg = null
   try {
-    win.webContents.send('project:loaded', await openProjectFile(file))
+    broadcast('project:loaded', await openProjectFile(file))
   } catch {
     // Not a readable project file; start empty.
   }
@@ -368,7 +368,7 @@ function flushWindow(): Promise<void> {
     }
     const timer = setTimeout(done, 3000)
     flushed = done
-    win!.webContents.send('project:flush')
+    broadcast('project:flush')
   })
 }
 
@@ -379,11 +379,11 @@ async function lockProjects(ids: string[]): Promise<void> {
   for (const id of ids) await closeProjectJobs(id)
   forgetTextWorker()
   keyring.lock(ids)
-  if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
+  broadcast('project:locked', ids)
 }
 
 function createWindow(): void {
-  win = new BrowserWindow({
+  win = createAppWindow('editor', {
     width: 1440,
     height: 900,
     minWidth: 1100,
@@ -404,10 +404,16 @@ function createWindow(): void {
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
-  // The hidden text renderer would otherwise keep the app alive after the main window closes.
-  win.on('closed', closeTextWorker)
-  // Windows signing out or shutting down: drop keys and remove temporary decrypted copies first.
-  win.on('session-end', () => void shutDown())
+  // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
+  // keys or the process alive after it.
+  win.on('closed', closeOtherWindows)
+  // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    flushed?.()
+    if (d.reason === 'clean-exit') return
+    closeOtherWindows()
+    void shutDown().finally(() => app.quit())
+  })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -418,7 +424,7 @@ function createWindow(): void {
 type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
-  ipcMain.handle(channel, (e, ...args) => {
+  guardedHandle(channel, (e, ...args) => {
     if (!allowWhenLocked && isLocked()) throw new Error('Montage Maker is locked.')
     return fn(e, ...args)
   })
@@ -548,9 +554,7 @@ function registerIpc(): void {
     return /([0-9A-Z]{4}-){6}[0-9A-Z]{4}/i.exec(text)?.[0] ?? null
   }, true)
   // setPrimary is allowed during the forced reset after a recovery unlock.
-  ipcMain.handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) =>
-    setPrimary(str(auth), mode, str(secret))
-  )
+  handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) => setPrimary(str(auth), mode, str(secret)), true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -1250,7 +1254,7 @@ app.whenReady().then(async () => {
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
   onLibraryChange(() => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('library:changed')
+    if (!isLocked()) broadcast('library:changed')
     if (!isLocked()) kickPreparation()
   })
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
@@ -1262,7 +1266,7 @@ app.whenReady().then(async () => {
   })
   initSecurity({
     onChange: (state) => {
-      win?.webContents.send('security:changed', state)
+      broadcast('security:changed', state)
       if (state.locked) {
         settings = null
         sampling?.abort()
@@ -1325,19 +1329,19 @@ app.whenReady().then(async () => {
     void pruneProxies()
   }
   onProxyReady((r) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('preview:proxy', r)
+    if (!isLocked()) broadcast('preview:proxy', r)
   })
   await initJobs(
     (summaries) => {
-      if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('jobs:changed', summaries)
+      if (!isLocked()) broadcast('jobs:changed', summaries)
     },
     () => settings?.taskConcurrency ?? 2
   )
   onPerfChange((budget, hardware) => {
-    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('perf:changed', { hardware, budget })
+    if (!isLocked()) broadcast('perf:changed', { hardware, budget })
   })
   initBenchmark((p) => {
-    if (win && !win.isDestroyed()) win.webContents.send('bench:progress', p)
+    broadcast('bench:progress', p)
   })
   // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
   // unless their auto-lock setting says otherwise.
@@ -1349,7 +1353,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('suspend', sleeping)
   setLockHooks({
     locking: (domains) => {
-      if (win && !win.isDestroyed()) win.webContents.send('library:locked', domains)
+      broadcast('library:locked', domains)
     },
     pauseJobs: pauseJobsReading,
     waitingJobs: lockPausedCount
@@ -1381,6 +1385,7 @@ app.whenReady().then(async () => {
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
   })
+  onSessionEnd(() => void shutDown())
   registerIpc()
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.

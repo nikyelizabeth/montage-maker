@@ -1,0 +1,104 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { DELIVERY, WindowRegistry, deliveryOf, isAppUrl, type Sender } from '../src/main/windows'
+
+const DEV = 'http://localhost:5173'
+const APP_FILE = 'file:///C:/Users/me/AppData/Local/Programs/Montage%20Maker/resources/app.asar/out/renderer/index.html'
+const from = (id: number, over: Partial<Sender> = {}): Sender => ({ id, topFrame: true, url: APP_FILE, ...over })
+
+function setup(): WindowRegistry<string> {
+  const r = new WindowRegistry<string>()
+  r.register(1, 'editor', 'editor')
+  r.register(2, 'worker', 'worker')
+  r.register(3, 'workspace', 'timeline')
+  r.register(4, 'monitor', 'monitor')
+  return r
+}
+
+test('app urls: the dev server origin, or the packaged renderer page', () => {
+  assert.ok(isAppUrl(`${DEV}/index.html#text-worker`, DEV))
+  assert.ok(!isAppUrl('http://localhost:5174/', DEV))
+  assert.ok(!isAppUrl('https://example.com/', DEV))
+  assert.ok(isAppUrl(APP_FILE))
+  assert.ok(isAppUrl(`${APP_FILE}#text-worker`))
+  assert.ok(!isAppUrl('file:///C:/Users/me/Downloads/index.html'))
+  assert.ok(!isAppUrl('https://example.com/renderer/index.html'))
+  assert.ok(!isAppUrl('not a url'))
+})
+
+test('there is one editor, and messages default to it alone', () => {
+  const r = setup()
+  assert.throws(() => r.register(9, 'editor', 'second'))
+  assert.equal(r.editorId(), 1)
+  assert.deepEqual(r.targets('editor'), ['editor'])
+  assert.deepEqual(r.targets('all'), ['editor', 'timeline', 'monitor'])
+  assert.equal(deliveryOf('some:new-channel'), 'editor')
+  assert.equal(deliveryOf('project:flush'), 'editor')
+  assert.equal(deliveryOf('jobs:changed'), 'all')
+  // The hidden worker never receives broadcasts.
+  assert.ok(!r.targets('all').includes('worker'))
+})
+
+test('the editor may invoke anything; views and the worker nothing yet', () => {
+  const r = setup()
+  assert.equal(r.refusal(from(1), 'session:set', 'invoke'), null)
+  assert.equal(r.refusal(from(1), 'security:setPrimary', 'invoke'), null)
+  assert.ok(r.refusal(from(2), 'library:list', 'invoke'))
+  assert.ok(r.refusal(from(3), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(4), 'project:save', 'invoke'))
+})
+
+test('the worker may send only its three messages', () => {
+  const r = setup()
+  for (const c of ['text:ready', 'text:done', 'overlay:done']) assert.equal(r.refusal(from(2), c, 'send'), null)
+  assert.ok(r.refusal(from(2), 'text:openScript', 'send'))
+  assert.ok(r.refusal(from(3), 'text:done', 'send'))
+})
+
+test('unknown senders, sub-frames and foreign pages are refused', () => {
+  const r = setup()
+  assert.ok(r.refusal(from(99), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { topFrame: false }), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { url: 'https://example.com/' }), 'session:set', 'invoke'))
+  assert.ok(r.refusal(from(1, { url: '' }), 'session:set', 'invoke'))
+  r.unregister(1)
+  assert.ok(r.refusal(from(1), 'session:set', 'invoke'))
+  assert.equal(r.editorId(), null)
+})
+
+test('everything but the editor is listed for closing', () => {
+  const r = setup()
+  assert.deepEqual(r.others(), ['worker', 'timeline', 'monitor'])
+  assert.deepEqual(r.windows('monitor'), ['monitor'])
+})
+
+test('every channel the main process sends has a delivery entry', () => {
+  const src = readFileSync('src/main/index.ts', 'utf8')
+  const sent = [...src.matchAll(/broadcast\('([^']+)'/g)].map((m) => m[1])
+  assert.ok(sent.length >= 10)
+  for (const c of sent) assert.ok(c in DELIVERY, `${c} has no delivery entry (it would go to the editor only)`)
+})
+
+/** Main-process sources other than the guard and its pure rules (which only mention these names in comments). */
+function mainSources(): { file: string; text: string }[] {
+  const out: { file: string; text: string }[] = []
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (p.endsWith('.ts')) out.push({ file: p.replace(/\\/g, '/'), text: readFileSync(p, 'utf8') })
+    }
+  }
+  walk('src/main')
+  return out.filter((f) => !f.file.endsWith('/ipcGuard.ts') && !f.file.endsWith('/windows.ts'))
+}
+
+test('only ipcGuard touches ipcMain, creates windows or sends to a window directly', () => {
+  for (const { file, text } of mainSources()) {
+    assert.doesNotMatch(text, /\bipcMain\b/, `${file} uses ipcMain; use guardedHandle/guardedOn`)
+    assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
+  }
+})

@@ -1,0 +1,130 @@
+/**
+ * The app's windows and what each may do (D3 plan §1). Pure logic, no Electron import, so it is unit-tested:
+ * `ipcGuard.ts` is the only file that connects it to `ipcMain` and `BrowserWindow`.
+ *
+ * Roles: the `editor` (main window, the one authoritative editor), `workspace` and `monitor` views
+ * (D3.3 to D3.5, not created yet) and the hidden `worker` that draws text. A web contents that was not
+ * registered here, a sub-frame, or a page that is not the app's own is never trusted.
+ */
+
+export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'worker'
+
+/** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
+export type Delivery = 'editor' | 'all'
+
+/** Messages to windows (`webContents.send`). `all` = the editor and every view; never the hidden worker. */
+export const DELIVERY: Readonly<Record<string, Delivery>> = {
+  'updates:changed': 'all',
+  'library:changed': 'all',
+  'library:locked': 'all',
+  'security:changed': 'all',
+  'preview:proxy': 'all',
+  'jobs:changed': 'all',
+  'perf:changed': 'all',
+  'bench:progress': 'all',
+  'project:locked': 'all',
+  // Only the editor holds the project and writes autosaves.
+  'project:loaded': 'editor',
+  'project:flush': 'editor'
+}
+
+export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'
+
+/**
+ * Channels a view may invoke. Empty until the views exist: D3.3 to D3.5 add the read-only ones they need
+ * (library and jobs reads, preview events, intents, lock). Mutating channels (`session:*`, `project:save*`,
+ * `security:set*`) are editor-only and must never be listed here.
+ */
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>()
+
+/** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
+export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
+
+export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
+  if (role === 'editor') return true
+  if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
+  return false
+}
+
+export function maySend(role: WindowRole | undefined, channel: string): boolean {
+  if (role === 'editor') return true
+  if (role === 'worker') return WORKER_SEND.has(channel)
+  return false
+}
+
+/** A page that is the app's own renderer: the dev server's origin, or the packaged `renderer/index.html`. */
+export function isAppUrl(url: string, devUrl?: string): boolean {
+  if (devUrl) {
+    try {
+      return new URL(url).origin === new URL(devUrl).origin
+    } catch {
+      return false
+    }
+  }
+  try {
+    const u = new URL(url)
+    return u.protocol === 'file:' && /\/renderer\/index\.html$/i.test(decodeURIComponent(u.pathname))
+  } catch {
+    return false
+  }
+}
+
+/** What the guard knows about one IPC message's sender. */
+export interface Sender {
+  /** `event.sender.id` */
+  id: number
+  /** `event.senderFrame === event.sender.mainFrame` */
+  topFrame: boolean
+  /** `event.senderFrame.url` */
+  url: string
+}
+
+export class WindowRegistry<W> {
+  private readonly byId = new Map<number, { role: WindowRole; win: W }>()
+
+  /** Register before the window loads anything, so its first message already has a role. */
+  register(id: number, role: WindowRole, win: W): void {
+    if (role === 'editor' && this.editorId() !== null) throw new Error('There is already an editor window.')
+    this.byId.set(id, { role, win })
+  }
+
+  unregister(id: number): void {
+    this.byId.delete(id)
+  }
+
+  roleOf(id: number): WindowRole | undefined {
+    return this.byId.get(id)?.role
+  }
+
+  editorId(): number | null {
+    for (const [id, e] of this.byId) if (e.role === 'editor') return id
+    return null
+  }
+
+  windows(role?: WindowRole): W[] {
+    return [...this.byId.values()].filter((e) => !role || e.role === role).map((e) => e.win)
+  }
+
+  /** Windows that get a message with this delivery (the editor first). */
+  targets(delivery: Delivery): W[] {
+    const out: W[] = []
+    for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
+    if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
+    return out
+  }
+
+  /** Every window except the editor (closed first when the editor goes; plan §3 "Shutdown"). */
+  others(): W[] {
+    return [...this.byId.values()].filter((e) => e.role !== 'editor').map((e) => e.win)
+  }
+
+  /** The reason a message must be refused, or null. */
+  refusal(s: Sender, channel: string, kind: 'invoke' | 'send', devUrl?: string): string | null {
+    const role = this.roleOf(s.id)
+    if (!role) return 'unknown window'
+    if (!s.topFrame) return 'not the top frame'
+    if (!isAppUrl(s.url, devUrl)) return 'not the app page'
+    const ok = kind === 'invoke' ? mayInvoke(role, channel) : maySend(role, channel)
+    return ok ? null : `${role} may not ${kind} ${channel}`
+  }
+}
