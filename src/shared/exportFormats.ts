@@ -1,9 +1,10 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
+import { backgroundSoundOn } from './montage/audio'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
 import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
 import { defaultPanel } from './project'
-import type { Project, RenderSettings } from './types'
+import { DEFAULT_AUDIO_MIX, type Project, type RenderSettings } from './types'
 
 /**
  * Video export formats. Each is a container with one video and one audio codec; every combination
@@ -264,7 +265,8 @@ export function panelProject(p: Project, file: PanelFile): Project {
       resolution: `${even(r?.w ?? W)}x${even(r?.h ?? H)}` as RenderSettings['resolution'],
       gutter: 0,
       batchCount: 1,
-      audioMix: p.render.audioMix ? { ...p.render.audioMix, musicSolo: false } : p.render.audioMix
+      // The background is whole-frame: its sound is left out like the picture's other whole-frame parts.
+      audioMix: p.render.audioMix ? { ...p.render.audioMix, musicSolo: false, bgSolo: false, bgMute: true } : backgroundSoundOn(p.render, a) ? { ...DEFAULT_AUDIO_MIX, bgMute: true } : p.render.audioMix
     },
     arrangement: {
       ...a,

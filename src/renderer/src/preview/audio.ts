@@ -196,7 +196,7 @@ export class AudioMixer {
     }
     const panelIds = [...byChannel.keys()].filter((c) => c.startsWith('panel:')).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
     const overlayIds = [...byChannel.keys()].filter((c) => c.startsWith('overlay:'))
-    const keep = new Set(['music', ...panelIds.slice(0, MAX_PANEL_CHANNELS), ...overlayIds])
+    const keep = new Set(['music', 'background', ...panelIds.slice(0, MAX_PANEL_CHANNELS), ...overlayIds])
     this.dropped = Math.max(0, panelIds.length - MAX_PANEL_CHANNELS)
     for (const [id, ch] of this.channels) {
       if (!keep.has(id) || !byChannel.has(id)) {
@@ -210,7 +210,8 @@ export class AudioMixer {
       let ch = this.channels.get(id)
       if (!ch) {
         const bus = this.ctx.createGain()
-        bus.connect(id === 'music' ? this.music : id.startsWith('overlay:') ? this.overlays : this.panels)
+        // Background sound joins the overlay group (both are extra media); its strip meters its own bus.
+        bus.connect(id === 'music' ? this.music : id.startsWith('overlay:') || id === 'background' ? this.overlays : this.panels)
         ch = { events: [], decks: [this.makeDeck(bus), this.makeDeck(bus)], bus }
         this.channels.set(id, ch)
         const meter = this.channelMeters.get(id)
@@ -382,7 +383,7 @@ export class AudioMixer {
 
   /**
    * Peak levels of the channels the mixer shows: 'master', 'music', 'panels', 'overlays', or one
-   * channel ('panel:<i>', 'overlay:<id>'). Single-channel meters are made on first use.
+   * channel ('panel:<i>', 'overlay:<id>', 'background'). Single-channel meters are made on first use.
    */
   channelLevels(ids: string[]): Record<string, number> {
     const out: Record<string, number> = {}

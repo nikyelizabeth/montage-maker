@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B4 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B5 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -231,3 +231,10 @@ B4 (2026-11-01):
 - The preview draws a background picture exactly when the export makes a background segment: `bgCoversScene` (items cover the scene end to end) and `bgJoins` moved from `planBackground` into `background.ts` and are used by both; `bgFrameAt` and `bgVideoTime` (frame-centre source time, `still` before the start or frozen) are the preview's per-frame plan.
 - Pause when covered applies only to a scene on its own (not during scene transitions) and draws nothing while covered (the panels hide it); preroll parks the element at the first uncovered frame from 0.5 s before. `pausesWhenCovered` also keeps the element playing while the rule's `sound` is on.
 - Parity measured against the export where the preview draws the background (pixels where show-through on/off differ): 0.1–1.6/255 outside clip dissolves, including a join between a contain and a cover clip under a radial wipe; inside dissolves the difference is the photos' own (also without a background).
+
+B5 (2026-11-01):
+- Strip settings live in `AudioMix` as optional `bgGain`/`bgMute`/`bgSolo`/`bgEq` (output-only, no format change); the rule's own `gain` multiplies with the strip. "Muted by default" is the rule's `sound` (unset = silent); the strip itself starts unmuted.
+- Solo: the Backgrounds solo silences music, panels and overlays like the music solo does, but counts only while the strip is shown (some rule not off with `sound`), so a solo left on a hidden strip can't silence the mix.
+- Sound only where the export draws the background (`bgCoversScene`), so picture and sound agree. Item transitions fade each side within its own item (as clip joins in `audioEvents`), not across the B2 handles; a video continuing across a cut is merged into one event.
+- Panel files (`panelProject`) leave the background sound out (whole-frame). `panelProject` keeps `render.effects`, so their picture's background was not looked at here (B11 to check).
+- Preview: the `background` channel joins the overlay group bus (no new group meter); the strip meters its own channel.

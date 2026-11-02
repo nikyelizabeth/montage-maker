@@ -155,6 +155,11 @@ export interface AudioMix {
   eq?: Eq | null
   /** Loudness normalization of the whole mix to `target` LUFS (one measured gain, before the master gain). Off when unset. */
   normalize?: { target: number } | null
+  /** The "Backgrounds" strip: sound of background videos whose rule has `sound` (D2 plan §2.2). Unset = 0 dB, not muted, not soloed, flat. */
+  bgGain?: number
+  bgMute?: boolean
+  bgSolo?: boolean
+  bgEq?: Eq | null
 }
 
 export const DEFAULT_AUDIO_MIX: AudioMix = {
