@@ -655,23 +655,32 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
 
 export function initBrowser(h: BrowserHooks): void {
   hooks = h
-  const refuse = (): void => {
+  // Only the window that hosts the Browser (the editor, or its pop-out) may drive it.
+  const refuse = (e: { sender: { id: number } }): void => {
     if (h.appLocked()) throw new Error('Montage Maker is locked.')
+    const host = h.editor()
+    if (!host || host.isDestroyed() || host.webContents.id !== e.sender.id) throw new Error('This window does not host the Browser.')
   }
   // Editor-only: the registry's view and monitor windows can't invoke these (windows.ts), web pages can't invoke anything.
-  guardedHandle('browser:get', async () => {
-    refuse()
+  guardedHandle('browser:get', async (e) => {
+    refuse(e)
     await start()
+    if (reopen && !locked && held) {
+      reopen = false
+      const h2 = held
+      held = null
+      openInitial(h2.urls, h2.active)
+    }
     return snapshot()
   })
-  guardedHandle('browser:do', async (_e, action: unknown, payload: unknown) => {
-    refuse()
+  guardedHandle('browser:do', async (e, action: unknown, payload: unknown) => {
+    refuse(e)
     await start()
     return act(str(action, 40), (payload ?? {}) as Record<string, unknown>)
   })
   // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).
-  guardedHandle('browser:bounds', (_e, r: unknown, visible: unknown) => {
-    refuse()
+  guardedHandle('browser:bounds', (e, r: unknown, visible: unknown) => {
+    refuse(e)
     const o = (r ?? {}) as Record<string, unknown>
     const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(20000, v)) : 0)
     rect = { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }
