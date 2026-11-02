@@ -275,7 +275,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
       <div className="field">
         <span>Background</span>
         <input type="color" value={s.background ?? '#000000'} aria-label="Background colour" title="Colour shown in the gaps, behind Fit bars and in empty panels, in the preview and export" onChange={(e) => onSettings({ background: e.target.value === '#000000' ? undefined : e.target.value })} />
-        <span className="muted">gaps, bars and empty panels</span>
+        <span className="muted desc">gaps, bars and empty panels</span>
       </div>
       <div className="field">
         <span>Framing</span>

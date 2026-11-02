@@ -483,12 +483,30 @@ h3:first-child {
 /* Unit labels ("sec", "%", "dB"…) stay on one line next to their field. Without this the
    overflow-wrap rule above lets a flex/grid item shrink to one letter wide (vertical text). */
 .unit,
-.field > .muted,
-.row > .muted,
-label > .muted {
+input + .muted,
+select + .muted {
   white-space: nowrap;
   overflow-wrap: normal;
   flex-shrink: 0;
+}
+/* Other muted text in a row (descriptions) may wrap and shrink so it never widens the panel. */
+.field > .muted,
+.row > .muted,
+label > .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+input + .muted,
+select + .muted {
+  overflow-wrap: normal;
+}
+/* A description that follows a control (not a unit): wraps and shrinks like normal text. */
+input + .muted.desc,
+select + .muted.desc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 1;
+  min-width: 0;
 }
 .segmented {
   display: flex;
@@ -3655,6 +3673,24 @@ input.narrow {
   border-radius: 6px;
   padding: 6px 8px 8px;
   margin: 8px 0;
+  /* A fieldset's default min-width is its content's width, which keeps wide rows from wrapping
+     and pushes the card past the edge of a narrow inspector. */
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.scope-card select,
+.scope-card input[type='number'],
+.scope-card input[type='text'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.scope-card input[type='range'] {
+  min-width: 40px;
+  max-width: 100%;
+}
+.scope-card .row.wrap {
+  min-width: 0;
 }
 .scope-card legend {
   font-size: 12px;
