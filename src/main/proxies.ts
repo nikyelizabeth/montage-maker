@@ -5,7 +5,9 @@ import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
 import { encryptFile } from './chunked'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
+import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
 import { openImage } from './images'
+import { getMeta } from './metaCache'
 import { keyring } from './keyring'
 import { cacheDir, readEncrypted, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
 import { scheduler } from './scheduler'
@@ -57,17 +59,38 @@ export function onProxyReady(cb: (r: ProxyResult) => void): void {
   listener = cb
 }
 
-async function target(r: ProxyRequest): Promise<string | null> {
+/** Cache key of a plain file's proxies; `suffix` is empty for SDR sources (their keys are unchanged). */
+const plainKey = (file: string, info: { mtimeMs: number; size: number }, suffix = ''): string =>
+  createHash('sha1').update(`${VERSION}|${file}|${info.mtimeMs}|${info.size}${suffix}`).digest('hex')
+
+/** Cache key of a protected item's proxies. */
+const protectedKey = (a: { id: string; version: number }, kind: string, suffix = ''): string =>
+  createHash('sha1').update(`${VERSION}|${a.id}|${a.version}|${kind}${suffix}`).digest('hex')
+
+/** Only moving pictures can be HDR. */
+const mayBeHdr = (r: ProxyRequest): boolean => r.kind === 'video'
+
+/**
+ * The cache path of a request. HDR (and BT.2020) videos live under their own key (tone-mapped). The
+ * colour is the one already known (never probed here, plan §7.6) unless `color` is given.
+ */
+async function target(r: ProxyRequest, color?: ColorInfo): Promise<string | null> {
   if (isProtectedPath(r.path)) {
     // Encrypted with the item's area key inside the Library, keyed by item and version.
     const p = await resolveProtected(r.path)
     if (!p) return null
-    const key = createHash('sha1').update(`${VERSION}|${p.a.id}|${p.a.version}|${r.kind}`).digest('hex')
+    const known = color ?? (p.a.colorV === COLOR_VERSION ? p.a.color : undefined)
+    const key = protectedKey(p.a, r.kind, mayBeHdr(r) ? previewKeySuffix(known) : '')
     return path.join(cacheDir(p.s, p.domain, 'proxies'), `${key}${proxyExt(r)}.mmenc`)
   }
   const info = await stat(r.path).catch(() => null)
   if (!info) return null
-  const key = createHash('sha1').update(`${VERSION}|${r.path}|${info.mtimeMs}|${info.size}`).digest('hex')
+  let known = color
+  if (!known && mayBeHdr(r)) {
+    const e = await getMeta(r.path, info.size, Math.round(info.mtimeMs))
+    if (e?.colorV === COLOR_VERSION) known = e.color
+  }
+  const key = plainKey(r.path, info, mayBeHdr(r) ? previewKeySuffix(known) : '')
   return path.join(proxiesDir(), `${key}${proxyExt(r)}`)
 }
 
@@ -185,9 +208,20 @@ function proxyScale(gif: boolean): string {
 }
 
 async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSignal): Promise<string> {
-  const out = await target(r)
+  let out = await target(r)
   if (!out) throw new Error('File not found')
   if (existsSync(out)) return out
+  // A video whose colour isn't recorded yet: read it now, and file the copy under the right key.
+  let color: ColorInfo | undefined
+  if (mayBeHdr(r)) {
+    // Protected items answer from their encrypted index when it has the colour (no second decrypted copy).
+    const held = isProtectedPath(r.path) ? (await resolveProtected(r.path))?.a : undefined
+    color = held && held.colorV === COLOR_VERSION ? held.color : (await probeMedia(r.path, signal).catch(() => null))?.color ?? undefined
+    if (needsConversion(color)) {
+      out = (await target(r, color)) ?? out
+      if (existsSync(out)) return out
+    } else color = undefined
+  }
   const prot = isProtectedPath(r.path) ? await resolveProtected(r.path) : null
   let part: string
   if (prot) part = await stagingTemp(prot.domain, proxyExt(r))
@@ -233,7 +267,8 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
               ...(r.kind === 'gif' ? ['-ignore_loop', '1'] : []),
               '-i', r.path,
               '-an', '-sn', '-dn',
-              '-vf', `${proxyScale(r.kind === 'gif')},format=yuv420p,setsar=1`,
+              // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
+              '-vf', `${proxyScale(r.kind === 'gif')},${color ? `${toSdr(color)},` : ''}format=yuv420p,setsar=1`,
               '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', r.kind === 'gif' ? '18' : '26',
               '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
               '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2',
@@ -328,8 +363,11 @@ export async function forgetProxies(file: string): Promise<void> {
   const info = await stat(file).catch(() => null)
   if (!info) return
   peakJobs.delete(file)
-  const key = createHash('sha1').update(`${VERSION}|${file}|${info.mtimeMs}|${info.size}`).digest('hex')
-  for (const ext of ['.jpg', '.png', '.m4a', '.mp4', '.webm', '.peaks']) await rm(path.join(proxiesDir(), `${key}${ext}`), { force: true }).catch(() => {})
+  // Both variants: the plain key and the tone-mapped (HDR) one.
+  for (const suffix of ['', previewKeySuffix({ transfer: 'pq', wide: true, bits: 10, range: 'tv' })]) {
+    const key = plainKey(file, info, suffix)
+    for (const ext of ['.jpg', '.png', '.m4a', '.mp4', '.webm', '.peaks']) await rm(path.join(proxiesDir(), `${key}${ext}`), { force: true }).catch(() => {})
+  }
 }
 
 export async function clearProxies(): Promise<void> {

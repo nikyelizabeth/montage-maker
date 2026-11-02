@@ -3,6 +3,7 @@ import { mkdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
+import { needsConversion, shrinkForTonemap, toSdr, type ColorInfo } from './hdr'
 import { imageMeta, openImage, sharpInput } from './images'
 import { mediaStat } from './protectedPaths'
 import { isProtectedPath, protectedDisplayName } from '../shared/library'
@@ -75,9 +76,10 @@ export async function prepareOverlays(
   project: Pick<Project, 'layerMedia' | 'render' | 'arrangement' | 'fonts'>,
   a: Arrangement,
   work: string,
-  signal: AbortSignal = new AbortController().signal
+  signal: AbortSignal = new AbortController().signal,
+  colors?: Map<string, ColorInfo>
 ): Promise<OverlayPlan | null> {
-  return layersPlan(placeLayers(project, a), placeTexts(project, a), project, work, signal)
+  return layersPlan(placeLayers(project, a), placeTexts(project, a), project, work, signal, colors)
 }
 
 /**
@@ -89,7 +91,9 @@ export async function layersPlan(
   texts: PlacedText[],
   project: Pick<Project, 'render' | 'fonts'>,
   work: string,
-  signal: AbortSignal = new AbortController().signal
+  signal: AbortSignal = new AbortController().signal,
+  /** Source path -> colour description; HDR video layers are tone-mapped to SDR. */
+  colors?: Map<string, ColorInfo>
 ): Promise<OverlayPlan | null> {
   if (!placed.length && !texts.length) return null
   const s = project.render
@@ -106,7 +110,7 @@ export async function layersPlan(
       if (!file) clips.set(name, (file = presetClip(p, pl.box.w, pl.box.h, F, name, signal)))
       preset = await file
     }
-    const r = await layerInput(pl, F, W, H, work, preset)
+    const r = await layerInput(pl, F, W, H, work, preset, colors)
     if (r) chains.push(r)
   }
   // Texts go above the overlays: drawn by the hidden window into this job's work folder only.
@@ -250,7 +254,7 @@ async function presetClip(p: OverlayPreset, w: number, h: number, F: number, nam
   return file
 }
 
-async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work: string, preset?: string): Promise<Chain | null> {
+async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work: string, preset?: string, colors?: Map<string, ColorInfo>): Promise<Chain | null> {
   const { layer: l, box, item } = pl
   const n = pl.f1 - pl.f0
   const D = n / F
@@ -323,6 +327,9 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     const seek = !gif && inPoint > 0 ? ['-ss', n6(inPoint)] : []
     input = [...(end === 'loop' ? ['-stream_loop', '-1'] : []), ...(gif ? ['-ignore_loop', '1'] : []), ...seek, ...decoder, '-i', item.path]
     steps.push('setpts=PTS-STARTPTS')
+    // An HDR video layer is converted to SDR before it is cut to its box (SDR layers: nothing added).
+    const hdrIn = !gif ? colors?.get(item.path) : undefined
+    if (needsConversion(hdrIn)) steps.push(`${shrinkForTonemap(box.w, box.h)}${toSdr(hdrIn)}`)
     if (gif && inPoint > 0) steps.push(`trim=start=${n6(inPoint)}`, 'setpts=PTS-STARTPTS')
     // Nearest rounding, as for clips: frame k shows the clip at layerSourceTime(k).
     steps.push(`fps=${F}`)

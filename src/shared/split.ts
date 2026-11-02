@@ -63,6 +63,8 @@ export interface SplitSource {
   videoStart?: number
   bitrate: number | null
   streams: SplitStream[]
+  /** The picture is HDR (PQ or HLG): the player shows the SDR preview copy instead of the original. */
+  hdr?: 'pq' | 'hlg'
 }
 
 /** A language tag that is only a code ("eng", "de", "pt-BR"), not free text. */

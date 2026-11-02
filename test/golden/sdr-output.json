@@ -1,4 +1,46 @@
 {
+ "segments": [
+  {
+   "key": "04da99ce0ebc234e22c690a683f9a48edcce97f6",
+   "keyGpu": "a401932665c3636b0197787e08716956ed2f2d41",
+   "picture": "[0:v]scale=960:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,pad=960:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,format=yuv420p"
+  },
+  {
+   "key": "10bfc1f44ae867a9aa914782d3fdd8239cee3aa5",
+   "keyGpu": "e54b15cdcf749c4a96920f1ad82a2a20d7c4ae70",
+   "picture": "[0:v]scale=960:1080:force_original_aspect_ratio=increase,format=yuv420p,crop=960:1080:floor((iw-ow)*0.300/2)*2:floor((ih-oh)*0.500/2)*2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,tpad=start=1:start_mode=clone,format=yuv420p"
+  },
+  {
+   "key": "78831a160a6bd07be189c38d4c9469ea01b995c7",
+   "keyGpu": "f25f89300321730a2e04a8fd399cb6f5220e2b9b",
+   "picture": "[0:v]crop=w='max(2,floor(iw*0.5000/2)*2)':h='max(2,floor(ih*0.5000/2)*2)':x='floor(iw*0.1000)':y='floor(ih*0.1000)',scale=960:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,pad=960:1080:(ow-iw)/2:(oh-ih)/2:color=black,hflip,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,trim=start_frame=1,setpts=PTS-STARTPTS,format=yuv420p"
+  },
+  {
+   "key": "989363eb686221d8b042df35969a8b9cf27130f7",
+   "keyGpu": "eb9c415249e6ac4e0da120156061a8c6e1a4416c",
+   "picture": "[0:v]crop=w='max(2,floor(iw*0.5000/2)*2)':h='max(2,floor(ih*0.5000/2)*2)':x='floor(iw*0.1000)':y='floor(ih*0.1000)',scale=960:1080:force_original_aspect_ratio=increase,format=yuv420p,crop=960:1080:floor((iw-ow)*0.300/2)*2:floor((ih-oh)*0.500/2)*2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,hflip,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,trim=start_frame=1,setpts=PTS-STARTPTS,tpad=start=1:start_mode=clone,format=yuv420p"
+  },
+  {
+   "key": "ca7b109a29570c59dbd0645f89f4a38dd3bcf9f3",
+   "keyGpu": "613cbce3aa33537fae9960cf483b609746b2243a",
+   "picture": "[0:v]fps=30,scale=960:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,pad=960:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,trim=start_frame=2,setpts=PTS-STARTPTS,format=yuv420p"
+  },
+  {
+   "key": "dcc8410ed161a311115b6a113e1ab94bdccf81fc",
+   "keyGpu": "d6253f0f7eadab1c8f1b60e0c206cf668d28c407",
+   "picture": "[0:v]fps=30,scale=960:1080:force_original_aspect_ratio=increase,format=yuv420p,crop=960:1080:floor((iw-ow)*0.300/2)*2:floor((ih-oh)*0.500/2)*2,format=yuv420p,eq=saturation=1.6:contrast=1.08:brightness=0.02,setsar=1,fps=30,trim=end_frame=60,tpad=stop_mode=clone:stop=-1,trim=start_frame=2,setpts=PTS-STARTPTS,tpad=start=1:start_mode=clone,format=yuv420p"
+  },
+  {
+   "key": "82887e44e8f362551afe4e3c1f86c759d369f373",
+   "keyGpu": "bdf70d6b5163df39b3b96521f1dc34f2e69e2cfa",
+   "picture": ""
+  },
+  {
+   "key": "5c936ddd9220167343918eefd375d89d24de46d1",
+   "keyGpu": "e36dbd14f7cdcc88258c6d0f7ed2b69a762c86ea",
+   "picture": ""
+  }
+ ],
  "background": [
   {
    "key": "c8290ff7a2a8735fc6c4d95c02390b2579c35758",

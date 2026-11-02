@@ -118,6 +118,16 @@ export function toSdr(c: ColorInfo | undefined): string {
   ].join(',')
 }
 
+/**
+ * Shrinks a picture bigger than twice `w`×`h` (both sides) to the smallest size that is still at least
+ * twice the target on both sides; smaller pictures pass unchanged. Run before `toSdr` (cost: plan A2).
+ * Ends with a comma.
+ */
+export function shrinkForTonemap(w: number, h: number): string {
+  const big = `gt(iw,${2 * w})*gt(ih,${2 * h})`
+  return `scale=w='if(${big},${2 * w},iw)':h='if(${big},${2 * h},ih)':force_original_aspect_ratio=increase:force_divisible_by=2,`
+}
+
 /** Segment cache key part; empty for plain SDR sources (their keys stay as they were). */
 export function segmentKeyPart(c: ColorInfo | undefined): string {
   if (!needsConversion(c)) return ''

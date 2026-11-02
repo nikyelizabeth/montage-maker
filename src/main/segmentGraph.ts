@@ -1,0 +1,127 @@
+// The pure parts of a clip segment: its cache key and the picture part of its filter graph. Split out
+// of render.ts (which reaches a bundler-only worker) so the SDR goldens and HDR tests can load them.
+
+import { createHash } from 'node:crypto'
+import { lookKey, type FilterStep } from '../shared/montage/effects'
+import { FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
+import type { Clip } from '../shared/timeline'
+import type { Flip, RenderSettings } from '../shared/types'
+import { BLACK, clipFit, framedGraph, type Fx, type Look, type SlicePad } from './graphs'
+import { needsConversion, segmentKeyPart, shrinkForTonemap, toSdr, type ColorInfo } from './hdr'
+
+export const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',hflip,vflip' }
+
+/** Bump when segment encoding changes so old cache entries aren't reused. */
+export const SEGMENT_VERSION = 2
+export const SEGMENT_CRF = 18
+
+/** FFmpeg crop for a clip's crop rectangle (even sizes for 4:2:0), or ''. */
+export function cropFilter(clip: Clip): string {
+  const c = clip.crop
+  if (!c) return ''
+  const n = (v: number): string => v.toFixed(4)
+  return `crop=w='max(2,floor(iw*${n(c.w)}/2)*2)':h='max(2,floor(ih*${n(c.h)}/2)*2)':x='floor(iw*${n(c.x)})':y='floor(ih*${n(c.y)})',`
+}
+
+/** The filters a clip's segment applies: its item's own filter, then the clip's look. */
+export const segmentSteps = (clip: Clip): FilterStep[] => [
+  ...(clip.item && clip.item.filter !== 'inherit' && clip.item.filter !== 'none' ? [{ name: clip.item.filter }] : []),
+  ...(clip.look ?? [])
+]
+
+/** Seconds into the source a clip starts at (moving media only). */
+export const inPoint = (clip: Clip): number => (clip.item && clip.item.kind !== 'image' && clip.in && clip.in > 0 ? clip.in : 0)
+
+/** The colour description that matters to a clip's segment: only moving sources can be HDR. */
+export const clipColor = (clip: Clip, colors: Map<string, ColorInfo>): ColorInfo | undefined =>
+  clip.item && clip.item.kind === 'video' ? colors.get(clip.item.path) : undefined
+
+/**
+ * `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. Newer
+ * properties (framing focus, blurred or coloured bars, in point) are only added when set.
+ * `color`: the source's colour; only HDR (or BT.2020) sources add to the key.
+ */
+export function segmentKey(
+  clip: Clip,
+  frames: number,
+  play: number,
+  s: RenderSettings,
+  look: Look,
+  sig: string,
+  tag: string,
+  range?: { skip: number; lead: number; count: number },
+  pad?: SlicePad,
+  color?: ColorInfo
+): string {
+  const fit = clipFit(clip, look)
+  const extra: string[] = []
+  // Show-through: the bars are a slice of the scene's background segment (which frames, where, flipped how).
+  if (pad) extra.push(`bgpad:${pad.key},${pad.from},${pad.x},${pad.y},${pad.flip}`)
+  if (range && (range.skip || range.lead || range.count !== frames)) extra.push(`range:${range.skip},${range.lead},${range.count}`)
+  if (fit === 'cover' && clip.item && (look.focusX !== 0.5 || look.focusY !== 0.5)) extra.push(`focus:${look.focusX.toFixed(3)},${look.focusY.toFixed(3)}`)
+  if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
+  else if ((fit === 'contain' || !clip.item) && look.background !== BLACK) extra.push(`bg:${look.background}`)
+  if (inPoint(clip)) extra.push(`in:${inPoint(clip).toFixed(4)}`)
+  if (clip.item && clip.crop) extra.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
+  if (clip.item && clip.flip && clip.flip !== 'none') extra.push(`flip:${clip.flip}`)
+  if (clip.item && (clip.dynamic || !originalLook(segmentSteps(clip)))) extra.push(`fx:${FILTER_PIPELINE}`)
+  if (clip.item && clip.dynamic) extra.push(`dyn:${JSON.stringify(clip.dynamic)}`)
+  const hdr = clip.item ? segmentKeyPart(color) : ''
+  if (hdr) extra.push(hdr)
+  const parts = [
+    SEGMENT_VERSION,
+    clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
+    lookKey(clip.look),
+    frames,
+    play,
+    fit,
+    look.cw,
+    look.ch,
+    s.fps,
+    SEGMENT_CRF,
+    ...extra,
+    ...(tag ? [tag] : [])
+  ]
+  return createHash('sha1').update(parts.join('\n')).digest('hex')
+}
+
+/**
+ * Right after decoding an HDR (or BT.2020) source: shrink very large pictures to about twice the panel
+ * (the tone map costs about ten times a plain scale), then convert to SDR BT.709. Empty for SDR sources.
+ * A cropped clip keeps its full size (the crop picks the detail it needs). Ends with a comma.
+ */
+export function sdrPrefix(clip: Clip, look: Look, color: ColorInfo | undefined): string {
+  if (!needsConversion(color)) return ''
+  return `${clip.crop ? '' : shrinkForTonemap(look.cw, look.ch)}${toSdr(color)},`
+}
+
+/**
+ * The picture part of a segment's filter graph: cropped (when the clip says so), scaled, framed and
+ * filtered to exactly the panel, then mirrored for a flipped clip.
+ * `pre` goes first (before the crop): what the dynamic filters need to count output frames.
+ */
+export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false): string {
+  const framed = framedGraph(clip, look, fx, original, unpadded).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
+  return `${framed}${FLIPS[clip.flip ?? 'none']}`
+}
+
+/** Leaves out `skip` frames and puts `lead` copies of the first remaining one before them. */
+export const rangeFilters = (seg: { skip: number; lead: number }): string =>
+  (seg.skip ? `,trim=start_frame=${seg.skip},setpts=PTS-STARTPTS` : '') + (seg.lead ? `,tpad=start=${seg.lead}:start_mode=clone` : '')
+
+/** A moving-media segment's whole picture chain (ends in `format=yuv420p`, before any show-through composing). */
+export function segmentPicture(
+  seg: { clip: Clip; look: Look; play: number; skip: number; lead: number; pad?: SlicePad; color?: ColorInfo },
+  fps: number,
+  fx: Fx
+): string {
+  const { clip, look } = seg
+  const item = clip.item!
+  const steps = segmentSteps(clip)
+  const d = clip.dynamic
+  // Flashing filters count output frames from the clip's first one: the frame rate is set first, and a still repeats.
+  const dyn = d ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${fps}*TB),` : `fps=${fps},`) : ''
+  const pre = `${sdrPrefix(clip, look, seg.color)}${dyn}`
+  // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
+  return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p`
+}

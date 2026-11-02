@@ -14,6 +14,8 @@ import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 import { bgPieceJob, planBackground } from '../src/main/bgSegments'
 import { framedGraph, joinGraph } from '../src/main/graphs'
+import { segmentKey, segmentPicture } from '../src/main/segmentGraph'
+import { ffLook, type DynamicLook } from '../src/shared/montage/filters'
 import { txParams } from '../src/shared/montage/txmath'
 import { shapedGraph } from '../src/main/txgraph'
 
@@ -65,7 +67,28 @@ function snapshot(): unknown {
     { cw: 960, ch: 1080, fit: 'cover' as const, focusX: 0.3, focusY: 0.5, letterbox: 'blur' as const, background: '#112233' }
   ]
   const joinOf = (kind: 'dissolve' | 'fade') => ({ index: 1, at: 30, before: 6, after: 6, kind, color: '#000000' }) as Parameters<typeof joinGraph>[0]
+  const fx = (w: number, h: number): string => ffLook([{ name: 'colorBoost' }], w, h)
+  type TClip = Omit<typeof clip, 'dynamic'> & { dynamic?: DynamicLook; crop?: { x: number; y: number; w: number; h: number }; flip?: 'h'; in?: number }
+  const clips: TClip[] = [
+    clip,
+    { ...clip, in: 1.5, crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, flip: 'h' },
+    { ...clip, dynamic: { options: [[{ name: 'colorBoost' }], [{ name: 'sepia' }]], frames: 15, pick: 'cycle', seed: 3 } },
+    { ...clip, item: project.media[1] }
+  ]
+  const settings = project.render
+  const segs = clips.flatMap((c, ci) =>
+    looks.map((l, li) => {
+      const range = { skip: ci, lead: li, count: 40 }
+      const seg = { clip: c, look: l, play: 60, skip: ci, lead: li }
+      return {
+        key: segmentKey(c, 90, 60, settings, l, '10|20', '', range),
+        keyGpu: segmentKey(c, 90, 60, settings, l, '10|20', 'nv', range),
+        picture: c.item?.kind === 'image' ? '' : segmentPicture(seg, FPS, fx)
+      }
+    })
+  )
   return {
+    segments: segs,
     background: plans.map((p) => (p ? { key: p.key, file: p.file, frames: p.frames, pieces: p.pieces.map((x) => x.key) } : null)),
     backgroundJobs: pieces.map((p) => {
       const job = bgPieceJob(p, W, H, FPS)

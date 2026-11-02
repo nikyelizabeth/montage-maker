@@ -5,6 +5,7 @@ import path from 'node:path'
 import { partPath } from './convert'
 import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
+import { hdrField } from './hdr'
 import { CPU_COUNT } from './limits'
 import { budgetFor } from './performance'
 import { formatEncoderNow, videoFrames } from './render'
@@ -106,7 +107,8 @@ export async function probeSplitSource(file: string, signal?: AbortSignal): Prom
     start: Number(fmt.start_time) || 0,
     videoStart: Number.isFinite(videoStart) && Math.abs(videoStart) < 10 ? videoStart : 0,
     bitrate: Number(fmt.bit_rate) || null,
-    streams
+    streams,
+    ...hdrField(info.color ?? undefined)
   }
 }
 
