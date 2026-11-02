@@ -34,6 +34,7 @@ Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-r
 - [x] C11 Security review, performance, packaged testing, regressions
 
 ## Phase D (on `develop`, development identity; spec [spec/2026-10-31-browser-extraction-editing.md](spec/2026-10-31-browser-extraction-editing.md))
+Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.md](spec/2026-11-01-phase-d-decisions.md)
 - [x] D1 Integration interfaces confirmed ([PHASE-D-INTEGRATION.md](PHASE-D-INTEGRATION.md)); regression baseline; hover previews (a few in-app checks left for D12, see HANDOFF)
 - [ ] D2 Repeating text/scripts, text timeline tracks; preview panel selection, text editing, media drag/replace/framing
   - [x] Repeat schedules in the text model and timing (shared by preview and export)

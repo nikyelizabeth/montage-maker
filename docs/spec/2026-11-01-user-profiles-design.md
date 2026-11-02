@@ -33,6 +33,7 @@ Several people share one computer (and possibly one Windows login). Each person 
 2. **Random folder names for every profile**, never names. A few empty decoy folders are created up front, so the number of folders doesn't give away the number of profiles.
 3. **A hidden profile requires a password** (no 4-digit PIN; SECURITY.md notes PINs can be tried offline) and turns on app-file encryption for its own data folder.
 4. **No name leaks elsewhere:** the default output folder is inside the profile's encrypted Library or a location it picks (never `Videos\Montage Maker\<name>`); no Windows recent-files or jump-list entries; no named notifications or tray entries; process command lines use the random folder id only.
+Items 3 and 4 are **privacy options any profile can turn on**, hidden or not, each on its own: require a password instead of a PIN, encrypt the profile's own app files, keep outputs out of name-labelled folders, skip Windows recent files and jump lists, and keep the name out of notifications. Choosing Hidden turns them all on and locks them on while hidden. Visible profiles still show their display name in the picker; their slot isn't secret.
 5. **Honest wording** when choosing Hidden: it hides the profile from people using the app and from casual file browsing; someone with admin access to this Windows account can still see that Montage Maker data exists, and someone watching the machine while it's in use might notice activity.
 
 ## Admin

@@ -6,6 +6,7 @@ Windows Electron + React + TypeScript + FFmpeg desktop app. This worktree (`mont
 1. `docs/HANDOFF.md` — current state, "Exact next step", unresolved issues. Updated at each stage commit.
 2. `docs/CHECKLIST.md` — stage scope and status.
 3. `docs/spec/*`, `docs/PHASE-D-INTEGRATION.md` (interfaces + integration hazards), `docs/SECURITY.md`.
+4. `docs/spec/2026-11-01-phase-d-decisions.md` — product decisions for D5, D7, D10, D11, D12.
 If this file and those docs disagree, the docs win. Read only the sections you need.
 
 ## Never touch stable 1.2.0
