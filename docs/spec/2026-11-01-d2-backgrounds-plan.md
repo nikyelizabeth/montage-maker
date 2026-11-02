@@ -270,3 +270,9 @@ B9 (2026-11-01):
 - Roll moving the next scene's start earlier lowers its panels' `offset`, clamped at 0 (no lane before 0): its lanes then fall short at the end and get the fill policy.
 - Scene-bound overlays (not clip overlays) and texts with a `span`: ending at the old end (within half a frame) → end at the new end; running past a shorter scene → cut at its end (so a later stretch extends them, as anchored). Texts without `span` already run to the scene end. A single-block title whose `perBlock` equalled the scene length follows it (the inserted-scene Length field's rule).
 - The timeline's zoom holds during the drag (found in the app: at fitted zoom the refit moved the edge away from the pointer).
+
+B10 (2026-11-01):
+- Rows are worked out by `layerRows` in a new `shared/montage/layerTrack.ts` (as `trackRows` does for texts) rather than inside `textTrack.ts`: one row per layer, no expanded rows (a layer has one showing). The band is its own band between Music and the texts (up to 3 rows, scrolls), not rows mixed into the text band.
+- "Limited to" means the whole bar stays inside: a move keeps the shown length and clamps (a bar filling its clip/scene/montage can't move, only be trimmed); panel layers count as scene overlays (their scene is the range). A moving picture that disappears at its end can't be trimmed past its clip.
+- A start trim doesn't change the layer's `in` point (it is a look key shared by linked copies); the picture starts from its in point at the new start, as when the start is typed in the Overlays panel.
+- Click selects the layer (the Overlays panel follows); no context menu in the band (not in B10's scope).
