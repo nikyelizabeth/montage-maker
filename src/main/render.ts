@@ -16,6 +16,7 @@ import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
+import { COLOR_VERSION, needsColorProbe, type ColorInfo } from './hdr'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
@@ -111,6 +112,8 @@ export interface BatchHooks {
   onProgress: (p: Omit<RenderProgress, 'batchIndex' | 'batchCount' | 'fraction' | 'elapsed' | 'eta'> & { local: number }) => void
   /** Source path -> "size|mtime" captured by the pre-render check. */
   signatures: Map<string, string>
+  /** Source path -> video colour description captured by the same check. */
+  colors: Map<string, ColorInfo>
   /** Encoders and limits fixed when the job was queued. */
   plan: Budget
   /** A hardware encoder failed and the stage finished on the CPU instead. */
@@ -261,6 +264,7 @@ function planScene(
   index: number,
   project: Project,
   signatures: Map<string, string>,
+  colors: Map<string, ColorInfo>,
   tag: string,
   byId: Map<string, MediaItem>,
   cache = renderCacheDir(),
@@ -279,7 +283,7 @@ function planScene(
   const base = sceneBaseColor(scene, s.background)
   const { f0, f1 } = sceneFrames(scene, F)
   const media = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))
-  const bg = background ? planBackground(scene, { W, H, fps: F, base, media, signatures, tag, cache }) : undefined
+  const bg = background ? planBackground(scene, { W, H, fps: F, base, media, signatures, colors, tag, cache }) : undefined
   // Show-through (plan §2.3): colour bars and fillers become slices of the background segment; blurred bars stay (Q4).
   const through = !!bg && showsThrough(scene, s.effects?.background)
   const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel], base))
@@ -961,6 +965,8 @@ export interface DescribeContext {
   label: string
   /** Source path -> "size|mtime", as the pre-render check makes them. */
   signatures: Map<string, string>
+  /** Source path -> video colour description (from the pre-render check or the metadata cache). */
+  colors: Map<string, ColorInfo>
   /** File names in the render cache now. */
   cacheNames: Set<string>
   /** Cache file names an earlier output of the same export will have made. */
@@ -990,7 +996,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const cut = cutFor(montageFrames, F, range)
   const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
   const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
-  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, segmentCacheTag(segEnc), byId))
+  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc), byId))
   const have = (file: string): boolean => {
     const name = path.basename(file)
     return ctx.cacheNames.has(name) || ctx.produced.has(name)
@@ -1224,6 +1230,7 @@ export async function sampleBatch(
   b: number,
   plan: Budget,
   signatures: Map<string, string>,
+  colors: Map<string, ColorInfo>,
   codecOf: (file: string) => string | undefined,
   signal: AbortSignal,
   onProgress: (step: string, fraction: number) => void,
@@ -1243,7 +1250,7 @@ export async function sampleBatch(
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
   await mkdir(dirs.cache, { recursive: true })
   // The sample times clips and composition; a media background is left out (the estimate costs it from the plan).
-  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId, dirs.cache, false)
+  const sc = planScene(arrangement, index, project, signatures, colors, segmentCacheTag(segEnc), byId, dirs.cache, false)
   if (!sc.lanes.length || sc.frames <= 0) throw new Error('There is nothing to sample: the first scene is empty.')
   const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
 
@@ -1509,6 +1516,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       label: split ? `${spanParts.length} parts` : path.basename(outFile),
       parts: split ? spanParts.length : undefined,
       signatures: hooks.signatures,
+      colors: hooks.colors,
       cacheNames,
       produced: new Set(),
       plan,
@@ -1554,7 +1562,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
 
   // An MP4 with no frames in it is a few hundred bytes; never reuse one.
   const cachedFile = async (file: string): Promise<boolean> => ((await stat(file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
-  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId, dirs.cache))
+  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, hooks.colors, tag, byId, dirs.cache))
 
   /** A background of several pieces is joined once (cached) without re-encoding; one piece is the file itself. */
   const joinBackground = async (bg: BgPlan): Promise<void> => {
@@ -2158,12 +2166,17 @@ export async function clearRenderCache(): Promise<void> {
 }
 
 /** Checks every input exists and can be read, before a render starts. */
-export async function checkInputs(project: Project, signal: AbortSignal): Promise<{ missing: string[]; corrupt: string[]; signatures: Map<string, string> }> {
+export async function checkInputs(
+  project: Project,
+  signal: AbortSignal
+): Promise<{ missing: string[]; corrupt: string[]; signatures: Map<string, string>; colors: Map<string, ColorInfo> }> {
   const items: (MediaItem | AudioTrack)[] = [...project.media, ...project.audio]
   const paths = [...new Set([...items.map((i) => i.path), ...overlayPaths(project)])]
   const missing: string[] = []
   const corrupt: string[] = []
   const signatures = new Map<string, string>()
+  /** Authoritative at export time: planning reads this, never the project file. */
+  const colors = new Map<string, ColorInfo>()
   await mapLimit(
     paths,
     8,
@@ -2177,8 +2190,10 @@ export async function checkInputs(project: Project, signal: AbortSignal): Promis
       const mtime = Math.round(st.mtimeMs)
       signatures.set(p, `${size}|${mtime}`)
       const cached = await getMeta(p, size, mtime)
-      if (cached) {
+      // Entries from before colours were detected are probed once more; the rest answer from the cache.
+      if (cached && !needsColorProbe(cached)) {
         if (cached.failed) corrupt.push(p)
+        else if (cached.color) colors.set(p, cached.color)
         return
       }
       const kind = classify(p)
@@ -2189,8 +2204,24 @@ export async function checkInputs(project: Project, signal: AbortSignal): Promis
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          await putMeta(p, { size, mtime, kind: kind ?? 'video', duration: m.duration, width: m.width, height: m.height, orientation: 1, hasAudio: m.hasAudio, hasAlpha: false, failed: ok ? undefined : true, codec: m.videoCodec ?? undefined })
+          const k = kind ?? 'video'
+          await putMeta(p, {
+            size,
+            mtime,
+            kind: k,
+            duration: m.duration,
+            width: m.width,
+            height: m.height,
+            orientation: 1,
+            hasAudio: m.hasAudio,
+            hasAlpha: false,
+            failed: ok ? undefined : true,
+            codec: m.videoCodec ?? undefined,
+            ...(m.color ? { color: m.color } : {}),
+            ...(k === 'video' || k === 'gif' ? { colorV: COLOR_VERSION } : {})
+          })
           if (!ok) corrupt.push(p)
+          else if (m.color) colors.set(p, m.color)
         }
       } catch {
         if (signal.aborted) throw new Error('cancelled')
@@ -2199,5 +2230,5 @@ export async function checkInputs(project: Project, signal: AbortSignal): Promis
     },
     signal
   )
-  return { missing, corrupt, signatures }
+  return { missing, corrupt, signatures, colors }
 }

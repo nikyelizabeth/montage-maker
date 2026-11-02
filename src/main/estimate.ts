@@ -8,7 +8,8 @@ import path from 'node:path'
 import { benchmarkMedia, benchmarkProject } from './benchProject'
 import { getHardware } from './hardware'
 import { CPU_COUNT, mapLimit } from './limits'
-import { metaCodecs } from './metaCache'
+import type { ColorInfo } from './hdr'
+import { metaCodecs, metaColors } from './metaCache'
 import { budgetFor, currentBudget } from './performance'
 import { overlayPaths } from './overlays'
 import { describeBatch, formatEncoderNow, sampleBatch, type BatchStats } from './render'
@@ -164,6 +165,7 @@ async function benchmarkRecords(env: Environment): Promise<PerfRecord[]> {
     const w = describeBatch(project, 0, undefined, {
       label: 'benchmark',
       signatures: new Map(),
+      colors: new Map(),
       cacheNames: new Set(),
       produced: new Set(),
       plan,
@@ -179,6 +181,16 @@ async function benchmarkRecords(env: Environment): Promise<PerfRecord[]> {
     out.push({ ...common, key: sizeKey(w), prior: priorVideoBytes(w), actual: run.montage.sizeBytes })
   }
   return out.filter((r) => r.prior > 0 && r.actual > 0)
+}
+
+/** Known colours for these paths, from the metadata cache (no file is opened). */
+function colorMap(paths: Iterable<string>, lookup: (file: string) => ColorInfo | undefined): Map<string, ColorInfo> {
+  const out = new Map<string, ColorInfo>()
+  for (const p of paths) {
+    const c = lookup(p)
+    if (c) out.set(p, c)
+  }
+  return out
 }
 
 // ---------- file signatures (stat only, reused for a minute) ----------
@@ -289,12 +301,14 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const paths = [...new Set([...pathsOf(project), ...aheadRenders.flatMap((r) => pathsOf(r.project))])]
   const sigs = await signaturesFor(paths, signal)
   if (signal.aborted) throw new Error('cancelled')
-  const [names, codecOf, stored, bench] = await Promise.all([
+  const [names, codecOf, colorOf, stored, bench] = await Promise.all([
     readdir(renderCacheDir()).catch(() => [] as string[]),
     metaCodecs(),
+    metaColors(),
     loadHistory(),
     benchmarkRecords(env)
   ])
+  const colors = colorMap(sigs.map.keys(), colorOf)
   const records = usable([...stored, ...bench], sampleRef(project))
   const cacheNames = new Set(names)
   const finalEnc = formatEncoderNow(fmt, plan.encoder, project.render.resolution)
@@ -305,7 +319,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       await yieldNow()
       if (signal.aborted) throw new Error('cancelled')
       const p = b.panel ? panelProject(r.project, b.panel) : r.project
-      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf, parts: b.parts?.length })
+      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, colors, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf, parts: b.parts?.length })
     }
   }
   const machine = machineFor(plan)
@@ -317,7 +331,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     if (signal.aborted) throw new Error('cancelled')
     const label = b.panel ? `Panel ${b.panel.panel + 1}` : b.parts ? `${b.parts.length} parts` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
     const p = b.panel ? panelProject(project, b.panel) : project
-    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf, parts: b.parts?.length }))
+    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, colors, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf, parts: b.parts?.length }))
   }
   await yieldNow()
   if (signal.aborted) throw new Error('cancelled')
@@ -451,7 +465,7 @@ export async function sampleSnapshot(snap: ExportSnapshot, signal: AbortSignal, 
   // Protected Library items: the sample's clips go to a restricted folder of its own, removed right after.
   const privateDir = readsProtectedContent(p) ? await privateJobDir() : undefined
   try {
-    const result = await sampleBatch(p, b.index, plan, sigs.map, await metaCodecs(), signal, onProgress, privateDir)
+    const result = await sampleBatch(p, b.index, plan, sigs.map, colorMap(sigs.map.keys(), await metaColors()), await metaCodecs(), signal, onProgress, privateDir)
     try {
       await recordStats(result.stats, plan, 'sample', sampleRef(project))
     } finally {

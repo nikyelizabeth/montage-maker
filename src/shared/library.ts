@@ -7,6 +7,7 @@
  * every other one is encrypted with that domain's key. A locked domain's index is simply not loaded,
  * so nothing inside it can appear in search, favourites, recent items or All media.
  */
+import { COLOR_VERSION, type ColorInfo } from './color'
 import type { MediaKind } from './types'
 
 export type DomainKind = 'library' | 'folder' | 'project'
@@ -150,7 +151,9 @@ export function stepsNeeded(policy: PrepPolicy, a: Asset): PrepStep[] {
   const want = stepsFor(policy, a)
   const p = a.prepared
   if (!p || p.v !== PREP_VERSION || p.source !== sourceKey(a) || p.version !== a.version) return want
-  return want.filter((s) => !p.steps.includes(s))
+  // Videos prepared before colours were detected read their details once more (no full re-prepare).
+  const colorStale = (a.kind === 'video' || a.kind === 'gif') && a.colorV !== COLOR_VERSION
+  return want.filter((s) => !p.steps.includes(s) || (s === 'meta' && colorStale))
 }
 
 /**
@@ -249,6 +252,9 @@ export interface Asset {
   /** The user said these exact duplicates are meant to be kept; they're no longer listed as duplicates. */
   keepDuplicate?: boolean
   codec?: string
+  /** Video colour description and the detection version that wrote it (missing: read again by the meta step). */
+  color?: ColorInfo
+  colorV?: number
   /** Increments whenever the asset's bytes change (relink, replace); caches are keyed by it. */
   version: number
   missing?: boolean

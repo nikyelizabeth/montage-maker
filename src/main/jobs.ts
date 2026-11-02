@@ -1534,6 +1534,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
       await renderBatch(b.panel ? panelProject(project, b.panel) : project, b.index, b.out, {
         signal,
         signatures: check.signatures,
+        colors: check.colors,
         plan: plan(),
         range: exportRange(job.export),
         privateDir,

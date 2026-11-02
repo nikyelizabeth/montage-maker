@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { COLOR_VERSION } from '../src/shared/color'
 import {
   PREP_VERSION,
   applyOp,
@@ -50,9 +51,11 @@ test('policies ask for the steps that suit each kind of file', () => {
 })
 
 test('finished steps are kept until the file, the asset version or the pipeline changes', () => {
-  const a = asset('a', { hasAudio: true })
+  const a = asset('a', { hasAudio: true, colorV: COLOR_VERSION })
   a.prepared = { v: PREP_VERSION, steps: ['meta', 'thumb'], source: sourceKey(a), version: 1 }
   assert.deepEqual(stepsNeeded('basic', a), [])
+  // Prepared before colours were detected: only the details are read again, not a full re-prepare.
+  assert.deepEqual(stepsNeeded('balanced', { ...a, colorV: undefined }), ['meta', 'wave'])
   assert.deepEqual(stepsNeeded('balanced', a), ['wave'])
   assert.deepEqual(stepsNeeded('balanced', { ...a, mtimeMs: a.mtimeMs + 5000 }), ['meta', 'thumb', 'wave'])
   assert.deepEqual(stepsNeeded('balanced', { ...a, size: 101 }), ['meta', 'thumb', 'wave'])
@@ -61,13 +64,13 @@ test('finished steps are kept until the file, the asset version or the pipeline 
 })
 
 test('requeue: queued, ready and attention; attention items wait to be retried', () => {
-  const done = asset('done')
+  const done = asset('done', { colorV: COLOR_VERSION })
   done.prepared = { v: PREP_VERSION, steps: ['meta', 'thumb'], source: sourceKey(done), version: 1 }
   const ix: DomainIndex = {
     ...emptyIndex(null),
     assets: [done, asset('new', { prep: 'ready' }), asset('gone', { missing: true }), asset('bad', { prep: 'attention', prepError: 'Unreadable.' })]
   }
-  const sec: DomainIndex = { ...emptyIndex('D'), assets: [asset('x', { prep: 'ready', prepared: { v: PREP_VERSION, steps: ['meta', 'thumb'], source: '100|1700000000000', version: 1 } })] }
+  const sec: DomainIndex = { ...emptyIndex('D'), assets: [asset('x', { prep: 'ready', colorV: COLOR_VERSION, prepared: { v: PREP_VERSION, steps: ['meta', 'thumb'], source: '100|1700000000000', version: 1 } })] }
   const changed = requeue([ix, sec], 'basic')
   assert.deepEqual(changed, [null])
   const by = Object.fromEntries(ix.assets.map((a) => [a.id, a]))

@@ -10,6 +10,7 @@ import { sceneFrames } from '../shared/montage/resolve'
 import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
+import type { ColorInfo } from './hdr'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
 import { maskInput, shapedKey } from './txgraph'
 
@@ -61,6 +62,8 @@ export interface BgContext {
   media: Map<string, MediaItem>
   /** Source path -> "size|mtime". */
   signatures: Map<string, string>
+  /** Source path -> colour description (HDR sources get tone-mapped; read from the pre-render check). */
+  colors: Map<string, ColorInfo>
   /** Segment encoder tag ('' for the CPU). */
   tag: string
   cache: string

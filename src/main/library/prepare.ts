@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { PREP_VERSION, isProtectedPath, requeue, sourceKey, stepsNeeded, type Asset, type DomainIndex, type PrepPolicy, type PrepStatus, type PrepStep } from '../../shared/library'
+import { COLOR_VERSION } from '../../shared/color'
 import { probeMedia } from '../ffmpeg'
 import { imageCaptureDate, imageMeta } from '../images'
 import { keyring } from '../keyring'
@@ -316,6 +317,11 @@ async function readDetails(file: string, a: Asset, signal: AbortSignal): Promise
       a.hasAudio = p.hasAudio
       const codec = p.videoCodec ?? p.audioCodec
       if (codec) a.codec = codec
+      if (a.kind !== 'audio') {
+        if (p.color) a.color = p.color
+        else delete a.color
+        a.colorV = COLOR_VERSION
+      }
       setCapture(a, p.created ?? null)
     },
     signal
