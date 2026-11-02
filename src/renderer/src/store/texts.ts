@@ -1,16 +1,13 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
-import type { Arrangement, TextBlock, TextScript } from '../../../shared/montage/model'
+import type { TextBlock, TextScript } from '../../../shared/montage/model'
 import { parseResolution } from '../../../shared/montage/layouts'
 import {
   blockIds,
   DEFAULT_STYLE,
   defaultTextBox,
-  insertCard,
   newTextId,
-  removeCard,
   reorderText,
-  setCardDuration,
   SUBTITLE_STYLE,
   TEXT_PLACEMENTS,
   TITLE_STYLE,
@@ -24,6 +21,7 @@ import { activePreview } from '../preview/active'
 import { loadImportedFonts } from '../text/fonts'
 import { getLayerSelection, selectLayer, targetFraction } from './layers'
 import * as store from './project'
+import { addScene, removeScene, setSceneColor, setSceneLength } from './scenes'
 
 /** One undoable change to the text list; `coalesce` merges typing or a drag into one step. */
 export function editTexts(label: string, fn: (texts: TextScript[], p: Project) => TextScript[] | null, coalesce?: string): void {
@@ -197,63 +195,16 @@ export function replaceBlocks(id: string, blocks: Omit<TextBlock, 'id'>[], extra
 
 export const fmtSec = (s: number): string => `${(Math.round(s * 10) / 10).toFixed(1)} s`
 
+// Title cards are inserted scenes (store/scenes.ts); these keep the old entry points.
+
 /** Inserts a title card with its text; everything after it moves later (one undo step). */
-export function insertTitleCard(before: number, duration: number, color: string, text: string): void {
-  let id = ''
-  store.edit(`Insert title card (+${fmtSec(duration)})`, (d) => {
-    const a = d.arrangement as unknown as Arrangement
-    const card = insertCard(a, before, duration, color, d.render.fps)
-    const texts = a.texts ?? []
-    id = newTextId(texts)
-    const t: TextScript = {
-      id,
-      name: 'Title card',
-      kind: 'title',
-      target: 'frame',
-      scene: card.id,
-      start: 0,
-      ...TEXT_PLACEMENTS[0].box,
-      blocks: [{ id: 'b1', text: text || 'Title' }],
-      perBlock: card.duration,
-      gap: 0,
-      fadeIn: 0.4,
-      fadeOut: 0.4,
-      style: TITLE_STYLE
-    }
-    a.texts = [...texts, t]
-  })
-  if (id) selectLayer(id)
-}
+export const insertTitleCard = (before: number, duration: number, color: string, text: string): void => void addScene({ kind: 'card', before, duration, color, text })
 
-export function removeTitleCard(id: string, duration: number): void {
-  store.edit(`Remove title card (−${fmtSec(duration)})`, (d) => removeCard(d.arrangement as unknown as Arrangement, id))
-}
+export const removeTitleCard = (id: string): void => removeScene(id)
 
-export function setTitleCardLength(id: string, duration: number): void {
-  store.edit(
-    'Title card length',
-    (d) => {
-      const a = d.arrangement as unknown as Arrangement
-      const before = a.scenes.find((s) => s.id === id)?.duration ?? 0
-      setCardDuration(a, id, duration, d.render.fps)
-      const after = a.scenes.find((s) => s.id === id)?.duration ?? 0
-      // A card's own title follows its length when it filled the card.
-      for (const t of a.texts ?? []) if (t.scene === id && Math.abs(t.perBlock - before) < 1e-6 && t.blocks.length === 1) t.perBlock = after
-    },
-    { coalesce: `card:${id}`, sticky: true }
-  )
-}
+export const setTitleCardLength = (id: string, duration: number): void => setSceneLength(id, duration, 'Title card length')
 
-export function setTitleCardColor(id: string, color: string): void {
-  store.edit(
-    'Title card colour',
-    (d) => {
-      const s = d.arrangement.scenes.find((x) => x.id === id)
-      if (s?.card) s.card.color = color
-    },
-    { coalesce: `cardcolor:${id}`, sticky: true }
-  )
-}
+export const setTitleCardColor = (id: string, color: string): void => setSceneColor(id, color, 'Title card colour')
 
 /** Adds font files to the project (named after the file); returns the files that couldn't be loaded. */
 export async function importFonts(paths: string[]): Promise<string[]> {

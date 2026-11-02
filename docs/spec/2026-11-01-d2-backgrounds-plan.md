@@ -1,6 +1,6 @@
 # D2 plan: backgrounds, free-form scenes and timeline stretching
 
-Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B6 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
+Status: approved by the product owner (senior-engineer review folded in, §10); being built task by task (B1–B7 done). §9 is built with its recommended defaults unless the product owner says otherwise. Deviations: "Changes during build" (end).
 Scope: a new D2 part requested by the product owner. It comes after §22 and before §23 and the D2 close.
 
 ## 0. What exists today (the baseline this builds on)
@@ -245,3 +245,11 @@ B6 (2026-11-01):
 - Per-item own filter is one filter (no stacks) in this UI; the model's `FilterStep[]` allows more.
 - Read-only newer files: `OpenedProject.readOnly` (from `newerFileReason`) drives a banner and Save asks for a new name; the state is not kept in the autosaved session (after a restart, Save over the file is refused by the main process as before).
 - Inserted scenes: the scene card says the montage background doesn't reach them (B1 rule); B7 adds the marker for new scenes that inherit it.
+
+B7 (2026-11-01):
+- The inherit marker is `TitleCard.inherit?: true` (additive; 1.2 ignores it and shows `card.color`). A marked scene without a rule of its own takes the montage rule (scope `project`, so it joins the montage's track); with the montage on None/Off it shows `card.color`, not the base colour ("or a dark colour", §4.2). Title cards made before, and new "Title card" scenes, stay unmarked (identical output).
+- Scene functions live in `shared/montage/scenes.ts` (`insertScene`, `removeScene`, `setSceneLength`, `setScenePanels`, moved `retimeScenes`/`shiftAfter`/`keepCards`); templates in `sceneTemplates.ts` as planned. `removeScene`/`setSceneLength` act on inserted scenes only (B9 adds generated-scene stretching).
+- "Add panels" is a grid choice in the Add scene form and the Inserted scenes list (none, 1, 2×1, 1×2, 3×1, 2×2, 3×2, 3×3, 4×3, 4×4; `{kind: 'grid'}` layouts, since `auto-grid` only allows 1/2/3/4/8), plus "Arrange" opening §22c layout editing on the scene, instead of the Layout section's picker (which edits the montage's layout settings). Changing the grid keeps panels by index with their clips and drops texts/overlays on removed panels.
+- The "Add title card" button became "Add scene…" in the Titles section (kinds Title card / Intro / Outro / Break / Empty scene); Quick mode has Add intro / Add outro beside it. The timeline's Scenes row (shown with 2+ scenes) has Add scene before/after (empty 3 s scene, inheriting) and Remove this inserted scene, Advanced only.
+- Intro and outro carry a scene-transition override at their own scope (fade through black, 1 s): it plays when a scene comes before them (always for an outro; for a second intro); the first scene of a montage has no incoming transition, so an intro at the start shows its title's 0.4 s fade-in only.
+- Panel files (`panelProject`) show inserted scenes with panels as their plain background (their panels belong to the whole frame); the estimate counts their panels (`!card || panels.length`).

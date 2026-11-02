@@ -7,7 +7,7 @@ import { backgroundOnlyMedia } from './background'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
 import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Scene, type ScenePanel } from './model'
-import { keepCards } from './text'
+import { keepCards } from './scenes'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item

@@ -7,6 +7,8 @@ import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
+import { insertedLabel } from '../../../shared/montage/scenes'
+import { addSceneNextTo, removeScene } from '../store/scenes'
 import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
 import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
 import { overrideOccurrence } from '../../../shared/montage/text'
@@ -1430,6 +1432,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     if (x < LABEL_W) return
+    // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
+    if (showScenes && y >= RULER_H && y < headerH) {
+      if (!editable) return
+      const t = timeAt(x)
+      const found = a.scenes.findIndex((s) => t >= s.start && t < s.start + s.duration)
+      const idx = found >= 0 ? found : a.scenes.length - 1
+      const s = a.scenes[idx]
+      if (!s) return
+      const items: MenuItem[] = [
+        { label: 'Add scene before', onSelect: () => addSceneNextTo(idx, false) },
+        { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
+      ]
+      if (s.card && a.scenes.some((x) => !x.card)) items.push({ separator: true, label: '' }, { label: `Remove this ${insertedLabel(s).toLowerCase()}`, onSelect: () => removeScene(s.id) })
+      setMenu({ ...at, items })
+      return
+    }
     const r = rowAt(y)
     const b = r >= 0 ? blockAt(model.rows[r], timeAt(x)) : null
     const item = b?.item

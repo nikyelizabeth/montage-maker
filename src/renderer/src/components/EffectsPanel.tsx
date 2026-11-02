@@ -16,6 +16,7 @@ import {
 } from '../../../shared/montage/effects'
 import type { Arrangement, Scene, ScenePanel } from '../../../shared/montage/model'
 import { sceneAt } from '../../../shared/montage/resolve'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import type { FilterPreset, Project } from '../../../shared/types'
 import { usePreviewState } from '../preview/active'
 import * as store from '../store/project'
@@ -137,7 +138,7 @@ const sceneLabel = (a: Arrangement, s: Scene): string => {
   let n = 0
   for (const x of a.scenes) {
     if (!x.card) n++
-    if (x === s) return s.card ? 'Title card' : `Scene ${n}`
+    if (x === s) return s.card ? insertedLabel(s) : `Scene ${n}`
   }
   return 'Scene'
 }
@@ -284,7 +285,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
           {reshuffleButton({ kind: 'scene', scene: scene.id }, 'this scene', p)}
         </>
       ) : !panel ? (
-        <p className="muted small">{scene.card ? 'A title card has no panels.' : 'This scene’s panels all mirror another panel; their effects follow it.'}</p>
+        <p className="muted small">{scene.card && !scene.panels.length ? 'This scene has no panels (Titles & text → Inserted scenes can give it some).' : 'This scene’s panels all mirror another panel; their effects follow it.'}</p>
       ) : (
         <>
           {scene.panels.some((x) => x.mirrorOf !== null) && <p className="hint small">Mirrored panels show their source panel’s picture, effects included.</p>}

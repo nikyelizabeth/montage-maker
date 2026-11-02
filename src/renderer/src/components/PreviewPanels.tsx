@@ -3,6 +3,7 @@ import { effectiveArrangement } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
 import { planDrop, type DropPlan } from '../../../shared/montage/panelDrop'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import type { AssetView } from '../../../shared/library'
 import { itemDuration } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
@@ -69,7 +70,7 @@ export function openSection(id: string, inner?: string): boolean {
 const sceneName = (p: Project, index: number): string => {
   const scenes = p.arrangement.scenes
   const s = scenes[index]
-  if (s?.card) return 'Title card'
+  if (s?.card) return insertedLabel(s)
   const n = scenes.slice(0, index + 1).filter((x) => !x.card).length
   return scenes.filter((x) => !x.card).length > 1 ? `Scene ${n}` : 'The montage'
 }

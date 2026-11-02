@@ -18,7 +18,8 @@ export function setSceneLayout(sceneId: string, layout: LayoutRef, label: string
     label,
     (d) => {
       const scene = d.arrangement.scenes.find((s) => s.id === sceneId)
-      if (!scene || scene.card) return
+      // Inserted scenes can be arranged once they have panels of their own.
+      if (!scene || !scene.panels.length) return
       scene.layout = castDraft(layout)
       d.arrangement.edited = true
     },

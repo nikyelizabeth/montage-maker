@@ -120,8 +120,9 @@ const cardColor = (c: unknown): string => (validHex(c) ? c.toLowerCase() : '#000
 function deciding(project: Scoped<BackgroundRule>, scene: Scene): { scope: string; rule: BackgroundRule | null } | 'card' {
   const own = scene.effects?.background
   if (scene.card) {
-    // Inserted scenes take only their own rule; without one they show their colour (title cards).
-    if (!own || own.mode === 'inherit') return 'card'
+    // Inserted scenes take only their own rule; without one they show their colour (title cards),
+    // or, marked to inherit (scenes added from B7 on), the montage background when there is one.
+    if (!own || own.mode === 'inherit') return scene.card.inherit && project.mode === 'override' && project.value ? { scope: 'project', rule: project.value } : 'card'
     return { scope: scene.id, rule: own.mode === 'override' && own.value ? own.value : null }
   }
   const s = own && own.mode !== 'inherit' ? { scope: scene.id, s: own } : { scope: 'project', s: project }

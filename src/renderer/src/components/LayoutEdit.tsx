@@ -76,8 +76,8 @@ export function useLayoutEdit(p: Project, frame: number) {
       setNote('There is no scene at the playhead to edit.')
       return false
     }
-    if (target.card || !target.panels.length) {
-      setNote('A title card has no panels to arrange. Move the playhead to a scene with panels.')
+    if (!target.panels.length) {
+      setNote('This scene has no panels to arrange. Move the playhead to a scene with panels.')
       return false
     }
     setNote(null)
@@ -109,7 +109,7 @@ export function useLayoutEdit(p: Project, frame: number) {
   // The scene gone, playback started or the playhead moved off the scene: the mode ends (changes kept).
   useEffect(() => {
     if (!sceneId) return
-    if (!scene || scene.card) return finish()
+    if (!scene || !scene.panels.length) return finish()
     const eng = activePreview()
     if (eng?.getState().playing) return finish()
     if (!scenesAt(p.arrangement, fps, nowFrame()).some((s) => p.arrangement.scenes[s.index]?.id === sceneId)) finish()
@@ -204,7 +204,7 @@ export function useLayoutEdit(p: Project, frame: number) {
   const sharing = scene && base ? scenesSharing(scene.id) : []
   const sceneNo = scene ? p.arrangement.scenes.filter((s) => !s.card).findIndex((s) => s.id === scene.id) + 1 : 0
   const many = p.arrangement.scenes.filter((s) => !s.card).length > 1
-  const where = many ? `scene ${sceneNo}` : 'the montage'
+  const where = scene?.card ? `this ${scene.card.template ?? 'inserted'} scene` : many ? `scene ${sceneNo}` : 'the montage'
   // The bar sits at the bottom, or at the top while the selected panel is in the lower half.
   const picked = sel !== null ? rects[sel] : undefined
   const barTop = !!picked && picked.y + picked.h / 2 > H / 2

@@ -3,6 +3,7 @@ import { gutterPx, parseResolution, type PxRect } from './layouts'
 import { layerBox, targetRect } from './layers'
 import type { Arrangement, OccurrenceOverride, Scene, TextBlock, TextFit, TextSchedule, TextScript, TextStyle } from './model'
 import { sceneFrames } from './resolve'
+import { insertScene, removeScene, setSceneLength } from './scenes'
 
 /**
  * Titles, scripts and title cards, worked out the same way for the preview and the export: which
@@ -709,99 +710,18 @@ export function parseSrt(text: string): { blocks: Omit<TextBlock, 'id'>[]; skipp
 
 // ---------- Title cards ----------
 
+// Thin wrappers over the inserted-scene functions (`scenes.ts`), keeping the old behaviour: a title
+// card is an inserted scene without panels that shows its own colour.
+
 export const isCard = (s: Scene): boolean => !!s.card
 
-/** Re-times scene starts and the montage length after cards come or go. */
-export function retimeScenes(a: Arrangement): void {
-  let t = 0
-  for (const s of a.scenes) {
-    s.start = t
-    t += s.duration
-  }
-  a.duration = t
-}
-
-export function newCardId(a: Arrangement): string {
-  let n = 1
-  while (a.scenes.some((s) => s.id === `card${n}`)) n++
-  return `card${n}`
-}
-
-/**
- * Inserts a title card before scene `before` (scenes.length: at the end). Everything after it
- * moves later by its length: later scenes, and overlays and texts timed on the whole montage that
- * start at or after that point. Returns the card's scene.
- */
+/** Inserts a title card before scene `before` (see `insertScene`). Returns the card's scene. */
 export function insertCard(a: Arrangement, before: number, duration: number, color: string, fps: number): Scene {
-  const at = Math.max(0, Math.min(a.scenes.length, before))
-  const d = Math.max(1 / fps, Math.round(duration * fps) / fps)
-  const time = at < a.scenes.length ? a.scenes[at].start : a.duration
-  const card: Scene = { id: newCardId(a), start: time, duration: d, layout: { kind: 'custom', rects: [] }, panels: [], card: { color } }
-  a.scenes.splice(at, 0, card)
-  shiftAfter(a, time, d)
-  retimeScenes(a)
-  return card
+  return insertScene(a, before, { duration, color }, fps)
 }
 
 /** Removes a card and the texts that belong to it; what came after moves back. */
-export function removeCard(a: Arrangement, id: string): void {
-  const i = a.scenes.findIndex((s) => s.id === id && s.card)
-  if (i < 0) return
-  const card = a.scenes[i]
-  a.scenes.splice(i, 1)
-  if (a.texts) {
-    a.texts = a.texts.filter((t) => t.scene !== id)
-    if (!a.texts.length) delete a.texts
-  }
-  if (a.layers) {
-    a.layers = a.layers.filter((l) => l.scene !== id)
-    if (!a.layers.length) delete a.layers
-  }
-  shiftAfter(a, card.start + card.duration, -card.duration)
-  retimeScenes(a)
-}
+export const removeCard = (a: Arrangement, id: string): void => removeScene(a, id)
 
 /** Changes a card's length; what comes after moves by the difference. */
-export function setCardDuration(a: Arrangement, id: string, duration: number, fps: number): void {
-  const card = a.scenes.find((s) => s.id === id && s.card)
-  if (!card) return
-  const d = Math.max(1 / fps, Math.round(duration * fps) / fps)
-  const delta = d - card.duration
-  if (!delta) return
-  shiftAfter(a, card.start + card.duration, delta)
-  card.duration = d
-  retimeScenes(a)
-}
-
-/** Montage-timed overlays and texts starting at or after `time` move by `delta`. */
-function shiftAfter(a: Arrangement, time: number, delta: number): void {
-  const e = 1e-6
-  for (const l of a.layers ?? []) if (l.scene === undefined && l.start >= time - e) l.start = Math.max(0, l.start + delta)
-  for (const t of a.texts ?? []) {
-    if (t.scene !== undefined) continue
-    if (t.start >= time - e) t.start = Math.max(0, t.start + delta)
-    // A repeating text's time range moves with what it covers (scene-based ones follow their scenes anyway).
-    const sc = t.schedule
-    if (sc?.from !== undefined && sc.from >= time - e) sc.from = Math.max(0, sc.from + delta)
-    if (sc?.to !== undefined && sc.to > time + e) sc.to = Math.max(0, sc.to + delta)
-  }
-}
-
-/**
- * Puts the cards of `old` back into a freshly generated arrangement at the same places (counted in
- * non-card scenes before each), so regenerating never drops them.
- */
-export function keepCards(fresh: Arrangement, old: Arrangement | undefined): Arrangement {
-  const cards = (old?.scenes ?? []).map((s, i) => ({ s, before: old!.scenes.slice(0, i).filter((x) => !x.card).length })).filter((c) => c.s.card)
-  if (!cards.length) return fresh
-  const scenes = fresh.scenes.filter((s) => !s.card)
-  const out: Scene[] = []
-  let k = 0
-  for (let i = 0; i <= scenes.length; i++) {
-    while (k < cards.length && cards[k].before <= i) out.push({ ...cards[k++].s })
-    if (i < scenes.length) out.push(scenes[i])
-  }
-  const a = { ...fresh, scenes: out }
-  retimeScenes(a)
-  return a
-}
+export const setCardDuration = (a: Arrangement, id: string, duration: number, fps: number): void => setSceneLength(a, id, duration, fps)

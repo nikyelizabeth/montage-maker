@@ -272,7 +272,10 @@ export function panelProject(p: Project, file: PanelFile): Project {
       ...a,
       scenes: a.scenes.map((s) =>
         s !== scene
-          ? s
+          ? // Inserted scenes stay as their plain backgrounds (their own panels belong to the whole frame).
+            s.card && s.panels.length
+            ? { ...s, layout: { kind: 'custom', rects: [] }, panels: [] }
+            : s
           : {
               ...s,
               layout: { kind: 'custom', rects: [{ x: 0, y: 0, w: 1, h: 1 }] },

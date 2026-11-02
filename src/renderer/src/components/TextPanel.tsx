@@ -14,6 +14,7 @@ import {
   textScale,
   usedFonts
 } from '../../../shared/montage/text'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import { formatTime } from '../../../shared/timeline'
 import type { Project, TextPreset } from '../../../shared/types'
 import { activePreview } from '../preview/active'
@@ -24,20 +25,18 @@ import {
   duplicateTextById,
   fmtSec,
   importFonts,
-  insertTitleCard,
   removeText,
-  removeTitleCard,
   replaceFont,
   resetTextPosition,
   setSafeAreas,
   setText,
-  setTitleCardColor,
-  setTitleCardLength,
   useSafeAreas,
   useTextItem
 } from '../store/texts'
 import { layoutText } from '../text/draw'
 import { COMMON_FONTS, fontAvailable, fontGeneration, installedFonts, onFontsChanged } from '../text/fonts'
+import { addIntro, addOutro } from '../store/scenes'
+import { sceneDraft, SceneForm, SceneList, type SceneDraft } from './InsertedScenes'
 import { ScriptDialog, type ScriptDialogMode } from './ScriptDialog'
 import { TextFit } from './TextFit'
 import { TextRepeat } from './TextRepeat'
@@ -100,7 +99,7 @@ export function textsSummary(p: Project): string {
   const n = p.arrangement.texts?.length ?? 0
   const cards = p.arrangement.scenes.filter((s) => s.card).length
   const parts = [n ? `${n} text${n === 1 ? '' : 's'}` : 'No texts']
-  if (cards) parts.push(`${cards} title card${cards === 1 ? '' : 's'}`)
+  if (cards) parts.push(`${cards} inserted scene${cards === 1 ? '' : 's'}`)
   return parts.join(' · ')
 }
 
@@ -129,11 +128,9 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   const text = texts.find((t) => t.id === sel) ?? null
   const safe = useSafeAreas()
   const [dialog, setDialog] = useState<ScriptDialogMode | null>(null)
-  const [card, setCard] = useState<{ before: number; duration: number; color: string; text: string } | null>(null)
+  const [card, setCard] = useState<SceneDraft | null>(null)
   const [fontFail, setFontFail] = useState<string[]>([])
-  const cards = p.arrangement.scenes.map((s, i) => ({ s, i })).filter((c) => c.s.card)
   const missing = usedFonts(p.arrangement).filter((f) => !fontAvailable(f))
-  const contentScenes = p.arrangement.scenes.filter((s) => !s.card).length
 
   return (
     <div className="settings layers texts">
@@ -141,8 +138,18 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         <button onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
           Add title
         </button>
-        <button onClick={() => setCard({ before: 0, duration: 3, color: '#000000', text: '' })} title="Insert a full-screen card with a title as a scene of its own; the montage gets longer by its length">
-          Insert title card…
+        {quick && (
+          <>
+            <button onClick={() => addIntro()} title="Add an intro at the start: a title over the montage background (or black); the montage gets 3 s longer">
+              Add intro
+            </button>
+            <button onClick={() => addOutro()} title="Add an outro at the end: a closing text the montage fades into; the montage gets 3 s longer">
+              Add outro
+            </button>
+          </>
+        )}
+        <button onClick={() => setCard(sceneDraft(p))} title="Insert a scene of its own (title card, intro, outro, break or an empty scene to fill); the montage gets longer by its length">
+          Add scene…
         </button>
         {!quick && (
           <>
@@ -156,92 +163,9 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         )}
       </div>
 
-      {card && (
-        <div className="text-card-form">
-          <label className="field">
-            <span>Where</span>
-            <select value={card.before} title="Where the card goes; everything after it starts later" onChange={(e) => setCard({ ...card, before: Number(e.target.value) })}>
-              <option value={0}>At the start</option>
-              {p.arrangement.scenes.slice(1).map((s, i) => (
-                <option key={s.id} value={i + 1}>
-                  Before {s.card ? 'title card' : `scene ${p.arrangement.scenes.slice(0, i + 2).filter((x) => !x.card).length}`} ({formatTime(s.start)})
-                </option>
-              ))}
-              <option value={p.arrangement.scenes.length}>At the end</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Length</span>
-            <span className="row">
-              <input
-                type="number"
-                min={0.5}
-                max={30}
-                step={0.5}
-                value={card.duration}
-                title="Seconds the card shows, 0.5–30; the montage gets this much longer"
-                onChange={(e) => setCard({ ...card, duration: Math.max(0.5, Number(e.target.value) || 3) })} />
-              <span className="muted small">s</span>
-            </span>
-          </label>
-          <label className="field">
-            <span>Background</span>
-            <input type="color" value={card.color} title="Colour of the card behind its text" onChange={(e) => setCard({ ...card, color: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Text</span>
-            <input type="text" value={card.text} placeholder="Title" title="Text shown on the card; it can be styled afterwards like any title" onChange={(e) => setCard({ ...card, text: e.target.value })} />
-          </label>
-          <p className="hint">The montage gets {fmtSec(card.duration)} longer; what comes after the card starts later. Undo removes it again.</p>
-          <div className="row">
-            <button
-              className="primary"
-              title="Insert the card into the montage (Undo removes it again)"
-              onClick={() => {
-                insertTitleCard(card.before, card.duration, card.color, card.text)
-                setCard(null)
-              }}
-            >
-              Insert
-            </button>
-            <button title="Close without inserting a card" onClick={() => setCard(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {card && <SceneForm project={p} draft={card} onDraft={setCard} onClose={() => setCard(null)} quick={quick} />}
 
-      {cards.length > 0 && (
-        <>
-          <h4>Title cards</h4>
-          <ul className="card-list">
-            {cards.map(({ s, i }) => (
-              <li key={s.id}>
-                <span className="layer-name">
-                  {i === 0 ? 'At the start' : i === p.arrangement.scenes.length - 1 ? 'At the end' : `At ${formatTime(s.start)}`}
-                </span>
-                <input type="color" aria-label="Card background" title="Colour of this card behind its text" value={s.card!.color} onChange={(e) => setTitleCardColor(s.id, e.target.value)} />
-                <input
-                  type="number"
-                  aria-label="Card length (seconds)"
-                  title="Seconds this card shows (0.5 or more); what comes after moves with it"
-                  min={0.5}
-                  step={0.5}
-                  value={sec(s.duration)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    if (v > 0) setTitleCardLength(s.id, v)
-                  }}
-                />
-                <span className="muted small">s</span>
-                <button className="danger" disabled={contentScenes === 0} onClick={() => removeTitleCard(s.id, s.duration)} title={contentScenes === 0 ? 'Not available while the montage has no scenes besides title cards' : 'Removes the card and its text; what came after moves back'}>
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <SceneList project={p} quick={quick} />
 
       {missing.map((f) => (
         <MissingFont key={f} family={f} />
@@ -473,7 +397,12 @@ function TextInspector({
   const several = scenes.filter((s) => !s.card).length > 1
   let sceneNo = 0
   scenes.forEach((s) => {
-    if (s.card) return void scopeOptions.push({ value: `scene|${s.id}`, label: `Title card at ${formatTime(s.start)}` })
+    if (s.card) {
+      const name = `${insertedLabel(s)} at ${formatTime(s.start)}`
+      scopeOptions.push({ value: `scene|${s.id}`, label: s.panels.length ? `${name} (whole frame)` : name })
+      for (const sp of [...s.panels].sort((x, y) => x.index - y.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${name}, panel ${sp.index + 1}` })
+      return
+    }
     const n = ++sceneNo
     if (several) scopeOptions.push({ value: `scene|${s.id}`, label: `Scene ${n} (whole frame)` })
     ;[...s.panels]

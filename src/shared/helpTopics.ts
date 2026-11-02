@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
 
 
 export interface HelpSection {
@@ -107,7 +107,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         points: [
           '🔀 Randomize shuffles the order of the media.',
           'Click, Ctrl+click or Shift+click to select items; Remove takes them out of the project (the files stay on disk).',
-          'Titles adds a title over the montage or inserts a title card.',
+          'Titles adds a title over the montage, an intro or outro (Add intro, Add outro), or another scene of its own (Add scene…).',
           'More options holds overlays, filters and transitions, sound levels, and exporting several videos at once.',
           '"Est. export" next to Export shows how long the export will take on this computer.'
         ]
@@ -321,6 +321,35 @@ export const HELP_TOPICS: HelpTopic[] = [
     related: ['effects', 'overlays-titles', 'protection']
   },
   {
+    id: 'scenes',
+    title: 'Intros, outros and scenes',
+    summary: 'Scenes of your own between the generated ones: intros, outros, breaks, title cards and empty scenes with panels.',
+    keywords: ['intro', 'outro', 'break', 'title card', 'card', 'insert scene', 'add scene', 'empty scene', 'opening', 'ending', 'credits'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Adding a scene',
+        steps: [
+          'In Titles, Add intro puts a title at the start (after any intros already there) and Add outro a closing text at the end. Each adds 3 seconds.',
+          'Add scene… chooses the kind (Title card, Intro, Outro, Break or Empty scene), where it goes, its length, colour, text and panels.',
+          'In Advanced Mode, right-click a scene in the timeline’s Scenes row for Add scene before or after.'
+        ]
+      },
+      {
+        heading: 'Editing inserted scenes',
+        points: [
+          'Titles (Advanced: Titles & text) → Inserted scenes lists them: change the colour or length (what comes after moves), give the scene panels, Arrange them in the preview, or Remove it with its texts.',
+          'Panels of an inserted scene start empty: drop media from Media on a panel in the preview, or use the panel’s card. They are never reshuffled or regenerated.',
+          'Intros, outros, breaks and empty scenes show the montage background (Effects → Background); without one they show their colour. Title cards keep their own colour. A scene can have a background of its own in Advanced Mode.',
+          'Intros and outros fade in through black from the scene before them; change it under Scene transitions for that scene.',
+          'Texts that repeat "every N scenes" count only the generated scenes, not inserted ones.',
+          'Montage Maker 1.2 shows inserted scenes with their colour.'
+        ]
+      }
+    ],
+    related: ['overlays-titles', 'backgrounds', 'advanced-editing']
+  },
+  {
     id: 'overlays-titles',
     title: 'Overlays, titles and scripts',
     summary: 'Animated presets, pictures and shapes over the video, titles, title cards, scripts and subtitles.',
@@ -343,7 +372,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Add title puts a title over the montage, starting at the playhead.',
           'On the preview: T+ (Add text), then click for a text box there or drag to draw one, in the panel clicked or over the whole picture; or "Add text here" on the card after clicking the picture. Double-click a selected text (or press Enter) to type its words in place: Enter adds a line, Ctrl+Enter or clicking elsewhere keeps them, Esc cancels.',
           'Dragging a text on the preview snaps it to the centre lines and edges of the picture or its panel, the safe areas and other texts (thin lines show where); hold Alt to place it freely. With the text selected and the preview focused: arrow keys nudge it by 1 pixel (Shift: 10), Delete removes it, Ctrl+] / Ctrl+[ bring it forward or send it backward (with Shift: to the front or back). The Text panel has Left, Top, Width and Height, Reset position, and the same order buttons.',
-          'Insert title card… adds a card of its own; the montage gets longer by its length.',
+          'Add scene… adds a title card, an intro, an outro, a break or an empty scene of its own; the montage gets longer by its length (see Intros, outros and scenes).',
           'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
           'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'
         ]
@@ -355,7 +384,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       }
     ],
-    related: ['effects', 'advanced-editing', 'export']
+    related: ['scenes', 'effects', 'advanced-editing', 'export']
   },
   {
     id: 'export',

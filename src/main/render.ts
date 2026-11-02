@@ -1129,7 +1129,8 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     ctx.produced.add(name)
     presetMpf += (l.box.w * l.box.h * presetLoopFrames(l.layer.preset, F)) / 1e6
   }
-  const content = arrangement.scenes.filter((x) => !x.card)
+  // Inserted scenes with panels of their own count like scenes (plan §6).
+  const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
   return {
     label: ctx.label,
     W,
@@ -1269,7 +1270,7 @@ export async function sampleBatch(
   const finalEnc = await formatEncoder(fmt, plan.encoder)
   const px = (W * H) / 1e6
   const lanePx = sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
-  const content = arrangement.scenes.filter((x) => !x.card)
+  const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
   const workload: BatchWorkload = {
     label: 'sample',
     W,

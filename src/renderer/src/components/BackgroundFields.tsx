@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { BackgroundRule, BgEnd, BgFit, BgItem, BgItemOverride, BgSource, BgUnit } from '../../../shared/montage/background'
 import { effectiveArrangement, effectiveAt, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Scene } from '../../../shared/montage/model'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import { isProtectedPath, protectedId } from '../../../shared/library'
 import { formatTime } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
@@ -73,7 +74,7 @@ function useMediaState(p: Project): (id: string) => { item?: MediaItem; problem:
 }
 
 const sceneName = (p: Project, s: Scene): string => {
-  if (s.card) return s.card.template === 'intro' ? 'Intro' : s.card.template === 'outro' ? 'Outro' : 'Inserted scene'
+  if (s.card) return insertedLabel(s)
   let n = 0
   for (const x of p.arrangement.scenes) {
     if (!x.card) n++
@@ -100,7 +101,9 @@ export function BackgroundCard({ project: p, level, scene, compact, saved, onSav
   const where = level === 'project' || !scene ? 'montage' : sceneName(p, scene).toLowerCase()
   const label = `Background (${where})`
   const coalesce = `fx:${level === 'project' || !scene ? 'project' : `scene:${scene.id}`}:background`
-  const card = !!scene?.card && level === 'scene'
+  // Title cards (made before B7) keep their own colour; scenes added since inherit the montage background.
+  const card = !!scene?.card && !scene.card.inherit && level === 'scene'
+  const inheriting = !!scene?.card?.inherit && level === 'scene'
   const effective = effectiveAt<BackgroundRule>(r, 'background', level === 'scene' ? scene : undefined)
   const inherited = level === 'scene' ? effectiveAt<BackgroundRule>(r, 'background') : undefined
   return (
@@ -140,7 +143,8 @@ export function BackgroundCard({ project: p, level, scene, compact, saved, onSav
           />
         )}
       </ScopeCard>
-      {card && <p className="hint small">An inserted scene shows its own colour unless it gets a background here; the montage background doesn’t reach it.</p>}
+      {card && <p className="hint small">A title card shows its own colour unless it gets a background here; the montage background doesn’t reach it.</p>}
+      {inheriting && <p className="hint small">Without a montage background this scene shows its own colour ({scene?.card?.color ?? '#000000'}).</p>}
     </div>
   )
 }

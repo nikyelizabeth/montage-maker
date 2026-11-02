@@ -145,6 +145,12 @@ export interface TitleCard {
   color: string
   /** What the scene was made as (labels and help). */
   template?: 'intro' | 'outro' | 'break'
+  /**
+   * Shows the montage background when the scene has no background of its own (scenes added from
+   * this build on; title cards made before keep their colour). Without a montage background, or in
+   * builds that don't read it, the scene shows `color`.
+   */
+  inherit?: boolean
   /** Phase E: a scene the app owns (kept and preserved; nothing reads it yet). */
   owner?: { by: 'app'; entitlement: string; lock: ('remove' | 'move' | 'edit')[] }
 }

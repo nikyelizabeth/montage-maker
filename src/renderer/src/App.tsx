@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
+import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
 import {
@@ -1040,10 +1041,10 @@ export default function App(): React.JSX.Element {
   let sceneNo = 0
   const sceneStrip = project.arrangement.scenes.map((s) => ({
     id: s.id,
-    label: s.card ? 'Title card' : `Scene ${++sceneNo}`,
+    label: s.card ? insertedLabel(s) : `Scene ${++sceneNo}`,
     start: s.start,
     duration: s.duration,
-    layout: s.card ? `background ${s.card.color}` : layoutLabel(s.layout, outW, outH)
+    layout: s.card && !s.panels.length ? (s.card.inherit ? 'no panels' : `background ${s.card.color}`) : layoutLabel(s.layout, outW, outH)
   }))
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 

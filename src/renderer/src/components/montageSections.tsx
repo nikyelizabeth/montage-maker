@@ -220,7 +220,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Titles & text',
       summary: textsSummary(p),
       warnings: textWarnings(p),
-      info: 'Titles over the montage, title cards inserted as scenes of their own (the montage gets longer), and scripts or subtitles shown block by block. Fonts can be installed ones or imported files.',
+      info: 'Titles over the montage, scenes of their own (intros, outros, breaks, title cards and empty scenes; the montage gets longer), and scripts or subtitles shown block by block. Fonts can be installed ones or imported files.',
       body: <TextPanel project={p} presets={ctx.textPresets} onPresets={ctx.onTextPresets} />,
       open: { quick: false, advanced: false }
     },
