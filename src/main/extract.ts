@@ -26,7 +26,6 @@ import {
   parseOptions,
   pickVariant,
   redact,
-  refererFor,
   resumeStartOk,
   safeBase,
   segmentIv,
@@ -39,7 +38,8 @@ import {
 import { describeFailure, parseCompat, retryDelay, retryable, rulesFor, sniffMedia, statusCode, typeDecision, type Compat, type CompatRules, type FailureCode } from '../shared/extractCompat'
 import type { ExtractProgress, JobSummary, LibraryOutput, UnitStatus } from '../shared/jobs'
 import type { MediaSelection } from '../shared/pageMedia'
-import { extractCompatMode, extractionSession, onBrowserLock, setConnectGuard, setMediaHandler, setRequestGuard } from './browser'
+import { extractCompatMode, extractionSession, onBrowserLock, setMediaHandler, setRequestGuard } from './browser'
+import { extractFetch, forgetJob, initExtractNet, resetExtractNet, wasRefused } from './extractNet'
 import { runFfmpeg, probeMedia, type ProbeInfo } from './ffmpeg'
 import { addConvertJob, cancelJob, jobBrief, jobsLoaded, notifyJobs, pauseJob, referencedPaths, registerExternalJobs, resumeJob, watchJobs } from './jobs'
 import { keyring } from './keyring'
@@ -131,12 +131,6 @@ const rulesOf = (job: XJob): CompatRules => rulesFor(job.compat)
 const note = (u: Unit | undefined, text: string): void => {
   if (u && u.tried.length < 12 && u.tried[u.tried.length - 1] !== text) u.tried.push(text)
 }
-/** Connections that ended at a local address (a name that changed its answer after it was checked). */
-let rebinds = 0
-/** Each response with the count when its request started: a later change means a private peer answered (events arrive just after the head, so reads check again). */
-const marks = new WeakMap<Response, number>()
-const rebound = (res: Response): boolean => rebinds !== (marks.get(res) ?? rebinds)
-
 const jobs: XJob[] = []
 const STAGING_MARK = '.mm-extract-staging'
 let hooks: ExtractHooks | null = null
@@ -194,41 +188,28 @@ async function checkTarget(url: string): Promise<URL> {
   return f.url
 }
 
-/**
- * Called by the Browser session for every connection a page-less request (an extraction request or one of its redirects)
- * made, with the address the connection really went to. A name can answer differently between the check and the connect
- * (DNS rebinding): if the real peer is private the request fails at the next read and nothing is kept. (Electron delivers this
- * event just after the response head, so the one GET itself cannot be prevented, only its use; pinning is not available.)
- */
-function connected(_url: string, ip: string): void {
-  if (!allowPrivate() && isPrivateAddress(ip)) rebinds++
-}
-
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
     const t = setTimeout(resolve, ms)
     signal.addEventListener('abort', () => (clearTimeout(t), reject(new DOMException('stopped', 'AbortError'))), { once: true })
   })
 
-/** One attempt through the Browser session; redirects are followed by the network stack and each hop passes the session's request guard. */
+/**
+ * One attempt through the extraction transport (`extractNet.ts`): the address-pinning proxy when the request goes direct, the
+ * system proxy otherwise. Redirects are followed by the network stack; each hop passes the request guard, gets its own cookies.
+ */
 async function requestOnce(job: XJob, url: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
-  const ses = extractionSession()
-  if (!ses) throw new Fail('locked')
+  if (!extractionSession()) throw new Fail('locked')
   await checkTarget(url)
-  const h = { ...headers }
-  const ref = refererFor(job.page, url)
-  if (ref) h['Referer'] = ref
   const ctl = new AbortController()
   const onAbort = (): void => ctl.abort()
   signal.addEventListener('abort', onAbort, { once: true })
   let timedOut = false
   const timer = setTimeout(() => ((timedOut = true), ctl.abort()), rulesOf(job).headerMs)
-  const before = rebinds
   try {
-    const res = await ses.fetch(url, { headers: h, credentials: 'include', signal: ctl.signal })
+    const res = await extractFetch(job.id, job.page, url, headers, ctl.signal)
     ck(signal)
-    marks.set(res, before)
-    if (rebound(res)) {
+    if (res.headers.get('x-mm-refused')) {
       await res.body?.cancel().catch(() => {})
       throw new Fail('local-address')
     }
@@ -240,6 +221,7 @@ async function requestOnce(job: XJob, url: string, headers: Record<string, strin
   } catch (e) {
     if (signal.aborted) throw e
     if (e instanceof Fail) throw e
+    if (wasRefused(url)) throw new Fail('local-address')
     throw new Fail(timedOut ? 'timeout' : 'unreachable')
   } finally {
     clearTimeout(timer)
@@ -262,7 +244,7 @@ async function request(job: XJob, url: string, headers: Record<string, string>, 
 }
 
 /** One read that gives up when nothing arrives for `ms`. */
-function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, ms: number, res: Response): Promise<ReadableStreamReadResult<Uint8Array>> {
+function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, ms: number, _res: Response): Promise<ReadableStreamReadResult<Uint8Array>> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => {
       void reader.cancel().catch(() => {})
@@ -271,10 +253,7 @@ function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, ms: number, 
     reader.read().then(
       (r) => {
         clearTimeout(t)
-        if (rebound(res)) {
-          void reader.cancel().catch(() => {})
-          reject(new Fail('local-address'))
-        } else resolve(r)
+        resolve(r)
       },
       (e) => (clearTimeout(t), reject(e))
     )
@@ -286,16 +265,17 @@ async function readCapped(res: Response, max: number, signal: AbortSignal, stall
   let n = 0
   const reader = res.body?.getReader()
   if (!reader) return Buffer.alloc(0)
-  for (;;) {
-    const { done, value } = await readChunk(reader, stallMs, res)
-    ck(signal)
-    if (done) break
-    n += value.length
-    if (n > max) {
-      await reader.cancel().catch(() => {})
-      throw new Fail('too-big', 'The website sent more data than expected, so it was stopped.')
+  try {
+    for (;;) {
+      const { done, value } = await readChunk(reader, stallMs, res)
+      ck(signal)
+      if (done) break
+      n += value.length
+      if (n > max) throw new Fail('too-big', 'The website sent more data than expected, so it was stopped.')
+      parts.push(Buffer.from(value))
     }
-    parts.push(Buffer.from(value))
+  } finally {
+    void reader.cancel().catch(() => {})
   }
   return Buffer.concat(parts)
 }
@@ -357,9 +337,9 @@ async function downloadFile(job: XJob, u: Unit, signal: AbortSignal): Promise<'s
   }
   if (!u.name) u.name = fileNameFor({ url: u.url, title: u.item.title, mime: ct, disposition: res.headers.get('content-disposition') ?? undefined, kind: u.item.kind })
   const fh = await open(u.part, offset > 0 ? 'a' : 'w')
+  const reader = res.body?.getReader()
   try {
     if (offset === 0) u.bytes = 0
-    const reader = res.body?.getReader()
     if (!reader) throw new Fail('unreachable')
     let first = offset === 0
     for (;;) {
@@ -388,6 +368,8 @@ async function downloadFile(job: XJob, u: Unit, signal: AbortSignal): Promise<'s
     }
     if (u.total && u.bytes < u.total) throw new Fail('truncated')
   } finally {
+    // Whatever ended the loop (pause, cancel, error), the connection behind the body is released now.
+    void reader?.cancel().catch(() => {})
     await fh.close()
   }
   return 'ok'
@@ -848,6 +830,7 @@ function remove(ids: string[]): number {
     if (!j || live(j) || j.status === 'paused') continue
     jobs.splice(jobs.indexOf(j), 1)
     forgetSource(j.lib?.sourceKey)
+    forgetJob(j.id)
     void dropStaging(j)
     n++
   }
@@ -871,6 +854,7 @@ function archive(ids: string[], on: boolean): number {
 
 /** The Browser locked: downloads stop at once (their requests are aborted) and carry on when it unlocks. */
 function browserEvent(e: 'locked' | 'forgot' | 'unlocked'): void {
+  if (e !== 'unlocked') resetExtractNet()
   if (e === 'unlocked') {
     for (const j of jobs) if (j.status === 'paused' && j.lockPaused === 'browser') resume(j.id)
     return
@@ -1073,7 +1057,7 @@ export function initExtract(h: ExtractHooks): void {
   watchJobs(checkConverts)
   onBrowserLock(browserEvent)
   setRequestGuard((url) => checkTarget(url).then(() => true, () => false))
-  setConnectGuard(connected)
+  initExtractNet({ guard: (url) => checkTarget(url).then(() => true, () => false), allowPrivate })
   // Once the saved jobs are loaded, staging that no job needs (a crash or kill during a download) is removed.
   let lastSweep = 0
   watchJobs(() => {

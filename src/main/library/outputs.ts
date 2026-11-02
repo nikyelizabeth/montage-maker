@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { LibraryOutput, LibraryOutputChoice } from '../../shared/jobs'
-import { contentDomain, isProtectedPath, protectedId, protectedPath, type Asset, type AssetSource } from '../../shared/library'
+import { contentDomain, isProtectedPath, protectedId, protectedPath, sourceFromPage, type Asset, type AssetSource } from '../../shared/library'
 import { keyring } from '../keyring'
 import { workRoot } from '../work'
 import { outputStaging, reopenOutputStaging } from './access'
@@ -100,7 +100,8 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
     got.push(f)
     // Only items this delivery made: an exact copy the Library already had keeps what it has.
     if (source && !a.source && Date.parse(a.importedAt) >= since) {
-      a.source = source
+      // A record saved by an older version may hold an unredacted path: clean it again on the way in.
+      a.source = sourceFromPage(source.page, source.title ?? '', source.at) ?? undefined
       changedAreas.add(out.domain)
     }
     refs[f] = a.storage.type === 'object' && a.storage.encrypted ? protectedPath(a) : (assetPath(s, a) ?? f)

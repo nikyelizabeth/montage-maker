@@ -8,6 +8,7 @@
  * so nothing inside it can appear in search, favourites, recent items or All media.
  */
 import { COLOR_VERSION, type ColorInfo } from './color'
+import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
 
 export type DomainKind = 'library' | 'folder' | 'project'
@@ -219,7 +220,7 @@ export type AssetOrigin = 'import' | 'export' | 'convert' | 'split' | 'download'
 
 /**
  * Where a downloaded item came from: the page it was on, as an address without credentials, query or
- * fragment (those can carry signed tokens), plus the page's title. Kept in the item's own index, so a
+ * fragment and with token-like path segments replaced by "…" (`redactUrl`), plus the page's title. Kept in the item's own index, so a
  * protected folder keeps it encrypted.
  */
 export interface AssetSource {
@@ -230,14 +231,8 @@ export interface AssetSource {
 
 /** A safe provenance record for a page address and title, or null when the address is not a web page. */
 export function sourceFromPage(pageUrl: string, pageTitle: string, at = new Date().toISOString()): AssetSource | null {
-  let u: URL
-  try {
-    u = new URL(pageUrl)
-  } catch {
-    return null
-  }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-  const page = `${u.protocol}//${u.host}${u.pathname}`.slice(0, 300)
+  const page = redactedPageAddress(pageUrl)
+  if (!page) return null
   const title = Array.from(pageTitle, (c) => (c < ' ' || c === '\u007f' ? ' ' : c))
     .join('')
     .replace(/\s+/g, ' ')
@@ -256,7 +251,7 @@ export const sourceAfterTransfer = (source: AssetSource | undefined, toDomain: s
 export const persistableSource = (domain: string | null): boolean => domain === null
 
 /** One line for tooltips: "Downloaded from <page> (<title>)". */
-export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${s.page}${s.title ? ` (${s.title})` : ''}` : '')
+export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${redactedPageAddress(s.page) ?? s.page}${s.title ? ` (${s.title})` : ''}` : '')
 
 export interface Asset {
   /** Stable for the life of the asset; projects and collections refer to this. */

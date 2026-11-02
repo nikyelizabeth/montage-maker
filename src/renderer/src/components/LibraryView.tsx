@@ -21,6 +21,7 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
+import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
@@ -432,7 +433,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             onSelect: async () => {
               const a = sel()[0]
               if (!a) return
-              const page = await askText('Page address it came from (empty removes the source; the part after ? or # is never kept)', a.source?.page ?? '')
+              const page = await askText('Page address it came from. Only the site and a shortened path are kept: the part after ? or #, and long or token-like parts of the path (shown as …), are never stored. Empty removes the source.', a.source ? (redactedPageAddress(a.source.page) ?? '') : '')
               if (page === null) return
               const title = page.trim() ? await askText('Page title (optional)', a.source?.title ?? '') : ''
               if (title === null) return
