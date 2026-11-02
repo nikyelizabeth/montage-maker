@@ -11,6 +11,8 @@ export interface EditorReplication {
   setViews(n: number): void
   /** The current state, for a view that just opened or asked to resync (null before anything was loaded). */
   snapshot(): ReplicaMessage | null
+  /** The revision last published (what a view's intent must have been computed on). */
+  rev(): number
   stop(): void
 }
 
@@ -31,6 +33,7 @@ export function startReplication(send: (m: ReplicaMessage) => void): EditorRepli
       views = n
     },
     snapshot: () => publisher.snapshot(),
+    rev: () => publisher.revision,
     stop: off
   }
 }

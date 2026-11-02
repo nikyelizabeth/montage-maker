@@ -18,6 +18,19 @@ export function registerReplicaRelay(): void {
     const role = registry.roleOf(to)
     if (role === 'workspace' || role === 'monitor') sendTo(to, 'replica:message', msg)
   })
+  // A view's intent to the editor alone, tagged with the sender id (never trusted from the payload).
+  guardedOn('replica:intent', (e, intent) => {
+    const role = registry.roleOf(e.sender.id)
+    if (role === 'workspace' || role === 'monitor') broadcast('replica:intent', { from: e.sender.id, intent })
+  })
+  // The editor's answer to one view's intent.
+  guardedOn('replica:resultTo', (e, arg) => {
+    if (registry.roleOf(e.sender.id) !== 'editor') return
+    const { to, result } = (arg ?? {}) as { to?: unknown; result?: unknown }
+    if (typeof to !== 'number') return
+    const role = registry.roleOf(to)
+    if (role === 'workspace' || role === 'monitor') sendTo(to, 'replica:result', result)
+  })
   // A view to the editor: "send me a snapshot" (the editor learns which view asked from the sender id).
   guardedOn('replica:request', (e) => {
     const role = registry.roleOf(e.sender.id)

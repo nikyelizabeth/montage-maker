@@ -111,6 +111,13 @@ test('replication: views get the editor’s messages, and may only ask for a sna
   assert.equal(deliveryOf('replica:views'), 'editor')
   assert.equal(r.refusal(from(3), 'replica:request', 'send'), null)
   assert.equal(r.refusal(from(4), 'replica:request', 'send'), null)
+  // D3.3b: intents go view to editor only; results and mutating channels stay out of a view's reach.
+  assert.equal(deliveryOf('replica:intent'), 'editor')
+  assert.equal(deliveryOf('replica:result'), 'views')
+  assert.equal(r.refusal(from(3), 'replica:intent', 'send'), null)
+  assert.ok(r.refusal(from(2), 'replica:intent', 'send'), 'the worker cannot send intents')
+  assert.ok(r.refusal(from(3), 'replica:resultTo', 'send'), 'a view cannot answer intents')
+  assert.ok(r.refusal(from(3), 'session:set', 'invoke') && r.refusal(from(3), 'project:save', 'invoke'), 'mutating channels stay editor-only')
   assert.ok(r.refusal(from(3), 'replica:publish', 'send'), 'a view cannot publish')
   assert.ok(r.refusal(from(3), 'replica:snapshotTo', 'send'))
   assert.ok(r.refusal(from(2), 'replica:request', 'send'), 'nor can the worker')

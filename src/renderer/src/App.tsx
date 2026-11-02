@@ -99,6 +99,7 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
 import { unloadProtectedMedia } from './util'
 

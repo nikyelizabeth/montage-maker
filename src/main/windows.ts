@@ -29,6 +29,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'replica:message': 'views',
   'replica:views': 'editor',
   'replica:resync': 'editor',
+  'replica:intent': 'editor',
+  'replica:result': 'views',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
@@ -46,8 +48,8 @@ export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>()
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
 
-/** Messages a view may send: only the request for a snapshot of the project. */
-export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request'])
+/** Messages a view may send: a request for a snapshot, and edit/undo/redo intents (the editor decides; D3.3b). */
+export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'replica:intent'])
 
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true

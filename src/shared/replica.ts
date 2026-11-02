@@ -68,6 +68,11 @@ export class Publisher {
     return { kind: 'delta', rev: ++this.rev, base, patches: changed ? [...(patches as Patch[])] : [], meta }
   }
 
+  /** The revision last published. */
+  get revision(): number {
+    return this.rev
+  }
+
   /** The current state for a window that just opened or asked to resync; no revision is used up. */
   snapshot(): ReplicaMessage | null {
     return this.last ? { kind: 'snapshot', rev: this.rev, state: this.last } : null
