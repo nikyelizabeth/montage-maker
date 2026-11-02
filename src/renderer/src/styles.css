@@ -2790,6 +2790,70 @@ input.narrow {
   white-space: normal;
   max-width: 60%;
 }
+/* Scene-layout editing (spec §22): panel rectangles and handles; editor only, never in exports. */
+.layout-edit-layer {
+  background: rgba(0, 0, 0, 0.25);
+}
+.layout-box {
+  position: absolute;
+  box-sizing: border-box;
+  cursor: move;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.layout-box:hover {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+.layout-box.sel {
+  z-index: 1;
+  box-shadow: inset 0 0 0 2px var(--accent-2), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  background: rgba(255, 255, 255, 0.08);
+}
+.layout-box-no {
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.layout-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  box-sizing: border-box;
+  background: var(--accent-2);
+  border: 1px solid rgba(0, 0, 0, 0.7);
+}
+.layout-handle.tl { left: 0; top: 0; cursor: nwse-resize; }
+.layout-handle.t { left: 50%; top: 0; cursor: ns-resize; }
+.layout-handle.tr { left: 100%; top: 0; cursor: nesw-resize; }
+.layout-handle.r { left: 100%; top: 50%; cursor: ew-resize; }
+.layout-handle.br { left: 100%; top: 100%; cursor: nwse-resize; }
+.layout-handle.b { left: 50%; top: 100%; cursor: ns-resize; }
+.layout-handle.bl { left: 0; top: 100%; cursor: nesw-resize; }
+.layout-handle.l { left: 0; top: 50%; cursor: ew-resize; }
+.layout-edit-bar {
+  flex-wrap: wrap;
+  white-space: normal;
+  justify-content: center;
+  z-index: 2;
+}
+.layout-edit-bar.top {
+  top: 8px;
+  bottom: auto;
+}
+.layout-edit-note {
+  top: 8px;
+}
+.layout-edit-bar.top ~ .layout-edit-note {
+  top: auto;
+  bottom: 8px;
+}
 .panel-outline.mirror {
   box-shadow: inset 0 0 0 1.5px var(--accent-2);
   opacity: 0.7;

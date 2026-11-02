@@ -14,6 +14,7 @@ import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dr
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { useFraming } from './Framing'
+import { useLayoutEdit } from './LayoutEdit'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
 
@@ -114,6 +115,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const F = Math.floor(time * fps + 1e-6)
   const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media])
   const framing = useFraming(p, F, media, actions.mediaProblem)
+  const layoutEdit = useLayoutEdit(p, F)
 
   // Outline of the selected clips' panels (only while they're on screen; a few at most).
   const keys = sel.keys
@@ -371,6 +373,12 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
           {framing.note}
         </div>
       )}
+      {layoutEdit.view}
+      {layoutEdit.note && !layoutEdit.active && (
+        <div className="preview-badge" role="status" onPointerDown={() => layoutEdit.clearNote()}>
+          {layoutEdit.note}
+        </div>
+      )}
     </>
   )
 
@@ -459,6 +467,14 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             </button>
             <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
               Scene layout <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : sceneName(p, hit.sceneIndex).toLowerCase()})</span>
+            </button>
+            <button
+              title="Move and resize this scene's panels right here in the preview: drag a panel, or its edges and corners. A built-in layout becomes a custom one for this scene only. Esc or Done leaves."
+              onClick={() => {
+                if (layoutEdit.start(hit.scene.id)) setCard(null)
+              }}
+            >
+              Edit layout here <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : 'this scene'})</span>
             </button>
             <button
               aria-expanded={replacing}
@@ -587,5 +603,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active }
+  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active }
 }

@@ -10,7 +10,8 @@ import type { DynamicLook } from './filters'
 export type LayoutRef =
   | { kind: 'auto-grid'; count: Layout }
   | { kind: 'grid'; cols: number; rows: number }
-  | { kind: 'custom'; rects: Rect[]; design?: Design; template?: string }
+  | { kind: 'custom'; rects: Rect[]; design?: Design; template?: string; base?: LayoutRef }
+// `base`: set on a scene's layout edited in the preview (spec §22): the layout it started as, for Reset.
 
 /** Normalized rectangle: 0..1 of the output frame. */
 export interface Rect {

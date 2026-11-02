@@ -264,6 +264,7 @@ export function useFraming(p: Project, frame: number, media: Map<string, MediaIt
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onLostPointerCapture={up}
       onKeyDown={key}
       onDoubleClick={(e) => e.stopPropagation()}
       onBlur={(e) => {

@@ -16,6 +16,7 @@ import type { Budget } from '../../../shared/perf'
 import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type AutoLayout, type FitMode, type LayoutPreset, type RenderSettings } from '../../../shared/types'
 import { InfoTip } from './InfoTip'
 import { LayoutDesigner } from './LayoutDesigner'
+import { requestLayoutEdit } from '../store/sceneLayout'
 
 interface Props {
   settings: RenderSettings
@@ -85,6 +86,14 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
   const toggleTemplate = (id: string): void =>
     setAuto({ templates: auto.templates.includes(id) ? auto.templates.filter((t) => t !== id) : [...auto.templates, id] })
   const customCount = cols * rows
+  const editInPreview = (
+    <button
+      onClick={() => requestLayoutEdit()}
+      title="Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a custom one for that scene only (the choice here stays as it is)."
+    >
+      Edit in preview
+    </button>
+  )
 
   return (
     <div className="layout-panel">
@@ -157,6 +166,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
             <button onClick={() => setDesigning(true)} title="Draw your own layout: drag dividers, merge cells, reorder panels">
               Design…
             </button>
+            {editInPreview}
           </div>
         </>
       ) : (
@@ -237,6 +247,10 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
             any allowed layout has panels, the last scene uses a plain grid of that many panels instead of showing empty ones. Change one scene's layout from the
             Scenes row of the Advanced Mode timeline.
           </p>
+          <div className="field">
+            <span>This scene</span>
+            {editInPreview}
+          </div>
         </>
       )}
 
