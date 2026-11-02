@@ -3947,6 +3947,15 @@ input.narrow {
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
 }
+.mixer-panel.windowed {
+  position: static;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .mixer-panel > header {
   position: sticky;
   top: -10px;

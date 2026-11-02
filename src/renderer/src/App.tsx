@@ -1,6 +1,8 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
+import type { PerformanceSettings } from '../../shared/perf'
+import type { UiPresets } from '../../shared/uiSync'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
@@ -103,41 +105,18 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { forgetCapture } from './preview/capture'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
+import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './store/renderEdits'
+import { Detached } from './components/PopOut'
+import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
-const SETTING_LABELS: Record<string, string> = {
-  photoDuration: 'photo length',
-  gifUseNatural: 'GIF length',
-  gifDuration: 'GIF length',
-  gifMinDuration: 'GIF minimum length',
-  videoUseNatural: 'video length',
-  videoDuration: 'video length',
-  layout: 'layout',
-  template: 'layout',
-  autoLayout: 'automatic layout',
-  gutter: 'gap',
-  background: 'background',
-  letterbox: 'bars',
-  panelTiming: 'panel timing',
-  unevenMode: 'uneven panels',
-  videoEnd: 'video end',
-  lengthMode: 'video length mode',
-  loopAudio: 'music loop',
-  audioFadeOut: 'music fade-out',
-  filterMode: 'filter',
-  alternateFilters: 'alternating filters',
-  resolution: 'resolution',
-  fps: 'frame rate',
-  fitMode: 'framing',
-  shuffleEachRender: 'batch shuffle',
-  batchCount: 'number of videos',
-  quality: 'quality',
-  format: 'export format'
-}
+/** Stable empty list (the shared UI state compares by identity). */
+const NO_PRESETS: never[] = []
+
 
 interface AssignRequest {
   ids: string[]
@@ -589,12 +568,7 @@ export default function App(): React.JSX.Element {
     patchSettings({ render: project.render })
   }, [project.render, doc.ready, patchSettings])
 
-  const updateRender = useCallback((patch: Partial<RenderSettings>) => {
-    const keys = Object.keys(patch)
-    store.edit(`Change ${keys.length === 1 ? (SETTING_LABELS[keys[0]] ?? keys[0]) : 'settings'}`, (d) => Object.assign(d.render, patch), {
-      coalesce: `render:${keys.join(',')}`
-    })
-  }, [])
+  const updateRender = editRender
 
   const loadProject = useCallback(
     ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
@@ -668,17 +642,10 @@ export default function App(): React.JSX.Element {
     if (prev && prev !== id) void window.api.project.forget(prev)
   }, [doc.protection])
 
-  const updatePanel = useCallback((i: number, patch: Partial<PanelConfig>) => {
-    store.edit(`Change panel ${i + 1}`, (d) => Object.assign(d.panels[i], patch), { coalesce: `panel:${i}:${Object.keys(patch).join(',')}` })
-  }, [])
+  const updatePanel = editPanel
 
-  const setMedia = useCallback((label: string, fn: (list: MediaItem[]) => MediaItem[], opts?: store.EditOptions) => {
-    const next = fn(store.getState().project.media)
-    store.edit(label, (d) => void (d.media = castDraft(next)), opts)
-  }, [])
-  const setAudio = useCallback((label: string, next: AudioTrack[]) => {
-    store.edit(label, (d) => void (d.audio = castDraft(next)))
-  }, [])
+  const setMedia = editMedia
+  const setAudio = editAudio
 
   // Scan results arrive in pages; each page is appended in one state update.
   useEffect(() => {
@@ -1093,6 +1060,108 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
+  // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
+  const uiRun = useRef<(name: string, args: unknown) => void>(() => {})
+  uiRun.current = (name, args) => {
+    const a = (args ?? {}) as Record<string, unknown>
+    const ids = Array.isArray(args) ? (args as string[]) : []
+    switch (name) {
+      case 'import':
+        void importPaths(a['paths'] as string[], a['recursive'] !== false)
+        break
+      case 'assign':
+        setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })
+        break
+      case 'addToPanel':
+        openPanelAdd(a['panel'] as number, a['ids'] ? { ids: a['ids'] as string[] } : {})
+        break
+      case 'relink':
+        void startRelink(ids)
+        break
+      case 'fromLibrary':
+        setPicker(
+          args === 'music'
+            ? {
+                title: 'Add to music',
+                multiple: true,
+                accept: (x) => !!x.src && (x.kind === 'audio' || (x.kind === 'video' && !!x.hasAudio)),
+                onPick: (assets) => {
+                  setPicker(null)
+                  addAssets(assets, 'music')
+                },
+                onCancel: () => setPicker(null)
+              }
+            : {
+                title: 'Add to project',
+                multiple: true,
+                accept: (x) => x.kind !== 'audio' && !!x.src,
+                onPick: (assets) => {
+                  setPicker(null)
+                  addAssets(assets, 'media')
+                },
+                onCancel: () => setPicker(null)
+              }
+        )
+        break
+      case 'cancelScan':
+        if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
+        break
+      case 'reroll':
+        if (store.getState().project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) break
+        store.regenerate('Reshuffle panels', true)
+        break
+      case 'export':
+        setRendering({ details: false })
+        break
+      case 'performance':
+        if (settingsRef.current) updateSettings({ ...settingsRef.current, performance: args as PerformanceSettings })
+        break
+      case 'jobOutputs':
+        if (a['use'] === true) void useJobOutputs(a['id'] as string)
+        else void addJobOutputs(a['id'] as string)
+        break
+      case 'openPerformance':
+        setShowPerf(true)
+        break
+      case 'openSplit':
+        setView('split')
+        void openSplitFile(args as string)
+        break
+      case 'presets': {
+        const list = a['list'] as never[]
+        if (a['kind'] === 'layout') patchSettings({ layoutPresets: list })
+        else if (a['kind'] === 'layer') patchSettings({ layerPresets: list })
+        else if (a['kind'] === 'text') patchSettings({ textPresets: list })
+        else if (a['kind'] === 'filter') patchSettings({ filterPresets: list })
+        break
+      }
+    }
+  }
+  const uiSync = useRef<UiSync | null>(null)
+  useEffect(() => {
+    const ui = startUiSync({ run: (n, a) => uiRun.current(n, a), setScenes: setSelectedScenes, setPanel: setSelectedPanel })
+    uiSync.current = ui
+    const offViews = window.api.replica.onViews((n) => ui.setViews(n))
+    const offResync = window.api.replica.onResync((id) => ui.snapshotTo(id))
+    return () => {
+      offViews()
+      offResync()
+      ui.stop()
+      uiSync.current = null
+    }
+  }, [])
+  const presetLists = useMemo(
+    () => ({ layout: settings?.layoutPresets ?? NO_PRESETS, layer: settings?.layerPresets ?? NO_PRESETS, text: settings?.textPresets ?? NO_PRESETS, filter: settings?.filterPresets ?? NO_PRESETS }),
+    [settings?.layoutPresets, settings?.layerPresets, settings?.textPresets, settings?.filterPresets]
+  ) as UiPresets
+  useEffect(() => uiSync.current?.set({ scenes: selectedScenes }), [selectedScenes])
+  useEffect(() => uiSync.current?.set({ panel: selectedPanel }), [selectedPanel])
+  useEffect(() => uiSync.current?.set({ presets: presetLists }), [presetLists])
+  useEffect(() => uiSync.current?.set({ scan }), [scan])
+  useEffect(() => uiSync.current?.set({ jobs }), [jobs])
+  useEffect(() => uiSync.current?.set({ performance: settings?.performance ?? null }), [settings?.performance])
+
   if (!security) return <div className="loading">Loading…</div>
   const displayName = profile?.displayName ?? FALLBACK_NAME
   const gateView =
@@ -1319,7 +1388,7 @@ export default function App(): React.JSX.Element {
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
         mixerOpen={mixerOpen}
-        onMixer={() => setMixerOpen(!mixerOpen)}
+        onMixer={() => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen))}
         exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
@@ -1392,7 +1461,8 @@ export default function App(): React.JSX.Element {
         ) : (
           <BrowserView />
         ))}
-      {view === 'jobs' && (
+      {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
+      {view === 'jobs' && !detached.includes('jobs') && (
         <JobsPanel
           jobs={jobs}
           performance={settings.performance}
@@ -1446,7 +1516,7 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
-      {view === 'montage' && !projectLock && mixerOpen && <MixerPanel />}
+      {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>

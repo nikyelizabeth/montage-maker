@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
+import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
 import { archiveView, bulkTargets, finishedInList } from '../../../shared/jobCleanup'
 import { shortDuration, timeRange } from './ExportEstimate'
@@ -335,6 +336,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
     <div className="jobs-panel">
       <div className="jobs-toolbar">
         <h2>Jobs</h2>
+        <PopOutButton id="jobs" label="Jobs" />
         <label title="Same setting as in Performance…. Applies to jobs added from now on.">
           Performance
           <select

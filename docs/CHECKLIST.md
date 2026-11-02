@@ -53,6 +53,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] D3.3a Publisher/replica/`rev` protocol (no UI)
   - [x] D3.3b View-mode bootstrap, intents, undo/redo intents
   - [x] D3.4 Pop-out UI (Timeline view; other panels deferred), layout persistence, Dock all/Reset
+  - [x] D3.6 Pop-out for Properties, Media/Music, Mixer, Jobs and each large section (Preview and Library tools still open)
   - [x] D3.5 Panel monitors (Panel content mode; crop-of-final deferred), then `qa-engineer` (no blockers left)
 - [x] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock (design `docs/spec/2026-11-02-d4-browser-design.md`; deferred: pop-out Browser window, history viewer, per-site permission prompts)
 - [ ] D5 Remembered sessions and optional saved passwords

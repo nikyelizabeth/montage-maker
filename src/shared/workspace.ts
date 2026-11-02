@@ -10,10 +10,55 @@ export type PanelId = (typeof PANELS)[number]
 export const isPanel = (v: unknown): v is PanelId => typeof v === 'string' && (PANELS as readonly string[]).includes(v)
 
 /** Panels whose window content exists in the renderer (`ViewApp`); the others have no pop-out button yet. */
-export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser']
+export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser', 'library', 'properties', 'mixer', 'jobs']
+
+/**
+ * Large sub-sections of a panel that can be popped out on their own (D3.6). A section id is the `SectionDef.id` the panel
+ * already renders (`montageSections`). Generic: a window is a panel plus an optional section of it.
+ */
+export const PANEL_SECTIONS: Readonly<Record<PanelId, readonly string[]>> = {
+  library: ['media', 'music'],
+  preview: [],
+  timeline: [],
+  properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch'],
+  mixer: [],
+  jobs: [],
+  browser: []
+}
+
+/** The identity of one window: a panel (`properties`) or one section of it (`properties:sound`). */
+export type WindowKey = string
+
+export const isSection = (panel: PanelId, v: unknown): v is string => typeof v === 'string' && PANEL_SECTIONS[panel].includes(v)
+
+export const windowKey = (panel: PanelId, section?: string): WindowKey => (section ? `${panel}:${section}` : panel)
+
+/** `properties:sound` -> {panel, section}; anything that is not a known panel/section pair is null. */
+export function parseKey(key: unknown): { panel: PanelId; section?: string } | null {
+  if (typeof key !== 'string') return null
+  const i = key.indexOf(':')
+  const panel = i < 0 ? key : key.slice(0, i)
+  if (!isPanel(panel)) return null
+  if (i < 0) return { panel }
+  const section = key.slice(i + 1)
+  return isSection(panel, section) ? { panel, section } : null
+}
+
+/**
+ * Whether opening `key` is allowed given the windows already open. A section of a panel that is open as a whole is
+ * refused (it is already in that window); opening a whole panel is allowed and `absorbed` lists the section windows
+ * that then close, since their content is part of the panel window.
+ */
+export function openRule(open: readonly WindowKey[], key: WindowKey): { allowed: boolean; focus?: WindowKey; absorbed: WindowKey[] } {
+  if (open.includes(key)) return { allowed: false, focus: key, absorbed: [] }
+  const k = parseKey(key)
+  if (!k) return { allowed: false, absorbed: [] }
+  if (k.section) return open.includes(k.panel) ? { allowed: false, focus: k.panel, absorbed: [] } : { allowed: true, absorbed: [] }
+  return { allowed: true, absorbed: open.filter((o) => parseKey(o)?.panel === k.panel && o !== key) }
+}
 
 export const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
-  library: 'Library',
+  library: 'Media and music',
   preview: 'Preview',
   timeline: 'Timeline',
   properties: 'Properties',
@@ -38,6 +83,8 @@ export interface Area {
 /** What is remembered per open workspace window. No project names or paths, ever. */
 export interface SavedWindow {
   panel: PanelId
+  /** One section of the panel (D3.6); absent for the whole panel. */
+  section?: string
   bounds: Rect
   maximized: boolean
   displayId: number | null
@@ -77,7 +124,7 @@ export function clampBounds(b: Rect, areas: readonly Area[], preferred?: number 
 
 /** The file's content for the given windows (a small JSON document; nothing identifying a project). */
 export function serializeLayout(windows: readonly SavedWindow[]): string {
-  return JSON.stringify({ version: 1, windows: windows.map((w) => ({ panel: w.panel, bounds: w.bounds, maximized: w.maximized, displayId: w.displayId })) }, null, 2)
+  return JSON.stringify({ version: 1, windows: windows.map((w) => ({ panel: w.panel, ...(w.section ? { section: w.section } : {}), bounds: w.bounds, maximized: w.maximized, displayId: w.displayId })) }, null, 2)
 }
 
 /** Reads `windows.json`; anything unexpected is dropped (one window per panel, known panels, finite numbers). */
@@ -94,10 +141,14 @@ export function parseLayout(text: string): SavedWindow[] {
   for (const e of list) {
     const o = (e ?? {}) as Record<string, unknown>
     const b = (o['bounds'] ?? {}) as Record<string, unknown>
-    if (!isPanel(o['panel']) || out.some((w) => w.panel === o['panel'])) continue
+    if (!isPanel(o['panel'])) continue
+    const section = isSection(o['panel'], o['section']) ? o['section'] : undefined
+    if (o['section'] !== undefined && !section) continue
+    if (out.some((w) => w.panel === o['panel'] && w.section === section)) continue
     if (!finite(b['x']) || !finite(b['y']) || !finite(b['width']) || !finite(b['height'])) continue
     out.push({
       panel: o['panel'],
+      ...(section ? { section } : {}),
       bounds: { x: Math.round(b['x']), y: Math.round(b['y']), width: Math.round(b['width']), height: Math.round(b['height']) },
       maximized: o['maximized'] === true,
       displayId: finite(o['displayId']) ? o['displayId'] : null
@@ -121,40 +172,46 @@ export const mayRestore = (s: LayoutSession): boolean => s.remember && s.project
 /** `windows.json` is written (on a clean exit or when cleared) only outside decoy and locked sessions. */
 export const mayWrite = (s: Pick<LayoutSession, 'decoy' | 'locked'>): boolean => !s.decoy && !s.locked
 
-/** The windows open now and their bounds; one entry per panel, in memory (the file is written on clean exit). */
+/** The windows open now and their bounds; one entry per panel or section, in memory (the file is written on clean exit). */
 export class OpenPanels {
-  private readonly saved = new Map<PanelId, SavedWindow>()
+  private readonly saved = new Map<WindowKey, SavedWindow>()
 
-  has(p: PanelId): boolean {
-    return this.saved.has(p)
+  has(key: WindowKey): boolean {
+    return this.saved.has(key)
   }
 
-  /** False when the panel already has a window (one window per panel). */
+  /** False when that panel/section already has a window. */
   open(w: SavedWindow): boolean {
-    if (this.saved.has(w.panel)) return false
-    this.saved.set(w.panel, w)
+    const key = windowKey(w.panel, w.section)
+    if (this.saved.has(key)) return false
+    this.saved.set(key, w)
     return true
   }
 
-  update(p: PanelId, patch: Partial<Omit<SavedWindow, 'panel'>>): void {
-    const w = this.saved.get(p)
-    if (w) this.saved.set(p, { ...w, ...patch })
+  update(key: WindowKey, patch: Partial<Omit<SavedWindow, 'panel' | 'section'>>): void {
+    const w = this.saved.get(key)
+    if (w) this.saved.set(key, { ...w, ...patch })
   }
 
-  close(p: PanelId): void {
-    this.saved.delete(p)
+  close(key: WindowKey): void {
+    this.saved.delete(key)
   }
 
   clear(): void {
     this.saved.clear()
   }
 
-  /** Detached panels in the panel list's order (what the editor's placeholders show). */
-  detached(): PanelId[] {
-    return PANELS.filter((p) => this.saved.has(p))
+  /** Detached windows in the panel list's order, each panel before its sections (what the editor's placeholders show). */
+  detached(): WindowKey[] {
+    const out: WindowKey[] = []
+    for (const p of PANELS) {
+      if (this.saved.has(p)) out.push(p)
+      for (const s of PANEL_SECTIONS[p]) if (this.saved.has(windowKey(p, s))) out.push(windowKey(p, s))
+    }
+    return out
   }
 
   windows(): SavedWindow[] {
-    return this.detached().map((p) => this.saved.get(p)!)
+    return this.detached().map((k) => this.saved.get(k)!)
   }
 }

@@ -31,6 +31,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'replica:resync': 'editor',
   'replica:intent': 'editor',
   'replica:result': 'views',
+  // Shared UI state (D3.6): selection, clock, presets, jobs go to the editor's pop-outs; a view's intent reaches the editor alone.
+  'ui:message': 'views',
+  'ui:intent': 'editor',
   // Which panels are in windows: the editor's docked slots show a placeholder for them (D3.4).
   'workspace:state': 'editor',
   // Panel monitors (D3.5): the editor's clock and media urls go to the views; which monitors are open goes to the editor.
@@ -50,14 +53,55 @@ export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'e
  * (library and jobs reads, preview events, intents, lock). Mutating channels (`session:*`, `project:save*`,
  * `security:set*`) are editor-only and must never be listed here.
  */
+/**
+ * D3.6: what the panels in pop-out windows read and ask for through the main process. Reads, file/folder pickers (their
+ * dialogs open over the editor), and the job controls of the Jobs panel. Nothing here changes the project (the editor
+ * is the only window that does) or the app's settings, the Library, keys or protection.
+ */
+export const VIEW_READ_INVOKE: readonly string[] = [
+  'media:thumbnail',
+  'media:pickFiles',
+  'media:pickFolder',
+  'preview:peekProxy',
+  'layers:probe',
+  'fonts:pick',
+  'fonts:read',
+  'text:openScript',
+  'export:targets',
+  'estimate:run',
+  'perf:hardware',
+  'perf:preview',
+  'perf:status',
+  'shell:openPath',
+  'shell:showItem',
+  'library:playing',
+  'library:snapshot',
+  'jobs:list',
+  'jobs:problems',
+  'jobs:outputs',
+  'jobs:pause',
+  'jobs:resume',
+  'jobs:cancel',
+  'jobs:retry',
+  'jobs:remove',
+  'jobs:removeMany',
+  'jobs:archive',
+  'jobs:archiveAllFinished',
+  'jobs:clearArchive',
+  'jobs:deletePlan',
+  'jobs:deleteOutputs',
+  'jobs:continueOnCpu',
+  'jobs:changeOutputDir'
+]
+
 // The Browser's pop-out window drives it; browser.ts also checks the sender is the window that hosts it.
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds'])
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', ...VIEW_READ_INVOKE])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
 
 /** Messages a view may send: a request for a snapshot, and edit/undo/redo intents (the editor decides; D3.3b). */
-export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'replica:intent'])
+export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'replica:intent', 'ui:intent', 'ui:focusEditor'])
 
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true

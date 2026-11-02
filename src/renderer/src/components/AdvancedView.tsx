@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
-import { VIEW_READY, type PanelId } from '../../../shared/workspace'
+import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
+import { Detached, PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
 
 interface Props {
   /** Panels shown in windows of their own (their slot shows a placeholder). */
-  detached: readonly PanelId[]
+  detached: readonly WindowKey[]
   ctx: MontageCtx
   layout: ModeLayout
   onLayout: (patch: Partial<ModeLayout>) => void
@@ -43,11 +44,27 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
   const toggle = (id: string, open: boolean): void => onLayout({ sections: { ...layout.sections, [id]: open } })
   const hide = (r: Region, v: boolean): void => onLayout({ hidden: { ...layout.hidden, [r]: v } })
 
-  const section = (d: SectionDef): React.JSX.Element => (
-    <Section key={d.id} id={d.id} title={d.title} summary={d.summary} warnings={d.warnings} info={d.info} open={isOpen(d)} onToggle={(o) => toggle(d.id, o)}>
-      {d.body}
-    </Section>
-  )
+  // A section can be in a window of its own (D3.6); its slot then shows where it went.
+  const section = (d: SectionDef): React.JSX.Element => {
+    const panel = (Object.keys(PANEL_SECTIONS) as PanelId[]).find((p) => PANEL_SECTIONS[p].includes(d.id))
+    const key = panel ? windowKey(panel, d.id) : null
+    const away = key !== null && detached.includes(key)
+    return (
+      <Section
+        key={d.id}
+        id={d.id}
+        title={d.title}
+        summary={d.summary}
+        warnings={d.warnings}
+        info={d.info}
+        open={isOpen(d)}
+        onToggle={(o) => toggle(d.id, o)}
+        actions={key && !away ? <PopOutButton id={key} label={typeof d.title === 'string' ? d.title : d.id} /> : undefined}
+      >
+        {away && key ? <Detached id={key} what={typeof d.title === 'string' ? d.title : d.id} /> : d.body}
+      </Section>
+    )
+  }
 
   const splitter = (r: Region): React.JSX.Element => (
     <Splitter
@@ -67,14 +84,13 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
     const p = REGION_PANEL[r]
     return p && VIEW_READY.includes(p) ? p : undefined
   }
+  const whole = (r: Region): boolean => !!REGION_PANEL[r] && detached.includes(REGION_PANEL[r]!)
   const regionHead = (r: Region, extra?: React.ReactNode): React.JSX.Element => (
     <header className="region-head">
       <h2>{TITLES[r]}</h2>
       {extra}
       {panelOf(r) && (
-        <button className="icon-btn" aria-label={`Show ${TITLES[r]} in its own window`} title={`Show the ${TITLES[r]} panel in a window of its own`} onClick={() => void window.api.workspace.popOut(panelOf(r)!)}>
-          ⧉
-        </button>
+        <PopOutButton id={panelOf(r)!} label={TITLES[r]} />
       )}
       <button className="icon-btn" aria-label={`Hide ${TITLES[r]}`} title={`Hide the ${TITLES[r]} panel to give the other regions more room`} onClick={() => hide(r, true)}>
         {r === 'left' ? '⇤' : r === 'right' ? '⇥' : '⤓'}
@@ -121,8 +137,14 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
           <>
             {regionHead('left')}
             <div className="region-body">
-              {section(defs.media)}
-              {section(defs.music)}
+              {whole('left') ? (
+                <Detached id="library" what="Media and music" />
+              ) : (
+                <>
+                  {section(defs.media)}
+                  {section(defs.music)}
+                </>
+              )}
             </div>
           </>
         )}
@@ -142,15 +164,21 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
           <>
             {regionHead('right')}
             <div className="region-body">
-              {section(defs.clips)}
-              {section(defs.layers)}
-              {section(defs.text)}
-              {section(defs.layout)}
-              {section(defs.effects)}
-              {section(defs.sound)}
-              {section(defs.lengths)}
-              {section(defs.output)}
-              {section(defs.batch)}
+              {whole('right') ? (
+                <Detached id="properties" what="Properties" />
+              ) : (
+                <>
+                  {section(defs.clips)}
+                  {section(defs.layers)}
+                  {section(defs.text)}
+                  {section(defs.layout)}
+                  {section(defs.effects)}
+                  {section(defs.sound)}
+                  {section(defs.lengths)}
+                  {section(defs.output)}
+                  {section(defs.batch)}
+                </>
+              )}
             </div>
           </>
         )}
@@ -164,10 +192,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
             {regionHead('bottom')}
             <div className="region-body">
               {detached.includes('timeline') ? (
-                <div className="panel-detached">
-                  <span>Shown in a separate window.</span>
-                  <button onClick={() => void window.api.workspace.dock('timeline')}>Dock back</button>
-                </div>
+                <Detached id="timeline" what="The timeline" />
               ) : (
                 timeline
               )}

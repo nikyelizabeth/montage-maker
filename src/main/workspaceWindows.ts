@@ -10,18 +10,21 @@ import path from 'node:path'
 import {
   clampBounds,
   DEFAULT_SIZE,
-  isPanel,
   mayRestore,
   mayWrite,
   MIN_SIZE,
+  openRule,
   OpenPanels,
   PANEL_TITLES,
+  parseKey,
   parseLayout,
   serializeLayout,
+  windowKey,
   type Area,
   type PanelId,
   type Rect,
-  type SavedWindow
+  type SavedWindow,
+  type WindowKey
 } from '../shared/workspace'
 import { broadcast, createAppWindow } from './ipcGuard'
 
@@ -39,7 +42,7 @@ interface Hooks {
 
 let hooks: Hooks | null = null
 const open = new OpenPanels()
-const wins = new Map<PanelId, BrowserWindow>()
+const wins = new Map<WindowKey, BrowserWindow>()
 let restored = false
 let layoutSaved = false
 let file = ''
@@ -50,9 +53,9 @@ export function initWorkspaceWindows(h: Hooks): void {
   hooks = h
   file = path.join(app.getPath('userData'), 'windows.json')
   const reclamp = (): void => {
-    for (const [panel, w] of wins) {
+    for (const [key, w] of wins) {
       if (w.isDestroyed() || w.isMaximized() || w.isFullScreen()) continue
-      const fitted = clampBounds(w.getBounds(), areas(), open.windows().find((s) => s.panel === panel)?.displayId)
+      const fitted = clampBounds(w.getBounds(), areas(), open.windows().find((s) => windowKey(s.panel, s.section) === key)?.displayId)
       w.setBounds(fitted)
     }
   }
@@ -78,7 +81,8 @@ export const panelWindow = (p: PanelId): BrowserWindow | null => {
   return w && !w.isDestroyed() ? w : null
 }
 
-export const detachedPanels = (): PanelId[] => open.detached()
+/** Keys of the open windows: a panel (`properties`) or one section of it (`properties:sound`). */
+export const detachedPanels = (): WindowKey[] => open.detached()
 
 /** Where a new window goes: beside the editor's display, offset a little for each window already open. */
 function defaultBounds(): Rect {
@@ -90,22 +94,33 @@ function defaultBounds(): Rect {
   return clampBounds({ x: display.x + 60 + n, y: display.y + 80 + n, ...DEFAULT_SIZE }, list)
 }
 
-/** Opens (or focuses) the window for `panel`. At most one window per panel. */
-export function popOut(panel: unknown, from?: SavedWindow): boolean {
-  if (!hooks || !isPanel(panel)) return false
+/**
+ * Opens (or focuses) the window for a panel or one section of it (`key`: `properties` or `properties:sound`). At most one
+ * window per key; a whole panel absorbs the windows of its own sections, and a section of a panel that is already a
+ * window focuses that window instead.
+ */
+export function popOut(key: unknown, from?: SavedWindow): boolean {
+  const k = parseKey(key)
+  if (!hooks || !k || typeof key !== 'string') return false
   if (hooks.isLocked()) return false
-  const existing = wins.get(panel)
-  if (existing && !existing.isDestroyed()) {
-    existing.focus()
-    return true
+  const { panel, section } = k
+  const rule = openRule([...wins.keys()].filter((o) => wins.get(o) && !wins.get(o)!.isDestroyed()), key)
+  if (!rule.allowed) {
+    const w = rule.focus ? wins.get(rule.focus) : undefined
+    if (w && !w.isDestroyed()) {
+      w.focus()
+      return true
+    }
+    return false
   }
+  for (const a of rule.absorbed) wins.get(a)?.destroy()
   const bounds = from ? clampBounds(from.bounds, areas(), from.displayId) : defaultBounds()
   const w = createAppWindow('workspace', {
     ...bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     backgroundColor: '#0f1115',
-    title: `${PANEL_TITLES[panel]} · Montage Maker`,
+    title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · Montage Maker`,
     autoHideMenuBar: true,
     // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
     // visible when the editor is minimised, which matters on a second monitor.
@@ -116,8 +131,8 @@ export function popOut(panel: unknown, from?: SavedWindow): boolean {
       autoplayPolicy: 'no-user-gesture-required'
     }
   })
-  wins.set(panel, w)
-  open.open({ panel, bounds, maximized: from?.maximized ?? false, displayId: screen.getDisplayMatching(bounds).id })
+  wins.set(key, w)
+  open.open({ panel, ...(section ? { section } : {}), bounds, maximized: from?.maximized ?? false, displayId: screen.getDisplayMatching(bounds).id })
   w.on('page-title-updated', (e) => e.preventDefault())
   let timer: NodeJS.Timeout | null = null
   const remember = (): void => {
@@ -125,22 +140,22 @@ export function popOut(panel: unknown, from?: SavedWindow): boolean {
     timer = setTimeout(() => {
       if (w.isDestroyed()) return
       const maximized = w.isMaximized()
-      open.update(panel, { maximized, ...(maximized ? {} : { bounds: w.getBounds() }), displayId: screen.getDisplayMatching(w.getBounds()).id })
+      open.update(key, { maximized, ...(maximized ? {} : { bounds: w.getBounds() }), displayId: screen.getDisplayMatching(w.getBounds()).id })
     }, 250)
   }
   w.on('move', remember)
   w.on('resize', remember)
   w.on('closed', () => {
     if (timer) clearTimeout(timer)
-    if (wins.get(panel) === w) {
-      wins.delete(panel)
-      open.close(panel)
+    if (wins.get(key) === w) {
+      wins.delete(key)
+      open.close(key)
       if (panel === 'browser') hooks?.browserMoved?.()
       tell()
     }
   })
   if (from?.maximized) w.maximize()
-  const q = `view=${panel}`
+  const q = `view=${panel}${section ? `&section=${section}` : ''}`
   const dev = process.env['ELECTRON_RENDERER_URL']
   if (dev) void w.loadURL(`${dev.replace(/\/$/, '')}/?${q}`)
   else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { search: q })
@@ -150,9 +165,9 @@ export function popOut(panel: unknown, from?: SavedWindow): boolean {
 }
 
 /** Closing a workspace window docks the panel back: the editor holds all state, so nothing is lost. */
-export function dock(panel: unknown): boolean {
-  if (!isPanel(panel)) return false
-  const w = wins.get(panel)
+export function dock(key: unknown): boolean {
+  if (!parseKey(key) || typeof key !== 'string') return false
+  const w = wins.get(key)
   if (!w || w.isDestroyed()) return false
   w.close()
   return true
@@ -180,7 +195,7 @@ export async function projectLoaded(projectOpen: boolean): Promise<void> {
   restored = true
   if (!mayRestore(session(projectOpen))) return
   const saved = parseLayout(await fs.readFile(file, 'utf8').catch(() => ''))
-  for (const s of saved) popOut(s.panel, s)
+  for (const s of saved) popOut(windowKey(s.panel, s.section), s)
 }
 
 /** On a clean exit (before the windows are closed): writes `windows.json` unless locked or in a decoy session. */

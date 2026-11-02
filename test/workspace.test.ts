@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clampBounds, mayRestore, mayWrite, MIN_SIZE, OpenPanels, PANELS, parseLayout, serializeLayout, type Area, type SavedWindow } from '../src/shared/workspace'
+import { clampBounds, mayRestore, mayWrite, MIN_SIZE, openRule, OpenPanels, PANEL_SECTIONS, PANELS, parseKey, parseLayout, serializeLayout, windowKey, type Area, type SavedWindow } from '../src/shared/workspace'
 
 const left: Area = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
 const right: Area = { id: 2, workArea: { x: 1920, y: 0, width: 1280, height: 720 } }
@@ -67,4 +67,49 @@ test('main wiring: layout saved before windows close, never from the window mana
   const ww = readFileSync('src/main/workspaceWindows.ts', 'utf8')
   assert.match(ww, /createAppWindow\('workspace'/)
   assert.match(ww, /mayWrite\(session\(true\)\)/)
+})
+
+test('sections are windows too (D3.6): keys, one window per key, a whole panel absorbs its sections', () => {
+  assert.deepEqual(parseKey('properties:sound'), { panel: 'properties', section: 'sound' })
+  assert.deepEqual(parseKey('timeline'), { panel: 'timeline' })
+  assert.equal(parseKey('properties:nonsense'), null)
+  assert.equal(parseKey('timeline:clips'), null, 'a section belongs to its own panel')
+  assert.equal(parseKey('nonsense'), null)
+  assert.equal(parseKey(5), null)
+  assert.equal(windowKey('library', 'music'), 'library:music')
+  // every listed section is unique per panel and has a title
+  for (const p of PANELS) assert.equal(new Set(PANEL_SECTIONS[p]).size, PANEL_SECTIONS[p].length)
+  assert.deepEqual(openRule([], 'properties:sound'), { allowed: true, absorbed: [] })
+  assert.equal(openRule(['properties:sound'], 'properties:sound').focus, 'properties:sound')
+  assert.deepEqual(openRule(['properties'], 'properties:sound'), { allowed: false, focus: 'properties', absorbed: [] })
+  assert.deepEqual(openRule(['properties:sound', 'properties:text', 'library'], 'properties'), { allowed: true, absorbed: ['properties:sound', 'properties:text'] })
+  assert.equal(openRule([], 'bogus').allowed, false)
+
+  const o = new OpenPanels()
+  assert.equal(o.open(win('properties', { section: 'text' })), true)
+  assert.equal(o.open(win('properties', { section: 'text' })), false)
+  assert.equal(o.open(win('properties')), true, 'the panel and a section are different keys (main absorbs the section)')
+  o.open(win('library', { section: 'music' }))
+  assert.deepEqual(o.detached(), ['library:music', 'properties', 'properties:text'])
+  o.update('properties:text', { maximized: true })
+  assert.equal(o.windows().find((w) => w.section === 'text')?.maximized, true)
+  o.close('properties')
+  assert.deepEqual(o.detached(), ['library:music', 'properties:text'])
+})
+
+test('layout files keep sections and drop unknown ones', () => {
+  const list = [win('timeline'), win('properties', { section: 'sound' }), win('properties')]
+  const back = parseLayout(serializeLayout(list))
+  assert.deepEqual(back.map((w) => [w.panel, w.section]), [['timeline', undefined], ['properties', 'sound'], ['properties', undefined]])
+  const bad = parseLayout(JSON.stringify({ windows: [win('properties', { section: 'sound' }), win('properties', { section: 'sound' }), { ...win('timeline'), section: 'clips' }, { ...win('jobs'), section: 7 }] }))
+  assert.equal(bad.length, 1)
+  assert.ok(!/project|path|name/i.test(serializeLayout(list).replace(/"displayId"/g, '')))
+})
+
+test('main wiring: sections are windows with a section in the url; the window is made by the registry', () => {
+  const ww = readFileSync('src/main/workspaceWindows.ts', 'utf8')
+  assert.match(ww, /view=\$\{panel\}\$\{section \? `&section=\$\{section\}` : ''\}/)
+  assert.match(ww, /openRule\(/)
+  const ui = readFileSync('src/renderer/src/components/AdvancedView.tsx', 'utf8')
+  assert.match(ui, /PANEL_SECTIONS/)
 })

@@ -10,7 +10,7 @@ if (location.hash === '#text-worker') void import('./text/worker').then((m) => m
 else if (view === 'monitor') {
   const q = new URLSearchParams(location.search)
   void import('./MonitorApp').then((m) => m.mountMonitor(q.get('scene') ?? '', q.get('panel') ?? ''))
-} else if (view) void import('./ViewApp').then((m) => m.mountView(view))
+} else if (view) void import('./ViewApp').then((m) => m.mountView(view, new URLSearchParams(location.search).get('section') ?? undefined))
 else
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

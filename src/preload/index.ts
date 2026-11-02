@@ -3,6 +3,7 @@ import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
+import type { UiIntent, UiMessage } from '../shared/uiSync'
 import type { BrowserSnapshot } from '../shared/browser'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
@@ -405,6 +406,16 @@ const api = {
     onResult: (cb: (r: IntentResult) => void): (() => void) => listen('replica:result', cb),
     onResume: (cb: () => void): (() => void) => listen('power:resume', cb),
     onMessage: (cb: (m: ReplicaMessage) => void): (() => void) => listen('replica:message', cb)
+  },
+
+  /** Shared UI state for pop-out windows (D3.6): the editor publishes, a view reads and sends intents. */
+  ui: {
+    publish: (msg: UiMessage, except?: number): void => ipcRenderer.send('ui:publish', { msg, except }),
+    snapshotTo: (to: number, msg: UiMessage): void => ipcRenderer.send('ui:snapshotTo', { to, msg }),
+    onMessage: (cb: (m: UiMessage) => void): (() => void) => listen('ui:message', cb),
+    send: (intent: UiIntent): void => ipcRenderer.send('ui:intent', intent),
+    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
+    focusEditor: (): void => ipcRenderer.send('ui:focusEditor')
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

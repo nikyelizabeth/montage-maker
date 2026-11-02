@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
-import { isPanel, PANEL_TITLES, VIEW_READY } from '../../shared/workspace'
+import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../../shared/workspace'
 import { BrowserView } from './components/BrowserView'
 import { TimelineView } from './components/TimelineView'
+import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
+import { startViewUi, uiSet, useUi } from './store/viewUi'
 import './styles.css'
 
 /**
@@ -17,6 +19,7 @@ import './styles.css'
  */
 function TimelineBody(): React.JSX.Element | null {
   const shared = useShared()
+  const ui = useUi()
   const project = shared?.project
   const timeline = useMemo(
     () => (project ? montageTimeline(project.arrangement, project.media, project.render.audioMix?.autoCrossfade ?? 0) : null),
@@ -35,15 +38,44 @@ function TimelineBody(): React.JSX.Element | null {
     }))
   }, [project])
   if (!project || !timeline) return null
-  return <TimelineView project={project} timeline={timeline} editable scenes={scenes} />
+  return (
+    <TimelineView
+      project={project}
+      timeline={timeline}
+      editable
+      scenes={scenes}
+      selectedScenes={ui.scenes.filter((id) => scenes.some((s) => s.id === id))}
+      onSelectScenes={(ids) => uiSet('scenes', ids)}
+    />
+  )
 }
 
-function ViewApp({ panel }: { panel: string }): React.JSX.Element {
+function Body({ panel, section }: { panel: PanelId; section?: string }): React.JSX.Element | null {
+  switch (panel) {
+    case 'browser':
+      return <BrowserView />
+    case 'timeline':
+      return <TimelineBody />
+    case 'library':
+    case 'properties':
+      return <SectionsBody panel={panel} section={section} />
+    case 'mixer':
+      return <MixerBody />
+    case 'jobs':
+      return <JobsBody />
+    default:
+      return null
+  }
+}
+
+function ViewApp({ panel, section }: { panel: string; section?: string }): React.JSX.Element {
   const shared = useShared()
   useEffect(() => startViewMode(), [])
+  useEffect(() => startViewUi(), [])
   const known = isPanel(panel)
   const ready = known && VIEW_READY.includes(panel)
-  const title = known ? PANEL_TITLES[panel] : 'Panel'
+  const sec = known && isSection(panel, section) ? section : undefined
+  const title = known ? (sec ? sectionTitle(panel, sec) : PANEL_TITLES[panel]) : 'Panel'
   return (
     <div className="view-window" data-panel={panel}>
       <header className="region-head view-head">
@@ -63,15 +95,15 @@ function ViewApp({ panel }: { panel: string }): React.JSX.Element {
           Dock back
         </button>
       </header>
-      <div className="view-body">{panel === 'browser' ? <BrowserView /> : ready ? <TimelineBody /> : shared ? <p className="view-note">{title} cannot be shown in its own window yet.</p> : null}</div>
+      <div className="view-body">{ready ? (panel === 'browser' || shared ? <Body panel={panel} section={sec} /> : null) : shared ? <p className="view-note">{title} cannot be shown in its own window yet.</p> : null}</div>
     </div>
   )
 }
 
-export function mountView(panel: string): void {
+export function mountView(panel: string, section?: string): void {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <ViewApp panel={panel} />
+      <ViewApp panel={panel} {...(section ? { section } : {})} />
     </StrictMode>
   )
 }

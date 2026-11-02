@@ -134,7 +134,7 @@ export class ViewClient {
   edit(label: string, recipe: (d: Draft<Project>) => void, opts: { coalesce?: string } = {}): boolean {
     const s = this.replica.state
     if (!s || this.waiting) return false
-    const [, patches] = produceWithPatches(s.project, recipe)
+    const [, patches] = produceWithPatches(s.project, (d) => void recipe(d))
     if (!patches.length) return false
     this.io.sendIntent({ kind: 'edit', id: this.nextId++, baseRev: this.replica.rev, label, patches, ...(opts.coalesce ? { coalesce: opts.coalesce } : {}) })
     return true

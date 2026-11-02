@@ -1,0 +1,185 @@
+/**
+ * Editor-owned UI state that pop-out windows share (D3.6). The project itself replicates through `replica.ts`; this
+ * is everything else a panel in a window of its own needs from the editor: the clip/scene/panel selection, the preview
+ * clock and meters, the saved looks (presets), import progress and the job list. The editor stays authoritative:
+ * a view reads `UiState`, and changes it only by sending a `UiIntent` (a `set` of a view-writable key, or a named
+ * `cmd` from the closed `COMMANDS` list that the editor runs itself). Everything a view sends is untrusted and
+ * validated here. Pure: no Electron, no React.
+ */
+import type { JobSummary } from './jobs'
+import type { FilterPreset, LayerPreset, LayoutPreset, ScanProgress, TextPreset } from './types'
+import type { PerformanceSettings } from './perf'
+
+export interface UiSelection {
+  keys: string[]
+  anchor: string | null
+}
+
+/** The active preview as other windows see it (the editor's engine is the only one that plays). */
+export interface UiClock {
+  time: number
+  /** The clock's time at the moment of sending (state updates are throttled), extrapolated while playing. */
+  now: number
+  duration: number
+  fps: number
+  playing: boolean
+  buffering: boolean
+  preparing: { ready: number; total: number; failed: number }
+  flashing: boolean
+  loudnessKey: string | null
+  /** Meter peaks since the last message. */
+  levels: { music: number; panels: number; master: number; clipping: boolean; dropped: number }
+  /** Peak of each mixer channel a view asked for (`meters`). */
+  channels: Record<string, number>
+}
+
+export interface UiPresets {
+  layout: LayoutPreset[]
+  layer: LayerPreset[]
+  text: TextPreset[]
+  filter: FilterPreset[]
+}
+
+/** Loudness measurements the preview made (the editor measures; the Mixer shows them). */
+export interface UiLoudness {
+  running: boolean
+  error: string | null
+  measured: Record<string, number | null>
+}
+
+export interface UiState {
+  selection: UiSelection
+  /** Selected scenes (storyboard / timeline). */
+  scenes: string[]
+  /** The panel whose own settings are shown. */
+  panel: number
+  clock: UiClock | null
+  presets: UiPresets
+  scan: ScanProgress | null
+  jobs: JobSummary[]
+  /** How loud the preview plays on this computer (a listening setting, not part of any project). */
+  monitor: { db: number; mute: boolean }
+  loudness: UiLoudness
+  performance: PerformanceSettings | null
+}
+
+export const emptyUi = (): UiState => ({
+  selection: { keys: [], anchor: null },
+  scenes: [],
+  panel: 0,
+  clock: null,
+  presets: { layout: [], layer: [], text: [], filter: [] },
+  scan: null,
+  jobs: [],
+  monitor: { db: 0, mute: false },
+  loudness: { running: false, error: null, measured: {} },
+  performance: null
+})
+
+/** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */
+export type UiMessage = { kind: 'state'; patch: Partial<UiState> }
+
+/** Keys a view may write (the editor validates, applies and publishes the result). */
+export const UI_WRITABLE = ['selection', 'scenes', 'panel'] as const
+export type UiWritable = (typeof UI_WRITABLE)[number]
+
+export type UiIntent = { kind: 'set'; key: UiWritable; value: unknown } | { kind: 'cmd'; name: string; args?: unknown }
+
+const MAX_KEYS = 20_000
+const MAX_KEY_LEN = 200
+const MAX_PATHS = 20_000
+const MAX_PATH_LEN = 4096
+
+const strings = (v: unknown, max: number): string[] | null => {
+  if (!Array.isArray(v) || v.length > max) return null
+  for (const s of v) if (typeof s !== 'string' || s.length > MAX_KEY_LEN) return null
+  return v as string[]
+}
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1_000_000
+
+/** A writable key's value if it is well formed, else null. */
+export function parseSet(key: unknown, value: unknown): { key: UiWritable; value: UiState[UiWritable] } | null {
+  if (key === 'selection') {
+    const o = (value ?? {}) as Record<string, unknown>
+    const keys = strings(o['keys'], MAX_KEYS)
+    const anchor = o['anchor']
+    if (!keys || !(anchor === null || (typeof anchor === 'string' && anchor.length <= MAX_KEY_LEN))) return null
+    return { key, value: { keys, anchor } }
+  }
+  if (key === 'scenes') {
+    const ids = strings(value, MAX_KEYS)
+    return ids ? { key, value: ids } : null
+  }
+  if (key === 'panel') return isInt(value) ? { key, value } : null
+  return null
+}
+
+/** Commands a view may ask the editor to run. Each parser returns the cleaned arguments or null (refused). */
+export const COMMANDS: Readonly<Record<string, (args: unknown) => unknown | null>> = {
+  // Transport: the editor's preview engine is the only one that plays.
+  seek: (a) => (typeof a === 'number' && Number.isFinite(a) && a >= 0 && a < 1e7 ? a : null),
+  play: () => ({}),
+  pause: () => ({}),
+  toggle: () => ({}),
+  step: (a) => (typeof a === 'number' && Number.isInteger(a) && Math.abs(a) <= 1000 ? a : null),
+  flash: (a) => (typeof a === 'boolean' ? a : null),
+  // Meter peaks cost the editor a read, so a view asks for them (and renews the ask) only while it shows meters.
+  meters: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    const ids = strings(o['ids'], 200)
+    return ids && typeof o['on'] === 'boolean' ? { on: o['on'], ids } : null
+  },
+  // Things only the editor can do (its dialogs, the import scan, the export dialog).
+  import: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    const paths = strings(o['paths'], MAX_PATHS)
+    if (!paths || paths.some((p) => p.length > MAX_PATH_LEN)) return null
+    return { paths: o['paths'], recursive: o['recursive'] !== false, music: o['music'] === true }
+  },
+  assign: (a) => strings(a, MAX_KEYS),
+  addToPanel: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    if (!isInt(o['panel'])) return null
+    const ids = o['ids'] === undefined ? undefined : strings(o['ids'], MAX_KEYS)
+    return ids === null ? null : { panel: o['panel'], ...(ids ? { ids } : {}) }
+  },
+  relink: (a) => strings(a, MAX_KEYS),
+  fromLibrary: (a) => (a === 'media' || a === 'music' ? a : null),
+  cancelScan: () => ({}),
+  monitor: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    return typeof o['db'] === 'number' && Number.isFinite(o['db']) && typeof o['mute'] === 'boolean' ? { db: o['db'], mute: o['mute'] } : null
+  },
+  performance: (a) => (a && typeof a === 'object' && !Array.isArray(a) ? a : null),
+  jobOutputs: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    return typeof o['id'] === 'string' && o['id'].length <= MAX_KEY_LEN ? { id: o['id'], use: o['use'] === true } : null
+  },
+  openPerformance: () => ({}),
+  openSplit: (a) => (typeof a === 'string' && a.length <= MAX_PATH_LEN ? a : null),
+  reroll: () => ({}),
+  export: () => ({}),
+  presets: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    if (!(o['kind'] === 'layout' || o['kind'] === 'layer' || o['kind'] === 'text' || o['kind'] === 'filter') || !Array.isArray(o['list']) || o['list'].length > 500) return null
+    return { kind: o['kind'], list: o['list'] }
+  },
+}
+
+/** A view's intent (untrusted) as something the editor may run, or null. */
+export function parseUiIntent(raw: unknown): UiIntent | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  if (r['kind'] === 'set') {
+    const s = parseSet(r['key'], r['value'])
+    return s ? { kind: 'set', key: s.key, value: s.value } : null
+  }
+  if (r['kind'] === 'cmd' && typeof r['name'] === 'string' && Object.prototype.hasOwnProperty.call(COMMANDS, r['name'])) {
+    const args = COMMANDS[r['name']]!(r['args'])
+    return args === null ? null : { kind: 'cmd', name: r['name'], args }
+  }
+  return null
+}
+
+/** Applies a patch to a view's copy of the state. */
+export const applyUi = (state: UiState, m: UiMessage): UiState => ({ ...state, ...m.patch })

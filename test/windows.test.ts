@@ -150,3 +150,18 @@ test('workspace channels are editor-only (D3.4)', () => {
   }
   assert.equal(deliveryOf('workspace:state'), 'editor')
 })
+
+test('shared UI state (D3.6): views read from the editor and send intents; the editor-only channels stay closed to them', () => {
+  const r = setup()
+  assert.equal(deliveryOf('ui:message'), 'views')
+  assert.equal(deliveryOf('ui:intent'), 'editor')
+  assert.equal(r.refusal(from(3), 'ui:intent', 'send'), null)
+  assert.equal(r.refusal(from(3), 'ui:focusEditor', 'send'), null)
+  assert.ok(r.refusal(from(4), 'ui:intent', 'send'), 'a monitor sends no intents')
+  assert.ok(r.refusal(from(2), 'ui:intent', 'send'), 'nor does the worker')
+  for (const ch of ['ui:publish', 'ui:snapshotTo']) assert.ok(r.refusal(from(3), ch, 'send'), `${ch}: a view cannot publish state`)
+  assert.equal(r.refusal(from(1), 'ui:publish', 'send'), null)
+  // What panels read and ask for is listed; project, settings, library, key and protection changes are not.
+  for (const ch of ['media:thumbnail', 'media:pickFiles', 'jobs:cancel', 'perf:hardware', 'library:snapshot']) assert.equal(r.refusal(from(3), ch, 'invoke'), null, ch)
+  for (const ch of ['session:set', 'project:save', 'settings:set', 'security:lock', 'library:op', 'library:protectLock', 'jobs:addRender', 'jobs:addConvert', 'scan:start', 'media:relink']) assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: editor only`)
+})
