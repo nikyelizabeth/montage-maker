@@ -1198,6 +1198,7 @@ export default function App(): React.JSX.Element {
     preview: (
       <PreviewPlayer
         project={project}
+        projectKey={doc.filePath}
         focus={focusPreview}
         onFocus={setFocusPreview}
         onPanelSettings={setSelectedPanel}

@@ -2410,16 +2410,39 @@ input.narrow {
   gap: 6px;
   min-width: 0;
 }
+/* The view is the area the picture may use; the stage inside it is sized in pixels by
+   PreviewPlayer (fit, or zoomed). Margin auto centres it and stays scrollable when larger. */
+.preview-view {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+.preview-view.panning,
+.preview-view.panning * {
+  cursor: grabbing;
+}
 .preview-stage {
   position: relative;
+  flex: none;
+  margin: auto;
   background: #000;
   border-radius: 6px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 16 / 9;
-  max-height: 60vh;
+}
+.zoom-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.zoom-readout {
+  min-width: 64px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .preview-canvas {
   display: block;
@@ -2462,9 +2485,6 @@ input.narrow {
 .preview-note {
   font-size: 11px;
 }
-.region.center .region-body > .preview .preview-stage {
-  max-height: none;
-}
 .preview.focus {
   position: fixed;
   inset: 50px 0 0 0;
@@ -2472,20 +2492,14 @@ input.narrow {
   padding: 12px;
   background: var(--bg);
 }
-.preview.focus .preview-stage {
+.preview.focus .preview-view,
+.preview:fullscreen .preview-view {
   flex: 1;
-  max-height: none;
-  aspect-ratio: auto;
   min-height: 0;
 }
 .preview:fullscreen {
   background: #000;
   padding: 8px;
-}
-.preview:fullscreen .preview-stage {
-  flex: 1;
-  max-height: none;
-  aspect-ratio: auto;
 }
 
 /* ---- Dialogs ---- */
