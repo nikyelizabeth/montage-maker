@@ -7,6 +7,7 @@ import {
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import { registerReplicaRelay } from './replicaRelay'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -1405,6 +1406,7 @@ app.whenReady().then(async () => {
     dropWanted(id)
   })
   registerIpc()
+  registerReplicaRelay()
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

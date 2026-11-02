@@ -23,6 +23,13 @@ export function onSessionEnd(fn: () => void): void {
   sessionEnd = fn
 }
 
+const isView = (role: WindowRole): boolean => role === 'workspace' || role === 'monitor'
+
+/** The editor learns how many view windows there are (it only publishes while there is one). */
+function tellViews(): void {
+  broadcast('replica:views', registry.windows('workspace').length + registry.windows('monitor').length)
+}
+
 /** Registered before it loads anything; new windows and navigation away from the app are refused. */
 export function createAppWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
   const w = new BrowserWindow(options)
@@ -31,7 +38,9 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
   w.once('closed', () => {
     for (const fn of gone) fn(id)
     registry.unregister(id)
+    if (isView(role)) tellViews()
   })
+  if (isView(role)) tellViews()
   // A view whose page dies or hangs is destroyed, never waited for (a hung view must not hold up locking).
   // The editor's own crash is handled by the app (it ends).
   if (role !== 'editor') {
@@ -61,6 +70,11 @@ export function closeViews(): void {
 /** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */
 export function broadcast(channel: string, ...args: unknown[]): void {
   for (const w of registry.targets(deliveryOf(channel))) if (!w.isDestroyed()) w.webContents.send(channel, ...args)
+}
+
+/** Sends to one registered window (never to anything unregistered). */
+export function sendTo(id: number, channel: string, ...args: unknown[]): void {
+  for (const w of registry.windows()) if (w.webContents.id === id && !w.isDestroyed()) w.webContents.send(channel, ...args)
 }
 
 function senderOf(e: IpcMainInvokeEvent | IpcMainEvent): Sender {

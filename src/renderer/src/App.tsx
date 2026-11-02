@@ -99,6 +99,7 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { startReplication } from './store/replication'
 import { unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
@@ -238,6 +239,21 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     void window.api.profile.get().then(setProfile)
+  }, [])
+
+  // Views (D3.3) follow the project through the main process; nothing is sent while there are none.
+  useEffect(() => {
+    const rep = startReplication((m) => window.api.replica.publish(m))
+    const offViews = window.api.replica.onViews((n) => rep.setViews(n))
+    const offResync = window.api.replica.onResync((viewId) => {
+      const m = rep.snapshot()
+      if (m) window.api.replica.snapshotTo(viewId, m)
+    })
+    return () => {
+      offViews()
+      offResync()
+      rep.stop()
+    }
   }, [])
 
   useEffect(() => {

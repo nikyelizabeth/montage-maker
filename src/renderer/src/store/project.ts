@@ -81,6 +81,7 @@ let savedId = 0
 /** Unsaved changes that aren't in the history (restored dirty session, cleared history). */
 let looseDirty = false
 const listeners = new Set<() => void>()
+const deltaListeners = new Set<(state: ProjectState, patches: Patch[] | null) => void>()
 
 const topId = (): number => past.at(-1)?.id ?? 0
 
@@ -91,7 +92,8 @@ function clearHistory(): void {
   savedId = 0
 }
 
-function emit(patch: Partial<ProjectState>): void {
+/** `patches` take the previous project to the new one; leave them out when `patch.project` replaces it wholesale. */
+function emit(patch: Partial<ProjectState>, patches?: Patch[]): void {
   state = {
     ...state,
     ...patch,
@@ -101,6 +103,7 @@ function emit(patch: Partial<ProjectState>): void {
     revision: state.revision + 1
   }
   for (const l of listeners) l()
+  for (const l of deltaListeners) l(state, patch.project ? (patches ?? null) : [])
 }
 
 function weigh(patches: Patch[]): number {
@@ -153,7 +156,7 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
     // Stored steps may point into what just changed; keep them valid by dropping them.
     if (patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
     if (!opts.silent) looseDirty = true
-    emit({ project: next })
+    emit({ project: next }, patches)
     return
   }
   const now = Date.now()
@@ -169,16 +172,17 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
   }
   future = []
   trimHistory()
-  emit({ project: next })
+  emit({ project: next }, patches)
 }
 
 function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
   const step = from.pop()
   if (!step) return
   try {
-    const project = applyPatches(state.project, pick(step))
+    const applied = pick(step)
+    const project = applyPatches(state.project, applied)
     to.push(step)
-    emit({ project })
+    emit({ project }, applied)
   } catch {
     // A patch no longer applies (shouldn't happen); start a clean history rather than corrupt the project.
     clearHistory()
@@ -195,7 +199,7 @@ export function cancelStep(key: string): boolean {
   if (!last || last.key !== key || future.length) return false
   past.pop()
   try {
-    emit({ project: applyPatches(state.project, last.inverse) })
+    emit({ project: applyPatches(state.project, last.inverse) }, last.inverse)
   } catch {
     clearHistory()
     emit({})
@@ -265,6 +269,15 @@ export function reshuffleEffects(scope: ReshuffleScope, label = 'Reshuffle effec
 }
 
 export const getState = (): ProjectState => state
+
+/**
+ * Like `subscribe`, but with how the project changed: the patches from the previous project to this one, `[]` when only
+ * the file path, name or labels changed, or null when the project was replaced (open, new, restore) and no patches exist.
+ */
+export function subscribeDelta(l: (state: ProjectState, patches: Patch[] | null) => void): () => void {
+  deltaListeners.add(l)
+  return () => deltaListeners.delete(l)
+}
 
 export function subscribe(l: () => void): () => void {
   listeners.add(l)

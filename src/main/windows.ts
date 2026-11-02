@@ -10,7 +10,7 @@
 export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'worker'
 
 /** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
-export type Delivery = 'editor' | 'all'
+export type Delivery = 'editor' | 'all' | 'views'
 
 /** Messages to windows (`webContents.send`). `all` = the editor and every view; never the hidden worker. */
 export const DELIVERY: Readonly<Record<string, Delivery>> = {
@@ -25,6 +25,10 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'project:locked': 'all',
   'power:suspend': 'all',
   'power:resume': 'all',
+  // Replication (D3.3): the editor publishes to the views; a view's request reaches the editor alone.
+  'replica:message': 'views',
+  'replica:views': 'editor',
+  'replica:resync': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
@@ -42,6 +46,9 @@ export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>()
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
 
+/** Messages a view may send: only the request for a snapshot of the project. */
+export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request'])
+
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true
   if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
@@ -51,6 +58,7 @@ export function mayInvoke(role: WindowRole | undefined, channel: string): boolea
 export function maySend(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true
   if (role === 'worker') return WORKER_SEND.has(channel)
+  if (role === 'workspace' || role === 'monitor') return VIEW_SEND.has(channel)
   return false
 }
 
@@ -107,11 +115,11 @@ export class WindowRegistry<W> {
     return [...this.byId.values()].filter((e) => !role || e.role === role).map((e) => e.win)
   }
 
-  /** Windows that get a message with this delivery (the editor first). */
+  /** Windows that get a message with this delivery (the editor first, unless it is for the views only). */
   targets(delivery: Delivery): W[] {
     const out: W[] = []
-    for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
-    if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
+    if (delivery !== 'views') for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
+    if (delivery === 'all' || delivery === 'views') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
     return out
   }
 

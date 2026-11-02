@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
+import type { ReplicaMessage } from '../shared/replica'
 import type {
   AppSettings,
   AudioTrack,
@@ -350,6 +351,16 @@ const api = {
     onTransferProgress: (cb: (p: TransferProgress) => void): (() => void) => listen('library:transferProgress', cb),
     onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
+  },
+
+  /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */
+  replica: {
+    publish: (m: ReplicaMessage): void => ipcRenderer.send('replica:publish', m),
+    snapshotTo: (to: number, msg: ReplicaMessage): void => ipcRenderer.send('replica:snapshotTo', { to, msg }),
+    onViews: (cb: (n: number) => void): (() => void) => listen('replica:views', cb),
+    onResync: (cb: (viewId: number) => void): (() => void) => listen('replica:resync', cb),
+    request: (): void => ipcRenderer.send('replica:request'),
+    onMessage: (cb: (m: ReplicaMessage) => void): (() => void) => listen('replica:message', cb)
   },
 
   openPath: (p: string): Promise<string> => ipcRenderer.invoke('shell:openPath', p),

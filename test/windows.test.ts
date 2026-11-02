@@ -102,3 +102,17 @@ test('only ipcGuard touches ipcMain, creates windows or sends to a window direct
     assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
   }
 })
+
+test('replication: views get the editor’s messages, and may only ask for a snapshot', () => {
+  const r = setup()
+  assert.equal(deliveryOf('replica:message'), 'views')
+  assert.deepEqual(r.targets('views'), ['timeline', 'monitor'], 'the editor does not get its own publication')
+  assert.equal(deliveryOf('replica:resync'), 'editor')
+  assert.equal(deliveryOf('replica:views'), 'editor')
+  assert.equal(r.refusal(from(3), 'replica:request', 'send'), null)
+  assert.equal(r.refusal(from(4), 'replica:request', 'send'), null)
+  assert.ok(r.refusal(from(3), 'replica:publish', 'send'), 'a view cannot publish')
+  assert.ok(r.refusal(from(3), 'replica:snapshotTo', 'send'))
+  assert.ok(r.refusal(from(2), 'replica:request', 'send'), 'nor can the worker')
+  assert.equal(r.refusal(from(1), 'replica:publish', 'send'), null)
+})
