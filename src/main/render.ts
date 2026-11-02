@@ -5,7 +5,8 @@ import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
 import { keyframeExpr, partSamples } from '../shared/parts'
@@ -759,18 +760,32 @@ export function defaultExportName(d = new Date()): string {
  * The final encoder for a format. MP4 H.264 is decided exactly as before; other formats use the job's
  * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1 has no CPU encoder).
  */
-async function formatEncoder(fmt: ExportFormat, planned: EncoderRef): Promise<EncoderRef> {
-  if (fmt.id === DEFAULT_FORMAT) return isBlocked(planned) ? CPU_ENCODER : planned
-  return pickFormatEncoder(fmt, planned, await formatTestsReady())
+async function formatEncoder(fmt: ExportFormat, planned: EncoderRef, resolution?: string): Promise<EncoderRef> {
+  if (fmt.id === DEFAULT_FORMAT) return fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution)
+  return fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, await formatTestsReady()), resolution)
 }
 
+/**
+ * A hardware encoder never gets a size it can't make (H.264 above 4,096 a side): the CPU makes it
+ * instead, rather than failing part-way and blocking the encoder for the session. The export dialog
+ * says so and asks before such an export is queued.
+ */
+export function fitEncoder(video: VideoCodecId, e: EncoderRef, resolution: string | undefined): EncoderRef {
+  if (e.kind === 'x264' || !resolution) return e
+  const [W, H] = parseResolution(resolution)
+  return Math.max(W, H) > encoderMaxSide(video, e.kind) && codecEncoders(video).includes('x264') ? CPU_ENCODER : e
+}
+
+/** The clip-segment (H.264) encoder for this montage's size. */
+const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
+
 /** The final encoder from the format tests run so far, without waiting for the rest (for estimates). */
-export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef): { encoder: EncoderRef; error?: string; provisional: boolean } {
-  if (fmt.id === DEFAULT_FORMAT) return { encoder: isBlocked(planned) ? CPU_ENCODER : planned, provisional: false }
+export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef, resolution?: string): { encoder: EncoderRef; error?: string; provisional: boolean } {
+  if (fmt.id === DEFAULT_FORMAT) return { encoder: fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution), provisional: false }
   const hw = getHardware()
   const provisional = !!hw.formatsTesting || !hw.formatTests
   try {
-    return { encoder: pickFormatEncoder(fmt, planned, hw.formatTests ?? []), provisional }
+    return { encoder: fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, hw.formatTests ?? []), resolution), provisional }
   } catch (err) {
     return { encoder: codecEncoders(fmt.video).includes('x264') ? CPU_ENCODER : planned, error: (err as Error).message, provisional }
   }
@@ -960,7 +975,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const montageFrames = Math.round(arrangement.duration * F)
   const cut = cutFor(montageFrames, F, range)
   const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
-  const segEnc = isBlocked(ctx.plan.segmentEncoder) ? CPU_ENCODER : ctx.plan.segmentEncoder
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
   const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, segmentCacheTag(segEnc), byId))
   const have = (file: string): boolean => {
     const name = path.basename(file)
@@ -1208,7 +1223,7 @@ export async function sampleBatch(
   const byId = new Map(project.media.map((m) => [m.id, m]))
   const index = arrangement.scenes.findIndex((x) => !x.card && x.panels.length > 0)
   if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
-  const segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  const segEnc = segmentEncoderFor(plan.segmentEncoder, s)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
   await mkdir(dirs.cache, { recursive: true })
   // The sample times clips and composition; a media background is left out (the estimate costs it from the plan).
@@ -1267,7 +1282,7 @@ export async function sampleBatch(
     }
     maxMpf = Math.max(maxMpf, m)
   }
-  const finalEnc = await formatEncoder(fmt, plan.encoder)
+  const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
   const px = (W * H) / 1e6
   const lanePx = sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
   const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
@@ -1481,7 +1496,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       cacheNames,
       produced: new Set(),
       plan,
-      finalEncoder: formatEncoderNow(fmt, plan.encoder).encoder,
+      finalEncoder: formatEncoderNow(fmt, plan.encoder, s.resolution).encoder,
       codecOf: codecs
     })
   }
@@ -1664,7 +1679,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     return bgPiecesToMake(plans, (p) => ready.has(p.key))
   }
 
-  let segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  let segEnc = segmentEncoderFor(plan.segmentEncoder, s)
   let scenes: ScenePlan[]
   let t0 = Date.now()
   try {
@@ -2027,7 +2042,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       )
     }
 
-    const finalEnc = await formatEncoder(fmt, plan.encoder)
+    const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
     hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
     t0 = Date.now()
     try {

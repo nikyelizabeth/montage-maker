@@ -7,7 +7,7 @@ import {
   draftFrom,
   folderNotes,
   folderProblem,
-  FPS_CHOICES,
+  fpsChoices,
   initialSetup,
   libraryPlan,
   SETUP_STEPS,
@@ -21,13 +21,13 @@ import {
   type SetupLibraryState,
   type SetupState
 } from '../../../shared/setup'
-import type { AppSettings, Resolution, SecurityState, UiPrefs } from '../../../shared/types'
+import type { AppSettings, SecurityState, UiPrefs } from '../../../shared/types'
 import { refreshLibrary, useLibrary } from '../store/library'
 import { Benchmark } from './PerformanceDialog'
 import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
-import { RESOLUTIONS } from './SettingsPanel'
+import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
 import { DisplayNameInput } from './HomePage'
 import { cleanDisplayName, displayNameProblem } from '../../../shared/profile'
@@ -581,20 +581,18 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                 <span className="muted small">{EXPORT_FORMATS.find((f) => f.id === draft.format)?.note}</span>
               </label>
               <div className="row">
-                <label className="field">
+                <div className="field">
                   <span>Resolution</span>
-                  <select value={draft.resolution} title="Starting picture size, in pixels, for new projects. The open project and existing projects keep theirs." onChange={(e) => set({ resolution: e.target.value as Resolution })}>
-                    {[...RESOLUTIONS, ...(RESOLUTIONS.some((r) => r.id === draft.resolution) ? [] : [{ id: draft.resolution, label: draft.resolution }])].map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <ResolutionPicker
+                    value={draft.resolution}
+                    title="Starting picture size, in pixels, for new projects (16:9, ultrawide, vertical, square or your own). The open project and existing projects keep theirs."
+                    onChange={(resolution) => set({ resolution })}
+                  />
+                </div>
                 <label className="field">
                   <span>Frame rate</span>
                   <select value={draft.fps} title="Starting frames per second for new projects. Higher is smoother but slower to export and larger." onChange={(e) => set({ fps: Number(e.target.value) })}>
-                    {[...new Set([...FPS_CHOICES, draft.fps])].map((f) => (
+                    {fpsChoices(draft.startMode === 'advanced', draft.fps).map((f) => (
                       <option key={f} value={f}>
                         {f} fps
                       </option>

@@ -3367,6 +3367,18 @@ input.narrow {
 .part-count {
   width: 64px;
 }
+.custom-resolution {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.res-input {
+  width: 64px;
+}
+.res-input[aria-invalid='true'] {
+  border-color: var(--danger, #e5484d);
+}
 .part-count[aria-invalid='true'] {
   border-color: var(--danger, #e5484d);
 }

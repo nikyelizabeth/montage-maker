@@ -1,6 +1,7 @@
 import { AUTO_LOCK_MINUTES, PREP_POLICIES, type AutoLock, type PrepPolicy } from './library'
 import { EXPORT_FORMATS, type ExportFormatId } from './exportFormats'
 import { MODE_LABELS, type OutputQuality, type PerfMode } from './perf'
+import { isValidResolution } from './outputLimits'
 import type { AppSettings, Resolution, UiPrefs } from './types'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from './help'
 
@@ -66,7 +67,19 @@ export interface SetupState {
 export const initialSetup = (kind: SetupState['kind']): SetupState => ({ version: SETUP_VERSION, kind, status: 'pending', step: 0 })
 
 export const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5]
-export const FPS_CHOICES = [24, 25, 30, 60]
+export const FPS_CHOICES = [24, 25, 30, 50, 60, 120]
+/** Offered in Advanced Mode only (see `HIGH_FPS_NOTE`). */
+export const ADVANCED_FPS = [144, 240]
+export const HIGH_FPS_NOTE =
+  'Above 60 fps, animated parts (transitions, scrolling text, pans and zooms, overlays, Ken Burns) move more smoothly on high-refresh screens. ' +
+  'Ordinary 30 or 60 fps footage repeats its frames (frame interpolation is planned for a later version). Exports take roughly proportionally longer and files are larger.'
+
+/** Frame rates to offer, in order: the usual ones, the Advanced-only ones in Advanced Mode, and the current one if it's neither. */
+export function fpsChoices(advanced: boolean, current?: number): number[] {
+  const list = [...FPS_CHOICES, ...(advanced ? ADVANCED_FPS : [])]
+  if (current != null && Number.isFinite(current) && current > 0 && !list.includes(current)) list.push(current)
+  return list.sort((a, b) => a - b)
+}
 const PERF_MODES: PerfMode[] = ['auto', 'balanced', 'max', 'custom']
 const PREP: PrepPolicy[] = ['basic', 'balanced', 'editing', 'pause']
 const LIBRARY: LibrarySetup[] = ['keep', 'plain', 'mixed', 'encrypted']
@@ -99,8 +112,8 @@ export function cleanDraft(raw: unknown, base: SetupDraft): SetupDraft {
       base.format
     ),
     quality: pick(d.quality, ['high', 'standard', 'small'] as const, base.quality),
-    resolution: typeof d.resolution === 'string' && /^\d{2,5}x\d{2,5}$/.test(d.resolution) ? (d.resolution as Resolution) : base.resolution,
-    fps: pick(d.fps, FPS_CHOICES, base.fps),
+    resolution: isValidResolution(d.resolution) ? d.resolution : base.resolution,
+    fps: pick(d.fps, [...FPS_CHOICES, ...ADVANCED_FPS], base.fps),
     collision: pick(d.collision, ['number', 'replace'] as const, base.collision),
     zoom: pick(d.zoom, ZOOMS, base.zoom),
     motion: pick(d.motion, ['system', 'reduce', 'full'] as const, base.motion),

@@ -65,6 +65,15 @@ export function maskInput(j: Join, w: number, h: number, fps: number): { args: s
   if (!mask) return { args: [] }
   const n = j.before + j.after
   async function* input(): AsyncGenerator<Uint8Array> {
+    // A mask bigger than the whole cache (ultrawide sizes at high frame rates: 5120×1440 × 240 frames is
+    // 1.8 GB) is made frame by frame as FFmpeg reads it, never held in memory at once.
+    if (w * h * n > MASK_BUDGET) {
+      for (const f of maskFrames(mask!, w, h, n)) {
+        yield f
+        await new Promise((r) => setImmediate(r))
+      }
+      return
+    }
     yield* await maskFramesShared(mask!, w, h, n)
   }
   return { args: ['-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${w}x${h}`, '-r', String(fps), '-i', 'pipe:0'], input: input() }

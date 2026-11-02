@@ -6,6 +6,9 @@ import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/l
 import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
+import { CustomResolutionFields } from './ResolutionPicker'
+import { checkOutput, RESOLUTION_PRESETS } from '../../../shared/outputLimits'
+import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
@@ -50,10 +53,17 @@ interface Props {
   protectedProject: boolean
 }
 
-type Orientation = 'landscape' | 'vertical' | 'square'
+type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
 const SIZES = [720, 1080, 1440, 2160] as const
 const SIZE_LABELS: Record<number, string> = { 720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K' }
-const FPS = [24, 25, 30, 50, 60]
+const ULTRAWIDE = RESOLUTION_PRESETS.filter((p) => p.group === 'ultrawide')
+const CUSTOM = 'custom'
+const ORIENTATION_TIPS: Record<Orientation, string> = {
+  landscape: 'Wide 16:9 frame, e.g. 1920×1080. Changes the export size, not the layout.',
+  ultrawide: 'Ultrawide 32:9 or 21:9 frame for ultrawide monitors, e.g. 5120×1440 or 3440×1440. Changes the export size, not the layout.',
+  vertical: 'Tall 9:16 frame for phones, e.g. 1080×1920. Changes the export size, not the layout.',
+  square: 'Square 1:1 frame, e.g. 1080×1080. Changes the export size, not the layout.'
+}
 const SOUND_LABELS: Record<PanelSound, string> = {
   both: 'Music and panel sound',
   music: 'Music only',
@@ -68,7 +78,13 @@ function sizeOf(o: Orientation, short: number): Resolution {
 
 function orientationOf(res: string): { orientation: Orientation; short: number } {
   const [w, h] = parseResolution(res)
-  return { orientation: w === h ? 'square' : w > h ? 'landscape' : 'vertical', short: Math.min(w, h) }
+  return { orientation: w === h ? 'square' : w / h >= 2.2 ? 'ultrawide' : w > h ? 'landscape' : 'vertical', short: Math.min(w, h) }
+}
+
+/** The preset sizes offered for an orientation. */
+function sizesFor(o: Orientation): { id: Resolution; label: string }[] {
+  if (o === 'ultrawide') return ULTRAWIDE.map((p) => ({ id: p.id, label: p.label }))
+  return SIZES.map((n) => ({ id: sizeOf(o, n), label: `${SIZE_LABELS[n]} (${sizeOf(o, n).replace('x', '×')})` }))
 }
 
 /** The encoder the final encode will most likely use, for the quality detail. */
@@ -142,12 +158,18 @@ export function ExportSetup(props: Props): React.JSX.Element {
   }, [requestKey])
 
   const { orientation, short } = orientationOf(s.resolution)
-  const preset = SIZES.includes(short as (typeof SIZES)[number]) && sizeOf(orientation, short) === s.resolution
+  const sizes = sizesFor(orientation)
+  const preset = sizes.some((x) => x.id === s.resolution)
+  const [customSize, setCustomSize] = useState(!preset)
+  const showCustom = customSize || !preset
   const [W, H] = parseResolution(s.resolution)
   const quality = s.quality ?? 'standard'
+  const limits = checkOutput(fmt, likelyEncoder(fmt, perf), W, H, s.fps)
+  const [cpuForSize, setCpuForSize] = useState(false)
+  const sizeBlocked = !!limits.sizeProblem && !(limits.cpuCanDo && cpuForSize)
 
   const lib = useLibrary()
-  const blocked = !!problem || !current.ok || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
+  const blocked = !!problem || !current.ok || sizeBlocked || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -172,13 +194,15 @@ export function ExportSetup(props: Props): React.JSX.Element {
           ? current.checking
             ? 'The chosen format is still being checked on this computer.'
             : `The chosen format can’t be made on this computer: ${current.reason}`
-          : targets?.error
-            ? targets.error
-            : targetIssue
-              ? targetIssue
-              : !targets
-                ? 'Working out the file names…'
-                : 'Checks the files can be read, then adds this export to the Jobs queue'
+          : sizeBlocked
+            ? limits.sizeProblem!
+            : targets?.error
+              ? targets.error
+              : targetIssue
+                ? targetIssue
+                : !targets
+                  ? 'Working out the file names…'
+                  : 'Checks the files can be read, then adds this export to the Jobs queue'
   const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
   const matching = presets.find(
     (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container))
@@ -258,18 +282,15 @@ export function ExportSetup(props: Props): React.JSX.Element {
           <h3>Picture</h3>
           <div className="row">
             <div className="segmented small" role="group" aria-label="Orientation">
-              {(['landscape', 'vertical', 'square'] as Orientation[]).map((o) => (
+              {(['landscape', 'ultrawide', 'vertical', 'square'] as Orientation[]).map((o) => (
                 <button
                   key={o}
-                  title={
-                    o === 'landscape'
-                      ? 'Wide 16:9 frame, e.g. 1920×1080. Changes the export size, not the layout.'
-                      : o === 'vertical'
-                        ? 'Tall 9:16 frame for phones, e.g. 1080×1920. Changes the export size, not the layout.'
-                        : 'Square 1:1 frame, e.g. 1080×1080. Changes the export size, not the layout.'
-                  }
-                  className={preset && orientation === o ? 'active' : ''}
-                  onClick={() => onRender({ resolution: sizeOf(o, SIZES.includes(short as (typeof SIZES)[number]) ? short : 1080) })}
+                  title={ORIENTATION_TIPS[o]}
+                  className={!showCustom && orientation === o ? 'active' : ''}
+                  onClick={() => {
+                    setCustomSize(false)
+                    onRender({ resolution: o === 'ultrawide' ? ULTRAWIDE[0].id : sizeOf(o, SIZES.includes(short as (typeof SIZES)[number]) ? short : 1080) })
+                  }}
                 >
                   {o[0].toUpperCase() + o.slice(1)}
                 </button>
@@ -277,31 +298,60 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </div>
             <select
               aria-label="Size"
-              title="Output size in pixels (720p to 4K) in the chosen orientation. Bigger takes longer and makes larger files."
-              value={preset ? String(short) : 'custom'}
-              onChange={(e) => e.target.value !== 'custom' && onRender({ resolution: sizeOf(orientation, Number(e.target.value)) })}
+              title="Output size in pixels in the chosen orientation, or a size of your own. Bigger takes longer and makes larger files."
+              value={showCustom ? CUSTOM : s.resolution}
+              onChange={(e) => {
+                if (e.target.value === CUSTOM) return setCustomSize(true)
+                setCustomSize(false)
+                onRender({ resolution: e.target.value as Resolution })
+              }}
             >
-              {SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {SIZE_LABELS[n]} ({sizeOf(orientation, n).replace('x', '×')})
+              {sizes.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
                 </option>
               ))}
-              {!preset && <option value="custom">{s.resolution.replace('x', '×')}</option>}
+              <option value={CUSTOM}>Custom size…</option>
             </select>
-            <select aria-label="Frame rate" title="Frames per second of the exported video. Higher is smoother but slower to make and larger." value={s.fps} onChange={(e) => onRender({ fps: Number(e.target.value) })}>
-              {[...new Set([...FPS, s.fps])].sort((x, y) => x - y).map((n) => (
+            {showCustom && <CustomResolutionFields value={s.resolution} onChange={(resolution) => onRender({ resolution })} />}
+            <select
+              aria-label="Frame rate"
+              title={`Frames per second of the exported video. Higher is smoother but slower to make and larger.${props.quick ? '' : ' 144 and 240 are for high-refresh monitors.'}`}
+              value={s.fps}
+              onChange={(e) => onRender({ fps: Number(e.target.value) })}
+            >
+              {fpsChoices(!props.quick, s.fps).map((n) => (
                 <option key={n} value={n}>
                   {n} fps
                 </option>
               ))}
             </select>
           </div>
+          {s.fps > 60 && <p className="hint">{HIGH_FPS_NOTE}</p>}
+          {limits.sizeProblem && (
+            <div className="export-limit">
+              <p className="warn-text small" role="alert">
+                {limits.sizeProblem}
+              </p>
+              {limits.cpuCanDo && (
+                <label className="check small" title="The final encode runs on the processor instead of the graphics card, which takes longer">
+                  <input type="checkbox" checked={cpuForSize} onChange={(e) => setCpuForSize(e.target.checked)} />
+                  Encode this export on the CPU (slower)
+                </label>
+              )}
+            </div>
+          )}
+          {limits.notes.map((n) => (
+            <p key={n} className="muted small">
+              {n}
+            </p>
+          ))}
           <label className="field">
             <span>Quality</span>
             <select value={quality} title="Encoding quality of the exported video: higher looks better but makes bigger files. Each option shows the encoder setting used." onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
               {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
                 <option key={q} value={q}>
-                  {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, likelyEncoder(fmt, perf))}
+                  {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, limits.sizeProblem ? 'x264' : likelyEncoder(fmt, perf))}
                 </option>
               ))}
             </select>

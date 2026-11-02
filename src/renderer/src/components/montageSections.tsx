@@ -84,7 +84,8 @@ function effectsSummary(p: Project): string {
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
 
-export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
+/** `advanced`: laid out by Advanced Mode (offers the Advanced-only frame rates). */
+export function montageSections(ctx: MontageCtx, advanced = false): Record<string, SectionDef> {
   const { project: p, timeline } = ctx
   const s = p.render
   const notes = montageNotes(timeline, s, p.media.length)
@@ -190,7 +191,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Export settings',
       summary: outputSummary(s),
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
-      body: <OutputFields settings={s} onChange={ctx.onRender} />,
+      body: <OutputFields settings={s} onChange={ctx.onRender} advanced={advanced} />,
       open: { quick: true, advanced: true }
     },
     sound: {

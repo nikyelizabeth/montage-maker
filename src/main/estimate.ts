@@ -297,10 +297,10 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   ])
   const records = usable([...stored, ...bench], sampleRef(project))
   const cacheNames = new Set(names)
-  const finalEnc = formatEncoderNow(fmt, plan.encoder)
+  const finalEnc = formatEncoderNow(fmt, plan.encoder, project.render.resolution)
   const produced = new Set<string>()
   for (const r of aheadRenders) {
-    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder).encoder
+    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder, r.project.render.resolution).encoder
     for (const b of r.batches) {
       await yieldNow()
       if (signal.aborted) throw new Error('cancelled')
