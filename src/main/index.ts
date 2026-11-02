@@ -105,8 +105,13 @@ import {
   saveJobsNow,
   addSplitJob,
   splitEstimate,
-  jobsRunning
+  jobsRunning,
+  removeJobs,
+  archiveJobs,
+  archiveAllFinished,
+  clearArchive
 } from './jobs'
+import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
@@ -1150,6 +1155,13 @@ function registerIpc(): void {
   handle('jobs:cancel', (_e, id: string) => cancelJob(str(id)), true)
   handle('jobs:retry', (_e, id: string) => retryJob(str(id)))
   handle('jobs:remove', (_e, id: string) => removeJob(str(id)))
+  const idList = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 5000).map(str) : [])
+  handle('jobs:removeMany', (_e, ids: unknown) => removeJobs(idList(ids)))
+  handle('jobs:archive', (_e, ids: unknown, on: unknown) => archiveJobs(idList(ids), on !== false))
+  handle('jobs:archiveAllFinished', () => archiveAllFinished())
+  handle('jobs:clearArchive', () => clearArchive())
+  handle('jobs:deletePlan', (_e, ids: unknown) => outputDeletionPlan(idList(ids)))
+  handle('jobs:deleteOutputs', (_e, ids: unknown, permanentPaths: unknown) => deleteJobOutputs(idList(ids), idList(permanentPaths)))
   handle('jobs:continueOnCpu', (_e, id: string) => continueOnCpu(str(id)))
   handle('jobs:changeOutputDir', async (_e, id: string) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save the rest of this export in…', properties: ['openDirectory', 'createDirectory'] })

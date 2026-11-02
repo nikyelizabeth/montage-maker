@@ -399,7 +399,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'export',
     title: 'Export, estimates and equal parts',
     summary: 'Exporting the montage, what the estimate means, equal parts, where files go and the Jobs tab.',
-    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel'],
+    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel', 'archive', 'recycle bin', 'delete output files', 'clean up'],
     view: 'montage',
     tour: 'jobs',
     sections: [
@@ -432,6 +432,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Jobs',
         text: [
           'Jobs shows progress with Pause, Resume, Cancel, Retry, Open folder, Play, Add to project and Open in Split / Trim. Unfinished jobs come back after a restart.'
+        ]
+      },
+      {
+        heading: 'Archive and cleanup',
+        points: [
+          'Archive moves a finished, failed or cancelled job out of the list into the Archive view (search, sort by date, Restore to list). Archive all finished does it for every ended job; running, waiting and paused jobs stay. Beyond 50 finished jobs in the list the oldest move to the Archive by themselves; the Archive keeps the latest 500.',
+          'Tick jobs to Archive, Remove from list or Delete output files of selected… together. Remove from list and Clear archive remove records only; files stay where they were saved.',
+          'Delete output files… lists the files and their total size, then moves them to the Recycle Bin. Files added to the Library are removed from the Library first, as Remove there does. Missing files are skipped. If the Recycle Bin isn’t available you are asked before anything is deleted for good.',
+          'Exports of a locked project with its own password keep their neutral title; unlock the project before deleting their output files.'
         ]
       }
     ],

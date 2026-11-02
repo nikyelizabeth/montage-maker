@@ -267,7 +267,7 @@ export const TOURS: Tour[] = [
       {
         target: '.jobs-list',
         title: 'Your jobs',
-        body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder and Add to project.',
+        body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder, Add to project, Archive and Delete output files… (to the Recycle Bin). Tick several to clean up at once.',
         optional: true
       }
     ]

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { LibraryOutput, LibraryOutputChoice } from '../../shared/jobs'
-import { contentDomain, protectedPath, type Asset } from '../../shared/library'
+import { contentDomain, isProtectedPath, protectedId, protectedPath, type Asset } from '../../shared/library'
 import { keyring } from '../keyring'
 import { workRoot } from '../work'
 import { outputStaging, reopenOutputStaging } from './access'
@@ -29,6 +29,30 @@ export async function libraryOutput(choice: LibraryOutputChoice | null, protecte
   await mkdir(dir, { recursive: true })
   library.temp = dir
   return { library, dir }
+}
+
+/**
+ * The Library item a delivered output became (for deleting a job's outputs through the Library's own
+ * remove): its id, `locked` when its folder is locked, or null when it isn't in the Library any more.
+ */
+export async function outputLibraryItem(file: string, ref: string, domain: string | null, since: number): Promise<string | 'locked' | null> {
+  const s = await currentLibrary()
+  if (!s) return domain ? 'locked' : null
+  const id = isProtectedPath(ref) ? protectedId(ref) : null
+  const same = (a: string | null, b: string): boolean => !!a && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+  for (const ix of s.openIndexes()) {
+    const a = ix.assets.find((x) => (id ? x.id === id : same(assetPath(s, x), ref)))
+    if (!a) continue
+    // The Library may have matched the output to an item it already had (same content): only the item
+    // made from this very file is removed: a reference to it, or a job's copy of a file with its name
+    // added after this job was queued (an earlier export's copy is left alone).
+    const mine =
+      a.storage.type === 'reference'
+        ? same(a.storage.path, file)
+        : a.origin !== 'import' && a.originalName.toLowerCase() === path.basename(file).toLowerCase() && Date.parse(a.importedAt) >= since
+    return mine ? a.id : null
+  }
+  return domain && !keyring.isUnlocked(domain, 'area') ? 'locked' : null
 }
 
 /** Before a job (re)starts: its temporary output folder exists again, restricted for protected areas. */

@@ -50,6 +50,7 @@ import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } f
 import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, sourceProblem, splitEncoder } from './split'
 import { mainVideo, outputInfo, recordedSource, withStreamTags, type SplitSettings, type SplitSource } from '../shared/split'
 import { untitled } from '../shared/titles'
+import { bulkTargets, finishedInList, setArchived, type CleanupJob } from '../shared/jobCleanup'
 import type { Project, RenderProgress } from '../shared/types'
 import { PROTECTED_NAME, isProtectedPath, protectedId } from '../shared/library'
 import { mediaStat } from './protectedPaths'
@@ -94,12 +95,20 @@ function scheduleSave(): void {
 }
 
 const KEEP_FINISHED = 50
+/** The Archive keeps more history; the oldest archived records go first beyond this. */
+const KEEP_ARCHIVED = 500
 
 async function save(): Promise<void> {
   if (!loaded || frozen || isLocked()) return
-  const finished = jobs.filter((j) => j.status === 'done' || j.status === 'cancelled')
-  if (finished.length > KEEP_FINISHED) {
-    const drop = new Set(finished.slice(0, finished.length - KEEP_FINISHED))
+  // Older finished jobs beyond the list's limit move to the Archive (dated when they ended, so they sort as old).
+  const finished = jobs.filter((j) => (j.status === 'done' || j.status === 'cancelled') && !j.archivedAt)
+  const overflow = finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED))
+  for (const j of overflow) j.archivedAt = j.finishedAt ?? j.createdAt
+  if (overflow.length) notify()
+  const archived = jobs.filter((j) => j.archivedAt).sort((a, b) => a.archivedAt! - b.archivedAt!)
+  const drop = new Set(archived.slice(0, Math.max(0, archived.length - KEEP_ARCHIVED)))
+  if (drop.size) {
+    for (const j of drop) if (j.library?.temp) void rm(j.library.temp, { recursive: true, force: true }).catch(() => {})
     jobs = jobs.filter((j) => !drop.has(j))
   }
   await writeAppJson('jobs', jobs.map(forDisk), true).catch(() => {})
@@ -229,6 +238,16 @@ export function abortAllJobs(): void {
 // ---------- summaries ----------
 
 function summarize(job: Job): JobSummary {
+  const s = summarizeJob(job)
+  // Outputs deleted from the Jobs tab: nothing left to play or add.
+  if (job.outputsDeletedAt) s.outputs = []
+  return s
+}
+
+/** A project with its own password whose key isn't open: its jobs show only their neutral title. */
+const isProjectLocked = (job: Job): boolean => job.type === 'render' && !!job.protectedBy && (!!job.sealed || !keyring.isUnlocked(job.protectedBy, 'project'))
+
+function summarizeJob(job: Job): JobSummary {
   const base = {
     id: job.id,
     type: job.type,
@@ -255,6 +274,9 @@ function summarize(job: Job): JobSummary {
     needsCpu: job.needsCpu,
     warnings: job.warnings,
     lockPaused: job.lockPaused,
+    archivedAt: job.archivedAt,
+    outputsDeletedAt: job.outputsDeletedAt,
+    projectLocked: isProjectLocked(job) || undefined,
     library: job.library
       ? { folderId: job.library.folderId, domain: job.library.domain, keepFile: job.library.keepFile, delivered: job.library.delivered?.length ?? 0 }
       : undefined
@@ -437,6 +459,7 @@ export function jobOutputs(id: string): { src: string; out: string }[] {
   if (!job) return []
   // Files made only for the Library count once they're in it (until then they're temporary).
   const ok = (f: string): boolean => !job.library?.temp || inLibrary(job, f)
+  if (job.outputsDeletedAt) return []
   if (job.type === 'convert') return job.units.filter((u) => u.status === 'done' && ok(u.out)).map((u) => ({ src: u.src, out: usable(job, u.out) }))
   return finishedOutputs(job)
     .filter(ok)
@@ -892,6 +915,8 @@ export async function resumeJob(id: string): Promise<void> {
     job.status = running?.id === id && !running.abort.signal.aborted ? 'running' : 'queued'
     job.error = undefined
     job.lockPaused = undefined
+    // Running again: back in the main list, never hidden in the Archive.
+    delete job.archivedAt
     if (job.type !== 'convert') job.spacePaused = undefined
     changed()
     void pump()
@@ -920,6 +945,7 @@ export function retryJob(id: string): void {
   } else {
     for (const b of job.batches) if (b.status === 'failed' || b.status === 'pending') b.status = 'pending'
   }
+  delete job.archivedAt
   job.status = 'queued'
   job.error = undefined
   changed()
@@ -927,12 +953,94 @@ export function retryJob(id: string): void {
 }
 
 export function removeJob(id: string): void {
-  if (running?.id === id) return
-  // Files made only for the Library and not yet in it were never wanted on their own.
-  const temp = jobs.find((j) => j.id === id)?.library?.temp
-  if (temp) void rm(temp, { recursive: true, force: true }).catch(() => {})
-  jobs = jobs.filter((j) => j.id !== id)
+  removeJobs([id])
+}
+
+/** Takes records out of the list (finished files stay where they were saved). Active jobs are never removed. */
+export function removeJobs(ids: string[]): number {
+  const want = new Set(bulkTargets(jobs.map(cleanupFacts), ids, 'remove').ok)
+  if (running) want.delete(running.id)
+  if (!want.size) return 0
+  for (const j of jobs) {
+    // Files made only for the Library and not yet in it were never wanted on their own.
+    if (want.has(j.id) && j.library?.temp) void rm(j.library.temp, { recursive: true, force: true }).catch(() => {})
+  }
+  jobs = jobs.filter((j) => !want.has(j.id))
   changed()
+  return want.size
+}
+
+/** Archives (or restores) finished, failed and cancelled jobs; returns how many changed. */
+export function archiveJobs(ids: string[], on: boolean): number {
+  const want = new Set(ids)
+  let n = 0
+  const now = Date.now()
+  for (const j of jobs) if (want.has(j.id) && setArchived(j, on, now)) n++
+  if (n) changed()
+  return n
+}
+
+export const archiveAllFinished = (): number => archiveJobs(finishedInList(jobs), true)
+
+/** Clear archive: removes the archived records only; no file is touched. */
+export const clearArchive = (): number => removeJobs(jobs.filter((j) => j.archivedAt).map((j) => j.id))
+
+/** A job's output as recorded: the file, whether it should still be on disk, and its Library item's reference. */
+export interface RecordedOutput {
+  jobId: string
+  file: string
+  expected: boolean
+  /** Delivered to the Library: what projects use for it (the file or `mmlib:` reference), and its area. */
+  library?: { ref: string; domain: string | null; since: number }
+}
+
+const cleanupFacts = (j: Job): CleanupJob => ({ id: j.id, status: j.status, archivedAt: j.archivedAt, projectLocked: isProjectLocked(j) })
+
+/**
+ * Every output file of these jobs that deleting outputs would touch: finished files (with parts that
+ * finished in a failed export) and what the Library got from them. Locked projects and active jobs are
+ * left out with the reason.
+ */
+export function recordedOutputs(ids: string[]): { outputs: RecordedOutput[]; blocked: { jobId: string; reason: string }[] } {
+  const { ok, skipped } = bulkTargets(jobs.map(cleanupFacts), ids, 'deleteOutputs')
+  const blocked = skipped.map((s) => ({ jobId: s.id, reason: s.reason }))
+  const outputs: RecordedOutput[] = []
+  for (const id of ok) {
+    const job = jobs.find((j) => j.id === id)!
+    if (running?.id === id) {
+      blocked.push({ jobId: id, reason: 'still stopping' })
+      continue
+    }
+    if (job.outputsDeletedAt) continue
+    const files =
+      job.type === 'render'
+        ? job.batches.flatMap((b) => (b.parts ? b.parts.filter((p) => p.status === 'done').map((p) => p.out) : b.status === 'done' && b.out ? [b.out] : []))
+        : job.units.filter((u) => u.status === 'done' && u.out).map((u) => u.out)
+    const lib = job.library
+    for (const file of files) {
+      const delivered = !!lib && inLibrary(job, file)
+      outputs.push({
+        jobId: id,
+        file,
+        // Made only for the Library: removed once it had its copy.
+        expected: !lib || lib.keepFile || !delivered,
+        ...(lib && delivered ? { library: { ref: lib.refs?.[file] ?? file, domain: lib.domain, since: job.createdAt } } : {})
+      })
+    }
+  }
+  return { outputs, blocked }
+}
+
+/** After deleting outputs: these jobs say so and offer nothing to play or add. */
+export function markOutputsDeleted(ids: string[]): void {
+  const now = Date.now()
+  let n = 0
+  for (const j of jobs)
+    if (ids.includes(j.id)) {
+      j.outputsDeletedAt = now
+      n++
+    }
+  if (n) changed()
 }
 
 /** Encoders the running job is using right now, for the status display. */

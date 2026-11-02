@@ -41,6 +41,10 @@ export interface LibraryOutput {
 interface JobOutput {
   /** null: not added to the Library. Absent on exports queued before Library destinations existed. */
   library?: LibraryOutput | null
+  /** When the job was moved to the Jobs tab's Archive (absent: in the main list). */
+  archivedAt?: number
+  /** When its output files were moved to the Recycle Bin (or out of the Library) from the Jobs tab. */
+  outputsDeletedAt?: number
 }
 
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -237,6 +241,10 @@ export interface JobSummary {
   copy?: boolean
   /** The Library destination (the folder's name is looked up in the window, only while it's unlocked). */
   library?: { folderId: string | null; domain: string | null; keepFile: boolean; delivered: number }
+  archivedAt?: number
+  outputsDeletedAt?: number
+  /** An export of a project with its own password, which is locked now. */
+  projectLocked?: boolean
 }
 
 /** What the window asks for when queueing; the main process works out the area and checks it. */

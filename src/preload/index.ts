@@ -50,6 +50,7 @@ import type {
 import type { ConvertSettings } from '../shared/convert'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
+import type { DeletePlan, DeleteResult } from '../shared/jobCleanup'
 import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
@@ -196,6 +197,13 @@ const api = {
     cancel: (id: string): Promise<void> => ipcRenderer.invoke('jobs:cancel', id),
     retry: (id: string): Promise<void> => ipcRenderer.invoke('jobs:retry', id),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('jobs:remove', id),
+    removeMany: (ids: string[]): Promise<number> => ipcRenderer.invoke('jobs:removeMany', ids),
+    archive: (ids: string[], on: boolean): Promise<number> => ipcRenderer.invoke('jobs:archive', ids, on),
+    archiveAllFinished: (): Promise<number> => ipcRenderer.invoke('jobs:archiveAllFinished'),
+    clearArchive: (): Promise<number> => ipcRenderer.invoke('jobs:clearArchive'),
+    deletePlan: (ids: string[]): Promise<DeletePlan> => ipcRenderer.invoke('jobs:deletePlan', ids),
+    /** `permanentPaths`: files the user agreed to delete for good because the Recycle Bin didn't take them. */
+    deleteOutputs: (ids: string[], permanentPaths: string[] = []): Promise<DeleteResult> => ipcRenderer.invoke('jobs:deleteOutputs', ids, permanentPaths),
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
