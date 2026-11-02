@@ -25,6 +25,7 @@ import {
   duplicateTextById,
   fmtSec,
   importFonts,
+  onForgetText,
   removeText,
   replaceFont,
   resetTextPosition,
@@ -81,6 +82,8 @@ export function overflowingBlocks(p: Project, t: TextScript): number[] {
   return out
 }
 const overflowCache = new Map<string, Map<string, boolean>>()
+// Its keys are the blocks' words: emptied when a protected project locks.
+onForgetText(() => overflowCache.clear())
 
 /** What's wrong with a text, in words (first problem only), or null. */
 export function textProblem(p: Project, t: TextScript): string | null {
@@ -151,11 +154,11 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         <button onClick={() => setCard(sceneDraft(p))} title="Insert a scene of its own (title card, intro, outro, break or an empty scene to fill); the montage gets longer by its length">
           Add scene…
         </button>
+        <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks shown one after another">
+          Add script…
+        </button>
         {!quick && (
           <>
-            <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks shown one after another">
-              Add script…
-            </button>
             <button onClick={() => setDialog({ kind: 'srt' })} title="Open a subtitle file (.srt); each subtitle keeps its own times">
               Import subtitles…
             </button>
@@ -521,8 +524,8 @@ function TextInspector({
       )}
 
       <h4>Timing</h4>
-      {!quick && t.scene === undefined && <TextRepeat project={p} text={t} locked={locked} tip={tip} set={set} />}
-      {!quick && t.scene === undefined && !scheduled && t.kind === 'script' && <TextFit project={p} text={t} locked={locked} tip={tip} set={set} />}
+      {t.scene === undefined && <TextRepeat project={p} text={t} locked={locked} tip={tip} set={set} simple={quick} />}
+      {t.scene === undefined && !scheduled && t.kind === 'script' && <TextFit project={p} text={t} locked={locked} tip={tip} set={set} simple={quick} />}
       <div className="grid2">
         {!scheduled && !fitted && num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
         {!scheduled && !fitted && num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}

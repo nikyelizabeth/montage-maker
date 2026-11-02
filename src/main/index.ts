@@ -65,7 +65,7 @@ import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
-import { closeTextWorker, FONT_EXTS, readFontFile } from './textRender'
+import { closeTextWorker, FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -368,6 +368,7 @@ async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
+  forgetTextWorker()
   keyring.lock(ids)
   if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
 }

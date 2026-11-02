@@ -12,6 +12,7 @@ import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/text
 import { activePreview } from '../preview/active'
 import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
 import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
+import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { useFraming } from './Framing'
@@ -119,6 +120,8 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media])
   const framing = useFraming(p, F, media, actions.mediaProblem)
   const layoutEdit = useLayoutEdit(p, F)
+  // Framing and scene-layout editing are Advanced Mode tools (spec §23).
+  const advanced = useAdvancedMode()
 
   // Outline of the selected clips' panels (only while they're on screen; a few at most).
   const keys = sel.keys
@@ -184,7 +187,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
    */
   const onDoublePoint = (fx: number, fy: number): void => {
     const hit = hitPanels(effectiveArrangement(p), fps, W, H, gutter, F, fx * W, fy * H)[0]
-    if (!hit || !hit.clips.length) return
+    if (!advanced || !hit || !hit.clips.length) return
     if (framing.start(hit, Math.max(0, hit.active))) setCard(null)
   }
 
@@ -437,7 +440,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         {pk.kind === 'cover' && pk.cover.kind === 'layer' && layerActions(pk.cover.id)}
         {hit && (
           <div className="panel-card-actions">
-            {clip && (
+            {clip && advanced && (
               <button
                 disabled={!clip.sourceId || !!unavailable}
                 title={
@@ -482,14 +485,16 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
               Scene layout <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : sceneName(p, hit.sceneIndex).toLowerCase()})</span>
             </button>
-            <button
-              title="Move and resize this scene's panels right here in the preview: drag a panel, or its edges and corners. A built-in layout becomes a custom one for this scene only. Esc or Done leaves."
-              onClick={() => {
-                if (layoutEdit.start(hit.scene.id)) setCard(null)
-              }}
-            >
-              Edit layout here <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : 'this scene'})</span>
-            </button>
+            {advanced && (
+              <button
+                title="Move and resize this scene's panels right here in the preview: drag a panel, or its edges and corners. A built-in layout becomes a custom one for this scene only. Esc or Done leaves."
+                onClick={() => {
+                  if (layoutEdit.start(hit.scene.id)) setCard(null)
+                }}
+              >
+                Edit layout here <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : 'this scene'})</span>
+              </button>
+            )}
             <button
               aria-expanded={replacing}
               title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}

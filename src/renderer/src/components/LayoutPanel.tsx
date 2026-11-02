@@ -17,6 +17,7 @@ import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type AutoLayout, type 
 import { InfoTip } from './InfoTip'
 import { LayoutDesigner } from './LayoutDesigner'
 import { requestLayoutEdit } from '../store/sceneLayout'
+import { useAdvancedMode } from '../store/editorMode'
 
 interface Props {
   settings: RenderSettings
@@ -68,6 +69,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
   const [designing, setDesigning] = useState(false)
   const [budget, setBudget] = useState<Budget | null>(null)
   const most = maxPanelsShown(s)
+  const advanced = useAdvancedMode()
 
   useEffect(() => {
     if (most <= 8 || budget) return
@@ -86,7 +88,8 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
   const toggleTemplate = (id: string): void =>
     setAuto({ templates: auto.templates.includes(id) ? auto.templates.filter((t) => t !== id) : [...auto.templates, id] })
   const customCount = cols * rows
-  const editInPreview = (
+  // Scene-layout editing in the preview is an Advanced Mode tool (spec §23).
+  const editInPreview = advanced && (
     <button
       onClick={() => requestLayoutEdit()}
       title="Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a custom one for that scene only (the choice here stays as it is)."

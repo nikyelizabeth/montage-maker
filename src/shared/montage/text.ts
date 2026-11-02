@@ -280,6 +280,17 @@ export function overrideOccurrence(s: TextScript, id: string, patch: Partial<Occ
   return { ...s, schedule: Object.keys(overrides).length ? { ...rest, overrides } : rest }
 }
 
+/**
+ * Whether a repeat rule uses settings only Advanced Mode edits (spec §23): another mode than every N
+ * scenes or seconds, a first appearance, range, count, gap interval, overlapping, or changes to
+ * single appearances. Quick Mode shows such a rule without changing it.
+ */
+export function advancedSchedule(sc: TextSchedule | undefined): boolean {
+  if (!sc) return false
+  if (sc.mode !== 'scenes' && sc.mode !== 'seconds') return true
+  return sc.offset !== undefined || sc.from !== undefined || sc.to !== undefined || sc.count !== undefined || sc.measure !== undefined || sc.overlap !== undefined || !!(sc.overrides && Object.keys(sc.overrides).length)
+}
+
 /** The cue showing at frame `F` (binary search), or null. */
 export function cueAt(cues: Cue[], F: number): Cue | null {
   let lo = 0
@@ -367,6 +378,24 @@ export const MAX_SCROLL_CUES = 400
 /** How a placed text scrolls, or null (none, or too many showings). */
 export function scrollOf(pt: Pick<PlacedText, 'script' | 'cues'>): 'up' | 'left' | null {
   return pt.script.scroll && pt.cues.length <= MAX_SCROLL_CUES ? pt.script.scroll : null
+}
+
+/**
+ * What laying these texts over the export costs, for the estimator (spec §23): images to draw (one
+ * per block a text uses), megapixel-frames composited (its box from its first showing to its last,
+ * as the overlay step runs; a scrolling text also crops its image on each of those frames, so
+ * twice) and overlay steps in the graph (one per placed text).
+ */
+export function textWork(texts: PlacedText[]): { images: number; mpf: number; chains: number } {
+  let images = 0
+  let mpf = 0
+  for (const t of texts) {
+    if (!t.cues.length) continue
+    images += new Set(t.cues.map((c) => c.block)).size
+    const frames = t.cues[t.cues.length - 1].f1 - t.cues[0].f0
+    mpf += (t.box.w * t.box.h * frames * (scrollOf(t) ? 2 : 1)) / 1e6
+  }
+  return { images, mpf, chains: texts.length }
 }
 
 /**

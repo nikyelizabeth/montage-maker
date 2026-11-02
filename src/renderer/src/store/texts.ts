@@ -150,6 +150,25 @@ export function useTextEditRequest(): { id: string; n: number } | null {
   )
 }
 
+// ---- Forgetting protected text on lock (spec §23) ----
+
+const forgetters = new Set<() => void>()
+
+/** Registers something holding project text (an open editor, a measuring cache) to drop on lock. */
+export function onForgetText(fn: () => void): () => void {
+  forgetters.add(fn)
+  return () => forgetters.delete(fn)
+}
+
+/**
+ * A protected project is locking: open in-place editors close without saving what was typed, and
+ * caches holding its words are emptied. Runs before the project leaves the store.
+ */
+export function forgetProtectedText(): void {
+  editRequest = null
+  for (const f of [...forgetters]) f()
+}
+
 /** Sets the words of one block of a text (one undo step); nothing for locked texts or no change. */
 export function setBlockText(id: string, blockId: string, text: string): void {
   editTexts('Edit text', (ts) => {

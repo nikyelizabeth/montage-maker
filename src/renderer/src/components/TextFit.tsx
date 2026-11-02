@@ -13,13 +13,16 @@ export function TextFit({
   text: t,
   locked,
   tip,
-  set
+  set,
+  simple
 }: {
   project: Project
   text: TextScript
   locked: boolean
   tip: (text: string) => string
   set: (patch: Partial<TextScript>, label: string, coalesce?: string) => void
+  /** Quick Mode (spec §23): automatic fitting only; the range and share are kept but edited in Advanced. */
+  simple?: boolean
 }): React.JSX.Element {
   const fps = p.render.fps
   const a = p.arrangement
@@ -72,7 +75,7 @@ export function TextFit({
             <option value="scenes">Across scenes</option>
           </select>
         </label>
-        {f && (
+        {f && !simple && (
           <label className="field">
             <span>Share</span>
             <select value={f.weight ?? 'length'} disabled={locked} title={tip('Longer blocks get more time, or every block the same')} onChange={(e) => fit({ weight: e.target.value === 'equal' ? 'equal' : undefined }, 'Fit share')}>
@@ -81,15 +84,15 @@ export function TextFit({
             </select>
           </label>
         )}
-        {f && numField('From', f.from, (v) => fit({ from: v }, 'Fit range', 'fit-from'), 'Seconds into the montage where the blocks start', 'start')}
-        {f && numField('To', f.to, (v) => fit({ to: v }, 'Fit range', 'fit-to'), 'Seconds into the montage where the blocks end (empty: the end, following its length)', 'end')}
+        {f && !simple && numField('From', f.from, (v) => fit({ from: v }, 'Fit range', 'fit-from'), 'Seconds into the montage where the blocks start', 'start')}
+        {f && !simple && numField('To', f.to, (v) => fit({ to: v }, 'Fit range', 'fit-to'), 'Seconds into the montage where the blocks end (empty: the end, following its length)', 'end')}
       </div>
       {f && (
         <div className="row wrap">
           <span className="hint">
             {range ? `${f.mode === 'scenes' ? 'One or more blocks per scene' : 'Blocks share'} ${sec(range.from)}–${sec(range.to)} s; refits when the montage changes.` : 'The range is empty.'}
           </span>
-          <button className="small" disabled={locked || !range} title={tip('Store these lengths on the blocks so they stay as they are when the montage changes')} onClick={() => set({ ...bakeFit(t, a, fps), fit: undefined }, 'Keep fitted timing')}>
+          <button className="small" hidden={simple} disabled={locked || !range} title={tip('Store these lengths on the blocks so they stay as they are when the montage changes')} onClick={() => set({ ...bakeFit(t, a, fps), fit: undefined }, 'Keep fitted timing')}>
             Keep this timing
           </button>
         </div>

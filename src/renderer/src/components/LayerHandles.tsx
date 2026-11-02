@@ -9,7 +9,7 @@ import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { nudgeLayer, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { cancelStep, getState } from '../store/project'
-import { arrangeText, nudgeText, removeText, setBlockText, setText, useSafeAreas, useTextEditRequest } from '../store/texts'
+import { arrangeText, nudgeText, onForgetText, removeText, setBlockText, setText, useSafeAreas, useTextEditRequest } from '../store/texts'
 import { fontCss } from '../text/draw'
 import type { Cover } from './PreviewPanels'
 
@@ -237,6 +237,17 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
     if (keep) setBlockText(e.id, e.blockId, e.text)
     if (refocus) root.current?.focus({ preventScroll: true })
   }
+
+  // A protected project locking: the editor closes and what was typed is dropped, never saved
+  // (the blur that follows finds no editor).
+  useEffect(
+    () =>
+      onForgetText(() => {
+        editRef.current = null
+        setEditingState(null)
+      }),
+    []
+  )
 
   // A text just made in the preview opens straight away for typing.
   useEffect(() => {

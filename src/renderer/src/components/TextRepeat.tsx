@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { focusTextItem, useTextItem } from '../store/texts'
 import type { OccurrenceOverride, TextSchedule, TextScript } from '../../../shared/montage/model'
-import { orphanOverrides, originalScenes, overrideOccurrence, scheduleOccurrences } from '../../../shared/montage/text'
+import { advancedSchedule, orphanOverrides, originalScenes, overrideOccurrence, scheduleOccurrences } from '../../../shared/montage/text'
 import { formatTime } from '../../../shared/timeline'
 import type { Project } from '../../../shared/types'
 
@@ -22,23 +22,92 @@ export const DEFAULT_SCHEDULE: TextSchedule = { mode: 'scenes', every: 5, durati
 const sec = (v: number): number => Math.round(v * 100) / 100
 const LIST = 50
 
-/**
- * Repeat rule of a text on the whole montage (spec §17): when it appears, and changes to single
- * appearances. Appearances are worked out from the rule; nothing is copied.
- */
-export function TextRepeat({
-  project: p,
-  text: t,
-  locked,
-  tip,
-  set
-}: {
+interface RepeatProps {
   project: Project
   text: TextScript
   locked: boolean
   tip: (text: string) => string
   set: (patch: Partial<TextScript>, label: string, coalesce?: string) => void
-}): React.JSX.Element {
+}
+
+/**
+ * Repeat rule of a text on the whole montage (spec §17): when it appears, and changes to single
+ * appearances. Appearances are worked out from the rule; nothing is copied. `simple` (Quick Mode,
+ * spec §23): only "every N scenes / seconds" and how long each appearance lasts.
+ */
+export function TextRepeat(props: RepeatProps & { simple?: boolean }): React.JSX.Element {
+  return props.simple ? <SimpleRepeat {...props} /> : <FullRepeat {...props} />
+}
+
+/** Quick Mode's repeat: a rule with Advanced-only settings is shown, never changed or dropped. */
+function SimpleRepeat({ project: p, text: t, locked, tip, set }: RepeatProps): React.JSX.Element {
+  const sc = t.schedule
+  const fps = p.render.fps
+  const occ = sc ? scheduleOccurrences(t, p.arrangement, fps).filter((o) => !o.skipped).length : 0
+  const count = `Appears ${occ.toLocaleString()} time${occ === 1 ? '' : 's'}; the montage’s length doesn’t change.`
+  if (advancedSchedule(sc) || (t.target === 'panel' && t.scene === undefined))
+    return <p className="hint">{count} Its detailed repeat settings are changed in Advanced Mode.</p>
+  const rule = (patch: Partial<TextSchedule>, label: string, coalesce?: string): void => set({ schedule: { ...(sc ?? DEFAULT_SCHEDULE), ...patch } }, label, coalesce)
+  const field = (label: string, value: number | undefined, unit: string, title: string, onChange: (v: number) => void, opts: { min: number; step: number; placeholder?: string }): React.JSX.Element => (
+    <label className="field">
+      <span>{label}</span>
+      <span className="row">
+        <input
+          type="number"
+          value={value !== undefined ? sec(value) : ''}
+          min={opts.min}
+          step={opts.step}
+          placeholder={opts.placeholder}
+          disabled={locked}
+          title={tip(title)}
+          onChange={(e) => {
+            const v = Number(e.target.value)
+            if (e.target.value !== '' && Number.isFinite(v)) onChange(v)
+          }}
+        />
+        <span className="muted small">{unit}</span>
+      </span>
+    </label>
+  )
+  return (
+    <>
+      <label className="field">
+        <span>Repeat</span>
+        <select
+          value={sc?.mode ?? 'off'}
+          disabled={locked}
+          title={tip('Show this text again and again: at every few scenes or every few seconds. More choices in Advanced Mode')}
+          onChange={(e) => {
+            const v = e.target.value as Mode | 'off'
+            if (v === 'off') set({ schedule: undefined }, 'Stop repeating text')
+            else rule({ mode: v, every: v === 'seconds' ? (sc?.mode === 'seconds' ? sc.every : 30) : sc?.mode === 'scenes' ? sc.every : 5 }, sc ? 'Repeat rule' : 'Repeat text')
+          }}
+        >
+          <option value="off">Off (shows once)</option>
+          <option value="scenes">Every N scenes</option>
+          <option value="seconds">Every N seconds</option>
+        </select>
+      </label>
+      {sc && (
+        <div className="grid2">
+          {sc.mode === 'scenes'
+            ? field('Every', sc.every, 'scenes', 'Appear at the start of every so many scenes (1 or more); title cards don’t count', (v) => rule({ every: Math.max(1, Math.floor(v)) }, 'Repeat every N scenes', 'sched-every'), { min: 1, step: 1 })
+            : field('Every', sc.every, 's', 'Seconds from one appearance to the next (more than 0)', (v) => v > 0 && rule({ every: v }, 'Repeat every N seconds', 'sched-every'), { min: 0.5, step: 0.5 })}
+          {field('Lasts', sc.duration, 's', 'Seconds each appearance lasts', (v) => v > 0 && rule({ duration: v }, 'Appearance length', 'sched-duration'), { min: 0.5, step: 0.5, placeholder: 'one play' })}
+        </div>
+      )}
+      {sc && <p className="hint">{count}</p>}
+    </>
+  )
+}
+
+function FullRepeat({
+  project: p,
+  text: t,
+  locked,
+  tip,
+  set
+}: RepeatProps): React.JSX.Element {
   const [open, setOpen] = useState<string | null>(null)
   const [shown, setShown] = useState(LIST)
   // An appearance picked in the timeline opens here (and one opened here is marked there).

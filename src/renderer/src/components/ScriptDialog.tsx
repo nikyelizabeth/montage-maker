@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import type { TextBlock, TextFit, TextScript } from '../../../shared/montage/model'
 import { DEFAULT_STYLE, isScheduled, parseSrt, scriptCues, scriptReport, splitScript, type SplitMode } from '../../../shared/montage/text'
 import { formatTime } from '../../../shared/timeline'
@@ -31,10 +31,12 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
   const [error, setError] = useState('')
   const perBlock = replacing?.perBlock ?? 3
 
+  // A long paste is split (and timed below) at low priority, so typing in it never waits (spec §23).
+  const deferred = useDeferredValue(source)
   const result = useMemo((): { blocks: Omit<TextBlock, 'id'>[]; skipped: number } => {
-    if (srt) return parseSrt(source)
-    return { blocks: splitScript(source, split, split === 'length' ? maxChars : n).map((text) => ({ text })), skipped: 0 }
-  }, [source, srt, split, n, maxChars])
+    if (srt) return parseSrt(deferred)
+    return { blocks: splitScript(deferred, split, split === 'length' ? maxChars : n).map((text) => ({ text })), skipped: 0 }
+  }, [deferred, srt, split, n, maxChars])
 
   const fit: TextFit | undefined = !srt && canFit && fitMode !== 'off' ? { ...(replacing?.fit ?? {}), mode: fitMode } : undefined
   /** The script as it would be, timed on this montage: shown before anything is applied. */
@@ -62,7 +64,8 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
     ? result.blocks.reduce((m, b) => Math.max(m, (b.at ?? 0) + (b.duration ?? 0)), 0)
     : result.blocks.length * perBlock + Math.max(0, result.blocks.length - 1) * (replacing?.gap ?? 0.2)
   const apply = (): void => {
-    if (!result.blocks.length) return
+    // The split shown must be the one of the text as it is now.
+    if (!result.blocks.length || deferred !== source) return
     const extra: Partial<TextScript> = srt ? { source: undefined, fit: undefined } : { source, ...(canFit ? { fit } : {}) }
     if (replacing) replaceBlocks(replacing.id, result.blocks, extra)
     else addScript(name.trim() || 'Script', result.blocks, srt ? {} : { source, ...(fit ? { fit } : {}) })
@@ -167,7 +170,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
           </button>
           <button
             className="primary"
-            disabled={!result.blocks.length}
+            disabled={!result.blocks.length || deferred !== source}
             title={result.blocks.length ? `Use the ${result.blocks.length.toLocaleString()} blocks shown on the right` : 'Paste or open some text first'}
             onClick={apply}
           >

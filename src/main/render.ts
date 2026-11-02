@@ -12,7 +12,7 @@ import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind
 import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
-import { placeTexts } from '../shared/montage/text'
+import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
@@ -1131,10 +1131,10 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     }
   }
 
-  const textImages = texts.reduce((n, t) => n + new Set(t.cues.map((c) => c.block)).size, 0)
-  const overlayMpf =
-    placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 +
-    texts.reduce((n, t) => n + t.box.w * t.box.h * (t.cues[t.cues.length - 1].f1 - t.cues[0].f0), 0) / 1e6
+  // Texts: images drawn, area × frames laid over (scrolling ones crop on every frame too).
+  const tw = textWork(texts)
+  const textImages = tw.images
+  const overlayMpf = placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 + tw.mpf
   const blendMpf = blendedMpf(placed)
   let presetMpf = 0
   for (const l of placed) {
@@ -1176,7 +1176,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       moving: placed.filter((l) => (l.item && l.item.kind !== 'image') || l.layer.preset).length,
       textImages,
       mpf: overlayMpf,
-      chains: chainCount(placed, F) + texts.length,
+      chains: chainCount(placed, F) + tw.chains,
       blendMpf,
       presetMpf
     },

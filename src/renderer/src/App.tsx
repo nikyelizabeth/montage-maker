@@ -93,6 +93,8 @@ import {
 import { displayTitle } from '../../shared/titles'
 import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { setAdvancedMode } from './store/editorMode'
+import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
@@ -504,6 +506,8 @@ export default function App(): React.JSX.Element {
   useEffect(() => setTooltipPrefs(tips ?? DEFAULT_TOOLTIPS), [tips])
   const collision = settings?.exportCollision ?? 'number'
   useEffect(() => setExportDefaults(collision), [collision])
+  const advancedMode = settings?.ui.mode !== 'quick'
+  useEffect(() => setAdvancedMode(advancedMode), [advancedMode])
 
   const setUi = useCallback(
     (fn: (ui: AppSettings['ui']) => AppSettings['ui']) => {
@@ -570,6 +574,8 @@ export default function App(): React.JSX.Element {
 
   /** Drops the project from the workspace (its key is gone); the sealed autosave is kept for unlocking. */
   function lockWorkspace(recovery: boolean): void {
+    // First: an open in-place text editor closes without saving, and caches of its words empty.
+    forgetProtectedText()
     projectLockRef.current = { recovery }
     setProjectLock(projectLockRef.current)
     setRecovered(null)
