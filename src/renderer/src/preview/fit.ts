@@ -43,3 +43,18 @@ export function stepZoom(current: number, dir: 1 | -1): number {
   const next = dir > 0 ? current * 1.25 : current / 1.25
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100))
 }
+
+/** Zoom-out lands within this fraction above the Fit scale (or below it) = snap to Fit. */
+export const FIT_SNAP = 0.06
+
+/**
+ * stepZoom that snaps to Fit: a zoom-out step that lands at or below fit*(1+FIT_SNAP) returns null (Fit).
+ * Zooming in from below Fit goes to Fit first if the step would reach or cross it.
+ */
+export function stepZoomSnap(current: number, dir: 1 | -1, fit: number): number | null {
+  const next = stepZoom(current, dir)
+  if (!(fit > 0)) return next
+  if (dir < 0 && next <= fit * (1 + FIT_SNAP)) return current <= fit * (1 + 1e-3) ? next : null
+  if (dir > 0 && current < fit && next >= fit * (1 - FIT_SNAP)) return null
+  return next
+}

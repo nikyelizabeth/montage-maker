@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
-import { effectiveScale, stageSize, stepZoom, type Size } from '../preview/fit'
+import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
 import { LayerHandles } from './LayerHandles'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
@@ -73,7 +73,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const [panning, setPanning] = useState(false)
   const pan = useRef<{ x: number; y: number; sl: number; st: number } | null>(null)
   const space = useRef(false)
-  const zoomRef = useRef<{ zoom: number | null; stage: Size | null; out: [number, number] }>({ zoom: null, stage: null, out: [1, 1] })
+  const zoomRef = useRef<{ zoom: number | null; stage: Size | null; out: [number, number]; fit: number }>({ zoom: null, stage: null, out: [1, 1], fit: 1 })
 
   useEffect(() => setZoom(null), [projectKey])
   useEffect(() => {
@@ -121,7 +121,13 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
       const z = zoomRef.current
       if (!z.stage) return
       const cur = effectiveScale(z.stage, z.out[0])
-      const next = stepZoom(cur, ev.deltaY < 0 ? 1 : -1)
+      const snapped = stepZoomSnap(cur, ev.deltaY < 0 ? 1 : -1, z.fit)
+      if (snapped == null) {
+        setZoom(null)
+        v.scrollTo(0, 0)
+        return
+      }
+      const next = snapped
       if (next === cur) return
       const r = v.getBoundingClientRect()
       const px = ev.clientX - r.left
@@ -198,8 +204,8 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
       const canPan = !!v && v.matches(':hover') && (v.scrollWidth > v.clientWidth || v.scrollHeight > v.clientHeight)
       if (ev.key === ' ' && canPan) {
         /* pan modifier only */
-      } else if (inPlayer && (ev.key === '+' || ev.key === '=')) setZoom(stepZoom(z.stage ? effectiveScale(z.stage, z.out[0]) : 1, 1))
-      else if (inPlayer && (ev.key === '-' || ev.key === '_')) setZoom(stepZoom(z.stage ? effectiveScale(z.stage, z.out[0]) : 1, -1))
+      } else if (inPlayer && (ev.key === '+' || ev.key === '=')) setZoom(stepZoomSnap(z.stage ? effectiveScale(z.stage, z.out[0]) : 1, 1, z.fit))
+      else if (inPlayer && (ev.key === '-' || ev.key === '_')) setZoom(stepZoomSnap(z.stage ? effectiveScale(z.stage, z.out[0]) : 1, -1, z.fit))
       else if (inPlayer && ev.key === '0') setZoom(null)
       else if (ev.key === ' ' && ((ev.target as HTMLElement)?.tagName !== 'BUTTON' || inPlayer)) e.toggle()
       else if (ev.key === ',') e.step(-1)
@@ -232,7 +238,8 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const [outW, outH] = project.render.resolution.split('x').map(Number)
   const stage = avail ? stageSize(avail, outW, outH, zoom) : null
   const shown = stage ? effectiveScale(stage, outW) : 1
-  zoomRef.current = { zoom, stage, out: [outW, outH] }
+  const fit = avail ? fitScale(avail, outW, outH) : 1
+  zoomRef.current = { zoom, stage, out: [outW, outH], fit }
   const zoomTo = (z: number | null): void => {
     setZoom(z)
     if (z == null && view.current) view.current.scrollTo(0, 0)
@@ -345,7 +352,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           </select>
         )}
         <span className="zoom-ctl" role="group" aria-label="Zoom">
-          <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoom(shown, -1))}>
+          <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −
           </button>
           <button
@@ -356,7 +363,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           >
             {zoom == null ? `Fit ${Math.round(shown * 100)}%` : `${Math.round(shown * 100)}%`}
           </button>
-          <button className="icon-btn" aria-label="Zoom in" title="Zoom the preview in (+). View only; the export is unaffected." onClick={() => zoomTo(stepZoom(shown, 1))}>
+          <button className="icon-btn" aria-label="Zoom in" title="Zoom the preview in (+). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, 1, fit))}>
             +
           </button>
           <button className="icon-btn" aria-label="Zoom 100%" title="Show the picture at its natural output size (100%)" onClick={() => zoomTo(1)}>

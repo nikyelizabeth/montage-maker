@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { effectiveScale, stageSize, stepZoom, STAGE_MAX_PX, ZOOM_MAX, ZOOM_MIN } from '../src/renderer/src/preview/fit'
+import { effectiveScale, stageSize, stepZoom, stepZoomSnap, STAGE_MAX_PX, ZOOM_MAX, ZOOM_MIN } from '../src/renderer/src/preview/fit'
 
 const ratio = (s: { w: number; h: number }): number => s.w / s.h
 
@@ -44,4 +44,20 @@ test('zoom steps move by a quarter and stay in range; the readout is stage over 
   assert.equal(stepZoom(ZOOM_MIN, -1), ZOOM_MIN)
   assert.equal(effectiveScale({ w: 960, h: 540 }, 1920), 0.5)
   assert.equal(effectiveScale({ w: 5, h: 5 }, 0), 1)
+})
+
+test('zoom-out snaps to Fit when it lands near or below Fit; zoom-in from below Fit snaps up to it', () => {
+  // fit 0.4: 0.5 / 1.25 = 0.4 -> Fit
+  assert.equal(stepZoomSnap(0.5, -1, 0.4), null)
+  // lands just above fit (0.41 within 6%) -> Fit
+  assert.equal(stepZoomSnap(0.5125, -1, 0.4), null)
+  // lands well above fit -> ordinary step
+  assert.equal(stepZoomSnap(1, -1, 0.4), 0.8)
+  // already at Fit: zooming out goes below Fit normally
+  assert.equal(stepZoomSnap(0.4, -1, 0.4), 0.32)
+  // below Fit, zoom in that reaches Fit snaps to Fit; a smaller step stays
+  assert.equal(stepZoomSnap(0.32, 1, 0.4), null)
+  assert.equal(stepZoomSnap(0.2, 1, 0.4), 0.25)
+  // above Fit, zoom in is ordinary
+  assert.equal(stepZoomSnap(0.4, 1, 0.4), 0.5)
 })

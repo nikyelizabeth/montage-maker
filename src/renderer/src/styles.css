@@ -472,6 +472,13 @@ h3:first-child {
   font-size: 11px;
   margin: 6px 0;
 }
+/* Descriptions and notes wrap at any width instead of widening a narrow panel. */
+.hint,
+.muted,
+.panel p,
+.warn-box p {
+  overflow-wrap: anywhere;
+}
 .segmented {
   display: flex;
 }
@@ -1625,15 +1632,25 @@ input.narrow {
 }
 .field {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Labels keep their longest word whole; the control column is the one that shrinks. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   margin: 6px 0;
   font-size: 12px;
 }
+.field > select,
+.field > input,
+.field > .row {
+  min-width: 0;
+}
+.field > button {
+  justify-self: start;
+}
 .field select,
 .field input {
   width: 100%;
+  min-width: 0;
 }
 .field.slider {
   grid-template-columns: 60px 1fr 40px;
@@ -3257,9 +3274,29 @@ input.narrow {
 }
 .card-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   padding: 3px 0;
+}
+/* The name takes a full row of its own (wrapping if long) so the controls below never squeeze it. */
+.card-list li > .layer-name {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.card-list li > select {
+  flex: 1 1 90px;
+  min-width: 0;
+  max-width: 100%;
+}
+.card-list li > button {
+  white-space: nowrap;
+  flex: none;
+}
+.card-list li > .danger {
+  margin-left: auto;
 }
 .card-list input[type='number'] {
   width: 56px;
