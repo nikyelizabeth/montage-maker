@@ -597,6 +597,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Passwords and staying signed in',
+        text: [
+          'Staying signed in (cookies) and saving a password are separate. Settings lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
+          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Browser settings; clearing cookies or history does not delete them.'
+        ]
+      },
+      {
         heading: 'Locking the Browser',
         text: ['With a PIN or password lock set, Lock Browser closes every page and hides addresses, titles, bookmarks and history until you enter your PIN or password. Unlocking reloads the pages. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.']
       }

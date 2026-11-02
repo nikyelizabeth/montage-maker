@@ -4,6 +4,8 @@
  * `main/browser.ts` connects them to web contents; nothing here is ever sent to a web page.
  */
 
+import type { SavePrompt } from './passwords'
+
 export const DEFAULT_HOMEPAGE = 'https://duckduckgo.com/'
 export const SEARCH_URL = 'https://duckduckgo.com/?q='
 export const MAX_URL = 2048
@@ -30,6 +32,8 @@ export interface BrowserPrefs {
   rememberSignIns: boolean
   /** The Browser tab starts locked and asks for the PIN/password to open (needs an app lock). */
   protect: boolean
+  /** Offer to save passwords typed into sign-in forms (always asks first; the saved ones stay available when off). */
+  offerPasswords: boolean
 }
 
 export const defaultPrefs = (): BrowserPrefs => ({
@@ -37,9 +41,10 @@ export const defaultPrefs = (): BrowserPrefs => ({
   startup: 'homepage',
   blockPopups: true,
   allowedSites: [],
-  saveHistory: false,
+  saveHistory: true,
   rememberSignIns: true,
-  protect: false
+  protect: false,
+  offerPasswords: true
 })
 
 export interface Bookmark {
@@ -164,9 +169,10 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     startup: o['startup'] === 'blank' || o['startup'] === 'restore' ? o['startup'] : 'homepage',
     blockPopups: o['blockPopups'] !== false,
     allowedSites: sites,
-    saveHistory: o['saveHistory'] === true,
+    saveHistory: o['saveHistory'] !== false,
     rememberSignIns: o['rememberSignIns'] !== false,
-    protect: o['protect'] === true
+    protect: o['protect'] === true,
+    offerPasswords: o['offerPasswords'] !== false
   }
 }
 
@@ -300,6 +306,10 @@ export interface TabView {
   blocked: BlockedPopup[]
   /** Permissions the page asked for and was refused (listed so the user knows why a feature did nothing). */
   denied: string[]
+  /** Saved logins for this page's exact origin when a sign-in form is showing (user names only; filling needs a click). */
+  logins: { id: string; username: string }[]
+  /** A sign-in the user just made, waiting for "Save password?" (the password itself never leaves the main process). */
+  savePrompt: SavePrompt | null
 }
 
 export interface BrowserState {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { LoginInfo } from '../../../shared/passwords'
 import { DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings'
@@ -154,7 +155,173 @@ function Bookmarks({ snap, act, onOpen }: { snap: BrowserSnapshot; act: (a: stri
   )
 }
 
-function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | undefined; act: (a: string, p?: Record<string, unknown>) => Promise<Reply> }): React.JSX.Element {
+type PwState = { available: boolean; reason: string; unreadable: boolean; needsAuth: boolean; logins: LoginInfo[]; never: string[] }
+type Act = (a: string, p?: Record<string, unknown>) => Promise<Reply & Record<string, unknown>>
+
+/** Saved passwords: review, reveal/copy (needs the PIN or password), edit, delete. Separate from cookies and history. */
+function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffer: (v: boolean) => void }): React.JSX.Element {
+  const [st, setSt] = useState<PwState | null>(null)
+  const [auth, setAuth] = useState('')
+  const [shown, setShown] = useState<{ id: string; text: string } | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [euser, setEuser] = useState('')
+  const [epass, setEpass] = useState('')
+  const [sure, setSure] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+  const load = useCallback(() => void act('pwState').then((r) => setSt(r as unknown as PwState)), [act])
+  useEffect(load, [load])
+  useEffect(() => {
+    if (!shown) return
+    const t = setTimeout(() => setShown(null), 10_000)
+    return () => clearTimeout(t)
+  }, [shown])
+  const run = async (a: string, p: Record<string, unknown>, done = ''): Promise<boolean> => {
+    const r = await act(a, p)
+    setAuth('')
+    setMsg(r.ok ? done : (r.error ?? ''))
+    load()
+    return r.ok
+  }
+  if (!st) return <p className="muted small">Loading saved passwords…</p>
+  return (
+    <div className="browser-passwords">
+      <label className="check">
+        <input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} /> Offer to save passwords when I sign in to a website
+      </label>
+      <p className="muted small">
+        It always asks first. Passwords are kept on this computer, sealed with your Windows account{st.needsAuth ? ' and your app lock' : ''}, in a separate file that is not in settings, projects or backups. They are filled only after you click a suggestion, only on the exact website they were saved for. Malware running as you on this computer while the app is unlocked could still read them, as with other browsers. Saving a password is separate from staying signed in.
+      </p>
+      {!st.available && (
+        <p className="muted small" role="alert">
+          {st.reason}
+        </p>
+      )}
+      {st.unreadable && (
+        <div role="alert">
+          <p className="small">The saved passwords cannot be opened (they were saved by another Windows account or under a different app lock). They are kept untouched until you reset them.</p>
+          <button className={sure === 'reset' ? 'danger' : ''} onClick={() => (sure === 'reset' ? (setSure(null), void run('pwReset', {}, 'Saved passwords reset.')) : setSure('reset'))}>
+            {sure === 'reset' ? 'Click again to delete them' : 'Reset saved passwords'}
+          </button>
+        </div>
+      )}
+      {st.needsAuth && st.logins.length > 0 && (
+        <label className="field">
+          <span>PIN or password (to reveal or copy)</span>
+          <input type="password" autoComplete="off" value={auth} onChange={(e) => setAuth(e.target.value)} />
+        </label>
+      )}
+      {!st.needsAuth && st.logins.length > 0 && <p className="muted small">No app lock is set, so Reveal and Copy only need a click. Set a PIN or password in Security to require it.</p>}
+      {st.logins.length === 0 && st.available && !st.unreadable && <p className="muted small">No saved passwords.</p>}
+      <ul className="browser-sites">
+        {st.logins.map((l) => (
+          <li key={l.id}>
+            <div className="row">
+              <span title={l.origin}>
+                <strong>{l.origin.replace(/^https:\/\//, '')}</strong> — {l.username || '(no user name)'}
+              </span>
+            </div>
+            {shown?.id === l.id && <code className="small">{shown.text}</code>}
+            <div className="row">
+              <button
+                className="link small"
+                onClick={async () => {
+                  const r = await act('pwReveal', { loginId: l.id, auth })
+                  setAuth('')
+                  if (r.ok) setShown({ id: l.id, text: String(r['password'] ?? '') })
+                  setMsg(r.ok ? 'Shown for 10 seconds.' : (r.error ?? ''))
+                }}
+              >
+                Reveal
+              </button>
+              <button className="link small" onClick={() => void run('pwCopy', { loginId: l.id, auth }, 'Copied; the clipboard is cleared after 30 seconds.')}>
+                Copy password
+              </button>
+              <button
+                className="link small"
+                onClick={() => {
+                  setEditId(editId === l.id ? null : l.id)
+                  setEuser(l.username)
+                  setEpass('')
+                }}
+              >
+                Edit
+              </button>
+              <button className="link small" onClick={() => void run('pwDelete', { loginId: l.id }, 'Deleted.')}>
+                Delete
+              </button>
+            </div>
+            {editId === l.id && (
+              <div className="row wrap">
+                <input aria-label="User name" value={euser} onChange={(e) => setEuser(e.target.value)} />
+                <input aria-label="New password (leave empty to keep)" type="password" autoComplete="new-password" placeholder="New password (optional)" value={epass} onChange={(e) => setEpass(e.target.value)} />
+                <button onClick={() => void run('pwEdit', { loginId: l.id, username: euser, password: epass }, 'Saved.').then((ok) => ok && setEditId(null))}>Save</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {st.never.length > 0 && (
+        <>
+          <p className="small">Never offered for:</p>
+          <ul className="browser-sites">
+            {st.never.map((o) => (
+              <li key={o} className="row">
+                <span>{o.replace(/^https:\/\//, '')}</span>
+                <span className="spacer" />
+                <button className="link small" onClick={() => void run('pwNeverRemove', { origin: o })}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {st.logins.length > 0 && (
+        <button className={sure === 'all' ? 'danger' : ''} onClick={() => (sure === 'all' ? (setSure(null), void run('pwDeleteAll', {}, 'All saved passwords deleted.')) : setSure('all'))}>
+          {sure === 'all' ? 'Click again to confirm' : 'Delete all saved passwords'}
+        </button>
+      )}
+      {msg && (
+        <p className="muted small" role="status">
+          {msg}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Websites that hold cookies (remembered sign-ins), with sign-out per site. */
+function SignIns({ act }: { act: Act }): React.JSX.Element {
+  const [sites, setSites] = useState<{ site: string; count: number }[] | null>(null)
+  const load = useCallback(() => void act('signins').then((r) => setSites((r['sites'] as { site: string; count: number }[]) ?? [])), [act])
+  return (
+    <div>
+      {sites === null ? (
+        <button className="link small" onClick={load}>
+          Show websites that remember me
+        </button>
+      ) : sites.length === 0 ? (
+        <p className="muted small">No website is remembering you.</p>
+      ) : (
+        <ul className="browser-sites">
+          {sites.map((s) => (
+            <li key={s.site} className="row">
+              <span>
+                {s.site} <span className="muted">({s.count})</span>
+              </span>
+              <span className="spacer" />
+              <button className="link small" onClick={() => void act('signOutSite', { site: s.site }).then(load)}>
+                Sign out of this site
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | undefined; act: Act }): React.JSX.Element {
   const d = snap.data!
   const p = d.prefs
   const [home, setHome] = useState(p.homepage)
@@ -229,14 +396,16 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       <p className="muted small">
         Staying signed in is not saving passwords. With it off, this app uses a temporary session that is wiped when you close the app; that does not remove anything your websites or your PC keep elsewhere. Open tabs reload when you change it.
       </p>
+      <SignIns act={act} />
+      <h4>Saved passwords</h4>
+      <Passwords act={act} offer={p.offerPasswords} setOffer={(v) => set({ offerPasswords: v })} />
       <h4>Clear</h4>
-      <p className="muted small">Each of these is separate. Clearing cookies and site data usually signs you out of websites.</p>
+      <p className="muted small">Each of these is separate, and none of them touches saved passwords (delete those above). Clearing cookies and site data usually signs you out of websites.</p>
       <div className="row wrap">
         {clear('clearHistory', 'History cleared.')}
         {clear('clearSiteData', 'Cookies and site data cleared.')}
         {clear('clearBookmarks', 'Bookmarks deleted.')}
       </div>
-      <p className="muted small">Saved passwords: this version does not save passwords, so there are none to delete.</p>
       <h4>Protect</h4>
       <label className="check">
         <input type="checkbox" checked={p.protect} disabled={!snap.state.canProtect} onChange={(e) => set({ protect: e.target.checked })} /> Protect the Browser tab (starts locked, asks for your PIN or password)
@@ -274,7 +443,7 @@ export function BrowserView(): React.JSX.Element {
     }
   }, [])
 
-  const act = useCallback(async (a: string, p?: Record<string, unknown>): Promise<Reply> => {
+  const act = useCallback(async (a: string, p?: Record<string, unknown>): Promise<Reply & Record<string, unknown>> => {
     const r = await window.api.browser.do(a, p)
     if (!r.ok && r.error) setNote(r.error)
     else setNote('')
@@ -290,7 +459,7 @@ export function BrowserView(): React.JSX.Element {
     const el = page.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, pageVisible)
+    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, pageVisible).catch(() => {})
   }, [pageVisible])
   useEffect(() => {
     report()
@@ -303,7 +472,7 @@ export function BrowserView(): React.JSX.Element {
       window.removeEventListener('resize', report)
     }
   }, [report, panel, snap?.state.locked])
-  useEffect(() => () => void window.api.browser.bounds({ x: 0, y: 0, width: 0, height: 0 }, false), [])
+  useEffect(() => () => void window.api.browser.bounds({ x: 0, y: 0, width: 0, height: 0 }, false).catch(() => {}), [])
   useEffect(() => {
     if (!editing) setText(tab?.url ?? '')
   }, [tab?.url, tab?.id, editing])
@@ -423,6 +592,31 @@ export function BrowserView(): React.JSX.Element {
               <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'dismiss' })}>Dismiss</button>
             </div>
           ))}
+        </div>
+      )}
+      {tab?.savePrompt && (
+        <div className="browser-popups" role="status">
+          <strong>
+            {tab.savePrompt.update ? 'Update' : 'Save'} password for {tab.savePrompt.site.replace(/^https?:\/\//, '')}
+            {tab.savePrompt.username ? ` (${tab.savePrompt.username})` : ''}?
+          </strong>
+          <div className="row">
+            <button onClick={() => void act('pwSave', { id: tab.id })}>{tab.savePrompt.update ? 'Update' : 'Save'}</button>
+            <button onClick={() => void act('pwNever', { id: tab.id })}>Never for this site</button>
+            <button onClick={() => void act('pwDismiss', { id: tab.id })}>Not now</button>
+          </div>
+        </div>
+      )}
+      {tab && !tab.savePrompt && tab.logins.length > 0 && (
+        <div className="browser-popups" role="status">
+          <strong>Saved password for {site}</strong>
+          <div className="row wrap">
+            {tab.logins.map((l) => (
+              <button key={l.id} title="Fill the sign-in form on this page" onClick={() => void act('pwFill', { id: tab.id, loginId: l.id })}>
+                Fill {l.username || 'saved password'}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {tab && tab.denied.length > 0 && <div className="browser-popups muted small">This page asked for {tab.denied.join(', ')}. The Browser refuses all site permissions.</div>}

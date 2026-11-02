@@ -9,6 +9,7 @@ import {
 } from 'electron'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
+import { unbindStore } from './passwords'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
@@ -1324,6 +1325,8 @@ app.whenReady().then(async () => {
   })
   initSecurity({
     // The key is still held here: every view window goes first, without waiting for any of them.
+    // Saved Browser passwords are sealed with the lock's key; resealed with Windows protection only before it is destroyed.
+    beforeLockRemoved: unbindStore,
     beforeLock: () => {
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.

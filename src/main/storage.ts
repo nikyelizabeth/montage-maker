@@ -18,6 +18,8 @@ export const renderCacheDir = (): string => path.join(userDir(), 'render-cache')
 export const proxiesDir = (): string => path.join(userDir(), 'proxies')
 const plainPath = (name: AppFile): string => path.join(userDir(), `${name}.json`)
 const encPath = (name: AppFile): string => path.join(userDir(), `${name}.enc`)
+/** Saved Browser passwords (D5): deliberately not an AppFile, so backups, encryption sweeps and exports never touch it. */
+export const PASSWORDS_FILE = 'browser-passwords.bin'
 const indexPath = (): string => path.join(userDir(), 'wipe-index.bin')
 
 export class LockedError extends Error {
@@ -279,4 +281,5 @@ export async function removeAppData(): Promise<void> {
   await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(proxiesDir(), { recursive: true, force: true })
   await rm(indexPath(), { force: true })
+  await rm(path.join(userDir(), PASSWORDS_FILE), { force: true })
 }

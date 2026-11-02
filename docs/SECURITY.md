@@ -50,6 +50,11 @@ The encryption covers what is stored inside the Library and the protected files 
 8. **The app's own files** (settings, session, job list, file-details cache) are plain unless the app lock's encryption is turned on.
 9. **Your display name** (`profile.json`, with the "Open automatically" choice) is always plain: the home page and unlock screen show it before unlocking. It holds no secret, is never logged or put into exports, and a wipe removes it. Choose a name you don't mind being readable on this computer.
 
+## Saved Browser passwords (optional)
+- Kept in `browser-passwords.bin` in the data folder, separate from settings, projects, the Library and backups. The file is sealed with your Windows account (DPAPI); while an app lock exists it is also encrypted with a key derived from the app lock's key, so it is unreadable while the app is locked and useless on another PC or Windows account. Nothing is saved without asking; filling needs your click and happens only on the exact website the password was saved for, never in embedded frames.
+- Revealing or copying a password asks for your PIN/password (without an app lock there is nothing to ask for, so it takes one click). Clearing cookies or history never deletes passwords; Delete all does.
+- Known limit (as in other browsers): a program running as your Windows account while the app is unlocked could read them, and a website's own scripts can read a field after it has been filled.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

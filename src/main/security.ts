@@ -51,6 +51,8 @@ export interface SecurityHooks {
   decryptAll: (key: Buffer) => Promise<void>
   /** Called while the key is still held, before it is dropped (windows other than the editor close here). */
   beforeLock?: () => void
+  /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
+  beforeLockRemoved?: () => Promise<void>
 }
 
 const FREE_ATTEMPTS = 5
@@ -156,6 +158,9 @@ export const isEncrypted = (): boolean => vault.encrypted
 
 /** The data key, only while unlocked and only when encryption is on. */
 export const getDataKey = (): Buffer | null => (vault.encrypted && !locked ? dataKey : null)
+
+/** The app lock's key for things bound to it (saved passwords): only while a lock exists, is open and has a real secret. */
+export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsNewSecret ? dataKey : null)
 
 export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 
@@ -304,6 +309,7 @@ export async function setPrimary(auth: string, mode: LockMode, secret: string): 
 
   if (mode === 'off') {
     if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
+    await hooks?.beforeLockRemoved?.().catch(() => {})
     if (vault.encrypted && dataKey) await hooks?.decryptAll(dataKey)
     vault = emptyVault(vault.options)
     forgetKey()

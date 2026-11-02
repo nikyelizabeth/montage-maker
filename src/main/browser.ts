@@ -5,7 +5,7 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { app, clipboard, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import {
   addBlocked,
@@ -37,7 +37,23 @@ import {
   type BrowserState,
   type TabView
 } from '../shared/browser'
+import {
+  deleteLogin,
+  editLogin,
+  emptyStore,
+  fillScript,
+  infoOf,
+  loginsFor,
+  neverFor,
+  offerFor,
+  parseProbe,
+  PROBE_SCRIPT,
+  saveLogin,
+  savableOrigin,
+  type SavePrompt
+} from '../shared/passwords'
 import { guardedHandle, sendTo } from './ipcGuard'
+import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
 
 export interface BrowserHooks {
@@ -62,6 +78,19 @@ interface Tab {
   denied: string[]
   lastGesture: number
   nextBlocked: number
+  /** Saved logins offered for the page's origin while a sign-in form shows (user names only). */
+  logins: { id: string; username: string }[]
+  /** Which origin/store revision/form state `logins` was worked out for. */
+  loginKey: string
+  probing: boolean
+  again: boolean
+  /** What was last seen typed into a password field (main memory only), and when Enter or a click last happened. */
+  typed: { origin: string; username: string; password: string; at: number } | null
+  submitAt: number
+  /** A sign-in just made, waiting for the user's answer. Held in main memory only; the password never goes to the renderer. */
+  pending: { origin: string; username: string; password: string; existing?: string; at: number } | null
+  /** The last answered "Not now", so the same sign-in is not offered again at once. */
+  dismissed: string
 }
 
 let hooks: BrowserHooks | null = null
@@ -175,7 +204,9 @@ function viewOf(t: Tab): TabView {
     canForward: !wc.isDestroyed() && nav.canGoForward(),
     error: t.error,
     blocked: t.blocked,
-    denied: t.denied
+    denied: t.denied,
+    logins: t.logins,
+    savePrompt: t.pending ? ({ site: t.pending.origin, username: t.pending.username, update: !!t.pending.existing } satisfies SavePrompt) : null
   }
 }
 
@@ -221,7 +252,7 @@ function openTab(url: string, activate = true): Tab | null {
       session: browserSession()
     }
   })
-  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1 }
+  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '' }
   tabs.set(tab.id, tab)
   win.contentView.addChildView(view)
   view.setVisible(false)
@@ -253,6 +284,8 @@ function wire(tab: Tab): void {
     sync()
   })
   wc.on('did-navigate', () => {
+    tab.logins = []
+    tab.loginKey = ''
     sync()
     layout()
     if (data?.prefs.saveHistory && tab.url) {
@@ -261,6 +294,13 @@ function wire(tab: Tab): void {
     }
   })
   wc.on('did-navigate-in-page', sync)
+  // A sign-in form usually submits by navigating: read what was typed before the old page goes away.
+  wc.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) {
+      navigatingAway(tab)
+      void probe(tab)
+    }
+  })
   wc.on('page-title-updated', (_e, title) => {
     tab.title = title.slice(0, 200)
     push()
@@ -293,9 +333,19 @@ function wire(tab: Tab): void {
   // What counts as the user asking for a window: a mouse button or key pressed in this page just now.
   wc.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' || input.type === 'mouseDown') tab.lastGesture = Date.now()
+    // Enter or a click may submit a sign-in form: read what is typed before the page can navigate away.
+    if ((input.type === 'keyDown' && input.key === 'Enter') || input.type === 'mouseDown') {
+      tab.submitAt = Date.now()
+      void probe(tab)
+    }
   })
   wc.on('input-event' as never, ((_e: unknown, ev: { type?: string }) => {
     if (ev?.type === 'mouseDown' || ev?.type === 'mouseUp' || ev?.type === 'rawKeyDown') tab.lastGesture = Date.now()
+    // Input that does not pass through before-input-event (for example Enter on a focused field) still counts as a submit.
+    if (ev?.type === 'mouseDown' || ev?.type === 'rawKeyDown') {
+      tab.submitAt = Date.now()
+      void probe(tab)
+    }
   }) as never)
   wc.setWindowOpenHandler((d) => {
     const opener = tab.url || wc.getURL()
@@ -365,12 +415,139 @@ export function closeBrowserViews(): void {
   active = null
 }
 
+// --- Saved passwords (D5) --------------------------------------------------------------------------------------------
+
+/** An isolated world: the page's own scripts cannot see or change what runs in it. */
+const WORLD = 2051
+const PENDING_MS = 120_000
+/** Raised whenever the saved logins change, so each tab works out its suggestions again. */
+let storeRev = 0
+let pollTimer: NodeJS.Timeout | null = null
+let clipTimer: NodeJS.Timeout | null = null
+let clipValue = ''
+
+/**
+ * Asks the page (top frame, isolated world) whether a sign-in form shows and what was typed into one. The origin
+ * always comes from the address the browser itself reports, never from the page. Nothing is injected on other schemes.
+ */
+async function probe(tab: Tab): Promise<void> {
+  const wc = tab.view.webContents
+  if (locked || wc.isDestroyed() || hooks?.appLocked() || !data) return
+  if (tab.probing) {
+    tab.again = true
+    return
+  }
+  const origin = savableOrigin(wc.getURL())
+  if (!origin) {
+    tab.typed = null
+    if (tab.logins.length) {
+      tab.logins = []
+      tab.loginKey = ''
+      push()
+    }
+    return
+  }
+  tab.probing = true
+  try {
+    // A page that is being replaced may never answer: give up after a moment rather than block the next look.
+    const raw: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: PROBE_SCRIPT }]) as Promise<unknown>,
+      new Promise<unknown>((_r, rej) => setTimeout(() => rej(new Error('timeout')), 2000))
+    ])
+    if (wc.isDestroyed() || locked) return
+    const res = parseProbe(raw)
+    const same = savableOrigin(wc.getURL()) === origin
+    // What is typed now is remembered briefly: a sign-in that navigates away is saved from this, since the page may be
+    // gone before it can be asked again.
+    if (same && res.typed) tab.typed = { origin, ...res.typed, at: Date.now() }
+    if (same && res.cap) await consider(tab, origin, res.cap.username, res.cap.password)
+    const lk = `${origin}|${storeRev}|${res.form}`
+    if (same && lk !== tab.loginKey) {
+      tab.loginKey = lk
+      const cur = res.form ? await readStore() : null
+      tab.logins = cur && cur.state === 'ok' ? loginsFor(cur.store, origin).map((l) => ({ id: l.id, username: l.username })) : []
+      push()
+    }
+  } catch {
+    // The page went away or is not scriptable; nothing to offer.
+  } finally {
+    tab.probing = false
+    if (tab.again) {
+      tab.again = false
+      void probe(tab)
+    }
+  }
+}
+
+/** Turns a sign-in the user just made into a "Save password?" prompt (unless refused, unchanged or already asked). */
+async function consider(tab: Tab, origin: string, username: string, password: string): Promise<void> {
+  if (!data?.prefs.offerPasswords || tab.pending || !storeAvailability().ok) return
+  const key = `${origin}
+${username}
+${password}`
+  if (key === tab.dismissed) return
+  const cur = await readStore()
+  if (cur.state !== 'ok' && cur.state !== 'none') return
+  const o = offerFor(cur.state === 'ok' ? cur.store : emptyStore(), origin, username, password)
+  if (o.offer === 'none' || tab.pending || locked) return
+  tab.pending = { origin, username, password, ...(o.existing ? { existing: o.existing } : {}), at: Date.now() }
+  push()
+}
+
+/** The page is navigating away right after a click or Enter: offer to save what was typed (the sign-in most likely went through). */
+function navigatingAway(tab: Tab): void {
+  const t = tab.typed
+  tab.typed = null
+  if (t && Date.now() - t.at < 8000 && Date.now() - tab.submitAt < 3000) void consider(tab, t.origin, t.username, t.password)
+}
+
+function pollProbes(): void {
+  if (locked || hooks?.appLocked()) return
+  for (const t of tabs.values()) {
+    if (t.pending && Date.now() - t.pending.at > PENDING_MS) {
+      t.pending = null
+      push()
+    }
+  }
+  const t = active !== null ? tabs.get(active) : undefined
+  if (t && !t.loading && !t.error && t.url) void probe(t)
+}
+
+function stopPolling(): void {
+  if (pollTimer) clearInterval(pollTimer)
+  pollTimer = null
+}
+
+/** Puts a password on the clipboard for 30 seconds (cleared only if it is still there). */
+function copySecret(text: string): void {
+  clearClipboard()
+  clipboard.writeText(text)
+  clipValue = text
+  clipTimer = setTimeout(clearClipboard, 30_000)
+}
+
+export function clearClipboard(): void {
+  if (clipTimer) clearTimeout(clipTimer)
+  clipTimer = null
+  const mine = clipValue
+  clipValue = ''
+  if (!mine) return
+  try {
+    void Promise.resolve(clipboard.readText())
+      .then((now) => (now === mine ? clipboard.clear() : undefined))
+      .catch(() => {})
+  } catch {
+    // clipboard unavailable
+  }
+}
+
 // --- Start, lock, unlock ---------------------------------------------------------------------------------------------
 
 async function start(): Promise<void> {
   const d = await load()
   if (started) return
   started = true
+  pollTimer ??= setInterval(pollProbes, 1000)
   if (d.prefs.protect && hooks?.lockConfigured()) {
     locked = true
     held = { urls: initialUrls(d), active: 0 }
@@ -398,6 +575,7 @@ export function lockBrowser(): boolean {
   const idx = Math.max(0, [...tabs.keys()].indexOf(active ?? -1))
   void flushBrowser()
   closeBrowserViews()
+  clearClipboard()
   held = { urls, active: idx }
   locked = true
   push()
@@ -407,6 +585,8 @@ export function lockBrowser(): boolean {
 /** The app itself locked: forget everything about the Browser (settings reload from disk after the next unlock). */
 export function forgetBrowser(): void {
   closeBrowserViews()
+  clearClipboard()
+  stopPolling()
   held = null
   data = null
   loading = null
@@ -420,16 +600,24 @@ export function forgetBrowser(): void {
 let failures = 0
 let blockedUntil = 0
 
-async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: string }> {
-  if (!locked) return { ok: true }
+/** Checks the PIN/password with a growing wait after repeated failures; null when it is right (or no lock exists). */
+function checkAuth(auth: unknown): string | null {
+  if (!hooks?.lockConfigured()) return null
   const now = Date.now()
-  if (now < blockedUntil) return { ok: false, error: `Wait ${Math.ceil((blockedUntil - now) / 1000)} seconds before trying again.` }
-  if (typeof auth !== 'string' || !hooks?.verify(auth)) {
+  if (now < blockedUntil) return `Wait ${Math.ceil((blockedUntil - now) / 1000)} seconds before trying again.`
+  if (typeof auth !== 'string' || !auth || !hooks.verify(auth)) {
     failures++
     if (failures >= 3) blockedUntil = now + Math.min(60_000, 2 ** (failures - 3) * 2000)
-    return { ok: false, error: 'That PIN or password is not right.' }
+    return 'That PIN or password is not right.'
   }
   failures = 0
+  return null
+}
+
+async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: string }> {
+  if (!locked) return { ok: true }
+  const err = checkAuth(auth)
+  if (err) return { ok: false, error: err }
   locked = false
   const h = held
   held = null
@@ -443,6 +631,8 @@ async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: stri
 export async function shutBrowser(): Promise<void> {
   await flushBrowser()
   closeBrowserViews()
+  clearClipboard()
+  stopPolling()
   if (data && !data.prefs.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
 }
 
@@ -648,6 +838,115 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       return { ok: true }
     case 'bookmarkList':
       return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
+    // --- Saved passwords (D5) ---
+    case 'pwSave':
+    case 'pwNever':
+    case 'pwDismiss': {
+      const tab = tabFor(p['id'])
+      const pend = tab?.pending
+      if (!tab || !pend) return { ok: false }
+      tab.pending = null
+      try {
+        if (action === 'pwSave') await updateStore((st) => saveLogin(st, { id: randomUUID(), origin: pend.origin, username: pend.username, password: pend.password, now: Date.now() }))
+        else if (action === 'pwNever') await updateStore((st) => neverFor(st, pend.origin))
+        else tab.dismissed = `${pend.origin}\n${pend.username}\n${pend.password}`
+      } catch (e) {
+        push()
+        return { ok: false, error: e instanceof Error ? e.message : 'Could not save.' }
+      }
+      storeRev++
+      tab.loginKey = ''
+      push()
+      return { ok: true }
+    }
+    case 'pwFill': {
+      const tab = tabFor(p['id'])
+      if (!tab) return { ok: false }
+      const wc = tab.view.webContents
+      // Only after the user's click on a suggestion, only on the exact origin the login was saved for, never while loading.
+      const origin = wc.isDestroyed() || wc.isLoading() ? null : savableOrigin(wc.getURL())
+      const cur = await readStore()
+      const login = origin && cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64) && l.origin === origin) : undefined
+      if (!login) return { ok: false, error: 'That saved password is for a different website.' }
+      const r: unknown = await (wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: fillScript(login.origin, login.username, login.password) }]) as Promise<unknown>).catch(() => 'error')
+      return r === 'ok' ? { ok: true } : { ok: false, error: 'No sign-in form was found to fill on this page.' }
+    }
+    case 'pwState': {
+      const avail = storeAvailability()
+      const cur = await readStore()
+      return {
+        ok: true,
+        available: avail.ok,
+        reason: avail.ok ? '' : avail.reason,
+        unreadable: cur.state === 'unreadable',
+        needsAuth: !!hooks?.lockConfigured(),
+        logins: cur.state === 'ok' ? cur.store.logins.map(infoOf) : [],
+        never: cur.state === 'ok' ? cur.store.never : []
+      }
+    }
+    case 'pwReveal':
+    case 'pwCopy': {
+      const err = checkAuth(p['auth'])
+      if (err) return { ok: false, error: err }
+      const cur = await readStore()
+      const login = cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64)) : undefined
+      if (!login) return { ok: false, error: 'That saved password was not found.' }
+      if (action === 'pwCopy') {
+        copySecret(login.password)
+        return { ok: true }
+      }
+      return { ok: true, password: login.password }
+    }
+    case 'pwEdit':
+    case 'pwDelete':
+    case 'pwNeverRemove': {
+      try {
+        const id = str(p['loginId'], 64)
+        await updateStore((st) =>
+          action === 'pwDelete'
+            ? deleteLogin(st, id)
+            : action === 'pwNeverRemove'
+              ? { ...st, never: st.never.filter((o) => o !== str(p['origin'])) }
+              : editLogin(st, id, { ...(typeof p['username'] === 'string' ? { username: p['username'] } : {}), ...(typeof p['password'] === 'string' ? { password: p['password'] } : {}) }, Date.now())
+        )
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'Could not change that.' }
+      }
+      storeRev++
+      push()
+      return { ok: true }
+    }
+    case 'pwDeleteAll':
+    case 'pwReset':
+      await removeStore()
+      storeRev++
+      for (const t of tabs.values()) {
+        t.logins = []
+        t.pending = null
+        t.loginKey = ''
+      }
+      push()
+      return { ok: true }
+    // Remembered sign-ins: which sites hold cookies, and signing out of one site without clearing everything.
+    case 'signins': {
+      const counts = new Map<string, number>()
+      for (const c of await browserSession().cookies.get({})) {
+        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+        if (host) counts.set(host, (counts.get(host) ?? 0) + 1)
+      }
+      return { ok: true, sites: [...counts].map(([site, count]) => ({ site, count })).sort((a, b) => a.site.localeCompare(b.site)).slice(0, 500) }
+    }
+    case 'signOutSite': {
+      const site = str(p['site'], 253).toLowerCase()
+      if (!/^[a-z0-9.-]+$/.test(site)) return { ok: false }
+      const ses = browserSession()
+      for (const c of await ses.cookies.get({})) {
+        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+        if (host === site) await ses.cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name).catch(() => {})
+      }
+      for (const scheme of ['https', 'http']) await ses.clearStorageData({ origin: `${scheme}://${site}` }).catch(() => {})
+      return { ok: true }
+    }
     default:
       return { ok: false, error: 'Unknown Browser action.' }
   }
