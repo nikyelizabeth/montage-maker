@@ -4908,3 +4908,137 @@ button.lib-place.locked:not(:disabled) {
   gap: 4px;
   justify-content: center;
 }
+
+/* Browser (D4) */
+.browser-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg);
+}
+.browser-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  max-width: 220px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+.browser-tab.active {
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+.browser-tab-title {
+  background: none;
+  border: none;
+  color: var(--text);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  flex-wrap: wrap;
+}
+.browser-address {
+  flex: 1 1 260px;
+  min-width: 160px;
+  display: flex;
+}
+.browser-address input {
+  flex: 1;
+}
+.browser-bar button.active {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.browser-popups,
+.browser-note {
+  margin: 0 8px 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.browser-note {
+  border-color: var(--danger);
+}
+.browser-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.browser-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: var(--panel);
+  overflow: auto;
+}
+.browser-start,
+.browser-locked {
+  max-width: 520px;
+  margin: 40px auto;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.browser-view > .browser-locked {
+  margin-top: 80px;
+}
+.browser-side {
+  width: 340px;
+  flex: none;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.browser-side h3,
+.browser-side h4 {
+  margin: 6px 0 0;
+}
+.browser-bm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.browser-bm.editing {
+  flex-direction: column;
+  align-items: stretch;
+}
+.browser-bm > .link:first-child {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-sites {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}

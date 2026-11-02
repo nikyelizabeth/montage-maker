@@ -5,14 +5,15 @@ import { Menu, type MenuItem } from './Menu'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
-export type View = 'montage' | 'library' | 'convert' | 'split' | 'jobs'
+export type View = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 
 const VIEW_LABELS: Record<View, { label: string; title: string }> = {
   montage: { label: 'Montage', title: 'Build a montage' },
   library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
   convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
   split: { label: 'Split / Trim', title: 'Cut a video or sound file into parts, or save From/To extracts' },
-  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' }
+  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' },
+  browser: { label: 'Browser', title: 'Browse the web in an isolated window that cannot reach your projects or media' }
 }
 export type SaveStatus = 'saved' | 'unsaved' | 'saving'
 
@@ -242,7 +243,7 @@ export function TopBar(p: Props): React.JSX.Element {
         <Menu label="Project ▾" title="New, open and save projects" items={p.projectItems} />
       </span>
       <nav className="view-tabs" aria-label="Workspace" data-fixed>
-        {(['montage', 'library', 'convert', 'split', 'jobs'] as View[]).map((v) => (
+        {(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => (
           <button
             key={v}
             className={p.view === v ? 'active' : ''}

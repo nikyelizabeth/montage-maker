@@ -3,8 +3,8 @@
  * (it may open a collapsed section, and closes it again afterwards); it never changes the project.
  */
 
-export type TourId = 'quick' | 'advanced' | 'library' | 'convert' | 'split' | 'jobs'
-export type TourView = 'montage' | 'library' | 'convert' | 'split' | 'jobs'
+export type TourId = 'quick' | 'advanced' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type TourView = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 
 export interface TourStep {
   /** CSS selector of the control to point at. */
@@ -268,6 +268,24 @@ export const TOURS: Tour[] = [
         target: '.jobs-list',
         title: 'Your jobs',
         body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder, Add to project, Archive and Delete output files… (to the Recycle Bin). Tick several to clean up at once.',
+        optional: true
+      }
+    ]
+  },
+  {
+    id: 'browser',
+    title: 'Browser',
+    view: 'browser',
+    steps: [
+      {
+        target: '.browser-bar',
+        title: 'Browse safely',
+        body: 'Type an address or a search. The Browser is walled off: its pages cannot see your projects, media, Library or this app. Bookmark (star), Settings (homepage, popups, history, sign-ins) and Lock Browser are on this bar.'
+      },
+      {
+        target: '.browser-page',
+        title: 'The page',
+        body: 'Some sites will not let you sign in inside an embedded browser; use Open externally for those. Popups are blocked unless you click a link; a strip above the page lets you allow one.',
         optional: true
       }
     ]

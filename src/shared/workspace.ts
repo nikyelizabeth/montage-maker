@@ -3,14 +3,14 @@
  * Pure: no Electron, no React, so the rules are unit-tested. `main/workspaceWindows.ts` connects it to windows.
  */
 
-/** Panels that can be shown in a window of their own. The Browser joins with D4 (`PANELS` is the only list to extend). */
-export const PANELS = ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs'] as const
+/** Panels that can be shown in a window of their own. D4 added the Browser. */
+export const PANELS = ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser'] as const
 export type PanelId = (typeof PANELS)[number]
 
 export const isPanel = (v: unknown): v is PanelId => typeof v === 'string' && (PANELS as readonly string[]).includes(v)
 
 /** Panels whose window content exists in the renderer (`ViewApp`); the others have no pop-out button yet. */
-export const VIEW_READY: readonly PanelId[] = ['timeline']
+export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser']
 
 export const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
   library: 'Library',
@@ -18,7 +18,8 @@ export const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
   timeline: 'Timeline',
   properties: 'Properties',
   mixer: 'Mixer',
-  jobs: 'Jobs'
+  jobs: 'Jobs',
+  browser: 'Browser'
 }
 
 export interface Rect {

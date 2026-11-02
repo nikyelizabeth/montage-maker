@@ -1,0 +1,320 @@
+/**
+ * The isolated Browser (D4, design `docs/spec/2026-11-02-d4-browser-design.md`). Pure rules, no Electron: URL
+ * checking, popup decisions, preferences, bookmarks and the saved file's shape, so they are unit-tested.
+ * `main/browser.ts` connects them to web contents; nothing here is ever sent to a web page.
+ */
+
+export const DEFAULT_HOMEPAGE = 'https://duckduckgo.com/'
+export const SEARCH_URL = 'https://duckduckgo.com/?q='
+export const MAX_URL = 2048
+export const MAX_TABS = 12
+export const MAX_BOOKMARKS = 5000
+export const MAX_FOLDERS = 200
+export const MAX_HISTORY = 1000
+export const MAX_SITES = 500
+/** A popup opened this soon after a click or key press counts as asked for by the user. */
+export const GESTURE_MS = 1200
+
+export type Startup = 'homepage' | 'blank' | 'restore'
+
+export interface BrowserPrefs {
+  homepage: string
+  startup: Startup
+  /** Popup blocking is on unless the user turns it off. */
+  blockPopups: boolean
+  /** Sites (host names) whose popups are always allowed. */
+  allowedSites: string[]
+  /** Keep the history list between runs. */
+  saveHistory: boolean
+  /** Keep website sign-ins (cookies and site data) between runs; off uses a temporary session. */
+  rememberSignIns: boolean
+  /** The Browser tab starts locked and asks for the PIN/password to open (needs an app lock). */
+  protect: boolean
+}
+
+export const defaultPrefs = (): BrowserPrefs => ({
+  homepage: DEFAULT_HOMEPAGE,
+  startup: 'homepage',
+  blockPopups: true,
+  allowedSites: [],
+  saveHistory: false,
+  rememberSignIns: true,
+  protect: false
+})
+
+export interface Bookmark {
+  id: string
+  title: string
+  url: string
+  /** Folder id, or null for the top level. */
+  folder: string | null
+}
+
+export interface BookmarkFolder {
+  id: string
+  name: string
+}
+
+export interface HistoryEntry {
+  url: string
+  title: string
+  at: number
+}
+
+/** What `browser.json` holds. Never passwords, cookies or page content. */
+export interface BrowserData {
+  version: 1
+  prefs: BrowserPrefs
+  bookmarks: Bookmark[]
+  folders: BookmarkFolder[]
+  history: HistoryEntry[]
+  /** Addresses of the tabs open when the app last closed cleanly (used when startup is "restore"). */
+  session: string[]
+}
+
+export const emptyData = (): BrowserData => ({ version: 1, prefs: defaultPrefs(), bookmarks: [], folders: [], history: [], session: [] })
+
+// --- URLs ------------------------------------------------------------------------------------------------------------
+
+export type UrlResult = { ok: true; url: string } | { ok: false; error: string }
+
+/** Only web addresses are ever loaded: no file:, media:, javascript:, data:, blob: or app schemes. */
+export function checkUrl(raw: string): UrlResult {
+  const text = raw.trim()
+  if (!text || text.length > MAX_URL) return { ok: false, error: 'That address is empty or too long.' }
+  let u: URL
+  try {
+    u = new URL(text)
+  } catch {
+    return { ok: false, error: 'That is not a valid address.' }
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: 'Only http and https addresses can be opened here.' }
+  if (u.username || u.password) return { ok: false, error: 'Addresses with a user name or password in them are not opened.' }
+  if (!u.hostname) return { ok: false, error: 'That address has no website name.' }
+  return { ok: true, url: u.toString() }
+}
+
+/** "scheme:" but not "host:port". */
+const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d+([/?#]|$))/i
+const HOSTLIKE = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([a-z0-9-]+\.)+[a-z]{2,})(:\d+)?([/?#].*)?$/i
+
+/** What the address bar does with typed text: an address, a host name (https), or a search. */
+export function fromTyped(input: string): UrlResult {
+  const text = input.trim()
+  if (!text) return { ok: false, error: 'Type an address or something to search for.' }
+  if (SCHEME.test(text)) return checkUrl(text)
+  if (!/\s/.test(text) && HOSTLIKE.test(text)) return checkUrl(`https://${text}`)
+  return checkUrl(SEARCH_URL + encodeURIComponent(text))
+}
+
+/** A web address a page may be navigated to (used for redirects and link clicks). */
+export const mayNavigate = (url: string): boolean => checkUrl(url).ok
+
+/** The host name popups and exceptions are keyed by ("www." is not part of the key). */
+export function siteOf(url: string): string | null {
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    return u.hostname.toLowerCase().replace(/^www\./, '') || null
+  } catch {
+    return null
+  }
+}
+
+// --- Popups ----------------------------------------------------------------------------------------------------------
+
+export type PopupDecision = 'open' | 'block'
+
+/**
+ * Whether a page's request for a new window or tab is carried out. `sinceGestureMs` is the time since the user last
+ * pressed a mouse button or key in that page (Infinity if never); `once` lets one blocked popup through ("allow once").
+ */
+export function decidePopup(p: { blockPopups: boolean; allowedSites: readonly string[]; opener: string; target: string; sinceGestureMs: number; once?: boolean }): PopupDecision {
+  if (!mayNavigate(p.target)) return 'block'
+  if (!p.blockPopups || p.once) return 'open'
+  const site = siteOf(p.opener)
+  if (site && p.allowedSites.includes(site)) return 'open'
+  return p.sinceGestureMs <= GESTURE_MS ? 'open' : 'block'
+}
+
+export interface BlockedPopup {
+  id: number
+  /** Where the page tried to open (shown so the user can inspect it before allowing). */
+  url: string
+  site: string
+}
+
+/** The blocked popups of one tab (newest last; capped, and the same address is listed once). */
+export function addBlocked(list: readonly BlockedPopup[], url: string, site: string, nextId: number): BlockedPopup[] {
+  const rest = list.filter((b) => b.url !== url)
+  return [...rest, { id: nextId, url: url.slice(0, MAX_URL), site }].slice(-20)
+}
+
+// --- Preferences -----------------------------------------------------------------------------------------------------
+
+export function normalizePrefs(raw: unknown): BrowserPrefs {
+  const d = defaultPrefs()
+  const o = (raw ?? {}) as Record<string, unknown>
+  const home = typeof o['homepage'] === 'string' ? checkUrl(o['homepage']) : null
+  const sites = Array.isArray(o['allowedSites'])
+    ? [...new Set(o['allowedSites'].filter((s): s is string => typeof s === 'string' && /^[a-z0-9.-]{1,253}$/.test(s)))].slice(0, MAX_SITES)
+    : []
+  return {
+    homepage: home && home.ok ? home.url : d.homepage,
+    startup: o['startup'] === 'blank' || o['startup'] === 'restore' ? o['startup'] : 'homepage',
+    blockPopups: o['blockPopups'] !== false,
+    allowedSites: sites,
+    saveHistory: o['saveHistory'] === true,
+    rememberSignIns: o['rememberSignIns'] !== false,
+    protect: o['protect'] === true
+  }
+}
+
+/** A homepage the user typed: the address (with https added to a bare host name), empty meaning the default, or an error. */
+export function checkHomepage(input: string): UrlResult {
+  const text = input.trim()
+  if (!text) return { ok: true, url: DEFAULT_HOMEPAGE }
+  if (SCHEME.test(text)) return checkUrl(text)
+  return HOSTLIKE.test(text) ? checkUrl(`https://${text}`) : { ok: false, error: 'Type a web address for the homepage.' }
+}
+
+/** Adds or removes a site from the always-allow list. */
+export function setSiteAllowed(sites: readonly string[], site: string, allowed: boolean): string[] {
+  const rest = sites.filter((s) => s !== site)
+  return (allowed ? [...rest, site] : rest).slice(0, MAX_SITES)
+}
+
+// --- Bookmarks -------------------------------------------------------------------------------------------------------
+
+const cleanTitle = (t: unknown, fallback: string): string => {
+  const s = String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  return s || fallback.slice(0, 200)
+}
+
+export function findBookmark(list: readonly Bookmark[], url: string): Bookmark | undefined {
+  return list.find((b) => b.url === url)
+}
+
+export function addBookmark(list: readonly Bookmark[], b: { id: string; title: string; url: string; folder?: string | null }, folders: readonly BookmarkFolder[]): Bookmark[] {
+  const u = checkUrl(b.url)
+  if (!u.ok || list.length >= MAX_BOOKMARKS || list.some((x) => x.url === u.url)) return [...list]
+  const folder = b.folder && folders.some((f) => f.id === b.folder) ? b.folder : null
+  return [...list, { id: b.id, title: cleanTitle(b.title, u.url), url: u.url, folder }]
+}
+
+/** Changes the title, address and/or folder of one bookmark; an invalid address or unknown folder keeps the old value. */
+export function updateBookmark(list: readonly Bookmark[], id: string, patch: { title?: string; url?: string; folder?: string | null }, folders: readonly BookmarkFolder[]): Bookmark[] {
+  return list.map((b) => {
+    if (b.id !== id) return b
+    const u = patch.url !== undefined ? checkUrl(patch.url) : null
+    const folder = patch.folder === undefined ? b.folder : patch.folder === null ? null : folders.some((f) => f.id === patch.folder) ? patch.folder : b.folder
+    return { ...b, title: patch.title !== undefined ? cleanTitle(patch.title, b.url) : b.title, url: u && u.ok ? u.url : b.url, folder }
+  })
+}
+
+export const removeBookmark = (list: readonly Bookmark[], id: string): Bookmark[] => list.filter((b) => b.id !== id)
+
+export function addFolder(folders: readonly BookmarkFolder[], id: string, name: string): BookmarkFolder[] {
+  const n = cleanTitle(name, '')
+  if (!n || folders.length >= MAX_FOLDERS || folders.some((f) => f.name.toLowerCase() === n.toLowerCase())) return [...folders]
+  return [...folders, { id, name: n }]
+}
+
+export function renameFolder(folders: readonly BookmarkFolder[], id: string, name: string): BookmarkFolder[] {
+  const n = cleanTitle(name, '')
+  if (!n || folders.some((f) => f.id !== id && f.name.toLowerCase() === n.toLowerCase())) return [...folders]
+  return folders.map((f) => (f.id === id ? { ...f, name: n } : f))
+}
+
+/** Deleting a folder keeps its bookmarks (they move to the top level). */
+export function removeFolder(folders: readonly BookmarkFolder[], list: readonly Bookmark[], id: string): { folders: BookmarkFolder[]; bookmarks: Bookmark[] } {
+  return { folders: folders.filter((f) => f.id !== id), bookmarks: list.map((b) => (b.folder === id ? { ...b, folder: null } : b)) }
+}
+
+/** Case-insensitive match on title, address or folder name. */
+export function searchBookmarks(list: readonly Bookmark[], folders: readonly BookmarkFolder[], query: string): Bookmark[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return [...list]
+  const name = (id: string | null): string => folders.find((f) => f.id === id)?.name.toLowerCase() ?? ''
+  return list.filter((b) => b.title.toLowerCase().includes(q) || b.url.toLowerCase().includes(q) || name(b.folder).includes(q))
+}
+
+// --- History ---------------------------------------------------------------------------------------------------------
+
+/** Newest last; the same address twice in a row is one entry; capped. */
+export function addHistory(list: readonly HistoryEntry[], e: HistoryEntry): HistoryEntry[] {
+  if (!mayNavigate(e.url)) return [...list]
+  const last = list[list.length - 1]
+  const entry = { url: e.url.slice(0, MAX_URL), title: e.title.slice(0, 200), at: e.at }
+  const next = last && last.url === entry.url ? [...list.slice(0, -1), entry] : [...list, entry]
+  return next.slice(-MAX_HISTORY)
+}
+
+// --- File ------------------------------------------------------------------------------------------------------------
+
+/** Reads `browser.json`; anything unexpected is dropped (known fields, valid addresses, real folder references). */
+export function normalizeData(raw: unknown): BrowserData {
+  const o = (raw ?? {}) as Record<string, unknown>
+  const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [])
+  const seen = new Set<string>()
+  const folders: BookmarkFolder[] = []
+  for (const f of arr(o['folders'])) {
+    const id = typeof f['id'] === 'string' ? f['id'].slice(0, 64) : ''
+    const name = cleanTitle(f['name'], '')
+    if (id && name && !seen.has(id) && folders.length < MAX_FOLDERS) {
+      seen.add(id)
+      folders.push({ id, name })
+    }
+  }
+  const ids = new Set<string>()
+  const bookmarks: Bookmark[] = []
+  for (const b of arr(o['bookmarks'])) {
+    const id = typeof b['id'] === 'string' ? b['id'].slice(0, 64) : ''
+    const u = typeof b['url'] === 'string' ? checkUrl(b['url']) : null
+    if (!id || ids.has(id) || !u || !u.ok || bookmarks.length >= MAX_BOOKMARKS) continue
+    ids.add(id)
+    bookmarks.push({ id, title: cleanTitle(b['title'], u.url), url: u.url, folder: typeof b['folder'] === 'string' && seen.has(b['folder']) ? b['folder'] : null })
+  }
+  const history: HistoryEntry[] = []
+  for (const h of arr(o['history'])) {
+    const u = typeof h['url'] === 'string' ? checkUrl(h['url']) : null
+    if (u && u.ok && Number.isFinite(h['at'])) history.push({ url: u.url, title: cleanTitle(h['title'], ''), at: Number(h['at']) })
+  }
+  const session = Array.isArray(o['session'])
+    ? o['session'].flatMap((s) => (typeof s === 'string' && checkUrl(s).ok ? [s] : [])).slice(0, MAX_TABS)
+    : []
+  return { version: 1, prefs: normalizePrefs(o['prefs']), bookmarks, folders, history: history.slice(-MAX_HISTORY), session }
+}
+
+// --- What the renderer sees ------------------------------------------------------------------------------------------
+
+export interface TabView {
+  id: number
+  title: string
+  url: string
+  loading: boolean
+  canBack: boolean
+  canForward: boolean
+  /** Shown instead of the page when it failed to load. */
+  error: string | null
+  blocked: BlockedPopup[]
+  /** Permissions the page asked for and was refused (listed so the user knows why a feature did nothing). */
+  denied: string[]
+}
+
+export interface BrowserState {
+  /** True while the Browser tab is locked: nothing below is filled in. */
+  locked: boolean
+  /** The Browser tab is protected and an app lock exists to protect it with. */
+  canProtect: boolean
+  tabs: TabView[]
+  active: number | null
+}
+
+export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null })
+
+/** What the renderer gets with every state push: the tabs, and (unless locked) the stored data without history entries. */
+export interface BrowserSnapshot {
+  state: BrowserState
+  data: (Omit<BrowserData, 'session' | 'history'> & { historyCount: number }) | null
+}

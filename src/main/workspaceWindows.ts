@@ -33,6 +33,8 @@ interface Hooks {
   remember: () => boolean
   /** A decoy session never reads or writes the real layout (no decoy sessions exist yet; profiles add them). */
   isDecoy?: () => boolean
+  /** The Browser's host window changed (its pop-out opened or closed). */
+  browserMoved?: () => void
 }
 
 let hooks: Hooks | null = null
@@ -68,6 +70,12 @@ const session = (projectOpen: boolean) => ({
 /** The editor learns which panels are in windows (its docked slot shows a placeholder for them). */
 function tell(): void {
   broadcast('workspace:state', open.detached())
+}
+
+/** The window showing a panel, if it is popped out. */
+export const panelWindow = (p: PanelId): BrowserWindow | null => {
+  const w = wins.get(p)
+  return w && !w.isDestroyed() ? w : null
 }
 
 export const detachedPanels = (): PanelId[] => open.detached()
@@ -127,6 +135,7 @@ export function popOut(panel: unknown, from?: SavedWindow): boolean {
     if (wins.get(panel) === w) {
       wins.delete(panel)
       open.close(panel)
+      if (panel === 'browser') hooks?.browserMoved?.()
       tell()
     }
   })
@@ -135,6 +144,7 @@ export function popOut(panel: unknown, from?: SavedWindow): boolean {
   const dev = process.env['ELECTRON_RENDERER_URL']
   if (dev) void w.loadURL(`${dev.replace(/\/$/, '')}/?${q}`)
   else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { search: q })
+  if (panel === 'browser') hooks?.browserMoved?.()
   tell()
   return true
 }

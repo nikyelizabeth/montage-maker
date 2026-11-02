@@ -36,6 +36,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   // Panel monitors (D3.5): the editor's clock and media urls go to the views; which monitors are open goes to the editor.
   'monitor:message': 'views',
   'monitor:state': 'editor',
+  // The Browser (D4): pages live in the editor window only; a view window never sees tabs or bookmarks.
+  'browser:state': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
@@ -48,7 +50,8 @@ export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'e
  * (library and jobs reads, preview events, intents, lock). Mutating channels (`session:*`, `project:save*`,
  * `security:set*`) are editor-only and must never be listed here.
  */
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>()
+// The Browser's pop-out window drives it; browser.ts also checks the sender is the window that hosts it.
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds'])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])

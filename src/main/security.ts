@@ -439,3 +439,12 @@ export async function destroyVault(): Promise<void> {
   await rm(vaultFile(), { force: true })
   await rm(legacyFile(), { force: true })
 }
+
+/** True when a PIN/password lock exists (what the Browser lock and other section locks are built on). */
+export const lockConfigured = (): boolean => hasLock()
+
+/**
+ * Checks the current PIN/password (or master password) without changing anything: the same check settings changes
+ * use. Section locks (Browser) call this to reopen; they have no secret of their own (D4 design §5).
+ */
+export const verifyAuth = (auth: string): boolean => !locked && authorize(auth)

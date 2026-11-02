@@ -103,6 +103,23 @@ test('only ipcGuard touches ipcMain, creates windows or sends to a window direct
   }
 })
 
+test('web pages: only browser.ts makes WebContentsViews, and none gets a preload, node or the default session', () => {
+  for (const { file, text } of mainSources()) {
+    if (file.endsWith('/browser.ts')) continue
+    assert.doesNotMatch(text, /new WebContentsView\(/, `${file} makes a web view; only browser.ts may (isolated session, no preload)`)
+  }
+  const src = readFileSync('src/main/browser.ts', 'utf8')
+  const prefs = src.slice(src.indexOf('new WebContentsView('), src.indexOf('const tab: Tab'))
+  assert.doesNotMatch(prefs, /preload:/)
+  assert.match(prefs, /sandbox: true/)
+  assert.match(prefs, /nodeIntegration: false/)
+  assert.match(prefs, /contextIsolation: true/)
+  assert.match(prefs, /session: browserSession\(\)/)
+  assert.doesNotMatch(src, /defaultSession/)
+  assert.match(src, /setPermissionRequestHandler[^]*cb\(false\)/)
+  assert.equal(deliveryOf('browser:state'), 'editor')
+})
+
 test('replication: views get the editor’s messages, and may only ask for a snapshot', () => {
   const r = setup()
   assert.equal(deliveryOf('replica:message'), 'views')

@@ -4,6 +4,7 @@ import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { isPanel, PANEL_TITLES, VIEW_READY } from '../../shared/workspace'
+import { BrowserView } from './components/BrowserView'
 import { TimelineView } from './components/TimelineView'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
 import './styles.css'
@@ -48,7 +49,7 @@ function ViewApp({ panel }: { panel: string }): React.JSX.Element {
       <header className="region-head view-head">
         <h2>{title}</h2>
         <span className="view-project">{shared ? (shared.name ?? shared.filePath ?? 'Untitled') : 'Waiting for the editor…'}</span>
-        {ready && shared && (
+        {panel === 'timeline' && shared && (
           <>
             <button disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel}` : 'Nothing to undo'} onClick={() => viewUndo()}>
               Undo
@@ -62,7 +63,7 @@ function ViewApp({ panel }: { panel: string }): React.JSX.Element {
           Dock back
         </button>
       </header>
-      <div className="view-body">{ready ? <TimelineBody /> : shared ? <p className="view-note">{title} cannot be shown in its own window yet.</p> : null}</div>
+      <div className="view-body">{panel === 'browser' ? <BrowserView /> : ready ? <TimelineBody /> : shared ? <p className="view-note">{title} cannot be shown in its own window yet.</p> : null}</div>
     </div>
   )
 }

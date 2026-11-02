@@ -30,7 +30,7 @@ test('layout files round-trip and drop bad entries', () => {
   const list = [win('timeline'), win('jobs', { maximized: true, displayId: null })]
   assert.deepEqual(parseLayout(serializeLayout(list)), list)
   assert.deepEqual(parseLayout('not json'), [])
-  assert.deepEqual(parseLayout(JSON.stringify({ windows: [win('timeline'), win('timeline'), { panel: 'browser', bounds: win('jobs').bounds }, { panel: 'mixer', bounds: { x: 'a' } }] })).map((w) => w.panel), ['timeline'])
+  assert.deepEqual(parseLayout(JSON.stringify({ windows: [win('timeline'), win('timeline'), { panel: 'nonsense', bounds: win('jobs').bounds }, { panel: 'mixer', bounds: { x: 'a' } }] })).map((w) => w.panel), ['timeline'])
   assert.ok(!/project|path|name/i.test(serializeLayout(list).replace(/"displayId"/g, '')), 'no project names or paths')
 })
 
@@ -57,7 +57,7 @@ test('one window per panel; the detached list follows the panel order', () => {
   assert.deepEqual(o.detached(), ['timeline'])
   o.clear()
   assert.deepEqual(o.detached(), [])
-  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs'])
+  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser'])
 })
 
 test('main wiring: layout saved before windows close, never from the window manager when locked', () => {

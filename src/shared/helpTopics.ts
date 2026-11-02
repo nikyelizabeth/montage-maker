@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser'
 
 
 export interface HelpSection {
@@ -30,7 +30,7 @@ export interface HelpTopic {
   /** Extra search words (synonyms users might type). */
   keywords: string[]
   /** Workspace the topic is about, so the panel can offer it first there. */
-  view?: 'montage' | 'library' | 'convert' | 'split' | 'jobs'
+  view?: 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
   /** The page tour that demonstrates it, if any. */
   tour?: TourId
   sections: HelpSection[]
@@ -566,6 +566,42 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'quick-montage', 'convert']
+  },
+  {
+    id: 'browser',
+    title: 'Browser',
+    summary: 'Browse websites in a walled-off tab: bookmarks, homepage, popup blocking and a lock.',
+    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'lock browser', 'search'],
+    view: 'browser',
+    tour: 'browser',
+    sections: [
+      {
+        heading: 'What it is',
+        text: ['The Browser tab shows websites in a separate, isolated session. Pages cannot see your projects, media, Library, keys or this app, and they get no access to your files, camera or microphone.']
+      },
+      {
+        heading: 'Everyday use',
+        points: [
+          'Type an address or a search in the bar. The star bookmarks the page; Bookmarks has folders and search.',
+          'Settings sets the homepage ("Use current page", "Reset to default") and what opens at start: the homepage, a blank tab, or your previous tabs.',
+          'Popups a page opens by itself are blocked; a strip offers Allow once or Always allow for that site. This is not an ad blocker and does not make a site safe.',
+          'Some sites refuse sign-in in an embedded browser. Use Open externally for those.'
+        ]
+      },
+      {
+        heading: 'Sign-ins, history and clearing',
+        points: [
+          'Staying signed in (cookies) and saving passwords are different. This version keeps sign-ins only; it does not save passwords.',
+          'Clearing history, clearing cookies and site data (usually signs you out), and deleting bookmarks are separate buttons.',
+          'With "Stay signed in" off, a temporary session is used and wiped when the app closes. Websites and your PC may still keep traces elsewhere.'
+        ]
+      },
+      {
+        heading: 'Locking the Browser',
+        text: ['With a PIN or password lock set, Lock Browser closes every page and hides addresses, titles, bookmarks and history until you enter your PIN or password. Unlocking reloads the pages. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.']
+      }
+    ],
+    related: ['protection']
   },
   {
     id: 'protection',

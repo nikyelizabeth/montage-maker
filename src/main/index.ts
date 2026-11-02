@@ -9,7 +9,8 @@ import {
 } from 'electron'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
-import { detachedPanels, dock, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
+import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
+import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
@@ -186,6 +187,7 @@ import {
   isLocked,
   lastActivityAt,
   lock,
+  lockConfigured,
   lockOnMinimizeEnabled,
   newRecoveryKey,
   noteActivity,
@@ -196,7 +198,8 @@ import {
   setPolicy,
   setPrimary,
   setQuestions,
-  unlock
+  unlock,
+  verifyAuth
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
@@ -1321,7 +1324,12 @@ app.whenReady().then(async () => {
   })
   initSecurity({
     // The key is still held here: every view window goes first, without waiting for any of them.
-    beforeLock: closeViews,
+    beforeLock: () => {
+      closeViews()
+      // Pending Browser changes are written while the key is still held; then every page is destroyed.
+      void flushBrowser().finally(forgetBrowser)
+      closeBrowserViews()
+    },
     onChange: (state) => {
       broadcast('security:changed', state)
       if (state.locked) {
@@ -1458,7 +1466,8 @@ app.whenReady().then(async () => {
   })
   registerIpc()
   registerReplicaRelay()
-  initWorkspaceWindows({ editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
@@ -1483,6 +1492,7 @@ function shutDown(): Promise<void> {
   shutdown ??= (async () => {
     void saveLayout() // reads the open windows before closeViews() destroys them
     closeViews()
+    await shutBrowser().catch(() => {})
     keyring.lockAll()
     cancelBenchmark()
     sampling?.abort()

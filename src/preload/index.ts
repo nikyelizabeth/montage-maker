@@ -3,6 +3,7 @@ import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
+import type { BrowserSnapshot } from '../shared/browser'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
   AppSettings,
@@ -357,6 +358,14 @@ const api = {
     onTransferProgress: (cb: (p: TransferProgress) => void): (() => void) => listen('library:transferProgress', cb),
     onChanged: (cb: () => void): (() => void) => listen('library:changed', cb),
     onImportProgress: (cb: (p: ImportProgress) => void): (() => void) => listen('library:importProgress', cb)
+  },
+
+  /** The isolated Browser (D4). Editor only; web pages get no preload at all. */
+  browser: {
+    get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
+    do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
+    bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
+    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb)
   },
 
   /** Pop-out workspace windows (D3.4). Editor only: a pop-out is closed (docked) with its own window. */

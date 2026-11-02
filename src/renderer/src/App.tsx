@@ -50,6 +50,7 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
+import { BrowserView } from './components/BrowserView'
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
 import { QuickView } from './components/QuickView'
@@ -1382,6 +1383,15 @@ export default function App(): React.JSX.Element {
           onNotice={setNotice}
         />
       )}
+      {view === 'browser' &&
+        (detached.includes('browser') ? (
+          <div className="panel-detached">
+            <p>The Browser is in its own window.</p>
+            <button onClick={() => void window.api.workspace.dock('browser')}>Dock it back</button>
+          </div>
+        ) : (
+          <BrowserView />
+        ))}
       {view === 'jobs' && (
         <JobsPanel
           jobs={jobs}
