@@ -215,7 +215,7 @@ export function duplicateGroups(assets: Asset[], scope?: Set<string>): Duplicate
   return groups.sort((a, b) => b.size * b.ids.length - a.size * a.ids.length)
 }
 
-export type AssetOrigin = 'import' | 'export' | 'convert' | 'split'
+export type AssetOrigin = 'import' | 'export' | 'convert' | 'split' | 'download'
 
 export interface Asset {
   /** Stable for the life of the asset; projects and collections refer to this. */

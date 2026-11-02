@@ -571,7 +571,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'browser',
     title: 'Browser',
     summary: 'Browse websites in a walled-off tab: bookmarks, homepage, popup blocking and a lock.',
-    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'lock browser', 'search'],
+    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'lock browser', 'search', 'download', 'extract', 'save video', 'media on this page'],
     view: 'browser',
     tour: 'browser',
     sections: [
@@ -586,6 +586,15 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Settings sets the homepage ("Use current page", "Reset to default") and what opens at start: the homepage, a blank tab, or your previous tabs.',
           'Popups a page opens by itself are blocked; a strip offers Allow once or Always allow for that site. This is not an ad blocker and does not make a site safe.',
           'Some sites refuse sign-in in an embedded browser. Use Open externally for those.'
+        ]
+      },
+      {
+        heading: 'Saving media from a page',
+        points: [
+          'Only download media you have the right to save. Montage Maker saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
+          'Open "Media on this page", tick items, and choose Download selected or Extract & Convert selected. "Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
+          'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
+          'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
         ]
       },
       {

@@ -63,6 +63,7 @@ import {
   type MediaItem,
   type MediaSelection
 } from '../shared/pageMedia'
+import { EXTRACT_NOTICE } from '../shared/extract'
 import { guardedHandle, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -121,6 +122,11 @@ let shown = false
 let dirty = false
 let saveTimer: NodeJS.Timeout | null = null
 const hardened = new WeakSet<Session>()
+/** Extraction (D7) vets requests that have no page behind them (its own downloads and their redirects). */
+let requestGuard: ((url: string) => Promise<boolean>) | null = null
+export function setRequestGuard(fn: (url: string) => Promise<boolean>): void {
+  requestGuard = fn
+}
 
 const GESTURE_QUIET = Number.POSITIVE_INFINITY
 const WEB_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:'])
@@ -174,7 +180,7 @@ function browserSession(): Session {
     ses.setPermissionCheckHandler(() => false)
     ses.setDevicePermissionHandler(() => false)
     ses.setDisplayMediaRequestHandler((_req, cb) => cb({}))
-    // Downloads are the extraction stage's job (D7); until then a page cannot write a file to disk.
+    // A page can never write a file to disk. Extraction (D7) goes through the main process only: `extractionSession()`.
     ses.on('will-download', (e) => e.preventDefault())
     // Nothing but web schemes leaves this session: no file:, media: or other app/OS scheme, in any frame or sub-request.
     ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
@@ -183,6 +189,11 @@ function browserSession(): Session {
         ok = WEB_SCHEMES.has(new URL(details.url).protocol)
       } catch {
         ok = false
+      }
+      // Requests the main process makes for extraction (no page behind them) and each of their redirects must also pass the guard.
+      if (ok && !details.webContentsId && requestGuard && /^https?:/i.test(details.url)) {
+        void requestGuard(details.url).then((good) => cb({ cancel: !good }))
+        return
       }
       cb({ cancel: !ok })
     })
@@ -627,6 +638,18 @@ function mediaList(tab: Tab): MediaItem[] {
   return locked ? [] : mergeMedia(tab.media.scan, tab.media.net)
 }
 
+/** Extraction (D7) hears about Browser locks synchronously: 'locked' (Browser only), 'forgot' (the app locked), 'unlocked'. */
+type LockEvent = 'locked' | 'forgot' | 'unlocked'
+const lockListeners = new Set<(e: LockEvent) => void>()
+export function onBrowserLock(fn: (e: LockEvent) => void): void {
+  lockListeners.add(fn)
+}
+
+/** The session extraction downloads with (the same one the tabs use, so sign-ins apply); null while the Browser or the app is locked. */
+export function extractionSession(): Session | null {
+  return locked || hooks?.appLocked() || !data ? null : browserSession()
+}
+
 /** D7 registers here to receive what the user picked. Until then picking only keeps the selection in the sidebar. */
 let mediaHandler: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null = null
 export function setMediaHandler(fn: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null): void {
@@ -634,7 +657,7 @@ export function setMediaHandler(fn: ((sel: MediaSelection) => Promise<{ ok: bool
 }
 
 /** Resolves picked ids against the tab's own list (the renderer only sends ids, never addresses). */
-export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'convert'): MediaSelection | null {
+export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'convert', options?: unknown): MediaSelection | null {
   const tab = tabs.get(tabId)
   if (!tab || locked || !Array.isArray(ids)) return null
   const want = new Set(ids.filter((i): i is string => typeof i === 'string'))
@@ -642,7 +665,7 @@ export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'con
     .filter((m) => want.has(m.id) && m.certainty !== 'unsupported')
     .map(({ thumb: _t, ...rest }) => rest)
   if (!items.length) return null
-  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode }
+  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode, options }
 }
 
 // --- Start, lock, unlock ---------------------------------------------------------------------------------------------
@@ -683,11 +706,13 @@ export function lockBrowser(): boolean {
   held = { urls, active: idx }
   locked = true
   push()
+  for (const fn of lockListeners) fn('locked')
   return true
 }
 
 /** The app itself locked: forget everything about the Browser (settings reload from disk after the next unlock). */
 export function forgetBrowser(): void {
+  for (const fn of lockListeners) fn('forgot')
   closeBrowserViews()
   clearClipboard()
   stopPolling()
@@ -729,6 +754,7 @@ async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: stri
   if (h) openInitial(h.urls, h.active)
   else if (tabs.size === 0) openInitial(initialUrls(await load()))
   push()
+  for (const fn of lockListeners) fn('unlocked')
   return { ok: true }
 }
 
@@ -1071,9 +1097,10 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
     }
     case 'mediaPick': {
       const mode = p['mode'] === 'convert' ? 'convert' : 'download'
-      const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode)
+      const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode, p['options'])
       if (!sel) return { ok: false, error: 'Pick at least one item that can be fetched by address.' }
-      if (!mediaHandler) return { ok: false, error: 'Downloading and extraction come in the next stage. Your selection is kept.' }
+      if (!d.prefs.extractNotice) return { ok: false, notice: true, error: EXTRACT_NOTICE }
+      if (!mediaHandler) return { ok: false, error: 'Extraction is not available.' }
       return mediaHandler(sel)
     }
     default:

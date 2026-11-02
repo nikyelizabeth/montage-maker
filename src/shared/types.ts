@@ -514,6 +514,8 @@ export interface AppSettings {
     projects?: string
     convert?: string
     split?: string
+    /** Where files saved from the Browser's "Media on this page" go; unset uses `Downloads` in the output folder. */
+    extract?: string
     /** Offered when importing into the Library; nothing in them is imported until you choose to. */
     favorites?: string[]
   }

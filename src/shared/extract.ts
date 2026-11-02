@@ -1,0 +1,305 @@
+/**
+ * Extraction (D7). Pure rules, no Electron or Node: address checks, HLS playlist reading, file names, the options a
+ * sidebar sends, how Extract & Convert maps items to converter presets, and the wording. `main/extract.ts` runs them.
+ * Addresses can carry signed tokens, so nothing here (or in any message built here) shows a query string.
+ */
+import type { LibraryOutputChoice } from './jobs'
+import type { MediaKind } from './pageMedia'
+
+export const MAX_FILE_BYTES = 40 * 1024 ** 3
+export const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
+export const MAX_SEGMENTS = 30_000
+export const MAX_HOPS = 5
+export const MAX_REQUESTS = 3
+export const MAX_ITEMS_PER_JOB = 50
+
+export const EXTRACT_NOTICE = 'Only download media you have the right to save. Montage Maker saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections.'
+
+export type ExtractStage = 'waiting' | 'downloading' | 'converting' | 'validating' | 'saving'
+export type ConvertTarget = 'mp4' | 'gif' | 'audio'
+export type AudioTarget = 'm4a' | 'mp3' | 'wav' | 'flac'
+
+export interface ExtractOptions {
+  /** Normal files in the Downloads folder. */
+  keepFile: boolean
+  /** Also (or only) in this Library folder. */
+  library: LibraryOutputChoice | null
+  /** null: keep the original format. */
+  convert: ConvertTarget | null
+  audio: AudioTarget
+}
+
+/** Reads what the sidebar sent (it comes from a renderer, so every field is checked). */
+export function parseOptions(raw: unknown, mode: 'download' | 'convert'): ExtractOptions {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const lib = o['library'] && typeof o['library'] === 'object' ? (o['library'] as Record<string, unknown>) : null
+  const library: LibraryOutputChoice | null = lib ? { folderId: typeof lib['folderId'] === 'string' ? lib['folderId'].slice(0, 80) : null, keepFile: o['keepFile'] !== false } : null
+  const keepFile = library ? library.keepFile : true
+  const c = o['convert']
+  const convert: ConvertTarget | null = mode === 'convert' ? (c === 'gif' || c === 'audio' ? c : 'mp4') : null
+  const a = o['audio']
+  return { keepFile, library, convert, audio: a === 'mp3' || a === 'wav' || a === 'flac' ? a : 'm4a' }
+}
+
+// --- Addresses ---------------------------------------------------------------------------------------------------------
+
+/** The address without its query or fragment: safe to show or put in a message. */
+export function redact(url: string): string {
+  try {
+    const u = new URL(url)
+    const p = u.pathname.length > 60 ? `${u.pathname.slice(0, 60)}…` : u.pathname
+    return `${u.host}${p}`
+  } catch {
+    return 'the address'
+  }
+}
+
+/** Loopback, private, link-local (incl. cloud metadata) and local names: pages must not make the app reach into the user's network. */
+export function isPrivateAddress(ip: string): boolean {
+  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  const m4 = v.match(/^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (m4) {
+    const [a, b] = [Number(m4[1]), Number(m4[2])]
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+  }
+  if (v.includes(':')) return v === '::' || v === '::1' || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || /^::ffff:/.test(v)
+  return false
+}
+
+export function isPrivateName(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '')
+  return h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.lan') || !h.includes('.') && !h.includes(':')
+}
+
+/** An address extraction may fetch: http(s), no credentials, and no literal private address or local name. */
+export function fetchable(url: string): { ok: true; url: URL } | { ok: false; error: string } {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return { ok: false, error: 'That address is not valid.' }
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: 'Only web addresses (http or https) can be downloaded.' }
+  if (u.username || u.password) return { ok: false, error: 'Addresses with a user name or password are not downloaded.' }
+  if (isPrivateName(u.hostname) || isPrivateAddress(u.hostname)) return { ok: false, error: 'That address points to this computer or a local network, so it was not fetched.' }
+  return { ok: true, url: u }
+}
+
+/** The Referer for a hop: only while it stays on the page's own site. */
+export function refererFor(page: string, target: string): string | null {
+  try {
+    const a = new URL(page)
+    const b = new URL(target)
+    const site = (h: string): string => h.split('.').slice(-2).join('.')
+    return site(a.hostname) === site(b.hostname) ? a.origin + a.pathname : null
+  } catch {
+    return null
+  }
+}
+
+// --- Responses ---------------------------------------------------------------------------------------------------------
+
+const MIME_EXT: Record<string, string> = {
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/x-matroska': '.mkv',
+  'video/x-m4v': '.m4v',
+  'video/mpeg': '.mpg',
+  'video/3gpp': '.3gp',
+  'video/mp2t': '.ts',
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/aac': '.aac',
+  'audio/ogg': '.ogg',
+  'audio/opus': '.opus',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/flac': '.flac',
+  'audio/webm': '.weba',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/avif': '.avif',
+  'image/heic': '.heic'
+}
+const KNOWN_EXT = new Set([...Object.values(MIME_EXT), '.jpeg', '.m3u8'])
+
+export const isMediaType = (mime: string): boolean => /^(video|audio|image)\//.test(mime) || mime === 'application/octet-stream' || mime === 'binary/octet-stream' || mime === ''
+
+/** Windows-safe file name part: no separators, controls or reserved names, bounded length. */
+export function safeBase(raw: string): string {
+  let s = raw.replace(/[\u0000-\u001f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s.split('.')[0] ?? '')) s = `_${s}`
+  return s.slice(0, 100) || 'download'
+}
+
+/** A name for the saved file: from the server's Content-Disposition, else the address, else the page title; always with a sensible extension. */
+export function fileNameFor(opts: { url: string; title: string; mime: string; disposition?: string; kind: MediaKind }): string {
+  let name = ''
+  const cd = opts.disposition?.match(/filename\*=(?:UTF-8'')?([^;]+)/i)?.[1] ?? opts.disposition?.match(/filename="?([^";]+)"?/i)?.[1]
+  if (cd) {
+    try {
+      name = decodeURIComponent(cd.trim().replace(/^"|"$/g, ''))
+    } catch {
+      name = cd
+    }
+  }
+  if (!name) {
+    try {
+      name = decodeURIComponent(new URL(opts.url).pathname.split('/').filter(Boolean).pop() ?? '')
+    } catch {
+      name = ''
+    }
+  }
+  const dot = name.lastIndexOf('.')
+  let ext = dot > 0 ? name.slice(dot).toLowerCase() : ''
+  let base = dot > 0 ? name.slice(0, dot) : name
+  if (!KNOWN_EXT.has(ext)) {
+    base = name
+    ext = ''
+  }
+  if (!base || /^(index|playlist|master|manifest|video|download|\d+)$/i.test(base)) base = opts.title || base
+  const m = opts.mime.split(';')[0]?.trim().toLowerCase() ?? ''
+  if (!ext) ext = MIME_EXT[m] ?? (opts.kind === 'audio' ? '.mp3' : opts.kind === 'image' ? '.jpg' : opts.kind === 'gif' ? '.gif' : '.mp4')
+  if (ext === '.jpeg') ext = '.jpg'
+  return `${safeBase(base)}${ext}`
+}
+
+/** The first bytes look like a web page, not media: a sign-in page, an error page or an expired link. */
+export function looksLikeHtml(head: Uint8Array): boolean {
+  const s = new TextDecoder('latin1').decode(head.subarray(0, 256)).trimStart().toLowerCase()
+  return s.startsWith('<!doctype html') || s.startsWith('<html') || s.startsWith('<head') || s.startsWith('<?xml') || s.startsWith('{"error')
+}
+
+/** A message for an HTTP status, with no address in it. */
+export function statusMessage(status: number): string {
+  if (status === 401 || status === 403) return 'The website refused the download. It may need you to sign in, or it may not allow saving this media.'
+  if (status === 404 || status === 410) return 'The file is not there any more (the link may have expired). Reload the page and try again.'
+  if (status === 429) return 'The website asked to slow down (too many requests). Try again later.'
+  if (status >= 500) return 'The website had a problem and did not send the file. Try again later.'
+  return `The website answered with an unexpected status (${status}).`
+}
+
+/** Resume only when the server confirms the same file and the same start. */
+export function resumeStartOk(status: number, contentRange: string | null, offset: number): boolean {
+  if (status !== 206 || !contentRange) return false
+  const m = contentRange.match(/^bytes (\d+)-/i)
+  return !!m && Number(m[1]) === offset
+}
+
+// --- HLS ---------------------------------------------------------------------------------------------------------------
+
+export interface HlsKey {
+  uri: string
+  /** 16 bytes as hex, or '' (then the segment's media sequence number is the IV). */
+  iv: string
+}
+export interface HlsSegment {
+  url: string
+  seq: number
+  key: HlsKey | null
+  /** URL of the fMP4 initialization section in effect, or ''. */
+  map: string
+}
+export type HlsParse =
+  | { type: 'master'; variants: { url: string; bandwidth: number; height: number }[] }
+  | { type: 'media'; segments: HlsSegment[] }
+  | { type: 'refused'; reason: string }
+
+const attrs = (line: string): Record<string, string> => {
+  const out: Record<string, string> = {}
+  for (const m of line.slice(line.indexOf(':') + 1).matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)) out[m[1]!] = m[2]!.replace(/^"|"$/g, '')
+  return out
+}
+const resolve = (base: string, ref: string): string => {
+  try {
+    return new URL(ref, base).href
+  } catch {
+    return ''
+  }
+}
+
+/** Reads an HLS playlist. DRM, live streams, byte ranges and unknown encryption are refused with a reason. */
+export function parseHls(text: string, base: string): HlsParse {
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+  if (lines[0] !== '#EXTM3U') return { type: 'refused', reason: 'This is not a valid stream playlist.' }
+  if (lines.some((l) => l.startsWith('#EXT-X-SESSION-KEY') && !/METHOD=NONE/.test(l))) return { type: 'refused', reason: 'This stream is protected (DRM), so it cannot be saved.' }
+  if (lines.some((l) => l.startsWith('#EXT-X-STREAM-INF'))) {
+    const variants: { url: string; bandwidth: number; height: number }[] = []
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i]!.startsWith('#EXT-X-STREAM-INF')) continue
+      const a = attrs(lines[i]!)
+      const next = lines.slice(i + 1).find((l) => l && !l.startsWith('#'))
+      const url = next ? resolve(base, next) : ''
+      if (url) variants.push({ url, bandwidth: Number(a['BANDWIDTH']) || 0, height: Number(a['RESOLUTION']?.split('x')[1]) || 0 })
+    }
+    return variants.length ? { type: 'master', variants: variants.slice(0, 50) } : { type: 'refused', reason: 'The stream has no playable version.' }
+  }
+  if (!lines.includes('#EXT-X-ENDLIST')) return { type: 'refused', reason: 'This looks like a live stream, which cannot be saved as a file.' }
+  let seq = 0
+  let key: HlsKey | null = null
+  let map = ''
+  const segments: HlsSegment[] = []
+  for (const l of lines) {
+    if (l.startsWith('#EXT-X-MEDIA-SEQUENCE:')) seq = Number(l.split(':')[1]) || 0
+    else if (l.startsWith('#EXT-X-KEY')) {
+      const a = attrs(l)
+      const method = a['METHOD'] ?? 'NONE'
+      if (method === 'NONE') key = null
+      else if (method === 'AES-128' && (!a['KEYFORMAT'] || a['KEYFORMAT'] === 'identity') && a['URI']) {
+        const uri = resolve(base, a['URI'])
+        if (!uri) return { type: 'refused', reason: 'The stream key address is not valid.' }
+        key = { uri, iv: (a['IV'] ?? '').replace(/^0x/i, '').padStart(a['IV'] ? 32 : 0, '0').toLowerCase() }
+      } else return { type: 'refused', reason: 'This stream is protected (DRM), so it cannot be saved.' }
+    } else if (l.startsWith('#EXT-X-MAP')) {
+      const a = attrs(l)
+      if (a['BYTERANGE']) return { type: 'refused', reason: 'This stream uses byte ranges, which are not supported yet.' }
+      map = a['URI'] ? resolve(base, a['URI']) : ''
+    } else if (l.startsWith('#EXT-X-BYTERANGE')) return { type: 'refused', reason: 'This stream uses byte ranges, which are not supported yet.' }
+    else if (l && !l.startsWith('#')) {
+      const url = resolve(base, l)
+      if (!url) return { type: 'refused', reason: 'The stream has an invalid segment address.' }
+      segments.push({ url, seq: seq + segments.length, key, map })
+      if (segments.length > MAX_SEGMENTS) return { type: 'refused', reason: 'The stream has too many parts to save.' }
+    }
+  }
+  return segments.length ? { type: 'media', segments } : { type: 'refused', reason: 'The stream has no parts.' }
+}
+
+/** The best version: the tallest, then the highest bit rate. */
+export const pickVariant = (v: { url: string; bandwidth: number; height: number }[]): string | null =>
+  [...v].sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth)[0]?.url ?? null
+
+/** AES-128 IV for a segment: the playlist's, or its sequence number as 16 big-endian bytes. */
+export function segmentIv(key: HlsKey, seq: number): Uint8Array {
+  const out = new Uint8Array(16)
+  if (key.iv) {
+    for (let i = 0; i < 16; i++) out[i] = parseInt(key.iv.slice(i * 2, i * 2 + 2), 16) || 0
+  } else {
+    let n = seq
+    for (let i = 15; i >= 8 && n > 0; i--, n = Math.floor(n / 256)) out[i] = n % 256
+  }
+  return out
+}
+
+// --- Extract & Convert ---------------------------------------------------------------------------------------------------
+
+export type ExtractOp = 'videoToMp4' | 'resizeVideo' | 'gifToMp4' | 'videoToGif' | 'extractAudio'
+
+const VIDEO_TO_MP4 = ['.mov', '.webm', '.mkv', '.avi', '.m4v', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts']
+
+/** Which converter preset an item gets, or null with the reason it is kept as downloaded. */
+export function opFor(kind: MediaKind, file: string, target: ConvertTarget): { op: ExtractOp } | { keep: string } {
+  const ext = file.slice(file.lastIndexOf('.')).toLowerCase()
+  if (kind === 'image') return { keep: 'Photos are saved as they are.' }
+  if (target === 'audio') return kind === 'video' || kind === 'stream' || kind === 'audio' ? { op: 'extractAudio' } : { keep: 'Has no sound to extract.' }
+  if (kind === 'audio') return { keep: 'Sound files are saved as they are.' }
+  if (target === 'gif') return kind === 'video' || kind === 'stream' ? { op: 'videoToGif' } : { keep: 'Already a GIF.' }
+  if (kind === 'gif') return { op: 'gifToMp4' }
+  return { op: VIDEO_TO_MP4.includes(ext) ? 'videoToMp4' : 'resizeVideo' }
+}
+
+/** What the media kind means once downloaded (a stream becomes a video file). */
+export const downloadedKind = (k: MediaKind): MediaKind => (k === 'stream' ? 'video' : k)

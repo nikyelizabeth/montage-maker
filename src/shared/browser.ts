@@ -35,6 +35,8 @@ export interface BrowserPrefs {
   protect: boolean
   /** Offer to save passwords typed into sign-in forms (always asks first; the saved ones stay available when off). */
   offerPasswords: boolean
+  /** The first-use notice about saving only media you have the right to save was accepted. */
+  extractNotice: boolean
 }
 
 export const defaultPrefs = (): BrowserPrefs => ({
@@ -45,7 +47,8 @@ export const defaultPrefs = (): BrowserPrefs => ({
   saveHistory: true,
   rememberSignIns: true,
   protect: false,
-  offerPasswords: true
+  offerPasswords: true,
+  extractNotice: false
 })
 
 export interface Bookmark {
@@ -173,7 +176,8 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     saveHistory: o['saveHistory'] !== false,
     rememberSignIns: o['rememberSignIns'] !== false,
     protect: o['protect'] === true,
-    offerPasswords: o['offerPasswords'] !== false
+    offerPasswords: o['offerPasswords'] !== false,
+    extractNotice: o['extractNotice'] === true
   }
 }
 

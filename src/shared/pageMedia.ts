@@ -396,4 +396,6 @@ export interface MediaSelection {
   pageTitle: string
   items: Omit<MediaItem, 'thumb'>[]
   mode: 'download' | 'convert'
+  /** What the sidebar asked for (destination, format); unvalidated, `parseOptions` in shared/extract.ts reads it. */
+  options?: unknown
 }

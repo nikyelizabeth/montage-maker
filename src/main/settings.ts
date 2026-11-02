@@ -84,6 +84,7 @@ function normalizeFolders(v: AppSettings['folders']): AppSettings['folders'] {
     ...(folder(v.projects) ? { projects: v.projects } : {}),
     ...(folder(v.convert) ? { convert: v.convert } : {}),
     ...(folder(v.split) ? { split: v.split } : {}),
+    ...(folder(v.extract) ? { extract: v.extract } : {}),
     ...(favorites.length ? { favorites } : {})
   }
   return Object.keys(out).length ? out : undefined

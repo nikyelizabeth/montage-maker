@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
+import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
+import { useLibrary } from '../store/library'
 import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
@@ -23,13 +25,18 @@ const shortUrl = (u: string): string => {
 
 const iconOf = (m: MediaItem): string => (m.kind === 'audio' ? '♪' : m.kind === 'image' || m.kind === 'gif' ? '▣' : '▶')
 
-/** "Media on this page" (D6): lists what was found on the current tab and lets the user pick items. Downloading is D7. */
+/** "Media on this page" (D6): lists what was found on the current tab and lets the user pick items; D7 downloads them. */
 export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }): React.JSX.Element {
   const [items, setItems] = useState<MediaItem[]>([])
   const [kind, setKind] = useState<MediaFilter>('all')
   const [hideSmall, setHideSmall] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
   const [msg, setMsg] = useState('')
+  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const [convert, setConvert] = useState<'mp4' | 'gif' | 'audio'>('mp4')
+  const [audio, setAudio] = useState<'m4a' | 'mp3' | 'wav' | 'flac'>('m4a')
+  const [notice, setNotice] = useState<{ text: string; mode: 'download' | 'convert' } | null>(null)
+  const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
 
@@ -54,7 +61,21 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
   const pickable = shown.filter((m) => m.certainty !== 'unsupported')
   const live = chosen.filter((c) => items.some((m) => m.id === c))
   const toggle = (m: MediaItem): void => setChosen((c) => (c.includes(m.id) ? c.filter((x) => x !== m.id) : [...c, m.id]))
-  const send = (mode: 'download' | 'convert'): void => void act('mediaPick', { id, ids: live, mode }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
+  const send = (mode: 'download' | 'convert'): void => {
+    const problem = targetProblem(target, lib, false)
+    if (problem) return setMsg(problem)
+    const options = { keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null, convert, audio }
+    void act('mediaPick', { id, ids: live, mode, options }).then((r) => {
+      if (r['notice'] === true) return setNotice({ text: r.error ?? '', mode })
+      setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
+      if (r.ok) setChosen([])
+    })
+  }
+  const accept = (): void => {
+    const mode = notice?.mode
+    setNotice(null)
+    if (mode) void act('prefs', { prefs: { extractNotice: true } }).then(() => send(mode))
+  }
 
   return (
     <aside className="browser-side browser-media" aria-label="Media on this page">
@@ -93,6 +114,38 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
               Extract &amp; Convert selected
             </button>
           </div>
+          <details>
+            <summary>Where the files go{live.length ? '' : ' and conversion'}</summary>
+            <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
+            <label className="muted small">
+              Extract &amp; Convert makes{' '}
+              <select aria-label="Convert to" value={convert} onChange={(e) => setConvert(e.target.value as typeof convert)}>
+                <option value="mp4">MP4 video (GIFs become MP4)</option>
+                <option value="gif">Animated GIF (no sound)</option>
+                <option value="audio">Sound only</option>
+              </select>
+              {convert === 'audio' && (
+                <select aria-label="Sound format" value={audio} onChange={(e) => setAudio(e.target.value as typeof audio)}>
+                  <option value="m4a">M4A</option>
+                  <option value="mp3">MP3</option>
+                  <option value="wav">WAV</option>
+                  <option value="flac">FLAC</option>
+                </select>
+              )}
+            </label>
+            <p className="muted small">While a result is converted or added to an encrypted Library folder, the downloaded original sits as an ordinary file in a private temporary folder and is removed afterwards.</p>
+          </details>
+          {notice && (
+            <div role="alertdialog" aria-label="Before you download" className="notice">
+              <p className="small">{notice.text}</p>
+              <div className="row">
+                <button className="primary" onClick={accept}>
+                  I understand
+                </button>
+                <button onClick={() => setNotice(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
           {msg && (
             <p className="muted small" role="status">
               {msg}
@@ -146,7 +199,7 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
               </li>
             ))}
           </ul>
-          <p className="muted small">Items are found by reading the page and noting media it loads; nothing is downloaded to make this list, and appearing here does not mean an item can be downloaded.</p>
+          <p className="muted small">Only download media you have the right to save. DRM-protected media is refused. Items are found by reading the page and noting media it loads; nothing is downloaded to make this list, and appearing here does not mean an item can be downloaded.</p>
         </>
       )}
     </aside>

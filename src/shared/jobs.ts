@@ -203,9 +203,22 @@ export interface SplitJob extends JobPerf, JobOutput {
 export type Job = ConvertJob | RenderJob | SplitJob
 
 /** What the UI receives: counts only, never the full unit list or project. */
+/** An extraction (D7): one entry for downloading, converting, validating and saving the picked media. */
+export interface ExtractProgress {
+  stage: 'waiting' | 'downloading' | 'converting' | 'validating' | 'saving'
+  /** Bytes received and the total announced (null: unknown). */
+  bytes: number
+  totalBytes: number | null
+  /** Convert-and-keep or download only. */
+  convert: boolean
+  /** Where the results go, in words, with their protection. */
+  destination: string
+  items: { name: string; status: UnitStatus | 'paused'; stage: string; bytes: number; totalBytes: number | null; note?: string; error?: string }[]
+}
+
 export interface JobSummary {
   id: string
-  type: Job['type']
+  type: Job['type'] | 'extract'
   title: string
   status: JobStatus
   createdAt: number
@@ -245,6 +258,7 @@ export interface JobSummary {
   outputsDeletedAt?: number
   /** An export of a project with its own password, which is locked now. */
   projectLocked?: boolean
+  extract?: ExtractProgress
 }
 
 /** What the window asks for when queueing; the main process works out the area and checks it. */

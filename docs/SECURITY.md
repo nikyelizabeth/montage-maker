@@ -55,6 +55,12 @@ The encryption covers what is stored inside the Library and the protected files 
 - Revealing or copying a password asks for your PIN/password (without an app lock there is nothing to ask for, so it takes one click). Clearing cookies or history never deletes passwords; Delete all does.
 - Known limit (as in other browsers): a program running as your Windows account while the app is unlocked could read them, and a website's own scripts can read a field after it has been filled.
 
+## Media saved from the Browser (optional)
+- Downloads run in the app's main process through the Browser's own session, so sign-ins apply but cookies are never read, copied, logged or given to FFmpeg or the window; the page address is only the Referer (same site). Every request and redirect is refused if it is not http(s), carries credentials, or points at this computer or a local network (names are resolved and checked; a name that changes its answer between check and use is a known gap). Only direct files and unencrypted-key or AES-128 HLS streams are saved; DRM is refused.
+- Addresses may hold signed tokens, so extraction jobs exist only in memory (nothing in `jobs.json`, no provenance in the Library yet) and are forgotten when the app locks; their messages show host and path only.
+- Plaintext: the download is written to a `.part` file and kept as an ordinary file in the job's staging until it is saved. For an encrypted Library destination or a conversion the staging is the restricted per-job folder (allowed in strict mode); otherwise a folder under the app's temporary work folder. It is deleted when the job ends, fails permanently, is cancelled or removed; a crash can leave it until the next start's cleanup (restricted folders) or one day (work folder). Not secure erasure.
+- Browser lock or app lock pauses/stops downloads at once. A Library-area lock pauses jobs saving into it and unfinished files start again.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

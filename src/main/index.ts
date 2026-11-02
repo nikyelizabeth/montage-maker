@@ -10,6 +10,7 @@ import {
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
+import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
@@ -1470,6 +1471,12 @@ app.whenReady().then(async () => {
   registerIpc()
   registerReplicaRelay()
   initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initExtract({
+    downloadsDir: async () => {
+      const cur = (await ensureSettings()) ?? defaultSettings()
+      return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
+    }
+  })
   initWorkspaceWindows({ browserMoved: rehostBrowser, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
