@@ -5100,3 +5100,20 @@ button.lib-place.locked:not(:disabled) {
 .thumb-dialog .thumb-crop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 .thumb-dialog .field { display: flex; gap: 8px; align-items: center; }
 .thumb-dialog .field input[type='range'] { flex: 1; }
+
+/* Storyboard navigation (D9 follow-up) */
+.sb-wrap { border-bottom: 1px solid var(--border); }
+.sb-wrap .sb { border-bottom: 0; }
+.sb-bar { display: flex; gap: 6px; align-items: center; padding: 4px 8px 0; }
+.sb-bar .sb-jump { width: 230px; }
+.sb-spacer { flex: 1; }
+.sb-tile.hit { outline: 2px solid #e0b030; }
+.sb-pic .hover-thumb, .sb-pic .thumb-placeholder { width: 100%; height: 100%; }
+.sb-nav { position: relative; height: 14px; margin: 0 8px 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; touch-action: none; }
+.sb-nav-win { position: absolute; top: 0; bottom: 0; background: rgba(74, 158, 255, 0.28); border: 1px solid var(--accent, #4a9eff); box-sizing: border-box; pointer-events: none; }
+.sb-nav-mark { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--accent, #4a9eff); pointer-events: none; }
+.sb-nav-mark.hit { background: #e0b030; }
+.sb-nav-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #e05050; pointer-events: none; }
+.sb-clips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px 6px; }
+.sb-clip { flex: 0 0 96px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-2); cursor: pointer; overflow: hidden; }
+.sb-clip .sb-pic { height: 52px; }

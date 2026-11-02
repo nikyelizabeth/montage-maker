@@ -107,6 +107,7 @@ const api = {
   onScanPage: (cb: (p: ScanPage) => void): (() => void) => listen('scan:page', cb),
   onScanDone: (cb: (p: ScanSummary) => void): (() => void) => listen('scan:done', cb),
   thumbnail: (file: string): Promise<string | null> => ipcRenderer.invoke('media:thumbnail', file),
+  frameStrip: (file: string, duration: number): Promise<string | null> => ipcRenderer.invoke('media:frameStrip', file, duration),
   setThumbnail: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('media:setThumbnail', file, image, sourceProtected),
   setThumbnailFromFile: (file: string): Promise<boolean> => ipcRenderer.invoke('media:setThumbnailFromFile', file),
   resetThumbnail: (file: string): Promise<void> => ipcRenderer.invoke('media:resetThumbnail', file),

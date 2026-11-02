@@ -24,6 +24,7 @@ import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
+import { frameStrip } from './frameStrip'
 import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
@@ -686,6 +687,7 @@ function registerIpc(): void {
   handle('scan:cancel', (_e, scanId: number) => scans.get(scanId)?.abort(), true)
   handle('media:thumbnail', (_e, file: string) => thumbnail(file))
   // Custom thumbnails (spec 25): a captured frame, a picked file, or back to the automatic one.
+  handle('media:frameStrip', (_e, file: string, duration: number) => frameStrip(str(file), Number(duration)))
   handle('media:setThumbnail', async (_e, file: string, image: Uint8Array, sourceProtected: boolean) => {
     await setCustomThumbnail(str(file), Buffer.from(image), !!sourceProtected)
     return thumbnail(str(file))

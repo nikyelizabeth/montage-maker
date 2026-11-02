@@ -37,7 +37,7 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { MAX_TILES_PER_FRAME, planRow, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
+import { MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
   id: string
@@ -435,6 +435,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const d = drag.current
     const tileBudget = { left: MAX_TILES_PER_FRAME }
     thumbQueue.beginFrame()
+    stripQueue.beginFrame()
 
     // Rows
     c.save()
@@ -503,7 +504,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.rect(Math.max(x, LABEL_W), y + 2, Math.min(x + w, g.w) - Math.max(x, LABEL_W), rowH - 4)
           c.clip()
           c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
-          for (const tx of op.xs) drawCover(c, img, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+          // A video or GIF filmstrip shows frames from along its length (time-based) once its strip image is ready.
+          const strip = op.lod === 'strip' && item.naturalDuration && (item.kind === 'video' || item.kind === 'gif') ? stripFor(item.path, item.naturalDuration, requestDraw) : null
+          for (const tx of op.xs) {
+            if (strip) {
+              const k = stripFrame(tx, op.tw, b.x0 * pps, pps, b.clip.in ?? 0, item.naturalDuration!)
+              drawCoverPart(c, strip, (strip.naturalWidth / STRIP_FRAMES) * k, strip.naturalWidth / STRIP_FRAMES, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+            } else drawCover(c, img, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+          }
           c.restore()
           if (b.ref !== null && keys.has(b.key)) {
             c.strokeStyle = '#fff'
@@ -2175,6 +2183,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const count = selection.keys.size
   const sceneLabels = a.scenes.map((s, i) => scenes?.find((x) => x.id === s.id)?.label ?? `Scene ${i + 1}`)
   const mediaPaths = useMemo(() => new Map(project.media.map((m) => [m.id, m.path])), [project.media])
+  const mediaKinds = useMemo(() => new Map(project.media.map((m) => [m.id, m.kind])), [project.media])
+  const mediaNames = useMemo(() => new Map(project.media.map((m) => [m.id, displayTitle(m)])), [project.media])
+  /** Scrolls the timeline so montage time `t` is in view. */
+  const revealTime = (t: number): void => {
+    const el = scroller.current
+    if (!el) return
+    const x0 = t * pps
+    if (x0 < el.scrollLeft || x0 > el.scrollLeft + el.clientWidth - LABEL_W - 24) el.scrollLeft = Math.max(0, x0 - 12)
+  }
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
@@ -2306,10 +2323,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           scenes={a.scenes}
           labels={sceneLabels}
           paths={mediaPaths}
+          kinds={mediaKinds}
+          names={mediaNames}
           selected={selectedScenes}
           time={preview?.time ?? 0}
           editable={editable}
-          thumb={rowThumb}
           onPick={(ids, scene) => {
             onSelectScenes?.(ids)
             seek(scene.start)
@@ -2320,6 +2338,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             }
           }}
           onMove={moveScene}
+          onSeek={(t) => {
+            seek(t)
+            revealTime(t)
+          }}
+          onPreview={(scene) => {
+            seek(scene.start)
+            revealTime(scene.start)
+            if (engine && !engine.getState().playing) engine.toggle()
+          }}
+          onPickClip={(scene, panel, clip, at) => {
+            const key = refKey({ scene: scene.id, panel, clip })
+            setSelection([key], key)
+            onSelectScenes?.([scene.id])
+            seek(at)
+            revealTime(at)
+          }}
         />
       )}
       <div className="tl-body">
@@ -2476,6 +2510,53 @@ function pumpThumbs(ready: () => void): void {
         ready()
       })
   }
+}
+
+/** Time-based filmstrip images (one wide picture per video or GIF), fetched one at a time for clips with room for a strip. */
+const stripImgs = new Map<string, HTMLImageElement | null | 'loading'>()
+const stripQueue = new ThumbQueue(1, 8)
+function stripFor(path: string, duration: number, ready: () => void): HTMLImageElement | null {
+  const t = stripImgs.get(path)
+  if (t === undefined) {
+    stripQueue.want(path)
+    queueMicrotask(() => {
+      for (const p of stripQueue.take()) {
+        if (stripImgs.has(p)) {
+          stripQueue.done(p)
+          continue
+        }
+        stripImgs.set(p, 'loading')
+        if (stripImgs.size > 400) stripImgs.delete(stripImgs.keys().next().value!)
+        void window.api
+          .frameStrip(p, duration)
+          .then((file) => {
+            if (!file) return stripImgs.set(p, null)
+            const img = new Image()
+            img.onload = () => ready()
+            img.onerror = () => stripImgs.set(p, null)
+            img.src = mediaUrl(file)
+            stripImgs.set(p, img)
+          })
+          .catch(() => stripImgs.set(p, null))
+          .finally(() => {
+            stripQueue.done(p)
+            ready()
+          })
+      }
+    })
+    return null
+  }
+  return t === null || t === 'loading' || !t.complete || !t.naturalWidth ? null : t
+}
+
+/** Draws part of an image (a horizontal slice of a filmstrip) covering the box (centre crop). */
+function drawCoverPart(c: CanvasRenderingContext2D, img: HTMLImageElement, sx: number, sw: number, x: number, y: number, w: number, h: number): void {
+  if (w <= 0 || h <= 0 || sw <= 0) return
+  const sh0 = img.naturalHeight
+  const s = Math.max(w / sw, h / sh0)
+  const cw = w / s
+  const ch = h / s
+  c.drawImage(img, sx + (sw - cw) / 2, (sh0 - ch) / 2, cw, ch, x, y, w, h)
 }
 
 /** Draws an image covering the box (centre crop). */

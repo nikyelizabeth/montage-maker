@@ -56,3 +56,17 @@ test('the thumbnail queue asks for a few at a time and forgets what is out of vi
   assert.deepEqual(q.take(), ['z'])
   assert.equal(q.active, 2)
 })
+
+import { stripFrame, stripTimes, STRIP_FRAMES } from '../src/shared/timelineVisual'
+test('stripTimes and stripFrame sample by time and loop short sources', () => {
+  const t = stripTimes(12)
+  assert.equal(t.length, STRIP_FRAMES)
+  assert.ok(Math.abs(t[0] - 0.5) < 1e-9 && Math.abs(t[11] - 11.5) < 1e-9)
+  // 100 px per second, a clip starting at 0: the tile at 0..100 plays about 0.5 s into the source.
+  assert.equal(stripFrame(0, 100, 0, 100, 0, 12), 0)
+  assert.equal(stripFrame(500, 100, 0, 100, 0, 12), 5)
+  // The in point shifts the sampled time; a source shorter than the clip loops.
+  assert.equal(stripFrame(0, 100, 0, 100, 6, 12), 6)
+  assert.equal(stripFrame(1300, 100, 0, 100, 0, 12), 1)
+  assert.equal(stripFrame(0, 100, 0, 100, 0, 0), 0)
+})

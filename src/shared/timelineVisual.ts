@@ -130,3 +130,26 @@ export class ThumbQueue {
     return this.loading.size
   }
 }
+
+/** Frames in a time-based filmstrip image, and the size of each. */
+export const STRIP_FRAMES = 12
+export const STRIP_TILE_W = 128
+export const STRIP_TILE_H = 72
+
+/** Where the filmstrip samples an item: the middle of each of STRIP_FRAMES equal parts of its length. */
+export function stripTimes(duration: number, frames: number = STRIP_FRAMES): number[] {
+  const d = Math.max(0, duration)
+  return Array.from({ length: frames }, (_, k) => (d * (k + 0.5)) / frames)
+}
+
+/**
+ * Which filmstrip frame shows what a tile starting at `tileLeft` (px) of a clip placed at `clipLeft` (px)
+ * plays: the source time is the clip's `in` point plus the distance along the clip (a shorter source
+ * loops), taken at the middle of the tile. `natural` is the item's length in seconds.
+ */
+export function stripFrame(tileLeft: number, tileWidth: number, clipLeft: number, pps: number, inPoint: number, natural: number, frames: number = STRIP_FRAMES): number {
+  if (!(natural > 0) || !(pps > 0)) return 0
+  let t = inPoint + (tileLeft + tileWidth / 2 - clipLeft) / pps
+  t = ((t % natural) + natural) % natural
+  return Math.min(frames - 1, Math.max(0, Math.floor((t / natural) * frames)))
+}
