@@ -250,9 +250,14 @@ export default function App(): React.JSX.Element {
       const m = rep.snapshot()
       if (m) window.api.replica.snapshotTo(viewId, m)
     })
+    // A view's edit/undo/redo intent runs through the store; the answer goes back to that view only.
+    const offIntent = window.api.replica.onIntent(({ from, intent }) => {
+      window.api.replica.resultTo(from, applyIntent(intent, rep.rev))
+    })
     return () => {
       offViews()
       offResync()
+      offIntent()
       rep.stop()
     }
   }, [])
