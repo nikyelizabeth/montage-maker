@@ -671,8 +671,8 @@ export function putScope<K extends EffectCategory>(holder: { effects?: EffectSco
 }
 
 /**
- * Links panels of different scenes so their effects are edited together; they take the first
- * panel's effects. A null link unlinks them. Mutates `a`.
+ * Links panels of different scenes so their effects and opacity are edited together; they take the
+ * first panel's. A null link unlinks them. Mutates `a`.
  */
 export function setPanelLink(a: Arrangement, refs: { scene: string; panel: string }[], link: string | null): void {
   const panels = refs.map((r) => a.scenes.find((s) => s.id === r.scene)?.panels.find((p) => p.id === r.panel)).filter((p): p is ScenePanel => !!p && p.mirrorOf === null)
@@ -686,6 +686,9 @@ export function setPanelLink(a: Arrangement, refs: { scene: string; panel: strin
     if (p === first) continue
     if (first.effects) p.effects = JSON.parse(JSON.stringify(first.effects)) as EffectScopes
     else delete p.effects
+    // Opacity is a panel setting too: linked panels share it (T30).
+    if (first.opacity !== undefined) p.opacity = first.opacity
+    else delete p.opacity
   }
 }
 

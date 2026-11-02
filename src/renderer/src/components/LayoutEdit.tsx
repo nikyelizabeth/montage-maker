@@ -7,6 +7,8 @@ import { nudgeKey } from '../../../shared/montage/textSnap'
 import { activePreview } from '../preview/active'
 import { cancelStep, getState } from '../store/project'
 import { applyLayoutToAll, resetSceneLayout, scenesSharing, setSceneLayout, useLayoutEditRequest } from '../store/sceneLayout'
+import { isHidden } from '../../../shared/montage/panelOpacity'
+import { PanelVisibility } from './PanelVisibility'
 
 /** Snap distance on screen, in CSS pixels. */
 const SNAP_PX = 8
@@ -170,7 +172,8 @@ export function useLayoutEdit(p: Project, frame: number) {
   }
 
   const key = (e: React.KeyboardEvent): void => {
-    if (!scene) return
+    // Keys in the panel's opacity and delete controls are theirs (arrows move the slider, not the panel).
+    if (!scene || (e.target as HTMLElement).closest('.panel-visibility')) return
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey
     if (e.key === 'Escape') {
       const d = drag.current
@@ -228,7 +231,7 @@ export function useLayoutEdit(p: Project, frame: number) {
         <div
           key={i}
           data-panel={i}
-          className={`layout-box ${sel === i ? 'sel' : ''}`}
+          className={`layout-box ${sel === i ? 'sel' : ''} ${isHidden(scene.panels[i]) ? 'hidden-panel' : ''}`}
           style={pct(r)}
           title={`Panel ${scene.panels[i].index + 1}: drag to move${sel === i ? ', drag an edge or corner to resize' : ' (click to show its resize handles)'}`}
         >
@@ -277,6 +280,18 @@ export function useLayoutEdit(p: Project, frame: number) {
         <button title="Leave layout editing; the changes stay (Esc or Enter)" onClick={() => finish()}>
           Done
         </button>
+        {sel !== null && scene.panels[sel] && (
+          <PanelVisibility
+            key={scene.panels[sel].id}
+            sceneId={scene.id}
+            panelId={scene.panels[sel].id}
+            onDeleted={(msg) => {
+              setSel(null)
+              setNote(msg)
+              layer.current?.focus({ preventScroll: true })
+            }}
+          />
+        )}
       </div>
       {note && (
         <div className="preview-badge layout-edit-note" role="status" onPointerDown={(e) => (e.stopPropagation(), setNote(null))}>

@@ -12,6 +12,7 @@ import type {
   VideoEnd
 } from '../../../shared/types'
 import { framingSummary, LayoutPanel, maxPanelsShown } from './LayoutPanel'
+import { PanelVisibilityAtPlayhead } from './PanelVisibility'
 
 interface Props {
   settings: RenderSettings
@@ -248,6 +249,7 @@ export function PanelsPanel({
 
       <div className="panel-editor">
         <h3 data-panel-settings>Panel {selected + 1}</h3>
+        <PanelVisibilityAtPlayhead index={selected} />
         {s.layout > 1 && !auto && (
           <select
             value={p.source}

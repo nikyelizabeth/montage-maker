@@ -2,6 +2,7 @@ import type { FilterStep } from '../../../shared/montage/effects'
 import type { BlendMode } from '../../../shared/montage/model'
 import { strengthOf } from '../../../shared/montage/filters'
 import type { PxRect } from '../../../shared/montage/layouts'
+import { shownAlpha } from '../../../shared/montage/panelOpacity'
 import { fitRect } from '../../../shared/montage/resolve'
 import type { FilterName, FitMode, Flip } from '../../../shared/types'
 import type { Frame } from './decoders'
@@ -62,6 +63,12 @@ export interface PanelPaint {
   veil?: { color: string; alpha: number }
   /** A shaped transition: this cell mixed over the one drawn before it (whole cells, as the export's handles are). */
   shaped?: ShapedFrame
+  /**
+   * The panel's opacity when see-through (T30): the panel's paints (consecutive, same `rect`) are
+   * drawn on their own and laid over what is behind them at `shownAlpha(opacity)`, as the export's
+   * overlay does with a constant alpha.
+   */
+  opacity?: number
 }
 
 /** The part of the frame a panel draws from, in frame pixels. */
@@ -166,10 +173,55 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
   if (b.picture) g.drawImage(b.picture, 0, 0, g.canvas.width, g.canvas.height)
   g.imageSmoothingEnabled = true
   g.imageSmoothingQuality = 'high'
-  for (const p of panels) {
-    if (p.shaped) paintShaped(g, scale, b, p, p.shaped)
-    else paintPanel(g, scale, b, p)
+  for (let k = 0; k < panels.length; ) {
+    const p = panels[k]
+    if (p.opacity === undefined) {
+      paintOne(g, scale, b, p)
+      k++
+      continue
+    }
+    let e = k + 1
+    while (e < panels.length && panels[e].rect === p.rect && panels[e].opacity === p.opacity) e++
+    paintSeeThrough(g, scale, b, panels.slice(k, e), p.opacity)
+    k = e
   }
+}
+
+function paintOne(g: CanvasRenderingContext2D, scale: number, b: Backdrop, p: PanelPaint): void {
+  if (p.shaped) paintShaped(g, scale, b, p, p.shaped)
+  else paintPanel(g, scale, b, p)
+}
+
+let seeThroughLayer: CanvasRenderingContext2D | null = null
+
+/**
+ * A see-through panel: its cell is drawn on a copy of what is behind it (so, at 100%, exactly as an
+ * opaque panel), then laid back at the panel's opacity: behind + α·(cell − behind).
+ */
+function paintSeeThrough(g: CanvasRenderingContext2D, scale: number, b: Backdrop, paints: PanelPaint[], opacity: number): void {
+  const c = g.canvas
+  if (!seeThroughLayer) seeThroughLayer = document.createElement('canvas').getContext('2d', { alpha: false })!
+  const l = seeThroughLayer
+  if (l.canvas.width !== c.width || l.canvas.height !== c.height) {
+    l.canvas.width = c.width
+    l.canvas.height = c.height
+  }
+  const { x, y, w, h } = paints[0].rect
+  const x0 = Math.max(0, Math.floor(x * scale))
+  const y0 = Math.max(0, Math.floor(y * scale))
+  const r = { x: x0, y: y0, w: Math.max(1, Math.min(c.width, Math.ceil((x + w) * scale)) - x0), h: Math.max(1, Math.min(c.height, Math.ceil((y + h) * scale)) - y0) }
+  l.setTransform(1, 0, 0, 1, 0, 0)
+  l.globalAlpha = 1
+  l.filter = 'none'
+  l.drawImage(c, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+  l.imageSmoothingEnabled = true
+  l.imageSmoothingQuality = 'high'
+  for (const p of paints) paintOne(l, scale, b, p)
+  g.save()
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.globalAlpha = shownAlpha(opacity)
+  g.drawImage(l.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h)
+  g.restore()
 }
 
 let shapedLayer: CanvasRenderingContext2D | null = null

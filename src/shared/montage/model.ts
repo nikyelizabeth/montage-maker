@@ -115,6 +115,11 @@ export interface ScenePanel {
   effects?: EffectScopes
   /** Panels of different scenes sharing a link id are edited together. */
   link?: string
+  /**
+   * How much of this panel's picture shows in this scene, 0..1 (unset: 1, fully shown; 0: hidden, the
+   * background shows through). Its texts, overlays and sound are not affected. Older builds ignore it.
+   */
+  opacity?: number
 }
 
 export interface Scene {

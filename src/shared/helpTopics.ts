@@ -194,6 +194,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Adding files never reshuffles what is already placed: they join the panel for clips made from now on (a lengthened scene, a rebuild, a setting change that rebuilds the montage). Choose "Rebuild this panel now" to remake that panel\'s clips from its files at once; other panels keep theirs, and it is one undo step.',
           'Panel settings lists a panel\'s own files: take one out (✕) or move it up or down (the order it plays in, unless the panel is randomized), and Rebuild this panel now to apply the changes.',
           'Each panel can have its own flip, framing and "Randomize this panel\'s order".',
+          'Hide a panel in one scene, or set its Opacity (0–100%, Advanced) in the panel card, in layout editing or in Panel settings: the background shows through, the timing stays. Its texts, overlays and sound don\'t change (Hide can also mute its sound in the mixer). Linked panels change together. Panel files exported on their own show the panel fully.',
+          'Delete panel… takes a panel out of this scene (or every scene that uses the same layout): its place shows the background and the other panels stay where they are. Its clips and the texts and overlays on it go too; media files and Library items are not touched, and Undo brings it back.',
           'Panel assignments and mirrors apply to fixed layouts only.'
         ]
       },

@@ -1,7 +1,7 @@
 import { barBlurRadius, croppedSize, fitRect, resolveFit } from '../shared/montage/resolve'
 import { dissolveExpr, fadeInExpr, fadeOutExpr, type Join } from '../shared/montage/transitions'
 import { isShaped } from '../shared/montage/txmath'
-import type { Clip } from '../shared/timeline'
+import type { Clip, Lane } from '../shared/timeline'
 import type { FitMode, Letterbox } from '../shared/types'
 import { shapedGraph } from './txgraph'
 
@@ -14,6 +14,24 @@ export const BLACK = '#000000'
 
 /** FFmpeg colour for a #rrggbb background (black keeps its old spelling, so keys and graphs stay the same). */
 export const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? 'black' : `0x${hex.slice(1)}`)
+
+/**
+ * Whether a scene can use the original single-pass xstack graph: a built-in grid with no gap, on
+ * black, no media background, equal cells, every panel composed and fully shown. xstack packs and
+ * centres the lanes it is given, so a scene with a hidden panel (left out of `lanes`) or a
+ * see-through one goes through the overlay path, which puts each panel at its own rectangle.
+ */
+export function plainStack(o: { mediaBackground: boolean; plainGrid: boolean; background: string; rects: { w: number; h: number }[]; lanes: Pick<Lane, 'opacity'>[]; panels: number }): boolean {
+  const r = o.rects
+  return (
+    !o.mediaBackground &&
+    o.plainGrid &&
+    o.background === BLACK &&
+    r.every((x) => x.w === r[0].w && x.h === r[0].h) &&
+    o.lanes.every((l) => l.opacity === undefined) &&
+    o.lanes.length === o.panels
+  )
+}
 
 /** How a panel's pictures are framed: its size, framing and what fills the bars. */
 export interface Look {

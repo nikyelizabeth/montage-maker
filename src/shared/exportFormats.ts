@@ -286,7 +286,8 @@ export function panelProject(p: Project, file: PanelFile): Project {
           : {
               ...s,
               layout: { kind: 'custom', rects: [{ x: 0, y: 0, w: 1, h: 1 }] },
-              panels: [{ ...panel, index: 0, mirrorOf: null, clips: src.clips, length: src.length, itemCount: src.itemCount, passLength: src.passLength }]
+              // A panel file shows the panel's own media fully: its opacity in the montage doesn't apply.
+              panels: [{ ...panel, opacity: undefined, index: 0, mirrorOf: null, clips: src.clips, length: src.length, itemCount: src.itemCount, passLength: src.passLength }]
             }
       ),
       music: music ? a.music : [],

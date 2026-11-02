@@ -472,6 +472,13 @@ h3:first-child {
   font-size: 11px;
   margin: 6px 0;
 }
+/* Descriptions and notes wrap at any width instead of widening a narrow panel. */
+.hint,
+.muted,
+.panel p,
+.warn-box p {
+  overflow-wrap: anywhere;
+}
 .segmented {
   display: flex;
 }
@@ -1625,15 +1632,25 @@ input.narrow {
 }
 .field {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Labels keep their longest word whole; the control column is the one that shrinks. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   margin: 6px 0;
   font-size: 12px;
 }
+.field > select,
+.field > input,
+.field > .row {
+  min-width: 0;
+}
+.field > button {
+  justify-self: start;
+}
 .field select,
 .field input {
   width: 100%;
+  min-width: 0;
 }
 .field.slider {
   grid-template-columns: 60px 1fr 40px;
@@ -2410,16 +2427,39 @@ input.narrow {
   gap: 6px;
   min-width: 0;
 }
+/* The view is the area the picture may use; the stage inside it is sized in pixels by
+   PreviewPlayer (fit, or zoomed). Margin auto centres it and stays scrollable when larger. */
+.preview-view {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+.preview-view.panning,
+.preview-view.panning * {
+  cursor: grabbing;
+}
 .preview-stage {
   position: relative;
+  flex: none;
+  margin: auto;
   background: #000;
   border-radius: 6px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 16 / 9;
-  max-height: 60vh;
+}
+.zoom-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.zoom-readout {
+  min-width: 64px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .preview-canvas {
   display: block;
@@ -2462,9 +2502,6 @@ input.narrow {
 .preview-note {
   font-size: 11px;
 }
-.region.center .region-body > .preview .preview-stage {
-  max-height: none;
-}
 .preview.focus {
   position: fixed;
   inset: 50px 0 0 0;
@@ -2472,20 +2509,14 @@ input.narrow {
   padding: 12px;
   background: var(--bg);
 }
-.preview.focus .preview-stage {
+.preview.focus .preview-view,
+.preview:fullscreen .preview-view {
   flex: 1;
-  max-height: none;
-  aspect-ratio: auto;
   min-height: 0;
 }
 .preview:fullscreen {
   background: #000;
   padding: 8px;
-}
-.preview:fullscreen .preview-stage {
-  flex: 1;
-  max-height: none;
-  aspect-ratio: auto;
 }
 
 /* ---- Dialogs ---- */
@@ -3131,6 +3162,33 @@ input.narrow {
   gap: 4px;
   align-items: center;
 }
+.panel-visibility {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-visibility .row {
+  gap: 6px;
+  align-items: center;
+}
+.panel-visibility input[type='range'] {
+  flex: 1;
+  min-width: 80px;
+}
+.panel-visibility input.num {
+  width: 56px;
+}
+.panel-delete-confirm {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.panel-delete-confirm p {
+  margin: 0;
+}
 .panel-card-picks .chip.on {
   background: var(--accent);
   border-color: var(--accent);
@@ -3216,9 +3274,29 @@ input.narrow {
 }
 .card-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   padding: 3px 0;
+}
+/* The name takes a full row of its own (wrapping if long) so the controls below never squeeze it. */
+.card-list li > .layer-name {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.card-list li > select {
+  flex: 1 1 90px;
+  min-width: 0;
+  max-width: 100%;
+}
+.card-list li > button {
+  white-space: nowrap;
+  flex: none;
+}
+.card-list li > .danger {
+  margin-left: auto;
 }
 .card-list input[type='number'] {
   width: 56px;

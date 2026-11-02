@@ -149,7 +149,7 @@ function Ring({ value }: { value: number }): React.JSX.Element {
 }
 
 /** Groups that move into the "More" menu when the window is narrow, first to go first ("estimate" shortens instead, before Settings goes). */
-const HIDE_ORDER = ['view', 'lock', 'estimate', 'settings', 'undo', 'status'] as const
+const HIDE_ORDER = ['view', 'lock', 'estimate', 'settings', 'undo', 'status', 'tutorial', 'mixer', 'brand'] as const
 type Collapsible = (typeof HIDE_ORDER)[number]
 const GAP = 8
 const MORE_WIDTH = 44
@@ -174,7 +174,7 @@ export function TopBar(p: Props): React.JSX.Element {
     }
     const style = getComputedStyle(el)
     const avail = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-    const present = HIDE_ORDER.filter((k) => (k === 'view' ? montage : k === 'estimate' ? hasEstimate : true))
+    const present = HIDE_ORDER.filter((k) => (k === 'view' || k === 'mixer' ? montage : k === 'estimate' ? hasEstimate : true))
     let need = fixed + present.reduce((n, k) => n + (widths.current[k] ?? 0) + GAP, 0) + count * GAP
     const next = new Set<Collapsible>()
     for (const k of present) {
@@ -219,6 +219,8 @@ export function TopBar(p: Props): React.JSX.Element {
   if (hidden.has('view') && montage) more.push({ label: 'View', items: p.viewItems })
   if (hidden.has('settings')) more.push({ label: 'Settings', items: p.settingsItems })
   if (hidden.has('lock')) more.push({ label: 'Lock', shortcut: 'Ctrl+L', title: p.lockTitle, onSelect: p.onLock })
+  if (hidden.has('mixer') && montage) more.push({ label: 'Mixer', title: 'Levels, mute and solo, EQ, loudness and listening volume', onSelect: p.onMixer })
+  if (hidden.has('tutorial')) more.push({ label: 'Tutorial', shortcut: 'F1', onSelect: p.onTutorial })
 
   return (
     <header
@@ -231,9 +233,11 @@ export function TopBar(p: Props): React.JSX.Element {
         setEditing(true)
       }}
     >
-      <div className="brand" data-fixed>
-        Montage Maker
-      </div>
+      {show('brand') && (
+        <div className="brand" data-ov="brand">
+          Montage Maker
+        </div>
+      )}
       <span data-fixed>
         <Menu label="Project ▾" title="New, open and save projects" items={p.projectItems} />
       </span>
@@ -335,10 +339,10 @@ export function TopBar(p: Props): React.JSX.Element {
           </button>
         </div>
       )}
-      {montage && (
+      {montage && show('mixer') && (
         <button
           className={`mixer-btn${p.mixerOpen ? ' active' : ''}`}
-          data-fixed
+          data-ov="mixer"
           aria-pressed={p.mixerOpen}
           title="Levels, mute and solo, EQ, loudness and listening volume (playback keeps going)"
           onClick={p.onMixer}
@@ -361,16 +365,18 @@ export function TopBar(p: Props): React.JSX.Element {
           Export
         </button>
       )}
-      <button
-        className={`tutorial-btn${p.tutorialOpen ? ' active' : ''}`}
-        data-fixed
-        aria-pressed={p.tutorialOpen}
-        aria-keyshortcuts="F1"
-        title="Topics for every part of the app, a tour of this page and a demo project (F1). Nothing you're doing is interrupted."
-        onClick={p.onTutorial}
-      >
-        <span aria-hidden>?</span> Tutorial
-      </button>
+      {show('tutorial') && (
+        <button
+          className={`tutorial-btn${p.tutorialOpen ? ' active' : ''}`}
+          data-ov="tutorial"
+          aria-pressed={p.tutorialOpen}
+          aria-keyshortcuts="F1"
+          title="Topics for every part of the app, a tour of this page and a demo project (F1). Nothing you're doing is interrupted."
+          onClick={p.onTutorial}
+        >
+          <span aria-hidden>?</span> Tutorial
+        </button>
+      )}
       {show('settings') && (
         <span data-ov="settings">
           <Menu label="Settings ▾" title="Performance, security, storage and preferences" items={p.settingsItems} align="right" />

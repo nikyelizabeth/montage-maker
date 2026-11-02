@@ -1,8 +1,9 @@
 import { castDraft } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { baseOf, sameOrigin } from '../../../shared/montage/layoutEdit'
+import { baseOf } from '../../../shared/montage/layoutEdit'
 import { panelCount } from '../../../shared/montage/layouts'
-import type { LayoutRef } from '../../../shared/montage/model'
+import type { Arrangement, LayoutRef } from '../../../shared/montage/model'
+import { sharingScenes } from '../../../shared/montage/panelDelete'
 import * as store from './project'
 
 /**
@@ -29,10 +30,7 @@ export function setSceneLayout(sceneId: string, layout: LayoutRef, label: string
 
 /** The other scenes that use the layout this scene's edited layout came from (and so would change). */
 export function scenesSharing(sceneId: string): string[] {
-  const scenes = store.getState().project.arrangement.scenes
-  const me = scenes.find((s) => s.id === sceneId)
-  if (!me) return []
-  return scenes.filter((s) => s.id !== sceneId && !s.card && s.panels.length === me.panels.length && sameOrigin(s.layout, me.layout)).map((s) => s.id)
+  return sharingScenes(store.getState().project.arrangement as Arrangement, sceneId).map((s) => s.id)
 }
 
 /** Gives every scene using the same original layout this scene's edited layout (one undo step). */

@@ -3,6 +3,7 @@ import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../sha
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
+import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
 import {
   barBlurRadius,
   clipFrames,
@@ -922,15 +923,43 @@ export class PreviewEngine {
     playing: boolean,
     mode: { role: 'solo' } | { role: 'active'; partners: (VideoWant | null)[] } | { role: 'still'; activeVideos: Set<number> }
   ): { paints: PanelPaint[]; exact: boolean; videos: Set<number> } {
-    const p = this.project!
-    const fps = p.render.fps
-    const scene = p.arrangement.scenes[sceneIndex]
+    const scene = this.project!.arrangement.scenes[sceneIndex]
     const rects = this.rectsFor(scene)
     const videos = new Set<number>()
     let exact = true
     const paints: PanelPaint[] = []
     scene.panels.forEach((panel, i) => {
-      const rect = rects[i] ?? rects[0]
+      // A hidden panel isn't decoded or drawn (as in the export); the background shows there.
+      if (isHidden(panel)) {
+        this.videos.idle(i)
+        return
+      }
+      const start = paints.length
+      this.panelPaints(scene, sceneIndex, panel, i, rects[i] ?? rects[0], localFrame, frac, playing, mode, paints, videos, () => (exact = false))
+      // A see-through panel: its paints are drawn on their own and laid over what is behind them.
+      if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+    })
+    return { paints, exact, videos }
+  }
+
+  private panelPaints(
+    scene: Scene,
+    sceneIndex: number,
+    panel: ScenePanel,
+    i: number,
+    rect: PxRect,
+    localFrame: number,
+    frac: number,
+    playing: boolean,
+    mode: { role: 'solo' } | { role: 'active'; partners: (VideoWant | null)[] } | { role: 'still'; activeVideos: Set<number> },
+    paints: PanelPaint[],
+    videos: Set<number>,
+    inexact: () => void
+  ): void {
+    const p = this.project!
+    const fps = p.render.fps
+    // (One panel's paints; a see-through panel's are laid over what is behind them by the caller.)
+    {
       const framing = panelFraming(p.render, p.panels[panel.index])
       const lane = sourcePanel(scene, panel)
       const L = Math.round(panel.offset * fps) + localFrame
@@ -939,7 +968,7 @@ export class PreviewEngine {
       const j = free ? joinAt(this.laneJoins(lane).joins, L) : null
       const draw = (shot: Shot, deck: Deck): PanelPaint => {
         const r = this.paintShot(i, panel, rect, framing, shot, deck)
-        if (!r.exact) exact = false
+        if (!r.exact) inexact()
         if (r.video) videos.add(i)
         return r.paint
       }
@@ -967,8 +996,7 @@ export class PreviewEngine {
       if (m.show === 'both') paints.push(pa, { ...pb, alpha: m.w })
       else if (m.show === 'shaped') paints.push(pa, { ...pb, shaped: { kind: j.kind as ShapedKind, params: j.params!, p: m.p, w: rect.w, h: rect.h, flip: panel.flip } })
       else paints.push({ ...(m.show === 'a' ? pa : pb), veil: { color: j.color, alpha: m.veil } })
-    })
-    return { paints, exact, videos }
+    }
   }
 
   private paintShot(

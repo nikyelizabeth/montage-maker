@@ -3,6 +3,7 @@ import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from 
 import { recipeHash } from '../../../shared/montage/generate'
 import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
+import { isHidden, opacityOf } from '../../../shared/montage/panelOpacity'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
@@ -95,6 +96,8 @@ interface Block {
   cut: boolean
   /** Starts before what its scene shows (a panel running ahead). */
   early: boolean
+  /** The panel's opacity in this scene when below 1 (drawn dimmed; 0 is hidden). */
+  opacity?: number
 }
 
 /** A transition on the timeline: where it is, how far it reaches, and whether it fits. */
@@ -126,7 +129,8 @@ interface Model {
 const joinLabel = (kind: TransitionKind, frames: number, fps: number): string => `${TRANSITION_LABELS[kind]} ${(frames / fps).toFixed(2)} s`
 
 function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSettings): Model {
-  const rowCount = Math.max(1, ...a.scenes.map((sc) => sc.panels.length))
+  // Row i is panel number i (a scene with a deleted panel has nothing in that row).
+  const rowCount = Math.max(1, ...a.scenes.flatMap((sc) => [sc.panels.length, ...sc.panels.map((p) => p.index + 1)]))
   const rows: Block[][] = Array.from({ length: rowCount }, () => [])
   const shorts: Model['shorts'] = []
   const overs: Model['overs'] = []
@@ -180,7 +184,8 @@ function buildModel(a: Arrangement, media: Map<string, MediaItem>, s: RenderSett
           clip: c,
           item: c.sourceId ? media.get(c.sourceId) : undefined,
           cut: end > to + 1e-9,
-          early: c.start < from - 1e-9
+          early: c.start < from - 1e-9,
+          ...(opacityOf(p) < 1 ? { opacity: opacityOf(p) } : {})
         })
       }
       const fit = laneFit(scene, src)
@@ -443,7 +448,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const x = X(b.x0)
         const w = Math.max(1, (b.x1 - b.x0) * pps - (merged ? 0 : 1))
         const sel = b.ref !== null && keys.has(b.key)
-        c.globalAlpha = b.ref ? 1 : 0.55
+        // See-through and hidden panels are drawn dimmed (never fainter than a quarter, so they stay findable).
+        c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
         c.fillStyle = b.item ? kinds[b.item.kind] : '#000'
         c.fillRect(x, y + 2, w, rowH - 4)
         if (b.clip.hold > 0 && b.holdAt < b.x1) {
@@ -1879,6 +1885,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.flip ? `Flipped (${c.flip})` : '',
           c.crop ? 'Cropped' : '',
           b.cut ? 'Cut off at the end of its scene' : '',
+          b.opacity === undefined ? '' : isHidden(b) ? 'Panel hidden in this scene (opacity 0%; its sound still plays)' : `Panel opacity ${Math.round(b.opacity * 100)}% in this scene`,
           b.ref ? '' : 'Mirrors another panel: edit that panel instead'
         ]
           .filter(Boolean)

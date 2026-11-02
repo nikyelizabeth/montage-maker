@@ -7,6 +7,7 @@ import { backgroundOnlyMedia } from './background'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
 import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Scene, type ScenePanel } from './model'
+import { laneOpacity } from './panelOpacity'
 import { keepCards } from './scenes'
 
 /**
@@ -161,7 +162,8 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
       })
     ),
     itemCount: p.itemCount,
-    passLength: p.passLength
+    passLength: p.passLength,
+    ...laneOpacity(p)
   }))
   return {
     lanes,
@@ -177,9 +179,17 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
  * every scene back to back (empty where a scene has fewer panels).
  */
 export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string, MediaItem>, autoCrossfade = 0): Timeline {
-  if (a.scenes.length <= 1) return sceneTimeline(a, media, 0)
+  if (a.scenes.length <= 1) {
+    const one = sceneTimeline(a, media, 0)
+    if (one.lanes.every((l, i) => l.panel === i)) return one
+    // A deleted panel: lane i stays panel i (empty where the panel was).
+    const n = Math.max(...one.lanes.map((l) => l.panel + 1))
+    const empty = (i: number): Lane => ({ panel: i, mirrorOf: null, flip: 'none', offset: 0, length: 0, clips: [], itemCount: 0, passLength: 0 })
+    return { ...one, lanes: Array.from({ length: n }, (_, i) => one.lanes.find((l) => l.panel === i) ?? empty(i)) }
+  }
   const byId = media instanceof Map ? media : new Map(media.map((m) => [m.id, m]))
-  const n = Math.max(...a.scenes.map((s) => s.panels.length))
+  // Lane i is panel number i: a scene with a deleted panel leaves that lane empty there.
+  const n = Math.max(...a.scenes.map((s) => Math.max(s.panels.length, ...s.panels.map((p) => p.index + 1))))
   const lanes: Lane[] = Array.from({ length: n }, (_, i) => ({
     panel: i,
     mirrorOf: null,
@@ -192,7 +202,8 @@ export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string,
   }))
   const counted = lanes.map(() => new Set<string>())
   for (const scene of a.scenes) {
-    scene.panels.forEach((p, i) => {
+    scene.panels.forEach((p) => {
+      const i = p.index
       const src = p.mirrorOf === null ? p : (scene.panels.find((q) => q.index === p.mirrorOf) ?? p)
       for (const c of src.clips) {
         const from = c.start - p.offset

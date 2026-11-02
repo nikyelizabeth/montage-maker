@@ -42,4 +42,4 @@ Both are **unsigned**, so Windows SmartScreen warns on first launch ("More info"
 ## Tested
 - Developed and tested on one PC: Windows 11, Intel Core i9-10900K, NVIDIA GeForce RTX 4080, bundled FFmpeg 6.1.1.
 - 484 automated tests and typecheck; stage-by-stage checks in `docs/HANDOFF.md`; QA passes on D2 §22 and the backgrounds part with no blockers.
-- Installer SHA-256: filled in by the release script on build.
+- Installer SHA-256: `802AFC0F4A8EBA5FE43390A7A3B45915DA1AF3E0839243DC584F2D18B42154E5` (`Montage-Maker-Setup-1.3.0.exe`, released 2026-11-02).
