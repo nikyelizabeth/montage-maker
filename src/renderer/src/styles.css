@@ -5051,3 +5051,45 @@ button.lib-place.locked:not(:disabled) {
   padding: 0;
   margin: 0;
 }
+
+/* Media on this page (D6) */
+.media-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.media-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.media-item.on {
+  border-color: var(--accent, #4a90d9);
+}
+.media-thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--bg, #222);
+}
+.media-thumb.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}

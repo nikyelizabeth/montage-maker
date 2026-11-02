@@ -4,6 +4,7 @@
  * `main/browser.ts` connects them to web contents; nothing here is ever sent to a web page.
  */
 
+import type { TabMedia } from './pageMedia'
 import type { SavePrompt } from './passwords'
 
 export const DEFAULT_HOMEPAGE = 'https://duckduckgo.com/'
@@ -308,6 +309,8 @@ export interface TabView {
   denied: string[]
   /** Saved logins for this page's exact origin when a sign-in form is showing (user names only; filling needs a click). */
   logins: { id: string; username: string }[]
+  /** How much media was found on this page (the list itself is fetched when the sidebar is open). */
+  media: TabMedia
   /** A sign-in the user just made, waiting for "Save password?" (the password itself never leaves the main process). */
   savePrompt: SavePrompt | null
 }

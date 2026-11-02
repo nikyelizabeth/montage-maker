@@ -57,7 +57,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
   - [x] D3.5 Panel monitors (Panel content mode; crop-of-final deferred), then `qa-engineer` (no blockers left)
 - [x] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock (design `docs/spec/2026-11-02-d4-browser-design.md`; pop-out Browser window finished with D5; deferred: history viewer, per-site permission prompts)
 - [x] D5 Remembered sessions and optional saved passwords (sealed store: DPAPI + app-lock key; isolated-world capture and click-to-fill; management screen with authenticated reveal/copy; remembered sign-ins list; deferred: two-step logins, iframe forms, security-log entries for reveal/copy, in-app check of the lock-bound path)
-- [ ] D6 Media on this page sidebar
+- [x] D6 Media on this page sidebar (detection and listing: isolated-world scan plus network-observed media, filters, grouping, selection and the D7 hand-off `setMediaHandler`; deferred: iframes/shadow DOM, auto-refresh on dynamic pages, in-app preview, blob/MSE streams, in-app check of the lock path, see HANDOFF D6)
 - [ ] D7 Extraction and Extract & Convert
 - [ ] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery)
 - [ ] D9 Custom thumbnails and captures (part 1 done: Library items, full-preview capture; part 2 done: thumbnail/filmstrip visual timeline; part 3 done: storyboard; still open: per-panel capture, covers, time-based filmstrips, overview navigator/jump/search, storyboard hover/browser, see HANDOFF D9 part 3)

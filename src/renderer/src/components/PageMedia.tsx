@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { TabView } from '../../../shared/browser'
+import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+
+type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
+
+const FILTERS: { id: MediaFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'video', label: 'Video' },
+  { id: 'audio', label: 'Audio' },
+  { id: 'image', label: 'Images' }
+]
+
+const shortUrl = (u: string): string => {
+  try {
+    const x = new URL(u)
+    const s = `${x.host}${x.pathname}`
+    return s.length > 70 ? `${s.slice(0, 70)}…` : s
+  } catch {
+    return u.slice(0, 70)
+  }
+}
+
+const iconOf = (m: MediaItem): string => (m.kind === 'audio' ? '♪' : m.kind === 'image' || m.kind === 'gif' ? '▣' : '▶')
+
+/** "Media on this page" (D6): lists what was found on the current tab and lets the user pick items. Downloading is D7. */
+export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }): React.JSX.Element {
+  const [items, setItems] = useState<MediaItem[]>([])
+  const [kind, setKind] = useState<MediaFilter>('all')
+  const [hideSmall, setHideSmall] = useState(true)
+  const [chosen, setChosen] = useState<string[]>([])
+  const [msg, setMsg] = useState('')
+  const id = tab?.id
+  const rev = tab?.media.rev ?? 0
+
+  // Pages are only scanned while this sidebar is open.
+  useEffect(() => {
+    void window.api.browser.do('mediaOpen', { open: true })
+    return () => void window.api.browser.do('mediaOpen', { open: false }).catch(() => {})
+  }, [])
+  const load = useCallback(() => {
+    if (id === undefined) return setItems([])
+    void window.api.browser.do('mediaList', { id }).then((r) => setItems(Array.isArray(r['items']) ? (r['items'] as MediaItem[]) : []))
+  }, [id])
+  useEffect(load, [load, rev])
+  useEffect(() => {
+    setChosen([])
+    setMsg('')
+  }, [id, tab?.url])
+
+  const shown = useMemo(() => filterMedia(items, { kind, hideSmall }), [items, kind, hideSmall])
+  const hidden = items.length - shown.length
+  const groups = useMemo(() => groupMedia(shown), [shown])
+  const pickable = shown.filter((m) => m.certainty !== 'unsupported')
+  const live = chosen.filter((c) => items.some((m) => m.id === c))
+  const toggle = (m: MediaItem): void => setChosen((c) => (c.includes(m.id) ? c.filter((x) => x !== m.id) : [...c, m.id]))
+  const send = (mode: 'download' | 'convert'): void => void act('mediaPick', { id, ids: live, mode }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
+
+  return (
+    <aside className="browser-side browser-media" aria-label="Media on this page">
+      <h3>Media on this page</h3>
+      {!tab?.url ? (
+        <p className="muted small">Open a page to look for media on it.</p>
+      ) : (
+        <>
+          <div className="row wrap">
+            <button disabled={tab.media.scanning} onClick={() => void act('mediaScan', { id })} title="Look at the page again (for pages that load media later)">
+              {tab.media.scanning ? 'Scanning…' : 'Scan again'}
+            </button>
+            {FILTERS.map((f) => (
+              <button key={f.id} className={kind === f.id ? 'active' : ''} aria-pressed={kind === f.id} onClick={() => setKind(f.id)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={hideSmall} onChange={(e) => setHideSmall(e.target.checked)} /> Hide small images (icons, spacers, tracking pixels)
+          </label>
+          <div className="row wrap">
+            <button disabled={!pickable.length} onClick={() => setChosen(pickable.map((m) => m.id))}>
+              Select all shown
+            </button>
+            <button disabled={!live.length} onClick={() => setChosen([])}>
+              Clear selection
+            </button>
+            <span className="muted small">{live.length} selected</span>
+          </div>
+          <div className="row wrap">
+            <button className="primary" disabled={!live.length} title="Download the selected items" onClick={() => send('download')}>
+              Download selected
+            </button>
+            <button disabled={!live.length} title="Download the selected items and convert them" onClick={() => send('convert')}>
+              Extract &amp; Convert selected
+            </button>
+          </div>
+          {msg && (
+            <p className="muted small" role="status">
+              {msg}
+            </p>
+          )}
+          {groups.length === 0 && <p className="muted small">{tab.media.scanning ? 'Looking…' : items.length ? 'Nothing matches this filter.' : 'No media found yet. Play a video or scroll the page, then scan again.'}</p>}
+          {hidden > 0 && <p className="muted small">{hidden} hidden by the filter.</p>}
+          <ul className="media-list">
+            {groups.map((g) => (
+              <li key={g.key} className="media-group">
+                {g.items.length > 1 && <div className="muted small">{g.items.length} versions of the same media</div>}
+                {g.items.map((m) => (
+                  <label key={m.id} className={`media-item${live.includes(m.id) ? ' on' : ''}`}>
+                    <input type="checkbox" checked={live.includes(m.id)} disabled={m.certainty === 'unsupported'} onChange={() => toggle(m)} aria-label={`Select ${m.title}`} />
+                    {m.thumb ? (
+                      <img src={m.thumb} alt="" width={48} height={48} className="media-thumb" />
+                    ) : (
+                      <span className="media-thumb icon" aria-hidden="true">
+                        {iconOf(m)}
+                      </span>
+                    )}
+                    <span className="media-text">
+                      <strong title={m.title}>{m.title.length > 60 ? `${m.title.slice(0, 60)}…` : m.title}</strong>
+                      <span className="muted small">{describeMedia(m)}</span>
+                      <span className="muted small" title={m.url}>
+                        {shortUrl(m.url)}
+                      </span>
+                      {m.certainty !== 'likely' && (
+                        <span className="muted small">
+                          {m.certainty === 'unsupported' ? 'Cannot be fetched: ' : 'Uncertain: '}
+                          {m.note}
+                        </span>
+                      )}
+                      {m.certainty === 'likely' && m.note && <span className="muted small">{m.note}</span>}
+                    </span>
+                    {m.certainty !== 'unsupported' && (
+                      <button
+                        className="link small"
+                        type="button"
+                        title="Open this address in the tab to play or look at it"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          void act('go', { id, text: m.url })
+                        }}
+                      >
+                        Open
+                      </button>
+                    )}
+                  </label>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">Items are found by reading the page and noting media it loads; nothing is downloaded to make this list, and appearing here does not mean an item can be downloaded.</p>
+        </>
+      )}
+    </aside>
+  )
+}

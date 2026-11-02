@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LoginInfo } from '../../../shared/passwords'
+import { PageMedia } from './PageMedia'
 import { DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
-type Panel = null | 'bookmarks' | 'settings'
+type Panel = null | 'bookmarks' | 'settings' | 'media'
 type Reply = { ok: boolean; error?: string }
 
 const ASK = 'Some sites (for example ones that use passkeys or refuse embedded browsers) will not let you sign in here. Use "Open in external browser" for those.'
@@ -564,6 +565,9 @@ export function BrowserView(): React.JSX.Element {
         <button disabled={!tab?.url} title="Open this page in your usual browser (for sign-ins that do not work here)" onClick={() => void act('external', { id: tab?.id })}>
           Open externally
         </button>
+        <button className={panel === 'media' ? 'active' : ''} disabled={!tab?.url} title="List the video, audio and images found on this page" onClick={() => setPanel(panel === 'media' ? null : 'media')}>
+          Media{tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}
+        </button>
         <button className={panel === 'settings' ? 'active' : ''} title="Homepage, popups, history and sign-in settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
           Settings
         </button>
@@ -654,6 +658,7 @@ export function BrowserView(): React.JSX.Element {
           {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
         </div>
         {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
+        {panel === 'media' && <PageMedia tab={tab} act={act} />}
         {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
       </div>
     </div>

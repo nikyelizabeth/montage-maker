@@ -52,6 +52,17 @@ import {
   savableOrigin,
   type SavePrompt
 } from '../shared/passwords'
+import {
+  addNetwork,
+  classifyResponse,
+  contentTypeFromHeaders,
+  mergeMedia,
+  parseScan,
+  SCAN_SCRIPT,
+  sizeFromHeaders,
+  type MediaItem,
+  type MediaSelection
+} from '../shared/pageMedia'
 import { guardedHandle, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -91,6 +102,8 @@ interface Tab {
   pending: { origin: string; username: string; password: string; existing?: string; at: number } | null
   /** The last answered "Not now", so the same sign-in is not offered again at once. */
   dismissed: string
+  /** Media on this page (D6): what the last scan found, what the network showed, and a counter that cancels stale scans. Main memory only. */
+  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean }
 }
 
 let hooks: BrowserHooks | null = null
@@ -173,6 +186,17 @@ function browserSession(): Session {
       }
       cb({ cancel: !ok })
     })
+    // Media the page loads is noted by address, type and size only (D6); nothing is fetched and no header is kept.
+    ses.webRequest.onResponseStarted({ urls: ['<all_urls>'] }, (details) => {
+      if (locked || !details.webContentsId) return
+      const tab = tabOf(details.webContentsId)
+      if (!tab) return
+      const headers = (details.responseHeaders ?? {}) as Record<string, string[] | string | undefined>
+      const item = classifyResponse({ url: details.url, resourceType: details.resourceType, contentType: contentTypeFromHeaders(headers), contentLength: sizeFromHeaders(headers), status: details.statusCode })
+      if (!item) return
+      tab.media.net = addNetwork(tab.media.net, item)
+      mediaChanged(tab)
+    })
     // Look like a normal browser: no "Electron" or app token (some sites refuse to sign in to an embedded app).
     ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName().replace(/[^\w.-]/g, '')}\\/\\S+`, 'i'), ''))
   }
@@ -206,6 +230,7 @@ function viewOf(t: Tab): TabView {
     blocked: t.blocked,
     denied: t.denied,
     logins: t.logins,
+    media: { count: mergeMedia(t.media.scan, t.media.net).length, rev: t.media.rev, scanning: t.media.scanning },
     savePrompt: t.pending ? ({ site: t.pending.origin, username: t.pending.username, update: !!t.pending.existing } satisfies SavePrompt) : null
   }
 }
@@ -252,7 +277,7 @@ function openTab(url: string, activate = true): Tab | null {
       session: browserSession()
     }
   })
-  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '' }
+  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
   tabs.set(tab.id, tab)
   win.contentView.addChildView(view)
   view.setVisible(false)
@@ -282,6 +307,7 @@ function wire(tab: Tab): void {
   wc.on('did-stop-loading', () => {
     tab.loading = false
     sync()
+    if (mediaOpen && tab.id === active) void scanMedia(tab)
   })
   wc.on('did-navigate', () => {
     tab.logins = []
@@ -297,6 +323,7 @@ function wire(tab: Tab): void {
   // A sign-in form usually submits by navigating: read what was typed before the old page goes away.
   wc.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) {
+      clearMedia(tab)
       navigatingAway(tab)
       void probe(tab)
     }
@@ -411,6 +438,7 @@ let reopen = false
 
 /** Destroys every page now (lock, shutdown): nothing keeps playing, loading or holding page memory. */
 export function closeBrowserViews(): void {
+  mediaOpen = false
   for (const id of [...tabs.keys()]) closeTab(id)
   active = null
 }
@@ -541,6 +569,82 @@ export function clearClipboard(): void {
   }
 }
 
+// --- Media on this page (D6) -----------------------------------------------------------------------------------------
+// Detection only: the page is read in the isolated world (the one the password probe uses; it cannot see the page's
+// variables and nothing is sent to the page), and the session notes the media responses it sees. Nothing is
+// downloaded. The lists live in main memory per tab and go with the tab (close, navigation) or the Browser lock.
+
+/** The sidebar is open: only then are pages scanned. */
+let mediaOpen = false
+let mediaTimer: NodeJS.Timeout | null = null
+const SCAN_MS = 4000
+
+function mediaChanged(tab: Tab): void {
+  tab.media.rev++
+  if (mediaTimer) return
+  mediaTimer = setTimeout(() => {
+    mediaTimer = null
+    push()
+  }, 300)
+}
+
+/** A new page in the tab: its old list, and any scan still running for the old page, are discarded. */
+function clearMedia(tab: Tab): void {
+  tab.media.gen++
+  tab.media.scan = []
+  tab.media.net = []
+  tab.media.scanning = false
+  mediaChanged(tab)
+}
+
+/** Reads the page for media. A newer scan or a navigation makes an older answer stale and it is dropped. */
+async function scanMedia(tab: Tab): Promise<void> {
+  const wc = tab.view.webContents
+  if (locked || wc.isDestroyed() || hooks?.appLocked() || !data || !tab.url || tab.error) return
+  const gen = ++tab.media.gen
+  const url = wc.getURL()
+  if (!mayNavigate(url)) return
+  tab.media.scanning = true
+  push()
+  let found: MediaItem[] = []
+  try {
+    const raw: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: SCAN_SCRIPT }]) as Promise<unknown>,
+      new Promise<unknown>((_r, rej) => setTimeout(() => rej(new Error('timeout')), SCAN_MS))
+    ])
+    found = parseScan(raw)
+  } catch {
+    found = []
+  }
+  if (tab.media.gen !== gen || locked || wc.isDestroyed() || wc.getURL() !== url) return
+  tab.media.scan = found
+  tab.media.scanning = false
+  mediaChanged(tab)
+}
+
+/** The merged list for the sidebar (with thumbnails). Empty while locked. */
+function mediaList(tab: Tab): MediaItem[] {
+  return locked ? [] : mergeMedia(tab.media.scan, tab.media.net)
+}
+
+/** D7 registers here to receive what the user picked. Until then picking only keeps the selection in the sidebar. */
+let mediaHandler: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null = null
+export function setMediaHandler(fn: ((sel: MediaSelection) => Promise<{ ok: boolean; error?: string }>) | null): void {
+  mediaHandler = fn
+}
+
+/** Resolves picked ids against the tab's own list (the renderer only sends ids, never addresses). */
+export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'convert'): MediaSelection | null {
+  const tab = tabs.get(tabId)
+  if (!tab || locked || !Array.isArray(ids)) return null
+  const want = new Set(ids.filter((i): i is string => typeof i === 'string'))
+  const items = mediaList(tab)
+    .filter((m) => want.has(m.id) && m.certainty !== 'unsupported')
+    .map(({ thumb: _t, ...rest }) => rest)
+  if (!items.length) return null
+  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode }
+}
+
 // --- Start, lock, unlock ---------------------------------------------------------------------------------------------
 
 async function start(): Promise<void> {
@@ -587,6 +691,7 @@ export function forgetBrowser(): void {
   closeBrowserViews()
   clearClipboard()
   stopPolling()
+  mediaOpen = false
   held = null
   data = null
   loading = null
@@ -659,6 +764,7 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
         active = p['id'] as number
         layout()
         push()
+        if (mediaOpen) void scanMedia(tabs.get(active)!)
       }
       return { ok: true }
     case 'close':
@@ -946,6 +1052,29 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       }
       for (const scheme of ['https', 'http']) await ses.clearStorageData({ origin: `${scheme}://${site}` }).catch(() => {})
       return { ok: true }
+    }
+    case 'mediaOpen': {
+      mediaOpen = p['open'] === true
+      const tab = active !== null ? tabs.get(active) : undefined
+      if (mediaOpen && tab && !tab.loading) void scanMedia(tab)
+      return { ok: true }
+    }
+    case 'mediaScan': {
+      const tab = tabFor(p['id'])
+      if (!tab) return { ok: false, error: 'No such tab.' }
+      await scanMedia(tab)
+      return { ok: true }
+    }
+    case 'mediaList': {
+      const tab = tabFor(p['id'])
+      return { ok: true, items: tab ? mediaList(tab) : [], rev: tab?.media.rev ?? 0 }
+    }
+    case 'mediaPick': {
+      const mode = p['mode'] === 'convert' ? 'convert' : 'download'
+      const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode)
+      if (!sel) return { ok: false, error: 'Pick at least one item that can be fetched by address.' }
+      if (!mediaHandler) return { ok: false, error: 'Downloading and extraction come in the next stage. Your selection is kept.' }
+      return mediaHandler(sel)
     }
     default:
       return { ok: false, error: 'Unknown Browser action.' }
