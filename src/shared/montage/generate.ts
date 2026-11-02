@@ -3,10 +3,11 @@ import { buildTimeline, rng, shuffle, type Clip, type Lane, type Timeline } from
 import type { AutoLayout, MediaItem, Project } from '../types'
 import { musicTimeline, syncMusic } from './audio'
 import { autoArrangement } from './auto'
+import { backgroundOnlyMedia } from './background'
 import { clipId, hashString, panelId, sceneId } from './ids'
 import { clampPanels, fixedLayout } from './layouts'
 import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Scene, type ScenePanel } from './model'
-import { keepCards } from './text'
+import { keepCards } from './scenes'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item
@@ -55,8 +56,9 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const texts = r.arrangement?.texts
   // So do effect settings of scenes and panels (by id) and saved effect picks.
   const fx = r.arrangement?.fx
+  const stretchFill = r.arrangement?.stretchFill
   const kept = keepCards(
-    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}) },
+    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}), ...(stretchFill ? { stretchFill } : {}) },
     r.arrangement
   )
   return r.arrangement ? keepScopes(kept, r.arrangement) : kept
@@ -230,8 +232,12 @@ export function withoutFiles(p: Project, drop: Set<string>): Project {
   if (!drop.size) return p
   const media = p.media.filter((m) => !drop.has(m.path))
   const audio = p.audio.filter((a) => !drop.has(a.path))
-  if (p.arrangement.edited) return { ...p, media, audio }
-  const next = { ...p, media, audio }
+  // Background files left out show the base colour (their items no longer resolve to a file).
+  const bgOnly = backgroundOnlyMedia(p)
+  const extra = p.layerMedia?.filter((m) => !(drop.has(m.path) && bgOnly.has(m.id)))
+  const layerMedia = extra && extra.length !== p.layerMedia!.length ? (extra.length ? { layerMedia: extra } : { layerMedia: undefined }) : {}
+  if (p.arrangement.edited) return { ...p, media, audio, ...layerMedia }
+  const next = { ...p, media, audio, ...layerMedia }
   return { ...next, arrangement: generateArrangement(next) }
 }
 

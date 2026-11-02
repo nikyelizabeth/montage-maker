@@ -43,9 +43,23 @@ function begin(): void {
   idle = null
 }
 
+/** A protected project locked while the window was drawing for another job: close it when that ends. */
+let closeWhenIdle = false
+
 function end(): void {
   active = Math.max(0, active - 1)
-  if (!active) idle = setTimeout(closeTextWorker, IDLE_MS)
+  if (active) return
+  if (closeWhenIdle) closeTextWorker()
+  else idle = setTimeout(closeTextWorker, IDLE_MS)
+}
+
+/**
+ * A protected project is locking (spec §23): the window may still hold its fonts and words from an
+ * export, so it closes now, or as soon as the jobs still drawing in it are done.
+ */
+export function forgetTextWorker(): void {
+  if (active) closeWhenIdle = true
+  else closeTextWorker()
 }
 
 function open(): Promise<void> {
@@ -91,6 +105,7 @@ function open(): Promise<void> {
 export function closeTextWorker(): void {
   if (idle) clearTimeout(idle)
   idle = null
+  closeWhenIdle = false
   if (worker && !worker.isDestroyed()) worker.destroy()
   worker = null
   ready = null

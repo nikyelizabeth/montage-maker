@@ -10,11 +10,12 @@ import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, t
 import { classify } from './scan'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
+import { extraMediaPaths } from '../shared/montage/background'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
-import { placeTexts, textScale, type PlacedText } from '../shared/montage/text'
+import { placeTexts, scrollCropExpr, scrollOf, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
 
 /**
@@ -76,8 +77,20 @@ export async function prepareOverlays(
   work: string,
   signal: AbortSignal = new AbortController().signal
 ): Promise<OverlayPlan | null> {
-  const placed = placeLayers(project, a)
-  const texts = placeTexts(project, a)
+  return layersPlan(placeLayers(project, a), placeTexts(project, a), project, work, signal)
+}
+
+/**
+ * The inputs and graph that lay these layers and texts over a picture whose timestamps are output
+ * times (background segments use it for their overlay presets). Null when nothing shows.
+ */
+export async function layersPlan(
+  placed: PlacedLayer[],
+  texts: PlacedText[],
+  project: Pick<Project, 'render' | 'fonts'>,
+  work: string,
+  signal: AbortSignal = new AbortController().signal
+): Promise<OverlayPlan | null> {
   if (!placed.length && !texts.length) return null
   const s = project.render
   const F = s.fps
@@ -104,7 +117,8 @@ export async function prepareOverlays(
     const items: TextJob['items'] = []
     for (const pt of texts) {
       const used = new Set(pt.cues.map((c) => c.block))
-      for (const b of used) items.push({ key: `t${pt.index}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale })
+      const scroll = scrollOf(pt) ?? undefined
+      for (const b of used) items.push({ key: `t${pt.key}_b${b}`, text: pt.script.blocks[b].text, style: pt.script.style, w: pt.box.w, h: pt.box.h, scale, scroll })
     }
     const families = [...new Set(texts.map((t) => t.script.style.font))]
     const files = await renderTextImages(items, families, project.fonts ?? [], dir, signal)
@@ -348,8 +362,37 @@ async function textInput(
   const first = cues[0].f0
   const last = cues[cues.length - 1].f1
   const n = last - first
-  const blank = `blank_${pt.index}.png`
-  await sharp({ create: { width: box.w, height: box.h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+  const scroll = scrollOf(pt)
+  // A scrolling block is a canvas larger than its box (`drawScrollBlock`); all of a text's images
+  // are padded to one size for the concat list, and a moving crop shows the box's part of each.
+  const blocks = new Map<number, string>()
+  const travel = new Map<number, number>()
+  let cw = box.w
+  let ch = box.h
+  for (const b of new Set(cues.map((c) => c.block))) {
+    const png = files.get(`t${pt.key}_b${b}`)
+    if (!png) return null
+    blocks.set(b, png)
+    if (!scroll) continue
+    const m = await sharp(png).metadata()
+    travel.set(b, scroll === 'up' ? (m.height ?? box.h) - box.h : (m.width ?? box.w) - box.w)
+    cw = Math.max(cw, m.width ?? 0)
+    ch = Math.max(ch, m.height ?? 0)
+  }
+  if (scroll) {
+    for (const [b, png] of blocks) {
+      const m = await sharp(png).metadata()
+      if (m.width === cw && m.height === ch) continue
+      const padded = path.join(dir, `t${pt.key}_b${b}_s.png`)
+      await sharp(png)
+        .extend({ right: cw - (m.width ?? cw), bottom: ch - (m.height ?? ch), background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .png()
+        .toFile(padded)
+      blocks.set(b, padded)
+    }
+  }
+  const blank = `blank_${pt.key}.png`
+  await sharp({ create: { width: cw, height: ch, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .png()
     .toFile(path.join(dir, blank))
   const lines = ['ffconcat version 1.0']
@@ -359,15 +402,13 @@ async function textInput(
   let t = first
   for (const c of cues) {
     if (c.f0 > t) entry(blank, t, c.f0)
-    const png = files.get(`t${pt.index}_b${c.block}`)
-    if (!png) return null
-    entry(path.basename(png), c.f0, c.f1)
+    entry(path.basename(blocks.get(c.block)!), c.f0, c.f1)
     t = c.f1
   }
   // A last blank frame lets the final block keep its whole length.
   entry(blank, last, last + 1)
   lines.push(`file '${blank}'`, `option framerate ${F}`)
-  const list = path.join(dir, `text_${pt.index}.txt`)
+  const list = path.join(dir, `text_${pt.key}.txt`)
   await writeFile(list, lines.join('\n') + '\n')
 
   let x = box.x
@@ -375,6 +416,10 @@ async function textInput(
   let w = box.w
   let h = box.h
   const steps = ['setpts=PTS-STARTPTS', `fps=${F}`, `trim=end_frame=${n}`, 'format=rgba', 'setsar=1']
+  if (scroll) {
+    const expr = scrollCropExpr(cues, first, F, (b) => travel.get(b) ?? 0)
+    steps.push(`crop=${box.w}:${box.h}:${scroll === 'left' ? `'${expr}'` : 0}:${scroll === 'up' ? `'${expr}'` : 0}`)
+  }
   if (pt.clip) {
     const c = clipToPanel(box.x, box.y, box.w, box.h, pt.clip)
     if (!c) return null
@@ -398,8 +443,10 @@ async function textInput(
   return { input: ['-f', 'concat', '-safe', '0', '-i', list], chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: first, f1: last, blend: 'normal' }
 }
 
-/** Overlay files a render reads (layers that show). */
-export function overlayPaths(project: Pick<Project, 'layerMedia' | 'arrangement'>): string[] {
-  const ids = new Set((project.arrangement.layers ?? []).filter((l) => !l.hidden && l.sourceId).map((l) => l.sourceId!))
-  return (project.layerMedia ?? []).filter((m) => ids.has(m.id)).map((m) => m.path)
+/**
+ * Extra media files a render reads: overlay files of layers that show, and background files.
+ * Input checks and estimate signatures use it, so background files get both.
+ */
+export function overlayPaths(project: Pick<Project, 'layerMedia' | 'arrangement' | 'render'>): string[] {
+  return extraMediaPaths(project)
 }

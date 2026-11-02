@@ -155,6 +155,11 @@ export interface AudioMix {
   eq?: Eq | null
   /** Loudness normalization of the whole mix to `target` LUFS (one measured gain, before the master gain). Off when unset. */
   normalize?: { target: number } | null
+  /** The "Backgrounds" strip: sound of background videos whose rule has `sound` (D2 plan §2.2). Unset = 0 dB, not muted, not soloed, flat. */
+  bgGain?: number
+  bgMute?: boolean
+  bgSolo?: boolean
+  bgEq?: Eq | null
 }
 
 export const DEFAULT_AUDIO_MIX: AudioMix = {
@@ -438,6 +443,8 @@ export interface UiPrefs {
   motion?: 'system' | 'reduce' | 'full'
   /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
   tips?: TooltipPrefs
+  /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
+  hoverPreview?: 'on' | 'off'
 }
 
 export interface LibraryPrefs {
@@ -556,8 +563,13 @@ export interface Project {
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
   arrangement: Arrangement
-  /** Files used by overlay layers (not part of the montage's clips). */
+  /** Extra media: files used by overlay layers and backgrounds (not part of the montage's clips). */
   layerMedia?: MediaItem[]
+  /**
+   * Features this file needs (`KNOWN_FEATURES`). Builds that don't know one of them refuse to save
+   * over the file. Older versions ignore it.
+   */
+  requires?: string[]
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
 }
@@ -568,7 +580,8 @@ export interface TextJob {
   fonts: { family: string; size: number; data: Uint8Array }[]
   /** Families the blocks use; any that isn't available fails the job instead of drawing with a fallback. */
   families: string[]
-  items: { key: string; text: string; style: TextStyle; w: number; h: number; scale: number }[]
+  /** `scroll`: drawn by `drawScrollBlock` (a canvas larger than w × h). */
+  items: { key: string; text: string; style: TextStyle; w: number; h: number; scale: number; scroll?: 'up' | 'left' }[]
 }
 
 export interface TextJobResult {
@@ -624,6 +637,8 @@ export interface OpenedProject {
   project: Project
   filePath: string
   protection?: DomainRecord | null
+  /** Why this build must not save over the file (made by a newer version); it opens read-only. */
+  readOnly?: string
 }
 
 /** A project file with its own password that needs unlocking first. */

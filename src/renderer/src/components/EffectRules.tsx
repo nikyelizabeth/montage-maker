@@ -465,7 +465,7 @@ export function FilterRuleFields({
   )
 }
 
-function Weight<R extends { weights?: number[]; options: unknown[] }>({ rule, i, onChange }: { rule: R; i: number; onChange: (r: R, coalesce?: boolean) => void }): React.JSX.Element {
+export function Weight<R extends { weights?: number[]; options: unknown[] }>({ rule, i, onChange }: { rule: R; i: number; onChange: (r: R, coalesce?: boolean) => void }): React.JSX.Element {
   return (
     <label className="small" title="Relative weight: a look with weight 2 is picked about twice as often as one with weight 1">
       Weight{' '}
@@ -484,7 +484,7 @@ function Weight<R extends { weights?: number[]; options: unknown[] }>({ rule, i,
   )
 }
 
-function Frequency<R extends { every?: number; chance?: number }>({ rule, unit, onChange }: { rule: R; unit: string; onChange: (r: R, coalesce?: boolean) => void }): React.JSX.Element {
+export function Frequency<R extends { every?: number; chance?: number }>({ rule, unit, onChange }: { rule: R; unit: string; onChange: (r: R, coalesce?: boolean) => void }): React.JSX.Element {
   return (
     <div className="grid2">
       <label className="field" title={`1: every ${unit}. 3: every third ${unit} (the others get none).`}>

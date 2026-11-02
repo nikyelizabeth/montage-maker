@@ -102,6 +102,16 @@ export async function requestProxies(reqs: ProxyRequest[], priority: ProxyPriori
 }
 
 /**
+ * The ready preview copy of one item, or null. Never queues or makes one (hover previews):
+ * a missing copy must not start a transcode. Protected items resolve only while unlocked.
+ */
+export async function peekProxy(r: ProxyRequest): Promise<string | null> {
+  if (!needsProxy(r)) return null
+  const out = await target(r).catch(() => null)
+  return out && existsSync(out) ? out : null
+}
+
+/**
  * Makes one preview copy now, at background priority (Library preparation), and waits for it.
  * Returns null when none is needed or the preview is already making it.
  */

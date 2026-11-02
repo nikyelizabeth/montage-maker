@@ -1,5 +1,7 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { PerfStrip } from './PerfStrip'
+import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
+import { archiveView, bulkTargets, finishedInList } from '../../../shared/jobCleanup'
 import { shortDuration, timeRange } from './ExportEstimate'
 import { formatTime } from '../../../shared/timeline'
 import type { JobProblem, JobSummary } from '../../../shared/jobs'
@@ -26,6 +28,8 @@ const STATUS: Record<JobSummary['status'], string> = {
   cancelled: 'Cancelled'
 }
 
+const ACTIVE = new Set<JobSummary['status']>(['running', 'queued', 'paused'])
+
 /** Where the job adds its files in the Library, and how many are there so far. */
 function LibraryLine({ out }: { out: NonNullable<JobSummary['library']> }): React.JSX.Element {
   const lib = useLibrary()
@@ -38,13 +42,21 @@ function LibraryLine({ out }: { out: NonNullable<JobSummary['library']> }): Reac
   )
 }
 
+const when = (t: number): string => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+
 const JobRow = memo(function JobRow({
   job,
+  selected,
+  onSelect,
+  onDeleteOutputs,
   onAddOutputs,
   onUseOutputs,
   onOpenSplit
 }: {
   job: JobSummary
+  selected: boolean
+  onSelect: (id: string, on: boolean) => void
+  onDeleteOutputs: (ids: string[]) => void
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
   onOpenSplit: (file: string) => void
@@ -55,13 +67,28 @@ const JobRow = memo(function JobRow({
   const active = job.status === 'running' || job.status === 'queued' || job.status === 'paused'
   const showProblems = async (): Promise<void> => setProblems(problems ? null : await window.api.jobs.problems(job.id))
   const playable = job.outputs.filter((o) => !isProtectedPath(o))
+  const gone = !!job.outputsDeletedAt
 
   return (
-    <div className={`job-row status-${job.status}`}>
+    <div className={`job-row status-${job.status}${selected ? ' selected' : ''}`} data-job={job.id}>
       <div className="job-head">
-        <strong title={job.title}>{job.title}</strong>
+        <span className="job-pick">
+          {!active && (
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label="Select this job"
+              title="Select this job for Archive, Remove from list or Delete output files of selected…"
+              onChange={(e) => onSelect(job.id, e.target.checked)}
+            />
+          )}
+          <strong title={job.title}>{job.title}</strong>
+        </span>
         <span className={`pill ${job.status}`}>{STATUS[job.status]}</span>
       </div>
+      {job.projectLocked && <p className="muted small">Export of a project with its own password (locked). Open and unlock the project to see more or to delete its output files.</p>}
+      {job.archivedAt && <p className="muted small">Archived {when(job.archivedAt)}{job.finishedAt ? ` · ended ${when(job.finishedAt)}` : ''}</p>}
+      {gone && <p className="muted small">Output files deleted {when(job.outputsDeletedAt!)} (moved to the Recycle Bin or removed from the Library).</p>}
       {job.interrupted && (
         <p className="muted small">
           Stopped when the app closed. Finished files are kept; resuming redoes only the unfinished ones.
@@ -159,7 +186,7 @@ const JobRow = memo(function JobRow({
             Cancel
           </button>
         )}
-        {!active && (job.failed > 0 || job.status === 'failed') && (
+        {!active && !gone && (job.failed > 0 || job.status === 'failed') && (
           <button
             title={job.type === 'render' ? 'Queue the unfinished videos of this export again' : 'Queue only the files that failed again; finished ones are left as they are'}
             onClick={() => window.api.jobs.retry(job.id)}
@@ -177,7 +204,7 @@ const JobRow = memo(function JobRow({
             Open folder
           </button>
         )}
-        {job.type === 'convert' && job.done > 0 && !active && (
+        {job.type === 'convert' && job.done > 0 && !active && !gone && (
           <>
             <button title="Adds the converted files to this project’s media as new items" onClick={() => onAddOutputs(job.id)}>
               Add to project
@@ -210,6 +237,27 @@ const JobRow = memo(function JobRow({
           </button>
         )}
         {!active && (
+          <button
+            title={job.archivedAt ? 'Puts this job back in the main Jobs list' : 'Moves this job to the Archive (Archive view above). Nothing is deleted; Restore brings it back.'}
+            onClick={() => void window.api.jobs.archive([job.id], !job.archivedAt)}
+          >
+            {job.archivedAt ? 'Restore to list' : 'Archive'}
+          </button>
+        )}
+        {!active && !gone && (job.done > 0 || job.outputs.length > 0) && (
+          <button
+            disabled={job.projectLocked}
+            title={
+              job.projectLocked
+                ? 'This project is locked. Open and unlock it first, then delete its output files.'
+                : 'Moves this job’s output files to the Windows Recycle Bin after showing which files and how much space. Files added to the Library are removed from the Library first.'
+            }
+            onClick={() => onDeleteOutputs([job.id])}
+          >
+            Delete output files…
+          </button>
+        )}
+        {!active && (
           <button className="link" title="Removes this entry from the Jobs list only. Finished files stay where they were saved." onClick={() => window.api.jobs.remove(job.id)}>
             Remove from list
           </button>
@@ -231,12 +279,57 @@ const JobRow = memo(function JobRow({
 })
 
 export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance, onAddOutputs, onUseOutputs, onOpenSplit }: Props): React.JSX.Element {
-  const ordered = [...jobs].reverse()
+  const [view, setView] = useState<'list' | 'archive'>('list')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest')
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [deleting, setDeleting] = useState<string[] | null>(null)
+  const [confirm, setConfirm] = useState<{ title: string; body: string; ok: string; danger?: boolean; run: () => void } | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const archived = jobs.filter((j) => j.archivedAt)
+  const ordered = view === 'archive' ? archiveView(jobs, query, sort) : [...jobs].reverse().filter((j) => !j.archivedAt)
+  const shown = new Set(ordered.map((j) => j.id))
+  // Only what's visible in this view stays selected (switching views or a search narrows it).
+  const picked = [...selected].filter((id) => shown.has(id))
+  const finishedCount = finishedInList(jobs).length
   const [budget, setBudget] = useState<Budget | null>(null)
   useEffect(() => {
     void window.api.perf.preview(performance).then(setBudget)
     return window.api.perf.onChanged(() => void window.api.perf.preview(performance).then(setBudget))
   }, [performance])
+  const onSelect = useCallback(
+    (id: string, on: boolean) =>
+      setSelected((s) => {
+        const next = new Set(s)
+        if (on) next.add(id)
+        else next.delete(id)
+        return next
+      }),
+    []
+  )
+  const onDeleteOutputs = useCallback((ids: string[]) => setDeleting(ids), [])
+  const clearSelection = (): void => setSelected(new Set())
+  const plural = (n: number, one: string): string => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+  const bulk = (action: 'archive' | 'restore' | 'remove'): void => {
+    const { ok, skipped } = bulkTargets(jobs, picked, action)
+    if (!ok.length) {
+      setMessage(`Nothing to ${action === 'remove' ? 'remove' : action}: ${[...new Set(skipped.map((s) => s.reason))].join('; ') || 'no jobs selected'}.`)
+      return
+    }
+    const note = skipped.length ? ` ${plural(skipped.length, 'selected job')} ${skipped.length === 1 ? 'is' : 'are'} left as ${skipped.length === 1 ? 'it is' : 'they are'}.` : ''
+    const run = (): void => {
+      const done = action === 'remove' ? window.api.jobs.removeMany(ok) : window.api.jobs.archive(ok, action === 'archive')
+      void done.then((n) => setMessage(`${plural(n, 'job')} ${action === 'archive' ? 'archived' : action === 'restore' ? 'restored to the list' : 'removed from the list'}.`))
+      clearSelection()
+    }
+    setConfirm(
+      action === 'archive'
+        ? { title: 'Archive selected jobs', body: `Move ${plural(ok.length, 'job')} to the Archive? Files aren’t touched; Restore brings them back.${note}`, ok: 'Archive', run }
+        : action === 'restore'
+          ? { title: 'Restore selected jobs', body: `Put ${plural(ok.length, 'job')} back in the main Jobs list?${note}`, ok: 'Restore', run }
+          : { title: 'Remove selected jobs', body: `Remove ${plural(ok.length, 'job')} from the list? Their output files stay where they were saved.${note}`, ok: 'Remove from list', danger: true, run }
+    )
+  }
 
   return (
     <div className="jobs-panel">
@@ -269,12 +362,132 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
         </button>
         <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
       </div>
-      {ordered.length === 0 && <p className="muted">No jobs yet. Conversions and renders show up here.</p>}
+      <div className="jobs-views">
+        <button className={view === 'list' ? 'active' : ''} title="Running, waiting and recent jobs" onClick={() => setView('list')}>
+          Jobs
+        </button>
+        <button className={view === 'archive' ? 'active' : ''} title="Jobs you archived: search, sort, restore to the list or remove them" onClick={() => setView('archive')}>
+          Archive ({archived.length.toLocaleString()})
+        </button>
+        {view === 'list' ? (
+          <button
+            disabled={!finishedCount}
+            title="Moves every finished, failed and cancelled job to the Archive. Running, waiting and paused jobs stay. Files aren’t touched."
+            onClick={() =>
+              setConfirm({
+                title: 'Archive all finished jobs',
+                body: `Move ${plural(finishedCount, 'finished, failed or cancelled job')} to the Archive? Files aren’t touched; Restore brings them back.`,
+                ok: 'Archive all',
+                run: () => void window.api.jobs.archiveAllFinished().then((n) => setMessage(`${plural(n, 'job')} archived.`))
+              })
+            }
+          >
+            Archive all finished
+          </button>
+        ) : (
+          <button
+            disabled={!archived.length}
+            title="Removes every archived job record. Output files are not touched (use Delete output files… for those)."
+            onClick={() =>
+              setConfirm({
+                title: 'Clear archive',
+                body: `Remove ${plural(archived.length, 'archived job')} for good? Only the records go; output files stay where they were saved.`,
+                ok: 'Clear archive',
+                danger: true,
+                run: () => {
+                  clearSelection()
+                  void window.api.jobs.clearArchive().then((n) => setMessage(`${plural(n, 'archived job')} removed.`))
+                }
+              })
+            }
+          >
+            Clear archive
+          </button>
+        )}
+        {message && (
+          <span className="muted small jobs-message" role="status">
+            {message}
+          </span>
+        )}
+      </div>
+      {view === 'archive' && (
+        <div className="jobs-bulk">
+          <input type="search" placeholder="Search archived jobs" aria-label="Search archived jobs" title="Finds archived jobs by their title" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <label title="Sort archived jobs by when they ended">
+            Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {ordered.some((j) => !ACTIVE.has(j.status)) && (
+        <div className="jobs-bulk">
+          <label title="Select every finished, failed or cancelled job shown here">
+            <input
+              type="checkbox"
+              checked={picked.length > 0 && picked.length === ordered.filter((j) => !ACTIVE.has(j.status)).length}
+              onChange={(e) => setSelected(e.target.checked ? new Set(ordered.filter((j) => !ACTIVE.has(j.status)).map((j) => j.id)) : new Set())}
+            />{' '}
+            Select all
+          </label>
+          {picked.length > 0 && (
+            <>
+              <span className="small">{plural(picked.length, 'job')} selected</span>
+              {view === 'list' ? (
+                <button title="Moves the selected jobs to the Archive. Files aren’t touched." onClick={() => bulk('archive')}>
+                  Archive selected
+                </button>
+              ) : (
+                <button title="Puts the selected jobs back in the main Jobs list" onClick={() => bulk('restore')}>
+                  Restore selected
+                </button>
+              )}
+              <button title="Removes the selected job records. Their output files stay where they were saved." onClick={() => bulk('remove')}>
+                Remove selected from list
+              </button>
+              <button
+                title="Moves the output files of the selected jobs to the Windows Recycle Bin, after one confirmation with the count and size. Jobs of locked projects are skipped."
+                onClick={() => setDeleting(picked)}
+              >
+                Delete output files of selected…
+              </button>
+              <button className="link" onClick={clearSelection}>
+                Clear selection
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {ordered.length === 0 && (
+        <p className="muted">{view === 'archive' ? (archived.length ? 'No archived jobs match the search.' : 'The Archive is empty. Archive finished jobs to keep the list short.') : 'No jobs yet. Conversions and renders show up here.'}</p>
+      )}
       <div className="jobs-list">
         {ordered.map((j) => (
-          <JobRow key={j.id} job={j} onAddOutputs={onAddOutputs} onUseOutputs={onUseOutputs} onOpenSplit={onOpenSplit} />
+          <JobRow
+            key={j.id}
+            job={j}
+            selected={selected.has(j.id)}
+            onSelect={onSelect}
+            onDeleteOutputs={onDeleteOutputs}
+            onAddOutputs={onAddOutputs}
+            onUseOutputs={onUseOutputs}
+            onOpenSplit={onOpenSplit}
+          />
         ))}
       </div>
+      {confirm && <ConfirmDialog title={confirm.title} body={confirm.body} ok={confirm.ok} danger={confirm.danger} onOk={confirm.run} onClose={() => setConfirm(null)} />}
+      {deleting && (
+        <DeleteOutputsDialog
+          ids={deleting}
+          onDone={(m) => {
+            setMessage(m)
+            clearSelection()
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </div>
   )
 }

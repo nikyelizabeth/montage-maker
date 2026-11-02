@@ -843,6 +843,25 @@ export function recordUse(
   return changed
 }
 
+/**
+ * A project file was renamed: its recorded uses follow it (path and name) in every open index.
+ * Areas that are locked keep the old entry until the project is next saved or opened with them open.
+ */
+export function renameUse(indexes: DomainIndex[], from: string, to: string, name: string): (string | null)[] {
+  const changed: (string | null)[] = []
+  const key = from.toLowerCase()
+  const toKey = to.toLowerCase()
+  for (const ix of indexes) {
+    const at = ix.references.findIndex((r) => r.path.toLowerCase() === key)
+    if (at < 0) continue
+    const ref = { ...ix.references[at], path: to, name }
+    ix.references = ix.references.filter((r, i) => i !== at && r.path.toLowerCase() !== toKey)
+    ix.references.push(ref)
+    changed.push(ix.domain)
+  }
+  return changed
+}
+
 /** Known projects using any of these assets. */
 export function usesOf(view: Pick<LibraryView, 'references'>, ids: string[]): ProjectRef[] {
   const want = new Set(ids)

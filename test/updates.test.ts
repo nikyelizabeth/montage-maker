@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
+import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, installBlockers, notesText, prereleaseTag, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
+
+// Spec §31 part 1: channels, version filtering, state mapping, and the checker with a mocked updater.
+
+test('channels: stable follows latest, dev follows preview; auto check default only for stable', () => {
+  assert.equal(updateChannel('stable'), 'latest')
+  assert.equal(updateChannel('dev'), 'preview')
+  assert.equal(autoCheckDefault('stable'), true)
+  assert.equal(autoCheckDefault('dev'), false)
+})
+
+test('versions belong to one channel only', () => {
+  assert.equal(prereleaseTag('1.3.0'), null)
+  assert.equal(prereleaseTag('1.3.0-preview.2'), 'preview')
+  assert.equal(prereleaseTag('nope'), undefined)
+  assert.equal(belongsTo('latest', '1.3.0'), true)
+  assert.equal(belongsTo('latest', '1.3.0-preview.1'), false)
+  assert.equal(belongsTo('preview', '1.3.0-preview.1'), true)
+  assert.equal(belongsTo('preview', '1.3.0'), false)
+  assert.equal(belongsTo('latest', 'garbage'), false)
+})
+
+test('result mapping', () => {
+  assert.equal(statusFromResult('latest', null).state, 'unable')
+  assert.equal(statusFromResult('latest', { isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }).state, 'upToDate')
+  const a = statusFromResult('latest', { isUpdateAvailable: true, updateInfo: { version: '1.3.0', releaseNotes: '<p>Fixes &amp; more</p><ul><li>One</li></ul>' } })
+  assert.equal(a.state, 'available')
+  if (a.state === 'available') {
+    assert.equal(a.version, '1.3.0')
+    assert.match(a.notes, /Fixes & more/)
+    assert.doesNotMatch(a.notes, /</)
+  }
+  // A preview release is never offered to stable, and an invalid version is malformed.
+  assert.equal(statusFromResult('latest', { isUpdateAvailable: true, updateInfo: { version: '1.4.0-preview.1' } }).state, 'upToDate')
+  const m = statusFromResult('latest', { isUpdateAvailable: true, updateInfo: { version: 'x' } })
+  assert.ok(m.state === 'unable' && m.reason === 'malformed')
+  const p = statusFromResult('preview', { isUpdateAvailable: true, updateInfo: { version: '1.3.0' } })
+  assert.ok(p.state === 'unable' && p.reason === 'noReleases')
+})
+
+test('error mapping is honest', () => {
+  const reason = (e: unknown): string => {
+    const s = statusFromError(e)
+    return s.state === 'unable' ? s.reason : s.state
+  }
+  assert.equal(reason(new Error('net::ERR_INTERNET_DISCONNECTED')), 'offline')
+  assert.equal(reason(new Error('getaddrinfo ENOTFOUND github.com')), 'offline')
+  assert.equal(reason({ statusCode: 429, message: 'x' }), 'rateLimit')
+  assert.equal(reason(new Error('HttpError: 403 API rate limit exceeded')), 'rateLimit')
+  assert.equal(reason({ code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'x' }), 'noReleases')
+  assert.equal(reason(new Error('HttpError: 404 Not Found')), 'noReleases')
+  assert.equal(reason({ code: 'ERR_UPDATER_INVALID_RELEASE_FEED', message: 'x' }), 'malformed')
+  assert.equal(reason(new Error('something odd')), 'error')
+})
+
+test('notes are plain text and prefs are cleaned', () => {
+  assert.equal(notesText(undefined), '')
+  assert.equal(notesText([{ version: '1.3.0', note: '<b>Hi</b>' }]), '1.3.0\nHi')
+  assert.deepEqual(cleanPrefs({ auto: 'yes', lastCheck: -3, extra: 1 }), {})
+  assert.deepEqual(cleanPrefs({ auto: false, lastCheck: 5 }), { auto: false, lastCheck: 5 })
+})
+
+test('automatic check is due at start and daily', () => {
+  assert.equal(checkDue(undefined, 1000), true)
+  assert.equal(checkDue(1000, 1000 + 3600_000), false)
+  assert.equal(checkDue(1000, 1000 + 25 * 3600_000), true)
+})
+
+type Mock = Pick<UpdaterLike, 'checkForUpdates'> & Partial<UpdaterLike>
+
+interface Env {
+  jobsRunning?: boolean
+  libraryBusy?: boolean
+}
+
+function make(updater: Mock, saved: UpdatePrefs | null, build: 'stable' | 'dev' = 'stable', env: Env = {}, flushed: string[] = []) {
+  let store = saved
+  let t = 1_000_000
+  const views: string[] = []
+  const full: UpdaterLike = {
+    downloadUpdate: async () => undefined,
+    quitAndInstall: () => undefined,
+    autoInstallOnAppQuit: false,
+    on: () => undefined,
+    ...updater
+  }
+  const c = createUpdateChecker({
+    build,
+    version: '1.2.0',
+    packaged: true,
+    updater: () => full,
+    newCancel: () => ({ cancel: () => undefined }),
+    work: () => ({ jobsRunning: !!env.jobsRunning, libraryBusy: !!env.libraryBusy }),
+    beforeInstall: async () => void flushed.push('flush'),
+    loadPrefs: async () => store,
+    savePrefs: async (p) => void (store = p),
+    now: () => t,
+    onChange: (v) => views.push(v.status.state)
+  })
+  return { c, full, views, store: () => store, tick: (ms: number) => (t += ms) }
+}
+
+test('checker: up to date saves the last check; offline does not', async () => {
+  const ok = make({ checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }) }, {})
+  await ok.c.load()
+  const v = await ok.c.check()
+  assert.equal(v.status.state, 'upToDate')
+  assert.equal(v.lastCheck, 1_000_000)
+  assert.deepEqual(ok.views, ['checking', 'upToDate'])
+
+  const off = make({ checkForUpdates: async () => { throw new Error('net::ERR_INTERNET_DISCONNECTED') } }, {})
+  const w = await off.c.check()
+  assert.ok(w.status.state === 'unable' && w.status.reason === 'offline')
+  assert.equal(w.lastCheck, null)
+
+  const none = make({ checkForUpdates: async () => { throw { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS', message: 'x' } } }, {})
+  const n = await none.c.check()
+  assert.ok(n.status.state === 'unable' && n.status.reason === 'noReleases')
+  assert.equal(n.lastCheck, 1_000_000)
+})
+
+test('checker: auto defaults, preference, and no checking while locked', async () => {
+  let calls = 0
+  const u: Mock = { checkForUpdates: async () => (calls++, { isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }) }
+  const dev = make(u, {}, 'dev')
+  assert.equal(dev.c.view().auto, false)
+  await dev.c.autoTick()
+  assert.equal(calls, 0)
+
+  const st = make(u, {})
+  assert.equal(st.c.view().auto, true)
+  await st.c.autoTick()
+  assert.equal(calls, 1)
+  st.tick(3600_000)
+  await st.c.autoTick()
+  assert.equal(calls, 1)
+  st.tick(24 * 3600_000)
+  await st.c.autoTick()
+  assert.equal(calls, 2)
+  await st.c.setAuto(false)
+  assert.equal(st.store()?.auto, false)
+  st.tick(48 * 3600_000)
+  await st.c.autoTick()
+  assert.equal(calls, 2)
+
+  const locked = make(u, null)
+  await locked.c.autoTick()
+  assert.equal(calls, 2)
+})
+
+// Spec §31 part 2: safe download and install.
+
+test('install rules: jobs, Library work and unsaved changes each block', () => {
+  assert.deepEqual(installBlockers({ jobsRunning: false, libraryBusy: false, unsavedWork: false }), [])
+  assert.deepEqual(installBlockers({ jobsRunning: true, libraryBusy: false, unsavedWork: false }), ['jobs'])
+  assert.deepEqual(installBlockers({ jobsRunning: false, libraryBusy: true, unsavedWork: false }), ['library'])
+  assert.deepEqual(installBlockers({ jobsRunning: false, libraryBusy: false, unsavedWork: true }), ['unsaved'])
+  assert.deepEqual(installBlockers({ jobsRunning: true, libraryBusy: true, unsavedWork: true }), ['jobs', 'library', 'unsaved'])
+})
+
+test('download errors: checksum mismatch is named, network loss is offline, the rest is a plain failure', () => {
+  const r = (e: unknown): string => {
+    const s = statusFromDownloadError(e)
+    return s.state === 'unable' ? s.reason : s.state
+  }
+  assert.equal(r({ code: 'ERR_CHECKSUM', message: 'sha512 checksum mismatch, expected a, got b' }), 'checksum')
+  assert.equal(r(new Error('net::ERR_INTERNET_DISCONNECTED')), 'offline')
+  assert.equal(r(new Error('disk full')), 'downloadFailed')
+})
+
+const AVAILABLE = { isUpdateAvailable: true, updateInfo: { version: '1.3.0', releaseNotes: 'Notes' } }
+
+function downloadable(extra: Partial<UpdaterLike> = {}, env: Env = {}) {
+  const calls: string[] = []
+  const flushed: string[] = []
+  const made = make(
+    {
+      checkForUpdates: async () => AVAILABLE,
+      downloadUpdate: async () => void calls.push('download'),
+      quitAndInstall: () => void calls.push('install'),
+      ...extra
+    },
+    {},
+    'stable',
+    env,
+    flushed
+  )
+  return { ...made, calls, flushed }
+}
+
+test('download: only an available update downloads; progress, then downloaded; nothing installs by itself', async () => {
+  const t = downloadable()
+  assert.equal((await t.c.download()).status.state, 'idle')
+  assert.deepEqual(t.calls, [])
+  await t.c.check()
+  const v = await t.c.download()
+  assert.deepEqual(v.status, { state: 'downloaded', version: '1.3.0' })
+  assert.deepEqual(t.calls, ['download'])
+  assert.deepEqual(t.views.slice(-2), ['downloading', 'downloaded'])
+  // Checking again keeps the downloaded update.
+  assert.equal((await t.c.check()).status.state, 'downloaded')
+})
+
+test('download: progress is reported and cancel returns to available', async () => {
+  let report: (p: { percent?: number }) => void = () => undefined
+  let rejectDownload: (e: unknown) => void = () => undefined
+  let cancelled = 0
+  const t = downloadable({
+    on: (_e, cb) => void (report = cb),
+    downloadUpdate: () => new Promise((_res, rej) => void (rejectDownload = rej))
+  })
+  await t.c.check()
+  const running = t.c.download()
+  report({ percent: 42.7 })
+  const s = t.c.view().status
+  assert.ok(s.state === 'downloading' && s.percent === 42)
+  t.c.cancelDownload()
+  cancelled++
+  rejectDownload(new Error('cancelled'))
+  const v = await running
+  assert.equal(cancelled, 1)
+  assert.ok(v.status.state === 'available' && v.status.version === '1.3.0')
+})
+
+test('download: a checksum failure is reported and nothing can be installed', async () => {
+  const t = downloadable({ downloadUpdate: async () => { throw { code: 'ERR_CHECKSUM', message: 'sha512 checksum mismatch' } } })
+  await t.c.check()
+  const v = await t.c.download()
+  assert.ok(v.status.state === 'unable' && v.status.reason === 'checksum')
+  const r = await t.c.install(false)
+  assert.equal(r.ok, false)
+  assert.deepEqual(t.calls, [])
+})
+
+test('install: waits for jobs, Library work and unsaved changes; installs when clear, after the autosave', async () => {
+  const env: Env = { jobsRunning: true }
+  const t = downloadable({}, env)
+  await t.c.check()
+  assert.equal((await t.c.install(false)).ok, false) // not downloaded yet
+  await t.c.download()
+
+  let r = await t.c.install(false)
+  assert.deepEqual([r.ok, r.blockers], [false, ['jobs']])
+  env.jobsRunning = false
+  env.libraryBusy = true
+  r = await t.c.install(true)
+  assert.deepEqual([r.ok, r.blockers], [false, ['library', 'unsaved']])
+  assert.deepEqual(t.flushed, [])
+  assert.ok(!t.calls.includes('install'))
+
+  env.libraryBusy = false
+  r = await t.c.install(false)
+  assert.equal(r.ok, true)
+  assert.deepEqual(t.flushed, ['flush'])
+  assert.deepEqual(t.calls, ['download', 'install'])
+})
+
+test('install: a job that starts during the autosave stops the restart', async () => {
+  const env: Env = {}
+  const t = downloadable({}, env)
+  const c2 = make(
+    { checkForUpdates: async () => AVAILABLE, quitAndInstall: () => void t.calls.push('install') },
+    {},
+    'stable',
+    env,
+    t.flushed
+  )
+  await c2.c.check()
+  await c2.c.download()
+  // The flush hook flips the job flag, as a job starting while the window writes its autosave would.
+  const original = t.flushed.push.bind(t.flushed)
+  t.flushed.push = (...items: string[]): number => {
+    env.jobsRunning = true
+    return original(...items)
+  }
+  const r = await c2.c.install(false)
+  assert.deepEqual([r.ok, r.blockers], [false, ['jobs']])
+  assert.ok(!t.calls.includes('install'))
+})
+
+test('install on quit is off by default, per run, and applies only once downloaded', async () => {
+  const t = make({ checkForUpdates: async () => AVAILABLE }, {})
+  assert.equal(t.c.view().installOnQuit, false)
+  await t.c.check()
+  assert.equal(t.c.setInstallOnQuit(true).installOnQuit, true)
+  assert.equal(t.full.autoInstallOnAppQuit, false) // nothing downloaded yet, so nothing can install
+  await t.c.download()
+  assert.equal(t.full.autoInstallOnAppQuit, true)
+  t.c.setInstallOnQuit(false)
+  assert.equal(t.full.autoInstallOnAppQuit, false)
+})

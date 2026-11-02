@@ -130,3 +130,209 @@ test("undo never takes a project's password away; opening another project does",
   store.load(store.emptyProject(DEFAULT_RENDER_SETTINGS), null)
   assert.equal(store.getState().protection, null)
 })
+
+test('preview Replace media: one undo step, timing kept, selection follows; a no-op adds no step', async () => {
+  fresh()
+  const { replaceClipMedia } = await import('../src/renderer/src/store/clipEdits')
+  const { getSelection } = await import('../src/renderer/src/store/selection')
+  const before = store.getState().project
+  const s = before.arrangement.scenes[0]
+  const lane = s.panels.find((p) => p.mirrorOf === null && p.clips.length)!
+  const c = lane.clips[0]
+  const ref = { scene: s.id, panel: lane.id, clip: c.id }
+  const other = before.media.find((m) => m.id !== c.sourceId)!
+  replaceClipMedia(ref, other)
+  const after = store.getState().project
+  const nc = after.arrangement.scenes[0].panels.find((p) => p.id === lane.id)!.clips[0]
+  assert.equal(nc.sourceId, other.id)
+  assert.deepEqual([nc.start, nc.duration], [c.start, c.duration])
+  assert.equal(after.arrangement.duration, before.arrangement.duration)
+  assert.equal(after.arrangement.edited, true)
+  assert.match(store.getState().undoLabel ?? '', /^Replace media with /)
+  assert.deepEqual([...getSelection().keys], [`${s.id}/${lane.id}/${c.id}`])
+  // The same item again changes nothing and adds no step.
+  replaceClipMedia(ref, other)
+  assert.equal(store.getState().project, after)
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+  store.redo()
+  assert.deepEqual(store.getState().project, after)
+})
+
+test('preview Add text: one undo step, at the frame, in a panel or the frame; selected and opened for typing', async () => {
+  fresh()
+  const { addTextInPreview, getTextEditRequest, setBlockText } = await import('../src/renderer/src/store/texts')
+  const { getLayerSelection } = await import('../src/renderer/src/store/layers')
+  const before = store.getState().project
+  const fps = before.render.fps
+  const box = { x: 0.1, y: 0.2, w: 0.5, h: 0.2 }
+  const id = addTextInPreview({ target: 'frame' }, box, 2 * fps, { x: 0, y: 0, w: 1, h: 1 })
+  const p1 = store.getState().project
+  const t = p1.arrangement.texts!.find((x) => x.id === id)!
+  assert.equal(t.target, 'frame')
+  // Its fade-in runs before the playhead, so the paused playhead frame shows it fully.
+  assert.equal(t.start, 1.5)
+  assert.equal(t.span, 4)
+  assert.equal(t.fadeIn, 0.5)
+  assert.deepEqual([t.x, t.y, t.w, t.h], [0.1, 0.2, 0.5, 0.2])
+  assert.equal(store.getState().undoLabel, 'Add text')
+  assert.equal(getLayerSelection(), id)
+  assert.equal(getTextEditRequest()?.id, id)
+
+  // In a panel of the last scene, timed from that scene's start.
+  const s = p1.arrangement.scenes.at(-1)!
+  const pi = s.panels.at(-1)!.index
+  const id2 = addTextInPreview({ target: 'panel', scene: s.id, panel: pi }, box, Math.round((s.start + 0.5) * fps), { x: 0.5, y: 0, w: 0.5, h: 1 })
+  const t2 = store.getState().project.arrangement.texts!.find((x) => x.id === id2)!
+  assert.deepEqual([t2.target, t2.scene, t2.panel], ['panel', s.id, pi])
+  assert.equal(t2.style.size, 110, 'half the frame keeps the full title size')
+  assert.ok(t2.start >= 0 && t2.start <= 0.5 + 1e-9 && t2.span! <= s.duration + 1e-9)
+  // A scene that's gone: nothing.
+  const p2 = store.getState().project
+  assert.equal(addTextInPreview({ target: 'panel', scene: 'nope', panel: 0 }, box, 0, box), '')
+  assert.equal(store.getState().project, p2)
+
+  // Typing in place: one step per edit; the same words or a locked text add none.
+  setBlockText(id, 'b1', 'Hello\nthere')
+  assert.equal(store.getState().project.arrangement.texts!.find((x) => x.id === id)!.blocks[0].text, 'Hello\nthere')
+  assert.equal(store.getState().undoLabel, 'Edit text')
+  const p3 = store.getState().project
+  setBlockText(id, 'b1', 'Hello\nthere')
+  assert.equal(store.getState().project, p3)
+  store.undo()
+  assert.equal(store.getState().project.arrangement.texts!.find((x) => x.id === id)!.blocks[0].text, 'Your text')
+  store.undo()
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+})
+
+test('preview text actions: nudge burst, reset, order and remove are one undo step each; locked texts stay', async () => {
+  fresh()
+  const { editTexts, nudgeText, resetTextPosition, arrangeText, removeText, addTextInPreview } = await import('../src/renderer/src/store/texts')
+  const { parseResolution } = await import('../src/shared/montage/layouts')
+  const mk = (id: string, locked?: boolean) => ({ id, name: id, kind: 'title' as const, target: 'frame' as const, start: 0, x: 0.2, y: 0.2, w: 0.3, h: 0.1, blocks: [{ id: 'b1', text: id }], perBlock: 2, gap: 0, style: {} as never, ...(locked ? { locked } : {}) })
+  editTexts('seed text', () => [mk('A'), mk('B'), mk('L', true)])
+  const before = store.getState().project
+  const [W, H] = parseResolution(before.render.resolution)
+  const get = (id: string) => store.getState().project.arrangement.texts!.find((x) => x.id === id)!
+  // A burst of arrow presses: one step.
+  nudgeText('A', 1, 0)
+  nudgeText('A', 1, 0)
+  nudgeText('A', 0, 10)
+  assert.ok(Math.abs(get('A').x - (0.2 + 2 / W)) < 1e-12)
+  assert.ok(Math.abs(get('A').y - (0.2 + 10 / H)) < 1e-12)
+  assert.equal(store.getState().undoLabel, 'Nudge text')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole burst undoes at once')
+  // Locked: nothing moves, no step.
+  const base = store.getState().project
+  nudgeText('L', 5, 5)
+  resetTextPosition('L')
+  arrangeText('L', 'back')
+  removeText('L')
+  assert.equal(store.getState().project, base)
+  // Reset puts a title back in the centre placement.
+  resetTextPosition('A')
+  assert.deepEqual([get('A').x, get('A').y, get('A').w, get('A').h], [0.1, 0.35, 0.8, 0.3])
+  assert.equal(store.getState().undoLabel, 'Reset text position')
+  const reset = store.getState().project
+  resetTextPosition('A')
+  assert.equal(store.getState().project, reset, 'already there: no step')
+  // Order: to front, then backward; already at the back adds no step.
+  arrangeText('A', 'front')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'L', 'A'])
+  arrangeText('A', 'down')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'A', 'L'])
+  const ordered = store.getState().project
+  arrangeText('B', 'back')
+  arrangeText('B', 'down')
+  arrangeText('L', 'front')
+  arrangeText('L', 'up')
+  assert.equal(store.getState().project, ordered, 'already at the back / front: no step')
+  assert.equal(store.getState().undoLabel, 'Send text backward')
+  removeText('A')
+  assert.deepEqual(store.getState().project.arrangement.texts!.map((t) => t.id), ['B', 'L'])
+  for (let i = 0; i < 4; i++) store.undo()
+  assert.deepEqual(store.getState().project, before)
+
+  // A text added in the montage's last 0.5 s has no fade-out (the playhead frame shows it fully).
+  const fps = before.render.fps
+  const last = Math.round(before.arrangement.duration * fps) - 1
+  const id = addTextInPreview({ target: 'frame' }, { x: 0.1, y: 0.1, w: 0.5, h: 0.2 }, last, { x: 0, y: 0, w: 1, h: 1 })
+  assert.equal(get(id).fadeOut, 0)
+  const id2 = addTextInPreview({ target: 'frame' }, { x: 0.1, y: 0.1, w: 0.5, h: 0.2 }, 2 * fps, { x: 0, y: 0, w: 1, h: 1 })
+  assert.equal(get(id2).fadeOut, 0.5)
+})
+
+test('preview typing never changes a locked text or other blocks', async () => {
+  fresh()
+  const { editTexts, setBlockText } = await import('../src/renderer/src/store/texts')
+  editTexts('seed text', () => [
+    { id: 'T1', name: 'S', kind: 'script', target: 'frame', start: 0, x: 0, y: 0, w: 1, h: 1, blocks: [{ id: 'b1', text: 'one' }, { id: 'b2', text: 'two' }], perBlock: 2, gap: 0, style: {} as never, fit: { mode: 'range' } },
+    { id: 'T2', name: 'L', kind: 'title', target: 'frame', start: 0, x: 0, y: 0, w: 1, h: 1, blocks: [{ id: 'b1', text: 'locked' }], perBlock: 2, gap: 0, style: {} as never, locked: true }
+  ])
+  setBlockText('T1', 'b2', 'TWO')
+  const ts = store.getState().project.arrangement.texts!
+  assert.deepEqual(ts[0].blocks, [{ id: 'b1', text: 'one' }, { id: 'b2', text: 'TWO' }])
+  assert.deepEqual(ts[0].fit, { mode: 'range' }, 'not refitted or resplit')
+  const p = store.getState().project
+  setBlockText('T2', 'b1', 'changed')
+  assert.equal(store.getState().project, p)
+})
+
+test('preview framing: a session is one undo step on this clip only; Esc (cancelStep) leaves no step', async () => {
+  fresh()
+  const { applyToRefs } = await import('../src/renderer/src/store/clipEdits')
+  const { panView, viewCrop, zoomView } = await import('../src/shared/montage/framing')
+  const before = store.getState().project
+  const s = before.arrangement.scenes[0]
+  const lane = s.panels.find((p) => p.mirrorOf === null && p.clips.length >= 2)!
+  const ref = { scene: s.id, panel: lane.id, clip: lane.clips[0].id }
+  const clips = () => store.getState().project.arrangement.scenes[0].panels.find((p) => p.id === lane.id)!.clips
+  let v = { x: 0, y: 0, w: 1, h: 1 }
+  for (let i = 0; i < 4; i++) {
+    v = panView(zoomView(v, 1.2), 0.05, 0)
+    applyToRefs([ref], { crop: viewCrop(v) }, 'Frame clip', 'frame:a', true)
+  }
+  assert.deepEqual(clips()[0].crop, viewCrop(v))
+  assert.equal(clips()[1].crop, undefined, 'other clips keep their framing')
+  assert.equal(store.getState().undoLabel, 'Frame clip (1 clip)')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole session undoes at once')
+  // Cancelled: back as it was, nothing in the history, still saved.
+  applyToRefs([ref], { crop: viewCrop(zoomView(v, 2)) }, 'Frame clip', 'frame:b', true)
+  assert.equal(store.cancelStep('frame:other'), false)
+  assert.equal(store.cancelStep('frame:b'), true)
+  assert.deepEqual(store.getState().project, before)
+  assert.equal(store.getState().undoLabel, 'seed', 'no step left by the cancelled session')
+  assert.equal(store.getState().dirty, false)
+  assert.equal(store.cancelStep('frame:b'), false, 'only once')
+})
+
+test('preview overlay actions: nudge stays inside the target and is one step; reset; locked overlays stay', async () => {
+  fresh()
+  const { editLayers, nudgeLayer, resetLayerPosition } = await import('../src/renderer/src/store/layers')
+  const { parseResolution } = await import('../src/shared/montage/layouts')
+  const mk = (id: string, locked?: boolean) => ({ id, name: id, shape: { type: 'rect' as const, fill: '#fff', stroke: null, strokeWidth: 6, radius: 0 }, target: 'frame' as const, start: 0, duration: 2, x: 0.1, y: 0.6, w: 0.3, h: 0.3, ...(locked ? { locked } : {}) })
+  editLayers('seed layers', () => [mk('A'), mk('L', true)])
+  const before = store.getState().project
+  const [W] = parseResolution(before.render.resolution)
+  const get = (id: string) => store.getState().project.arrangement.layers!.find((x) => x.id === id)!
+  nudgeLayer('A', 10, 0)
+  nudgeLayer('A', 1, 0)
+  assert.ok(Math.abs(get('A').x - (0.1 + 11 / W)) < 1e-12)
+  // Down past the bottom: it stops at the frame's edge.
+  for (let i = 0; i < 100; i++) nudgeLayer('A', 0, 10)
+  assert.ok(Math.abs(get('A').y - 0.7) < 1e-12)
+  assert.equal(store.getState().undoLabel, 'Nudge layer')
+  store.undo()
+  assert.deepEqual(store.getState().project, before, 'the whole burst undoes at once')
+  resetLayerPosition('A')
+  assert.deepEqual([get('A').x, get('A').y, get('A').w, get('A').h], [0.35, 0.35, 0.3, 0.3])
+  assert.equal(store.getState().undoLabel, 'Reset layer position')
+  const base = store.getState().project
+  resetLayerPosition('A')
+  nudgeLayer('L', 5, 5)
+  resetLayerPosition('L')
+  assert.equal(store.getState().project, base, 'no change, and locked overlays stay')
+})

@@ -12,6 +12,8 @@ import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
+import { initUpdates, startAutoChecks } from './updates'
+import { RELEASES_URL } from '../shared/updates'
 import { flushMeta, forgetMeta } from './metaCache'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
@@ -49,6 +51,7 @@ import {
   clearProxies,
   onProxyReady,
   pruneProxies,
+  peekProxy,
   requestProxies,
   setWanted,
   waveform,
@@ -64,7 +67,7 @@ import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
-import { closeTextWorker, FONT_EXTS, readFontFile } from './textRender'
+import { closeTextWorker, FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -104,8 +107,13 @@ import {
   saveJobsNow,
   addSplitJob,
   splitEstimate,
-  jobsRunning
+  jobsRunning,
+  removeJobs,
+  archiveJobs,
+  archiveAllFinished,
+  clearArchive
 } from './jobs'
+import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
@@ -141,6 +149,7 @@ import {
   onLibraryChange,
   recordProjectUse,
   relinkAssets,
+  renameProjectUse,
   runOp,
   snapshot as librarySnapshot,
   startImport,
@@ -184,6 +193,7 @@ import {
   unlock
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { getProfile, setProfile } from './profile'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
 import { draftFrom, normalizeSetup } from '../shared/setup'
@@ -206,10 +216,12 @@ import {
   writeProjectFile
 } from './storage'
 import { wipe } from './wipe'
-import { isLegacyProject, normalizeProject, normalizeSession } from '../shared/montage/migrate'
+import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession } from '../shared/montage/migrate'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
+import { isProjectFileName, planRename, projectNameOf, projectNameProblem } from '../shared/projectName'
+import { renameRetrying } from './atomic'
 import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
 import {
@@ -257,6 +269,13 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+const updates = initUpdates({
+  onChange: (view) => {
+    if (win && !win.isDestroyed() && !isLocked()) win.webContents.send('updates:changed', view)
+  },
+  work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
+  beforeInstall: () => flushWindow()
+})
 let settings: AppSettings | null = null
 let nextScanId = 1
 const scans = new Map<number, AbortController>()
@@ -310,7 +329,8 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
   void noteLibraryUse(file, project, !!read.protection)
   if (read.protection) openProjectJobs(read.protection.id)
   lockedFiles.delete(file)
-  return { project, filePath: file, protection: read.protection }
+  const readOnly = newerFileReason(read.value)
+  return { project, filePath: file, protection: read.protection, ...(readOnly ? { readOnly } : {}) }
 }
 
 /**
@@ -319,8 +339,21 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
  */
 async function noteLibraryUse(file: string, project: Project, protectedProject = false): Promise<void> {
   const ids = [...project.media, ...project.audio, ...(project.layerMedia ?? [])].flatMap((m) => (m.assetId ? [m.assetId] : []))
-  const name = path.basename(file).replace(/(\.montage)?\.json$/i, '')
+  const name = projectNameOf(file)
   await recordProjectUse(file, name, [...new Set(ids)], isEncrypted() || protectedProject).catch(() => {})
+}
+
+/** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
+async function writeProjectTo(file: string, project: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+  if (existsSync(file)) {
+    const old = await readProjectFile(file).catch(() => null)
+    const newer = newerFileReason(old)
+    if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
+    if (old === null || isLegacyProject(old)) await backupProjectFile(file)
+  }
+  if (protection) await writeProtectedProject(file, project, protection)
+  else await writeProjectFile(file, project, plain)
+  await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
 }
 
 /** The window writes its latest autosave now (before a project key is dropped). */
@@ -344,6 +377,7 @@ async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
+  forgetTextWorker()
   keyring.lock(ids)
   if (win && !win.isDestroyed()) win.webContents.send('project:locked', ids)
 }
@@ -496,6 +530,9 @@ function registerIpc(): void {
     await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
 
+  // The display name is shown on the home page before unlock; changing it needs the app unlocked.
+  handle('profile:get', () => getProfile(), true)
+  handle('profile:set', (_e, patch: unknown) => setProfile(patch))
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
   handle('security:lock', () => lock(), true)
@@ -529,7 +566,7 @@ function registerIpc(): void {
       '',
       str(key),
       '',
-      'Use this on the lock screen (Forgot PIN/password? > Recovery key) if you lose your PIN or password.',
+      'Use this on the lock screen (Sign in a different way > Recovery key) if you lose your PIN or password.',
       'Keep it somewhere safe and private: anyone with this key can unlock Montage Maker on this computer.',
       `Created ${new Date().toLocaleString()}`
     ].join('\r\n')
@@ -843,30 +880,52 @@ function registerIpc(): void {
   })
 
   /** `filePath` saves straight to that file (Save); without it a dialog asks (Save As, plain copy). */
-  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}) => {
+  /** `name` is an unsaved project's own name, suggested in the dialog. */
+  handle('project:save', async (_e, project: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null; name?: string | null } = {}) => {
     const plain = !!opts.plain
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
     if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
+      const named = typeof opts.name === 'string' && !projectNameProblem(opts.name) ? `${opts.name.trim()}.montage.json` : 'My Montage.montage.json'
       const res = await dialog.showSaveDialog(win!, {
         title: plain ? 'Save unencrypted copy' : 'Save project',
-        defaultPath: opts.filePath ?? (projects ? path.join(projects, 'My Montage.montage.json') : 'My Montage.montage.json'),
+        defaultPath: opts.filePath ?? (projects ? path.join(projects, named) : named),
         filters: [{ name: 'Montage project', extensions: ['json'] }]
       })
       if (res.canceled || !res.filePath) return null
       file = res.filePath
     }
-    if (existsSync(file)) {
-      const old = await readProjectFile(file).catch(() => null)
-      if (old === null || isLegacyProject(old)) await backupProjectFile(file)
-    }
-    if (protection) await writeProtectedProject(file, project, protection)
-    else await writeProjectFile(file, project, plain)
-    await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+    await writeProjectTo(file, project, protection, plain)
     if (!plain) void noteLibraryUse(file, project, !!protection)
     return file
+  })
+  /**
+   * Saves the open project to its file, then renames that file in the same folder. A name already
+   * used there is refused with a free "Name (2)" suggestion. A protected file stays encrypted.
+   */
+  handle('project:rename', async (_e, file: string, name: string, project: Project, protectedBy: DomainRecord | null) => {
+    const from = str(file)
+    if (!isProjectFileName(from) || !existsSync(from)) return { error: 'The project file is no longer there. Save the project again first.' }
+    const protection = protectedBy ? projectRecord(protectedBy) : null
+    if (protection && !keyring.isUnlocked(protection.id, 'project')) return { error: 'This project is locked. Unlock it first.' }
+    const plan = planRename(from, str(name), existsSync)
+    if (plan.kind === 'refused') return { error: plan.error, ...(plan.suggestion ? { suggestion: plan.suggestion } : {}) }
+    try {
+      await writeProjectTo(from, project, protection, false)
+      if (plan.kind === 'same') return { filePath: from }
+      // Checked again just before: a rename on Windows would replace a file that appeared meanwhile.
+      if (plan.kind === 'move' && existsSync(plan.to)) return { error: `A project called “${str(name).trim()}” is already in that folder.` }
+      await renameRetrying(from, plan.to)
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+    await updateWipeIndex({ addProjects: [plan.to] })
+    void renameProjectUse(from, plan.to, projectNameOf(plan.to))
+      .catch(() => {})
+      .then(() => noteLibraryUse(plan.to, project, !!protection))
+    return { filePath: plan.to }
   })
   handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
     const projects = (await ensureSettings())?.folders?.projects
@@ -980,6 +1039,9 @@ function registerIpc(): void {
     if (priority === 'background') setWanted(new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
   })
+  handle('preview:peekProxy', async (_e, r: ProxyRequest) =>
+    r && typeof r.path === 'string' && (r.kind === 'video' || r.kind === 'gif') ? peekProxy({ path: r.path, kind: r.kind }) : null
+  )
   handle('preview:waveform', async (_e, file: string) => (typeof file === 'string' ? waveform(file) : null))
   handle('audio:measure', async (e, raw: Project): Promise<Loudness | { error: string }> => {
     measuring.get(e.sender.id)?.abort()
@@ -1143,6 +1205,13 @@ function registerIpc(): void {
   handle('jobs:cancel', (_e, id: string) => cancelJob(str(id)), true)
   handle('jobs:retry', (_e, id: string) => retryJob(str(id)))
   handle('jobs:remove', (_e, id: string) => removeJob(str(id)))
+  const idList = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 5000).map(str) : [])
+  handle('jobs:removeMany', (_e, ids: unknown) => removeJobs(idList(ids)))
+  handle('jobs:archive', (_e, ids: unknown, on: unknown) => archiveJobs(idList(ids), on !== false))
+  handle('jobs:archiveAllFinished', () => archiveAllFinished())
+  handle('jobs:clearArchive', () => clearArchive())
+  handle('jobs:deletePlan', (_e, ids: unknown) => outputDeletionPlan(idList(ids)))
+  handle('jobs:deleteOutputs', (_e, ids: unknown, permanentPaths: unknown) => deleteJobOutputs(idList(ids), idList(permanentPaths)))
   handle('jobs:continueOnCpu', (_e, id: string) => continueOnCpu(str(id)))
   handle('jobs:changeOutputDir', async (_e, id: string) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Save the rest of this export in…', properties: ['openDirectory', 'createDirectory'] })
@@ -1162,6 +1231,16 @@ function registerIpc(): void {
   handle('bench:cancel', () => cancelBenchmark(), true)
   handle('bench:last', () => lastBenchmark())
   handle('bench:progress', () => benchProgress())
+
+  handle('updates:get', () => updates.load())
+  handle('updates:check', () => updates.check())
+  handle('updates:setAuto', (_e, on: unknown) => updates.setAuto(on === true))
+  handle('updates:download', () => updates.download())
+  handle('updates:cancelDownload', () => updates.cancelDownload())
+  handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
+  handle('updates:install', (_e, unsaved: unknown) => (isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false)))
+  // Only the fixed release page, never a URL from the window or the release feed.
+  handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 
   handle('shell:openPath', (_e, p: string) => shell.openPath(p))
   handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
@@ -1213,6 +1292,7 @@ app.whenReady().then(async () => {
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
+          void updates.load().then(() => updates.autoTick())
           return resumeQueue()
         })
       }
@@ -1303,6 +1383,8 @@ app.whenReady().then(async () => {
   })
   registerIpc()
   createWindow()
+  // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
+  void updates.load().then(() => startAutoChecks())
   // Encoder tests run in the background after the window is up; until they finish everything uses the CPU.
   void detectHardware().then(() => {
     if (!isLocked()) void loadBenchmarkHint()

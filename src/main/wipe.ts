@@ -1,5 +1,6 @@
 import { readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
+import { removeProfile } from './profile'
 import { destroyVault } from './security'
 import { readWipeIndex, removeAppData } from './storage'
 import type { WipeScope } from '../shared/types'
@@ -14,6 +15,7 @@ export async function wipe(scope: WipeScope): Promise<void> {
   }
 
   await removeAppData()
+  await removeProfile()
   for (const p of index.projects) await remove(p)
 
   if (scope === 'appDataAndOutputs' || scope === 'everything') {

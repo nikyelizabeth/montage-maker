@@ -1,22 +1,40 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
-import type { Arrangement, ClipInstance, MusicClip } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
 import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
+import { isScheduled } from '../../../shared/montage/text'
+import { insertedLabel } from '../../../shared/montage/scenes'
+import { addSceneNextTo, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
+import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
+import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
+import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
+import { overrideOccurrence } from '../../../shared/montage/text'
+import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { CUT, FILTER_LABELS, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
+import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
-import { clearSelection, getSelection, setSelection, useSelection } from '../store/selection'
+import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
+import { selectLayer, setLayer, useLayerSelection } from '../store/layers'
+import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
+import type { Layer } from '../../../shared/montage/model'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import type { MenuItem } from './Menu'
+import { BG_INTERVAL, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
+import { backgroundBand, bandBlockAt, bandIndexAfter, bgRulePicks, draggableBoundary, moveBoundary, type BandBlock } from '../../../shared/montage/bgBand'
+import { focusBackground, pickBackgroundFiles, setBackground, type BgTarget } from '../store/backgrounds'
+import { isProtectedPath } from '../../../shared/library'
+import { mediaUrl } from '../util'
+import { openSection } from './PreviewPanels'
+import { onProtectedThumbsForgotten } from './Thumb'
 
 interface SceneInfo {
   id: string
@@ -43,6 +61,17 @@ const LABEL_W = 46
 const RULER_H = 18
 const SCENE_H = 18
 const MUSIC_H = 22
+/** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
+const TEXT_H = 16
+const TEXT_ROWS = 5
+const TEXT_COLOR = '#e0a030'
+/** Overlays band (plan §5.2, B10): rows shown before it scrolls, bar colour (rows are `TEXT_H` high). */
+const OV_ROWS = 3
+const OV_COLOR = '#4aa8d8'
+/** Backgrounds band (plan §5.1): height open, and folded to a thin strip of colours. */
+const BG_H = 18
+const BG_SHUT = 7
+const BG_FILTERS = (Object.keys(FILTER_LABELS) as FilterName[]).filter((f) => f !== 'none')
 const EDGE_PX = 6
 const SNAP_PX = 8
 const DRAG_PX = 4
@@ -210,6 +239,21 @@ type Drag =
   | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
+  | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }
+  /** An interval boundary of a background rule: the item's start frame and the rule at drag start. */
+  | { kind: 'bgshift'; id: string; target: BgTarget; unit: string; at: number; original: BackgroundRule; x: number; moved: boolean; snapAt: number | null }
+  /** A scene's end edge (plan §5.3): the arrangement at drag start; a click without dragging does `click`. */
+  | { kind: 'stretch'; start: StretchStart; scene: string; x: number; moved: boolean; snapAt: number | null; click: () => void; zoom: number | null }
+  /** An overlay bar in the Overlays band: the layer and its row at drag start, and the edge (null: the whole bar). */
+  | { kind: 'layer'; id: string; layer: Layer; row: LayerRow; edge: 'start' | 'end' | null; x: number; moved: boolean; snapAt: number | null }
+
+/** A press in the text band: the text as it was, and what is dragged (the whole text or one item, an edge or the body). */
+interface TextPress {
+  text: TextScript
+  span: { f0: number; f1: number } | null
+  item: TrackItem | null
+  edge: 'start' | 'end' | null
+}
 
 let dragIds = 0
 
@@ -225,6 +269,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const model = useMemo(() => buildModel(a, media, project.render), [a, media, project.render])
   const music = useMemo(() => placedMusic(project), [project])
   const musicSel = useMusicSelection()
+  const textSel = useLayerSelection()
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  // Worked out from the texts' rules, never stored (only the visible part is drawn).
+  const textRows = useMemo(() => trackRows(a, fps, expanded), [a, fps, expanded])
+  const textById = useMemo(() => new Map((a.texts ?? []).map((t) => [t.id, t])), [a.texts])
+  const textScroll = useRef(0)
+  const focusItem = useTextItem()
+  /** The last press was in the text band: S and Delete act on the selected text. */
+  const textFocus = useRef(false)
   const selection = useSelection()
   const engine = useActivePreview()
   const preview = usePreviewState()
@@ -243,8 +296,33 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const frame = useRef(0)
 
   const showScenes = a.scenes.length > 1
-  const headerH = RULER_H + (showScenes ? SCENE_H : 0)
+  // Backgrounds band under the scene strip: resolved items, joins and covered ranges (plan §5.1).
+  const bgBand = useMemo(() => backgroundBand(a, project.render, project.panels, media), [a, project.render, project.panels, media])
+  const extra = useMemo(() => new Map((project.layerMedia ?? []).map((m) => [m.id, m])), [project.layerMedia])
+  const [bgOpen, setBgOpen] = useState(true)
+  /** Scene edge drags roll (the next scene gives up or takes the time) instead of rippling; Alt flips it for one drag. */
+  const [roll, setRoll] = useState(false)
+  /** Selected background item: `scope|unit`. */
+  const [bgSel, setBgSel] = useState<string | null>(null)
+  const bgY = RULER_H + (showScenes ? SCENE_H : 0)
+  const bgH = bgOpen ? BG_H : BG_SHUT
+  const headerH = bgY + bgH
   const rowH = model.rowCount <= 8 ? 24 : model.rowCount <= 16 ? 18 : 12
+  // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
+  const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
+  const layerById = useMemo(() => new Map((a.layers ?? []).map((l) => [l.id, l])), [a.layers])
+  const ovScroll = useRef(0)
+  // As many text rows as fit beside the ruler, the scenes and two panel rows (at least one; the band scrolls).
+  const room = Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(model.rowCount, 2) * rowH) / TEXT_H)
+  const ovShown = Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room))
+  const ovH = ovShown ? ovShown * TEXT_H + 2 : 0
+  const roomRows = room - ovShown
+  const bandRows = Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows))
+  const bandH = bandRows ? bandRows * TEXT_H + 2 : 0
+  /** Music, the overlays and the text band stay at the bottom while the panel rows scroll. */
+  const bottomH = MUSIC_H + ovH + bandH
+  const band = useRef({ rows: 0, shown: 0, bandH: 0, ovRows: 0, ovShown: 0, ovH: 0 })
+  band.current = { rows: textRows.length, shown: bandRows, bandH, ovRows: ovRows.length, ovShown, ovH }
   const musicEnd = music.reduce((n, m) => Math.max(n, m.start + m.clip.duration), 0)
   // A trim must not rescale the timeline under the pointer, so the length holds until the drag ends.
   const holdLength = useRef(0)
@@ -253,7 +331,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
   const contentW = Math.floor(LABEL_W + duration * pps + 24)
-  const contentH = headerH + model.rowCount * rowH + MUSIC_H + 2
+  const contentH = headerH + model.rowCount * rowH + bottomH + 2
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -279,9 +357,28 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const xOf = (t: number, sx = geo().sx): number => LABEL_W + t * pps - sx
   const rowAt = (y: number): number => {
     const g = geo()
-    if (y < headerH || y >= g.h - MUSIC_H) return -1
+    if (y < headerH || y >= g.h - bottomH) return -1
     const r = Math.floor((y - headerH + g.sy) / rowH)
     return r >= 0 && r < model.rowCount ? r : -1
+  }
+  const inMusic = (y: number): boolean => {
+    const h = geo().h
+    return y >= h - bottomH && y < h - bandH - ovH
+  }
+  const inTexts = (y: number): boolean => bandH > 0 && y >= geo().h - bandH
+  const inOverlays = (y: number): boolean => ovH > 0 && y >= geo().h - bandH - ovH && y < geo().h - bandH
+  /** Index into `ovRows` at `y` in the overlays band, or -1. */
+  const ovRowAt = (y: number): number => {
+    if (!inOverlays(y)) return -1
+    const r = Math.floor((y - (geo().h - bandH - ovH) - 1 + ovScroll.current) / TEXT_H)
+    return r >= 0 && r < ovRows.length ? r : -1
+  }
+  const inBg = (y: number): boolean => y >= bgY && y < headerH
+  /** Index into `textRows` at `y` in the text band, or -1. */
+  const textRowAt = (y: number): number => {
+    if (!inTexts(y)) return -1
+    const r = Math.floor((y - (geo().h - bandH) - 1 + textScroll.current) / TEXT_H)
+    return r >= 0 && r < textRows.length ? r : -1
   }
 
   // ---- Drawing ----
@@ -321,7 +418,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const t1 = (g.sx + g.w - LABEL_W) / pps
     const X = (t: number): number => LABEL_W + t * pps - g.sx
     const rowsTop = headerH
-    const rowsBottom = g.h - MUSIC_H
+    const rowsBottom = g.h - bottomH
     const firstRow = Math.max(0, Math.floor(g.sy / rowH))
     const lastRow = Math.min(model.rowCount - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
     const keys = getSelection().keys
@@ -436,7 +533,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(xa, ya, xb - xa, yb - ya)
       c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
     }
-    if (d?.kind === 'trim' && d.snapAt !== null) {
+    if ((d?.kind === 'trim' || ((d?.kind === 'text' || d?.kind === 'bgshift' || d?.kind === 'stretch' || d?.kind === 'layer') && d.moved)) && d.snapAt !== null) {
       c.strokeStyle = col.accent
       c.setLineDash([3, 3])
       c.beginPath()
@@ -510,13 +607,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       for (const j of model.joins) if (j.row === -1 && j.to >= t0 && j.from <= t1) drawJoin(c, j, X, y, SCENE_H, j.short ? col.danger : col.accent)
       c.restore()
     }
+    drawBackgrounds(c, g, X, t0, t1, col, kinds)
     c.fillStyle = col.panel
     c.fillRect(0, 0, LABEL_W, headerH)
     c.fillStyle = col.muted
-    if (showScenes) c.fillText('Scenes', 6, RULER_H + SCENE_H / 2)
+    if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, RULER_H + SCENE_H / 2)
+    if (bgOpen) c.fillText('▾ Bgs', 3, bgY + BG_H / 2)
+    else {
+      c.font = '8px system-ui, sans-serif'
+      c.fillText('▸ Bgs', 3, bgY + BG_SHUT / 2)
+      c.font = '10px system-ui, sans-serif'
+    }
 
     // Music
-    const my = g.h - MUSIC_H
+    const my = g.h - bottomH
     c.fillStyle = col.panel
     c.fillRect(0, my, g.w, MUSIC_H)
     c.fillStyle = col.muted
@@ -598,6 +702,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     c.restore()
 
+    if (ovH) drawOverlays(c, g, X, t0, t1, col)
+    if (bandH) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
+
     // Playhead
     const px = X(playhead.current)
     if (px >= LABEL_W - 1 && px <= g.w + 1) {
@@ -609,6 +716,338 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.lineTo(px, 7)
       c.fill()
     }
+  }
+
+  /**
+   * The Backgrounds band (plan §5.1): a block per resolved item (colour swatch, or the file's kind
+   * colour with thumbnails, a filmstrip when zoomed in), the base colour hatched as "none", joins
+   * like clip joins, and the ranges the panels hide dimmed. Only blocks in view are drawn.
+   */
+  const drawBackgrounds = (
+    c: CanvasRenderingContext2D,
+    g: { w: number },
+    X: (t: number) => number,
+    t0: number,
+    t1: number,
+    col: Record<'bg' | 'muted' | 'text' | 'danger', string>,
+    kinds: Record<string, string>
+  ): void => {
+    const y = bgY
+    const top = y + 2
+    const h = bgH - 4
+    c.save()
+    c.beginPath()
+    c.rect(LABEL_W, y, g.w - LABEL_W, bgH)
+    c.clip()
+    c.fillStyle = col.bg
+    c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, bgH - 2)
+    const hatch = c.createPattern(hatchTile(col.muted), 'repeat')
+    const blocks = bgBand.blocks
+    const fA = Math.floor(t0 * fps)
+    const fB = Math.ceil(t1 * fps) + 1
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    for (let i = bandIndexAfter(blocks, fA); i < blocks.length && blocks[i].f0 < fB; i++) {
+      const b = blocks[i]
+      const x = X(b.f0 / fps)
+      const w = Math.max(1, ((b.f1 - b.f0) / fps) * pps - 1)
+      const item = b.source?.kind === 'media' ? extra.get(b.source.sourceId) : undefined
+      let label = 'none'
+      let ink = col.text
+      if (!b.source) {
+        c.fillStyle = hatch ?? col.muted
+        c.fillRect(x, top, w, h)
+        ink = col.muted
+      } else if (b.source.kind === 'color') {
+        c.fillStyle = b.source.color
+        c.fillRect(x, top, w, h)
+        label = b.source.color
+        ink = luminance(b.source.color) > 0.55 ? '#000' : '#fff'
+      } else {
+        c.fillStyle = item && !item.missing ? kinds[item.kind] ?? col.muted : col.danger
+        c.fillRect(x, top, w, h)
+        label = item ? `${displayTitle(item)}${item.missing ? ' (missing)' : ''}` : 'Missing file'
+        ink = '#000'
+        const img = bgOpen && item && !item.missing ? thumbFor(item.path, requestDraw) : null
+        if (img === 'locked') label += ' (locked)'
+        else if (img) {
+          // One thumbnail at the start; a filmstrip when zoomed in (near zoom) with room for several.
+          const tw = Math.max(8, Math.round((h * 16) / 9))
+          const step = tw + 2
+          const strip = pps >= 100 && w >= step * 3
+          const from = strip ? Math.max(x, x + Math.floor((LABEL_W - x) / step) * step) : x
+          for (let tx = from; tx < x + w - 2 && tx < g.w; tx += step) {
+            drawCover(c, img, tx + 1, top + 1, Math.min(tw, x + w - tx - 2), h - 2)
+            if (!strip) break
+          }
+          if (!strip && w > tw + 30) {
+            c.save()
+            c.beginPath()
+            c.rect(x + tw + 4, y, w - tw - 6, bgH)
+            c.clip()
+            c.fillStyle = ink
+            c.fillText(label, x + tw + 5, y + bgH / 2)
+            c.restore()
+            label = ''
+          } else if (strip) label = ''
+        }
+      }
+      if (bgSel === `${b.scope}|${b.unit}`) {
+        c.strokeStyle = '#fff'
+        c.lineWidth = 2
+        c.strokeRect(x + 1, top, Math.max(1, w - 2), h)
+      }
+      if (bgOpen && label && w > 40) {
+        c.save()
+        c.beginPath()
+        c.rect(x + 2, y, w - 4, bgH)
+        c.clip()
+        c.fillStyle = ink
+        c.fillText(label, x + 4, y + bgH / 2)
+        c.restore()
+      }
+    }
+    // Ranges where the panels hide the background (the preview may pause it there).
+    c.fillStyle = 'rgba(0,0,0,0.5)'
+    for (const [c0, c1] of bgBand.covered) {
+      if (c1 < fA || c0 > fB) continue
+      c.fillRect(X(c0 / fps), top, ((c1 - c0) / fps) * pps, h)
+    }
+    for (const j of bgBand.joins) {
+      if (j.to < fA || j.from > fB) continue
+      drawJoin(c, { row: -1, at: j.at / fps, from: j.from / fps, to: j.to / fps, label: '', short: false }, X, y, bgH, '#fff')
+    }
+    // Scene cuts, as in the rows.
+    c.strokeStyle = col.muted
+    c.globalAlpha = 0.6
+    c.lineWidth = 1
+    for (const s of a.scenes) {
+      if (s.start <= t0 || s.start > t1) continue
+      const sx = Math.round(X(s.start)) + 0.5
+      c.beginPath()
+      c.moveTo(sx, y)
+      c.lineTo(sx, y + bgH)
+      c.stroke()
+    }
+    c.globalAlpha = 1
+    c.restore()
+  }
+
+  /** The text band (spec §19): a bar per text with its showings, and expanded rows of appearances or blocks. */
+  const drawTexts = (
+    c: CanvasRenderingContext2D,
+    g: { w: number; h: number },
+    X: (t: number) => number,
+    t0: number,
+    t1: number,
+    col: Record<'panel' | 'bg' | 'border' | 'muted' | 'text' | 'danger', string>,
+    hatchImg: HTMLCanvasElement
+  ): void => {
+    const by = g.h - bandH
+    textScroll.current = Math.max(0, Math.min(textScroll.current, (textRows.length - bandRows) * TEXT_H))
+    const hatch = c.createPattern(hatchImg, 'repeat')
+    c.save()
+    c.fillStyle = col.panel
+    c.fillRect(0, by, g.w, bandH)
+    c.fillStyle = col.border
+    c.fillRect(0, by, g.w, 1)
+    c.beginPath()
+    c.rect(0, by + 1, g.w, bandH - 1)
+    c.clip()
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    const F0 = Math.floor(t0 * fps)
+    const F1 = Math.ceil(t1 * fps) + 1
+    const XF = (f: number): number => X(f / fps)
+    const first = Math.floor(textScroll.current / TEXT_H)
+    for (let r = first; r < Math.min(textRows.length, first + bandRows + 1); r++) {
+      const row = textRows[r]
+      const t = textById.get(row.text)
+      if (!t) continue
+      const y = by + 1 + r * TEXT_H - textScroll.current
+      const sel = textSel === t.id
+      // Label: expand toggle, lock, name.
+      c.save()
+      c.beginPath()
+      c.rect(0, y, LABEL_W - 2, TEXT_H)
+      c.clip()
+      c.fillStyle = sel ? col.text : col.muted
+      c.fillText(row.sub ? (isScheduled(t) ? '  each' : '  blocks') : `${expandable(t) ? (expanded.has(t.id) ? '▾' : '▸') : ' '}${t.locked ? '🔒' : ''}${t.name}`, 3, y + TEXT_H / 2)
+      c.restore()
+      c.save()
+      c.beginPath()
+      c.rect(LABEL_W, y, g.w - LABEL_W, TEXT_H)
+      c.clip()
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, TEXT_H - 2)
+      const base = t.hidden ? 0.35 : 1
+      if (!row.sub) {
+        const [i0, i1] = visibleShows(row, F0, F1)
+        if (row.span) {
+          const x = XF(row.span.f0)
+          const w = Math.max(1, XF(row.span.f1) - x)
+          c.globalAlpha = base * 0.3
+          c.fillStyle = TEXT_COLOR
+          c.fillRect(x, y + 2, w, TEXT_H - 4)
+          // Showings, merged where they are closer than a pixel.
+          c.globalAlpha = base
+          let runA = -1
+          let runB = -1
+          for (let i = i0; i < i1; i++) {
+            const it = row.shows[i]
+            const a0 = XF(it.f0)
+            const b0 = Math.max(a0 + 1, XF(it.f1) - 1)
+            if (a0 <= runB + 1) runB = Math.max(runB, b0)
+            else {
+              if (runB > runA) c.fillRect(runA, y + 4, runB - runA, TEXT_H - 8)
+              runA = a0
+              runB = b0
+            }
+          }
+          if (runB > runA) c.fillRect(runA, y + 4, runB - runA, TEXT_H - 8)
+          if (sel) {
+            c.strokeStyle = '#fff'
+            c.lineWidth = 2
+            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
+          }
+          if (w > 30) {
+            c.fillStyle = col.text
+            c.fillText(`${t.kind === 'title' ? 'T' : '¶'} ${t.name}`, Math.max(x, LABEL_W) + 4, y + TEXT_H / 2)
+          }
+        }
+      } else {
+        const [i0, i1] = visibleItems(row, F0, F1)
+        const dense = i1 - i0 > (g.w - LABEL_W) / 3
+        for (let i = i0; i < i1; i++) {
+          const it = row.items[i]
+          const x = XF(it.f0)
+          const w = Math.max(1, XF(it.f1) - x - (dense ? 0 : 1))
+          c.globalAlpha = base * (it.skipped ? 0.6 : 0.85)
+          c.fillStyle = it.skipped ? (hatch ?? col.danger) : TEXT_COLOR
+          c.fillRect(x, y + 2, w, TEXT_H - 4)
+          c.globalAlpha = base
+          if (focusItem?.text === t.id && (it.occ !== undefined ? it.occ === focusItem.occ : it.block === focusItem.block)) {
+            c.strokeStyle = '#fff'
+            c.lineWidth = 2
+            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
+          }
+          if (it.changed) {
+            c.fillStyle = '#fff'
+            c.beginPath()
+            c.moveTo(x, y + 2)
+            c.lineTo(x + 6, y + 2)
+            c.lineTo(x, y + 8)
+            c.fill()
+          }
+          if (!dense && w > 36) {
+            c.save()
+            c.beginPath()
+            c.rect(x + 2, y, w - 4, TEXT_H)
+            c.clip()
+            c.fillStyle = '#000'
+            const label = it.block !== undefined ? (t.blocks[it.block]?.text ?? '').split('\n')[0] : occLabel(it.occ!, a)
+            c.fillText(label, x + 4, y + TEXT_H / 2)
+            c.restore()
+          }
+        }
+      }
+      c.globalAlpha = 1
+      c.restore()
+    }
+    // More rows than shown: a thumb at the right edge (the wheel scrolls the band).
+    if (textRows.length > bandRows) {
+      const h = bandH - 2
+      c.fillStyle = col.muted
+      c.fillRect(g.w - 4, by + 1 + (textScroll.current / (textRows.length * TEXT_H)) * h, 3, Math.max(6, (bandRows / textRows.length) * h))
+    }
+    c.restore()
+  }
+
+  /**
+   * The Overlays band (plan §5.2): a bar per overlay layer where it shows, top layer first; the
+   * selected one also shows the range it can move in (its clip or scene). Hidden layers are dimmed.
+   */
+  const drawOverlays = (
+    c: CanvasRenderingContext2D,
+    g: { w: number; h: number },
+    X: (t: number) => number,
+    t0: number,
+    t1: number,
+    col: Record<'panel' | 'bg' | 'border' | 'muted' | 'text', string>
+  ): void => {
+    const by = g.h - bandH - ovH
+    ovScroll.current = Math.max(0, Math.min(ovScroll.current, (ovRows.length - ovShown) * TEXT_H))
+    c.save()
+    c.fillStyle = col.panel
+    c.fillRect(0, by, g.w, ovH)
+    c.fillStyle = col.border
+    c.fillRect(0, by, g.w, 1)
+    c.beginPath()
+    c.rect(0, by + 1, g.w, ovH - 1)
+    c.clip()
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    const XF = (f: number): number => X(f / fps)
+    const F0 = Math.floor(t0 * fps)
+    const F1 = Math.ceil(t1 * fps) + 1
+    const first = Math.floor(ovScroll.current / TEXT_H)
+    for (let r = first; r < Math.min(ovRows.length, first + ovShown + 1); r++) {
+      const row = ovRows[r]
+      const l = layerById.get(row.layer)
+      if (!l) continue
+      const y = by + 1 + r * TEXT_H - ovScroll.current
+      const sel = textSel === l.id
+      c.save()
+      c.beginPath()
+      c.rect(0, y, LABEL_W - 2, TEXT_H)
+      c.clip()
+      c.fillStyle = sel ? col.text : col.muted
+      c.fillText(`${l.locked ? '🔒' : ''}${l.name}`, 3, y + TEXT_H / 2)
+      c.restore()
+      c.save()
+      c.beginPath()
+      c.rect(LABEL_W, y, g.w - LABEL_W, TEXT_H)
+      c.clip()
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, TEXT_H - 2)
+      const base = l.hidden ? 0.35 : 1
+      if (sel && row.limit && (l.target === 'clip' || l.scene !== undefined) && row.limit.f1 > F0 && row.limit.f0 < F1) {
+        c.globalAlpha = 0.12
+        c.fillStyle = OV_COLOR
+        c.fillRect(XF(row.limit.f0), y + 1, Math.max(1, XF(row.limit.f1) - XF(row.limit.f0)), TEXT_H - 2)
+      }
+      if (row.span && row.span.f1 > F0 && row.span.f0 < F1) {
+        const x = XF(row.span.f0)
+        const w = Math.max(1, XF(row.span.f1) - x - 1)
+        c.globalAlpha = base * 0.85
+        c.fillStyle = OV_COLOR
+        c.fillRect(x, y + 2, w, TEXT_H - 4)
+        c.globalAlpha = base
+        if (sel) {
+          c.strokeStyle = '#fff'
+          c.lineWidth = 2
+          c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
+        }
+        if (w > 30) {
+          c.save()
+          c.beginPath()
+          c.rect(x + 2, y, w - 4, TEXT_H)
+          c.clip()
+          c.fillStyle = '#000'
+          const where = l.target === 'clip' ? '▶ ' : l.target === 'panel' ? `P${(l.panel ?? 0) + 1} ` : ''
+          c.fillText(`${where}${l.name}`, Math.max(x, LABEL_W) + 4, y + TEXT_H / 2)
+          c.restore()
+        }
+      }
+      c.globalAlpha = 1
+      c.restore()
+    }
+    if (ovRows.length > ovShown) {
+      const h = ovH - 2
+      c.fillStyle = col.muted
+      c.fillRect(g.w - 4, by + 1 + (ovScroll.current / (ovRows.length * TEXT_H)) * h, 3, Math.max(6, (ovShown / ovRows.length) * h))
+    }
+    c.restore()
   }
 
   const requestDraw = (): void => {
@@ -640,6 +1079,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return () => cancelAnimationFrame(raf)
   }, [playing, engine, pps])
 
+  // "Reveal in timeline" (from the preview): scroll the clip into view; the zoom stays.
+  const revealGeo = useRef({ model, pps, headerH, rowH, bottomH })
+  revealGeo.current = { model, pps, headerH, rowH, bottomH }
+  useEffect(
+    () =>
+      onRevealInTimeline((key) => {
+        const el = scroller.current
+        const g = revealGeo.current
+        const b = el && g.model.rows.flat().find((x) => x.key === key)
+        if (!el || !b || !el.clientWidth) return false
+        const x0 = b.x0 * g.pps
+        const x1 = b.x1 * g.pps
+        const span = el.clientWidth - LABEL_W - 24
+        if (x0 < el.scrollLeft || x1 > el.scrollLeft + span) el.scrollLeft = Math.max(0, x1 - x0 > span ? x0 - 12 : (x0 + x1) / 2 - span / 2)
+        const rowsH = el.clientHeight - g.headerH - g.bottomH
+        const top = b.row * g.rowH
+        if (top < el.scrollTop || top + g.rowH > el.scrollTop + rowsH) el.scrollTop = Math.max(0, top - Math.max(0, (rowsH - g.rowH) / 2))
+        el.focus({ preventScroll: true })
+        drawRef.current()
+        return true
+      }),
+    []
+  )
+
   // ---- Zoom ----
   const zoomTo = (next: number, anchorX: number): void => {
     const el = scroller.current
@@ -658,7 +1121,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     // React's wheel listener is passive; Ctrl+wheel must not zoom the whole window.
     const el = scroller.current!
     const stop = (e: WheelEvent): void => {
-      if (e.ctrlKey) e.preventDefault()
+      if (e.ctrlKey) return e.preventDefault()
+      // The text band scrolls on its own when it has more rows than it shows.
+      const { rows, shown, bandH: h, ovRows: oRows, ovShown: oShown, ovH: oh } = band.current
+      const y = e.clientY - el.getBoundingClientRect().top
+      if (h && rows > shown && y >= el.clientHeight - h) {
+        e.preventDefault()
+        textScroll.current = Math.max(0, Math.min((rows - shown) * TEXT_H, textScroll.current + Math.sign(e.deltaY) * TEXT_H))
+        drawRef.current()
+      } else if (oh && oRows > oShown && y >= el.clientHeight - h - oh && y < el.clientHeight - h) {
+        // The overlays band scrolls the same way.
+        e.preventDefault()
+        ovScroll.current = Math.max(0, Math.min((oRows - oShown) * TEXT_H, ovScroll.current + Math.sign(e.deltaY) * TEXT_H))
+        drawRef.current()
+      }
     }
     el.addEventListener('wheel', stop, { passive: false })
     return () => el.removeEventListener('wheel', stop)
@@ -783,13 +1259,423 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return null
   }
 
+  // ---- Text band ----
+  const toggleExpanded = (id: string): void =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      if (!n.delete(id)) n.add(id)
+      return n
+    })
+  /** What is under `x` in a text row: an item (expanded rows; index) or the whole text (its bar; -1). */
+  const textHit = (row: TrackRow, x: number): number | null => {
+    const f = Math.floor(timeAt(x) * fps + 1e-6)
+    if (row.sub) {
+      const i = itemAt(row, f)
+      return i >= 0 ? i : null
+    }
+    return row.span && f >= row.span.f0 && f < row.span.f1 ? -1 : null
+  }
+  /** What a press at `x` in `row` would drag; null when nothing is there. Edges only where they can be dragged. */
+  const textPress = (row: TrackRow, x: number): TextPress | null => {
+    if (!editable) return null
+    const text = store.getState().project.arrangement.texts?.find((t) => t.id === row.text)
+    if (!text) return null
+    const hit = textHit(row, x)
+    let press: TextPress | null = null
+    if (row.sub) {
+      const near = edgeAt(row, timeAt(x) * fps, (EDGE_PX / pps) * fps)
+      if (near) press = { text, span: row.span, item: row.items[near.index], edge: near.edge }
+      if (press && !textEdit(press, 0)) press = null
+      if (!press && hit !== null) press = { text, span: row.span, item: row.items[hit], edge: null }
+    } else if (row.span) {
+      const edge = Math.abs(xOf(row.span.f1 / fps) - x) <= EDGE_PX ? 'end' : Math.abs(xOf(row.span.f0 / fps) - x) <= EDGE_PX ? 'start' : null
+      if (edge) press = { text, span: row.span, item: null, edge }
+      if (press && !textEdit(press, 0)) press = null
+      if (!press && hit !== null) press = { text, span: row.span, item: null, edge: null }
+    }
+    return press
+  }
+  const textEdit = (p: TextPress, dt: number): TrackEdit | null =>
+    p.item ? (p.edge ? trimItem(p.text, p.item, fps, p.edge, dt) : moveItem(p.text, p.item, fps, dt)) : p.edge ? (p.span ? trimText(p.text, p.span, a, fps, p.edge, dt) : null) : moveText(p.text, fps, dt)
+  const textEditLabel = (p: TextPress): string =>
+    p.item ? (p.edge ? (p.item.occ !== undefined ? 'Appearance length' : 'Block length') : p.item.occ !== undefined ? 'Move appearance' : 'Move block') : p.edge ? 'Trim text' : 'Move text'
+
+  const textPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
+    const row = textRows[textRowAt(y)]
+    if (!row) return
+    const t = textById.get(row.text)
+    if (x < LABEL_W) {
+      if (!row.sub && t && expandable(t)) toggleExpanded(row.text)
+      selectLayer(row.text)
+      return
+    }
+    const el = scroller.current!
+    el.setPointerCapture(e.pointerId)
+    const press = textPress(row, x)
+    const hit = textHit(row, x)
+    textFocus.current = true
+    if (press || hit !== null) {
+      selectLayer(row.text)
+      clearSelection()
+      selectMusic(null)
+      const it = press ? press.item : hit !== null && hit >= 0 ? row.items[hit] : null
+      focusTextItem(it ? { text: row.text, ...(it.occ !== undefined ? { occ: it.occ } : { block: it.block }) } : null)
+      // A drag (or a click) is decided on the first moves; locked texts, fixed items and Quick Mode only select.
+      if (press && (press.edge || textEdit(press, 0))) drag.current = { kind: 'text', id: `${++dragIds}`, press, x, moved: false, snapAt: null }
+      requestDraw()
+      return
+    }
+    drag.current = { kind: 'scrub' }
+    seek(timeAt(x))
+  }
+  const textHover = (x: number, y: number): { cursor: string; tip: string } => {
+    const row = textRows[textRowAt(y)]
+    const t = row && textById.get(row.text)
+    if (!row || !t) return { cursor: 'default', tip: '' }
+    if (x < LABEL_W)
+      return {
+        cursor: 'pointer',
+        tip: [t.name, !row.sub && expandable(t) ? `Click to ${expanded.has(t.id) ? 'hide' : 'show'} its ${isScheduled(t) ? 'appearances' : 'blocks'}` : '', t.locked ? LOCK_TIP : ''].filter(Boolean).join('\n')
+      }
+    const hit = textHit(row, x)
+    const press = textPress(row, x)
+    if (hit === null && !press) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
+    const movable = !!press && !press.edge && !!textEdit(press, 0)
+    const range = (f0: number, f1: number): string => `${formatTime(f0 / fps)}–${formatTime(f1 / fps)} (${((f1 - f0) / fps).toFixed(2)} s)`
+    const lines: string[] = [`${t.kind === 'title' ? 'Title' : 'Script'}: ${t.name}${t.hidden ? ' (hidden)' : ''}`]
+    if (hit !== null && hit >= 0) {
+      const it = row.items[hit]
+      if (it.occ !== undefined) lines.push(`${occLabel(it.occ, a)}: ${range(it.f0, it.f1)}${it.skipped ? ' · skipped' : ''}${it.changed ? ' · changed for this appearance only' : ''}`)
+      else if (it.block !== undefined) lines.push(`Block ${it.block + 1}: ${range(it.f0, it.f1)}`, `“${(t.blocks[it.block]?.text ?? '').slice(0, 80)}”`)
+    } else if (row.span) lines.push(range(row.span.f0, row.span.f1), ruleText(t, row))
+    if (t.locked) lines.push(LOCK_TIP)
+    const what = row.sub ? (isScheduled(t) ? 'only this appearance' : 'this block') : 'the whole text'
+    lines.push(
+      press?.edge
+        ? `Drag to change the length of ${what}`
+        : movable
+          ? `Click to select (the Text panel shows it) · drag to move ${what}${row.sub ? '' : ' · drag an end to change its length'}`
+          : `Click to select (the Text panel shows it)${t.locked ? '' : row.sub && !isScheduled(t) ? ' · drag its end to change its length' : ''}`
+    )
+    return { cursor: press?.edge ? 'ew-resize' : movable ? 'grab' : 'pointer', tip: lines.filter(Boolean).join('\n') }
+  }
+
+  /** Right-click in the text band: what can be done to this text (and to one appearance of it). */
+  const textMenu = (x: number, y: number, at: { x: number; y: number }, ask: (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void) => void): void => {
+    const row = textRows[textRowAt(y)]
+    const t = row && store.getState().project.arrangement.texts?.find((x) => x.id === row.text)
+    if (!row || !t) return
+    selectLayer(t.id)
+    clearSelection()
+    selectMusic(null)
+    textFocus.current = true
+    const hit = x > LABEL_W ? textHit(row, x) : null
+    const it = hit !== null && hit >= 0 ? row.items[hit] : null
+    focusTextItem(it ? { text: t.id, ...(it.occ !== undefined ? { occ: it.occ } : { block: it.block }) } : null)
+    const locked = !!t.locked
+    const why = locked ? 'Unlock it first (an editing lock, not password protection)' : undefined
+    const items: MenuItem[] = []
+    if (it?.occ !== undefined && editable) {
+      const occ = it.occ
+      const ov = t.schedule?.overrides?.[occ]
+      items.push(
+        {
+          label: it.skipped ? 'Show this appearance again' : 'Delete this appearance (skip it)',
+          disabled: locked,
+          title: why ?? 'Only this appearance; the text and its other appearances stay',
+          onSelect: () => setText(t.id, { schedule: overrideOccurrence(t, occ, { skip: it.skipped ? undefined : true }).schedule }, it.skipped ? 'Show appearance' : 'Skip appearance')
+        },
+        {
+          label: 'Reset this appearance',
+          disabled: locked || !ov,
+          title: why ?? (ov ? 'Back to the repeating settings' : 'It follows the repeating settings'),
+          onSelect: () => setText(t.id, { schedule: overrideOccurrence(t, occ, null).schedule }, 'Reset appearance')
+        },
+        { separator: true, label: '' }
+      )
+    }
+    const canSplit = editable && !!splitText(t, a, fps, Math.round(playhead.current * fps), 'x')
+    if (editable)
+      items.push(
+        {
+          label: 'Split at the playhead',
+          disabled: !canSplit,
+          title: canSplit
+            ? 'Two texts that show exactly as now, the second from the playhead'
+            : (why ?? (isScheduled(t) || t.loop || (t.repeat ?? 1) > 1 ? 'Repeating and looping texts can’t be split; change one appearance instead' : 'Move the playhead inside the text first')),
+          shortcut: 'S',
+          onSelect: () => splitTextAt(t.id, playhead.current)
+        },
+        { label: 'Duplicate', title: 'An unlocked copy over the other texts', onSelect: () => duplicateTextById(t.id) },
+        { label: t.hidden ? 'Show' : 'Hide', title: t.hidden ? 'Show it again in the preview and export' : 'Hide it in the preview and export (it is kept)', onSelect: () => setText(t.id, { hidden: t.hidden ? undefined : true }, t.hidden ? 'Show text' : 'Hide text') },
+        {
+          label: locked ? 'Unlock for editing' : 'Lock for editing',
+          title: 'An editing lock stops changes and dragging by mistake. It is not password protection.',
+          onSelect: () => setText(t.id, { locked: locked ? undefined : true }, locked ? 'Unlock text' : 'Lock text')
+        },
+        { label: 'Rename…', disabled: locked, title: why, onSelect: () => ask('Name of the text', t.name, 'Text', 'Shown in the timeline and the Text panel', (name) => setText(t.id, { name: name.trim() || t.name }, 'Rename text')) }
+      )
+    if (expandable(t)) items.push({ label: expanded.has(t.id) ? `Hide its ${isScheduled(t) ? 'appearances' : 'blocks'}` : `Show its ${isScheduled(t) ? 'appearances' : 'blocks'}`, onSelect: () => toggleExpanded(t.id) })
+    if (editable)
+      items.push(
+        { separator: true, label: '' },
+        { label: `Delete the text “${t.name}”`, disabled: locked, title: why ?? 'The whole text with every appearance (Undo brings it back)', shortcut: it?.occ === undefined ? 'Delete' : undefined, onSelect: () => removeText(t.id) }
+      )
+    setMenu({ ...at, items })
+  }
+
+  // ---- Overlays band ----
+  /** What a press at `x` in an overlay row hits: an edge that can be dragged, the bar, or nothing. */
+  const ovHit = (row: LayerRow, x: number): { edge: 'start' | 'end' | null } | null => {
+    if (!row.span) return null
+    const l = layerById.get(row.layer)
+    if (editable && l && !l.locked) {
+      if (Math.abs(xOf(row.span.f1 / fps) - x) <= EDGE_PX) return { edge: 'end' }
+      if (Math.abs(xOf(row.span.f0 / fps) - x) <= EDGE_PX) return { edge: 'start' }
+    }
+    const f = Math.floor(timeAt(x) * fps + 1e-6)
+    return f >= row.span.f0 && f < row.span.f1 ? { edge: null } : null
+  }
+  const ovEdit = (l: Layer, row: LayerRow, edge: 'start' | 'end' | null, dt: number): Partial<Layer> | null =>
+    edge ? trimLayer(l, row, fps, edge, dt) : moveLayer(l, row, fps, dt)
+  const ovPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
+    const row = ovRows[ovRowAt(y)]
+    if (!row) return
+    if (x < LABEL_W) {
+      selectLayer(row.layer)
+      return
+    }
+    const el = scroller.current!
+    el.setPointerCapture(e.pointerId)
+    const hit = ovHit(row, x)
+    if (hit) {
+      selectLayer(row.layer)
+      clearSelection()
+      selectMusic(null)
+      // The stored layer (not the effective arrangement's copy) is what the drag edits.
+      const l = store.getState().project.arrangement.layers?.find((x) => x.id === row.layer)
+      if (editable && l && ovEdit(l, row, hit.edge, 0)) drag.current = { kind: 'layer', id: `${++dragIds}`, layer: l, row, edge: hit.edge, x, moved: false, snapAt: null }
+      requestDraw()
+      return
+    }
+    drag.current = { kind: 'scrub' }
+    seek(timeAt(x))
+  }
+  const ovHover = (x: number, y: number): { cursor: string; tip: string } => {
+    const row = ovRows[ovRowAt(y)]
+    const l = row && layerById.get(row.layer)
+    if (!row || !l) return { cursor: 'default', tip: '' }
+    const where =
+      l.target === 'clip'
+        ? 'On a clip: it moves with the clip and stays inside it'
+        : l.target === 'panel'
+          ? `On panel ${(l.panel ?? 0) + 1} of its scene: it moves with the scene and stays inside it`
+          : l.scene !== undefined
+            ? 'Over the whole picture in its scene: it moves with the scene and stays inside it'
+            : 'Over the whole picture'
+    if (x < LABEL_W) return { cursor: 'pointer', tip: [`Overlay: ${l.name}`, where, l.locked ? LOCK_TIP : ''].filter(Boolean).join('\n') }
+    const hit = ovHit(row, x)
+    if (!hit) return { cursor: 'col-resize', tip: row.span ? 'Click or drag to move the playhead' : `${l.name}: not shown (its ${l.target === 'clip' ? 'clip' : 'scene'} is gone)` }
+    const s = row.span!
+    const movable = editable && !hit.edge && !!moveLayer(l, row, fps, 0)
+    const lines = [
+      `Overlay: ${l.name}${l.hidden ? ' (hidden)' : ''}`,
+      `${formatTime(s.f0 / fps)}–${formatTime(s.f1 / fps)} (${((s.f1 - s.f0) / fps).toFixed(2)} s)`,
+      where,
+      l.locked ? LOCK_TIP : '',
+      hit.edge
+        ? `Drag to change when it ${hit.edge === 'start' ? 'starts (its end stays)' : 'ends'}`
+        : movable
+          ? 'Click to select (the Overlays panel shows it) · drag to move it · drag an end to change its length'
+          : `Click to select (the Overlays panel shows it)${editable && !l.locked ? ' · drag an end to change its length' : ''}`
+    ]
+    return { cursor: hit.edge ? 'ew-resize' : movable ? 'grab' : 'pointer', tip: lines.filter(Boolean).join('\n') }
+  }
+
+  // ---- Backgrounds band ----
+  const bgTargetOf = (scope: string): BgTarget => (scope === 'project' ? { level: 'project' } : { level: 'scene', scene: scope })
+  /** The rule a scope sets now (stored project), when it sets one. */
+  const bgRuleAt = (scope: string): BackgroundRule | undefined => {
+    const p = store.getState().project
+    const s = scope === 'project' ? p.render.effects?.background : p.arrangement.scenes.find((x) => x.id === scope)?.effects?.background
+    return s?.mode === 'override' && s.value ? s.value : undefined
+  }
+  const bgAt = (x: number): BandBlock | null => bandBlockAt(bgBand.blocks, Math.floor(timeAt(x) * fps + 1e-6))
+  /** A block starting within a few pixels of `x` (not at the montage start). */
+  const bgEdgeAt = (x: number): BandBlock | null => {
+    const blocks = bgBand.blocks
+    const f = timeAt(x) * fps
+    const tol = (EDGE_PX / pps) * fps
+    for (let i = bandIndexAfter(blocks, f - tol); i < blocks.length && blocks[i].f0 <= f + tol; i++) {
+      if (blocks[i].f0 > 0 && Math.abs(xOf(blocks[i].f0 / fps) - x) <= EDGE_PX) return blocks[i]
+    }
+    return null
+  }
+  const sceneTitle = (i: number): string => scenes?.[i]?.label ?? `Scene ${i + 1}`
+  const scopeTitle = (scope: string): string => {
+    if (scope === 'project') return 'Montage background'
+    const i = a.scenes.findIndex((s) => s.id === scope)
+    return `Own background of ${i >= 0 ? sceneTitle(i) : 'a scene'}`
+  }
+  /** Opens the background card of a scope in Effects (expanding the section). */
+  const openBackground = (t: BgTarget): void => {
+    focusBackground(t)
+    openSection('effects', '.bg-card')
+  }
+  const colourInput = useRef<HTMLInputElement>(null)
+  const colourApply = useRef<((c: string) => void) | null>(null)
+  const pickColour = (value: string, apply: (c: string) => void): void => {
+    const el = colourInput.current
+    if (!el) return
+    el.value = value
+    colourApply.current = apply
+    el.click()
+  }
+
+  const bgPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number): void => {
+    if (x < LABEL_W) {
+      setBgOpen((o) => !o)
+      return
+    }
+    const el = scroller.current!
+    const edge = editable ? bgEdgeAt(x) : null
+    const rule = edge ? bgRuleAt(edge.scope) : undefined
+    clearSelection()
+    selectMusic(null)
+    if (edge && rule && draggableBoundary(edge, rule)) {
+      el.setPointerCapture(e.pointerId)
+      setBgSel(`${edge.scope}|${edge.unit}`)
+      drag.current = { kind: 'bgshift', id: `${++dragIds}`, target: bgTargetOf(edge.scope), unit: edge.unit, at: edge.f0, original: rule, x, moved: false, snapAt: null }
+      return
+    }
+    const b = bgAt(x)
+    if (!b) {
+      el.setPointerCapture(e.pointerId)
+      drag.current = { kind: 'scrub' }
+      seek(timeAt(x))
+      return
+    }
+    setBgSel(`${b.scope}|${b.unit}`)
+    openBackground(bgTargetOf(b.scope))
+  }
+
+  const bgHover = (x: number): { cursor: string; tip: string } => {
+    if (x < LABEL_W) return { cursor: 'pointer', tip: `Backgrounds: what shows behind the panels. Click to ${bgOpen ? 'fold' : 'unfold'} this row.` }
+    const edge = bgEdgeAt(x)
+    if (edge) {
+      const rule = bgRuleAt(edge.scope)
+      if (editable && draggableBoundary(edge, rule))
+        return { cursor: 'ew-resize', tip: 'Drag to move this change of background (less than half an interval either way; Alt: no snapping). Click to open its settings.' }
+      if (edge.unit.startsWith('c:')) return { cursor: 'default', tip: 'This background changes when a panel changes clip: trim or move that clip to move the change.' }
+      if (edge.unit === edge.sceneId && edge.f0 === Math.round(a.scenes[edge.scene].start * fps)) return { cursor: 'default', tip: 'A background per scene starts and ends with its scene.' }
+    }
+    const b = bgAt(x)
+    if (!b) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
+    const rule = bgRuleAt(b.scope)
+    const o = rule?.overrides?.[b.unit]
+    const item = b.source?.kind === 'media' ? extra.get(b.source.sourceId) : undefined
+    const what = !b.source
+      ? 'None: the base colour shows'
+      : b.source.kind === 'color'
+        ? `Colour ${b.source.color}`
+        : item
+          ? `${displayTitle(item)}${item.missing ? ' (missing)' : thumbFor(item.path, requestDraw) === 'locked' ? ' (locked)' : ''}`
+          : 'Missing file (shows the base colour)'
+    const card = !rule && b.scope !== 'project' && a.scenes[b.scene]?.card
+    const unit = rule && (rule.pick !== 'single' || rule.unit) ? (/^i\d+$/.test(b.unit) ? `Every ${rule.interval ?? BG_INTERVAL} s (part ${Number(b.unit.slice(1)) + 1})` : b.unit.startsWith('c:') ? 'Until a panel changes clip' : 'One per scene') : ''
+    const covered = bgBand.covered.some(([c0, c1]) => c0 < b.f1 && c1 > b.f0)
+    const lines = [
+      what,
+      card ? 'Its own colour (inserted scene)' : scopeTitle(b.scope),
+      `${formatTime(b.f0 / fps)}–${formatTime(b.f1 / fps)}${unit ? ` · ${unit}` : ''}`,
+      o?.skip ? 'Skipped here' : o?.source ? 'Own background here' : '',
+      o?.filter?.length ? `Own filter: ${o.filter.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
+      covered ? 'Dimmed parts: the panels hide it there' : '',
+      editable ? 'Click to open its settings · right-click for more' : 'Click to open its settings'
+    ]
+    return { cursor: 'pointer', tip: lines.filter(Boolean).join('\n') }
+  }
+
+  /** Right-click in the Backgrounds band: change this item, reshuffle, sound, open the settings. */
+  const bgMenu = (x: number, at: { x: number; y: number }): void => {
+    const b = bgAt(x)
+    if (!b) return
+    setBgSel(`${b.scope}|${b.unit}`)
+    const target = bgTargetOf(b.scope)
+    const rule = bgRuleAt(b.scope)
+    const o: BgItemOverride = rule?.overrides?.[b.unit] ?? {}
+    const put = (next: BgItemOverride, what: string, coalesce?: string): void => {
+      const now = bgRuleAt(b.scope)
+      if (now) setBackground(target, what, { mode: 'override', value: withOverride(now, b.unit, next) }, coalesce ? { coalesce } : {})
+    }
+    const items: MenuItem[] = []
+    if (editable && rule) {
+      const colour = b.source?.kind === 'color' ? b.source.color : (rule.options.find((x) => x.kind === 'color') as { color: string } | undefined)?.color ?? project.render.background ?? '#000000'
+      const only = 'Only this background item; the setting stays'
+      items.push(
+        { label: 'Use a colour here…', title: only, onSelect: () => pickColour(colour, (c) => put({ ...o, skip: undefined, source: { kind: 'color', color: c } }, 'Background colour here', `bg-colour:${b.scope}|${b.unit}`)) },
+        {
+          label: 'Use a file here…',
+          title: `${only}. The file joins the project’s extra media.`,
+          onSelect: () =>
+            void pickBackgroundFiles(false).then(({ items: files }) => {
+              const now = bgRuleAt(b.scope)
+              if (files.length && now) setBackground(target, 'Background file here', (ids) => ({ mode: 'override', value: withOverride(now, b.unit, { ...o, skip: undefined, source: { kind: 'media', sourceId: ids[0] } }) }), { media: files })
+            })
+        }
+      )
+      if (o.source) items.push({ label: 'Back to the picked background', title: 'Drop this item’s own background', onSelect: () => put({ ...o, source: undefined }, 'Picked background here') })
+      items.push(
+        { label: o.skip ? 'Show this background again' : 'Skip this background (base colour)', title: only, onSelect: () => put({ ...o, skip: o.skip ? undefined : true }, o.skip ? 'Show background' : 'Skip background') },
+        {
+          label: 'Own filter…',
+          title: 'A filter of its own for this background item instead of the setting’s',
+          // A second menu in the same place (context menus have no submenus).
+          onSelect: () =>
+            setMenu({
+              ...at,
+              items: [
+                { label: `${o.filter ? '' : '✓ '}The setting’s filters`, onSelect: () => put({ ...o, filter: undefined }, 'Background filter here') },
+                { separator: true, label: '' },
+                ...BG_FILTERS.map((f) => ({ label: `${o.filter?.[0]?.name === f ? '✓ ' : ''}${FILTER_LABELS[f]}`, onSelect: () => put({ ...o, filter: [{ name: f }] }, 'Background filter here') }))
+              ]
+            })
+        }
+      )
+      if (bgRulePicks(rule))
+        items.push(
+          { label: 'Reshuffle this background', title: 'A new random or in-turn pick for this item (Undo brings the old one back)', onSelect: () => store.reshuffleEffects({ kind: 'background', units: [b.unit] }, 'Reshuffle background') },
+          {
+            label: 'Reshuffle this scene’s backgrounds',
+            title: 'New picks for every background item of this scene',
+            onSelect: () => store.reshuffleEffects({ kind: 'background', units: bgBand.blocks.filter((x) => x.scene === b.scene).map((x) => x.unit) }, 'Reshuffle scene backgrounds')
+          }
+        )
+      const moving = rule.options.some((x) => x.kind === 'media' && extra.get(x.sourceId)?.kind !== 'image')
+      if (moving)
+        items.push({
+          label: rule.sound ? 'Mute its sound' : 'Play its sound',
+          title: 'The background video’s own sound (Sound section: Backgrounds strip)',
+          onSelect: () => setBackground(target, rule.sound ? 'Background sound off' : 'Background sound on', { mode: 'override', value: { ...rule, sound: rule.sound ? undefined : true } })
+        })
+      items.push({ separator: true, label: '' })
+    }
+    items.push({ label: b.scope === 'project' ? 'Edit the montage background' : 'Edit this scene’s background', onSelect: () => openBackground(target) })
+    if (b.scope !== 'project') items.push({ label: 'Edit the montage background', onSelect: () => openBackground({ level: 'project' }) })
+    else if (editable) items.push({ label: 'Give this scene its own background', onSelect: () => openBackground({ level: 'scene', scene: b.sceneId }) })
+    setMenu({ ...at, items })
+  }
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     const el = scroller.current!
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
-    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W && editable) {
+    if (inTexts(y)) return textPointerDown(e, x, y)
+    textFocus.current = false
+    if (inOverlays(y)) return ovPointerDown(e, x, y)
+    if (inMusic(y) && x > LABEL_W && editable) {
       const hit = musicAt(x)
       if (hit) {
         el.setPointerCapture(e.pointerId)
@@ -806,21 +1692,37 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
       selectMusic(null)
     }
-    if (y < RULER_H || (y >= el.clientHeight - MUSIC_H && x > LABEL_W)) {
+    if (y < RULER_H || (inMusic(y) && x > LABEL_W)) {
       drag.current = { kind: 'scrub' }
       el.setPointerCapture(e.pointerId)
       seek(timeAt(x))
       return
     }
-    if (showScenes && y < headerH) {
+    if (inBg(y)) return bgPointerDown(e, x)
+    if (showScenes && y < bgY) {
+      if (x < LABEL_W) {
+        if (editable) setRoll((v) => !v)
+        return
+      }
       const t = timeAt(x)
       const into = joinNear(x, y, -1)?.scene
       const s = into ? a.scenes.find((sc) => sc.id === into) : a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
-      if (s && onSelectScenes) {
+      const add = e.ctrlKey || e.metaKey || e.shiftKey
+      const click = (): void => {
+        if (!s || !onSelectScenes) return
         const on = selectedScenes.includes(s.id)
-        const add = e.ctrlKey || e.metaKey || e.shiftKey
         onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
       }
+      const edge = editable ? sceneEdgeAt(x) : null
+      if (edge && !stretchLocked(edge)) {
+        el.setPointerCapture(e.pointerId)
+        holdLength.current = duration
+        // The scale holds during the drag (a longer montage would refit and move the edge away from the pointer).
+        drag.current = { kind: 'stretch', start: startStretch(`${++dragIds}`), scene: edge.id, x, moved: false, snapAt: null, click, zoom }
+        setZoom(pps)
+        return
+      }
+      click()
       return
     }
     if (x < LABEL_W) return
@@ -858,8 +1760,45 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
   }
 
+  /** The scene whose end edge is under `x` in the scene strip. */
+  const sceneEdgeAt = (x: number): Scene | null => {
+    let best: Scene | null = null
+    let dist = EDGE_PX + 0.5
+    for (const s of a.scenes) {
+      const d = Math.abs(xOf(s.start + s.duration) - x)
+      if (d < dist) {
+        dist = d
+        best = s
+      }
+    }
+    return best
+  }
+
+  /**
+   * Snapping for a scene edge drag: the playhead, other scene edges and the scene's clip edges as
+   * they were at drag start, and whole seconds of the scene's length.
+   */
+  const stretchSnap = (snap0: Arrangement, id: string, t: number): { t: number; at: number | null } => {
+    const s = snap0.scenes.find((x) => x.id === id)
+    if (!snap || !s) return { t, at: null }
+    const tol = SNAP_PX / pps
+    let best = tol
+    let hit: number | null = null
+    const consider = (v: number): void => {
+      if (Math.abs(v - t) < best) {
+        best = Math.abs(v - t)
+        hit = v
+      }
+    }
+    consider(playhead.current)
+    for (const o of snap0.scenes) if (o.id !== id) consider(o.start + o.duration)
+    for (const p of s.panels) for (const c of p.clips) consider(s.start + c.start + c.duration - p.offset)
+    consider(s.start + Math.max(1, Math.round(t - s.start)))
+    return hit === null ? { t, at: null } : { t: hit, at: hit }
+  }
+
   const joinNear = (x: number, y: number, r: number): JoinMark | null => {
-    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < headerH ? -1 : null
+    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < bgY ? -1 : null
     if (row === null) return null
     let best: JoinMark | null = null
     let dist = 6
@@ -883,7 +1822,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (y < RULER_H) {
       cursor = 'col-resize'
       tip = 'Click or drag to move the playhead'
-    } else if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+    } else if (inTexts(y)) {
+      ;({ cursor, tip } = textHover(x, y))
+    } else if (inOverlays(y)) {
+      ;({ cursor, tip } = ovHover(x, y))
+    } else if (inBg(y)) {
+      ;({ cursor, tip } = bgHover(x))
+    } else if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
       cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
@@ -897,6 +1842,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             .filter(Boolean)
             .join('\n')
         : 'Click or drag to move the playhead'
+    } else if (showScenes && y < bgY && x < LABEL_W) {
+      cursor = editable ? 'pointer' : 'default'
+      tip = editable
+        ? `Dragging a scene's end ${roll ? 'rolls: the next scene gets shorter or longer, nothing else moves' : 'ripples: everything after it moves'}. Click to switch to ${roll ? 'ripple' : 'roll'}; hold Alt while dragging for ${roll ? 'ripple' : 'roll'}.`
+        : 'Scenes'
+    } else if (showScenes && y < bgY && editable && sceneEdgeAt(x)) {
+      const s = sceneEdgeAt(x)!
+      cursor = stretchLocked(s) ? 'not-allowed' : 'ew-resize'
+      tip = stretchLocked(s)
+        ? 'This scene belongs to the app and keeps its length.'
+        : `Drag to make this scene longer or shorter (${roll ? 'roll: the next scene gives up or takes the time' : 'ripple: later scenes, texts and overlays move; music stays'}; Alt: ${roll ? 'ripple' : 'roll'}). When it gets longer, clips cut off at its end show again, then: ${STRETCH_FILLS.find((f) => f.value === stretchFillOf(a))!.label.toLowerCase()} (right-click to change).`
     } else if (join) {
       tip = [
         join.label,
@@ -961,6 +1917,46 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const s = snapTime(timeAt(x), e.altKey, b)
       d.snapAt = s.at
       trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
+    } else if (d.kind === 'text') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      const p = d.press
+      const box = p.item ?? p.span
+      const ref = box ? (p.edge === 'end' ? box.f1 : box.f0) / fps : 0
+      const s = snapTime(ref + (x - d.x) / pps, e.altKey)
+      d.snapAt = s.at
+      const edit = textEdit(p, s.t - ref)
+      if (edit) editTextFields(p.text.id, edit, textEditLabel(p), `text-drag:${d.id}`)
+      el.style.cursor = p.edge ? 'ew-resize' : 'grabbing'
+    } else if (d.kind === 'layer') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      // Every move is worked out from the layer as it was at drag start: one undo step for the drag.
+      const ref = (d.edge === 'end' ? d.row.span!.f1 : d.row.span!.f0) / fps
+      const s = snapTime(ref + (x - d.x) / pps, e.altKey)
+      d.snapAt = s.at
+      const patch = ovEdit(d.layer, d.row, d.edge, s.t - ref)
+      if (patch) setLayer(d.layer.id, patch, d.edge ? 'Trim overlay' : 'Move overlay', `layer-drag:${d.id}`)
+      el.style.cursor = d.edge ? 'ew-resize' : 'grabbing'
+    } else if (d.kind === 'bgshift') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      const s = snapTime(timeAt(x), e.altKey)
+      d.snapAt = s.at
+      // Every move re-applies to the rule as it was at drag start: one undo step for the drag.
+      const next = moveBoundary(d.original, d.unit, d.at, s.t * fps, fps)
+      if (next) setBackground(d.target, 'Move background change', { mode: 'override', value: next }, { coalesce: `bg-shift:${d.id}` })
+      el.style.cursor = 'ew-resize'
+    } else if (d.kind === 'stretch') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      const s0 = d.start.snapshot.scenes.find((s) => s.id === d.scene)
+      if (s0) {
+        const s = stretchSnap(d.start.snapshot, d.scene, timeAt(x))
+        d.snapAt = s.at
+        stretchDrag(d.start, d.scene, s.t - s0.start, roll !== e.altKey)
+      }
+      el.style.cursor = 'ew-resize'
     } else if (d.kind === 'mtrim') {
       const t = snapTime(timeAt(x), e.altKey).t
       trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
@@ -995,7 +1991,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const { x, y } = local(e)
     if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
     else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
-    else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
+    else if (d.kind === 'bgshift' && !d.moved) openBackground(d.target)
+    else if (d.kind === 'stretch') {
+      setZoom(d.zoom)
+      if (!d.moved) d.click()
+    } else if (d.kind === 'move' && d.target) moveSelection(d.refs, d.target)
     else if (d.kind === 'marquee' && !d.moved) {
       if (!d.base.size) clearSelection()
       seek(d.t0)
@@ -1014,7 +2014,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const at = { x: e.clientX, y: e.clientY }
     const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
       setPrompt({ ...at, heading, value, placeholder, hint, onApply })
-    if (y >= el.clientHeight - MUSIC_H && x > LABEL_W) {
+    if (inTexts(y)) return textMenu(x, y, at, ask)
+    if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
       if (!hit || !track) return
@@ -1038,6 +2039,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     if (x < LABEL_W) return
+    if (inBg(y)) return bgMenu(x, at)
+    // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
+    if (showScenes && y >= RULER_H && y < bgY) {
+      if (!editable) return
+      const t = timeAt(x)
+      const found = a.scenes.findIndex((s) => t >= s.start && t < s.start + s.duration)
+      const idx = found >= 0 ? found : a.scenes.length - 1
+      const s = a.scenes[idx]
+      if (!s) return
+      const items: MenuItem[] = [
+        { label: 'Add scene before', onSelect: () => addSceneNextTo(idx, false) },
+        { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
+      ]
+      if (s.card && a.scenes.some((x) => !x.card)) items.push({ separator: true, label: '' }, { label: `Remove this ${insertedLabel(s).toLowerCase()}`, onSelect: () => removeScene(s.id) })
+      const fill = stretchFillOf(a)
+      items.push(
+        { separator: true, label: '' },
+        { label: `${roll ? '✓ ' : ''}Scene edges roll (Alt flips while dragging)`, title: 'Dragging a scene end changes the next scene instead of moving everything after it', onSelect: () => setRoll((v) => !v) },
+        { label: 'When a scene gets longer:', disabled: true, title: 'What panels show once their clips run out in a stretched scene' },
+        ...STRETCH_FILLS.map((f) => ({ label: `${f.value === fill ? '✓ ' : '   '}${f.label}`, onSelect: () => setStretchFill(f.value) }))
+      )
+      setMenu({ ...at, items })
+      return
+    }
     const r = rowAt(y)
     const b = r >= 0 ? blockAt(model.rows[r], timeAt(x)) : null
     const item = b?.item
@@ -1084,7 +2109,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
     else if (!editable) return
-    else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
+    else if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
+      const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
+      if (!t) return
+      const f = getTextItem()
+      if (k === 's') splitTextAt(t.id, playhead.current)
+      else if (t.locked) return
+      else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
+      else removeText(t.id)
+    } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
     else if (k === 's' && !ctrl) splitAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
@@ -1231,6 +2264,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
+      {/* The colour picker of "Use a colour here…" in the Backgrounds band. */}
+      <input
+        ref={colourInput}
+        type="color"
+        aria-label="Background colour here"
+        tabIndex={-1}
+        style={{ position: 'fixed', left: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+        onChange={(e) => colourApply.current?.(e.target.value)}
+      />
     </footer>
   )
 }
@@ -1279,4 +2321,80 @@ function hatchTile(color: string): HTMLCanvasElement {
   c.stroke()
   hatchTiles.set(color, t)
   return t
+}
+
+/** Relative brightness of #rrggbb (0..1), for text over a colour swatch. */
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16)
+  return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255
+}
+
+/** Thumbnails of background files for the band, loaded once each; 'locked' for protected files without one. */
+const bgThumbs = new Map<string, HTMLImageElement | null | 'loading'>()
+onProtectedThumbsForgotten(() => {
+  for (const k of [...bgThumbs.keys()]) if (isProtectedPath(k)) bgThumbs.delete(k)
+})
+function thumbFor(path: string, ready: () => void): HTMLImageElement | 'locked' | null {
+  const t = bgThumbs.get(path)
+  if (t === undefined) {
+    bgThumbs.set(path, 'loading')
+    void window.api
+      .thumbnail(path)
+      .then((p) => {
+        if (!p) return bgThumbs.set(path, null)
+        const img = new Image()
+        img.onload = () => ready()
+        img.onerror = () => bgThumbs.set(path, null)
+        img.src = mediaUrl(p)
+        bgThumbs.set(path, img)
+      })
+      .catch(() => bgThumbs.set(path, null))
+      .finally(ready)
+    return null
+  }
+  if (t === null) return isProtectedPath(path) ? 'locked' : null
+  return t === 'loading' || !t.complete || !t.naturalWidth ? null : t
+}
+
+/** Draws an image covering the box (centre crop). */
+function drawCover(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number): void {
+  if (w <= 0 || h <= 0) return
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight)
+  const sw = w / s
+  const sh = h / s
+  c.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h)
+}
+
+const LOCK_TIP = 'Locked for editing: it can’t be changed or dragged until unlocked. This is not password protection.'
+
+/** An appearance's name, as in the Text panel's list. */
+function occLabel(id: string, a: Arrangement): string {
+  if (id === 'once' || id === 'range') return 'Appearance'
+  if (/^n\d+$/.test(id)) return `Appearance ${id.slice(1)}`
+  const i = a.scenes.filter((x) => !x.card).findIndex((x) => x.id === id)
+  return i < 0 ? 'At a removed scene' : `Scene ${i + 1}`
+}
+
+/** The text's timing rule in words, with any local changes. */
+function ruleText(t: TextScript, row: TrackRow): string {
+  if (!isScheduled(t)) {
+    const n = t.blocks.length
+    const how = t.fit ? (t.fit.mode === 'scenes' ? 'fitted across scenes' : 'fitted into a range') : t.loop ? 'looping' : (t.repeat ?? 1) > 1 ? `played ${t.repeat} times` : ''
+    return [n > 1 ? `${n.toLocaleString()} blocks` : '', how].filter(Boolean).join(' · ')
+  }
+  const sc = t.schedule
+  const rule =
+    sc.mode === 'once'
+      ? 'Shows once'
+      : sc.mode === 'scenes'
+        ? `Every ${sc.every ?? 1} scene${(sc.every ?? 1) === 1 ? '' : 's'}`
+        : sc.mode === 'seconds'
+          ? `Every ${sc.every ?? 0} s`
+          : sc.mode === 'continuous'
+            ? 'Loops through its range'
+            : 'Stays up through its range'
+  const skipped = row.items.filter((i) => i.skipped).length
+  const changed = row.items.filter((i) => i.changed).length
+  const n = row.items.length - skipped
+  return `${rule}${sc.duration && sc.mode !== 'continuous' && sc.mode !== 'whole' ? ` for ${sc.duration} s` : ''} · ${n.toLocaleString()} appearance${n === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}${changed ? ` · ${changed} changed` : ''}${t.target === 'panel' ? `\nHidden in scenes without panel ${(t.panel ?? 0) + 1}` : ''}`
 }

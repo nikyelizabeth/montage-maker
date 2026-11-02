@@ -1,9 +1,11 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
+import { backgroundSoundOn } from './montage/audio'
+import type { EffectScopes } from './montage/effects'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
 import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
 import { defaultPanel } from './project'
-import type { Project, RenderSettings } from './types'
+import { DEFAULT_AUDIO_MIX, type Project, type RenderSettings } from './types'
 
 /**
  * Video export formats. Each is a container with one video and one audio codec; every combination
@@ -255,22 +257,32 @@ export function panelProject(p: Project, file: PanelFile): Project {
   const onPanel = <T extends { target: string; scene?: string; panel?: number }>(list: T[] | undefined): T[] =>
     file.overlays ? (list ?? []).filter((l) => l.target === 'panel' && l.scene === scene.id && l.panel === file.panel).map((l) => ({ ...l, panel: 0 })) : []
   const settings = p.panels[file.panel] ?? defaultPanel()
+  // The background is whole-frame: a panel file shows the base colour behind its panel (and in its bars).
+  const noBg = <T extends { effects?: EffectScopes | null }>(x: T): T => {
+    if (!x.effects?.background) return x
+    const { background: _, ...rest } = x.effects
+    return { ...x, effects: rest }
+  }
   return {
     ...p,
     audio: music ? p.audio : [],
     panels: [{ ...settings, mute: !own, solo: false }],
     render: {
-      ...p.render,
+      ...noBg(p.render),
       resolution: `${even(r?.w ?? W)}x${even(r?.h ?? H)}` as RenderSettings['resolution'],
       gutter: 0,
       batchCount: 1,
-      audioMix: p.render.audioMix ? { ...p.render.audioMix, musicSolo: false } : p.render.audioMix
+      // The background is whole-frame: its sound is left out like the picture's other whole-frame parts.
+      audioMix: p.render.audioMix ? { ...p.render.audioMix, musicSolo: false, bgSolo: false, bgMute: true } : backgroundSoundOn(p.render, a) ? { ...DEFAULT_AUDIO_MIX, bgMute: true } : p.render.audioMix
     },
     arrangement: {
       ...a,
-      scenes: a.scenes.map((s) =>
-        s !== scene
-          ? s
+      scenes: a.scenes.map(noBg).map((s, i) =>
+        a.scenes[i] !== scene
+          ? // Inserted scenes stay as their plain backgrounds (their own panels belong to the whole frame).
+            s.card && s.panels.length
+            ? { ...s, layout: { kind: 'custom', rects: [] }, panels: [] }
+            : s
           : {
               ...s,
               layout: { kind: 'custom', rects: [{ x: 0, y: 0, w: 1, h: 1 }] },

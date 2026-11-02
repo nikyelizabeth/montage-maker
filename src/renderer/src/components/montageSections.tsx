@@ -8,6 +8,7 @@ import { PanelsPanel, panelsSummary } from './PanelsPanel'
 import { projectEffects } from '../../../shared/montage/effects'
 import { filterRuleText, transitionRuleText } from './EffectRules'
 import { EffectsPanel } from './EffectsPanel'
+import { backgroundRuleText } from './BackgroundFields'
 import {
   BatchFields,
   batchSummary,
@@ -31,6 +32,8 @@ export interface MontageCtx {
   preview: React.ReactNode
   selectedPanel: number
   onSelectPanel: (i: number) => void
+  /** A panel's own files, shown in its Panel settings. */
+  panelMedia?: (panel: number) => React.ReactNode
   onRender: (patch: Partial<RenderSettings>) => void
   onPanel: (i: number, patch: Partial<PanelConfig>) => void
   onReroll: () => void
@@ -74,13 +77,15 @@ function effectsSummary(p: Project): string {
       for (const c of pa.clips) if (c.effects) own++
     }
   }
-  return `Filters: ${filterRuleText(fx.filter)} · Transitions: ${transitionRuleText(fx.transition)}${own ? ` · ${own.toLocaleString()} local override${own === 1 ? '' : 's'}` : ''}`
+  const bg = fx.background?.mode === 'override' ? `Background: ${backgroundRuleText(fx.background, p)} · ` : ''
+  return `${bg}Filters: ${filterRuleText(fx.filter)} · Transitions: ${transitionRuleText(fx.transition)}${own ? ` · ${own.toLocaleString()} local override${own === 1 ? '' : 's'}` : ''}`
 }
 
 const MUSIC_NOTE = /^Music is|The end will be silent/
 const PANEL_NOTE = /won't play|will be black/
 
-export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
+/** `advanced`: laid out by Advanced Mode (offers the Advanced-only frame rates). */
+export function montageSections(ctx: MontageCtx, advanced = false): Record<string, SectionDef> {
   const { project: p, timeline } = ctx
   const s = p.render
   const notes = montageNotes(timeline, s, p.media.length)
@@ -113,6 +118,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
           panels={p.panels}
           timeline={timeline}
           selected={Math.min(ctx.selectedPanel, maxPanelsShown(s) - 1)}
+          mediaList={ctx.panelMedia?.(Math.min(ctx.selectedPanel, maxPanelsShown(s) - 1))}
           presets={ctx.presets}
           onSelect={ctx.onSelectPanel}
           onSettings={ctx.onRender}
@@ -168,7 +174,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Effects',
       summary: effectsSummary(p),
       warnings: transitionWarnings(p),
-      info: 'Filters, transitions and overlays repeated inside panels, for the whole montage, one scene, or one panel in a scene. Single clips are set in Clips. The narrowest setting wins; badges show where each one comes from.',
+      info: 'The background behind the panels, filters, transitions and overlays repeated inside panels, for the whole montage, one scene, or one panel in a scene. Single clips are set in Clips. The narrowest setting wins; badges show where each one comes from.',
       body: <EffectsPanel project={p} saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: false }
     },
@@ -185,7 +191,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Export settings',
       summary: outputSummary(s),
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
-      body: <OutputFields settings={s} onChange={ctx.onRender} />,
+      body: <OutputFields settings={s} onChange={ctx.onRender} advanced={advanced} />,
       open: { quick: true, advanced: true }
     },
     sound: {
@@ -199,7 +205,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
     clips: {
       id: 'clips',
       title: 'Clips',
-      summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline',
+      summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline or the preview',
       info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
       body: <ClipInspector saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
       open: { quick: false, advanced: true }
@@ -218,7 +224,7 @@ export function montageSections(ctx: MontageCtx): Record<string, SectionDef> {
       title: 'Titles & text',
       summary: textsSummary(p),
       warnings: textWarnings(p),
-      info: 'Titles over the montage, title cards inserted as scenes of their own (the montage gets longer), and scripts or subtitles shown block by block. Fonts can be installed ones or imported files.',
+      info: 'Titles over the montage, scenes of their own (intros, outros, breaks, title cards and empty scenes; the montage gets longer), and scripts or subtitles shown block by block. Fonts can be installed ones or imported files.',
       body: <TextPanel project={p} presets={ctx.textPresets} onPresets={ctx.onTextPresets} />,
       open: { quick: false, advanced: false }
     },

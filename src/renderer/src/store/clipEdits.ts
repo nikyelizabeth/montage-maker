@@ -1,11 +1,14 @@
-import type { Draft } from 'immer'
+import { castDraft, type Draft } from 'immer'
 import {
   allRefs,
   duplicateClips,
+  fillPanel,
+  insertClips,
   locate,
   moveClips,
   refKey,
   removeClips,
+  replaceClipSource,
   setClipDuration,
   setClipFields,
   settleEdits,
@@ -16,6 +19,7 @@ import {
   type MoveTarget
 } from '../../../shared/montage/edit'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
+import type { DropPlan } from '../../../shared/montage/panelDrop'
 import type { MediaItem, Project } from '../../../shared/types'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
@@ -55,6 +59,55 @@ export function scopeRefs(scope: Scope, project: Project = store.getState().proj
   if (!focus) return []
   if (scope === 'scene') return allRefs(a, (s) => s.id === focus[0])
   return allRefs(a, (s, p) => s.id === focus[0] && p.id === focus[1])
+}
+
+/** Puts another project item into one clip, keeping its timing (one undo step). */
+export function replaceClipMedia(r: ClipRef, item: MediaItem): void {
+  const at = locate(store.getState().project.arrangement, r)
+  if (!at || at.clip.sourceId === item.id) return
+  editClips(`Replace media with ${item.title || item.name}`, (a) => {
+    replaceClipSource(a as Arrangement, r, item)
+  })
+  setSelection([refKey(r)], refKey(r))
+}
+
+/** Fills a panel's black end with an item (one undo step); selects the new clip. */
+export function fillEmptyPanel(scene: string, panel: string, item: MediaItem): void {
+  let made: ClipRef | null = null
+  editClips(`Add ${item.title || item.name} to an empty panel`, (a) => {
+    made = fillPanel(a as Arrangement, scene, panel, item)
+  })
+  if (made) setSelection([refKey(made)], refKey(made))
+}
+
+/**
+ * Carries out a drop on a preview panel (spec §22) as one undo step: `added` (Library items new to
+ * the project) join the project's media, then the clip is replaced (with the first item), the items
+ * are inserted before it, or the panel's black end is filled. Selects the changed or new clips.
+ */
+export function dropOnPanel(plan: DropPlan, items: MediaItem[], lengths: number[], added: MediaItem[] = []): ClipRef[] {
+  if (!plan.op || !items.length) return []
+  const first = items[0]
+  const name = first.title || first.name
+  const label =
+    plan.op === 'replace' ? `Replace media with ${name} (dropped)` : plan.op === 'insert' ? `Insert ${items.length > 1 ? plural(items.length, 'item') : name} (dropped)` : `Add ${name} to an empty panel (dropped)`
+  let out: ClipRef[] = []
+  store.edit(label, (d) => {
+    const a = d.arrangement as Arrangement
+    if (plan.op === 'replace' && plan.clip) {
+      const r = { scene: plan.scene, panel: plan.lane, clip: plan.clip }
+      if (replaceClipSource(a, r, first)) out = [r]
+    } else if (plan.op === 'insert') out = insertClips(a, plan.scene, plan.lane, plan.clip, items.map((item, i) => ({ item, seconds: lengths[i] ?? 0 })), d.render.fps)
+    else {
+      const made = fillPanel(a, plan.scene, plan.lane, first)
+      out = made ? [made] : []
+    }
+    if (!out.length) return
+    if (added.length) d.media = castDraft(store.getState().project.media.concat(added))
+    settleEdits(a, d.render.fps)
+  })
+  if (out.length) setSelection(out.map(refKey), refKey(out[0]))
+  return out
 }
 
 export function removeSelected(): void {

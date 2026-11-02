@@ -1,5 +1,6 @@
 import type { AudioTrack, Eq, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 import type { EffectScopes, EffectState, FilterStep } from './effects'
+import type { BgItem } from './background'
 import type { DynamicLook } from './filters'
 
 /**
@@ -10,7 +11,8 @@ import type { DynamicLook } from './filters'
 export type LayoutRef =
   | { kind: 'auto-grid'; count: Layout }
   | { kind: 'grid'; cols: number; rows: number }
-  | { kind: 'custom'; rects: Rect[]; design?: Design; template?: string }
+  | { kind: 'custom'; rects: Rect[]; design?: Design; template?: string; base?: LayoutRef }
+// `base`: set on a scene's layout edited in the preview (spec §22): the layout it started as, for Reset.
 
 /** Normalized rectangle: 0..1 of the output frame. */
 export interface Rect {
@@ -127,14 +129,34 @@ export interface Scene {
   frameLook?: FilterStep[]
   /** Effect settings of this scene (overrides of the project's). */
   effects?: EffectScopes
-  /** An inserted title card: no panels, a plain background, and texts that belong to the scene. */
+  /**
+   * A scene the user inserted (intro, outro, break; read it through `isInserted`). The persisted
+   * marker keeps its old name so 1.2 keeps such scenes in place and shows their colour.
+   */
   card?: TitleCard
+  /** The length was set by hand (stretched): a single scene no longer follows its longest lane. */
+  fixed?: boolean
+  /** Resolved only (`effectiveArrangement`): the background items of this scene, in time order. */
+  bg?: BgItem[]
 }
 
 export interface TitleCard {
-  /** #rrggbb background. */
+  /** #rrggbb background: the scene's colour, and the fallback older versions show. */
   color: string
+  /** What the scene was made as (labels and help). */
+  template?: 'intro' | 'outro' | 'break'
+  /**
+   * Shows the montage background when the scene has no background of its own (scenes added from
+   * this build on; title cards made before keep their colour). Without a montage background, or in
+   * builds that don't read it, the scene shows `color`.
+   */
+  inherit?: boolean
+  /** Phase E: a scene the app owns (kept and preserved; nothing reads it yet). */
+  owner?: { by: 'app'; entitlement: string; lock: ('remove' | 'move' | 'edit')[] }
 }
+
+/** Whether a scene was inserted by the user (intro, outro, break) rather than generated. */
+export const isInserted = (s: Scene): boolean => !!s.card
 
 /** The resolved montage: what plays where and when. Saved so reopening never reshuffles. */
 export interface Arrangement {
@@ -158,7 +180,12 @@ export interface Arrangement {
   texts?: TextScript[]
   /** Saved random and cycle picks of effects. Kept when the arrangement is regenerated. */
   fx?: EffectState
+  /** What panels show when a scene is stretched past their clips (unset: 'more'). Kept when the arrangement is regenerated. */
+  stretchFill?: StretchFill
 }
+
+/** Stretched scenes: more media from the panel's sources, its own clips again, its last picture held, or the background. */
+export type StretchFill = 'more' | 'loop' | 'hold' | 'black'
 
 export type TextAlign = 'left' | 'center' | 'right'
 
@@ -233,6 +260,73 @@ export interface TextScript {
   style: TextStyle
   locked?: boolean
   hidden?: boolean
+  /**
+   * When it appears, for texts on the whole montage (not tied to a `scene`). Unset: once, at
+   * `start`, for `span` (as before). Appearances are worked out from the rule, never stored.
+   */
+  schedule?: TextSchedule
+  /**
+   * Each block scrolls through its box during its showing: 'up' (credits) from below the box to
+   * above it, 'left' (a ticker, on one line) from the right edge to past the left one.
+   */
+  scroll?: 'up' | 'left'
+  /** The text as pasted or opened, before it was split into blocks (kept so it can be split again). */
+  source?: string
+  /**
+   * Fits the blocks to a time range or to scenes, worked out again whenever the montage changes
+   * (texts on the whole montage, without a repeat rule). Blocks with their own `duration` keep it.
+   */
+  fit?: TextFit
+}
+
+/** 'range': the blocks share the range (by text length unless 'equal'); 'scenes': spread over the original scenes in the range. */
+export interface TextFit {
+  mode: 'range' | 'scenes'
+  /** Montage seconds; unset: the start / the end of the montage. */
+  from?: number
+  to?: number
+  weight?: 'length' | 'equal'
+}
+
+/**
+ * A repeat rule. 'once': one appearance (at `atScene`, else at `from` + `offset`); 'scenes': at the
+ * start of every `every`-th original scene (title cards never count); 'seconds': every `every`
+ * seconds; 'continuous': the script loops through the range; 'whole': it stays up through the range.
+ * A panel text (no `scene`) shows only in scenes that have its panel number and is hidden elsewhere.
+ */
+export interface TextSchedule {
+  mode: 'once' | 'scenes' | 'seconds' | 'continuous' | 'whole'
+  every?: number
+  /** Range in montage seconds; unset: the start / the end of the montage. */
+  from?: number
+  to?: number
+  /** Before the first appearance: seconds after `from`, or original scenes skipped ('scenes'). */
+  offset?: number
+  /** Original scene a 'once' text appears at (its id). */
+  atScene?: string
+  /** Seconds each appearance lasts (the last block stays up to fill it); unset: one play of the script. */
+  duration?: number
+  /** 'seconds' only. 'start' (default): `every` is measured start to start; 'gap': from the end of one appearance to the next. */
+  measure?: 'start' | 'gap'
+  /** Most appearances; unset: as many as fit. */
+  count?: number
+  /** 'trim' (default): an appearance ends where the next begins; 'allow': they may overlap. */
+  overlap?: 'trim' | 'allow'
+  /** Per-appearance changes, keyed by the appearance's stable id (see `scheduleOccurrences`). */
+  overrides?: Record<string, OccurrenceOverride>
+}
+
+/** Changes to one appearance of a repeating text. */
+export interface OccurrenceOverride {
+  skip?: boolean
+  /** Seconds it moves (later when positive). */
+  shift?: number
+  /** Seconds it lasts instead of the rule's. */
+  duration?: number
+  /** Its own box (0..1 of the frame or panel). */
+  box?: { x: number; y: number; w: number; h: number }
+  /** Its own text, by block id. */
+  text?: Record<string, string>
 }
 
 export type ShapeType = 'rect' | 'ellipse' | 'triangle' | 'line' | 'arrow'

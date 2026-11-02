@@ -1,6 +1,6 @@
 import { drawPreset } from '../../../shared/montage/overlayPresets'
 import type { OverlayJob, TextJob, TextJobResult } from '../../../shared/types'
-import { drawTextBlock } from './draw'
+import { drawScrollBlock, drawTextBlock } from './draw'
 import { addFontFace, fontAvailable } from './fonts'
 
 /**
@@ -39,10 +39,14 @@ export function startTextWorker(): void {
       if (missing.length) return reply({ missing })
       const images: { key: string; png: Uint8Array }[] = []
       for (const it of job.items) {
-        const c = document.createElement('canvas')
-        c.width = it.w
-        c.height = it.h
-        drawTextBlock(c.getContext('2d')!, it.text, it.style, it.w, it.h, it.scale)
+        let c: HTMLCanvasElement
+        if (it.scroll) c = drawScrollBlock(it.text, it.style, it.w, it.h, it.scale, it.scroll)
+        else {
+          c = document.createElement('canvas')
+          c.width = it.w
+          c.height = it.h
+          drawTextBlock(c.getContext('2d')!, it.text, it.style, it.w, it.h, it.scale)
+        }
         const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
         if (!blob) throw new Error('A text image could not be made.')
         images.push({ key: it.key, png: new Uint8Array(await blob.arrayBuffer()) })

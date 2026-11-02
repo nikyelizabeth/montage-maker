@@ -4,6 +4,8 @@ import type { Arrangement, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
+import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
+import type { Scoped } from './effects'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -237,7 +239,9 @@ export function isLegacyMix(project: Pick<Project, 'audio' | 'render' | 'panels'
     !m.normalize &&
     !(m.autoCrossfade > 0) &&
     project.audio.every((t) => !t.gain && !t.mute && !t.eq) &&
-    !a.layers?.some((l) => l.sound && !l.hidden)
+    !a.layers?.some((l) => l.sound && !l.hidden) &&
+    // (Background sound or its solo needs the full mix.)
+    !backgroundSoundOn(project.render, a)
   )
 }
 
@@ -275,7 +279,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
   const mix = audioMix(s)
   const total = outputDuration(a, F)
   const endFade = Math.min(s.audioFadeOut, total / 2)
-  const anySolo = mix.musicSolo || project.panels.some((p) => p?.solo)
+  // The Backgrounds solo counts only while its strip is shown (some background plays its sound).
+  const anySolo = mix.musicSolo || (!!mix.bgSolo && backgroundSoundOn(s, a)) || project.panels.some((p) => p?.solo)
   const withEnd = (at: number, duration: number, fades: Fade[]): Fade[] =>
     endFade > 0 && at + duration > total - endFade ? [...fades, { type: 'out', start: total - endFade - at, length: endFade }] : fades
   const events: AudioEvent[] = []
@@ -397,9 +402,104 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
     })
   }
 
+  // Background videos whose rule plays their sound (muted unless `sound`; another channel's solo silences them).
+  if (!mix.bgMute && (!anySolo || mix.bgSolo)) events.push(...backgroundEvents(project, a, withEnd))
+
   // Overlay videos with their sound switched on (silent by default; any solo silences them).
   if (!anySolo) events.push(...overlayEvents(project, a, withEnd))
   return events.sort((x, y) => x.at - y.at)
+}
+
+/** Whether any background rule (project or scene) plays its sound. */
+export function backgroundSoundOn(s: Pick<Project['render'], 'effects'>, a: Arrangement): boolean {
+  const on = (r: Scoped<BackgroundRule> | undefined | null): boolean => !!r && r.mode !== 'off' && !!r.value?.sound
+  return on(s.effects?.background) || a.scenes.some((sc) => on(sc.effects?.background))
+}
+
+/**
+ * The sound of background videos (D2 plan §2.2), on one channel 'background'. Only items the export
+ * draws (`bgCoversScene`) and whose deciding rule has `sound`; source time as the picture
+ * (`bgSourceTime`): loops, silence after a trimmed end and while frozen. Transitions between items
+ * fade like clip joins (within each item); scene transitions fade like panel sound. A video that
+ * continues across a cut is one event.
+ */
+function backgroundEvents(project: Pick<Project, 'render' | 'layerMedia'>, a: Arrangement, withEnd: (at: number, d: number, f: Fade[]) => Fade[]): AudioEvent[] {
+  const s = project.render
+  if (!backgroundSoundOn(s, a)) return []
+  const F = s.fps
+  const mix = audioMix(s)
+  const items = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))
+  const projectRule = s.effects?.background
+  const groupDb = (mix.bgGain ?? 0) + eqOutputDb(mix.bgEq)
+  const eq = activeBands(mix.bgEq)
+  const sceneTrims = trimsOf(sceneJoins(a, F, CUT).joins)
+  const out: AudioEvent[] = []
+  /** Unlooped source seconds where the last event ends, to join a video continuing across a cut. */
+  let lastEnd: { e: AudioEvent; src: number; natural: number; end: BgItem['end'] } | null = null
+  a.scenes.forEach((scene, si) => {
+    const list = scene.bg
+    if (!list?.length || !bgCoversScene(scene, F)) return
+    const rule = bgRuleOf(scene, projectRule)
+    if (!rule?.sound) return
+    const gain = dbToGain((rule.gain ?? 0) + groupDb)
+    if (gain <= 0) return
+    const { f0: sf0, f1: sf1 } = sceneFrames(scene, F)
+    const st = sceneTrims(si)
+    const trims = trimsOf(bgJoins(list, F))
+    list.forEach((it, i) => {
+      const m = it.source?.kind === 'media' ? items.get(it.source.sourceId) : undefined
+      if (!m || m.kind !== 'video' || m.hasAudio === false || m.missing) return
+      const natural = m.naturalDuration ?? 0
+      if (natural <= 0) return
+      const at = it.f0 / F
+      const span = (it.f1 - it.f0) / F
+      // Silence once a trimmed or frozen video has ended.
+      const duration = it.end === 'loop' ? span : Math.min(span, natural - it.inPoint)
+      if (duration <= 1e-4) return
+      const fades: Fade[] = []
+      const { head, tail } = trims(i)
+      if (head > 0) fades.push({ type: 'in', start: 0, length: head / F })
+      if (tail > 0 && duration === span) fades.push({ type: 'out', start: span - tail / F, length: tail / F })
+      if (st.head > 0 && it.f0 === sf0) fades.push({ type: 'in', start: 0, length: st.head / F })
+      if (st.tail > 0 && it.f1 === sf1 && duration === span) fades.push({ type: 'out', start: (sf1 - st.tail - it.f0) / F, length: st.tail / F })
+      const prev = lastEnd
+      if (
+        prev &&
+        !fades.some((f) => f.type === 'in') &&
+        prev.e.path === m.path &&
+        prev.e.gain === gain &&
+        prev.end === it.end &&
+        Math.abs(prev.e.at + prev.e.duration - at) < 1e-6 &&
+        Math.abs(prev.src - it.inPoint) < 1e-6 &&
+        !prev.e.fades.some((f) => f.type === 'out')
+      ) {
+        // The same video playing on across a scene cut: one event, so the preview doesn't restart it.
+        const e = prev.e
+        e.duration += duration
+        e.fades = fades.map((f) => ({ ...f, start: f.start + (at - e.at) }))
+        if (it.end === 'loop' && natural > 0 && e.in + e.duration > natural + 1e-3) e.loop = natural
+        prev.src = it.inPoint + duration
+        prev.end = duration === span ? it.end : 'trim'
+        return
+      }
+      const e: AudioEvent = {
+        channel: 'background',
+        key: `background:${scene.id}:${it.unit}`,
+        path: m.path,
+        at,
+        in: it.end === 'loop' ? it.inPoint % natural : it.inPoint,
+        duration,
+        loop: it.end === 'loop' && (it.inPoint % natural) + duration > natural + 1e-3 ? natural : null,
+        gain,
+        fades,
+        ...(eq.length ? { eq } : {})
+      }
+      out.push(e)
+      lastEnd = { e, src: it.inPoint + duration, natural, end: duration === span ? it.end : 'trim' }
+    })
+  })
+  for (const e of out) e.fades = withEnd(e.at, e.duration, e.fades)
+  return out
 }
 
 function overlayEvents(project: Pick<Project, 'render' | 'layerMedia'>, a: Arrangement, withEnd: (at: number, d: number, f: Fade[]) => Fade[]): AudioEvent[] {

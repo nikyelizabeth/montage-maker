@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult } from '../../../shared/types'
+import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
+import { ProfileAvatar } from './HomePage'
 
 interface Props {
   state: SecurityState
 }
 
+interface ScreenProps extends Props {
+  /** The signed-in user's display name. */
+  name: string
+  /** "Switch user / home": back to the home page (still locked). */
+  onHome: () => void
+}
+
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
 
 type BackupMethod = Exclude<UnlockMethod, 'primary'>
-const BACKUP_LABELS: Record<BackupMethod, string> = {
-  recovery: 'Recovery key',
-  questions: 'Security questions',
-  master: 'Master password'
-}
-
-const BACKUP_TIPS: Record<BackupMethod, string> = {
-  recovery: 'Unlock with the app recovery key you saved (not a protected-folder or project key)',
-  questions: 'Unlock by answering your security questions. Wrong answers count against the retry limit',
-  master: 'Unlock with your master password. It works even after a lockout'
-}
 
 const WIPE_WORDS = {
   appData: 'your app data (settings, library and projects) will be erased',
@@ -43,47 +41,97 @@ function useCountdown(): [number, (s: number) => void] {
   return [left, setLeft]
 }
 
-export function LockScreen({ state }: Props): React.JSX.Element {
+export function LockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   if (state.needsNewSecret) return <ResetScreen state={state} />
-  return <UnlockScreen state={state} />
+  return <UnlockScreen state={state} name={name} onHome={onHome} />
 }
 
-function UnlockScreen({ state }: Props): React.JSX.Element {
-  const [forgot, setForgot] = useState(state.lockedOut)
+/** The unlock screen for the signed-in user: their primary method, or another one they choose. */
+function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
+  const methods = signInMethods(state)
+  const [method, setMethod] = useState<SignInMethod | null>(methods[0] ?? null)
+  const [choosing, setChoosing] = useState(false)
+  const key = methods.join(',')
+  // A lockout (or a method removed elsewhere) leaves only the methods that still work.
   useEffect(() => {
-    if (state.lockedOut) setForgot(true)
-  }, [state.lockedOut])
-
-  const methods = (['recovery', 'questions', 'master'] as BackupMethod[]).filter((m) =>
-    m === 'recovery' ? state.hasRecoveryKey : m === 'master' ? state.hasMaster : !state.lockedOut && state.questions.length > 0
-  )
+    if (!method || !methods.includes(method)) setMethod(methods[0] ?? null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, method])
 
   return (
     <div className="lock-screen">
-      <div className="lock-box">
-        <div className="lock-icon">🔒</div>
-        <div className="brand">Montage Maker</div>
+      <div className="lock-box" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
+        <div className="brand small-brand">Montage Maker</div>
+        <ProfileAvatar name={name} size="large" />
+        <div className="lock-name">{name}</div>
         {state.lockedOut && (
           <div className="lock-banner">
             Too many wrong attempts. Unlock with your master password or recovery key.
           </div>
         )}
-        {forgot ? (
-          <ForgotPanel methods={methods} questions={state.questions} />
-        ) : (
+        {choosing ? (
+          <MethodChooser
+            methods={methods}
+            current={method}
+            onPick={(m) => {
+              setMethod(m)
+              setChoosing(false)
+            }}
+          />
+        ) : !method ? (
+          <p className="muted forgot-empty">
+            No recovery options were set up. Montage Maker can't be unlocked without the PIN or password.
+          </p>
+        ) : method === 'pin' || method === 'password' ? (
           <PrimaryUnlock state={state} />
+        ) : method === 'master' ? (
+          <MasterForm />
+        ) : method === 'recovery' ? (
+          <RecoveryForm />
+        ) : (
+          <QuestionsForm prompts={state.questions} />
         )}
-        {!state.lockedOut && (
-          <button
-            className="link"
-            title={forgot ? 'Go back to entering your PIN or password' : 'Unlock with a recovery key, master password or security questions instead'}
-            onClick={() => setForgot((f) => !f)}
-          >
-            {forgot ? `Back to ${state.mode === 'pin' ? 'PIN' : 'password'}` : `Forgot ${state.mode === 'pin' ? 'PIN' : 'password'}?`}
+        <div className="lock-links">
+          {choosing ? (
+            <button className="link" title="Go back without changing how you sign in" onClick={() => setChoosing(false)}>
+              Back
+            </button>
+          ) : (
+            methods.length > 1 && (
+              <button
+                className="link"
+                data-action="other-way"
+                title="Use your PIN, password, master password, recovery key or security questions instead (only the ones you set up)"
+                onClick={() => setChoosing(true)}
+              >
+                Sign in a different way
+              </button>
+            )
+          )}
+          <button className="link" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
+            Switch user / home
           </button>
-        )}
+        </div>
       </div>
     </div>
+  )
+}
+
+function MethodChooser({ methods, current, onPick }: { methods: SignInMethod[]; current: SignInMethod | null; onPick: (m: SignInMethod) => void }): React.JSX.Element {
+  return (
+    <>
+      <p className="muted lock-ask">Choose how to sign in</p>
+      <ul className="signin-methods" aria-label="Ways to sign in">
+        {methods.map((m, i) => (
+          <li key={m}>
+            <button autoFocus={i === 0} data-method={m} aria-current={m === current ? 'true' : undefined} onClick={() => onPick(m)}>
+              <span>{SIGN_IN_LABELS[m]}</span>
+              <span className="small">{SIGN_IN_TIPS[m]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -212,38 +260,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
   )
 }
 
-function ForgotPanel({ methods, questions }: { methods: BackupMethod[]; questions: string[] }): React.JSX.Element {
-  const [tab, setTab] = useState<BackupMethod | null>(methods[0] ?? null)
-  useEffect(() => {
-    if (!tab || !methods.includes(tab)) setTab(methods[0] ?? null)
-  }, [methods, tab])
-
-  if (!tab) {
-    return (
-      <p className="muted forgot-empty">
-        No recovery options were set up. Montage Maker can't be unlocked without the PIN or password.
-      </p>
-    )
-  }
-  return (
-    <div className="forgot">
-      {methods.length > 1 && (
-        <div className="segmented">
-          {methods.map((m) => (
-            <button key={m} className={tab === m ? 'active' : ''} title={BACKUP_TIPS[m]} onClick={() => setTab(m)}>
-              {BACKUP_LABELS[m]}
-            </button>
-          ))}
-        </div>
-      )}
-      {tab === 'recovery' && <RecoveryForm />}
-      {tab === 'master' && <MasterForm />}
-      {tab === 'questions' && <QuestionsForm prompts={questions} />}
-    </div>
-  )
-}
-
-/** Shared submit/error/countdown handling for the backup forms. */
+/** Shared submit/error/countdown handling for the backup forms (the attempt counting itself is in main's security.ts). */
 function useBackupUnlock(method: BackupMethod, wrong: string) {
   const [error, setError] = useState<string | null>(null)
   const [retryIn, setRetryIn] = useCountdown()
@@ -272,7 +289,7 @@ function RecoveryForm(): React.JSX.Element {
         void submit(key)
       }}
     >
-      <p className="muted">Paste the key you saved, or load the recovery key file.</p>
+      <p className="muted lock-ask">Enter your recovery key: paste the key you saved, or load the recovery key file. Afterwards you choose a new PIN or password.</p>
       <input
         autoFocus
         className="mono"
@@ -317,6 +334,9 @@ function MasterForm(): React.JSX.Element {
   const [value, setValue] = useState('')
   const { submit, message, disabled, clear } = useBackupUnlock('master', 'Wrong master password.')
   return (
+    <div>
+    <p className="muted lock-ask">Enter your master password</p>
+    <p className="hint">Afterwards you choose a new PIN or password.</p>
     <form
       className="password-row"
       onSubmit={(e) => {
@@ -346,6 +366,7 @@ function MasterForm(): React.JSX.Element {
       </button>
       <div className="lock-error full">{message}</div>
     </form>
+    </div>
   )
 }
 
@@ -363,6 +384,7 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
         void submit(answers)
       }}
     >
+      <p className="muted lock-ask">Answer your security questions. Afterwards you choose a new PIN or password.</p>
       {prompts.map((p, i) => (
         <label key={i} className="field">
           <span>{p}</span>

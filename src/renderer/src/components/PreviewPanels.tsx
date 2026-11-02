@@ -1,0 +1,626 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { effectiveArrangement } from '../../../shared/montage/effects'
+import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
+import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
+import { planDrop, type DropPlan } from '../../../shared/montage/panelDrop'
+import { insertedLabel } from '../../../shared/montage/scenes'
+import type { AssetView } from '../../../shared/library'
+import { itemDuration } from '../../../shared/timeline'
+import { displayTitle } from '../../../shared/titles'
+import type { MediaItem, Project } from '../../../shared/types'
+import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/textPlace'
+import { activePreview } from '../preview/active'
+import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
+import { useAdvancedMode } from '../store/editorMode'
+import { assetToMedia, useLibrary } from '../store/library'
+import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { useFraming } from './Framing'
+import { useLayoutEdit } from './LayoutEdit'
+import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
+import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
+
+/** Something drawn over the panels at a point (an overlay layer or a text), top first. */
+export interface Cover {
+  id: string
+  name: string
+  kind: 'layer' | 'text'
+}
+
+/** One thing a preview click can select, top first. */
+type Pick = { kind: 'cover'; cover: Cover } | { kind: 'clip'; hit: PanelHit; clip: number }
+
+interface Card {
+  /** Output frame and point of the click (for "select underneath" on a repeated click). */
+  frame: number
+  fx: number
+  fy: number
+  picks: Pick[]
+  /** Index into `picks` of what is selected. */
+  at: number
+  /** The panels under the point (one, or two inside a scene transition). */
+  hits: PanelHit[]
+}
+
+export interface PanelActions {
+  /** Shows the Layout and panels settings of a panel (index in the recipe). */
+  onPanelSettings?: (index: number) => void
+  /** Opens "Add files to panel N…" for a panel (index in the recipe). */
+  onAddToPanel?: (index: number) => void
+  /** Why a project item can't be put into a clip right now (missing, locked), or null. */
+  mediaProblem?: (m: MediaItem) => string | null
+  /** Leaves focus mode before opening a settings section. */
+  onLeaveFocus?: () => void
+}
+
+const SAME_SPOT = 0.006
+const LIST_MAX = 150
+
+/** Opens a settings section (expanding it if collapsed) and scrolls it, or `inner` inside it, into view. */
+export function openSection(id: string, inner?: string): boolean {
+  const sec = document.querySelector<HTMLElement>(`[data-section="${id}"]`)
+  if (!sec) return false
+  if (sec.classList.contains('closed')) sec.querySelector<HTMLButtonElement>('.section-toggle')?.click()
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const el = (inner && sec.querySelector<HTMLElement>(inner)) || sec
+      el.scrollIntoView({ block: 'nearest' })
+    })
+  )
+  return true
+}
+
+const sceneName = (p: Project, index: number): string => {
+  const scenes = p.arrangement.scenes
+  const s = scenes[index]
+  if (s?.card) return insertedLabel(s)
+  const n = scenes.slice(0, index + 1).filter((x) => !x.card).length
+  return scenes.filter((x) => !x.card).length > 1 ? `Scene ${n}` : 'The montage'
+}
+
+const pct = (r: PxRect, W: number, H: number): React.CSSProperties => ({
+  left: `${(r.x / W) * 100}%`,
+  top: `${(r.y / H) * 100}%`,
+  width: `${(r.w / W) * 100}%`,
+  height: `${(r.h / H) * 100}%`
+})
+
+const roleLabel = { only: '', outgoing: 'Outgoing', incoming: 'Incoming' } as const
+
+/**
+ * Selecting clips by clicking the preview (spec §20). Clicking a panel selects the clip it shows at
+ * the playhead without moving the playhead or changing anything; texts and overlays drawn over the
+ * point come first, and clicking the same spot again (or Alt+click) selects what lies underneath.
+ * A card under the transport names the scope of each action. Arrow keys over the preview move to
+ * the neighbouring panel, Enter shows the card, Esc closes it.
+ */
+export function usePreviewPanels(p: Project, time: number, actions: PanelActions) {
+  const sel = useSelection()
+  const layerSel = useLayerSelection()
+  const [card, setCard] = useState<Card | null>(null)
+  const [replacing, setReplacing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  // A drag of media over the picture: the panel it would go into and what the drop does (spec §22).
+  const [dropping, setDropping] = useState<{ label: string; ok: boolean; rect: PxRect | null } | null>(null)
+  const lib = useLibrary()
+  useEffect(() => {
+    if (!dropping) return
+    // A drag cancelled over the picture (Esc) or ended anywhere: the note goes.
+    const clear = (): void => setDropping(null)
+    document.addEventListener('dragend', clear)
+    return () => document.removeEventListener('dragend', clear)
+  }, [dropping])
+  const last = useRef<Card | null>(null)
+  last.current = card
+  const fps = p.render.fps
+  const [W, H] = parseResolution(p.render.resolution)
+  const gutter = gutterPx(p.render, W, H)
+  const F = Math.floor(time * fps + 1e-6)
+  const media = useMemo(() => new Map(p.media.map((m) => [m.id, m])), [p.media])
+  const framing = useFraming(p, F, media, actions.mediaProblem)
+  const layoutEdit = useLayoutEdit(p, F)
+  // Framing and scene-layout editing are Advanced Mode tools (spec §23).
+  const advanced = useAdvancedMode()
+
+  // Outline of the selected clips' panels (only while they're on screen; a few at most).
+  const keys = sel.keys
+  const outlined = useMemo(() => {
+    if (!keys.size || keys.size > 64) return []
+    const a = p.arrangement
+    return [...keys].flatMap((k) => {
+      const c = clipCells(a, k)
+      if (!c) return []
+      const scene = a.scenes[c.sceneIndex]
+      const rects = panelRects(scene.layout, W, H, gutter)
+      return [{ ...c, rects: c.cells.map((i) => rects[i]).filter(Boolean) }]
+    })
+  }, [keys, p.arrangement, W, H, gutter])
+
+  const choose = (c: Card, at: number): void => {
+    const pk = c.picks[at]
+    if (!pk) return
+    if (pk.kind === 'cover') {
+      selectLayer(pk.cover.id)
+      clearSelection()
+    } else {
+      const clip = pk.hit.clips[pk.clip]
+      selectLayer(null)
+      if (clip) setSelection([clip.key], clip.key)
+      else clearSelection()
+    }
+    setNote(null)
+    setReplacing(false)
+    setCard({ ...c, at })
+  }
+
+  const picksFor = (hits: PanelHit[], covers: Cover[]): Pick[] => {
+    const out: Pick[] = covers.map((cover) => ({ kind: 'cover', cover }))
+    for (const hit of hits) {
+      if (!hit.clips.length) out.push({ kind: 'clip', hit, clip: -1 })
+      // The side being drawn as the main picture first.
+      const order = hit.clips.map((_, i) => i).sort((x, y) => (x === hit.active ? -1 : y === hit.active ? 1 : x - y))
+      for (const i of order) out.push({ kind: 'clip', hit, clip: i })
+    }
+    return out
+  }
+
+  /** A click at (fx, fy), 0..1 of the picture, with what covers that point (top first). */
+  const onPoint = (fx: number, fy: number, covers: Cover[], e: { altKey: boolean }): void => {
+    const hits = hitPanels(effectiveArrangement(p), fps, W, H, gutter, F, fx * W, fy * H)
+    const picks = picksFor(hits, covers)
+    if (!picks.length) {
+      setCard(null)
+      return
+    }
+    const prev = last.current
+    const again = prev && prev.frame === F && Math.abs(prev.fx - fx) < SAME_SPOT && Math.abs(prev.fy - fy) < SAME_SPOT
+    let at = 0
+    if (again) at = (prev.at + 1) % picks.length
+    else if (e.altKey) at = Math.max(0, picks.findIndex((x) => x.kind === 'clip'))
+    choose({ frame: F, fx, fy, picks, at, hits }, at)
+  }
+
+  /**
+   * A double-click on the picture with nothing drawn over the point: framing mode for the clip the
+   * panel shows there (spec §22).
+   */
+  const onDoublePoint = (fx: number, fy: number): void => {
+    const hit = hitPanels(effectiveArrangement(p), fps, W, H, gutter, F, fx * W, fy * H)[0]
+    if (!advanced || !hit || !hit.clips.length) return
+    if (framing.start(hit, Math.max(0, hit.active))) setCard(null)
+  }
+
+  /**
+   * Makes a text at the playhead (spec §21): in the panel under (fx, fy) when `scope` is 'panel' and
+   * a panel is there, else over the whole frame; a box of the default size centred on the point, or
+   * the box dragged to (tx, ty). Playback stops on the current frame first.
+   */
+  const addText = (fx: number, fy: number, scope: 'panel' | 'frame', to?: { fx: number; fy: number }): void => {
+    const eng = activePreview()
+    if (eng?.getState().playing) eng.pause()
+    const Fnow = Math.floor((eng?.now() ?? time) * fps + 1e-6)
+    const hit = scope === 'panel' ? hitPanels(effectiveArrangement(p), fps, W, H, gutter, Fnow, fx * W, fy * H)[0] : undefined
+    const panel: PreviewTextTarget | null = hit ? { target: 'panel', scene: hit.scene.id, panel: hit.panel.index } : null
+    const tf = panel ? targetFraction(p, panel) : null
+    const where: PreviewTextTarget = panel && tf ? panel : { target: 'frame' }
+    const t = tf ?? { x: 0, y: 0, w: 1, h: 1 }
+    const box = to ? boxFromDrag(fx, fy, to.fx, to.fy, t) : boxAtPoint(fx, fy, t, CLICK_BOX[where.target])
+    setCard(null)
+    clearSelection()
+    addTextInPreview(where, box, Fnow, t)
+  }
+
+  /** The panel cell the keyboard starts from: the card's, else the selected clip's at the playhead. */
+  const currentCell = (): { sceneIndex: number; cell: number } | null => {
+    const pk = card?.picks.find((x) => x.kind === 'clip') as Extract<Pick, { kind: 'clip' }> | undefined
+    if (pk) return { sceneIndex: pk.hit.sceneIndex, cell: pk.hit.cell }
+    const k = getSelection().anchor ?? [...getSelection().keys][0]
+    const c = k ? clipCells(p.arrangement, k) : null
+    return c && time >= c.from && time < c.to ? { sceneIndex: c.sceneIndex, cell: c.cells[0] } : null
+  }
+
+  const openCell = (sceneIndex: number, cell: number): void => {
+    const a = effectiveArrangement(p)
+    const s = scenesAt(a, fps, F).find((x) => x.index === sceneIndex)
+    const scene = a.scenes[sceneIndex]
+    if (!s || !scene?.panels[cell]) return
+    const rect = panelRects(scene.layout, W, H, gutter)[cell]
+    const hit: PanelHit = { scene, sceneIndex, cell, panel: scene.panels[cell], rect, sceneRole: s.role, ...panelShows(scene, cell, s.local, fps) }
+    const picks = picksFor([hit], [])
+    choose({ frame: F, fx: (rect.x + rect.w / 2) / W, fy: (rect.y + rect.h / 2) / H, picks, at: 0, hits: [hit] }, 0)
+  }
+
+  const onKey = (e: React.KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft']
+    const a = effectiveArrangement(p)
+    if (dir) {
+      const on = scenesAt(a, fps, F)[0]
+      if (!on || !a.scenes[on.index].panels.length) return
+      const cur = currentCell()
+      const from = cur && cur.sceneIndex === on.index ? cur.cell : -1
+      const rects = panelRects(a.scenes[on.index].layout, W, H, gutter).slice(0, a.scenes[on.index].panels.length)
+      const next = from < 0 ? 0 : neighbourCell(rects, from, dir)
+      if (next >= 0) openCell(on.index, next)
+    } else if (e.key === 'Enter') {
+      const cur = currentCell()
+      if (cur) openCell(cur.sceneIndex, cur.cell)
+      else if (scenesAt(a, fps, F)[0] && a.scenes[scenesAt(a, fps, F)[0].index].panels.length) openCell(scenesAt(a, fps, F)[0].index, 0)
+      else return
+    } else if (e.key === 'Escape' && card) setCard(null)
+    else return
+    e.preventDefault()
+  }
+
+  // The card closes when the selection moves to something it doesn't offer, or its scene is gone.
+  const pick = card?.picks[card.at]
+  const cardLive =
+    !!card &&
+    !!pick &&
+    card.hits.every((h) => p.arrangement.scenes.some((s) => s.id === h.scene.id)) &&
+    (pick.kind === 'cover' ? layerSel === pick.cover.id : pick.clip < 0 ? !sel.keys.size : sel.keys.has(pick.hit.clips[pick.clip]?.key ?? ''))
+
+  /**
+   * The items a drag carries, as project items: Library items become new project items (or the
+   * project's existing item for them). Locked, missing and sound-only items are left out and counted.
+   */
+  const resolveDrag = (pl: DragPayload): { items: MediaItem[]; added: MediaItem[]; assets: AssetView[]; skipped: number; why: string | null } => {
+    const items: MediaItem[] = []
+    const added: MediaItem[] = []
+    const assets: AssetView[] = []
+    let skipped = 0
+    let why: string | null = null
+    if (pl.kind === 'media') {
+      for (const id of pl.ids) {
+        const m = media.get(id)
+        const problem = m ? (actions.mediaProblem?.(m) ?? (m.missing ? 'Missing' : null)) : 'Removed'
+        if (!m || problem) {
+          skipped++
+          why ??= problem
+        } else items.push(m)
+      }
+      return { items, added, assets, skipped, why: why && `Can't be used here: ${why.toLowerCase()}` }
+    }
+    const byId = new Map((lib?.assets ?? []).map((a) => [a.id, a]))
+    for (const id of pl.ids) {
+      const a = byId.get(id)
+      const known = a?.src ? p.media.find((m) => m.assetId === a.id && m.path === a.src) : undefined
+      const m = known ?? (a ? assetToMedia(a) : null)
+      if (!a || !m || (known && actions.mediaProblem?.(known))) {
+        skipped++
+        continue
+      }
+      items.push(m)
+      assets.push(a)
+      if (!known) added.push(m)
+    }
+    // The Library's own message for items that can't go into a project.
+    return { items, added, assets, skipped, why: skipped ? 'Nothing there can be added (locked, or not a picture, video or sound).' : null }
+  }
+
+  /** What dropping the dragged items at a client point would do, at the frame now showing. */
+  const planAt = (e: React.DragEvent, pl: DragPayload): (DropPlan & { use: ReturnType<typeof resolveDrag>; lengths: number[] }) | null => {
+    const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.layer-handles') ?? (e.currentTarget as HTMLElement)
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const fx = (e.clientX - r.left) / r.width
+    const fy = (e.clientY - r.top) / r.height
+    const Fnow = Math.floor((activePreview()?.now() ?? time) * fps + 1e-6)
+    const hits = hitPanels(effectiveArrangement(p), fps, W, H, gutter, Fnow, fx * W, fy * H)
+    const use = resolveDrag(pl)
+    const cfg = hits[0] ? p.panels[hits[0].lane.index] : undefined
+    const lengths = use.items.map((m) => itemDuration(m, p.render, cfg))
+    const sequence = p.arrangement.scenes.filter((s) => !s.card).length > 1
+    let plan = planDrop(hits, use.items, lengths, e.shiftKey, sequence)
+    if (!use.items.length && use.why) plan = { ...plan, op: null, label: use.why }
+    else if (plan.op && use.skipped) plan = { ...plan, label: `${plan.label} (${use.skipped.toLocaleString()} left out: locked, missing or sound only)` }
+    return { ...plan, use, lengths }
+  }
+
+  const dropHandlers = {
+    onDragOver: (e: React.DragEvent): void => {
+      const pl = draggedNow(e.dataTransfer)
+      if (!pl) return
+      e.preventDefault()
+      const plan = planAt(e, pl)
+      e.dataTransfer.dropEffect = plan?.op ? 'copy' : 'none'
+      const next = plan ? { label: plan.label, ok: !!plan.op, rect: plan.hit?.rect ?? null } : null
+      const same = (a: PxRect | null, b: PxRect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)
+      setDropping((cur) => (cur && next && cur.label === next.label && cur.ok === next.ok && same(cur.rect, next.rect) ? cur : next))
+    },
+    onDragLeave: (e: React.DragEvent): void => {
+      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropping(null)
+    },
+    onDrop: (e: React.DragEvent): void => {
+      const pl = droppedItems(e.dataTransfer)
+      setDropping(null)
+      if (!pl) return
+      e.preventDefault()
+      endDrag()
+      const eng = activePreview()
+      if (eng?.getState().playing) eng.pause()
+      const plan = planAt(e, pl)
+      if (!plan?.op) return
+      const n = plan.op === 'replace' || plan.op === 'add' ? 1 : plan.use.items.length
+      const made = dropOnPanel(plan, plan.use.items.slice(0, n), plan.lengths.slice(0, n), plan.use.added.slice(0, n).filter((m) => plan.use.items.slice(0, n).includes(m)))
+      setCard(null)
+      if (!made.length) return
+      // Record the project's use of Library items, as adding them does.
+      const used = plan.use.assets.filter((_, i) => i < n)
+      if (used.length) {
+        void window.api.library.op({ op: 'touch', ids: used.map((a) => a.id) })
+        void window.api.library.prioritize(used.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
+      }
+    }
+  }
+
+  const dropView = dropping && (
+    <>
+      {dropping.rect && <div className={`panel-outline drop ${dropping.ok ? '' : 'refused'}`} style={pct(dropping.rect, W, H)} aria-hidden />}
+      <div className={`preview-drop-label ${dropping.ok ? '' : 'refused'}`} role="status">
+        {dropping.label}
+      </div>
+    </>
+  )
+
+  const outline = (
+    <>
+      {dropView}
+      {outlined.map((o) =>
+        time >= o.from && time < o.to
+          ? o.rects.map((r, i) => <div key={`${o.sceneIndex}:${o.cells[i]}`} className={`panel-outline ${i ? 'mirror' : ''}`} style={pct(r, W, H)} aria-hidden />)
+          : null
+      )}
+      {cardLive && pick!.kind === 'clip' && pick!.clip < 0 && <div className="panel-outline empty" style={pct(pick!.hit.rect, W, H)} aria-hidden />}
+      {framing.view}
+      {framing.note && !framing.active && (
+        <div className="preview-badge" role="status" onPointerDown={() => framing.clearNote()}>
+          {framing.note}
+        </div>
+      )}
+      {layoutEdit.view}
+      {layoutEdit.note && !layoutEdit.active && (
+        <div className="preview-badge" role="status" onPointerDown={() => layoutEdit.clearNote()}>
+          {layoutEdit.note}
+        </div>
+      )}
+    </>
+  )
+
+  const cardView = cardLive ? renderCard() : null
+
+  function renderCard(): React.JSX.Element {
+    const c = card!
+    const pk = pick!
+    const clipPick = (pk.kind === 'clip' ? pk : c.picks.find((x) => x.kind === 'clip')) as Extract<Pick, { kind: 'clip' }> | undefined
+    const hit = clipPick?.hit
+    const clip = hit && clipPick!.clip >= 0 ? hit.clips[clipPick!.clip] : null
+    const located = clip ? p.arrangement.scenes[hit!.sceneIndex]?.panels.find((x) => x.id === clip.ref.panel)?.clips.find((x) => x.id === clip.ref.clip) : null
+    const item = clip?.sourceId ? media.get(clip.sourceId) : undefined
+    const unavailable = item ? (actions.mediaProblem?.(item) ?? (item.missing ? 'Missing' : null)) : null
+    const panelNo = hit ? hit.panel.index + 1 : 0
+    const where = hit ? `Panel ${panelNo}${hit.panel.mirrorOf !== null ? ` (mirrors panel ${hit.panel.mirrorOf + 1})` : ''} · ${sceneName(p, hit.sceneIndex)}` : ''
+    const label = (x: Pick): string => {
+      if (x.kind === 'cover') return `${x.cover.kind === 'text' ? 'Text' : 'Overlay'}: ${x.cover.name}`
+      const cl = x.hit.clips[x.clip]
+      const it = cl?.sourceId ? media.get(cl.sourceId) : undefined
+      const name = !cl ? 'Empty (black)' : cl.sourceId ? displayTitle(it) || 'Missing item' : 'Black filler'
+      const side = [x.hit.sceneRole !== 'only' ? `${roleLabel[x.hit.sceneRole]} scene` : '', cl && cl.role !== 'only' ? `${roleLabel[cl.role]} clip` : ''].filter(Boolean).join(', ')
+      return `Panel ${x.hit.panel.index + 1}: ${name}${side ? ` (${side})` : ''}`
+    }
+    const go = (section: string, inner?: string): void => {
+      actions.onLeaveFocus?.()
+      setNote(openSection(section, inner) ? null : 'That section isn\'t shown here. Switch to Advanced to see it.')
+    }
+    const empty = !!clipPick && (!clip || !clip.sourceId)
+    const candidates = replacing ? replaceList() : []
+    return (
+      <div className="panel-card" role="region" aria-label="Selected in the preview">
+        <div className="panel-card-head">
+          <strong>{pk.kind === 'cover' ? label(pk) : clip ? label(pk) : `Panel ${panelNo}: empty`}</strong>
+          {hit && <span className="muted small"> {where}</span>}
+          <button className="icon-btn panel-card-close" aria-label="Close" title="Close (Esc)" onClick={() => setCard(null)}>
+            ✕
+          </button>
+        </div>
+        {c.picks.length > 1 && (
+          <div className="panel-card-picks" role="radiogroup" aria-label="What's under this point (top first)">
+            <span className="muted small">Here (top first; click the same spot again or Alt+click for underneath):</span>
+            {c.picks.map((x, i) => (
+              <button key={i} role="radio" aria-checked={i === c.at} className={`chip ${i === c.at ? 'on' : ''}`} onClick={() => choose(c, i)}>
+                {label(x)}
+              </button>
+            ))}
+          </div>
+        )}
+        {unavailable && <div className="small warn-text">This clip's item is {unavailable.toLowerCase()}: it shows as a note in the preview. Replace it, or unlock or relink it.</div>}
+        {empty && <div className="small muted">{clip ? 'This clip is a black filler.' : 'This panel has run out of clips here and shows black.'} Add media to fill it (the timing stays).</div>}
+        {pk.kind === 'cover' && pk.cover.kind === 'text' && textActions(pk.cover.id)}
+        {pk.kind === 'cover' && pk.cover.kind === 'layer' && layerActions(pk.cover.id)}
+        {hit && (
+          <div className="panel-card-actions">
+            {clip && advanced && (
+              <button
+                disabled={!clip.sourceId || !!unavailable}
+                title={
+                  unavailable
+                    ? `This clip's item is ${unavailable.toLowerCase()}, so it can't be framed. Unlock or relink it, or replace it.`
+                    : !clip.sourceId
+                      ? 'A black filler has no picture to frame'
+                      : 'Move and zoom the picture inside this panel (this clip only): drag to pan, mouse wheel or +/- to zoom, arrows to nudge. Enter keeps, Esc cancels. Or double-click the panel.'
+                }
+                onClick={() => {
+                  if (framing.start(hit, clipPick!.clip)) setCard(null)
+                }}
+              >
+                Frame this clip <span className="muted small">(this clip)</span>
+              </button>
+            )}
+            {clip && (
+              <button title="Edit this clip only (its length, look, crop, sound) in Clips. Other clips are unchanged." onClick={() => go('clips')}>
+                Edit clip <span className="muted small">(this clip)</span>
+              </button>
+            )}
+            <button
+              title={`Settings of panel ${panelNo}: what it plays, framing, flip. They apply to panel ${panelNo} in every scene that has it.`}
+              onClick={() => {
+                actions.onPanelSettings?.(hit.panel.index)
+                go('layout', '[data-panel-settings]')
+              }}
+            >
+              Panel settings <span className="muted small">(panel {panelNo})</span>
+            </button>
+            {actions.onAddToPanel && !hit.scene.card && (
+              <button
+                title={`Give panel ${panelNo} more files to draw its clips from: project media, files from disk, or (by right-click) Library items. Clips already placed stay unless you rebuild the panel.`}
+                onClick={() => {
+                  setCard(null)
+                  actions.onAddToPanel?.(hit.panel.index)
+                }}
+              >
+                Add files to panel {panelNo}…
+              </button>
+            )}
+            <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
+              Scene layout <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : sceneName(p, hit.sceneIndex).toLowerCase()})</span>
+            </button>
+            {advanced && (
+              <button
+                title="Move and resize this scene's panels right here in the preview: drag a panel, or its edges and corners. A built-in layout becomes a custom one for this scene only. Esc or Done leaves."
+                onClick={() => {
+                  if (layoutEdit.start(hit.scene.id)) setCard(null)
+                }}
+              >
+                Edit layout here <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : 'this scene'})</span>
+              </button>
+            )}
+            <button
+              aria-expanded={replacing}
+              title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}
+              onClick={() => setReplacing(!replacing)}
+            >
+              {empty ? 'Add media…' : 'Replace media…'} <span className="muted small">({clip ? 'this clip' : `panel ${panelNo} here`})</span>
+            </button>
+            {clip && (
+              <button
+                title="Scroll the timeline to this clip (the zoom stays)"
+                onClick={() => setNote(revealInTimeline(clip.key) ? null : 'The timeline isn\'t shown. Open it in Advanced to see this clip.')}
+              >
+                Reveal in timeline
+              </button>
+            )}
+          </div>
+        )}
+        <div className="panel-card-actions">
+          {hit && (
+            <button title={`Add a text at the playhead here, inside panel ${panelNo} of this scene (cut off at its edges). Type its words straight away.`} onClick={() => addText(c.fx, c.fy, 'panel')}>
+              Add text here <span className="muted small">(panel {panelNo})</span>
+            </button>
+          )}
+          <button title="Add a text at the playhead here, over the whole picture. Type its words straight away." onClick={() => addText(c.fx, c.fy, 'frame')}>
+            Add text here <span className="muted small">(whole frame)</span>
+          </button>
+        </div>
+        {note && (
+          <div className="small muted" role="status">
+            {note}
+          </div>
+        )}
+        {replacing && hit && (
+          <div className="panel-card-replace">
+            <input type="search" placeholder="Find in project media" aria-label="Find in project media" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+            {!p.media.length && <div className="small muted">The project has no media yet. Add some under Media first.</div>}
+            <ul className="panel-card-list" aria-label="Project media">
+              {candidates.slice(0, LIST_MAX).map(({ m, problem }) => (
+                <li key={m.id}>
+                  <button
+                    disabled={!!problem || m.id === clip?.sourceId}
+                    title={problem ? `Can't be used: ${problem.toLowerCase()}` : m.id === clip?.sourceId ? 'Already in this clip' : `Use ${displayTitle(m)} here`}
+                    onClick={() => {
+                      setReplacing(false)
+                      if (clip) replaceClipMedia(clip.ref, m)
+                      else fillEmptyPanel(hit.scene.id, hit.lane.id, m)
+                      setCard(null)
+                    }}
+                  >
+                    {displayTitle(m)} <span className="muted small">{m.kind}{problem ? ` · ${problem.toLowerCase()}` : ''}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {candidates.length > LIST_MAX && <div className="small muted">{(candidates.length - LIST_MAX).toLocaleString()} more; type to narrow the list.</div>}
+            {located && item?.kind === 'video' && <div className="small muted">A replacement shorter than the clip loops, as clips do; its hold at the end stays.</div>}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  /** Reset position, layer order and Remove for a text picked in the preview (spec §21). */
+  function textActions(id: string): React.JSX.Element | null {
+    const texts = p.arrangement.texts ?? []
+    const i = texts.findIndex((x) => x.id === id)
+    if (i < 0) return null
+    const t = texts[i]
+    const why = t.locked ? 'Locked for editing: unlock it in the Text panel first' : null
+    const top = i === texts.length - 1
+    const bottom = i === 0
+    return (
+      <div className="panel-card-actions">
+        <button disabled={!!why} title={why ?? 'Put the text box back in its default place and size (one undo step)'} onClick={() => resetTextPosition(id)}>
+          Reset position
+        </button>
+        <button disabled={!!why || top} title={why ?? (top ? 'Already over every other text' : 'Draw it over the next text up (Ctrl+])')} onClick={() => arrangeText(id, 'up')}>
+          Forward
+        </button>
+        <button disabled={!!why || bottom} title={why ?? (bottom ? 'Already under every other text' : 'Draw it under the next text down (Ctrl+[)')} onClick={() => arrangeText(id, 'down')}>
+          Backward
+        </button>
+        <button disabled={!!why || top} title={why ?? (top ? 'Already over every other text' : 'Draw it over all other texts (Ctrl+Shift+])')} onClick={() => arrangeText(id, 'front')}>
+          To front
+        </button>
+        <button disabled={!!why || bottom} title={why ?? (bottom ? 'Already under every other text' : 'Draw it under all other texts (Ctrl+Shift+[)')} onClick={() => arrangeText(id, 'back')}>
+          To back
+        </button>
+        <button
+          className="danger"
+          disabled={!!why}
+          title={why ?? 'Delete this text from the project (Delete key; Undo brings it back)'}
+          onClick={() => {
+            removeText(id)
+            setCard(null)
+          }}
+        >
+          Remove text
+        </button>
+      </div>
+    )
+  }
+
+  /** Reset position for an overlay picked in the preview (spec §22). */
+  function layerActions(id: string): React.JSX.Element | null {
+    const l = (p.arrangement.layers ?? []).find((x) => x.id === id)
+    if (!l) return null
+    const why = l.locked ? 'Locked: unlock it in Overlays first' : null
+    return (
+      <div className="panel-card-actions">
+        <button disabled={!!why} title={why ?? 'Put the overlay back where its kind is placed when added: a file centred, a shape in the middle, a preset over the whole frame or panel (one undo step)'} onClick={() => resetLayerPosition(id)}>
+          Reset position
+        </button>
+      </div>
+    )
+  }
+
+  function replaceList():{ m: MediaItem; problem: string | null }[] {
+    const q = query.trim().toLowerCase()
+    const out: { m: MediaItem; problem: string | null }[] = []
+    for (const m of p.media) {
+      if (q && !displayTitle(m).toLowerCase().includes(q) && !m.name.toLowerCase().includes(q)) continue
+      out.push({ m, problem: actions.mediaProblem?.(m) ?? (m.missing ? 'Missing' : null) })
+    }
+    return out
+  }
+
+  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active }
+}

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
+import type { Profile } from '../shared/profile'
 import type {
   AppSettings,
   AudioTrack,
@@ -48,8 +49,10 @@ import type {
   TransferResult
 } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
+import type { InstallResult, UpdatesView } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
+import type { DeletePlan, DeleteResult } from '../shared/jobCleanup'
 import type { ConvertRequestItem, EstimateReply, JobProblem, JobSummary, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type {
   BenchmarkResult,
@@ -105,7 +108,7 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   /** With `filePath` (and not `plain`) saves straight to it; otherwise asks where. */
-  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null } = {}): Promise<string | null> =>
+  saveProject: (p: Project, opts: { plain?: boolean; filePath?: string | null; protection?: DomainRecord | null; name?: string | null } = {}): Promise<string | null> =>
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
@@ -124,6 +127,13 @@ const api = {
     newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
       ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
     lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
+    /** Saves the project to its file, then renames that file (same folder). */
+    rename: (
+      file: string,
+      name: string,
+      p: Project,
+      protection: DomainRecord | null
+    ): Promise<{ filePath: string } | { error: string; suggestion?: string }> => ipcRenderer.invoke('project:rename', file, name, p, protection),
     /** Main asks for the latest autosave before it drops a project key; answer with `flushed`. */
     onFlush: (cb: () => void): (() => void) => listen('project:flush', cb),
     flushed: (s: SessionData | null): Promise<void> => ipcRenderer.invoke('project:flushed', s),
@@ -133,6 +143,8 @@ const api = {
     /** Proxies that are ready now (null = not yet); missing ones are made and reported through onProxy. */
     proxies: (items: ProxyRequest[], priority: 'interactive' | 'background'): Promise<Record<string, string | null>> =>
       ipcRenderer.invoke('preview:proxies', items, priority),
+    /** The ready preview copy of a video or GIF, or null; never starts making one (hover previews). */
+    peekProxy: (item: ProxyRequest): Promise<string | null> => ipcRenderer.invoke('preview:peekProxy', item),
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
     /** Mixes the project's sound in the work folder and measures its loudness (for normalization in the preview). */
     measureLoudness: (p: Project): Promise<Loudness | { error: string }> => ipcRenderer.invoke('audio:measure', p),
@@ -154,6 +166,17 @@ const api = {
     ready: (): void => ipcRenderer.send('text:ready'),
     onOverlay: (cb: (job: OverlayJob) => void): (() => void) => listen('overlay:job', cb),
     overlayDone: (r: OverlayJobResult): void => ipcRenderer.send('overlay:done', r)
+  },
+  updates: {
+    get: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:get'),
+    check: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:check'),
+    setAuto: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setAuto', on),
+    download: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:download'),
+    cancelDownload: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:cancelDownload'),
+    setInstallOnQuit: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setInstallOnQuit', on),
+    install: (unsavedWork: boolean): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork),
+    openReleases: (): Promise<void> => ipcRenderer.invoke('updates:openReleases'),
+    onChanged: (cb: (v: UpdatesView) => void): (() => void) => listen('updates:changed', cb)
   },
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
@@ -194,6 +217,13 @@ const api = {
     cancel: (id: string): Promise<void> => ipcRenderer.invoke('jobs:cancel', id),
     retry: (id: string): Promise<void> => ipcRenderer.invoke('jobs:retry', id),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('jobs:remove', id),
+    removeMany: (ids: string[]): Promise<number> => ipcRenderer.invoke('jobs:removeMany', ids),
+    archive: (ids: string[], on: boolean): Promise<number> => ipcRenderer.invoke('jobs:archive', ids, on),
+    archiveAllFinished: (): Promise<number> => ipcRenderer.invoke('jobs:archiveAllFinished'),
+    clearArchive: (): Promise<number> => ipcRenderer.invoke('jobs:clearArchive'),
+    deletePlan: (ids: string[]): Promise<DeletePlan> => ipcRenderer.invoke('jobs:deletePlan', ids),
+    /** `permanentPaths`: files the user agreed to delete for good because the Recycle Bin didn't take them. */
+    deleteOutputs: (ids: string[], permanentPaths: string[] = []): Promise<DeleteResult> => ipcRenderer.invoke('jobs:deleteOutputs', ids, permanentPaths),
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
@@ -220,6 +250,11 @@ const api = {
     lastBenchmark: (): Promise<BenchmarkResult | null> => ipcRenderer.invoke('bench:last'),
     benchmarkProgress: (): Promise<BenchProgress> => ipcRenderer.invoke('bench:progress'),
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
+  },
+
+  profile: {
+    get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
+    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch)
   },
 
   security: {

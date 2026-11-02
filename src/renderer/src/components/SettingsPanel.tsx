@@ -1,5 +1,8 @@
-import type { LengthMode, RenderSettings, Resolution } from '../../../shared/types'
+import type { LengthMode, RenderSettings } from '../../../shared/types'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
+import { resolutionLabel } from '../../../shared/outputLimits'
+import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
+import { ResolutionPicker } from './ResolutionPicker'
 
 interface Props {
   settings: RenderSettings
@@ -12,13 +15,6 @@ export const LENGTH_MODES: { id: LengthMode; label: string; hint: string }[] = [
   { id: 'loopMedia', label: 'Loop media', hint: 'Media repeats until the music ends.' }
 ]
 
-export const RESOLUTIONS: { id: Resolution; label: string }[] = [
-  { id: '1920x1080', label: '1080p landscape' },
-  { id: '1280x720', label: '720p landscape' },
-  { id: '3840x2160', label: '4K landscape' },
-  { id: '1080x1920', label: '1080p vertical' },
-  { id: '1080x1080', label: 'Square' }
-]
 
 function Num({
   value,
@@ -147,39 +143,34 @@ export function MusicTimingFields({ settings: s, onChange }: Props): React.JSX.E
 }
 
 export function outputSummary(s: RenderSettings): string {
-  const res = RESOLUTIONS.find((r) => r.id === s.resolution)?.label ?? s.resolution
-  return `${res} · ${s.fps} fps · ${QUALITY_LABELS[s.quality ?? 'standard']}`
+  return `${resolutionLabel(s.resolution)} · ${s.fps} fps · ${QUALITY_LABELS[s.quality ?? 'standard']}`
 }
 
-export function OutputFields({ settings: s, onChange }: Props): React.JSX.Element {
+export function OutputFields({ settings: s, onChange, advanced = false }: Props & { advanced?: boolean }): React.JSX.Element {
   return (
     <div className="settings">
-      <label className="field">
+      <div className="field">
         <span>Size</span>
-        <select
+        <ResolutionPicker
           value={s.resolution}
-          title="Picture size and shape of the exported video. The preview and layouts follow the new shape; the order of media is kept."
-          onChange={(e) => onChange({ resolution: e.target.value as Resolution })}>
-          {RESOLUTIONS.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          title="Picture size and shape of the exported video: 16:9, ultrawide (21:9, 32:9), vertical, square, or a size of your own. The preview and layouts follow the new shape; the order of media is kept."
+          onChange={(resolution) => onChange({ resolution })}
+        />
+      </div>
       <label className="field">
         <span>FPS</span>
         <select
           value={s.fps}
-          title="Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 60 is smoother but slower to export and larger."
+          title={`Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 50/60 are smoother, 120 suits high-refresh screens; higher is slower to export and larger.${advanced ? ' 144 and 240 are for high-refresh monitors.' : ''}`}
           onChange={(e) => onChange({ fps: Number(e.target.value) })}>
-          {[24, 25, 30, 60].map((f) => (
+          {fpsChoices(advanced, s.fps).map((f) => (
             <option key={f} value={f}>
               {f}
             </option>
           ))}
         </select>
       </label>
+      {s.fps > 60 && <p className="hint">{HIGH_FPS_NOTE}</p>}
       <label className="field" title="Mapped to matching settings for each encoder. CPU and GPU encoders can produce different quality and file sizes.">
         <span>Quality</span>
         <select value={s.quality ?? 'standard'} onChange={(e) => onChange({ quality: e.target.value as OutputQuality })}>

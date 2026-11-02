@@ -12,6 +12,7 @@ import {
   duplicateGroups,
   duplicateSizes,
   recordUse,
+  renameUse,
   sourceKey,
   type Asset,
   type CollectResult,
@@ -252,6 +253,12 @@ export async function recordProjectUse(file: string, name: string, assetIds: str
   const s = await currentLibrary()
   if (!s) return
   await saveChanged(s, recordUse(s.openIndexes(), { path: file, name, assetIds, protectedOnly }))
+}
+
+export async function renameProjectUse(from: string, to: string, name: string): Promise<void> {
+  const s = await currentLibrary()
+  if (!s) return
+  await saveChanged(s, renameUse(s.openIndexes(), from, to, name))
 }
 
 /** Marks Library files that are gone (or back). */

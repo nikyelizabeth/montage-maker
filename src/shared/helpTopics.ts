@@ -8,8 +8,8 @@ import type { TourId } from './tours'
 export type { TourId }
 
 export type HelpTopicId =
-  | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects'
-  | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
+  | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting'
 
 
 export interface HelpSection {
@@ -42,7 +42,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'getting-started',
     title: 'Getting started',
     summary: 'The five workspaces, Quick and Advanced Mode, projects, settings and where to find help.',
-    keywords: ['start', 'begin', 'overview', 'tabs', 'workspace', 'project', 'save', 'open', 'autosave', 'recover', 'demo', 'settings', 'tooltips', 'help', 'shortcuts', 'new'],
+    keywords: ['start', 'begin', 'overview', 'tabs', 'workspace', 'project', 'save', 'open', 'autosave', 'recover', 'demo', 'settings', 'tooltips', 'help', 'shortcuts', 'new', 'home', 'name', 'profile'],
     view: 'montage',
     tour: 'quick',
     sections: [
@@ -51,7 +51,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         text: ['The tabs at the top switch between five workspaces. Switching never stops running jobs.'],
         points: [
           'Montage: build the video. Quick shows guided steps with the essentials; Advanced shows the media, preview, properties and timeline side by side. Both edit the same project.',
-          'Library: media kept for reuse in any project, with folders, collections, favourites and finished exports.',
+          'Library: media kept for reuse in any project, with folders, collections, favourites and finished exports. Resting the pointer on a video or GIF card (here, in Media and in Convert) plays a short muted preview.',
           'Convert: turn files into other formats or sizes.',
           'Split / Trim: cut any video or sound file into parts or extracts.',
           'Jobs: exports, conversions and splits run here in the background, one after another, and are remembered if the app closes.'
@@ -60,15 +60,24 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Projects',
         points: [
-          'Project ▾ has New project (Ctrl+N), Open… (Ctrl+O), Open recent, Save (Ctrl+S) and Save as… (Ctrl+Shift+S).',
+          'Project ▾ has New project (Ctrl+N), Open… (Ctrl+O), Open recent, Save (Ctrl+S), Save as… (Ctrl+Shift+S) and Rename….',
           'The project name and Saved / Unsaved show at the top. Undo (Ctrl+Z) and Redo (Ctrl+Y) are next to them.',
+          'Click the project name (or press F2 in the top bar) to rename the project: Enter keeps the new name, Esc cancels. A saved project is saved and its file renamed in the same folder; rename it again to undo. A name already used in that folder is refused, with a free one such as “Name (2)” offered.',
           'Your work is autosaved. If the app closes unexpectedly, the next start offers the recovered changes: Keep changes, or Discard and open saved file.'
+        ]
+      },
+      {
+        heading: 'Home page',
+        points: [
+          'The app opens on a home page with your name. Click your tile (or press Enter on it) to go in. With an app lock it leads to the unlock screen; without one the app opens straight away.',
+          'Without an app lock, tick "Open automatically next time" to skip the home page. Your name and this choice are in Settings → Profile….',
+          'Your name stays on this computer and is never put into exports. It is shown before unlocking, so it is stored unencrypted.'
         ]
       },
       {
         heading: 'Settings',
         text: [
-          'Settings ▾ holds Performance… (hardware and how much of the computer jobs may use), Security… (app lock, recovery and encryption), Storage and cache… (disk space used by caches), Preferences… (start-up mode, tooltips, workspace layout, recent list) and Setup… (the step-by-step setup again; nothing changes until you apply it).'
+          'Settings ▾ holds Performance… (hardware and how much of the computer jobs may use), Security… (app lock, recovery and encryption), Storage and cache… (disk space used by caches), Profile… (your name on the home page, and whether the app opens without it), Preferences… (start-up mode, tooltips, workspace layout, recent list) and Setup… (the step-by-step setup again; nothing changes until you apply it).'
         ]
       },
       {
@@ -107,7 +116,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         points: [
           '🔀 Randomize shuffles the order of the media.',
           'Click, Ctrl+click or Shift+click to select items; Remove takes them out of the project (the files stay on disk).',
-          'Titles adds a title over the montage or inserts a title card.',
+          'Titles adds a title over the montage, an intro or outro (Add intro, Add outro), or another scene of its own (Add scene…).',
           'More options holds overlays, filters and transitions, sound levels, and exporting several videos at once.',
           '"Est. export" next to Export shows how long the export will take on this computer.'
         ]
@@ -122,7 +131,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'advanced-editing',
     title: 'Advanced Mode and the timeline',
     summary: 'The four regions, selecting and editing clips on the timeline, the clip inspector and titles.',
-    keywords: ['advanced', 'timeline', 'clip', 'edit', 'select', 'split', 'cut', 'duplicate', 'remove', 'delete', 'inspector', 'properties', 'undo', 'redo', 'title', 'rename', 'crop', 'flip', 'zoom', 'snap', 'trim'],
+    keywords: ['advanced', 'timeline', 'clip', 'edit', 'select', 'split', 'cut', 'duplicate', 'remove', 'delete', 'inspector', 'properties', 'undo', 'redo', 'title', 'rename', 'crop', 'flip', 'zoom', 'snap', 'trim', 'drop', 'replace', 'insert'],
     view: 'montage',
     tour: 'advanced',
     sections: [
@@ -148,7 +157,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         points: [
           'Clips (in Properties) changes length, filter, "Transition in", overlays, flip, crop, volume and EQ for the selected clips. "Apply to all occurrences of this source" copies them to every use of the same file.',
           'Right-click a clip for "Title this clip…", "Rename … in this project…" and "Select every use of this file". Titles replace the file name on screen; the file itself is never renamed.',
-          'After adding files, "Give them titles…" names them all at once.'
+          'After adding files, "Give them titles…" names them all at once.',
+          'Drag items from Media (or Library items) onto a panel of the preview: the panel lights up and a note says what the drop will do. Dropping replaces the clip shown there, keeping its place, length and settings (a shorter video loops; with several items, the first is used). Hold Shift to insert them before that clip instead, in order: later clips of that panel move later and the note shows the time added. A panel that has run out of clips is filled to its end. Locked items are refused; Library items are never changed. One Undo takes a drop back.',
+          'Framing a clip: double-click a panel of the preview (where no text or overlay is drawn), or click it and choose "Frame this clip". Drag to move the picture inside the panel (it never goes past the picture\'s edges), use the mouse wheel or + and - to zoom about the pointer, and the arrow keys to nudge (Shift: 10 pixels). Enter, Done or a click outside the panel keeps it; Esc or Cancel puts it back. Reset framing goes back to the panel\'s own Fit or Fill. It changes this clip only (its crop) and is one Undo step. Under Fit the whole picture shows, so there is nothing to pan until you zoom in (or choose Fill for the panel). Locked media can\'t be framed.'
         ]
       },
       {
@@ -162,7 +173,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'layouts',
     title: 'Layouts, scenes and panels',
     summary: 'Fixed and automatic layouts, the layout designer, panels, mirrors, gaps and framing.',
-    keywords: ['layout', 'grid', 'panels', 'split screen', 'scenes', 'automatic', 'fixed', 'designer', 'mirror', 'gap', 'background', 'framing', 'fit', 'fill', 'adaptive', 'bars', 'blur', 'switching'],
+    keywords: ['layout', 'grid', 'panels', 'split screen', 'scenes', 'automatic', 'fixed', 'designer', 'mirror', 'gap', 'background', 'framing', 'fit', 'fill', 'adaptive', 'bars', 'blur', 'switching', 'add files to panel', 'assign', 'rebuild panel', 'own files'],
     view: 'montage',
     sections: [
       {
@@ -179,6 +190,9 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Switching sets how panels change items: Independent, Synced, Cascade or Random.',
           'Runs out early: Loop its media, Freeze on last item, Go black or Stretch its items to fit.',
           'Select a panel to set what it plays: Auto (assigned + shared media), Only media assigned to this panel, or Mirror another panel. Use "Assign … to panels…" in Media to give items to panels.',
+          'Add files to one panel at any time: "Add files to panel N…" in the preview panel card or in Panel settings, or right-click items in Media or the Library → Add to panel. Pick project media, files from disk or Library items (locked items can\'t be added). For an Auto panel, choose "Only its own files" (it switches to assigned media) or "Prefer them" (it stays Auto: the files always play there, plus its share of the shared media). Mirror panels and automatic layouts can\'t take files of their own.',
+          'Adding files never reshuffles what is already placed: they join the panel for clips made from now on (a lengthened scene, a rebuild, a setting change that rebuilds the montage). Choose "Rebuild this panel now" to remake that panel\'s clips from its files at once; other panels keep theirs, and it is one undo step.',
+          'Panel settings lists a panel\'s own files: take one out (✕) or move it up or down (the order it plays in, unless the panel is randomized), and Rebuild this panel now to apply the changes.',
           'Each panel can have its own flip, framing and "Randomize this panel\'s order".',
           'Panel assignments and mirrors apply to fixed layouts only.'
         ]
@@ -267,10 +281,94 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         heading: 'In Quick Mode',
-        text: ['More options → Filters and transitions has compact cards for the whole montage. Scenes, panels and single clips can override them in Advanced Mode.']
+        text: ['More options → Background, filters and transitions has compact cards for the whole montage. Scenes, panels and single clips can override them in Advanced Mode.']
       }
     ],
-    related: ['overlays-titles', 'layouts', 'advanced-editing']
+    related: ['backgrounds', 'overlays-titles', 'layouts', 'advanced-editing']
+  },
+  {
+    id: 'backgrounds',
+    title: 'Backgrounds',
+    summary: 'A colour, picture, video or set of backgrounds behind the panels, for the whole montage or one scene.',
+    keywords: ['background', 'backdrop', 'behind', 'colour', 'color', 'picture', 'image', 'video', 'gif', 'set', 'random', 'in order', 'gaps', 'letterbox', 'bars', 'show through', 'fit', 'fill', 'focus', 'loop', 'sound', 'locked', 'strict'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Choosing a background',
+        steps: [
+          'Open Effects (in Quick Mode: More options → Background, filters and transitions). The Background card is at the top.',
+          'Choose On, then Colour, Picture or video, or Set. None shows the base colour (Export settings).',
+          'For a picture or video, pick one of the project’s extra media files or use Choose file…. For a set, add colours and files and choose Random or In order.'
+        ]
+      },
+      {
+        heading: 'Scenes and single backgrounds',
+        text: [
+          'In Advanced Mode, the Scene scope gives one scene its own background (Override), none (Off), or the montage’s (Inherit). A set that runs over several scenes continues where it left off.',
+          'Single backgrounds lists each background the rule picked: skip one, give it its own colour, file or filter, or move the start of an every-few-seconds background a little.'
+        ]
+      },
+      {
+        heading: 'Advanced settings',
+        points: [
+          'New background: each scene (default), every few seconds, or whenever a panel changes clip. Weights, No repeats in a row, every Nth and chance work as in filter rules.',
+          'Fit: Fill the frame (with a focus point), Show whole, or Whole over a blurred copy. A video shorter than its time can loop, hold its last frame, or stop.',
+          'Show in gaps and bars: gaps between panels and letterbox bars around photos show the background. Blurred bars stay blurred.',
+          'Pause while covered: the preview stops decoding a video background while the panels hide it completely. The picture is the same.',
+          'Play its sound: mixes the video’s sound in; the Sound section then shows a Backgrounds strip. Off by default.',
+          'Filters, transitions between backgrounds and animated presets can be set on the background alone.',
+          'Random picks are saved with the project. Changing fit, sound or filters never reshuffles a set; Reshuffle does.'
+        ]
+      },
+      {
+        heading: 'Backgrounds in the timeline',
+        points: [
+          'The Bgs row under the scenes shows each background: colours as swatches, files with a thumbnail, hatched where the base colour shows. Darker parts are hidden by the panels.',
+          'Click a background to open its settings (the montage’s or the scene’s). Click the row’s label to fold it.',
+          'Right-click a background to give just that one its own colour, file or filter, skip it, reshuffle it or its scene, or switch its sound.',
+          'With a new background every few seconds, drag the start of one to move that change (less than half the interval either way). Per-scene and per-clip backgrounds follow their scene or clip.'
+        ]
+      },
+      {
+        heading: 'Files, protection and older versions',
+        points: [
+          'Background files are kept with the overlay files of the project and relinked like them.',
+          'A protected Library file works while its folder is unlocked. Locked: the card says so, the preview shows the base colour and the export is refused until you unlock.',
+          'In strict mode protected videos and GIFs get no preview copies, so the preview shows the base colour; the export still works while unlocked.',
+          'Montage Maker 1.2 shows the base colour (or an inserted scene’s colour) instead of picture and video backgrounds. A project made by a newer version opens read-only: save it under another name.'
+        ]
+      }
+    ],
+    related: ['effects', 'overlays-titles', 'protection']
+  },
+  {
+    id: 'scenes',
+    title: 'Intros, outros and scenes',
+    summary: 'Scenes of your own between the generated ones: intros, outros, breaks, title cards and empty scenes with panels.',
+    keywords: ['intro', 'outro', 'break', 'title card', 'card', 'insert scene', 'add scene', 'empty scene', 'opening', 'ending', 'credits'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'Adding a scene',
+        steps: [
+          'In Titles, Add intro puts a title at the start (after any intros already there) and Add outro a closing text at the end. Each adds 3 seconds.',
+          'Add scene… chooses the kind (Title card, Intro, Outro, Break or Empty scene), where it goes, its length, colour, text and panels.',
+          'In Advanced Mode, right-click a scene in the timeline’s Scenes row for Add scene before or after.'
+        ]
+      },
+      {
+        heading: 'Editing inserted scenes',
+        points: [
+          'Titles (Advanced: Titles & text) → Inserted scenes lists them: change the colour or length (what comes after moves), give the scene panels, Arrange them in the preview, or Remove it with its texts.',
+          'Panels of an inserted scene start empty: drop media from Media on a panel in the preview, or use the panel’s card. They are never reshuffled or regenerated.',
+          'Intros, outros, breaks and empty scenes show the montage background (Effects → Background); without one they show their colour. Title cards keep their own colour. A scene can have a background of its own in Advanced Mode.',
+          'Intros and outros fade in through black from the scene before them; change it under Scene transitions for that scene.',
+          'Texts that repeat "every N scenes" count only the generated scenes, not inserted ones.',
+          'Montage Maker 1.2 shows inserted scenes with their colour.'
+        ]
+      }
+    ],
+    related: ['overlays-titles', 'backgrounds', 'advanced-editing']
   },
   {
     id: 'overlays-titles',
@@ -282,7 +380,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Overlays',
         points: [
-          'In Overlays: Add picture or video…, Add a shape… or Add an animated preset…. Drag the selected layer on the preview to move it; drag its corner to resize.',
+          'In Overlays: Add picture or video…, Add a shape… or Add an animated preset…. Drag the selected layer on the preview to move it; drag its corner to resize. It stays inside its panel or the whole frame and snaps to the centre lines and edges, the safe areas and other overlays (hold Alt to place it freely; Esc during a drag puts it back). With the overlay selected and the preview focused, the arrow keys nudge it by 1 pixel (Shift: 10). Reset position on the preview\'s card puts it back where its kind starts. Locked overlays don\'t move.',
           'The 11 animated presets are drawn by the app: Hearts, Spirals, Colors, Hypnotique, 5D, Rainbow, Twist, Circles, Color Rain, Old VHS and Subtle Lens Flares, with colour, intensity and speed.',
           'Shows on: Whole frame, one panel, or one clip (it follows the clip when moved or trimmed).',
           'Blend: normal, screen, multiply, add or overlay.',
@@ -293,7 +391,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Titles & text',
         points: [
           'Add title puts a title over the montage, starting at the playhead.',
-          'Insert title card… adds a card of its own; the montage gets longer by its length.',
+          'On the preview: T+ (Add text), then click for a text box there or drag to draw one, in the panel clicked or over the whole picture; or "Add text here" on the card after clicking the picture. Double-click a selected text (or press Enter) to type its words in place: Enter adds a line, Ctrl+Enter or clicking elsewhere keeps them, Esc cancels.',
+          'Dragging a text on the preview snaps it to the centre lines and edges of the picture or its panel, the safe areas and other texts (thin lines show where); hold Alt to place it freely. With the text selected and the preview focused: arrow keys nudge it by 1 pixel (Shift: 10), Delete removes it, Ctrl+] / Ctrl+[ bring it forward or send it backward (with Shift: to the front or back). The Text panel has Left, Top, Width and Height, Reset position, and the same order buttons.',
+          'Add scene… adds a title card, an intro, an outro, a break or an empty scene of its own; the montage gets longer by its length (see Intros, outros and scenes).',
           'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
           'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'
         ]
@@ -305,13 +405,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       }
     ],
-    related: ['effects', 'advanced-editing', 'export']
+    related: ['scenes', 'effects', 'advanced-editing', 'export']
   },
   {
     id: 'export',
     title: 'Export, estimates and equal parts',
     summary: 'Exporting the montage, what the estimate means, equal parts, where files go and the Jobs tab.',
-    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel'],
+    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel', 'archive', 'recycle bin', 'delete output files', 'clean up'],
     view: 'montage',
     tour: 'jobs',
     sections: [
@@ -344,6 +444,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Jobs',
         text: [
           'Jobs shows progress with Pause, Resume, Cancel, Retry, Open folder, Play, Add to project and Open in Split / Trim. Unfinished jobs come back after a restart.'
+        ]
+      },
+      {
+        heading: 'Archive and cleanup',
+        points: [
+          'Archive moves a finished, failed or cancelled job out of the list into the Archive view (search, sort by date, Restore to list). Archive all finished does it for every ended job; running, waiting and paused jobs stay. Beyond 50 finished jobs in the list the oldest move to the Archive by themselves; the Archive keeps the latest 500.',
+          'Tick jobs to Archive, Remove from list or Delete output files of selected… together. Remove from list and Clear archive remove records only; files stay where they were saved.',
+          'Delete output files… lists the files and their total size, then moves them to the Recycle Bin. Files added to the Library are removed from the Library first, as Remove there does. Missing files are skipped. If the Recycle Bin isn’t available you are asked before anything is deleted for good.',
+          'Exports of a locked project with its own password keep their neutral title; unlock the project before deleting their output files.'
         ]
       }
     ],
@@ -421,7 +530,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'library',
     title: 'Organising the Library',
     summary: 'Import media, organise it with folders, collections and favourites, find duplicates, and back the Library up.',
-    keywords: ['library', 'import', 'folder', 'collection', 'favourite', 'favorite', 'tag', 'search', 'sort', 'duplicates', 'relink', 'missing', 'remove', 'backup', 'restore', 'move', 'prepare', 'thumbnails', 'reference', 'copy'],
+    keywords: ['library', 'import', 'folder', 'collection', 'favourite', 'favorite', 'tag', 'search', 'sort', 'duplicates', 'relink', 'missing', 'remove', 'backup', 'restore', 'move', 'prepare', 'thumbnails', 'reference', 'copy', 'hover', 'preview'],
     view: 'library',
     tour: 'library',
     sections: [
@@ -439,7 +548,8 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Folders can be nested; collections group items without moving them. Drag items onto folders, Favourites or collections.',
           'Selected ▾ sets favourites, tags, the Library title, folder and collections. Library titles show in projects unless a project gives its own.',
           'Search titles, file names and tags; filter by type, state or favourites; sort, group by month, and switch between grid, table and list.',
-          'Add to project puts the selected items into the open project. Media and Music also have From Library….'
+          'Add to project puts the selected items into the open project. Media and Music also have From Library….',
+          'Rest the pointer on a video or GIF thumbnail, or press its ▶ button, for a short muted preview; ⤢ opens a larger one with controls. Previews use existing preview copies (none is made just for hovering), and items in locked folders don’t play. Preferences → Hover previews turns hover playback off.'
         ]
       },
       {
@@ -459,13 +569,14 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'protection',
     title: 'Encryption, locks and recovery',
     summary: 'The app lock, protected Library folders, whole-Library encryption, project passwords and recovery keys.',
-    keywords: ['password', 'pin', 'lock', 'unlock', 'encrypt', 'encryption', 'protected', 'security', 'recovery key', 'forgot', 'private', 'auto-lock', 'idle', 'sleep', 'strict'],
+    keywords: ['password', 'pin', 'lock', 'unlock', 'encrypt', 'encryption', 'protected', 'security', 'recovery key', 'forgot', 'private', 'auto-lock', 'idle', 'sleep', 'strict', 'sign in', 'master password', 'home page'],
     view: 'library',
     sections: [
       {
         heading: 'Three kinds of protection',
         points: [
           'App lock: Settings → Security… → Lock sets a PIN or password. Lock it with 🔒 Lock or Ctrl+L. The Encryption tab can also encrypt the app\'s own files (settings, projects, thumbnails).',
+          'The unlock screen shows your name and asks for your PIN or password. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / home" goes back to the home page; the app stays locked.',
           'Protected folders: in the Library\'s "Protected folders" section, set up a shared password, then "+ New protected folder". A folder can have its own password instead, which no other password opens. "Encrypt the whole Library…" moves everything into the encrypted area.',
           'Project password: Project ▾ → Protect with password… encrypts that project, its autosave and its export jobs. It opens on any installation with its password.'
         ]
@@ -513,6 +624,15 @@ export const HELP_TOPICS: HelpTopic[] = [
           'A hardware encoder fails: the piece is redone on the CPU (slower). If the planned encoder is unavailable before a job starts, it waits for Continue on CPU.',
           'A protected item shows 🔒 or can\'t be read: unlock its folder in the Library.',
           'The estimate shows "—": open the export dialog and use Measure a short sample.'
+        ]
+      },
+      {
+        heading: 'Updating Montage Maker',
+        points: [
+          'Settings → About and updates… shows your version and checks the public release page. When a newer version is published, Download update fetches it; nothing installs until you choose Restart to install and confirm.',
+          'Each download is checked against the checksum published with the release, and a file that doesn’t match is discarded. Builds aren’t code-signed yet, so that check plus the HTTPS release source is what protects the download.',
+          'Restarting waits while a job is running, the Library is importing or moving files, or the open project has unsaved changes: finish, pause or cancel the job, or save the project, then try again. Your projects, Library, keys and settings are kept.',
+          '“Also install it when I next close Montage Maker” is off unless you tick it, and applies to that downloaded update only.'
         ]
       },
       {

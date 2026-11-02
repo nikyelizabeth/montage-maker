@@ -100,7 +100,7 @@ function relayout(panel: ScenePanel): number {
  */
 export function settleEdits(a: Arrangement, fps: number): void {
   const frame = 1 / fps
-  // Title cards keep their own length; a single montage scene follows its clips.
+  // Title cards and stretched scenes keep their own length; a single montage scene follows its clips.
   const single = a.scenes.filter((s) => !s.card).length === 1
   for (const scene of a.scenes) {
     let longest = 0
@@ -108,7 +108,7 @@ export function settleEdits(a: Arrangement, fps: number): void {
       if (p.mirrorOf !== null) continue
       longest = Math.max(longest, relayout(p) - p.offset)
     }
-    if (single && !scene.card) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
+    if (single && !scene.card && !scene.fixed) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
   }
   let t = 0
   for (const scene of a.scenes) {
@@ -330,6 +330,60 @@ export function normalizeCrop(r: Rect): Rect | null {
   if (w > 0.9999 && h > 0.9999) return null
   const q = (v: number): number => Math.round(v * 10000) / 10000
   return { x: q(x), y: q(y), w: q(w), h: q(h) }
+}
+
+/**
+ * Puts another item into a clip, keeping its place and length (so nothing else moves) and its
+ * effect, flip and sound settings. The new item starts from its beginning; a video shorter than
+ * the clip loops, as every clip does, and the clip's trailing hold stays. The old use's title and
+ * crop belonged to the old picture and are dropped. The Library item is not touched.
+ */
+export function replaceClipSource(a: Arrangement, r: ClipRef, item: MediaItem): boolean {
+  const at = locate(a, r)
+  if (!at || at.clip.sourceId === item.id) return false
+  const c = at.clip
+  c.sourceId = item.id
+  delete c.in
+  delete c.title
+  delete c.crop
+  return true
+}
+
+/**
+ * Fills the black end of a panel that has run out of clips: one clip of `item` from the end of its
+ * last clip to the end of the scene. Returns the new clip, or null when the panel isn't short.
+ */
+export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item: MediaItem): ClipRef | null {
+  const scene = a.scenes.find((s) => s.id === sceneId)
+  const panel = scene?.panels.find((p) => p.id === panelId)
+  if (!scene || !panel || panel.mirrorOf !== null) return null
+  const short = laneFit(scene, panel).short
+  if (short < 1e-6) return null
+  const start = panel.clips.reduce((t, c) => t + c.duration, 0)
+  const id = freshId(panel, `${panel.id}.${panel.clips.length}`)
+  panel.clips.push({ id, sourceId: item.id, start, duration: short, hold: 0, filter: 'none' })
+  return { scene: scene.id, panel: panel.id, clip: id }
+}
+
+/**
+ * Inserts new clips of `items` (in order, each `seconds` long, whole frames) before the clip
+ * `before` of a panel, or at its end. Later clips move later (`settleEdits` re-times them).
+ * Returns the new clips.
+ */
+export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number }[], fps: number): ClipRef[] {
+  const scene = a.scenes.find((s) => s.id === sceneId)
+  const panel = scene?.panels.find((p) => p.id === panelId)
+  if (!scene || !panel || panel.mirrorOf !== null || !items.length) return []
+  const i = before === null ? -1 : panel.clips.findIndex((c) => c.id === before)
+  const at = i < 0 ? panel.clips.length : i
+  const taken = new Set<string>()
+  const made: ClipInstance[] = items.map(({ item, seconds }) => {
+    const id = freshId(panel, `${panel.id}.${panel.clips.length}`, taken)
+    taken.add(id)
+    return { id, sourceId: item.id, start: 0, duration: Math.max(1 / fps, Math.round(seconds * fps) / fps), hold: 0, filter: 'none' }
+  })
+  panel.clips.splice(at, 0, ...made)
+  return made.map((c) => ({ scene: scene.id, panel: panel.id, clip: c.id }))
 }
 
 /** Seconds a scene's panel falls short of the scene (shown black) and runs past it (cut off). */

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { onFocusBackground } from '../store/backgrounds'
 import {
   effectiveAt,
   linkedPanels,
@@ -16,11 +17,13 @@ import {
 } from '../../../shared/montage/effects'
 import type { Arrangement, Scene, ScenePanel } from '../../../shared/montage/model'
 import { sceneAt } from '../../../shared/montage/resolve'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import type { FilterPreset, Project } from '../../../shared/types'
 import { usePreviewState } from '../preview/active'
 import * as store from '../store/project'
 import { useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
+import { BACKGROUND_HELP, BackgroundCard } from './BackgroundFields'
 import { OverlayRuleFields } from './OverlayRuleFields'
 
 type Level = 'project' | 'scene' | 'panel'
@@ -30,7 +33,8 @@ export const CATEGORY_TITLES: Record<EffectCategory, string> = {
   frame: 'Filter on the whole picture',
   transition: 'Transitions between clips',
   sceneTransition: 'Transitions between scenes',
-  overlay: 'Overlays inside panels'
+  overlay: 'Overlays inside panels',
+  background: 'Background'
 }
 
 export const CATEGORY_HELP: Record<EffectCategory, React.ReactNode> = {
@@ -57,7 +61,8 @@ export const CATEGORY_HELP: Record<EffectCategory, React.ReactNode> = {
       <p>Animated presets drawn again inside each panel, once per clip, so they follow the clip’s panel.</p>
       <p>Overlays drawn once over the whole frame are layers (Overlays section); a clip can’t switch those off, only mask them (Clips → Overlays).</p>
     </>
-  )
+  ),
+  background: BACKGROUND_HELP
 }
 
 interface CardOpts {
@@ -82,6 +87,8 @@ export function categoryCard(p: Project, cat: EffectCategory, o: CardOpts): Reac
     help: CATEGORY_HELP[cat],
     level: o.level
   }
+  if (cat === 'background')
+    return <BackgroundCard key={cat} project={p} level={o.level === 'project' ? 'project' : 'scene'} scene={o.scene} compact={o.compact} saved={o.saved} onSaved={o.onSaved} />
   if (cat === 'filter' || cat === 'frame')
     return (
       <ScopeCard<FilterRule>
@@ -132,7 +139,7 @@ const sceneLabel = (a: Arrangement, s: Scene): string => {
   let n = 0
   for (const x of a.scenes) {
     if (!x.card) n++
-    if (x === s) return s.card ? 'Title card' : `Scene ${n}`
+    if (x === s) return s.card ? insertedLabel(s) : `Scene ${n}`
   }
   return 'Scene'
 }
@@ -160,8 +167,21 @@ function reshuffleButton(scope: ReshuffleScope, label: string, p: Project): Reac
  */
 export function EffectsPanel({ project: p, compact, saved, onSaved }: { project: Project; compact?: boolean; saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const [level, setLevel] = useState<Level>('project')
+  // The timeline's Backgrounds band opens the card of an item's scope here.
+  const [focus, setFocus] = useState<{ scene: string } | null>(null)
+  useEffect(
+    () =>
+      onFocusBackground((t) => {
+        if (t.level === 'project' || compact) return setLevel('project')
+        setLevel('scene')
+        setFocus({ scene: t.scene })
+      }),
+    [compact]
+  )
   const multi = p.arrangement.scenes.length > 1
-  const projectCats: EffectCategory[] = compact ? ['filter', 'transition', ...(multi ? (['sceneTransition'] as const) : [])] : ['filter', 'frame', 'transition', ...(multi ? (['sceneTransition'] as const) : []), 'overlay']
+  const projectCats: EffectCategory[] = compact
+    ? ['background', 'filter', 'transition', ...(multi ? (['sceneTransition'] as const) : [])]
+    : ['background', 'filter', 'frame', 'transition', ...(multi ? (['sceneTransition'] as const) : []), 'overlay']
   const own = projectEffects(p.render)
   const onProject = (cat: EffectCategory, v: Scoped<unknown> | null, coalesce?: boolean): void =>
     store.edit(
@@ -196,17 +216,32 @@ export function EffectsPanel({ project: p, compact, saved, onSaved }: { project:
           {compact && <p className="hint small">Scenes, panels and single clips can override these in Advanced mode.</p>}
         </>
       ) : (
-        <SceneScopes project={p} level={level} saved={saved} onSaved={onSaved} />
+        <SceneScopes project={p} level={level} saved={saved} onSaved={onSaved} focus={focus} />
       )}
     </div>
   )
 }
 
-function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; level: 'scene' | 'panel'; saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
+function SceneScopes({
+  project: p,
+  level,
+  saved,
+  onSaved,
+  focus
+}: {
+  project: Project
+  level: 'scene' | 'panel'
+  saved: FilterPreset[]
+  onSaved: (list: FilterPreset[]) => void
+  focus?: { scene: string } | null
+}): React.JSX.Element {
   const a = p.arrangement
   const preview = usePreviewState()
   const selection = useSelection()
-  const [pickedScene, setPickedScene] = useState<string | null>(null)
+  const [pickedScene, setPickedScene] = useState<string | null>(focus?.scene ?? null)
+  useEffect(() => {
+    if (focus) setPickedScene(focus.scene)
+  }, [focus])
   const [pickedPanel, setPickedPanel] = useState<string | null>(null)
   const anchor = (selection.anchor ?? [...selection.keys][0] ?? '').split('/')
   // Follows the selected clip, else the playhead, until a scene is chosen here.
@@ -237,7 +272,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
     )
   }
 
-  const sceneCats: EffectCategory[] = ['filter', 'frame', 'transition', ...(index > 0 ? (['sceneTransition'] as const) : []), 'overlay']
+  const sceneCats: EffectCategory[] = ['background', 'filter', 'frame', 'transition', ...(index > 0 ? (['sceneTransition'] as const) : []), 'overlay']
   const linked = panel ? linkedPanels(a, scene.id, panel.id).filter((l) => l.panel !== panel) : []
   const others = panel ? a.scenes.flatMap((s) => (s === scene ? [] : s.panels.filter((x) => x.mirrorOf === null && (!panel.link || x.link !== panel.link)).map((x) => ({ s, x })))) : []
   const link = (refs: { scene: string; panel: string }[]): void => {
@@ -277,7 +312,7 @@ function SceneScopes({ project: p, level, saved, onSaved }: { project: Project; 
           {reshuffleButton({ kind: 'scene', scene: scene.id }, 'this scene', p)}
         </>
       ) : !panel ? (
-        <p className="muted small">{scene.card ? 'A title card has no panels.' : 'This scene’s panels all mirror another panel; their effects follow it.'}</p>
+        <p className="muted small">{scene.card && !scene.panels.length ? 'This scene has no panels (Titles & text → Inserted scenes can give it some).' : 'This scene’s panels all mirror another panel; their effects follow it.'}</p>
       ) : (
         <>
           {scene.panels.some((x) => x.mirrorOf !== null) && <p className="hint small">Mirrored panels show their source panel’s picture, effects included.</p>}

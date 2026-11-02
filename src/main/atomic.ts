@@ -12,19 +12,23 @@ export async function writeAtomic(file: string, data: Buffer | string): Promise<
     } finally {
       await fh.close()
     }
-    // Virus scanners briefly hold new files open on Windows.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await rename(tmp, file)
-        break
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code
-        if (attempt >= 4 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err
-        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)))
-      }
-    }
+    await renameRetrying(tmp, file)
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => {})
     throw err
+  }
+}
+
+/** A rename that waits out virus scanners, which briefly hold new files open on Windows. */
+export async function renameRetrying(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(from, to)
+      return
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (attempt >= 4 || (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES')) throw err
+      await new Promise((r) => setTimeout(r, 50 * (attempt + 1)))
+    }
   }
 }

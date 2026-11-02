@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
-import { useSafeAreas } from '../store/texts'
 import { LayerHandles } from './LayerHandles'
+import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 
-interface Props {
+interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   project: Project
   focus: boolean
   onFocus: (on: boolean) => void
@@ -35,14 +35,16 @@ const typing = (el: EventTarget | null): boolean => {
 }
 
 /** Live preview with transport controls; Space plays/pauses, comma and full stop step one frame. */
-export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Element {
+export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
   const [scale, setScale] = useState<PreviewScale>(0.5)
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
-  const safe = useSafeAreas()
+  // "Add text" mode: the next click or drag on the picture makes a text (spec §21).
+  const [adding, setAdding] = useState(false)
+  const [addScope, setAddScope] = useState<'panel' | 'frame'>('panel')
 
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, scale)
@@ -64,7 +66,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
-      if (ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target)) return
+      if (ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target)) return
       const e = engine.current
       if (!e) return
       const inPlayer = !!wrap.current?.contains(ev.target as Node)
@@ -72,13 +74,14 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
       if (ev.key === ' ' && ((ev.target as HTMLElement)?.tagName !== 'BUTTON' || inPlayer)) e.toggle()
       else if (ev.key === ',') e.step(-1)
       else if (ev.key === '.') e.step(1)
+      else if (ev.key === 'Escape' && adding) setAdding(false)
       else if (ev.key === 'Escape' && focus && !document.fullscreenElement) onFocus(false)
       else return
       ev.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focus, onFocus])
+  }, [focus, onFocus, adding])
 
   const s = st
   const fps = s?.fps ?? project.render.fps
@@ -86,12 +89,36 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
   const duration = s?.duration ?? 0
   const prep = s?.preparing
   const preparing = prep && prep.ready + prep.failed < prep.total
+  const panels = usePreviewPanels(project, time, {
+    onPanelSettings,
+    onAddToPanel,
+    mediaProblem,
+    onLeaveFocus: () => {
+      if (document.fullscreenElement) void document.exitFullscreen()
+      if (focus) onFocus(false)
+    }
+  })
 
   return (
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
-      <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
+      <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }} {...panels.dropHandlers}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
-        {(!!project.arrangement.layers?.length || !!project.arrangement.texts?.length || safe) && <LayerHandles project={project} time={time} canvas={canvas} />}
+        <LayerHandles
+          project={project}
+          time={time}
+          canvas={canvas}
+          onPoint={panels.onPoint}
+          onKey={panels.onKey}
+          onDoublePoint={panels.onDoublePoint}
+          adding={adding}
+          onDraw={(a, b) => {
+            setAdding(false)
+            panels.addText(a.fx, a.fy, addScope, b ?? undefined)
+          }}
+          onAddingEnd={() => setAdding(false)}
+        >
+          {panels.outline}
+        </LayerHandles>
         {s?.buffering && (
           <div className="preview-badge" role="status">
             Buffering…
@@ -143,6 +170,26 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
             </option>
           ))}
         </select>
+        <button
+          className="icon-btn"
+          aria-pressed={adding}
+          aria-label="Add text"
+          title={adding ? 'Leave Add text (Esc)' : 'Add text: then click the picture for a text box there, or drag to draw its box. It starts at the playhead; type its words straight away.'}
+          onClick={() => setAdding(!adding)}
+        >
+          T+
+        </button>
+        {adding && (
+          <select
+            aria-label="Add text in"
+            title="Where the new text goes: inside the panel you click (cut off at its edges, this scene only), or over the whole picture"
+            value={addScope}
+            onChange={(e) => setAddScope(e.target.value as 'panel' | 'frame')}
+          >
+            <option value="panel">In the panel clicked</option>
+            <option value="frame">Over the whole picture</option>
+          </select>
+        )}
         <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
           ⤢
         </button>
@@ -158,6 +205,7 @@ export function PreviewPlayer({ project, focus, onFocus }: Props): React.JSX.Ele
           ⛶
         </button>
       </div>
+      {panels.card}
       {preparing && (
         <div className="preview-note muted small" role="status">
           Preparing previews ({prep!.ready.toLocaleString()} of {prep!.total.toLocaleString()}). Panels still waiting say so.

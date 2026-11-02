@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignItems } from '../../shared/assign'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
+import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
 import {
@@ -33,9 +34,16 @@ import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
+import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
+import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { SecurityDialog } from './components/SecurityDialog'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
+import { PanelAddDialog, type PanelAddChoice } from './components/PanelAddDialog'
+import { PanelMediaList } from './components/PanelMediaList'
+import { addFilesToPanel, panelAddKey, rebuildPanelNow } from './store/panelMedia'
+import { panelAddRefusal, type PanelAddMode } from '../../shared/montage/panelAdd'
+import { normalizePanels } from '../../shared/project'
 import { TitlesDialog } from './components/TitlesDialog'
 import { renameAdded } from './store/titles'
 import { AudioPanel } from './components/AudioPanel'
@@ -48,10 +56,12 @@ import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
+import { UpdatesDialog } from './components/UpdatesDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
-import { TourOverlay } from './help/TourOverlay'
+import { TourOverlay, reducedMotion } from './help/TourOverlay'
+import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
 import { installTooltips, setTooltipPrefs } from './help/tooltips'
@@ -82,7 +92,10 @@ import {
   RemoveProjectPasswordDialog
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
+import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { setAdvancedMode } from './store/editorMode'
+import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
@@ -124,6 +137,25 @@ interface AssignRequest {
   title: string
 }
 
+/** "Add files to panel N…" (task T22): the panel and what to start with. */
+interface PanelAddRequest {
+  panel: number
+  ids?: string[]
+  assets?: AssetView[]
+}
+
+/** Files read from disk for one panel: where they go, and whether the panel is rebuilt when reading is done. */
+interface ScanTarget {
+  panel: number
+  mode: PanelAddMode
+  rebuild: boolean
+  /** Undo key shared with the rest of the same add. */
+  key: string
+}
+
+const RENAME_TIP =
+  'Rename the project (F2). A saved project’s file is renamed in its folder; rename it again to undo. Exports already made keep their names.'
+
 /** What the autosave writes; a project with its own password is sealed with it in the main process. */
 const sessionOf = (s: store.ProjectState): SessionData => ({
   version: 3,
@@ -146,14 +178,19 @@ export default function App(): React.JSX.Element {
   const { media, audio, panels } = project
   const [selectedPanel, setSelectedPanel] = useState(0)
   const [assign, setAssign] = useState<AssignRequest | null>(null)
+  const [panelAdd, setPanelAdd] = useState<PanelAddRequest | null>(null)
   const [scan, setScan] = useState<ScanProgress | null>(null)
-  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[] }>({ id: 0, newIds: [] })
+  const scanRef = useRef<{ id: number; newIds: string[]; newAudio?: string[]; target?: ScanTarget }>({ id: 0, newIds: [] })
   /** Files the last scan added, until they are titled or the offer is dismissed. */
   const [added, setAdded] = useState<{ media: string[]; audio: string[]; open: boolean } | null>(null)
   const [relinkMatches, setRelinkMatches] = useState<RelinkMatch[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Unsaved changes brought back from the last session's autosave. */
   const [recovered, setRecovered] = useState<{ filePath: string | null; savedAt: number | null } | null>(null)
+  /** A file made by a newer version (or needing unknown features): it can't be saved over, only under a new name. */
+  const [readOnly, setReadOnly] = useState<{ file: string; reason: string } | null>(null)
+  const readOnlyRef = useRef(readOnly)
+  readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
   const [jobs, setJobs] = useState<JobSummary[]>([])
@@ -161,13 +198,20 @@ export default function App(): React.JSX.Element {
   const [showSecurity, setShowSecurity] = useState(false)
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
+  const [showUpdates, setShowUpdates] = useState(false)
   const [showPrefs, setShowPrefs] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
+  const [atHome, setAtHome] = useState<boolean | null>(null)
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
+  const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
@@ -182,13 +226,27 @@ export default function App(): React.JSX.Element {
   const [unlockAsk, setUnlockAsk] = useState<UnlockAsk | null>(null)
   const [projectDialog, setProjectDialog] = useState<ProjectDialog | null>(null)
   const lib = useLibrary()
+  // Protected Library items that can be read right now (a locked area's items aren't listed).
+  const openProtected = useMemo(() => new Set((lib?.assets ?? []).flatMap((a) => (isProtectedPath(a.src) ? [protectedId(a.src)] : []))), [lib])
+  const mediaProblem = useCallback(
+    (m: MediaItem): string | null => (m.missing ? 'Missing' : isProtectedPath(m.path) && !openProtected.has(protectedId(m.path)) ? 'Locked' : null),
+    [openProtected]
+  )
   const layoutRef = useRef(1)
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
 
   useEffect(() => {
+    void window.api.profile.get().then(setProfile)
+  }, [])
+
+  useEffect(() => {
     window.api.security.get().then(setSecurity)
-    return window.api.security.onChanged(setSecurity)
+    return window.api.security.onChanged((s) => {
+      // Locking or changing protection: nothing keeps playing on hover.
+      stopHoverPreviews()
+      setSecurity(s)
+    })
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
@@ -203,6 +261,7 @@ export default function App(): React.JSX.Element {
   useEffect(
     () =>
       window.api.library.onLocked(() => {
+        stopHoverPreviews()
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
         forgetProtectedThumbs()
@@ -346,7 +405,7 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked && unlockedRef.current) {
         e.preventDefault()
         lockNow()
       }
@@ -382,13 +441,51 @@ export default function App(): React.JSX.Element {
 
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
+  const hasLock = !!security && security.mode !== 'off'
+  const setupWillAsk = !!settings && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
+  const needName =
+    !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
+  // What covers the app: the home page, the unlock screen or the name prompt (null: the app itself).
+  const gate: 'home' | 'unlock' | 'name' | 'wait' | null = !unlocked
+    ? atHome === false
+      ? 'unlock'
+      : atHome
+        ? 'home'
+        : 'wait'
+    : needName
+      ? 'name'
+      : atHome === false
+        ? null
+        : atHome
+          ? 'home'
+          : 'wait'
+  unlockedRef.current = unlocked && gate === null
+
+  // Where the app starts, decided once the profile (and, without a lock, the settings) are known.
   useEffect(() => {
-    if (!settings || !unlocked || prompted.current) return
+    if (atHome !== null || !security || !profile) return
+    if (!hasLock && !settings) return
+    const route = startRoute({ hasLock, hasName: !!profile.displayName, autoOpen: profile.autoOpen, setupWillAsk })
+    if (route !== 'name') setAtHome(route === 'home')
+  }, [atHome, security, profile, settings, hasLock, setupWillAsk])
+
+  const saveProfile = useCallback(async (patch: Partial<Profile>): Promise<string | null> => {
+    try {
+      setProfile(await window.api.profile.set(patch))
+      return null
+    } catch (err) {
+      return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'Could not save.'
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!settings || !unlocked || prompted.current || gate !== null) return
     prompted.current = true
     const p = startupPrompt(settings.setup)
     if (p === 'setup') setShowSetup(true)
     else if (p === 'intro') setShowIntro(true)
-  }, [settings, unlocked])
+  }, [settings, unlocked, gate])
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
@@ -397,11 +494,22 @@ export default function App(): React.JSX.Element {
     if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
     else delete document.documentElement.dataset.motion
   }, [motion])
+  const hoverPref = settings?.ui.hoverPreview
+  useEffect(() => {
+    const apply = (): void => setHoverAutoplay(hoverPref !== 'off' && !reducedMotion())
+    apply()
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    mq?.addEventListener('change', apply)
+    return () => mq?.removeEventListener('change', apply)
+  }, [hoverPref, motion])
+  useEffect(() => stopHoverPreviews(), [view])
   const tips = settings?.ui.tips
   useEffect(() => installTooltips(), [])
   useEffect(() => setTooltipPrefs(tips ?? DEFAULT_TOOLTIPS), [tips])
   const collision = settings?.exportCollision ?? 'number'
   useEffect(() => setExportDefaults(collision), [collision])
+  const advancedMode = settings?.ui.mode !== 'quick'
+  useEffect(() => setAdvancedMode(advancedMode), [advancedMode])
 
   const setUi = useCallback(
     (fn: (ui: AppSettings['ui']) => AppSettings['ui']) => {
@@ -446,8 +554,9 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadProject = useCallback(
-    ({ project: p, filePath, protection }: OpenedProject) => {
+    ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
       projectLoaded.current = true
+      setReadOnly(newer ? { file: filePath, reason: newer } : null)
       projectLockRef.current = null
       setProjectLock(null)
       setRecovered(null)
@@ -467,6 +576,8 @@ export default function App(): React.JSX.Element {
 
   /** Drops the project from the workspace (its key is gone); the sealed autosave is kept for unlocking. */
   function lockWorkspace(recovery: boolean): void {
+    // First: an open in-place text editor closes without saving, and caches of its words empty.
+    forgetProtectedText()
     projectLockRef.current = { recovery }
     setProjectLock(projectLockRef.current)
     setRecovered(null)
@@ -532,7 +643,12 @@ export default function App(): React.JSX.Element {
       if (p.scanId !== scanRef.current.id) return
       if (p.media.length) scanRef.current.newIds.push(...p.media.map((m) => m.id))
       if (p.audio.length) (scanRef.current.newAudio ??= []).push(...p.audio.map((t) => t.id))
-      if (p.media.length || p.audio.length) {
+      const target = scanRef.current.target
+      if (target && p.media.length) {
+        // Files read for one panel: the whole add (its project items, the files, the rebuild) is one undo step.
+        addFilesToPanel({ panel: target.panel, ids: [], added: p.media, mode: target.mode, rebuild: false }, target.key)
+        if (p.audio.length) store.edit('Add files', (d) => void (d.audio = castDraft(store.getState().project.audio.concat(p.audio))), { coalesce: target.key, sticky: true })
+      } else if (p.media.length || p.audio.length) {
         // All pages of one scan are one undo step.
         store.edit(
           'Add files',
@@ -549,13 +665,15 @@ export default function App(): React.JSX.Element {
       if (s.scanId !== scanRef.current.id) return
       const ids = scanRef.current.newIds
       const newAudio = scanRef.current.newAudio ?? []
+      const target = scanRef.current.target
       scanRef.current = { id: 0, newIds: [] }
+      if (target?.rebuild) rebuildPanelNow(target.panel, target.key)
       setScan(null)
       setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
-      setNotice(parts.join(', '))
-      if (layoutRef.current > 1 && ids.length > 0) {
+      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : ''))
+      if (!target && layoutRef.current > 1 && ids.length > 0) {
         setAssign({ ids, title: `Add ${ids.length.toLocaleString()} new items to panels` })
       }
     })
@@ -566,12 +684,12 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  const importPaths = useCallback(async (paths: string[], recursive = true) => {
+  const importPaths = useCallback(async (paths: string[], recursive = true, target?: ScanTarget) => {
     if (paths.length === 0) return
     if (scanRef.current.id) await window.api.cancelScan(scanRef.current.id)
-    scanRef.current = { id: -1, newIds: [] }
+    scanRef.current = { id: -1, newIds: [], target }
     const id = await window.api.startScan(paths, recursive)
-    scanRef.current = { id, newIds: [] }
+    scanRef.current = { id, newIds: [], target }
     setScan({ scanId: id, found: 0, probed: 0, cached: 0, added: 0, skipped: 0, failed: 0, done: false, elapsed: 0 })
   }, [])
 
@@ -683,6 +801,35 @@ export default function App(): React.JSX.Element {
     })
   }, [])
 
+  /** Opens "Add files to panel N…", or says why that panel can't take files of its own. */
+  const openPanelAdd = useCallback((panel: number, start: Omit<PanelAddRequest, 'panel'> = {}) => {
+    if (projectLockRef.current) return setNotice('The project is locked. Unlock it (Montage tab) before adding files to a panel.')
+    const why = panelAddRefusal(store.getState().project, panel)
+    if (why) return setNotice(why)
+    setPanelAdd({ panel, ...start })
+  }, [])
+
+  const applyPanelAdd = (req: PanelAddRequest, c: PanelAddChoice): void => {
+    setPanelAdd(null)
+    const key = `${panelAddKey(req.panel)}:${Date.now()}`
+    // Locked Library items have no source and are refused; protected ones use their mmlib: source.
+    const added = c.assets.map(assetToMedia).filter((m): m is MediaItem => !!m)
+    const fromDisk = c.paths.length > 0
+    if (c.ids.length || added.length) {
+      addFilesToPanel({ panel: req.panel, ids: c.ids, added, mode: c.mode, rebuild: c.rebuild && !fromDisk }, key)
+      if (added.length) {
+        void window.api.library.op({ op: 'touch', ids: c.assets.map((a) => a.id) })
+        void window.api.library.prioritize(c.assets.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
+      }
+    }
+    if (fromDisk) void importPaths(c.paths, false, { panel: req.panel, mode: c.mode, rebuild: c.rebuild, key })
+    const n = c.ids.length + added.length
+    if (n)
+      setNotice(
+        `Gave ${n.toLocaleString()} item${n === 1 ? '' : 's'} to panel ${req.panel + 1}${fromDisk ? '; reading the files from disk' : ''}. ${c.rebuild ? 'The panel is rebuilt with them.' : 'Clips already placed stay; the files join the panel for clips made from now on.'}`
+      )
+  }
+
   const applyAssign = (targets: number[], mode: AssignMode): void => {
     if (!assign) return
     setMedia('Assign to panels', (m) => assignItems(m, new Set(assign.ids), targets, mode))
@@ -707,7 +854,9 @@ export default function App(): React.JSX.Element {
       const s = store.getState()
       setSaving(true)
       try {
-        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: how === 'save' ? s.filePath : null, protection: s.protection })
+        // A read-only file is never saved over: Save asks for a new name.
+        const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)
+        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection, name: s.name })
         if (!saved) return false
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
@@ -723,6 +872,43 @@ export default function App(): React.JSX.Element {
       }
     },
     [addRecent]
+  )
+
+  /**
+   * Renames the project. A saved project is saved to its file, which is then renamed in its folder
+   * (recent list, autosave and export settings follow); an unsaved one just gets the name to suggest
+   * when it is first saved. Resolves to an error (with a free name to offer) or null when done.
+   */
+  const renameProject = useCallback(
+    async (name: string): Promise<{ error: string; suggestion?: string } | null> => {
+      const s = store.getState()
+      const problem = projectNameProblem(name)
+      if (problem) return { error: problem }
+      if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
+      if (!s.filePath) {
+        store.setName(name)
+        return null
+      }
+      if (name.trim() === projectNameOf(s.filePath)) return null
+      setSaving(true)
+      try {
+        const from = s.filePath
+        const res = await window.api.project.rename(from, name.trim(), s.project, s.protection)
+        if ('error' in res) return res
+        store.markSaved(res.filePath, s.project)
+        const ui = settingsRef.current?.ui
+        if (ui) patchSettings({ ui: { ...ui, recent: renamedRecent([from, ...ui.recent.filter((f) => f !== from)], from, res.filePath).slice(0, 10) } })
+        window.clearTimeout(sessionTimer.current)
+        await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+        setNotice(`Renamed to ${res.filePath}`)
+        return null
+      } catch (err) {
+        return { error: (err as Error).message }
+      } finally {
+        setSaving(false)
+      }
+    },
+    [patchSettings]
   )
 
   /** Runs `run` now, or after asking about unsaved changes (including a library never saved to a file). */
@@ -865,14 +1051,24 @@ export default function App(): React.JSX.Element {
   }, [])
 
   if (!security) return <div className="loading">Loading…</div>
-  const locked = !unlocked
-  if (!settings || !doc.ready) return locked ? <LockScreen state={security} /> : <div className="loading">Loading…</div>
+  const displayName = profile?.displayName ?? FALLBACK_NAME
+  const gateView =
+    gate === 'home' ? (
+      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)} onAutoOpen={(on) => void saveProfile({ autoOpen: on })} />
+    ) : gate === 'unlock' ? (
+      <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
+    ) : gate === 'name' ? (
+      <NamePrompt onSave={(name) => saveProfile({ displayName: name })} />
+    ) : gate === 'wait' ? (
+      <div className="lock-screen" />
+    ) : null
+  if (!settings || !doc.ready) return gateView ?? <div className="loading">Loading…</div>
   const r = project.render
 
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   const mode = settings.ui.mode
   const modeLayout = settings.ui[mode]
-  const projectName = doc.filePath ? doc.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '') : 'Untitled'
+  const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
     ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, onSelect: () => openRecent(f) }))
@@ -884,6 +1080,13 @@ export default function App(): React.JSX.Element {
     { separator: true, label: '' },
     { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
     { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },
+    {
+      label: 'Rename…',
+      shortcut: 'F2',
+      title: RENAME_TIP,
+      disabled: !!projectLock,
+      onSelect: () => setRenameAsk((n) => n + 1)
+    },
     ...(security.encrypted || doc.protection
       ? [
           {
@@ -924,9 +1127,11 @@ export default function App(): React.JSX.Element {
     { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
     { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
     { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
+    { label: 'Profile…', title: 'Your name on the home page, and whether the app opens without it', onSelect: () => setShowProfile(true) },
     { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
     { separator: true, label: '' },
-    { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) }
+    { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) },
+    { label: 'About and updates…', title: 'Version, build and channel, and checking for updates', onSelect: () => setShowUpdates(true) }
   ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   const viewItems: MenuItem[] = [
@@ -955,6 +1160,7 @@ export default function App(): React.JSX.Element {
         onImport={importPaths}
         onShuffle={() => setMedia('Shuffle library', (m) => shuffle(m))}
         onAssign={(ids) => setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })}
+        onAddToPanel={(ids, panel) => openPanelAdd(panel, { ids })}
         onRelink={(ids) => void startRelink(ids)}
         onFromLibrary={() =>
           setPicker({
@@ -989,7 +1195,17 @@ export default function App(): React.JSX.Element {
         }
       />
     ),
-    preview: <PreviewPlayer project={project} focus={focusPreview} onFocus={setFocusPreview} />,
+    preview: (
+      <PreviewPlayer
+        project={project}
+        focus={focusPreview}
+        onFocus={setFocusPreview}
+        onPanelSettings={setSelectedPanel}
+        onAddToPanel={(panel) => openPanelAdd(panel)}
+        mediaProblem={mediaProblem}
+      />
+    ),
+    panelMedia: (panel) => <PanelMediaList project={project} panel={panel} onAdd={() => openPanelAdd(panel)} />,
     selectedPanel,
     onSelectPanel: setSelectedPanel,
     onRender: updateRender,
@@ -1012,15 +1228,15 @@ export default function App(): React.JSX.Element {
   let sceneNo = 0
   const sceneStrip = project.arrangement.scenes.map((s) => ({
     id: s.id,
-    label: s.card ? 'Title card' : `Scene ${++sceneNo}`,
+    label: s.card ? insertedLabel(s) : `Scene ${++sceneNo}`,
     start: s.start,
     duration: s.duration,
-    layout: s.card ? `background ${s.card.color}` : layoutLabel(s.layout, outW, outH)
+    layout: s.card && !s.panels.length ? (s.card.inherit ? 'no panels' : `background ${s.card.color}`) : layoutLabel(s.layout, outW, outH)
   }))
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
   const content = (
-    <div className="app" inert={locked} aria-hidden={locked}>
+    <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
       <TopBar
         view={view}
         onView={setView}
@@ -1031,6 +1247,10 @@ export default function App(): React.JSX.Element {
         jobs={jobs}
         projectName={projectName}
         filePath={doc.filePath}
+        renameTitle={projectLock ? 'Unlock the project to rename it' : RENAME_TIP}
+        canRename={!projectLock}
+        renameAsk={renameAsk}
+        onRename={renameProject}
         status={saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'}
         undoLabel={doc.undoLabel}
         redoLabel={doc.redoLabel}
@@ -1091,6 +1311,8 @@ export default function App(): React.JSX.Element {
           prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
           onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
           onAddToProject={(assets) => addAssets(assets)}
+          panelCount={r.autoLayout?.enabled ? 0 : r.layout}
+          onAddToPanel={(assets, panel) => openPanelAdd(panel, { assets })}
           onNotice={setNotice}
           projectFiles={projectFiles}
           onUseOneFile={useOneFile}
@@ -1202,6 +1424,14 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       )}
+      {readOnly && doc.filePath === readOnly.file && (
+        <div className="recovery-bar read-only-bar" role="status">
+          <span>Opened read-only: {readOnly.reason} Changes can be saved under another name; the file itself stays as it is.</span>
+          <button className="primary" title="Save this project as a new file" onClick={() => void saveProject('saveAs')}>
+            Save as…
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="toast" onClick={() => setNotice(null)}>
           {notice}
@@ -1215,6 +1445,18 @@ export default function App(): React.JSX.Element {
           title={assign.title}
           onApply={applyAssign}
           onClose={() => setAssign(null)}
+        />
+      )}
+      {panelAdd && (
+        <PanelAddDialog
+          panel={panelAdd.panel}
+          cfg={normalizePanels(panels, panelAdd.panel + 1)[panelAdd.panel]}
+          media={media}
+          ids={panelAdd.ids}
+          assets={panelAdd.assets}
+          mediaProblem={mediaProblem}
+          onApply={(c) => applyPanelAdd(panelAdd, c)}
+          onClose={() => setPanelAdd(null)}
         />
       )}
       {relinkMatches && (
@@ -1258,6 +1500,13 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
+      {showUpdates && <UpdatesDialog
+          onClose={() => setShowUpdates(false)}
+          hasUnsaved={() => {
+            const s = store.getState()
+            return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+          }}
+        />}
       {showPrefs && (
         <PreferencesDialog
           ui={settings.ui}
@@ -1266,6 +1515,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowPrefs(false)}
         />
       )}
+      {showProfile && profile && <ProfileDialog profile={profile} hasLock={hasLock} onSave={saveProfile} onClose={() => setShowProfile(false)} />}
       {showSetup && security && (
         <SetupWizard
           settings={settings}
@@ -1274,6 +1524,8 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowSetup(false)}
           onNotice={setNotice}
           onOpenTutorial={() => setShowTutorial(true)}
+          profileName={profile?.displayName ?? null}
+          onSaveName={(name) => saveProfile({ displayName: name })}
         />
       )}
       {showTutorial && (
@@ -1385,7 +1637,7 @@ export default function App(): React.JSX.Element {
   return (
     <>
       {content}
-      {locked && <LockScreen state={security} />}
+      {gateView}
     </>
   )
 }

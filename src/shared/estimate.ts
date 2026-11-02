@@ -122,6 +122,14 @@ export interface BatchWorkload {
    * preset loops still to draw (not in the render cache).
    */
   overlays: { layers: number; moving: number; textImages: number; mpf: number; chains?: number; blendMpf?: number; presetMpf?: number }
+  /**
+   * Background segments (scenes with a media background, D2 backgrounds): `segments` pieces the plan
+   * uses, `fresh` still to make; for the fresh ones `mpf` output megapixel-frames, `srcMpf` pixels
+   * decoded from videos and GIFs, `stills` photos, `filterMpf` filter cost (weighted by `lookCost`),
+   * `joinMpf` transitions between items, `presetMpf` overlay preset loops still to draw; `padMpf`
+   * background pixels new show-through clip segments decode for their bars (full size, then cropped).
+   */
+  backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number }
   /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
 }
@@ -257,6 +265,16 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
     const avgMpf = count ? freshMpf / count : 0
     cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped
+    // Background segments: full-size pictures made like clip segments (decode, frame, filter, encode).
+    const bg = w.backgrounds
+    if (bg?.fresh) {
+      count += bg.fresh
+      cpu += bg.srcMpf * DECODE['unknown'] + bg.stills * R.layerImage + bg.mpf * R.frame + bg.filterMpf * R.filter + bg.joinMpf * (R.join + 2 * R.laneDecode)
+      if (hwSeg) gpu += bg.mpf * R.segHw
+      else cpu += bg.mpf * R.segX264
+    }
+    // Show-through clips read their slice from the full-size background segment.
+    cpu += (bg?.padMpf ?? 0) * R.laneDecode
     const workers = Math.max(1, m.segmentWorkers)
     const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
     const masks = (w.segments.maskMpf ?? 0) * R.mask
@@ -266,7 +284,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       key: `prepare|${w.segEncoder}`,
       seconds,
       detail: count
-        ? `${plural(count, 'clip segment')} to prepare, ${workers} at a time${hwSeg ? ' (the graphics card encodes; the CPU still decodes and frames every clip)' : ''}`
+        ? `${plural(count - (bg?.fresh ?? 0), 'clip segment')}${bg?.fresh ? ` and ${plural(bg.fresh, 'background segment')}` : ''} to prepare, ${workers} at a time${hwSeg ? ' (the graphics card encodes; the CPU still decodes and frames every clip)' : ''}`
         : 'Every clip segment is already prepared (reused from the cache).'
     })
   }
@@ -278,7 +296,9 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       stage: 'assemble',
       key: 'assemble',
       seconds: w.lanes.files ? w.lanes.files * R.copyOverhead + w.lanes.entries * R.concatEntry + (bytes * chunks) / R.copyBps : 0,
-      detail: w.lanes.files ? `${plural(w.lanes.files, 'panel stream')} joined from prepared clips without re-encoding` : 'No panel streams to join (all scenes are cached).'
+      detail: w.lanes.files
+        ? `${plural(w.lanes.files, 'panel stream')} joined from prepared clips without re-encoding${w.backgrounds?.segments ? ' (scene backgrounds made of several pieces are joined the same way)' : ''}`
+        : 'No panel streams to join (all scenes are cached).'
     })
   }
   // Sound.
@@ -300,7 +320,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   {
     const o = w.overlays
     const stills = o.layers - o.moving
-    const presets = (o.presetMpf ?? 0) * R.preset
+    const presets = ((o.presetMpf ?? 0) + (w.backgrounds?.presetMpf ?? 0)) * R.preset
     out.push({
       stage: 'overlays',
       key: 'overlays',
@@ -587,6 +607,11 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
   const items: SpaceItem[] = []
   const freshMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, w.segments.fresh[k].outMpf])) as Record<SegKind, number>
   items.push({ role: 'cache', label: 'New prepared clips', bytes: seg(freshMpf) })
+  if (w.backgrounds?.fresh) {
+    // Background pieces are stored like video clip segments; a scene of several pieces is also kept joined.
+    const none = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+    items.push({ role: 'cache', label: 'New background segments', bytes: scale(seg({ ...none, video: w.backgrounds.mpf }), 2) })
+  }
   const bpp = videoBpp(w, compositeBytes)
   if (w.multiScene) {
     items.push({ role: 'cache', label: 'New scene composites', bytes: scale(bpp, (w.compose.encodeMpf * 1e6) / 8) })

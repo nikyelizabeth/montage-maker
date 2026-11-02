@@ -6,34 +6,41 @@ import { gutterPx } from '../../../shared/montage/layouts'
 import {
   blockSeconds,
   GENERIC_FONTS,
+  isScheduled,
+  MAX_SCROLL_CUES,
   outsideTitleSafe,
-  reorderText,
   scriptCues,
   TEXT_PLACEMENTS,
   textScale,
   usedFonts
 } from '../../../shared/montage/text'
+import { insertedLabel } from '../../../shared/montage/scenes'
 import { formatTime } from '../../../shared/timeline'
 import type { Project, TextPreset } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
-  editTexts,
+  arrangeText,
+  duplicateTextById,
   fmtSec,
   importFonts,
-  insertTitleCard,
-  removeTitleCard,
+  onForgetText,
+  removeText,
   replaceFont,
+  resetTextPosition,
   setSafeAreas,
   setText,
-  setTitleCardColor,
-  setTitleCardLength,
-  useSafeAreas
+  useSafeAreas,
+  useTextItem
 } from '../store/texts'
 import { layoutText } from '../text/draw'
 import { COMMON_FONTS, fontAvailable, fontGeneration, installedFonts, onFontsChanged } from '../text/fonts'
+import { addIntro, addOutro } from '../store/scenes'
+import { sceneDraft, SceneForm, SceneList, type SceneDraft } from './InsertedScenes'
 import { ScriptDialog, type ScriptDialogMode } from './ScriptDialog'
+import { TextFit } from './TextFit'
+import { TextRepeat } from './TextRepeat'
 
 const pct = (v: number): number => Math.round(v * 1000) / 10
 const sec = (v: number): number => Math.round(v * 100) / 100
@@ -49,22 +56,41 @@ let measure: CanvasRenderingContext2D | null = null
 
 /** Blocks (1-based) whose text doesn't fit the box at the export size. */
 export function overflowingBlocks(p: Project, t: TextScript): number[] {
+  // Scrolling text is meant to be longer than its box.
+  if (t.scroll) return []
   const [W, H] = parseResolution(p.render.resolution)
   const r = targetRect(t, p.arrangement, W, H, gutterPx(p.render, W, H))
   if (!r) return []
   const box = layerBox(t, r)
   measure ??= document.createElement('canvas').getContext('2d')!
+  // Measuring is the slow part (a 10,000-block script took ~0.5 s each time the panel drew), so each
+  // block's answer is kept for its text in this style, box and font state.
+  const key = `${fontGeneration()}|${box.w}|${box.h}|${W}x${H}|${JSON.stringify(t.style)}`
+  let known = overflowCache.get(key)
+  if (!known) {
+    if (overflowCache.size > 50) overflowCache.clear()
+    overflowCache.set(key, (known = new Map()))
+  }
+  if (known.size > 100000) known.clear()
   const out: number[] = []
   t.blocks.forEach((b, i) => {
-    if (b.text.trim() && layoutText(measure!, b.text, t.style, box.w, box.h, textScale(W, H)).overflow) out.push(i + 1)
+    if (!b.text.trim()) return
+    let over = known.get(b.text)
+    if (over === undefined) known.set(b.text, (over = !!layoutText(measure!, b.text, t.style, box.w, box.h, textScale(W, H)).overflow))
+    if (over) out.push(i + 1)
   })
   return out
 }
+const overflowCache = new Map<string, Map<string, boolean>>()
+// Its keys are the blocks' words: emptied when a protected project locks.
+onForgetText(() => overflowCache.clear())
 
 /** What's wrong with a text, in words (first problem only), or null. */
 export function textProblem(p: Project, t: TextScript): string | null {
   if (!fontAvailable(t.style.font)) return `The font "${t.style.font}" isn't available: replace it, or import its file.`
   if (!t.blocks.some((b) => b.text.trim())) return 'It has no text.'
+  if (!scriptCues(t, p.arrangement, p.render.fps).length && isScheduled(t))
+    return t.target === 'panel' && !p.arrangement.scenes.some((s) => s.panels.some((x) => x.index === t.panel)) ? `No scene has panel ${(t.panel ?? 0) + 1}.` : 'Its repeat rule gives no appearances (check the range).'
   if (!scriptCues(t, p.arrangement, p.render.fps).length) return t.scene && !p.arrangement.scenes.some((s) => s.id === t.scene) ? 'Its scene is gone.' : 'It starts after the end of the montage.'
   const over = overflowingBlocks(p, t)
   if (over.length) return `${over.length === 1 ? `Block ${over[0]} doesn't` : `${over.length} blocks don't`} fit the box (make the box bigger or the text smaller).`
@@ -76,7 +102,7 @@ export function textsSummary(p: Project): string {
   const n = p.arrangement.texts?.length ?? 0
   const cards = p.arrangement.scenes.filter((s) => s.card).length
   const parts = [n ? `${n} text${n === 1 ? '' : 's'}` : 'No texts']
-  if (cards) parts.push(`${cards} title card${cards === 1 ? '' : 's'}`)
+  if (cards) parts.push(`${cards} inserted scene${cards === 1 ? '' : 's'}`)
   return parts.join(' · ')
 }
 
@@ -105,11 +131,9 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   const text = texts.find((t) => t.id === sel) ?? null
   const safe = useSafeAreas()
   const [dialog, setDialog] = useState<ScriptDialogMode | null>(null)
-  const [card, setCard] = useState<{ before: number; duration: number; color: string; text: string } | null>(null)
+  const [card, setCard] = useState<SceneDraft | null>(null)
   const [fontFail, setFontFail] = useState<string[]>([])
-  const cards = p.arrangement.scenes.map((s, i) => ({ s, i })).filter((c) => c.s.card)
   const missing = usedFonts(p.arrangement).filter((f) => !fontAvailable(f))
-  const contentScenes = p.arrangement.scenes.filter((s) => !s.card).length
 
   return (
     <div className="settings layers texts">
@@ -117,14 +141,24 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         <button onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
           Add title
         </button>
-        <button onClick={() => setCard({ before: 0, duration: 3, color: '#000000', text: '' })} title="Insert a full-screen card with a title as a scene of its own; the montage gets longer by its length">
-          Insert title card…
+        {quick && (
+          <>
+            <button onClick={() => addIntro()} title="Add an intro at the start: a title over the montage background (or black); the montage gets 3 s longer">
+              Add intro
+            </button>
+            <button onClick={() => addOutro()} title="Add an outro at the end: a closing text the montage fades into; the montage gets 3 s longer">
+              Add outro
+            </button>
+          </>
+        )}
+        <button onClick={() => setCard(sceneDraft(p))} title="Insert a scene of its own (title card, intro, outro, break or an empty scene to fill); the montage gets longer by its length">
+          Add scene…
+        </button>
+        <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks shown one after another">
+          Add script…
         </button>
         {!quick && (
           <>
-            <button onClick={() => setDialog({ kind: 'new' })} title="Paste or open a text and split it into blocks shown one after another">
-              Add script…
-            </button>
             <button onClick={() => setDialog({ kind: 'srt' })} title="Open a subtitle file (.srt); each subtitle keeps its own times">
               Import subtitles…
             </button>
@@ -132,92 +166,9 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
         )}
       </div>
 
-      {card && (
-        <div className="text-card-form">
-          <label className="field">
-            <span>Where</span>
-            <select value={card.before} title="Where the card goes; everything after it starts later" onChange={(e) => setCard({ ...card, before: Number(e.target.value) })}>
-              <option value={0}>At the start</option>
-              {p.arrangement.scenes.slice(1).map((s, i) => (
-                <option key={s.id} value={i + 1}>
-                  Before {s.card ? 'title card' : `scene ${p.arrangement.scenes.slice(0, i + 2).filter((x) => !x.card).length}`} ({formatTime(s.start)})
-                </option>
-              ))}
-              <option value={p.arrangement.scenes.length}>At the end</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Length</span>
-            <span className="row">
-              <input
-                type="number"
-                min={0.5}
-                max={30}
-                step={0.5}
-                value={card.duration}
-                title="Seconds the card shows, 0.5–30; the montage gets this much longer"
-                onChange={(e) => setCard({ ...card, duration: Math.max(0.5, Number(e.target.value) || 3) })} />
-              <span className="muted small">s</span>
-            </span>
-          </label>
-          <label className="field">
-            <span>Background</span>
-            <input type="color" value={card.color} title="Colour of the card behind its text" onChange={(e) => setCard({ ...card, color: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Text</span>
-            <input type="text" value={card.text} placeholder="Title" title="Text shown on the card; it can be styled afterwards like any title" onChange={(e) => setCard({ ...card, text: e.target.value })} />
-          </label>
-          <p className="hint">The montage gets {fmtSec(card.duration)} longer; what comes after the card starts later. Undo removes it again.</p>
-          <div className="row">
-            <button
-              className="primary"
-              title="Insert the card into the montage (Undo removes it again)"
-              onClick={() => {
-                insertTitleCard(card.before, card.duration, card.color, card.text)
-                setCard(null)
-              }}
-            >
-              Insert
-            </button>
-            <button title="Close without inserting a card" onClick={() => setCard(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      {card && <SceneForm project={p} draft={card} onDraft={setCard} onClose={() => setCard(null)} quick={quick} />}
 
-      {cards.length > 0 && (
-        <>
-          <h4>Title cards</h4>
-          <ul className="card-list">
-            {cards.map(({ s, i }) => (
-              <li key={s.id}>
-                <span className="layer-name">
-                  {i === 0 ? 'At the start' : i === p.arrangement.scenes.length - 1 ? 'At the end' : `At ${formatTime(s.start)}`}
-                </span>
-                <input type="color" aria-label="Card background" title="Colour of this card behind its text" value={s.card!.color} onChange={(e) => setTitleCardColor(s.id, e.target.value)} />
-                <input
-                  type="number"
-                  aria-label="Card length (seconds)"
-                  title="Seconds this card shows (0.5 or more); what comes after moves with it"
-                  min={0.5}
-                  step={0.5}
-                  value={sec(s.duration)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    if (v > 0) setTitleCardLength(s.id, v)
-                  }}
-                />
-                <span className="muted small">s</span>
-                <button className="danger" disabled={contentScenes === 0} onClick={() => removeTitleCard(s.id, s.duration)} title={contentScenes === 0 ? 'Not available while the montage has no scenes besides title cards' : 'Removes the card and its text; what came after moves back'}>
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <SceneList project={p} quick={quick} />
 
       {missing.map((f) => (
         <MissingFont key={f} family={f} />
@@ -285,7 +236,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
                 </span>
                 <span className="layer-name">
                   {t.name}
-                  {t.kind === 'script' && <span className="muted small"> · {t.blocks.length} blocks</span>}
+                  {t.kind === 'script' && <span className="muted small"> · {t.blocks.length.toLocaleString()} block{t.blocks.length === 1 ? '' : 's'}</span>}
                   {t.scene && p.arrangement.scenes.find((s) => s.id === t.scene)?.card && <span className="muted small"> · card</span>}
                 </span>
                 {problem && (
@@ -384,6 +335,14 @@ function TextInspector({
 }): React.JSX.Element {
   const [presetName, setPresetName] = useState('')
   const [shown, setShown] = useState(50)
+  // A block picked in the timeline is listed and scrolled to here.
+  const item = useTextItem()
+  const focusBlock = item?.text === t.id ? item.block : undefined
+  useEffect(() => {
+    if (focusBlock === undefined) return
+    if (focusBlock >= shown && !find.trim()) setShown(focusBlock + 50)
+    requestAnimationFrame(() => document.querySelector('.block-list li.focus')?.scrollIntoView({ block: 'nearest' }))
+  }, [focusBlock])
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
   /** Help text, or why the control is unavailable while the text is locked. */
@@ -395,6 +354,11 @@ function TextInspector({
   const fps = p.render.fps
   const over = overflowingBlocks(p, t)
   const problem = textProblem(p, t)
+  const scheduled = isScheduled(t)
+  const fitted = !!t.fit && t.scene === undefined && !scheduled
+  const [find, setFind] = useState('')
+  const q = find.trim().toLowerCase()
+  const matches = t.blocks.map((b, i) => ({ b, i })).filter(({ b }) => !q || b.text.toLowerCase().includes(q))
 
   const num = (label: string, value: number | '', onChange: (v: number | null) => void, opts: { min?: number; max?: number; step?: number; unit?: string; placeholder?: string; title?: string } = {}): React.JSX.Element => (
     <label className="field">
@@ -427,12 +391,21 @@ function TextInspector({
     </label>
   )
 
-  const scopeValue = t.target === 'panel' ? `${t.scene}|${t.panel}` : t.scene ? `scene|${t.scene}` : 'frame'
+  const scopeValue = t.target === 'panel' ? (t.scene === undefined ? `every|${t.panel}` : `${t.scene}|${t.panel}`) : t.scene ? `scene|${t.scene}` : 'frame'
   const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole montage' }]
+  // A panel in every scene that has it (by panel number): needs a repeat rule, hidden where the panel is missing.
+  ;[...new Set(scenes.flatMap((s) => s.panels.map((x) => x.index)))]
+    .sort((a, b) => a - b)
+    .forEach((n) => scopeOptions.push({ value: `every|${n}`, label: `Panel ${n + 1} in every scene (repeating)` }))
   const several = scenes.filter((s) => !s.card).length > 1
   let sceneNo = 0
   scenes.forEach((s) => {
-    if (s.card) return void scopeOptions.push({ value: `scene|${s.id}`, label: `Title card at ${formatTime(s.start)}` })
+    if (s.card) {
+      const name = `${insertedLabel(s)} at ${formatTime(s.start)}`
+      scopeOptions.push({ value: `scene|${s.id}`, label: s.panels.length ? `${name} (whole frame)` : name })
+      for (const sp of [...s.panels].sort((x, y) => x.index - y.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${name}, panel ${sp.index + 1}` })
+      return
+    }
     const n = ++sceneNo
     if (several) scopeOptions.push({ value: `scene|${s.id}`, label: `Scene ${n} (whole frame)` })
     ;[...s.panels]
@@ -458,6 +431,7 @@ function TextInspector({
               const v = e.target.value
               if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined }, 'Text over the whole montage')
               else if (v.startsWith('scene|')) set({ target: 'frame', scene: v.slice(6), panel: undefined }, 'Text on one scene')
+              else if (v.startsWith('every|')) set({ target: 'panel', scene: undefined, panel: Number(v.slice(6)), schedule: t.schedule ?? { mode: 'whole' } }, 'Text in a panel of every scene')
               else {
                 const [sceneId, panel] = v.split('|')
                 set({ target: 'panel', scene: sceneId, panel: Number(panel) }, 'Text in one panel')
@@ -478,9 +452,12 @@ function TextInspector({
         <textarea className="text-edit" rows={3} aria-label="Text" title={tip('The words shown; press Enter for a new line')} value={t.blocks[0].text} disabled={locked} onChange={(e) => set({ blocks: [{ ...t.blocks[0], text: e.target.value }] }, 'Edit text', 'text')} />
       ) : (
         <>
+          {t.blocks.length > 20 && (
+            <input type="search" className="block-find" placeholder="Find in blocks" aria-label="Find in blocks" title="List only the blocks containing these words" value={find} onChange={(e) => setFind(e.target.value)} />
+          )}
           <ol className="block-list">
-            {t.blocks.slice(0, shown).map((b, i) => (
-              <li key={b.id} className={over.includes(i + 1) ? 'over' : ''}>
+            {matches.slice(0, shown).map(({ b, i }) => (
+              <li key={b.id} className={`${over.includes(i + 1) ? 'over' : ''} ${i === focusBlock ? 'focus' : ''}`}>
                 <textarea
                   rows={Math.min(4, Math.max(1, b.text.split('\n').length))}
                   value={b.text}
@@ -519,9 +496,10 @@ function TextInspector({
               </li>
             ))}
           </ol>
-          {t.blocks.length > shown && (
+          {q && !matches.length && <p className="hint">No block contains “{find.trim()}”.</p>}
+          {matches.length > shown && (
             <button className="small" title="List more blocks here (only the first ones are listed, to stay quick)" onClick={() => setShown(shown + 200)}>
-              Show more ({(t.blocks.length - shown).toLocaleString()} more blocks)
+              Show more ({(matches.length - shown).toLocaleString()} more blocks)
             </button>
           )}
           <div className="row wrap">
@@ -546,9 +524,11 @@ function TextInspector({
       )}
 
       <h4>Timing</h4>
+      {t.scene === undefined && <TextRepeat project={p} text={t} locked={locked} tip={tip} set={set} simple={quick} />}
+      {t.scene === undefined && !scheduled && t.kind === 'script' && <TextFit project={p} text={t} locked={locked} tip={tip} set={set} simple={quick} />}
       <div className="grid2">
-        {num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
-        {num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
+        {!scheduled && !fitted && num('Start', sec(t.start), (v) => set({ start: Math.max(0, v ?? 0) }, 'Text start', 'start'), { min: 0, step: 0.1, unit: 's', title: scene ? 'Seconds from the start of its scene' : 'Seconds from the start of the montage' })}
+        {!scheduled && !fitted && num('Run for', t.span !== undefined ? sec(t.span) : '', (v) => set({ span: v && v > 0 ? v : undefined }, 'Text span', 'span'), { min: 0.1, step: 0.5, unit: 's', placeholder: 'to end', title: 'The longest it shows (empty: to the end of the montage or scene)' })}
         {num('Each block', sec(t.perBlock), (v) => set({ perBlock: Math.max(0.1, v ?? 3) }, 'Seconds per block', 'perBlock'), {
           min: 0.1,
           step: 0.1,
@@ -562,20 +542,34 @@ function TextInspector({
         <>
           <div className="grid2">
             {num('Reading', t.reading ?? '', (v) => set({ reading: v && v > 0 ? v : undefined }, 'Reading speed', 'reading'), { min: 60, step: 10, unit: 'wpm', placeholder: 'off', title: 'Longer blocks stay up long enough to read at this many words per minute' })}
-            {num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), {
+            {!fitted && num('Repeat', t.repeat ?? 1, (v) => set({ repeat: v && v > 1 ? Math.floor(v) : undefined }, 'Repeat text', 'repeat'), {
               min: 1,
               step: 1,
               unit: '×',
               title: 'How many times the whole text plays through (1 or more)'
             })}
           </div>
-          <label className="check">
-            <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Start the blocks again from the first each time they run out')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop until it
+          <label className="check" hidden={fitted}>
+            <input type="checkbox" checked={!!t.loop} disabled={locked} title={tip('Loop the whole block sequence: start again from the first block each time they run out (to show one caption again at set times, use Repeat above)')} onChange={(e) => set({ loop: e.target.checked || undefined }, e.target.checked ? 'Loop text' : 'Stop looping text')} /> Loop the sequence until it
             {t.span ? ` has run ${fmtSec(t.span)}` : scene ? ' scene ends' : ' montage ends'}
           </label>
+          <label className="field">
+            <span>Scroll</span>
+            <select
+              value={t.scroll ?? 'none'}
+              disabled={locked}
+              title={tip(`Move each block through its box while it shows: up like credits, or left like a news ticker (on one line). The block's showing time sets the speed. Texts showing more than ${MAX_SCROLL_CUES} times stay still`)}
+              onChange={(e) => set({ scroll: e.target.value === 'none' ? undefined : (e.target.value as 'up' | 'left') }, 'Text scroll')}
+            >
+              <option value="none">Still</option>
+              <option value="up">Up (credits)</option>
+              <option value="left">Left (ticker)</option>
+            </select>
+          </label>
+          {t.scroll && cues.length > MAX_SCROLL_CUES && <p className="warn-text small">It shows {cues.length.toLocaleString()} times, more than {MAX_SCROLL_CUES}, so it stays still.</p>}
         </>
       )}
-      <div className="row wrap">
+      <div className="row wrap" hidden={scheduled || fitted}>
         <button
           disabled={locked}
           title={tip('Make the text start at the preview’s current position')}
@@ -592,7 +586,7 @@ function TextInspector({
         {cues.length
           ? `Shows ${cues.length.toLocaleString()} time${cues.length === 1 ? '' : 's'}, from ${formatTime(cues[0].f0 / fps)} to ${formatTime(cues[cues.length - 1].f1 / fps)}.`
           : 'Doesn’t show anywhere yet.'}
-        {(t.repeat ?? 1) > 1 || t.loop ? ' Repeats follow the rule; the blocks aren’t copied.' : ''}
+        {(t.repeat ?? 1) > 1 || t.loop || scheduled ? ' Repeats follow the rule; the blocks aren’t copied.' : ''}
       </p>
       {slider('Fade in', t.fadeIn ?? 0, 0, 2, 0.05, `${(t.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Text fade in', 'fadeIn'), 'Seconds each block takes to fade in, 0–2')}
       {slider('Fade out', t.fadeOut ?? 0, 0, 2, 0.05, `${(t.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Text fade out', 'fadeOut'), 'Seconds each block takes to fade out, 0–2')}
@@ -732,27 +726,32 @@ function TextInspector({
         </div>
       )}
       {slider('Opacity', t.opacity ?? 1, 0, 1, 0.01, `${Math.round((t.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Text opacity', 'opacity'), 'How solid the whole text is, 0–100 %')}
-      <p className="hint">Drag the box on the preview to move it; drag its corner to resize.</p>
+      <div className="row wrap">
+        <button disabled={locked} title={tip('Put the text box back in its default place and size: centre for titles, lower third for scripts, bottom for subtitles (one undo step)')} onClick={() => resetTextPosition(t.id)}>
+          Reset position
+        </button>
+      </div>
+      <p className="hint">Drag the box on the preview to move it (it snaps; hold Alt not to); drag its corner to resize. Arrow keys on the preview nudge it.</p>
 
       {!quick && (
         <>
           <h4>Order and copies</h4>
           <div className="row wrap">
-            <button disabled={locked} title={tip('Draw this text over the text above it')} onClick={() => editTexts('Bring text forward', (ts) => reorderText(ts, t.id, 'up'))}>
+            <button disabled={locked} title={tip('Draw this text over the text above it (Ctrl+] on the preview)')} onClick={() => arrangeText(t.id, 'up')}>
               Forward
             </button>
-            <button disabled={locked} title={tip('Draw this text under the text below it')} onClick={() => editTexts('Send text backward', (ts) => reorderText(ts, t.id, 'down'))}>
+            <button disabled={locked} title={tip('Draw this text under the text below it (Ctrl+[ on the preview)')} onClick={() => arrangeText(t.id, 'down')}>
               Backward
+            </button>
+            <button disabled={locked} title={tip('Draw this text over all other texts (Ctrl+Shift+] on the preview)')} onClick={() => arrangeText(t.id, 'front')}>
+              To front
+            </button>
+            <button disabled={locked} title={tip('Draw this text under all other texts (Ctrl+Shift+[ on the preview)')} onClick={() => arrangeText(t.id, 'back')}>
+              To back
             </button>
             <button
               title="Add an unlocked copy of this text that changes on its own"
-              onClick={() =>
-                editTexts('Duplicate text', (ts) => {
-                  let n = ts.length + 1
-                  while (ts.some((x) => x.id === `T${n}`)) n++
-                  return [...ts, { ...structuredClone(t), id: `T${n}`, name: `${t.name} copy`, locked: undefined }]
-                })
-              }
+              onClick={() => duplicateTextById(t.id)}
             >
               Duplicate
             </button>
@@ -800,10 +799,7 @@ function TextInspector({
           className="danger"
           disabled={locked}
           title={tip('Delete this text from the project (Undo brings it back)')}
-          onClick={() => {
-            editTexts('Delete text', (ts) => ts.filter((x) => x.id !== t.id))
-            selectLayer(null)
-          }}
+          onClick={() => removeText(t.id)}
         >
           Delete text
         </button>

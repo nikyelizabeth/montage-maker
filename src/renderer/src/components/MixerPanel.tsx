@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { audioMix, LOUDNESS_TARGETS, MAX_NORMALIZE_BOOST, normalizeGain } from '../../../shared/montage/audio'
+import { audioMix, backgroundSoundOn, LOUDNESS_TARGETS, MAX_NORMALIZE_BOOST, normalizeGain } from '../../../shared/montage/audio'
 import { locate, type ClipRef } from '../../../shared/montage/edit'
 import { cleanEq, eqSummary } from '../../../shared/montage/eq'
 import { displayTitle } from '../../../shared/titles'
@@ -515,6 +515,31 @@ function OverlaySection({ project: p }: { project: Project }): React.JSX.Element
   )
 }
 
+function BackgroundSection({ project: p }: { project: Project }): React.JSX.Element | null {
+  if (!backgroundSoundOn(p.render, p.arrangement)) return null
+  const mix = audioMix(p.render)
+  const mute = !!mix.bgMute
+  const solo = !!mix.bgSolo
+  return (
+    <section className="mixer-section">
+      <h4>Background sound</h4>
+      <p className="hint">Background videos are silent unless their background plays its sound. Another channel&apos;s solo silences them.</p>
+      <Strip
+        label="Backgrounds"
+        meter="background"
+        db={mix.bgGain ?? 0}
+        disabled={mute}
+        disabledTip="Background sound is muted; unmute it (M) to change its level"
+        onDb={(bgGain, c) => editMix('Background sound level', { bgGain }, c ? 'mix:background' : undefined)}
+        mute={{ on: mute, onClick: () => editMix(mute ? 'Unmute background sound' : 'Mute background sound', { bgMute: !mute }) }}
+        solo={{ on: solo, onClick: () => editMix('Solo background sound', { bgSolo: !solo }) }}
+        eq={{ value: mix.bgEq, target: 'Backgrounds', onChange: (eq, c) => editMix('Background sound EQ', { bgEq: cleanEq(eq) }, c) }}
+        onReset={() => editMix('Reset background sound', { bgGain: 0, bgMute: false, bgSolo: false, bgEq: null })}
+      />
+    </section>
+  )
+}
+
 /** The mixer: a side panel over the workspace that leaves playback and the workspace as they are. */
 export function MixerPanel(): React.JSX.Element {
   const { project } = useProjectState()
@@ -538,6 +563,7 @@ export function MixerPanel(): React.JSX.Element {
       <MusicSection project={project} />
       <VideoSection project={project} />
       <OverlaySection project={project} />
+      <BackgroundSection project={project} />
       <p className="hint">Group and master levels never change the levels of the clips or tracks inside them. Every change is one undo step.</p>
     </aside>
   )

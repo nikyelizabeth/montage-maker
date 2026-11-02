@@ -13,6 +13,8 @@ import {
 } from '../../../shared/montage/layers'
 import { parseResolution } from '../../../shared/montage/layouts'
 import type { BlendMode, Layer, LayerEnd, OverlayPreset, OverlayPresetKind, ShapeStyle, ShapeType } from '../../../shared/montage/model'
+import { insertedLabel } from '../../../shared/montage/scenes'
+import { formatTime } from '../../../shared/timeline'
 import { OVERLAY_PRESETS, PRESET_KINDS, PRESET_LOOP } from '../../../shared/montage/overlayPresets'
 import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
@@ -285,6 +287,9 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
       .sort((a, b) => a.index - b.index)
       .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
   )
+  // Panels of inserted scenes (they have their own).
+  for (const s of scenes)
+    if (s.card) for (const sp of [...s.panels].sort((a, b) => a.index - b.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${insertedLabel(s)} at ${formatTime(s.start)}, panel ${sp.index + 1}` })
   if (l.target === 'clip' && l.clip) scopeOptions.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
   if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) scopeOptions.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
 

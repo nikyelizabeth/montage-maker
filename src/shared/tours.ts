@@ -69,6 +69,13 @@ export const TOURS: Tour[] = [
         optional: true
       },
       {
+        target: '[data-section=text] .texts > .row',
+        title: 'Titles, intro and outro',
+        body: 'Add a title over the montage, or an intro at the start and an outro at the end: short scenes of their own with a text, over the montage background. Add scene… offers breaks, title cards and empty scenes too.',
+        reveal: 'text',
+        optional: true
+      },
+      {
         target: '.toolbar-estimate',
         title: 'Estimate',
         body: 'How long exporting should take and how big the file will be with the current settings. Click it for the details.',
@@ -260,7 +267,7 @@ export const TOURS: Tour[] = [
       {
         target: '.jobs-list',
         title: 'Your jobs',
-        body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder and Add to project.',
+        body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder, Add to project, Archive and Delete output files… (to the Recycle Bin). Tick several to clean up at once.',
         optional: true
       }
     ]

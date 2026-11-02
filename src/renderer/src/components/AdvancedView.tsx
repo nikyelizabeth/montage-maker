@@ -21,7 +21,7 @@ const SIDE_MIN = 200
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
 export function AdvancedView({ ctx, layout, onLayout, timeline }: Props): React.JSX.Element {
-  const defs = montageSections(ctx)
+  const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
   useEffect(() => setLive({ left: layout.left, right: layout.right, bottom: layout.bottom }), [layout.left, layout.right, layout.bottom])

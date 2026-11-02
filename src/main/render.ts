@@ -5,20 +5,21 @@ import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
 import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
-import { placeTexts } from '../shared/montage/text'
+import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
-import { overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
+import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { scheduler, type Want } from './scheduler'
@@ -26,25 +27,20 @@ import { renderCacheDir } from './storage'
 import { renderDirs } from './privateRender'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
+import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
-import { barBlurRadius, clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from '../shared/montage/resolve'
-import {
-  dissolveExpr,
-  fadeInExpr,
-  fadeOutExpr,
-  laneJoins,
-  sceneJoins,
-  trimsOf,
-  type Join
-} from '../shared/montage/transitions'
+import { clipFrames, panelFraming, sceneFrames } from '../shared/montage/resolve'
+import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/transitions'
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
+import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
-import { CUT, type AudioTrack, type FitMode, type Flip, type Letterbox, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
+import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
 
 const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',hflip,vflip' }
 
@@ -58,24 +54,10 @@ const JOIN_VERSION = 2
 const CONCAT_CHUNK = 500
 const MIN_SEGMENT_BYTES = 1024
 const CACHE_CAP_BYTES = 8e9
-const BLACK = '#000000'
 
 const sec = (n: number): string => n.toFixed(3)
 
-/** FFmpeg colour for a #rrggbb background (black keeps its old spelling, so keys and graphs stay the same). */
-const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? 'black' : `0x${hex.slice(1)}`)
 const validColor = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : BLACK)
-
-/** How a panel's pictures are framed: its size, framing and what fills the bars. */
-interface Look {
-  cw: number
-  ch: number
-  fit: FitMode
-  focusX: number
-  focusY: number
-  letterbox: Letterbox
-  background: string
-}
 
 /**
  * One clip encoded at panel size: exactly `frames` frames. Next to a transition only part of the
@@ -96,6 +78,8 @@ interface Segment {
   lead: number
   /** A transition: mixes two handle segments (encoded first) instead of reading a clip. */
   join?: { a: Segment; b: Segment; j: Join }
+  /** Laid on its slice of the scene's background segment instead of padded with a colour (show-through). */
+  pad?: SlicePad
 }
 
 interface LanePlan {
@@ -115,6 +99,8 @@ interface ScenePlan {
   owner: Map<number, number>
   frames: number
   lanes: LanePlan[]
+  /** Its background segment, when the background is not a single colour (`planBackground`). */
+  bg?: BgPlan
 }
 
 export interface BatchHooks {
@@ -194,13 +180,6 @@ export const partFile = (file: string): string => {
 
 const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
 
-/** Fit or Fill for this clip in this panel (Adaptive decided from the item's shape). */
-function clipFit(clip: Clip, look: Look): 'contain' | 'cover' {
-  if (!clip.item) return look.fit === 'cover' ? 'cover' : 'contain'
-  const size = croppedSize(clip.item.width, clip.item.height, clip.crop)
-  return resolveFit(look.fit, size.w, size.h, look.cw, look.ch)
-}
-
 /** FFmpeg crop for a clip's crop rectangle (even sizes for 4:2:0), or ''. */
 function cropFilter(clip: Clip): string {
   const c = clip.crop
@@ -230,10 +209,13 @@ function segmentKey(
   look: Look,
   sig: string,
   tag: string,
-  range?: { skip: number; lead: number; count: number }
+  range?: { skip: number; lead: number; count: number },
+  pad?: SlicePad
 ): string {
   const fit = clipFit(clip, look)
   const extra: string[] = []
+  // Show-through: the bars are a slice of the scene's background segment (which frames, where, flipped how).
+  if (pad) extra.push(`bgpad:${pad.key},${pad.from},${pad.x},${pad.y},${pad.flip}`)
   if (range && (range.skip || range.lead || range.count !== frames)) extra.push(`range:${range.skip},${range.lead},${range.count}`)
   if (fit === 'cover' && clip.item && (look.focusX !== 0.5 || look.focusY !== 0.5)) extra.push(`focus:${look.focusX.toFixed(3)},${look.focusY.toFixed(3)}`)
   if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
@@ -260,9 +242,10 @@ function segmentKey(
   return createHash('sha1').update(parts.join('\n')).digest('hex')
 }
 
-function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined): Look {
+/** `background`: the scene's one colour (`sceneBaseColor`), which pads the panel's pictures. */
+function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined, background: string): Look {
   const f = panelFraming(s, cfg)
-  return { cw: rect.w, ch: rect.h, ...f, letterbox: s.letterbox === 'blur' ? 'blur' : 'color', background: validColor(s.background) }
+  return { cw: rect.w, ch: rect.h, ...f, letterbox: s.letterbox === 'blur' ? 'blur' : 'color', background: validColor(background) }
 }
 
 const sameLook = (a: Look, b: Look): boolean =>
@@ -279,7 +262,9 @@ function planScene(
   signatures: Map<string, string>,
   tag: string,
   byId: Map<string, MediaItem>,
-  cache = renderCacheDir()
+  cache = renderCacheDir(),
+  /** False: plan without the media background (the estimate's sample times clips and composition only). */
+  background = true
 ): ScenePlan {
   const s = project.render
   const F = s.fps
@@ -287,28 +272,44 @@ function planScene(
   const scene = arrangement.scenes[index]
   const timeline = sceneTimeline(arrangement, byId, index)
   const rects = panelRects(scene.layout, W, H, gutterPx(s, W, H))
-  const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel]))
+  const base = sceneBaseColor(scene, s.background)
+  const { f0, f1 } = sceneFrames(scene, F)
+  const media = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))
+  const bg = background ? planBackground(scene, { W, H, fps: F, base, media, signatures, tag, cache }) : undefined
+  // Show-through (plan §2.3): colour bars and fillers become slices of the background segment; blurred bars stay (Q4).
+  const through = !!bg && showsThrough(scene, s.effects?.background)
+  const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel], base))
   const laneIndex = new Map(timeline.lanes.map((l, i) => [l.panel, i]))
   const owner = new Map<number, number>()
   timeline.lanes.forEach((l, i) => {
     const src = l.mirrorOf === null ? undefined : laneIndex.get(l.mirrorOf)
-    owner.set(l.panel, src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
+    // A slice-padded stream carries its own panel's background, so mirrors there get their own streams.
+    owner.set(l.panel, !through && src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
   })
-  const { f0, f1 } = sceneFrames(scene, F)
   const lanes: LanePlan[] = []
   timeline.lanes.forEach((lane, i) => {
     if (owner.get(lane.panel) !== lane.panel) return
     // A mirror of a different size or framing gets its own stream of the source's clips.
     const src = lane.mirrorOf === null ? lane : timeline.lanes[laneIndex.get(lane.mirrorOf)!]
     const look = looks[i]
+    const rect = rects[i] ?? rects[0]
+    const off = Math.round(lane.offset * F)
     const segments: Segment[] = []
-    const make = (clip: Clip, frames: number, play: number, skip = 0, lead = 0, count = frames): Segment => {
-      const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
-      const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count })
-      return { key, file: path.join(cache, `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead }
+    /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
+    const padFor = (clip: Clip, at: number, count: number): SlicePad | undefined => {
+      if (!through || !bg) return undefined
+      if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
+      return slicePadAt(bg, rect, FLIPS[lane.flip], at - off, count)
     }
+    const make = (clip: Clip, frames: number, play: number, at: number, skip = 0, lead = 0, count = frames): Segment => {
+      const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
+      const pad = padFor(clip, at, count)
+      const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count }, pad)
+      return { key, file: path.join(cache, `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead, ...(pad ? { pad } : {}) }
+    }
+    const at = (): number => segments.reduce((n, g) => n + g.frames, 0)
     const add = (clip: Clip, frames: number, play: number): void => {
-      segments.push(make(clip, frames, play))
+      segments.push(make(clip, frames, play, at()))
     }
     const { joins } = laneJoins(src.clips, F, CUT)
     const trims = trimsOf(joins)
@@ -321,15 +322,15 @@ function planScene(
         const prev = src.clips[ci - 1]
         const pf = clipFrames(prev, F)
         const n = j.before + j.after
-        const a = make(prev, pf.frames, pf.play, pf.frames - j.before, 0, n)
-        const b = make(clip, frames, play, 0, j.before, n)
+        const a = make(prev, pf.frames, pf.play, at(), pf.frames - j.before, 0, n)
+        const b = make(clip, frames, play, at(), 0, j.before, n)
         const key = createHash('sha1')
           .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag, ...shapedKey(j)].join('\n'))
           .digest('hex')
         segments.push({ ...a, key, file: path.join(cache, `${key}.mp4`), frames: n, join: { a, b, j } })
       }
       const { head, tail } = trims(ci)
-      segments.push(make(clip, frames, play, head, 0, frames - head - tail))
+      segments.push(make(clip, frames, play, at(), head, 0, frames - head - tail))
     })
     // A panel edited shorter than its scene shows the background for the rest, as the preview does.
     const need = Math.max(...timeline.lanes.filter((l) => owner.get(l.panel) === lane.panel).map((l) => Math.round(l.offset * F))) + (f1 - f0)
@@ -340,79 +341,22 @@ function planScene(
     }
     lanes.push({ scene: index, lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) })
   })
-  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes }
+  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, ...(bg ? { bg } : {}) }
 }
 
 /**
  * The picture part of a segment's filter graph: cropped (when the clip says so), scaled, framed and
  * filtered to exactly the panel, then mirrored for a flipped clip.
  */
-/** A segment's filters for a picture of w x h pixels, as a chain suffix (`,a,b`). */
-type Fx = (w: number, h: number) => string
-
 /** `pre` goes first (before the crop): what the dynamic filters need to count output frames. */
-function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = ''): string {
-  const framed = framedGraph(clip, look, fx, original).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
+function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false): string {
+  const framed = framedGraph(clip, look, fx, original, unpadded).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
   return `${framed}${FLIPS[clip.flip ?? 'none']}`
-}
-
-/**
- * Filters run on the picture at the size it is shown (sizes matter for chromatic aberration and
- * the vignette's shape), never on coloured bars. `original` looks (one first-version filter) keep
- * their old graphs, so their cached segments stay valid.
- */
-function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean): string {
-  const { cw, ch } = look
-  const fit = clipFit(clip, look)
-  if (fit === 'cover') {
-    const centred = look.focusX === 0.5 && look.focusY === 0.5
-    const crop = centred
-      ? `crop=${cw}:${ch}`
-      : `format=yuv420p,crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
-    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=yuv420p${fx(cw, ch)}`
-  }
-  const fitted = `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
-  const size = clip.item ? croppedSize(clip.item.width, clip.item.height, clip.crop) : { w: cw, h: ch }
-  const shown = fitRect(size.w, size.h, cw, ch, 'contain')
-  const [fw, fh] = [Math.max(2, Math.round(shown.dw)), Math.max(2, Math.round(shown.dh))]
-  if (look.letterbox === 'blur') {
-    const r = barBlurRadius(cw, ch)
-    // Chroma planes are half size, so half the radius blurs colour as far as brightness.
-    const blur = `boxblur=${r}:2:${Math.floor(r / 2)}:2`
-    const cover = `scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch}`
-    const overlay = `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2',format=yuv420p`
-    // A still is a single frame, which overlay emits without a duration and fps then drops; one cloned frame keeps it.
-    if (original) {
-      return `[0:v]format=yuv420p${fx(cw, ch)},tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover},${blur},setsar=1[bg];[b]${fitted},setsar=1[fg];${overlay}`
-    }
-    // The blurred bars are the picture's own, so they get its filters too.
-    return `[0:v]format=yuv420p,tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover}${fx(cw, ch)},${blur},setsar=1[bg];[b]${fitted}${fx(fw, fh)},setsar=1[fg];${overlay}`
-  }
-  // Filters run before padding so letterbox bars keep their colour (e.g. under invert).
-  return `[0:v]${fitted},format=yuv420p${fx(fw, fh)},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
 }
 
 /** Leaves out `skip` frames and puts `lead` copies of the first remaining one before them. */
 const rangeFilters = (seg: Pick<Segment, 'skip' | 'lead'>): string =>
   (seg.skip ? `,trim=start_frame=${seg.skip},setpts=PTS-STARTPTS` : '') + (seg.lead ? `,tpad=start=${seg.lead}:start_mode=clone` : '')
-
-/**
- * A transition's frames from its two handles (input 0 outgoing, input 1 incoming), with the
- * weights the preview uses: a dissolve blends them; a fade veils the outgoing one with the colour,
- * then unveils the incoming one.
- */
-function joinGraph(j: Join, cw: number, ch: number, fps: number): string {
-  const n = j.before + j.after
-  if (isShaped(j.kind)) return shapedGraph(j, cw, ch).graph
-  if (j.kind === 'dissolve') return `[0:v]setsar=1[a];[1:v]setsar=1[b];[a][b]blend=all_expr='${dissolveExpr(n)}',format=yuv420p[v]`
-  const color = `color=c=${ffColor(j.color)}:s=${cw}x${ch}:r=${fps},format=yuv420p,setsar=1`
-  return (
-    `${color},trim=end_frame=${j.before},setpts=PTS-STARTPTS[ca];${color},trim=end_frame=${j.after},setpts=PTS-STARTPTS[cb];` +
-    `[0:v]setsar=1,trim=end_frame=${j.before},setpts=PTS-STARTPTS[a];[a][ca]blend=all_expr='${fadeOutExpr(j.before)}'[x];` +
-    `[1:v]setsar=1,trim=start_frame=${j.before},setpts=PTS-STARTPTS[b];[b][cb]blend=all_expr='${fadeInExpr(j.after)}'[y];` +
-    `[x][y]concat=n=2:v=1:a=0,format=yuv420p[v]`
-  )
-}
 
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const { a, b, j } = seg.join!
@@ -454,7 +398,11 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   let stdin: Buffer | undefined
   let graph: string
 
-  if (!item) {
+  if (!item && seg.pad) {
+    // A filler in a show-through scene: the background behind the panel.
+    input = sliceInput(seg.pad, seg.frames, F)
+    graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=yuv420p[v]`
+  } else if (!item) {
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
     graph = '[0:v]format=yuv420p[v]'
   } else {
@@ -484,7 +432,12 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     // Flashing filters count output frames from the clip's first one: the frame rate is set first, and a still repeats.
     const pre = d ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${F}*TB),` : `fps=${F},`) : ''
     // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-    graph = `${frameGraph(seg.clip, seg.look, fx, !d && originalLook(steps), pre)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p[v]`
+    const picture = `${frameGraph(seg.clip, seg.look, fx, !d && originalLook(steps), pre, !!seg.pad)},setsar=1,fps=${F},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p`
+    if (seg.pad) {
+      // Show-through: centred on its slice of the scene's background instead of padded with a colour.
+      graph = onSliceGraph(picture, sliceGraph(seg.pad, 1, cw, ch, seg.frames, F), F)
+      input = [...input, ...sliceInput(seg.pad, seg.frames, F)]
+    } else graph = `${picture}[v]`
   }
   try {
     await runFfmpeg([...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out], { signal, input: stdin })
@@ -497,6 +450,46 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const name = item ? path.basename(item.path) : 'black filler'
     const what = enc.kind === 'x264' ? `Couldn't read ${name}` : `Couldn't prepare ${name} with ${encoderLabel(enc)}`
     throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message })
+  }
+}
+
+/** Encodes one piece of a background segment (see `bgPieceJob`); failures are marked `background`. */
+async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+  const s = project.render
+  const F = s.fps
+  const [W, H] = parseResolution(s.resolution)
+  const part = `${p.file.slice(0, -4)}.part.mp4`
+  const e = segmentEncodeArgs(enc, threads)
+  const m = p.media
+  try {
+    const pipeImage = !p.join && m?.kind === 'image' && needsImagePipe(m.path, m.orientation)
+    const overlays = !p.join && p.item.overlays.length ? await layersPlan(bgOverlayLayers(p, W, H, F), [], project, path.dirname(p.file), signal) : null
+    const job = bgPieceJob(p, W, H, F, { pipeImage, overlays })
+    let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
+    if (job.pipe && m) {
+      // HEIC/AVIF or EXIF-rotated: decoded upright by the app and piped in (no plaintext copy on disk).
+      const img = await openImage(m.path)
+      input = await img.resize(W * 2, H * 2, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer()
+    }
+    await runFfmpeg(
+      [
+        ...e.pre,
+        ...job.inputs,
+        '-filter_complex', withSuffix(job.graph, e.filterSuffix),
+        '-map', '[v]', '-an', '-frames:v', String(p.count), ...e.codec, '-r', String(F), '-video_track_timescale', '90000',
+        part
+      ],
+      { signal, input }
+    )
+    const info = await stat(part)
+    if (!info.size) throw new Error('empty segment')
+    await rename(part, p.file)
+  } catch (err) {
+    await rm(part, { force: true }).catch(() => {})
+    if (signal.aborted) throw new Error('cancelled')
+    const name = m ? path.basename(m.path) : 'a colour'
+    const what = p.join ? "Couldn't make a background transition" : enc.kind === 'x264' ? `Couldn't prepare the background ${name}` : `Couldn't prepare the background ${name} with ${encoderLabel(enc)}`
+    throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message, background: true })
   }
 }
 
@@ -580,12 +573,18 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
   const sources = [...laneFiles.keys()]
   const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
   const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
-  const background = validColor(sc.scene.card?.color ?? s.background)
+  const background = sceneBaseColor(sc.scene, s.background)
   // Whole-picture filters, before overlays and texts are laid over it.
   const fl = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
+  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
+  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
+  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
+  // A media background: its segment (exactly the scene's frames) is the last input, under the panels.
+  const base0 = sc.bg ? `[${base + sources.length}:v]${restamp},format=yuv420p` : `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p`
+  if (sc.bg) inputs.push('-i', sc.bg.file)
   if (!lanes.length) {
     // A title card: only its background (its texts are overlaid with the others).
-    return { inputs, graph: `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0];[b0]setsar=1${fl}[v]` }
+    return { inputs, graph: `${base0}[b0];[b0]setsar=1${fl}[v]` }
   }
 
   const users = new Map<number, number[]>()
@@ -603,15 +602,12 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
       panels.forEach((p) => labelFor.set(p, `[s${p}]`))
     }
   }
-  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
-  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
-  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
   lanes.forEach((lane) => {
     // Offsets are whole frames, matching the frame-exact lanes.
     const offset = Math.round(lane.offset * s.fps)
     parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}[p${lane.panel}]`)
   })
-  const plain = isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
+  const plain = !sc.bg && isPlainGrid(sc.scene.layout, gutterPx(s, W, H)) && background === BLACK && rects.every((r) => r.w === rects[0].w && r.h === rects[0].h)
   if (plain) {
     const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
     if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
@@ -623,7 +619,7 @@ function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderS
       parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}${fl}[v]`)
     }
   } else {
-    parts.push(`color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p[b0]`)
+    parts.push(`${base0}[b0]`)
     lanes.forEach((lane, i) => {
       const r = rects[i]
       const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
@@ -720,7 +716,7 @@ function sceneJoinArgs(
   const [W, H] = parseResolution(s.resolution)
   const n = j.before + j.after
   const ga = sceneGraph(a, aFiles, s, 0, 'A')
-  const gb = sceneGraph(b, bFiles, s, aFiles.size, 'B')
+  const gb = sceneGraph(b, bFiles, s, ga.inputs.length / 2, 'B')
   const handles =
     `${ga.graph};${gb.graph};` +
     `[Av]trim=start_frame=${a.frames - j.before}:end_frame=${a.frames},setpts=PTS-STARTPTS,tpad=stop=${j.after}:stop_mode=clone,setsar=1[ha];` +
@@ -764,18 +760,32 @@ export function defaultExportName(d = new Date()): string {
  * The final encoder for a format. MP4 H.264 is decided exactly as before; other formats use the job's
  * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1 has no CPU encoder).
  */
-async function formatEncoder(fmt: ExportFormat, planned: EncoderRef): Promise<EncoderRef> {
-  if (fmt.id === DEFAULT_FORMAT) return isBlocked(planned) ? CPU_ENCODER : planned
-  return pickFormatEncoder(fmt, planned, await formatTestsReady())
+async function formatEncoder(fmt: ExportFormat, planned: EncoderRef, resolution?: string): Promise<EncoderRef> {
+  if (fmt.id === DEFAULT_FORMAT) return fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution)
+  return fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, await formatTestsReady()), resolution)
 }
 
+/**
+ * A hardware encoder never gets a size it can't make (H.264 above 4,096 a side): the CPU makes it
+ * instead, rather than failing part-way and blocking the encoder for the session. The export dialog
+ * says so and asks before such an export is queued.
+ */
+export function fitEncoder(video: VideoCodecId, e: EncoderRef, resolution: string | undefined): EncoderRef {
+  if (e.kind === 'x264' || !resolution) return e
+  const [W, H] = parseResolution(resolution)
+  return Math.max(W, H) > encoderMaxSide(video, e.kind) && codecEncoders(video).includes('x264') ? CPU_ENCODER : e
+}
+
+/** The clip-segment (H.264) encoder for this montage's size. */
+const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
+
 /** The final encoder from the format tests run so far, without waiting for the rest (for estimates). */
-export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef): { encoder: EncoderRef; error?: string; provisional: boolean } {
-  if (fmt.id === DEFAULT_FORMAT) return { encoder: isBlocked(planned) ? CPU_ENCODER : planned, provisional: false }
+export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef, resolution?: string): { encoder: EncoderRef; error?: string; provisional: boolean } {
+  if (fmt.id === DEFAULT_FORMAT) return { encoder: fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution), provisional: false }
   const hw = getHardware()
   const provisional = !!hw.formatsTesting || !hw.formatTests
   try {
-    return { encoder: pickFormatEncoder(fmt, planned, hw.formatTests ?? []), provisional }
+    return { encoder: fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, hw.formatTests ?? []), resolution), provisional }
   } catch (err) {
     return { encoder: codecEncoders(fmt.video).includes('x264') ? CPU_ENCODER : planned, error: (err as Error).message, provisional }
   }
@@ -815,8 +825,12 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     sc.timeline.lanes.map((l) => [l.panel, sc.owner.get(l.panel), Math.round(l.offset * s.fps), l.flip]),
     sc.lanes.map((p) => [p.lane.panel, p.segments.map((g) => g.key)]),
     ...(sc.scene.card ? [['card', validColor(sc.scene.card.color)]] : []),
+    // Only when a background rule changed the scene's colour, so existing keys stay the same.
+    ...(sceneBaseColor(sc.scene, s.background) !== validColor(sc.scene.card?.color ?? s.background) ? [['base', sceneBaseColor(sc.scene, s.background)]] : []),
     ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : []),
-    ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : [])
+    ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : []),
+    // Only scenes with a media (or changing) background: colour backgrounds keep their keys.
+    ...(sc.bg ? [['bg', sc.bg.key]] : [])
   ])
 }
 
@@ -961,7 +975,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const montageFrames = Math.round(arrangement.duration * F)
   const cut = cutFor(montageFrames, F, range)
   const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
-  const segEnc = isBlocked(ctx.plan.segmentEncoder) ? CPU_ENCODER : ctx.plan.segmentEncoder
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
   const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, segmentCacheTag(segEnc), byId))
   const have = (file: string): boolean => {
     const name = path.basename(file)
@@ -980,6 +994,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
   let cached = 0
   let shared = 0
+  let padMpf = 0
   const kinds = new Map<Segment, SegKind>()
   for (const g of unique.values()) {
     const k = kindOf(g)
@@ -996,8 +1011,37 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     }
     ctx.produced.add(name)
     countFresh(work, g, ctx.codecOf)
+    // Show-through: a new slice-padded segment decodes its frames of the full-size background once more.
+    if (g.pad && !g.join) padMpf +=(W * H * g.frames) / 1e6
   }
   const { fresh, codecs, blurred, filtered, filterMpf, shapedMpf, maskMpf } = work
+
+  // Background segments: pieces neither cached nor made by an earlier output (handles of new transitions included).
+  const bgPlans = new Map<string, BgPlan>()
+  for (const sc of scenes) if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
+  const backgrounds = { segments: 0, fresh: 0, mpf: 0, srcMpf: 0, stills: 0, filterMpf: 0, joinMpf: 0, presetMpf: 0, padMpf: 0 }
+  for (const pl of bgPlans.values()) backgrounds.segments += pl.pieces.length
+  backgrounds.padMpf = padMpf
+  const bgFresh = bgPiecesToMake([...bgPlans.values()].filter((pl) => !have(pl.file)), (p) => have(p.file))
+  for (const p of bgFresh) {
+    ctx.produced.add(path.basename(p.file))
+    const out = (W * H * p.count) / 1e6
+    backgrounds.fresh++
+    backgrounds.mpf += out
+    if (p.join) {
+      backgrounds.joinMpf += out
+      continue
+    }
+    if (p.media && p.media.kind !== 'image') backgrounds.srcMpf += (p.media.width * p.media.height * (p.count - p.lead)) / 1e6
+    else if (p.media) backgrounds.stills++
+    backgrounds.filterMpf += out * lookCost(p.item.look)
+    for (const look of p.item.overlays) {
+      const name = presetClipName(look.preset, W, H, F)
+      if (have(name)) continue
+      ctx.produced.add(name)
+      backgrounds.presetMpf += (W * H * presetLoopFrames(look.preset, F)) / 1e6
+    }
+  }
 
   // Panel streams are only joined for scenes that are composed now.
   const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
@@ -1008,7 +1052,9 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const compose = { composites: 1, cached: 0, layoutMpf: 0, inMpf: 0, encodeMpf: 0, panelFrames: 0, passes: 0, frameMpf: 0 }
   const px = (W * H) / 1e6
   const frameCost = (sc: ScenePlan): number => px * lookCost(sc.scene.frameLook)
-  const lanePx = (sc: ScenePlan): number => sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
+  // A media background is one more full-size input decoded and laid under the panels.
+  const lanePx = (sc: ScenePlan): number => sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6 + (sc.bg ? px : 0)
+  const inputsOf = (sc: ScenePlan): number => sc.lanes.length + (sc.bg ? 1 : 0)
   let joinedMpf = 0
   if (arrangement.scenes.length === 1) {
     const sc = scenes[0]
@@ -1018,7 +1064,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     compose.layoutMpf = frames * px
     compose.inMpf = frames * lanePx(sc)
     compose.encodeMpf = outFrames * px
-    compose.panelFrames = frames * sc.lanes.length
+    compose.panelFrames = frames * inputsOf(sc)
     compose.frameMpf = frames * frameCost(sc)
   } else {
     const plans = compositePlan(arrangement, scenes, s, fmt, ctx.finalEncoder)
@@ -1036,7 +1082,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       compose.layoutMpf += c.frames * px
       compose.encodeMpf += c.frames * px
       compose.inMpf += c.frames * involved.reduce((n, sc) => n + lanePx(sc), 0)
-      compose.panelFrames += c.frames * involved.reduce((n, sc) => n + sc.lanes.length, 0)
+      compose.panelFrames += c.frames * involved.reduce((n, sc) => n + inputsOf(sc), 0)
       compose.frameMpf += c.frames * involved.reduce((n, sc) => n + frameCost(sc), 0)
     }
   }
@@ -1045,6 +1091,12 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   let maxSegments = 0
   let maxMpf = 0
   for (const sc of laneScenes) {
+    if (sc.bg && sc.bg.pieces.length > 1 && !have(sc.bg.file)) {
+      // Its pieces are joined like a panel stream.
+      ctx.produced.add(path.basename(sc.bg.file))
+      laneFiles++
+      laneEntries += sc.bg.pieces.length
+    }
     for (const p of sc.lanes) {
       laneFiles++
       laneEntries += p.segments.length
@@ -1079,10 +1131,10 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     }
   }
 
-  const textImages = texts.reduce((n, t) => n + new Set(t.cues.map((c) => c.block)).size, 0)
-  const overlayMpf =
-    placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 +
-    texts.reduce((n, t) => n + t.box.w * t.box.h * (t.cues[t.cues.length - 1].f1 - t.cues[0].f0), 0) / 1e6
+  // Texts: images drawn, area × frames laid over (scrolling ones crop on every frame too).
+  const tw = textWork(texts)
+  const textImages = tw.images
+  const overlayMpf = placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 + tw.mpf
   const blendMpf = blendedMpf(placed)
   let presetMpf = 0
   for (const l of placed) {
@@ -1092,7 +1144,8 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     ctx.produced.add(name)
     presetMpf += (l.box.w * l.box.h * presetLoopFrames(l.layer.preset, F)) / 1e6
   }
-  const content = arrangement.scenes.filter((x) => !x.card)
+  // Inserted scenes with panels of their own count like scenes (plan §6).
+  const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
   return {
     label: ctx.label,
     W,
@@ -1123,10 +1176,11 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       moving: placed.filter((l) => (l.item && l.item.kind !== 'image') || l.layer.preset).length,
       textImages,
       mpf: overlayMpf,
-      chains: chainCount(placed, F) + texts.length,
+      chains: chainCount(placed, F) + tw.chains,
       blendMpf,
       presetMpf
     },
+    ...(backgrounds.segments ? { backgrounds } : {}),
     audio
   }
 }
@@ -1169,10 +1223,11 @@ export async function sampleBatch(
   const byId = new Map(project.media.map((m) => [m.id, m]))
   const index = arrangement.scenes.findIndex((x) => !x.card && x.panels.length > 0)
   if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
-  const segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  const segEnc = segmentEncoderFor(plan.segmentEncoder, s)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
   await mkdir(dirs.cache, { recursive: true })
-  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId, dirs.cache)
+  // The sample times clips and composition; a media background is left out (the estimate costs it from the plan).
+  const sc = planScene(arrangement, index, project, signatures, segmentCacheTag(segEnc), byId, dirs.cache, false)
   if (!sc.lanes.length || sc.frames <= 0) throw new Error('There is nothing to sample: the first scene is empty.')
   const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
 
@@ -1227,10 +1282,10 @@ export async function sampleBatch(
     }
     maxMpf = Math.max(maxMpf, m)
   }
-  const finalEnc = await formatEncoder(fmt, plan.encoder)
+  const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
   const px = (W * H) / 1e6
   const lanePx = sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
-  const content = arrangement.scenes.filter((x) => !x.card)
+  const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
   const workload: BatchWorkload = {
     label: 'sample',
     W,
@@ -1387,6 +1442,8 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
   for (const scene of arrangement.scenes) {
     const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
     work += ((laneSeconds * pixelsPerSecond * 0.12) / 8 / Math.max(1, scene.panels.length)) * 2
+    // A media background: one full-size segment of the scene (twice when joined from pieces).
+    if (scene.bg?.length && !singleColorBackground(scene)) work += ((scene.duration * pixelsPerSecond * 0.12) / 8) * (scene.bg.length > 1 ? 2 : 1)
   }
   // Scene composites are kept in the cache too.
   if (arrangement.scenes.length > 1) work += output
@@ -1439,7 +1496,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       cacheNames,
       produced: new Set(),
       plan,
-      finalEncoder: formatEncoderNow(fmt, plan.encoder).encoder,
+      finalEncoder: formatEncoderNow(fmt, plan.encoder, s.resolution).encoder,
       codecOf: codecs
     })
   }
@@ -1479,7 +1536,23 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       phaseFraction
     })
 
+  // An MP4 with no frames in it is a few hundred bytes; never reuse one.
+  const cachedFile = async (file: string): Promise<boolean> => ((await stat(file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
   const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, tag, byId, dirs.cache))
+
+  /** A background of several pieces is joined once (cached) without re-encoding; one piece is the file itself. */
+  const joinBackground = async (bg: BgPlan): Promise<void> => {
+    if (bg.pieces.length <= 1 || (await cachedFile(bg.file))) return
+    const work = await dirs.work()
+    const tmp = partFile(bg.file)
+    try {
+      await rm(tmp, { force: true })
+      await concatCopy(bg.pieces.map((p) => p.file), tmp, work, 'bg', signal)
+      await rename(tmp, bg.file)
+    } finally {
+      await rm(work, { recursive: true, force: true }).catch(() => {})
+    }
+  }
 
   /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
   const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
@@ -1510,6 +1583,10 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     // Handles before the transitions made from them.
     todo.sort((x, y) => Number(!!x.join) - Number(!!y.join))
     const firstJoin = todo.findIndex((g) => g.join)
+    // Background segments of scenes with a media background: pieces not yet in the cache (made before the clips).
+    const bgTodo = await backgroundTodo(scenes)
+    segmentsTotal += bgTodo.length
+    totalFrames += bgTodo.reduce((n, p) => n + p.count, 0)
     const reusedFrames = doneFrames
     const freshFrames = Math.max(1, totalFrames - reusedFrames)
     setPhase('prepare', todo.length ? 0 : 1)
@@ -1526,6 +1603,30 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       gpu: hw ? `${enc.kind}:${enc.device}` : null,
       gpuMemMB: 200
     }
+    // Backgrounds first: slice-padded clips (show-through) read the finished background segment.
+    if (bgTodo.length) {
+      const bgWant: Want = { ...want, memMB: 100 + Math.round((W * H * 80) / 1048576) }
+      const encodeAll = (list: BgPiece[]): Promise<void[]> =>
+        mapLimit(
+          list,
+          Math.max(1, plan.segmentWorkers),
+          async (p) => {
+            await hooks.waitIfPaused()
+            await scheduler.run(bgWant, () => encodeBgPiece(p, project, enc, bgWant.threads!, signal), signal)
+            segmentsDone++
+            doneFrames += p.count
+            if (stats) stats.segmentBytes += (await stat(p.file).catch(() => null))?.size ?? 0
+            setPhase('prepare', (doneFrames - reusedFrames) / freshFrames)
+            report('segments', (doneFrames / totalFrames) * 0.8)
+          },
+          signal
+        )
+      // Handles before the transitions mixed from them.
+      await encodeAll(bgTodo.filter((p) => !p.join))
+      await encodeAll(bgTodo.filter((p) => p.join))
+    }
+    const padded = new Set(todo.filter((g) => g.pad).map((g) => g.pad!.file))
+    for (const sc of scenes) if (sc.bg && padded.has(sc.bg.file)) await joinBackground(sc.bg)
     // One failure stops the remaining segment encodes instead of letting them run on.
     const stop = new AbortController()
     const onAbort = (): void => stop.abort()
@@ -1568,20 +1669,32 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     return scenes
   }
 
-  let segEnc = isBlocked(plan.segmentEncoder) ? CPU_ENCODER : plan.segmentEncoder
+  /** Background pieces still to encode for scenes whose finished background segment isn't cached. */
+  const backgroundTodo = async (scenes: ScenePlan[]): Promise<BgPiece[]> => {
+    const plans: BgPlan[] = []
+    for (const sc of scenes) if (sc.bg && !(await cachedFile(sc.bg.file)) && !plans.some((p) => p.key === sc.bg!.key)) plans.push(sc.bg)
+    const ready = new Set<string>()
+    for (const pl of plans)
+      for (const p of pl.pieces) for (const x of p.join ? [p, p.join.a, p.join.b] : [p]) if (!ready.has(x.key) && (await cachedFile(x.file))) ready.add(x.key)
+    return bgPiecesToMake(plans, (p) => ready.has(p.key))
+  }
+
+  let segEnc = segmentEncoderFor(plan.segmentEncoder, s)
   let scenes: ScenePlan[]
   let t0 = Date.now()
   try {
     scenes = await prepareSegments(segEnc)
   } catch (err) {
     const seg = (err as { segment?: Segment }).segment
-    if (segEnc.kind === 'x264' || !seg || signal.aborted) throw err
+    const background = !!(err as { background?: boolean }).background
+    if (segEnc.kind === 'x264' || (!seg && !background) || signal.aborted) throw err
     // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
+    // (A failing background piece is retried on the CPU with everything else below.)
     const reason = shortReason((err as { detail?: string }).detail ?? err)
-    if (!seg.join) {
+    if (seg && !seg.join) {
       const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
       const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
-      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range)}.mp4`)
+      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range, seg.pad)}.mp4`)
       if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
     }
     blockEncoder(segEnc.testId!, reason)
@@ -1608,6 +1721,14 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     /** Joins each stream's segments; scene composites that are already cached don't need theirs. */
     const laneFilesFor = async (sc: ScenePlan): Promise<Map<number, string>> => {
       const files = new Map<number, string>()
+      // A background of several pieces is joined once (cached) without re-encoding.
+      if (sc.bg && sc.bg.pieces.length > 1 && !(await cachedFile(sc.bg.file))) {
+        const name = `bg_${sc.index}`
+        const tmp = partFile(sc.bg.file)
+        await rm(tmp, { force: true })
+        await concatCopy(sc.bg.pieces.map((p) => p.file), tmp, work, name, signal)
+        await rename(tmp, sc.bg.file)
+      }
       for (const p of sc.lanes) {
         await hooks.waitIfPaused()
         const name = `lane_${sc.index}_${p.lane.panel}`
@@ -1921,7 +2042,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       )
     }
 
-    const finalEnc = await formatEncoder(fmt, plan.encoder)
+    const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
     hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
     t0 = Date.now()
     try {

@@ -26,6 +26,8 @@ interface Step {
 export interface ProjectState {
   project: Project
   filePath: string | null
+  /** The name an unsaved project was given (suggested when it is first saved); null: "Untitled". */
+  name: string | null
   /**
    * The project's own password (its wrapped key), or null. Kept outside the undo history so undo
    * can never bring back an unprotected state that would then be autosaved in the clear.
@@ -63,6 +65,7 @@ export function emptyProject(render: RenderSettings): Project {
 let state: ProjectState = {
   project: emptyProject(DEFAULT_RENDER_SETTINGS),
   filePath: null,
+  name: null,
   protection: null,
   ready: false,
   dirty: false,
@@ -183,6 +186,23 @@ function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
   }
 }
 
+/**
+ * Takes back the newest step when it has key `key` (a drag or framing session cancelled with Esc),
+ * leaving nothing in the history. Returns whether there was such a step.
+ */
+export function cancelStep(key: string): boolean {
+  const last = past.at(-1)
+  if (!last || last.key !== key || future.length) return false
+  past.pop()
+  try {
+    emit({ project: applyPatches(state.project, last.inverse) })
+  } catch {
+    clearHistory()
+    emit({})
+  }
+  return true
+}
+
 export const undo = (): void => move(past, future, (s) => s.inverse)
 export const redo = (): void => move(future, past, (s) => s.patches)
 
@@ -195,7 +215,7 @@ export function load(project: Project, filePath: string | null, dirty = false, p
   // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
-  emit({ project: picked ? picked[0] : project, filePath, protection, ready: true })
+  emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true })
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
@@ -210,7 +230,12 @@ export function markSaved(filePath: string, written: Project = state.project): v
     looseDirty = false
   } else looseDirty = true
   adoptExportDraft(filePath)
-  emit({ filePath })
+  emit({ filePath, name: null })
+}
+
+/** An unsaved project's name (not an undoable edit); it is suggested as the file name when first saved. */
+export function setName(name: string | null): void {
+  emit({ name: name?.trim() || null })
 }
 
 /** Builds a fresh arrangement from the recipe, discarding hand edits (callers confirm first). */
