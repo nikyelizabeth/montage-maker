@@ -3,6 +3,7 @@ import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
+import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
   AppSettings,
   AudioTrack,
@@ -364,6 +365,17 @@ const api = {
     /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
     projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),
     onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)
+  },
+
+  /** Panel monitors (D3.5). Opening and closing are editor-only; a monitor only receives the editor's clock and media urls. */
+  monitor: {
+    open: (ref: MonitorRef, closeId?: string): Promise<{ result: 'opened' | 'focused' | 'refused' } | { result: 'full'; max: number; open: string[] }> => ipcRenderer.invoke('monitor:open', ref, closeId),
+    close: (id: string): Promise<boolean> => ipcRenderer.invoke('monitor:close', id),
+    state: (): Promise<string[]> => ipcRenderer.invoke('monitor:state'),
+    onState: (cb: (ids: string[]) => void): (() => void) => listen('monitor:state', cb),
+    /** Editor to every monitor. */
+    publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
+    onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
   },
 
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */

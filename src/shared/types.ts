@@ -449,6 +449,8 @@ export interface UiPrefs {
   hoverPreview?: 'on' | 'off'
   /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
   rememberPopouts?: boolean
+  /** Panel monitor windows open at once (unset: 4, at most 8). */
+  maxMonitors?: number
 }
 
 export interface LibraryPrefs {

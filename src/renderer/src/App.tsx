@@ -101,6 +101,8 @@ import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
+import { startMonitorFeed, useOpenMonitors } from './store/monitors'
+import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { unloadProtectedMedia } from './util'
 
@@ -254,13 +256,16 @@ export default function App(): React.JSX.Element {
     }
   }, [])
   const detached = useDetached()
+  const monitors = useOpenMonitors()
 
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
+    const feed = startMonitorFeed()
     const offViews = window.api.replica.onViews((n) => rep.setViews(n))
     const offResync = window.api.replica.onResync((viewId) => {
       const m = rep.snapshot()
       if (m) window.api.replica.snapshotTo(viewId, m)
+      feed.resend() // a monitor that just opened also needs the clock and media urls
     })
     // A view's edit/undo/redo intent runs through the store; the answer goes back to that view only.
     const offIntent = window.api.replica.onIntent(({ from, intent }) => {
@@ -270,6 +275,7 @@ export default function App(): React.JSX.Element {
       offViews()
       offResync()
       offIntent()
+      feed.stop()
       rep.stop()
     }
   }, [])
@@ -1174,7 +1180,12 @@ export default function App(): React.JSX.Element {
     { label: 'Expand all sections', onSelect: () => setAllSections(true) },
     { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
     { separator: true, label: '' },
-    { label: 'Dock all windows', title: 'Close every pop-out window; the panels return to this window', disabled: !detached.length, onSelect: () => void window.api.workspace.dockAll() },
+    { label: 'Dock all windows', title: 'Close every pop-out and monitor window; the panels return to this window', disabled: !detached.length && !monitors.length, onSelect: () => void window.api.workspace.dockAll() },
+    {
+      label: `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`,
+      title: 'How many panel monitor windows can be open together (2 to 8). Click to change.',
+      onSelect: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) }))
+    },
     { label: 'Reset workspace', title: 'Dock all windows and forget where they were', onSelect: () => void window.api.workspace.reset() },
     {
       label: settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on',

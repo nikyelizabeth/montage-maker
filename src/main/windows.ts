@@ -33,6 +33,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'replica:result': 'views',
   // Which panels are in windows: the editor's docked slots show a placeholder for them (D3.4).
   'workspace:state': 'editor',
+  // Panel monitors (D3.5): the editor's clock and media urls go to the views; which monitors are open goes to the editor.
+  'monitor:message': 'views',
+  'monitor:state': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
@@ -62,7 +65,9 @@ export function mayInvoke(role: WindowRole | undefined, channel: string): boolea
 export function maySend(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true
   if (role === 'worker') return WORKER_SEND.has(channel)
-  if (role === 'workspace' || role === 'monitor') return VIEW_SEND.has(channel)
+  if (role === 'workspace') return VIEW_SEND.has(channel)
+  // A monitor only reads: it may ask for a snapshot, never send an edit intent.
+  if (role === 'monitor') return channel === 'replica:request'
   return false
 }
 

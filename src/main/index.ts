@@ -8,6 +8,7 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { registerReplicaRelay } from './replicaRelay'
+import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { detachedPanels, dock, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
@@ -495,10 +496,23 @@ function registerIpc(): void {
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
   handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
-  handle('workspace:dockAll', () => dockAll())
-  handle('workspace:reset', () => resetWorkspace())
+  handle('workspace:dockAll', () => {
+    closeMonitors()
+    dockAll()
+  })
+  handle('workspace:reset', () => {
+    closeMonitors()
+    return resetWorkspace()
+  })
   handle('workspace:state', () => detachedPanels())
-  handle('workspace:projectLoaded', (_e, open: unknown) => projectLoaded(open === true))
+  handle('workspace:projectLoaded', (_e, open: unknown) => {
+    closeMonitors() // the panels of the previous project are gone
+    return projectLoaded(open === true)
+  })
+  // Panel monitors (D3.5): editor-only; a monitor can't open or close windows.
+  handle('monitor:open', (_e, ref: unknown, closeId?: unknown) => openMonitor(ref, closeId))
+  handle('monitor:close', (_e, id: unknown) => closeMonitor(id))
+  handle('monitor:state', () => openMonitors())
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
@@ -1417,6 +1431,7 @@ app.whenReady().then(async () => {
   registerIpc()
   registerReplicaRelay()
   initWorkspaceWindows({ editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

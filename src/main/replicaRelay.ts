@@ -21,7 +21,7 @@ export function registerReplicaRelay(): void {
   // A view's intent to the editor alone, tagged with the sender id (never trusted from the payload).
   guardedOn('replica:intent', (e, intent) => {
     const role = registry.roleOf(e.sender.id)
-    if (role === 'workspace' || role === 'monitor') broadcast('replica:intent', { from: e.sender.id, intent })
+    if (role === 'workspace') broadcast('replica:intent', { from: e.sender.id, intent })
   })
   // The editor's answer to one view's intent.
   guardedOn('replica:resultTo', (e, arg) => {

@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { clampMaxMonitors } from '../shared/monitors'
 import path from 'node:path'
 import { OUTPUT_FOLDER } from './channel'
 import { CPU_COUNT } from './limits'
@@ -68,7 +69,9 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
-    ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {})
+    ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
+    ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
+    ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {})
   }
 }
 
