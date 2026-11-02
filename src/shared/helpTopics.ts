@@ -42,7 +42,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'getting-started',
     title: 'Getting started',
     summary: 'The five workspaces, Quick and Advanced Mode, projects, settings and where to find help.',
-    keywords: ['start', 'begin', 'overview', 'tabs', 'workspace', 'project', 'save', 'open', 'autosave', 'recover', 'demo', 'settings', 'tooltips', 'help', 'shortcuts', 'new'],
+    keywords: ['start', 'begin', 'overview', 'tabs', 'workspace', 'project', 'save', 'open', 'autosave', 'recover', 'demo', 'settings', 'tooltips', 'help', 'shortcuts', 'new', 'home', 'name', 'profile'],
     view: 'montage',
     tour: 'quick',
     sections: [
@@ -67,9 +67,17 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Home page',
+        points: [
+          'The app opens on a home page with your name. Click your tile (or press Enter on it) to go in. With an app lock it leads to the unlock screen; without one the app opens straight away.',
+          'Without an app lock, tick "Open automatically next time" to skip the home page. Your name and this choice are in Settings → Profile….',
+          'Your name stays on this computer and is never put into exports. It is shown before unlocking, so it is stored unencrypted.'
+        ]
+      },
+      {
         heading: 'Settings',
         text: [
-          'Settings ▾ holds Performance… (hardware and how much of the computer jobs may use), Security… (app lock, recovery and encryption), Storage and cache… (disk space used by caches), Preferences… (start-up mode, tooltips, workspace layout, recent list) and Setup… (the step-by-step setup again; nothing changes until you apply it).'
+          'Settings ▾ holds Performance… (hardware and how much of the computer jobs may use), Security… (app lock, recovery and encryption), Storage and cache… (disk space used by caches), Profile… (your name on the home page, and whether the app opens without it), Preferences… (start-up mode, tooltips, workspace layout, recent list) and Setup… (the step-by-step setup again; nothing changes until you apply it).'
         ]
       },
       {
@@ -561,13 +569,14 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'protection',
     title: 'Encryption, locks and recovery',
     summary: 'The app lock, protected Library folders, whole-Library encryption, project passwords and recovery keys.',
-    keywords: ['password', 'pin', 'lock', 'unlock', 'encrypt', 'encryption', 'protected', 'security', 'recovery key', 'forgot', 'private', 'auto-lock', 'idle', 'sleep', 'strict'],
+    keywords: ['password', 'pin', 'lock', 'unlock', 'encrypt', 'encryption', 'protected', 'security', 'recovery key', 'forgot', 'private', 'auto-lock', 'idle', 'sleep', 'strict', 'sign in', 'master password', 'home page'],
     view: 'library',
     sections: [
       {
         heading: 'Three kinds of protection',
         points: [
           'App lock: Settings → Security… → Lock sets a PIN or password. Lock it with 🔒 Lock or Ctrl+L. The Encryption tab can also encrypt the app\'s own files (settings, projects, thumbnails).',
+          'The unlock screen shows your name and asks for your PIN or password. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / home" goes back to the home page; the app stays locked.',
           'Protected folders: in the Library\'s "Protected folders" section, set up a shared password, then "+ New protected folder". A folder can have its own password instead, which no other password opens. "Encrypt the whole Library…" moves everything into the encrypted area.',
           'Project password: Project ▾ → Protect with password… encrypts that project, its autosave and its export jobs. It opens on any installation with its password.'
         ]

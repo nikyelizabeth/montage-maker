@@ -48,6 +48,7 @@ The encryption covers what is stored inside the Library and the protected files 
 6. **Records outside a protected project.** The recent-projects list and some caches hold the project file's path; unencrypted copies and backups saved earlier keep what they had; export output names and folders are visible in the job list unless app encryption is on.
 7. **Leftovers after encrypting an existing Library.** Switching to "Everything encrypted", or moving items into a protected folder, sets the old unencrypted copies aside with the removed items, and earlier plain copies of the Library's index stay in its `backups` folder. Both stay until you use "Empty removed items" (and delete old index copies), and Library backups and moves copy them. Empty removed items after encrypting if you don't want unencrypted copies kept.
 8. **The app's own files** (settings, session, job list, file-details cache) are plain unless the app lock's encryption is turned on.
+9. **Your display name** (`profile.json`, with the "Open automatically" choice) is always plain: the home page and unlock screen show it before unlocking. It holds no secret, is never logged or put into exports, and a wipe removes it. Choose a name you don't mind being readable on this computer.
 
 ## Limitations to know
 

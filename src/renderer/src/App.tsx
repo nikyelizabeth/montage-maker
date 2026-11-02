@@ -34,6 +34,8 @@ import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
+import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
+import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { SecurityDialog } from './components/SecurityDialog'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -194,6 +196,10 @@ export default function App(): React.JSX.Element {
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
   const [showPrefs, setShowPrefs] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
+  const [atHome, setAtHome] = useState<boolean | null>(null)
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
@@ -225,6 +231,10 @@ export default function App(): React.JSX.Element {
   const layoutRef = useRef(1)
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
+
+  useEffect(() => {
+    void window.api.profile.get().then(setProfile)
+  }, [])
 
   useEffect(() => {
     window.api.security.get().then(setSecurity)
@@ -391,7 +401,7 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked && unlockedRef.current) {
         e.preventDefault()
         lockNow()
       }
@@ -427,13 +437,51 @@ export default function App(): React.JSX.Element {
 
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
+  const hasLock = !!security && security.mode !== 'off'
+  const setupWillAsk = !!settings && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
+  const needName =
+    !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
+  // What covers the app: the home page, the unlock screen or the name prompt (null: the app itself).
+  const gate: 'home' | 'unlock' | 'name' | 'wait' | null = !unlocked
+    ? atHome === false
+      ? 'unlock'
+      : atHome
+        ? 'home'
+        : 'wait'
+    : needName
+      ? 'name'
+      : atHome === false
+        ? null
+        : atHome
+          ? 'home'
+          : 'wait'
+  unlockedRef.current = unlocked && gate === null
+
+  // Where the app starts, decided once the profile (and, without a lock, the settings) are known.
   useEffect(() => {
-    if (!settings || !unlocked || prompted.current) return
+    if (atHome !== null || !security || !profile) return
+    if (!hasLock && !settings) return
+    const route = startRoute({ hasLock, hasName: !!profile.displayName, autoOpen: profile.autoOpen, setupWillAsk })
+    if (route !== 'name') setAtHome(route === 'home')
+  }, [atHome, security, profile, settings, hasLock, setupWillAsk])
+
+  const saveProfile = useCallback(async (patch: Partial<Profile>): Promise<string | null> => {
+    try {
+      setProfile(await window.api.profile.set(patch))
+      return null
+    } catch (err) {
+      return err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : 'Could not save.'
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!settings || !unlocked || prompted.current || gate !== null) return
     prompted.current = true
     const p = startupPrompt(settings.setup)
     if (p === 'setup') setShowSetup(true)
     else if (p === 'intro') setShowIntro(true)
-  }, [settings, unlocked])
+  }, [settings, unlocked, gate])
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
@@ -995,8 +1043,18 @@ export default function App(): React.JSX.Element {
   }, [])
 
   if (!security) return <div className="loading">Loading…</div>
-  const locked = !unlocked
-  if (!settings || !doc.ready) return locked ? <LockScreen state={security} /> : <div className="loading">Loading…</div>
+  const displayName = profile?.displayName ?? FALLBACK_NAME
+  const gateView =
+    gate === 'home' ? (
+      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)} onAutoOpen={(on) => void saveProfile({ autoOpen: on })} />
+    ) : gate === 'unlock' ? (
+      <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
+    ) : gate === 'name' ? (
+      <NamePrompt onSave={(name) => saveProfile({ displayName: name })} />
+    ) : gate === 'wait' ? (
+      <div className="lock-screen" />
+    ) : null
+  if (!settings || !doc.ready) return gateView ?? <div className="loading">Loading…</div>
   const r = project.render
 
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
@@ -1061,6 +1119,7 @@ export default function App(): React.JSX.Element {
     { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
     { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
     { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
+    { label: 'Profile…', title: 'Your name on the home page, and whether the app opens without it', onSelect: () => setShowProfile(true) },
     { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
     { separator: true, label: '' },
     { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) }
@@ -1168,7 +1227,7 @@ export default function App(): React.JSX.Element {
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
   const content = (
-    <div className="app" inert={locked} aria-hidden={locked}>
+    <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
       <TopBar
         view={view}
         onView={setView}
@@ -1440,6 +1499,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowPrefs(false)}
         />
       )}
+      {showProfile && profile && <ProfileDialog profile={profile} hasLock={hasLock} onSave={saveProfile} onClose={() => setShowProfile(false)} />}
       {showSetup && security && (
         <SetupWizard
           settings={settings}
@@ -1448,6 +1508,8 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowSetup(false)}
           onNotice={setNotice}
           onOpenTutorial={() => setShowTutorial(true)}
+          profileName={profile?.displayName ?? null}
+          onSaveName={(name) => saveProfile({ displayName: name })}
         />
       )}
       {showTutorial && (
@@ -1559,7 +1621,7 @@ export default function App(): React.JSX.Element {
   return (
     <>
       {content}
-      {locked && <LockScreen state={security} />}
+      {gateView}
     </>
   )
 }

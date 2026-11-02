@@ -29,6 +29,8 @@ import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
 import { RESOLUTIONS } from './SettingsPanel'
 import { formatBytes } from './StorageDialog'
+import { DisplayNameInput } from './HomePage'
+import { cleanDisplayName, displayNameProblem } from '../../../shared/profile'
 
 interface Props {
   settings: AppSettings
@@ -38,6 +40,10 @@ interface Props {
   onNotice: (m: string) => void
   /** Opens the Tutorial panel (after Close, when chosen on the Interface step). */
   onOpenTutorial?: () => void
+  /** The display name saved so far (null: none yet). */
+  profileName: string | null
+  /** Saves the display name; returns an error to show, or null. */
+  onSaveName: (name: string) => Promise<string | null>
 }
 
 type Phase = 'edit' | 'applying' | 'password' | 'done'
@@ -171,7 +177,9 @@ function HardwareAndBenchmark({ quality }: { quality: OutputQuality }): React.JS
 }
 
 /** First-run setup: choices are only kept until Apply; nothing is imported, encrypted or moved by it. */
-export function SetupWizard({ settings, security, onPatch, onClose, onNotice, onOpenTutorial }: Props): React.JSX.Element {
+export function SetupWizard({ settings, security, onPatch, onClose, onNotice, onOpenTutorial, profileName, onSaveName }: Props): React.JSX.Element {
+  const [name, setName] = useState(profileName ?? '')
+  const [nameTried, setNameTried] = useState(false)
   const lib = useLibrary()
   const autoLock = lib?.protection.autoLock ?? DEFAULT_AUTO_LOCK
   // What "no change" means: the settings when setup opened.
@@ -199,11 +207,24 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
   const stepBlocked = SETUP_STEPS[step].id === 'folders' && Object.values(blocked).some(Boolean)
 
   const save = (patch: Partial<SetupState>): void => onPatch({ setup: { ...saved, status: 'started', step, draft, ...patch } })
-  const go = (n: number): void => {
+  /** The name is required on the first page; it is saved straight away (not with Apply), so it is kept if setup stops. */
+  const nameOk = async (): Promise<boolean> => {
+    if (SETUP_STEPS[step].id !== 'welcome') return true
+    setNameTried(true)
+    if (displayNameProblem(name)) return false
+    if (cleanDisplayName(name) === profileName) return true
+    const err = await onSaveName(name)
+    if (err) setError(err)
+    return !err
+  }
+  const go = async (n: number): Promise<void> => {
+    if (n > step && !(await nameOk())) return
     setStep(n)
     save({ step: n })
   }
   const later = (): void => {
+    // A usable name typed so far is kept; otherwise the app asks for it after setup closes.
+    if (SETUP_STEPS[step].id === 'welcome' && !displayNameProblem(name) && cleanDisplayName(name) !== profileName) void onSaveName(name)
     save({})
     onClose()
   }
@@ -324,6 +345,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
 
           {phase !== 'done' && id === 'welcome' && (
             <>
+              <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
               <p>
                 Montage Maker has two ways to work. <strong>Quick Mode</strong> makes a montage in a few steps: add media, pick a layout and length, export. <strong>Advanced Mode</strong>{' '}
                 adds the timeline, scenes, effects, text and overlays. You can switch at any time with the buttons at the top.
@@ -718,7 +740,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   {phase === 'applying' ? 'Applying…' : 'Apply'}
                 </button>
               ) : (
-                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => go(step + 1)}>
+                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
                   Next
                 </button>
               )}
@@ -726,7 +748,8 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                 <button
                   disabled={phase !== 'edit'}
                   title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await nameOk())) return
                     onPatch({ setup: { ...saved, status: 'done', step: 0, draft: undefined, finishedAt: new Date().toISOString() } })
                     onNotice('Using the default settings. Setup is in Settings → Setup… whenever you want it.')
                     onClose()

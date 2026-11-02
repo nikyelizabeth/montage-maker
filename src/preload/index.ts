@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
+import type { Profile } from '../shared/profile'
 import type {
   AppSettings,
   AudioTrack,
@@ -237,6 +238,11 @@ const api = {
     lastBenchmark: (): Promise<BenchmarkResult | null> => ipcRenderer.invoke('bench:last'),
     benchmarkProgress: (): Promise<BenchProgress> => ipcRenderer.invoke('bench:progress'),
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
+  },
+
+  profile: {
+    get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
+    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch)
   },
 
   security: {

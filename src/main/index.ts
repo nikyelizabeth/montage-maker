@@ -191,6 +191,7 @@ import {
   unlock
 } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { getProfile, setProfile } from './profile'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
 import { draftFrom, normalizeSetup } from '../shared/setup'
@@ -519,6 +520,9 @@ function registerIpc(): void {
     await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
 
+  // The display name is shown on the home page before unlock; changing it needs the app unlocked.
+  handle('profile:get', () => getProfile(), true)
+  handle('profile:set', (_e, patch: unknown) => setProfile(patch))
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
   handle('security:lock', () => lock(), true)
@@ -552,7 +556,7 @@ function registerIpc(): void {
       '',
       str(key),
       '',
-      'Use this on the lock screen (Forgot PIN/password? > Recovery key) if you lose your PIN or password.',
+      'Use this on the lock screen (Sign in a different way > Recovery key) if you lose your PIN or password.',
       'Keep it somewhere safe and private: anyone with this key can unlock Montage Maker on this computer.',
       `Created ${new Date().toLocaleString()}`
     ].join('\r\n')
