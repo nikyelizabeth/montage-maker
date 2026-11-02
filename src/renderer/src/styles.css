@@ -2762,6 +2762,32 @@ input.narrow {
   box-shadow: inset 0 0 0 2px var(--muted);
   background: repeating-linear-gradient(45deg, transparent 0 6px, rgba(255, 255, 255, 0.06) 6px 12px);
 }
+/* Dropping media on a panel (spec §22): where it goes and what it will do. */
+.panel-outline.drop {
+  box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 4px rgba(0, 0, 0, 0.6);
+  background: rgba(255, 255, 255, 0.08);
+}
+.panel-outline.drop.refused {
+  box-shadow: inset 0 0 0 2px var(--muted);
+  background: rgba(0, 0, 0, 0.25);
+}
+.preview-drop-label {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+  text-align: center;
+}
+.preview-drop-label.refused {
+  color: var(--muted);
+}
 .panel-card {
   border: 1px solid var(--border);
   border-radius: 8px;

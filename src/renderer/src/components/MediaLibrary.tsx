@@ -4,6 +4,7 @@ import { formatTime, itemDuration } from '../../../shared/timeline'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { useSelection } from '../selection'
+import { endDrag, startDrag } from '../store/dragPayload'
 import { useLibraryTitles } from '../store/library'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
@@ -97,8 +98,17 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       rename: (id: string, text: string) => renameMedia(new Map([[id, text]])),
       remove: (id: string) => onChange((list) => list.filter((m) => m.id !== id)),
       click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
-      dragStart: (id: string) => setDragId(id),
-      dragEnd: () => setDragId(null),
+      dragStart: (e: React.DragEvent, id: string) => {
+        setDragId(id)
+        // The ids also travel with the drag, so the preview can take them (spec §22).
+        const s = live.current.selection
+        startDrag(e.dataTransfer, 'media', s.has(id) ? s.ids() : [id])
+        e.dataTransfer.effectAllowed = 'copyMove'
+      },
+      dragEnd: () => {
+        setDragId(null)
+        endDrag()
+      },
       drop: (targetId: string) => {
         const from = live.current.dragId
         if (from) onChange((list) => moveItem(list, from, targetId))
@@ -303,7 +313,7 @@ interface CardProps {
     rename: (id: string, text: string) => void
     remove: (id: string) => void
     click: (e: React.MouseEvent, id: string) => void
-    dragStart: (id: string) => void
+    dragStart: (e: React.DragEvent, id: string) => void
     dragEnd: () => void
     drop: (id: string) => void
   }
@@ -316,10 +326,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
     <div
       className={`card ${dragging ? 'dragging' : ''} ${selected ? 'selected' : ''} ${item.missing ? 'is-missing' : ''}`}
       draggable
-      onDragStart={(e) => {
-        h.dragStart(item.id)
-        e.dataTransfer.effectAllowed = 'move'
-      }}
+      onDragStart={(e) => h.dragStart(e, item.id)}
       onDragEnd={h.dragEnd}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -329,7 +336,9 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         h.drop(item.id)
       }}
     >
-      <div className="thumb" title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder." onClick={(e) => h.click(e, item.id)}>
+      <div
+        className="thumb"
+        title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert)." onClick={(e) => h.click(e, item.id)}>
         <Thumb file={item.path} kind={item.kind} missing={item.missing} preview />
         <span className={`badge ${item.kind}`}>{item.kind === 'image' ? 'photo' : item.kind}</span>
         <span className="index">{index + 1}</span>

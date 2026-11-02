@@ -365,6 +365,27 @@ export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item
   return { scene: scene.id, panel: panel.id, clip: id }
 }
 
+/**
+ * Inserts new clips of `items` (in order, each `seconds` long, whole frames) before the clip
+ * `before` of a panel, or at its end. Later clips move later (`settleEdits` re-times them).
+ * Returns the new clips.
+ */
+export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number }[], fps: number): ClipRef[] {
+  const scene = a.scenes.find((s) => s.id === sceneId)
+  const panel = scene?.panels.find((p) => p.id === panelId)
+  if (!scene || !panel || panel.mirrorOf !== null || !items.length) return []
+  const i = before === null ? -1 : panel.clips.findIndex((c) => c.id === before)
+  const at = i < 0 ? panel.clips.length : i
+  const taken = new Set<string>()
+  const made: ClipInstance[] = items.map(({ item, seconds }) => {
+    const id = freshId(panel, `${panel.id}.${panel.clips.length}`, taken)
+    taken.add(id)
+    return { id, sourceId: item.id, start: 0, duration: Math.max(1 / fps, Math.round(seconds * fps) / fps), hold: 0, filter: 'none' }
+  })
+  panel.clips.splice(at, 0, ...made)
+  return made.map((c) => ({ scene: scene.id, panel: panel.id, clip: c.id }))
+}
+
 /** Seconds a scene's panel falls short of the scene (shown black) and runs past it (cut off). */
 export function laneFit(scene: Scene, panel: ScenePanel): { short: number; over: number } {
   if (panel.mirrorOf !== null) return { short: 0, over: 0 }

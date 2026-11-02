@@ -100,7 +100,7 @@ export function PreviewPlayer({ project, focus, onFocus, onPanelSettings, mediaP
 
   return (
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
-      <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }}>
+      <div className="preview-stage" style={{ aspectRatio: project.render.resolution.replace('x', ' / ') }} {...panels.dropHandlers}>
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
         <LayerHandles
           project={project}

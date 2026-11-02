@@ -23,6 +23,7 @@ import {
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
+import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
@@ -81,7 +82,7 @@ const SORT_LABEL: Record<LibrarySort, string> = {
   prep: 'Preparation state'
 }
 const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
-const DRAG_TYPE = 'application/x-mm-assets'
+const DRAG_TYPE = ASSET_DRAG
 
 type AreaAction = 'unlock' | 'change' | 'recovery'
 type NewProtectedParent = { id: string; name: string; protectedAlready: boolean } | null
@@ -326,7 +327,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, onNotice, picker, runnin
       dragStart: (e: React.DragEvent, id: string) => {
         const s = live.current.selection
         const ids = s.has(id) ? s.ids() : [id]
-        e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids))
+        startDrag(e.dataTransfer, 'assets', ids)
         e.dataTransfer.effectAllowed = 'copyMove'
       },
       open: (a: AssetView) => {
@@ -1137,6 +1138,7 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
       className={`card lib-card ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
       draggable
       onDragStart={(e) => h.dragStart(e, a.id)}
+      onDragEnd={endDrag}
       onDoubleClick={() => h.open(a)}
     >
       <div className="thumb" onClick={(e) => h.click(e, a.id)} title={tipOf(a)}>
@@ -1196,6 +1198,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
       className={`lib-row ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
       draggable
       onDragStart={(e) => h.dragStart(e, a.id)}
+      onDragEnd={endDrag}
       onClick={(e) => h.click(e, a.id)}
       onDoubleClick={() => h.open(a)}
       title={tipOf(a)}

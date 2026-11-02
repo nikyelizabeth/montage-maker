@@ -1,12 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { effectiveArrangement } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
+import { planDrop, type DropPlan } from '../../../shared/montage/panelDrop'
+import type { AssetView } from '../../../shared/library'
+import { itemDuration } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
 import type { MediaItem, Project } from '../../../shared/types'
 import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/textPlace'
 import { activePreview } from '../preview/active'
-import { fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
+import { assetToMedia, useLibrary } from '../store/library'
 import { selectLayer, targetFraction, useLayerSelection } from '../store/layers'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -90,6 +95,16 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const [replacing, setReplacing] = useState(false)
   const [query, setQuery] = useState('')
   const [note, setNote] = useState<string | null>(null)
+  // A drag of media over the picture: the panel it would go into and what the drop does (spec §22).
+  const [dropping, setDropping] = useState<{ label: string; ok: boolean; rect: PxRect | null } | null>(null)
+  const lib = useLibrary()
+  useEffect(() => {
+    if (!dropping) return
+    // A drag cancelled over the picture (Esc) or ended anywhere: the note goes.
+    const clear = (): void => setDropping(null)
+    document.addEventListener('dragend', clear)
+    return () => document.removeEventListener('dragend', clear)
+  }, [dropping])
   const last = useRef<Card | null>(null)
   last.current = card
   const fps = p.render.fps
@@ -226,8 +241,112 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     card.hits.every((h) => p.arrangement.scenes.some((s) => s.id === h.scene.id)) &&
     (pick.kind === 'cover' ? layerSel === pick.cover.id : pick.clip < 0 ? !sel.keys.size : sel.keys.has(pick.hit.clips[pick.clip]?.key ?? ''))
 
+  /**
+   * The items a drag carries, as project items: Library items become new project items (or the
+   * project's existing item for them). Locked, missing and sound-only items are left out and counted.
+   */
+  const resolveDrag = (pl: DragPayload): { items: MediaItem[]; added: MediaItem[]; assets: AssetView[]; skipped: number; why: string | null } => {
+    const items: MediaItem[] = []
+    const added: MediaItem[] = []
+    const assets: AssetView[] = []
+    let skipped = 0
+    let why: string | null = null
+    if (pl.kind === 'media') {
+      for (const id of pl.ids) {
+        const m = media.get(id)
+        const problem = m ? (actions.mediaProblem?.(m) ?? (m.missing ? 'Missing' : null)) : 'Removed'
+        if (!m || problem) {
+          skipped++
+          why ??= problem
+        } else items.push(m)
+      }
+      return { items, added, assets, skipped, why: why && `Can't be used here: ${why.toLowerCase()}` }
+    }
+    const byId = new Map((lib?.assets ?? []).map((a) => [a.id, a]))
+    for (const id of pl.ids) {
+      const a = byId.get(id)
+      const known = a?.src ? p.media.find((m) => m.assetId === a.id && m.path === a.src) : undefined
+      const m = known ?? (a ? assetToMedia(a) : null)
+      if (!a || !m || (known && actions.mediaProblem?.(known))) {
+        skipped++
+        continue
+      }
+      items.push(m)
+      assets.push(a)
+      if (!known) added.push(m)
+    }
+    // The Library's own message for items that can't go into a project.
+    return { items, added, assets, skipped, why: skipped ? 'Nothing there can be added (locked, or not a picture, video or sound).' : null }
+  }
+
+  /** What dropping the dragged items at a client point would do, at the frame now showing. */
+  const planAt = (e: React.DragEvent, pl: DragPayload): (DropPlan & { use: ReturnType<typeof resolveDrag>; lengths: number[] }) | null => {
+    const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.layer-handles') ?? (e.currentTarget as HTMLElement)
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const fx = (e.clientX - r.left) / r.width
+    const fy = (e.clientY - r.top) / r.height
+    const Fnow = Math.floor((activePreview()?.now() ?? time) * fps + 1e-6)
+    const hits = hitPanels(effectiveArrangement(p), fps, W, H, gutter, Fnow, fx * W, fy * H)
+    const use = resolveDrag(pl)
+    const cfg = hits[0] ? p.panels[hits[0].lane.index] : undefined
+    const lengths = use.items.map((m) => itemDuration(m, p.render, cfg))
+    const sequence = p.arrangement.scenes.filter((s) => !s.card).length > 1
+    let plan = planDrop(hits, use.items, lengths, e.shiftKey, sequence)
+    if (!use.items.length && use.why) plan = { ...plan, op: null, label: use.why }
+    else if (plan.op && use.skipped) plan = { ...plan, label: `${plan.label} (${use.skipped.toLocaleString()} left out: locked, missing or sound only)` }
+    return { ...plan, use, lengths }
+  }
+
+  const dropHandlers = {
+    onDragOver: (e: React.DragEvent): void => {
+      const pl = draggedNow(e.dataTransfer)
+      if (!pl) return
+      e.preventDefault()
+      const plan = planAt(e, pl)
+      e.dataTransfer.dropEffect = plan?.op ? 'copy' : 'none'
+      const next = plan ? { label: plan.label, ok: !!plan.op, rect: plan.hit?.rect ?? null } : null
+      const same = (a: PxRect | null, b: PxRect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)
+      setDropping((cur) => (cur && next && cur.label === next.label && cur.ok === next.ok && same(cur.rect, next.rect) ? cur : next))
+    },
+    onDragLeave: (e: React.DragEvent): void => {
+      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropping(null)
+    },
+    onDrop: (e: React.DragEvent): void => {
+      const pl = droppedItems(e.dataTransfer)
+      setDropping(null)
+      if (!pl) return
+      e.preventDefault()
+      endDrag()
+      const eng = activePreview()
+      if (eng?.getState().playing) eng.pause()
+      const plan = planAt(e, pl)
+      if (!plan?.op) return
+      const n = plan.op === 'replace' || plan.op === 'add' ? 1 : plan.use.items.length
+      const made = dropOnPanel(plan, plan.use.items.slice(0, n), plan.lengths.slice(0, n), plan.use.added.slice(0, n).filter((m) => plan.use.items.slice(0, n).includes(m)))
+      setCard(null)
+      if (!made.length) return
+      // Record the project's use of Library items, as adding them does.
+      const used = plan.use.assets.filter((_, i) => i < n)
+      if (used.length) {
+        void window.api.library.op({ op: 'touch', ids: used.map((a) => a.id) })
+        void window.api.library.prioritize(used.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
+      }
+    }
+  }
+
+  const dropView = dropping && (
+    <>
+      {dropping.rect && <div className={`panel-outline drop ${dropping.ok ? '' : 'refused'}`} style={pct(dropping.rect, W, H)} aria-hidden />}
+      <div className={`preview-drop-label ${dropping.ok ? '' : 'refused'}`} role="status">
+        {dropping.label}
+      </div>
+    </>
+  )
+
   const outline = (
     <>
+      {dropView}
       {outlined.map((o) =>
         time >= o.from && time < o.to
           ? o.rects.map((r, i) => <div key={`${o.sceneIndex}:${o.cells[i]}`} className={`panel-outline ${i ? 'mirror' : ''}`} style={pct(r, W, H)} aria-hidden />)
@@ -307,7 +426,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             </button>
             <button
               aria-expanded={replacing}
-              title={empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'}
+              title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}
               onClick={() => setReplacing(!replacing)}
             >
               {empty ? 'Add media…' : 'Replace media…'} <span className="muted small">({clip ? 'this clip' : `panel ${panelNo} here`})</span>
@@ -418,5 +537,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onKey, addText, outline, card: cardView, cardOpen: cardLive }
+  return { onPoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers }
 }

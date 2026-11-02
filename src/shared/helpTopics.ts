@@ -122,7 +122,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'advanced-editing',
     title: 'Advanced Mode and the timeline',
     summary: 'The four regions, selecting and editing clips on the timeline, the clip inspector and titles.',
-    keywords: ['advanced', 'timeline', 'clip', 'edit', 'select', 'split', 'cut', 'duplicate', 'remove', 'delete', 'inspector', 'properties', 'undo', 'redo', 'title', 'rename', 'crop', 'flip', 'zoom', 'snap', 'trim'],
+    keywords: ['advanced', 'timeline', 'clip', 'edit', 'select', 'split', 'cut', 'duplicate', 'remove', 'delete', 'inspector', 'properties', 'undo', 'redo', 'title', 'rename', 'crop', 'flip', 'zoom', 'snap', 'trim', 'drop', 'replace', 'insert'],
     view: 'montage',
     tour: 'advanced',
     sections: [
@@ -148,7 +148,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         points: [
           'Clips (in Properties) changes length, filter, "Transition in", overlays, flip, crop, volume and EQ for the selected clips. "Apply to all occurrences of this source" copies them to every use of the same file.',
           'Right-click a clip for "Title this clip…", "Rename … in this project…" and "Select every use of this file". Titles replace the file name on screen; the file itself is never renamed.',
-          'After adding files, "Give them titles…" names them all at once.'
+          'After adding files, "Give them titles…" names them all at once.',
+          'Drag items from Media (or Library items) onto a panel of the preview: the panel lights up and a note says what the drop will do. Dropping replaces the clip shown there, keeping its place, length and settings (a shorter video loops; with several items, the first is used). Hold Shift to insert them before that clip instead, in order: later clips of that panel move later and the note shows the time added. A panel that has run out of clips is filled to its end. Locked items are refused; Library items are never changed. One Undo takes a drop back.'
         ]
       },
       {
