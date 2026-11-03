@@ -15,6 +15,7 @@ import { ADAPTIVE_MAX_CROP } from '../../../shared/montage/resolve'
 import type { Budget } from '../../../shared/perf'
 import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type AutoLayout, type FitMode, type LayoutPreset, type RenderSettings } from '../../../shared/types'
 import { InfoTip } from './InfoTip'
+import { AddPanelButton } from './AddPanelButton'
 import { LayoutDesigner } from './LayoutDesigner'
 import { requestLayoutEdit } from '../store/sceneLayout'
 import { useAdvancedMode } from '../store/editorMode'
@@ -301,6 +302,8 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           </select>
         </div>
       )}
+
+      <AddPanelButton />
 
       {most > 8 && <CostNote panels={most} budget={budget} s={s} W={W} H={H} />}
 

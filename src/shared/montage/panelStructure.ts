@@ -213,6 +213,31 @@ export function addPanel(p: Project): number {
   return n
 }
 
+export interface PanelButtonState {
+  enabled: boolean
+  /** Tooltip: what the button does, or why it can't. */
+  title: string
+}
+
+/** State of an "Add panel" button (Timeline, Layout, Storyboard share it). */
+export function addButtonState(p: Project): PanelButtonState {
+  const why = addRefusal(p)
+  return why ? { enabled: false, title: why } : { enabled: true, title: `Add panel ${panelCount(p) + 1} (undo with Ctrl+Z)` }
+}
+
+/** State of a "Remove panel" menu entry. */
+export function removeButtonState(p: Project, k: number): PanelButtonState {
+  const why = removeRefusal(p, k)
+  return why ? { enabled: false, title: why } : { enabled: true, title: `Remove panel ${k + 1}` }
+}
+
+/** The line shown after an add / remove succeeded. */
+export function panelOpMessage(kind: 'add' | 'remove', count: number, plan?: RemovePlan): string {
+  if (kind === 'add') return `Added panel ${count}. Undo takes it back.`
+  const gone = plan ? plan.clips + plan.texts + plan.overlays : 0
+  return `Removed a panel${gone ? ` and ${gone.toLocaleString()} item${gone === 1 ? '' : 's'} on it` : ''}. Undo brings it back.`
+}
+
 function remapConfig(c: PanelConfig, map: PanelMap): PanelConfig {
   if (c.source !== 'mirror') return c
   const to = map(c.mirrorOf)

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { applyPatches, produce, type Patch } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
 import type { Layer, TextScript } from '../src/shared/montage/model'
-import { PANEL_HOLDERS, addPanel, addRefusal, describeRemove, insertMap, planRemove, remapIndexList, removeMap, removePanel, removeRefusal } from '../src/shared/montage/panelStructure'
+import { PANEL_HOLDERS, addButtonState, addPanel, addRefusal, describeRemove, insertMap, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, removeRefusal } from '../src/shared/montage/panelStructure'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -127,6 +127,26 @@ test('refusals: last panel, automatic layouts, missing panel, 64 cap', () => {
   const full = project(2)
   full.render.layout = MAX_PANELS
   assert.match(addRefusal(full)!, /at most 64/)
+})
+
+test('button states and result messages', () => {
+  const p = project(3)
+  assert.deepEqual(addButtonState(p).enabled, true)
+  assert.match(addButtonState(p).title, /panel 4/)
+  assert.equal(removeButtonState(p, 1).enabled, true)
+  assert.equal(removeButtonState(p, 9).enabled, false)
+  assert.equal(removeButtonState(project(1), 0).title, 'A montage needs at least one panel.')
+  const auto = project(3)
+  auto.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true }
+  assert.equal(addButtonState(auto).enabled, false)
+  assert.equal(removeButtonState(auto, 0).enabled, false)
+  const full = project(2)
+  full.render.layout = MAX_PANELS
+  assert.match(addButtonState(full).title, /at most 64/)
+  assert.match(panelOpMessage('add', 4), /Added panel 4/)
+  const plan = { scenes: 1, clips: 2, texts: 1, overlays: 0, mirrors: 0, assigned: 0 }
+  assert.match(panelOpMessage('remove', 0, plan), /and 3 items on it/)
+  assert.doesNotMatch(panelOpMessage('remove', 0, { ...plan, clips: 0, texts: 0 }), /items?/)
 })
 
 test('addPanel: count, config, custom layouts; scenes untouched', () => {

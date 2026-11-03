@@ -11,6 +11,9 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
+import { addPanelNow, removePanelNow } from '../store/panelStructure'
+import { addButtonState, describeRemove, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
+import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
 import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../shared/storyboard'
 import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
@@ -341,6 +344,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [jumpFound, setJumpFound] = useState<{ q: string; matches: number[]; at: number } | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
+  const [panelNote, setPanelNote] = useState<string | null>(null)
+  const [removeAsk, setRemoveAsk] = useState<number | null>(null)
+  useEffect(() => {
+    if (!panelNote) return
+    const t = setTimeout(() => setPanelNote(null), 5000)
+    return () => clearTimeout(t)
+  }, [panelNote])
   const [matchOpen, setMatchOpen] = useState(false)
   const matchPlace = usePopoverPlace<HTMLButtonElement, HTMLSpanElement>(matchOpen)
   const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
@@ -534,6 +544,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return p >= 0 && p < rowList.length ? rowList[p] : -1
   }
   const inPanelsHdr = (y: number): boolean => y >= panelsHdrY && y < headerH
+  const addPanelState = addButtonState(project)
+  const addPanelFromTimeline = (): void => {
+    if (!editable) return
+    setPanelNote(addPanelNow().message)
+  }
   const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
   const togglePanels = (): void =>
     patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
@@ -904,6 +919,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.font = '10px system-ui, sans-serif'
     c.textBaseline = 'middle'
     c.fillText(`${panelsOpen ? '▾' : '▸'} Panels (${model.rowCount})`, 4, panelsHdrY + GROUP_HEADER_H / 2)
+    if (editable) {
+      c.globalAlpha = addPanelState.enabled ? 1 : 0.35
+      c.textAlign = 'right'
+      c.fillText('+', g.w - 8, panelsHdrY + GROUP_HEADER_H / 2)
+      c.textAlign = 'left'
+      c.globalAlpha = 1
+    }
     if (!panelsOpen) {
       const sy = headerH
       c.fillStyle = col.bg
@@ -2063,7 +2085,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (inBg(y)) return bgPointerDown(e, x)
     if (inPanelsHdr(y)) {
-      togglePanels()
+      if (editable && x > el.clientWidth - 22) addPanelFromTimeline()
+      else togglePanels()
       return
     }
     if (inPanelsSummary(y) && x > LABEL_W) {
@@ -2458,6 +2481,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       setMenu({ ...at, items })
       return
     }
+    if (inPanelsHdr(y) || (x < LABEL_W && rowAt(y) >= 0)) {
+      // Panel structure: add from the header, rename / remove from a row label.
+      const row = inPanelsHdr(y) ? -1 : rowAt(y)
+      const items: MenuItem[] = []
+      const add = addPanelState
+      items.push({ label: 'Add panel', disabled: !editable || !add.enabled, title: editable ? add.title : 'Editing is done in the main window', onSelect: addPanelFromTimeline })
+      if (row >= 0) {
+        const rem = removeButtonState(project, row)
+        items.push(
+          { label: 'Rename panel…', disabled: !editable, onSelect: () => ask(`Name for panel ${row + 1}`, project.panels[row]?.name ?? '', '', `Up to ${PANEL_NAME_MAX} characters`, (text) => renamePanel(row, text)) },
+          { label: `Remove panel ${row + 1}…`, disabled: !editable || !rem.enabled, title: rem.title, onSelect: () => setRemoveAsk(row) }
+        )
+      }
+      setMenu({ ...at, items })
+      return
+    }
     if (x < LABEL_W) return
     if (inBg(y)) return bgMenu(x, at)
     // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
@@ -2678,6 +2717,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </button>
         )}
         <span className="spacer" />
+        {panelNote && <span className="pill" role="status">{panelNote}</span>}
         {a.edited && !stale && <span className="pill">Edited by hand</span>}
         {stale &&
           (confirmRebuild ? (
@@ -2920,6 +2960,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
+      {removeAsk !== null && (
+        <ConfirmDialog
+          title={`Remove panel ${removeAsk + 1}?`}
+          body={describeRemove(planRemove(project, removeAsk), removeAsk).join(' ')}
+          ok="Remove panel"
+          danger
+          onOk={() => setPanelNote(removePanelNow(removeAsk).message)}
+          onClose={() => setRemoveAsk(null)}
+        />
+      )}
       {/* The colour picker of "Use a colour here…" in the Backgrounds band. */}
       <input
         ref={colourInput}
