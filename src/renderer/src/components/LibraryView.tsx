@@ -520,6 +520,12 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       onSelect: () => void window.api.library.prepareNow(selection.ids())
     },
     {
+      label: 'Analyse again now',
+      disabled: !lib.prep.indexing || lib.prep.policy === 'pause',
+      title: 'Reads these items again for scene changes, brightness and sound. Turn analysis on in Storage and cache if it is off.',
+      onSelect: () => void window.api.library.analyseNow(selection.ids())
+    },
+    {
       label: 'Find exact duplicates of these…',
       title: 'Look for files with exactly the same content as the selected items. Nothing is removed unless you choose to.',
       onSelect: () => setDupOpen({ type: 'ids', ids: selection.ids(), label: `The ${selection.count.toLocaleString()} selected item${selection.count === 1 ? '' : 's'}` })

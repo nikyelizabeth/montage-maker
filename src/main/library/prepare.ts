@@ -9,6 +9,7 @@ import { prepareProxy, waveform } from '../proxies'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
 import { StrictModeError } from './access'
+import { counts, indexAsset, pickIndex } from './indexer'
 import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
 import type { LibraryStore } from './store'
 
@@ -21,6 +22,7 @@ import type { LibraryStore } from './store'
  */
 
 let policy: PrepPolicy = 'balanced'
+let indexing = true
 let pauseReason: () => 'locked' | 'job' | null = () => null
 const playbackBy = new PlaybackOwners()
 let paused: PrepStatus['paused'] = null
@@ -29,14 +31,45 @@ let abort: AbortController | null = null
 let wake: (() => void) | null = null
 const first: string[] = []
 
-setPrepStatusSource(() => ({ policy, paused }))
+setPrepStatusSource(() => ({ policy, paused, indexing }))
 
-export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | null }): void {
+export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | null; indexing?: boolean }): void {
   policy = o.policy
+  indexing = o.indexing !== false
   pauseReason = o.pauseReason
 }
 
 export const prepPolicy = (): PrepPolicy => policy
+
+/** Turns local media analysis on or off. Off stops the item being analysed; what exists stays. */
+export function setIndexing(on: boolean): void {
+  indexing = on
+  if (!on) abort?.abort()
+  notify()
+  kickPreparation()
+}
+
+/** Analysis counts for the status text. */
+export async function indexStatus(): Promise<{ enabled: boolean; done: number; waiting: number }> {
+  const s = await currentLibrary()
+  return { enabled: indexing, ...(s ? counts(s.openIndexes()) : { done: 0, waiting: 0 }) }
+}
+
+/** Forgets the analysis of these items (all when no ids) so they are analysed again; or just removes it when off. */
+export async function resetAnalysis(ids?: string[]): Promise<void> {
+  const s = await currentLibrary()
+  if (!s) return
+  const want = ids ? new Set(ids) : null
+  const changed: (string | null)[] = []
+  for (const ix of s.openIndexes())
+    for (const a of ix.assets)
+      if (a.analysis && (!want || want.has(a.id))) {
+        delete a.analysis
+        changed.push(ix.domain)
+      }
+  await saveChanged(s, changed)
+  kickPreparation()
+}
 
 /** A new policy: items needing more work are queued, finished ones marked ready. */
 export async function setPrepPolicy(p: PrepPolicy): Promise<void> {
@@ -152,6 +185,7 @@ async function loop(): Promise<void> {
   let pending: { ix: DomainIndex; a: Asset }[] = []
   const again = new Set<string>()
   let checked = false
+  let indexed = 0
   const flush = async (): Promise<void> => {
     if (store && dirty.size) await saveChanged(store, [...dirty]).catch(() => {})
     dirty.clear()
@@ -182,7 +216,29 @@ async function loop(): Promise<void> {
         if (!checked) for (const d of requeue(s.openIndexes(), policy)) dirty.add(d)
         checked = true
         pending = s.openIndexes().flatMap((ix) => ix.assets.filter((a) => a.prep === 'queued').map((a) => ({ ix, a })))
-        if (!pending.length) break
+        if (!pending.length) {
+          // Preparation is caught up: analyse one item (same pauses, lock and abort rules as above).
+          const cand = indexing ? pickIndex(s) : null
+          if (!cand) break
+          const ac = (abort = new AbortController())
+          const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
+          try {
+            if ((await indexAsset(s, cand.ix, cand.a, ac.signal)) === 'done') {
+              dirty.add(cand.ix.domain)
+              indexed++
+            } else if (ac.signal.aborted) await sleep(500)
+            else break
+          } finally {
+            clearInterval(watch)
+            abort = null
+          }
+          // Saving rewrites a whole index (re-encrypted for protected areas): every 10 items or 30 s.
+          if (indexed >= 10 || Date.now() - lastSave > 30_000) {
+            await flush()
+            indexed = 0
+          }
+          notify()
+        }
         continue
       }
       const { ix, a } = next

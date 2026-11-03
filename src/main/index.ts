@@ -203,6 +203,8 @@ import {
   releasePlayback,
   setPlaybackActive,
   setPrepPolicy,
+  setIndexing,
+  resetAnalysis,
   stopPreparation
 } from './library/prepare'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
@@ -348,14 +350,14 @@ let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWi
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
-const prepPause = (): 'locked' | 'job' | null => (isLocked() ? 'locked' : jobsRunning() ? 'job' : null)
+const prepPause = (): 'locked' | 'job' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : null)
 
 async function ensureSettings(): Promise<AppSettings | null> {
   if (!settings) {
     settings = await loadSettings()
     if (settings) {
       bgSettings = normalizeBackground(settings.background, isEncrypted())
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause })
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: settings.indexing })
       if (!isLocked()) kickPreparation()
     }
   }
@@ -901,6 +903,16 @@ function registerIpc(): void {
     }
     await setPrepPolicy(p)
   })
+  handle('library:setIndexing', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      current.indexing = !!on
+      await saveSettings(current)
+    }
+    setIndexing(!!on)
+  })
+  handle('library:analyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:clearAnalysis', () => resetAnalysis())
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
@@ -1502,7 +1514,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: s?.indexing })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()

@@ -156,6 +156,7 @@ export async function loadSettings(): Promise<AppSettings | null> {
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
+    indexing: typeof saved.indexing === 'boolean' ? saved.indexing : undefined,
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
     protectNewProjects: saved.protectNewProjects === true ? true : undefined,

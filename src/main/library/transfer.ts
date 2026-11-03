@@ -146,7 +146,7 @@ async function transferOne(
       version: a.version + 1,
       prep: 'queued'
     }
-    for (const k of ['prepared', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const) delete next[k]
+    for (const k of ['prepared', 'analysis', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const) delete next[k]
     // The page address a download came from stays encrypted: it never goes into the unencrypted index.
     next.source = sourceAfterTransfer(a.source, to)
     if (!next.source) delete next.source

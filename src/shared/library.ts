@@ -10,6 +10,7 @@
 import { COLOR_VERSION, type ColorInfo } from './color'
 import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
+import { analysisTerms, type MediaAnalysis } from './mediaIndex'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -310,6 +311,8 @@ export interface Asset {
   source?: AssetSource
   /** Machine-made metadata, kept apart from the user's own edits (reserved for future analysis). */
   machine?: MachineMeta[]
+  /** Local media analysis (shots, brightness, loudness, silence); lives only inside this item's own index and never reaches the window (it gets `terms`). */
+  analysis?: MediaAnalysis
   /** Made unencrypted from an encrypted item (moved or copied out of a protected area); shown as such. */
   plainCopy?: boolean
   /**
@@ -1120,7 +1123,10 @@ export function organizeForMixed(shared: DomainIndex, plain: DomainIndex, shared
 // Browsing.
 
 /** What the renderer gets for an asset: where to read it (null while its area is locked or its copy is encrypted). */
-export interface AssetView extends Asset {
+export interface AssetView extends Omit<Asset, 'analysis'> {
+  /** Search words derived from the analysis (never the analysis itself). */
+  terms?: string
+  analysed?: boolean
   /** The file on disk (a reference or an unencrypted copy); null for encrypted copies. */
   path: string | null
   /** What projects, the preview and jobs read: the file, or a protected reference for encrypted copies. */
@@ -1249,6 +1255,8 @@ export interface PrepStatus {
   policy: PrepPolicy
   /** Why background preparation is waiting, if it is. */
   paused: 'job' | 'playing' | null
+  /** Local media analysis is on. */
+  indexing: boolean
 }
 
 export interface ImportProgress {
@@ -1343,7 +1351,8 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
     list = list.filter((a) => order.has(a.id)).sort((x, y) => order.get(x.id)! - order.get(y.id)!)
   }
   const words = q.words.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}\n${a.source ? `${a.source.page} ${a.source.title ?? ''}` : ''}`.toLowerCase().includes(w)))
+  if (words.length) list = list.filter((a) => words.every((w) => `${a.title ?? ''}\n${a.originalName}\n${a.tags.join(' ')}\n${a.source ? `${a.source.page} ${a.source.title ?? ''}` : ''}
+${'terms' in a ? ((a as { terms?: string }).terms ?? '') : analysisTerms(a.analysis)}`.toLowerCase().includes(w)))
   if (q.kinds.length) list = list.filter((a) => q.kinds.includes(a.kind))
   if (q.favorites) list = list.filter((a) => a.favorite)
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag!))

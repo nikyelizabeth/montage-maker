@@ -548,6 +548,8 @@ export interface AppSettings {
   libraryDir?: string
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
+  /** Local media analysis of Library items (shots, loudness, silence); unset means on. */
+  indexing?: boolean
   /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */
   folders?: {
     projects?: string
