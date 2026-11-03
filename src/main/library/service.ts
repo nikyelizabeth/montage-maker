@@ -251,6 +251,8 @@ export async function runOp(op: LibraryOp): Promise<OpResult> {
   for (const a of res.removed) if (a.storage.type === 'object') await s.moveToRemoved(a.storage.object).catch(() => {})
   // Analysis lives on the asset, so a removed item takes it along; work still running on it must not write back.
   indexGuard.invalidate(res.removed.map((a) => a.id))
+  // Their embeddings go with them (the vector files are rebuildable, so a failure here is not an error).
+  await s.purgeVectors(s.openIndexes().map((ix) => ix.domain), res.removed.map((a) => a.id), keyFor).catch(() => {})
   await saveChanged(s, res.changed)
   return { ...res, removed: res.removed.map((a) => ({ ...a })) }
 }

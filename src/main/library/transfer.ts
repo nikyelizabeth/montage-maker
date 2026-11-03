@@ -180,7 +180,10 @@ async function finishMove(s: LibraryStore, dstIx: DomainIndex, next: Asset, old?
   if (!srcIx || (from && !keyring.isUnlocked(from, 'area'))) return
   const prev = old ?? srcIx.assets.find((a) => a.id === next.id)
   if (prev && srcIx !== dstIx) {
-    srcIx.assets = srcIx.assets.filter((a) => a !== prev)
+    // Embeddings don't follow the item (the new entry is embedded again in its own area): protecting must not
+    // leave them in the plain file, nor unprotecting in the protected one. Idempotent, so a retry repeats it.
+    await s.purgeVectors([from], [next.id], keyFor).catch(() => {})
+    srcIx.assets =srcIx.assets.filter((a) => a !== prev)
     for (const r of srcIx.references) {
       if (!r.assetIds.includes(next.id)) continue
       r.assetIds = r.assetIds.filter((id) => id !== next.id)
