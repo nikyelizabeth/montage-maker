@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Suggester, type SuggesterDeps } from '../src/main/library/suggestions'
 import type { LibraryStore } from '../src/main/library/store'
-import { VEC_DIM, quantise } from '../src/main/library/vectors'
+import { VEC_DIM, cosine, quantise } from '../src/main/library/vectors'
 import { modelKey } from '../src/main/index/semantic'
-import { AUTO_MATCH, bestFolder, folderCentroids, suggestFolders, suggestTitles, type SuggestFolder, type SuggestItem } from '../src/main/index/suggest'
+import { AUTO_MATCH, MeanAcc, areaMeans, bestFolder, centred, folderCentroids, suggestFolders, suggestTitles, type SuggestFolder, type SuggestItem } from '../src/main/index/suggest'
 import { applyOp, migrateIndex, type Asset, type DomainIndex, type LibraryOp } from '../src/shared/library'
 import type { MediaAnalysis } from '../src/shared/mediaIndex'
 import { cleanSmart, cleanSmartList, qualityMatches, starterSet, templateTitle } from '../src/shared/smart'
@@ -34,27 +34,87 @@ test('folder suggestions: nearest centroid wins, below the floor nothing, fewer 
   assert.equal(folderCentroids([fold('beach')], members.slice(0, 2)).length, 0)
 })
 
+/** Unrelated unfiled items (each on its own axis) so an area has enough items for a mean. */
+const fillers = (domain: string | null, n = 4): SuggestItem[] => Array.from({ length: n }, (_, k) => item(`f${domain ?? 'plain'}${k}`, { domain, vec: vec(10 + k) }))
+
 test('folder suggestions never cross protection areas', () => {
   const area = 'a'.repeat(32)
   const inArea = ['p1', 'p2', 'p3'].map((id) => item(id, { folderId: 'secret', domain: area, vec: vec(0) }))
   const plain = item('plain', { vec: vec(0) })
   const sameArea = item('inside', { domain: area, vec: vec(0) })
-  const cents = folderCentroids([fold('secret', area)], inArea)
+  const cents = folderCentroids([fold('secret', area)], [...inArea, ...fillers(area), plain])
   assert.equal(bestFolder(plain, cents), null, 'a plain item gets no protected destination')
   assert.equal(bestFolder(sameArea, cents)?.folder.id, 'secret')
   // And the reverse: a protected item is not offered a plain folder.
   const plainMembers = ['q1', 'q2', 'q3'].map((id) => item(id, { folderId: 'pub', vec: vec(0) }))
-  assert.equal(bestFolder(sameArea, folderCentroids([fold('pub')], plainMembers)), null)
+  assert.equal(bestFolder(sameArea, folderCentroids([fold('pub')], [...plainMembers, ...fillers(null), sameArea])), null)
   // A member stored in another area than the folder is ignored when building the centroid.
-  assert.equal(folderCentroids([fold('pub')], [...plainMembers.slice(0, 2), item('x', { folderId: 'pub', domain: area, vec: vec(0) })]).length, 0)
+  assert.equal(folderCentroids([fold('pub')], [...plainMembers.slice(0, 2), item('x', { folderId: 'pub', domain: area, vec: vec(0) }), ...fillers(null)]).length, 0)
 })
 
 test('an item already in a folder is not suggested; ties go to the smaller folder id', () => {
   const a = ['a1', 'a2', 'a3'].map((id) => item(id, { folderId: 'b', vec: vec(0) }))
   const b = ['b1', 'b2', 'b3'].map((id) => item(id, { folderId: 'a', vec: vec(0) }))
-  const cents = folderCentroids([fold('b'), fold('a')], [...a, ...b])
+  const cents = folderCentroids([fold('b'), fold('a')], [...a, ...b, ...fillers(null)])
   assert.equal(bestFolder(item('filed', { folderId: 'b', vec: vec(0) }), cents), null)
   assert.equal(bestFolder(item('n', { vec: vec(0) }), cents)?.folder.id, 'a')
+})
+
+test('centring: the common component of an area is removed, and nothing is suggested from a mean of too few items', () => {
+  // Every item shares axis 9 strongly (the "synthetic image" component); the themes are axes 0 and 1.
+  const themed = (a: number, k: number): SuggestItem['vec'] => {
+    const v = new Float32Array(VEC_DIM)
+    v[9] = 1
+    v[a] = 0.25
+    v[20 + k] = 0.1
+    return quantise(v)
+  }
+  const sky = [0, 1, 2].map((k) => item(`s${k}`, { folderId: 'sky', vec: themed(0, k) }))
+  const sea = [3, 4, 5].map((k) => item(`w${k}`, { folderId: 'sea', vec: themed(1, k) }))
+  const newSky = item('ns', { vec: themed(0, 6) })
+  const newSea = item('nw', { vec: themed(1, 7) })
+  const all = [...sky, ...sea, newSky, newSea]
+  // Raw cosine cannot tell them apart (all about 0.9+); centred, the right folder wins by a wide margin.
+  assert.ok(cosine(newSky.vec!, newSea.vec!) > 0.9)
+  const cents = folderCentroids([fold('sky'), fold('sea')], all)
+  assert.equal(bestFolder(newSky, cents)?.folder.id, 'sky')
+  assert.equal(bestFolder(newSea, cents)?.folder.id, 'sea')
+  const skyOnly = folderCentroids([fold('sky')], all)
+  assert.equal(bestFolder(newSea, skyOnly), null, 'an item of the other theme is below the floor')
+  // Too few items in the area: no mean, so no centroid and no suggestion.
+  assert.equal(folderCentroids([fold('sky')], [...sky, newSky]).length, 0)
+})
+
+test('mean accumulator: incremental add and remove match a fresh mean; areas never mix', () => {
+  const vs = [vec(0), vec(1), vec(2, 3, 0.2), vec(4), vec(5), vec(6), vec(7)]
+  const acc = new MeanAcc()
+  for (const v of vs.slice(0, 5)) acc.add(v)
+  assert.equal(acc.mean(), null, 'under the minimum there is no mean')
+  for (const v of vs.slice(5)) acc.add(v)
+  const fresh = new MeanAcc()
+  for (const v of vs) fresh.add(v)
+  const m1 = acc.mean()!
+  const m2 = fresh.mean()!
+  for (let i = 0; i < VEC_DIM; i++) assert.ok(Math.abs(m1[i] - m2[i]) < 1e-6)
+  // remove undoes add
+  acc.add(vec(8))
+  acc.remove(vec(8))
+  assert.equal(acc.count, 7)
+  const m3 = acc.mean()!
+  for (let i = 0; i < VEC_DIM; i++) assert.ok(Math.abs(m3[i] - m2[i]) < 1e-6)
+  // The mean of 7 unit vectors on distinct axes has 1/7 on each (axis 2/3 mixed 0.8/0.2 before normalising).
+  assert.ok(Math.abs(m2[0] - 1 / 7) < 1e-3)
+  // Per-area means come only from that area's items.
+  const area = 'b'.repeat(32)
+  const items = [...vs.map((v, k) => item(`p${k}`, { vec: v })), ...vs.slice(0, 6).map((v, k) => item(`q${k}`, { domain: area, vec: vec(30) }))]
+  const means = areaMeans(items)
+  assert.ok(means.get(null)![0] > 0.1 && means.get(area)![0] === 0, 'the protected mean ignores plain items')
+  assert.ok(means.get(area)![30] > 0.99)
+  // centred() is unit length and drops the shared component.
+  const c = centred(vec(0), means.get(null)!)
+  let n = 0
+  for (let i = 0; i < VEC_DIM; i++) n += c[i] * c[i]
+  assert.ok(Math.abs(n - 1) < 1e-4)
 })
 
 test('template titles: two top tags plus month and year, none without tags, untitled items only', () => {
@@ -204,7 +264,7 @@ test('auto-sort: only new items imported after the option, above the threshold, 
   assert.match(sug.undoLabel ?? '', /sorted 1 new item/)
   assert.equal((await sug.undo(store)).restored, 1)
   assert.equal(plain.assets.find((a) => a.id === 'n1')!.folderId, null)
-  assert.ok(AUTO_MATCH >= 0.8)
+  assert.ok(AUTO_MATCH >= 0.3, 'the automatic floor sits above the highest measured wrong match (0.275)')
 })
 
 test('auto-sort is off without the option, and notes are not kept', async () => {
