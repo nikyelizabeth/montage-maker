@@ -100,7 +100,26 @@ function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearch
           <input type="checkbox" checked={lib.prep.indexProtected} disabled={!lib.prep.indexing} onChange={(e) => void window.api.library.setIndexProtected(e.target.checked)} /> Also analyse items in protected folders
         </label>
       </p>
+      <SortNew />
     </div>
+  )
+}
+
+/** "Sort new items automatically" (AI plan S2): off by default; only items imported after it is switched on are ever moved. */
+function SortNew(): React.JSX.Element {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    window.api.library
+      .sortNewGet()
+      .then((v) => setOn(!!v))
+      .catch(() => {})
+  }, [])
+  return (
+    <p>
+      <label title="When the search model has looked at a new item and one of your folders matches it very closely (same protection area only), the item is filed there. It is announced with an Undo. Items already in the Library are never moved by this.">
+        <input type="checkbox" checked={on} onChange={(e) => void window.api.library.sortNewSet(e.target.checked).then((v) => setOn(v))} /> Sort new items into matching folders automatically
+      </label>
+    </p>
   )
 }
 

@@ -11,6 +11,7 @@ import { COLOR_VERSION, type ColorInfo } from './color'
 import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
+import type { SmartCollection } from './smart'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -384,6 +385,8 @@ export interface DomainIndex {
   collections: Collection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
+  /** Saved smart-collection definitions (AI plan S2). Only the root area's index holds them; members are never stored. */
+  smartCollections?: SmartCollection[]
   /**
    * Entries found with a domain id or object name the app never writes (a damaged or tampered file).
    * They are kept here as they were, so nothing is lost, but nothing uses them.
@@ -1252,6 +1255,8 @@ export interface LibrarySnapshot {
   folders: Folder[]
   assets: AssetView[]
   collections: Collection[]
+  /** Saved smart-collection definitions (from the root area; empty while that area is locked). */
+  smartCollections: SmartCollection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
   locked: LibraryView['locked']
@@ -1302,6 +1307,8 @@ export type LibraryPlace =
   | { type: 'unfiled' }
   | { type: 'folder'; id: string; deep: boolean }
   | { type: 'collection'; id: string }
+  /** A saved smart collection; its members are worked out by the main process and filtered by the window. */
+  | { type: 'smart'; id: string }
 
 export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'recent'
 

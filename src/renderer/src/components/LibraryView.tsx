@@ -34,6 +34,7 @@ import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../stor
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
+import { SmartSection, SuggestionsDialog } from './SmartPanel'
 import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
 import { Menu, type MenuItem } from './Menu'
 import { ContextMenu } from './ContextMenu'
@@ -104,7 +105,7 @@ type NewProtectedParent = { id: string; name: string; protectedAlready: boolean 
 type ProtectDlg = { type: 'setup' } | { type: AreaAction; area: ProtectedArea; name?: string } | { type: 'newFolder'; parent: NewProtectedParent }
 const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type)
+const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type === 'smart' ? `smart:${p.id}` : p.type)
 
 /** "Where": inside the Library, or the original file's location. */
 const whereOf = (a: AssetView): string =>
@@ -264,13 +265,44 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   useEffect(() => {
     if (place.type === 'folder' && !lib.folders.some((f) => f.id === place.id)) setPlace({ type: 'all' })
     if (place.type === 'collection' && !lib.collections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
+    if (place.type === 'smart' && !lib.smartCollections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
   })
+
+  // A smart collection's members are worked out by the main process (it holds the analysis and vectors); only ids come back.
+  const smartId = place.type === 'smart' ? place.id : null
+  const [smartIds, setSmartIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    setSmartIds(null)
+    if (!smartId) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .smartMembers(smartId)
+        .then((ids) => !stale && setSmartIds(new Set(Array.isArray(ids) ? ids : [])))
+        .catch(() => !stale && setSmartIds(new Set()))
+    }, 150)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [smartId, lib.assets, lib.protection.areas])
 
   const pickerAccept = picker?.accept
   const exact = useMemo(() => {
-    const found = queryAssets(lib, query)
+    let found = queryAssets(lib, query)
+    if (smartId) found = found.filter((a) => smartIds?.has(a.id))
     return pickerAccept ? found.filter(pickerAccept) : found
-  }, [lib, query, pickerAccept])
+  }, [lib, query, pickerAccept, smartId, smartIds])
+
+  // Suggestions panel and the Undo bar for an accepted batch or an automatic sort (AI plan S2).
+  const [sugOpen, setSugOpen] = useState(false)
+  const [undoBar, setUndoBar] = useState<string | null>(null)
+  useEffect(() => window.api.library.onSorted((n) => setUndoBar(`Sorted ${n} new item${n === 1 ? '' : 's'}.`)), [])
+  const undoSuggestions = async (): Promise<void> => {
+    setUndoBar(null)
+    const r = await window.api.library.suggestUndo().catch((e: unknown) => ({ restored: 0, error: e instanceof Error ? e.message : String(e) }))
+    onNotice(r.error ? r.error : `Undone: ${r.restored} change${r.restored === 1 ? '' : 's'} restored.`)
+  }
 
   // Search by meaning (AI plan S1): ids ranked by the main process for the same words; shown after the word matches.
   const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
@@ -602,6 +634,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         lib={lib}
         place={place}
         onPlace={setPlace}
+        onNotice={onNotice}
         op={op}
         protection={
           picker ? null : (
@@ -649,6 +682,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                   ))}
                 </select>
               )}
+              <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
+                Suggestions…
+              </button>
               <label className="check small" title="Also import files inside subfolders">
                 <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
                 include subfolders
@@ -656,6 +692,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             </div>
           )}
         </div>
+        {undoBar && !picker && (
+          <div className="notice-bar row" role="status">
+            <span>{undoBar}</span>
+            <button className="link" onClick={() => void undoSuggestions()} title="Put the items back where they were">
+              Undo
+            </button>
+            <button className="link" onClick={() => setUndoBar(null)} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
         <ImportStatus running={running} last={picker ? null : last} onRetry={(paths) => setImportAsk({ paths, recursive: false })} />
         {!picker && <InterruptedImport lib={lib} onNotice={onNotice} />}
         <Toolbar lib={lib} query={query} setQuery={setQuery} prefs={prefs} onPrefs={onPrefs} tags={tags} />
@@ -898,6 +945,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           }}
         />
       )}
+      {sugOpen && (
+        <SuggestionsDialog
+          lib={lib}
+          onClose={() => setSugOpen(false)}
+          onDone={(msg) => {
+            setSugOpen(false)
+            setUndoBar(msg.split('.')[0] + '.')
+            onNotice(msg)
+          }}
+        />
+      )}
       {modeDlg === 'encrypt' && <EncryptLibraryDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
       {modeDlg === 'leave' && <LeaveEncryptedDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
     </div>
@@ -920,6 +978,8 @@ function placeTitle(lib: LibrarySnapshot, p: LibraryPlace): string {
       return folderPath(lib.folders, p.id).map((f) => f.name).join(' / ') || 'Folder'
     case 'collection':
       return lib.collections.find((c) => c.id === p.id)?.name ?? 'Collection'
+    case 'smart':
+      return lib.smartCollections.find((c) => c.id === p.id)?.name ?? 'Smart collection'
   }
 }
 
@@ -930,11 +990,13 @@ function Sidebar({
   op,
   protection,
   onArea,
-  onNewProtected
+  onNewProtected,
+  onNotice
 }: {
   lib: LibrarySnapshot
   place: LibraryPlace
   onPlace: (p: LibraryPlace) => void
+  onNotice: (msg: string) => void
   op: (o: LibraryOp) => Promise<boolean>
   protection: React.ReactNode
   onArea?: (type: AreaAction, domain: string, name?: string) => void
@@ -1169,6 +1231,7 @@ function Sidebar({
           />
         </div>
       ))}
+      <SmartSection lib={lib} askText={askText} onNotice={onNotice} renderItem={(id, label, tip) => item({ type: 'smart', id }, label, null, undefined, tip)} />
     </nav>
   )
 }

@@ -28,6 +28,7 @@ import {
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { analysisTerms } from '../../shared/mediaIndex'
+import { MAX_SMART, cleanSmart, cleanSmartList, type SmartCollection } from '../../shared/smart'
 import { CHANNEL } from '../channel'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
@@ -198,7 +199,7 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   const root = libraryDir()
   const free = await freeBytes(root).catch(() => null)
   if (!s) {
-    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
+    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], smartCollections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
   }
   const view = s.view((d) => keyring.isUnlocked(d, 'area'))
   const domainOf = new Map<string, string | null>()
@@ -212,7 +213,8 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   const collections = view.collections.map((c) => ({ ...c, domain: collectionDomain.get(c.id) ?? null }))
   const stored = view.assets.reduce((n, a) => n + (a.storage.type === 'object' ? a.size : 0), 0)
   const removedCount = (await readdir(s.removedDir).catch(() => [])).length
-  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, collections, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
+  const smartCollections = cleanSmartList(s.openIndexes().find((ix) => ix.domain === s.rootDomain)?.smartCollections)
+  return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, collections, smartCollections, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
 }
 
 let indexWake: () => void = () => {}
@@ -255,6 +257,35 @@ export async function runOp(op: LibraryOp): Promise<OpResult> {
   await s.purgeVectors(s.openIndexes().map((ix) => ix.domain), res.removed.map((a) => a.id), keyFor).catch(() => {})
   await saveChanged(s, res.changed)
   return { ...res, removed: res.removed.map((a) => ({ ...a })) }
+}
+
+/**
+ * Adds or replaces a smart-collection definition in the root area's index (AI plan S2, IDX 11.2.4). Only the definition is
+ * stored, never its members. A new definition gets its id here; the window cannot choose one for a new collection.
+ */
+export async function saveSmart(raw: unknown): Promise<{ list: SmartCollection[]; error?: string }> {
+  const s = await currentLibrary()
+  const root = s?.openIndexes().find((ix) => ix.domain === s.rootDomain)
+  if (!s || !root) return { list: [], error: 'Unlock the Library first.' }
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const list = cleanSmartList(root.smartCollections)
+  const existing = typeof r.id === 'string' ? list.find((c) => c.id === r.id) : undefined
+  const def = cleanSmart({ ...r, id: existing ? existing.id : randomUUID(), createdAt: existing?.createdAt ?? new Date().toISOString() })
+  if (!def) return { list, error: 'Give the collection a name and at least one condition.' }
+  if (!existing && list.length >= MAX_SMART) return { list, error: `A Library keeps at most ${MAX_SMART} smart collections.` }
+  root.smartCollections = existing ? list.map((c) => (c.id === def.id ? def : c)) : [...list, def]
+  await saveChanged(s, [root.domain])
+  return { list: root.smartCollections }
+}
+
+export async function deleteSmart(id: string): Promise<SmartCollection[]> {
+  const s = await currentLibrary()
+  const root = s?.openIndexes().find((ix) => ix.domain === s.rootDomain)
+  if (!s || !root) return []
+  const list = cleanSmartList(root.smartCollections)
+  root.smartCollections = list.filter((c) => c.id !== id)
+  if (root.smartCollections.length !== list.length) await saveChanged(s, [root.domain])
+  return root.smartCollections
 }
 
 export async function emptyRemoved(): Promise<number> {

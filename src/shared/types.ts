@@ -558,6 +558,8 @@ export interface AppSettings {
   indexing?: IndexLevel
   /** Index protected items too, into their own encrypted index while unlocked; unset means yes. */
   indexProtected?: boolean
+  /** "Sort new items automatically" (AI plan S2): set to the time it was switched on; only items imported after it are sorted. Unset means off. */
+  sortNewSince?: string
   /** Assistant and model switches of this profile (AI plan 2.4). */
   ai?: AiSettings
   /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */

@@ -44,6 +44,12 @@ export function setEmbedder(e: Embedder | null): void {
   embedder = e
 }
 
+/** "Sort new items automatically" (AI plan S2): told about each item the model phase finishes, and asked once the loop is caught up. */
+let sorter: { note: (id: string) => void; flush: (s: LibraryStore) => Promise<unknown> } | null = null
+export function setSorter(x: typeof sorter): void {
+  sorter = x
+}
+
 export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean }): void {
   policy = o.policy
   indexing = o.indexing !== false
@@ -253,7 +259,10 @@ async function loop(): Promise<void> {
           const cand = indexing ? pickIndex(s, { indexProtected }) : null
           // Analysis first; when every item is analysed, the model-based phase (Smart level) takes the next item.
           const emb = !cand && indexing && embedder ? await embedder.pick(s, { indexProtected }).catch(() => null) : null
-          if (!cand && !emb) break
+          if (!cand && !emb) {
+            await sorter?.flush(s).catch(() => {})
+            break
+          }
           const ac = (abort = new AbortController())
           const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
           try {
@@ -261,7 +270,10 @@ async function loop(): Promise<void> {
             const at = (cand ?? emb)!.ix.domain
             if (r === 'done') {
               dirty.add(at)
-              if (emb) vecDirty.add(at)
+              if (emb) {
+                vecDirty.add(at)
+                sorter?.note(emb.a.id)
+              }
               indexed++
             } else if (r === 'changed' || ac.signal.aborted) await sleep(500)
             else break

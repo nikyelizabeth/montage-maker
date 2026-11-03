@@ -43,6 +43,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
+import type { SmartCollection } from '../shared/smart'
 import type {
   AutoLock,
   CollectResult,
@@ -379,6 +380,18 @@ const api = {
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
     /** Item ids ranked by meaning for the search words (empty when search by meaning is not available). */
     similar: (text: string): Promise<string[]> => ipcRenderer.invoke('library:similar', text),
+    /** Folder and title suggestions for the open areas (computed now, never stored). */
+    suggestList: (): Promise<{ folders: { folderId: string; folderName: string; ids: string[] }[]; titles: { id: string; title: string }[] }> => ipcRenderer.invoke('library:suggestList'),
+    /** Applies the accepted rows (checked again in the main process); one undo step. */
+    suggestAccept: (req: { moves: { folderId: string; ids: string[] }[]; titles: { id: string; title: string }[] }): Promise<{ moved: number; titled: number; error?: string }> => ipcRenderer.invoke('library:suggestAccept', req),
+    suggestUndo: (): Promise<{ restored: number; error?: string }> => ipcRenderer.invoke('library:suggestUndo'),
+    sortNewGet: (): Promise<boolean> => ipcRenderer.invoke('library:sortNewGet'),
+    sortNewSet: (on: boolean): Promise<boolean> => ipcRenderer.invoke('library:sortNewSet', on),
+    onSorted: (cb: (count: number) => void): (() => void) => listen('library:sorted', cb),
+    smartSave: (def: { id?: string; name: string; text?: string; tags?: string[]; quality?: string }): Promise<{ list: SmartCollection[]; error?: string }> => ipcRenderer.invoke('library:smartSave', def),
+    smartDelete: (id: string): Promise<SmartCollection[]> => ipcRenderer.invoke('library:smartDelete', id),
+    smartMembers: (id: string): Promise<string[]> => ipcRenderer.invoke('library:smartMembers', id),
+    smartStarters: (): Promise<Omit<SmartCollection, 'id' | 'createdAt'>[]> => ipcRenderer.invoke('library:smartStarters'),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */

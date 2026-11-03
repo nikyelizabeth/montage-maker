@@ -202,6 +202,8 @@ import {
   relinkAssets,
   renameProjectUse,
   runOp,
+  saveSmart,
+  deleteSmart,
   snapshot as librarySnapshot,
   startImport,
   findDuplicates,
@@ -227,9 +229,13 @@ import {
   indexStatus,
   resetAnalysis,
   setEmbedder,
+  setSorter,
   stopPreparation
 } from './library/prepare'
 import { Embedder } from './library/embedder'
+import { Suggester } from './library/suggestions'
+import { modelKey } from './index/semantic'
+import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
@@ -650,6 +656,28 @@ const embedder = new Embedder({
 })
 setEmbedder(embedder)
 
+/** Folder and title suggestions, automatic sorting and smart collections (plan S2). Works on open areas only. */
+const suggester = new Suggester({
+  key: () => {
+    const m = MODELS.find((x) => x.id === CLIP_MODEL_ID)
+    return m ? modelKey(m) : null
+  },
+  enabled: () => embedder.active && !inDecoy() && !isLocked(),
+  isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
+  runOp: (op) => runOp(op),
+  audit: (entry) => recordAudit(entry),
+  sortSince: () => (inDecoy() || isLocked() ? null : (settings?.sortNewSince ?? null)),
+  rank: (s, text) => embedder.search(s, text)
+})
+setSorter({
+  note: (id) => suggester.noteNew(id),
+  flush: async (s) => {
+    const n = await suggester.autoSort(s)
+    if (n) broadcast('library:sorted', n)
+    return n
+  }
+})
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
@@ -744,7 +772,7 @@ function registerIpc(): void {
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
     // The indexing level and "index protected items" are likewise only changed through their own channels.
-    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected }
+    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected, sortNewSince: settings?.sortNewSince }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     next.background = normalizeBackground(incoming.background, isEncrypted())
@@ -1280,6 +1308,43 @@ function registerIpc(): void {
   handle('library:similar', async (_e, text: string) => {
     const s = await currentLibrary()
     return s ? embedder.search(s, str(text)) : []
+  })
+  // Suggestions, smart collections and "Sort new items automatically" (AI plan S2). Nothing is applied without accept.
+  handle('library:suggestList', async () => {
+    const s = await currentLibrary()
+    return s ? suggester.list(s) : { folders: [], titles: [] }
+  })
+  handle('library:suggestAccept', async (_e, req: unknown) => {
+    const s = await currentLibrary()
+    if (!s) return { moved: 0, titled: 0, error: 'There is no Library yet.' }
+    const r = req && typeof req === 'object' ? (req as Record<string, unknown>) : {}
+    return suggester.accept(s, { moves: Array.isArray(r.moves) ? (r.moves as never) : [], titles: Array.isArray(r.titles) ? (r.titles as never) : [] })
+  })
+  handle('library:suggestUndo', async () => {
+    const s = await currentLibrary()
+    return s ? suggester.undo(s) : { restored: 0, error: 'Nothing to undo.' }
+  })
+  handle('library:suggestUndoLabel', () => suggester.undoLabel)
+  handle('library:sortNewGet', () => !!settings?.sortNewSince)
+  handle('library:sortNewSet', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      // Only items that arrive after this moment are ever sorted; switching it off and on again starts afresh.
+      current.sortNewSince = on ? new Date().toISOString() : undefined
+      await saveSettings(current)
+    }
+    return !!on
+  })
+  handle('library:smartSave', (_e, def: unknown) => saveSmart(def))
+  handle('library:smartDelete', (_e, id: string) => deleteSmart(str(id)))
+  handle('library:smartMembers', async (_e, id: string) => {
+    const s = await currentLibrary()
+    const def = s ? suggester.smartOf(s).find((c) => c.id === str(id)) : undefined
+    return s && def ? suggester.members(s, def) : []
+  })
+  handle('library:smartStarters', async () => {
+    const s = await currentLibrary()
+    return s ? starterSet(suggester.autoTagCounts(s), suggester.smartOf(s)) : []
   })
   handle('library:prioritize',(_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
@@ -2047,6 +2112,7 @@ app.whenReady().then(async () => {
       models.cancelAll()
       void embedService.stop()
       embedder.dropQueries()
+      suggester.clear()
       broadcast('library:locked', domains)
       closeViews()
     },

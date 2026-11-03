@@ -164,6 +164,7 @@ export async function loadSettings(): Promise<AppSettings | null> {
     // Saved as a boolean by versions before the AI work (true/false), or as 'off' | 'basic' | 'smart'.
     indexing: normalizeIndexing(saved.indexing),
     indexProtected: typeof saved.indexProtected === 'boolean' ? saved.indexProtected : undefined,
+    sortNewSince: typeof saved.sortNewSince === 'string' && !Number.isNaN(Date.parse(saved.sortNewSince)) ? saved.sortNewSince : undefined,
     ai: normalizeAi(saved.ai),
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
