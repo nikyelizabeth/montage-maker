@@ -222,6 +222,8 @@ import {
   setPlaybackActive,
   setPrepPolicy,
   setIndexing,
+  setIndexProtected,
+  indexStatus,
   resetAnalysis,
   stopPreparation
 } from './library/prepare'
@@ -449,14 +451,17 @@ let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWi
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
-const prepPause = (): 'locked' | 'job' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : null)
+/** Speed measurements (benchmark, estimator, sampling) take the machine like a job does: background analysis waits. */
+const measuringSpeed = (): boolean => benchProgress().running || estimating.size > 0 || measuring.size > 0 || sampling !== null
+
+const prepPause = (): 'locked' | 'job' | 'bench' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : measuringSpeed() ? 'bench' : null)
 
 async function ensureSettings(): Promise<AppSettings | null> {
   if (!settings) {
     settings = await loadSettings()
     if (settings) {
       bgSettings = normalizeBackground(settings.background, isEncrypted())
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing) })
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing), indexProtected: settings.indexProtected })
       if (!isLocked()) kickPreparation()
     }
   }
@@ -703,7 +708,8 @@ function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
-    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
+    // The indexing level and "index protected items" are likewise only changed through their own channels.
+    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     next.background = normalizeBackground(incoming.background, isEncrypted())
@@ -1200,7 +1206,9 @@ function registerIpc(): void {
     }
     await setPrepPolicy(p)
   })
-  handle('library:setIndexing', async (_e, on: boolean) => {
+  // Index channels are all named `library:index*`, so the Library section lock (prefix `library:`) covers them and a
+  // decoy session refuses them (default deny).
+  handle('library:indexSetEnabled', async (_e, on: boolean) => {
     const current = await ensureSettings()
     if (current) {
       // Turning analysis on keeps 'smart' if that was the level; the level itself is chosen where model search is enabled.
@@ -1209,8 +1217,17 @@ function registerIpc(): void {
     }
     setIndexing(!!on)
   })
-  handle('library:analyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:clearAnalysis', () => resetAnalysis())
+  handle('library:indexSetProtected', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      current.indexProtected = !!on
+      await saveSettings(current)
+    }
+    setIndexProtected(!!on)
+  })
+  handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
+  handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:indexClear', () => resetAnalysis())
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
@@ -1901,7 +1918,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing) })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing), indexProtected: s?.indexProtected })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()

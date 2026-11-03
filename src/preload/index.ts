@@ -371,9 +371,12 @@ const api = {
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
-    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setIndexing', on),
-    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:analyseNow', ids),
-    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:clearAnalysis'),
+    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetEnabled', on),
+    /** Analyse protected items too (into their own encrypted index, while unlocked). */
+    setIndexProtected: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetProtected', on),
+    indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
+    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
+    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */

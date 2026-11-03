@@ -9,8 +9,9 @@ import { prepareProxy, waveform } from '../proxies'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
 import { StrictModeError } from './access'
+import { indexGuard } from './commit'
 import { counts, indexAsset, pickIndex } from './indexer'
-import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
+import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setIndexWake, setPrepStatusSource } from './service'
 import type { LibraryStore } from './store'
 
 /**
@@ -23,7 +24,8 @@ import type { LibraryStore } from './store'
 
 let policy: PrepPolicy = 'balanced'
 let indexing = true
-let pauseReason: () => 'locked' | 'job' | null = () => null
+let indexProtected = true
+let pauseReason: () => 'locked' | 'job' | 'bench' | null = () => null
 const playbackBy = new PlaybackOwners()
 let paused: PrepStatus['paused'] = null
 let running = false
@@ -31,12 +33,23 @@ let abort: AbortController | null = null
 let wake: (() => void) | null = null
 const first: string[] = []
 
-setPrepStatusSource(() => ({ policy, paused, indexing }))
+setPrepStatusSource(() => ({ policy, paused, indexing, indexProtected }))
+// Code that cannot import this file (cycles) wakes the loop through the service.
+setIndexWake(() => kickPreparation())
 
-export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | null; indexing?: boolean }): void {
+export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean }): void {
   policy = o.policy
   indexing = o.indexing !== false
+  indexProtected = o.indexProtected !== false
   pauseReason = o.pauseReason
+}
+
+/** "Index protected items" changed: turning it on makes the waiting protected items eligible now. */
+export function setIndexProtected(on: boolean): void {
+  indexProtected = on
+  if (!on) abort?.abort()
+  notify()
+  kickPreparation()
 }
 
 export const prepPolicy = (): PrepPolicy => policy
@@ -49,10 +62,14 @@ export function setIndexing(on: boolean): void {
   kickPreparation()
 }
 
-/** Analysis counts for the status text. */
-export async function indexStatus(): Promise<{ enabled: boolean; done: number; waiting: number }> {
-  const s = await currentLibrary()
-  return { enabled: indexing, ...(s ? counts(s.openIndexes()) : { done: 0, waiting: 0 }) }
+/**
+ * Analysis counts for the status text. Nothing about a protected area is counted while it is locked, and everything
+ * is hidden while the Library section is locked (`hidden`).
+ */
+export async function indexStatus(hidden = false): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> {
+  const s = hidden ? null : await currentLibrary()
+  const c = s ? counts(s.openIndexes(), { indexProtected, unlocked: (d) => keyring.isUnlocked(d, 'area') }) : { done: 0, waiting: 0 }
+  return { enabled: indexing, indexProtected, ...c }
 }
 
 /** Forgets the analysis of these items (all when no ids) so they are analysed again; or just removes it when off. */
@@ -61,6 +78,9 @@ export async function resetAnalysis(ids?: string[]): Promise<void> {
   if (!s) return
   const want = ids ? new Set(ids) : null
   const changed: (string | null)[] = []
+  // Analysis running on these items must not write its (now unwanted) result back.
+  if (want) indexGuard.invalidate(want)
+  else indexGuard.invalidate()
   for (const ix of s.openIndexes())
     for (const a of ix.assets)
       if (a.analysis && (!want || want.has(a.id))) {
@@ -132,6 +152,7 @@ function settlePlayback(): void {
 
 /** Stops the current item (it is queued again) without changing anything else; on lock or folder change. */
 export function stopPreparation(): void {
+  indexGuard.invalidate()
   abort?.abort()
   first.length = 0
 }
@@ -218,15 +239,16 @@ async function loop(): Promise<void> {
         pending = s.openIndexes().flatMap((ix) => ix.assets.filter((a) => a.prep === 'queued').map((a) => ({ ix, a })))
         if (!pending.length) {
           // Preparation is caught up: analyse one item (same pauses, lock and abort rules as above).
-          const cand = indexing ? pickIndex(s) : null
+          const cand = indexing ? pickIndex(s, { indexProtected }) : null
           if (!cand) break
           const ac = (abort = new AbortController())
           const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
           try {
-            if ((await indexAsset(s, cand.ix, cand.a, ac.signal)) === 'done') {
+            const r = await indexAsset(s, cand.ix, cand.a, ac.signal)
+            if (r === 'done') {
               dirty.add(cand.ix.domain)
               indexed++
-            } else if (ac.signal.aborted) await sleep(500)
+            } else if (r === 'changed' || ac.signal.aborted) await sleep(500)
             else break
           } finally {
             clearInterval(watch)

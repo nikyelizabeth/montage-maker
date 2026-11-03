@@ -1648,9 +1648,11 @@ function PrepLine({ lib, onShowAttention }: { lib: LibrarySnapshot; onShowAttent
         ? 'Everything is prepared.'
         : paused === 'job'
           ? `Waiting while a job runs: ${left.toLocaleString()} to prepare.`
-          : paused === 'playing'
-            ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
-            : `Preparing in the background: ${left.toLocaleString()} left.`
+          : paused === 'bench'
+            ? `Waiting while speed is measured: ${left.toLocaleString()} to prepare.`
+            : paused === 'playing'
+              ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
+              : `Preparing in the background: ${left.toLocaleString()} left.`
   return (
     <div className="lib-prep muted small row" aria-live="off">
       <label className="row" title={PREP_POLICIES.find((p) => p.id === policy)?.help}>

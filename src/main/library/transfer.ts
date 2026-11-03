@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   contentDomain,
+  dropDerived,
   extOfName,
   nextProtectedLabel,
   organizeForEncrypted,
@@ -22,9 +23,10 @@ import { keyring } from '../keyring'
 import { forgetProxies } from '../proxies'
 import { forgetThumbnail } from '../thumbs'
 import { freeBytes } from '../work'
+import { indexGuard } from './commit'
 import { copyVerified, decryptVerified, encryptVerified, reencryptVerified } from './copy'
 import { readJournal, writeJournal } from './journal'
-import { currentLibrary, lockableWork, notify } from './service'
+import { currentLibrary, lockableWork, notify, requestIndexing } from './service'
 import { LibraryStore } from './store'
 
 /**
@@ -146,7 +148,7 @@ async function transferOne(
       version: a.version + 1,
       prep: 'queued'
     }
-    for (const k of ['prepared', 'analysis', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const) delete next[k]
+    dropDerived(next)
     // The page address a download came from stays encrypted: it never goes into the unencrypted index.
     next.source = sourceAfterTransfer(a.source, to)
     if (!next.source) delete next.source
@@ -158,6 +160,9 @@ async function transferOne(
     await s.saveIndex(to, keyFor)
     await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object)))
     if (kind === 'move') await finishMove(s, dstIx, next, a)
+    // The old entry's analysis is gone with it; work still running on it must not write back. The new one is queued.
+    indexGuard.invalidate([a.id])
+    requestIndexing()
   } catch (err) {
     await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
     throw err

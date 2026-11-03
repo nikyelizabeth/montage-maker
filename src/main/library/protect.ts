@@ -2,8 +2,9 @@ import { rm } from 'node:fs/promises'
 import { areasInside, AUTO_LOCK_MINUTES, contentDomain, isObjectName, nextProtectedLabel, type AutoLock, type DomainStub, type ImportProgress } from '../../shared/library'
 import { keyring } from '../keyring'
 import { clearStaging, closeReaders, isClosing, setClosing, stagedCount } from './access'
+import { indexGuard } from './commit'
 import { readJournal, recoverJournal, writeJournal, type ImportJournal } from './journal'
-import { currentLibrary, notify, setProtectionSource, startImport, stopImportsInto } from './service'
+import { currentLibrary, notify, requestIndexing, setProtectionSource, startImport, stopImportsInto } from './service'
 import { LibraryStore } from './store'
 import { finishMoves } from './transfer'
 
@@ -160,6 +161,8 @@ async function opened(s: LibraryStore, domain: string): Promise<void> {
   else interrupted.delete(domain)
   await finishMoves()
   notify()
+  // Items of the area that were waiting for analysis can go on now.
+  requestIndexing()
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -202,6 +205,8 @@ export async function lockAllAreas(): Promise<void> {
  * index is forgotten and temporary decrypted copies are removed.
  */
 keyring.onLock((ids) => {
+  // Analysis still running on an item of a locked area must not write its result.
+  indexGuard.invalidate()
   void stopImportsInto(ids, 0)
   void closeReaders(ids)
   for (const id of ids) interrupted.delete(id)

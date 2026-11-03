@@ -11,7 +11,7 @@ import type { Budget, GpuInfo, HardwareInfo } from '../shared/perf'
 
 export type Priority = 'interactive' | 'normal' | 'background'
 /** Each lane has its own cap on top of the shared budget. */
-export type Lane = 'probe' | 'thumb' | 'work' | 'segment' | 'encode' | 'bench'
+export type Lane = 'probe' | 'thumb' | 'work' | 'segment' | 'encode' | 'bench' | 'index'
 
 export interface Want {
   lane: Lane
@@ -47,15 +47,16 @@ const LANE_LABELS: Record<Lane, string> = {
   work: 'converting',
   segment: 'preparing clips',
   encode: 'encoding final video',
-  bench: 'benchmark'
+  bench: 'benchmark',
+  index: 'analysing media'
 }
 
 class Scheduler {
-  private global: Limits = { threads: 4, memMB: 2048, lanes: { probe: 4, thumb: 2, work: 2, segment: 3, encode: 1, bench: 1 } }
+  private global: Limits = { threads: 4, memMB: 2048, lanes: { probe: 4, thumb: 2, work: 2, segment: 3, encode: 1, bench: 1, index: 1 } }
   private job: { threads: number; memMB: number; lanes: Partial<Record<Lane, number>> } | null = null
   private threads = 0
   private memMB = 0
-  private lanes: Record<Lane, number> = { probe: 0, thumb: 0, work: 0, segment: 0, encode: 0, bench: 0 }
+  private lanes: Record<Lane, number> = { probe: 0, thumb: 0, work: 0, segment: 0, encode: 0, bench: 0, index: 0 }
   private gpu = new Map<string, { sessions: number; memMB: number }>()
   private gpuMemCap = new Map<string, number>()
   private queue: Waiter[] = []
@@ -66,7 +67,7 @@ class Scheduler {
     this.global = {
       threads: b.threads,
       memMB: b.memoryMB,
-      lanes: { probe: b.scan, thumb: b.thumbs, work: b.workers, segment: b.segmentWorkers, encode: 1, bench: 1 }
+      lanes: { probe: b.scan, thumb: b.thumbs, work: b.workers, segment: b.segmentWorkers, encode: 1, bench: 1, index: 1 }
     }
     this.dispatch()
   }

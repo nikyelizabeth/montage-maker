@@ -170,6 +170,19 @@ export function stepsNeeded(policy: PrepPolicy, a: Asset): PrepStep[] {
 }
 
 /**
+ * Fields that describe the old copy of an item and must not travel to a copy in another area (protect, unprotect,
+ * move, copy). `analysis` is one of them: a protected item's analysis exists only in its own encrypted index and a
+ * plain item's never carries over from one, so a transfer starts the new item with none and it is analysed again
+ * (IDX plan 11.1.2).
+ */
+export const DERIVED_ON_TRANSFER = ['prepared', 'analysis', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const
+
+export function dropDerived<T extends Asset>(a: T): T {
+  for (const k of DERIVED_ON_TRANSFER) delete a[k]
+  return a
+}
+
+/**
  * Queues assets that need work under a policy and marks finished ones ready. Items that need
  * attention stay so until retried. Returns the domains whose index changed.
  */
@@ -1254,9 +1267,11 @@ export interface LibrarySnapshot {
 export interface PrepStatus {
   policy: PrepPolicy
   /** Why background preparation is waiting, if it is. */
-  paused: 'job' | 'playing' | null
+  paused: 'job' | 'bench' | 'playing' | null
   /** Local media analysis is on. */
   indexing: boolean
+  /** Items in protected folders are analysed too (into their own encrypted index, while unlocked). */
+  indexProtected: boolean
 }
 
 export interface ImportProgress {

@@ -32,6 +32,7 @@ import { CHANNEL } from '../channel'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
+import { indexGuard } from './commit'
 import { copyVerified, encryptVerified, hashFile } from './copy'
 import { readJournal, writeJournal, type ImportJournal } from './journal'
 import { LibraryStore } from './store'
@@ -154,7 +155,7 @@ export async function resolveAsset(id: string): Promise<string | null> {
   return null
 }
 
-let prepStatus: () => PrepStatus = () => ({ policy: 'balanced', paused: null, indexing: true })
+let prepStatus: () => PrepStatus = () => ({ policy: 'balanced', paused: null, indexing: true, indexProtected: true })
 export function setPrepStatusSource(fn: () => PrepStatus): void {
   prepStatus = fn
 }
@@ -214,6 +215,16 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   return { exists: true, root: s.root, mode: s.manifest.mode, strict: s.manifest.strict, ...view, collections, assets, free, stored, removedCount, prep: prepStatus(), protection: protectionOf(s) }
 }
 
+let indexWake: () => void = () => {}
+
+/** The preparation loop registers itself here, so code that cannot import it (cycles) can wake it. */
+export function setIndexWake(fn: () => void): void {
+  indexWake = fn
+}
+
+/** Wake trigger: something may need analysing now (an area unlocked, an item arrived, moved or was protected). */
+export const requestIndexing = (): void => indexWake()
+
 export async function saveChanged(s: LibraryStore, changed: (string | null)[]): Promise<void> {
   for (const d of new Set(changed)) await s.saveIndex(d, keyFor)
   if (changed.length) notify()
@@ -238,6 +249,8 @@ export async function runOp(op: LibraryOp): Promise<OpResult> {
   if (res.error) return res
   // Files kept inside the Library are set aside, not deleted; originals outside it are never touched.
   for (const a of res.removed) if (a.storage.type === 'object') await s.moveToRemoved(a.storage.object).catch(() => {})
+  // Analysis lives on the asset, so a removed item takes it along; work still running on it must not write back.
+  indexGuard.invalidate(res.removed.map((a) => a.id))
   await saveChanged(s, res.changed)
   return { ...res, removed: res.removed.map((a) => ({ ...a })) }
 }

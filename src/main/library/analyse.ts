@@ -68,13 +68,13 @@ export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' |
   const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
   const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both)
   try {
-    const { log, grey } = await scheduler.run({ lane: 'probe', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
+    const { log, grey } = await scheduler.run({ lane: 'index', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
     // Quality pass (blur, exposure, hashes). Its failure only leaves those fields out; a cancel still stops everything.
     let frames: Uint8Array | undefined
     if (a.kind !== 'audio') {
       const q = await localArgs(qualityArgs(file, a.kind, duration), both)
       try {
-        frames = (await scheduler.run({ lane: 'probe', priority: 'background', threads: 1, memMB: 100 }, () => run(q.args, both), both)).grey
+        frames = (await scheduler.run({ lane: 'index', priority: 'background', threads: 1, memMB: 100 }, () => run(q.args, both), both)).grey
       } catch (err) {
         if (both.aborted) throw err
       } finally {

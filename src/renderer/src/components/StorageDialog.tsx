@@ -95,6 +95,11 @@ function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearch
           Search model…
         </button>
       </p>
+      <p>
+        <label title="Items in protected folders are analysed only while their folder is unlocked, and the result stays in that folder’s own encrypted index. Turn off to skip them.">
+          <input type="checkbox" checked={lib.prep.indexProtected} disabled={!lib.prep.indexing} onChange={(e) => void window.api.library.setIndexProtected(e.target.checked)} /> Also analyse items in protected folders
+        </label>
+      </p>
     </div>
   )
 }
