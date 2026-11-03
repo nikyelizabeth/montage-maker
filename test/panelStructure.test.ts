@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { applyPatches, produce, type Patch } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
 import type { Layer, TextScript } from '../src/shared/montage/model'
-import { PANEL_HOLDERS, addButtonState, addPanel, addRefusal, describeRemove, insertMap, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, removeRefusal } from '../src/shared/montage/panelStructure'
+import { PANEL_HOLDERS, addButtonState, addPanel, addRefusal, describeRemove, insertMap, moveButtonState, moveMap, movePanel, moveRefusal, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, removeRefusal } from '../src/shared/montage/panelStructure'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -171,6 +171,50 @@ test('addPanel: count, config, custom layouts; scenes untouched', () => {
 })
 
 const op = (name: string, args: Record<string, unknown>): Batch => ({ v: 1, label: 't', ops: [{ id: 'o0', op: name, args }] })
+
+test('moveMap is a permutation; movePanel keeps every reference on the same panel', () => {
+  for (const [f, t] of [[0, 2], [2, 0], [1, 3], [3, 1]]) {
+    const m = moveMap(f, t)
+    assert.deepEqual([0, 1, 2, 3].map(m).sort(), [0, 1, 2, 3])
+    assert.equal(m(f), t)
+  }
+  const p = project(4)
+  p.panels = normalizePanels(p.panels, 4)
+  p.panels[0] = { ...p.panels[0], name: 'First' }
+  p.panels[3] = { ...p.panels[3], source: 'mirror', mirrorOf: 0 }
+  const s = p.arrangement.scenes[0]
+  const idsAt = s.panels.map((q) => q.id)
+  const clips = clipsByPanelId(p)
+  assert.equal(moveRefusal(p, 0, 2), null)
+  movePanel(p, 0, 2)
+  assert.equal(p.render.layout, 4)
+  assert.equal(p.panels[2].name, 'First')
+  assert.equal(p.panels[3].mirrorOf, 2)
+  const s2 = p.arrangement.scenes[0]
+  assert.deepEqual(s2.panels.map((q) => q.index), [0, 1, 2, 3])
+  assert.equal(s2.panels[2].id, idsAt[0])
+  for (const [key, c] of clipsByPanelId(p)) assert.deepEqual(c, clips.get(key), key)
+  for (const m of p.media) assert.deepEqual(m.panels, [moveMap(0, 2)(Number(m.id.slice(1)) % 4)])
+})
+
+test('panel.move: refusals, op, undo', () => {
+  const p = project(4)
+  assert.equal(moveRefusal(p, 1, 1), 'The panel is already there.')
+  assert.ok(moveRefusal(p, 0, 9))
+  assert.equal(moveButtonState(p, 0, -1).enabled, false)
+  assert.equal(moveButtonState(p, 3, 1).enabled, false)
+  assert.equal(moveButtonState(p, 1, 1).enabled, true)
+  const plan = planBatch(p, op('panel.move', { panel: 1, to: 2 }), 'user', ctx)
+  assert.equal(plan.ok, true)
+  assert.equal(plan.risk, 'safe')
+  assert.equal(planBatch(p, op('panel.move', { panel: 1, to: 1 }), 'user', ctx).ok, false)
+  const original = clone(p)
+  const inverse: Patch[] = []
+  const next = produce(p, (d) => applyProjectBatch(d, op('panel.move', { panel: 1, to: 2 }), ctx), (_pa, inv) => { inverse.push(...inv) })
+  assert.equal(next.arrangement.scenes[0].panels[2].id, p.arrangement.scenes[0].panels[1].id)
+  assert.deepEqual(p, original)
+  assert.deepEqual(applyPatches(next, inverse), original)
+})
 
 test('panel.add / panel.remove: plan, risk, apply and undo', () => {
   const p = project(4)

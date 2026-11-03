@@ -2,7 +2,7 @@ import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
 import { setPanelName } from '../montage/panelName'
-import { addPanel, addRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
+import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
@@ -287,6 +287,18 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       const plan = removePanel(d as Project, a.panel as number)
       return fx(0, 1 + plan.clips + plan.texts + plan.overlays, plan.mirrors, `Removes 1 panel${plan.clips ? ` and ${plan.clips} clip${plan.clips === 1 ? '' : 's'}` : ''}`)
+    }
+  },
+  {
+    name: 'panel.move',
+    description: 'Give a panel another number: its settings, media, clips, texts and overlays go with it and the panels in between shift by one. Nothing is deleted.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true }, to: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => moveRefusal(p, a.panel as number, a.to as number),
+    apply: (d, a) => {
+      const scenes = movePanel(d as Project, a.panel as number, a.to as number)
+      return fx(0, 0, 1 + scenes, 'Moves a panel')
     }
   },
   {

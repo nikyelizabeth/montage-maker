@@ -1,5 +1,5 @@
 import { OPS_VERSION } from '../../../shared/oplayer/types'
-import { addButtonState, addPanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
+import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
 import { applyProjectOps } from './ops'
 import { getTimelineView, patchTimelineView } from './timelineView'
 import * as store from './project'
@@ -20,6 +20,22 @@ export function addPanelNow(): PanelOpResult {
     if (!r.ok) return { ok: false, message: r.error }
   }
   return { ok: true, message: panelOpMessage('add', panelCount(p) + 1) }
+}
+
+/** Moves panel `k` one place (dir -1: toward panel 1) as one undo step; hidden rows follow the renumbering. */
+export function movePanelNow(k: number, dir: -1 | 1): PanelOpResult {
+  const p = store.getState().project
+  const s = moveButtonState(p, k, dir)
+  if (!s.enabled) return { ok: false, message: s.title }
+  const to = k + dir
+  if (store.isViewWindow()) store.edit('Move panel', (d) => void movePanel(d as never, k, to))
+  else {
+    const r = applyProjectOps({ v: OPS_VERSION, label: 'Move panel', ops: [{ id: 'o1', op: 'panel.move', args: { panel: k, to } }] }, 'user')
+    if (!r.ok) return { ok: false, message: r.error }
+  }
+  const hidden = getTimelineView().hiddenRows
+  if (hidden.length) patchTimelineView({ hiddenRows: remapIndexList(moveMap(k, to), hidden) })
+  return { ok: true, message: `Panel ${k + 1} is now panel ${to + 1}. Undo takes it back.` }
 }
 
 export function removePanelNow(k: number): PanelOpResult {

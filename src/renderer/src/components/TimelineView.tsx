@@ -11,8 +11,8 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
-import { addPanelNow, removePanelNow } from '../store/panelStructure'
-import { addButtonState, describeRemove, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
+import { addPanelNow, movePanelNow, removePanelNow } from '../store/panelStructure'
+import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
 import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../shared/storyboard'
@@ -2489,7 +2489,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       items.push({ label: 'Add panel', disabled: !editable || !add.enabled, title: editable ? add.title : 'Editing is done in the main window', onSelect: addPanelFromTimeline })
       if (row >= 0) {
         const rem = removeButtonState(project, row)
+        const up = moveButtonState(project, row, -1)
+        const down = moveButtonState(project, row, 1)
         items.push(
+          { label: 'Move panel up', disabled: !editable || !up.enabled, title: up.title, onSelect: () => setPanelNote(movePanelNow(row, -1).message) },
+          { label: 'Move panel down', disabled: !editable || !down.enabled, title: down.title, onSelect: () => setPanelNote(movePanelNow(row, 1).message) },
           { label: 'Rename panel…', disabled: !editable, onSelect: () => ask(`Name for panel ${row + 1}`, project.panels[row]?.name ?? '', '', `Up to ${PANEL_NAME_MAX} characters`, (text) => renamePanel(row, text)) },
           { label: `Remove panel ${row + 1}…`, disabled: !editable || !rem.enabled, title: rem.title, onSelect: () => setRemoveAsk(row) }
         )

@@ -51,7 +51,10 @@ export type PanelMap = (i: number) => number | null
 export const removeMap = (k: number): PanelMap => (i) => (i === k ? null : i > k ? i - 1 : i)
 export const insertMap = (at: number): PanelMap => (i) => (i >= at ? i + 1 : i)
 
-export const remapIndex = (map: PanelMap, i: number): number | null => map(i)
+/** Panel `from` takes number `to`; the panels in between shift by one. A permutation: nothing is ever dropped. */
+export const moveMap = (from: number, to: number): PanelMap => (i) => (i === from ? to : from < to ? (i > from && i <= to ? i - 1 : i) : i >= to && i < from ? i + 1 : i)
+
+export const remapIndex =(map: PanelMap, i: number): number | null => map(i)
 
 /** A sorted, de-duplicated list of the numbers that survive the map. */
 export function remapIndexList(map: PanelMap, list: readonly number[]): number[] {
@@ -90,6 +93,48 @@ export function removeRefusal(p: Project, k: number): string | null {
   const a = p.arrangement
   if ((a.texts ?? []).some((t) => t.locked && onPanel(t, a, k))) return 'A locked text is on that panel. Unlock it first.'
   return null
+}
+
+export function moveRefusal(p: Project, from: number, to: number): string | null {
+  const why = structureRefusal(p)
+  if (why) return why
+  const n = panelCount(p)
+  if (![from, to].every((k) => Number.isInteger(k) && k >= 0 && k < n)) return 'That panel is not there.'
+  if (from === to) return 'The panel is already there.'
+  for (const s of generated(p.arrangement)) {
+    if (s.card?.owner?.lock.includes('edit') && s.panels.some((q) => q.index >= Math.min(from, to) && q.index <= Math.max(from, to))) return 'A scene that has these panels is kept fixed by the app.'
+  }
+  return null
+}
+
+/**
+ * Mutates `p`: panel `from` becomes number `to` (settings, media assignment, mirrors, clips, texts and overlays go with it).
+ * The layout's slots stay where they are, so the panel moves to the place number `to` has. Check `moveRefusal` first.
+ * Returns the number of scenes that were renumbered.
+ */
+export function movePanel(p: Project, from: number, to: number): number {
+  const map = moveMap(from, to)
+  const n = panelCount(p)
+  const at = (i: number): number => map(i)!
+  for (const m of [...p.media, ...(p.layerMedia ?? [])]) if (m.panels.length) m.panels = remapIndexList(map, m.panels)
+  const cfgs = normalizePanels(p.panels, n)
+  const moved = cfgs.splice(from, 1)[0]
+  cfgs.splice(to, 0, moved)
+  p.panels = cfgs.map((c) => remapConfig(c, map))
+  const a = p.arrangement
+  let scenes = 0
+  for (const s of generated(a)) {
+    if (!s.panels.length) continue
+    scenes++
+    s.panels = s.panels
+      .map((q) => ({ ...q, index: at(q.index), mirrorOf: q.mirrorOf === null ? null : at(q.mirrorOf) }))
+      .sort((x, y) => x.index - y.index)
+    s.fixed = true
+  }
+  const sceneIds = sceneSet(a)
+  for (const t of a.texts ?? []) if (t.target === 'panel' && t.scene && sceneIds.has(t.scene) && t.panel !== undefined) t.panel = at(t.panel)
+  for (const l of a.layers ?? []) if (l.target === 'panel' && l.scene && sceneIds.has(l.scene) && l.panel !== undefined) l.panel = at(l.panel)
+  return scenes
 }
 
 const generated = (a: Arrangement): Scene[] => a.scenes.filter((s) => !s.card)
@@ -229,6 +274,14 @@ export function addButtonState(p: Project): PanelButtonState {
 export function removeButtonState(p: Project, k: number): PanelButtonState {
   const why = removeRefusal(p, k)
   return why ? { enabled: false, title: why } : { enabled: true, title: `Remove panel ${k + 1}` }
+}
+
+/** State of a "Move panel up / down" menu entry (dir -1: toward panel 1). */
+export function moveButtonState(p: Project, k: number, dir: -1 | 1): PanelButtonState {
+  const to = k + dir
+  if (to < 0 || to >= panelCount(p)) return { enabled: false, title: dir < 0 ? 'Already the first panel.' : 'Already the last panel.' }
+  const why = moveRefusal(p, k, to)
+  return why ? { enabled: false, title: why } : { enabled: true, title: `Make this panel number ${to + 1}` }
 }
 
 /** The line shown after an add / remove succeeded. */

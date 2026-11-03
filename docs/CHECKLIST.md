@@ -96,7 +96,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] C3 (task 13, `TransportBar`): shared component in Preview and Timeline toolbars (docked and detached), `rateLabel`/`rateButtons` in `shared/transport.ts`; typecheck, `transport.test.ts` (8). Not in-app verified (C7)
 - [x] C4 (task 14, panel operations): holder registry, `panelStructure.ts` add/remove with remap, ops `panel.add`/`panel.remove`; typecheck, `panelStructure.test.ts` (8). `panel.restore`/`panel.move` and all UI are later (C5/C6)
 - [x] C5 (task 15, panel UI): Timeline "+"/label menu (Add, Rename, Remove with confirmation), shared `AddPanelButton` in the Layout panel, `store/panelStructure.ts`; typecheck, `panelStructure.test.ts` (9). Not in-app verified (C7)
-- [ ] B6-B7, C6-C7, D1-D5, E1-E6
+- [x] C6 (task 16, reorder panels): `panel.move` op + `movePanel` remap, "Move panel up/down" in the Timeline label menu; typecheck, `panelStructure.test.ts` (11). Not in-app verified (C7)
+- [ ] B6-B7, C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
