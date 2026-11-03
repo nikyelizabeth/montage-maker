@@ -74,6 +74,31 @@ The encryption covers what is stored inside the Library and the protected files 
 - Plaintext: the download is written to a `.part` file and kept as an ordinary file in the job's staging until it is saved. For an encrypted Library destination or a conversion the staging is the restricted per-job folder (allowed in strict mode); otherwise a folder under the app's temporary work folder. It is deleted when the job ends, fails permanently, is cancelled or removed; a crash can leave it until the next start's cleanup (restricted folders) or one day (work folder). Not secure erasure.
 - Browser lock or app lock pauses/stops downloads at once. A Library-area lock pauses jobs saving into it and unfinished files start again.
 
+## User profiles (several people, one Windows login)
+
+A profile is a separate data folder (settings, projects, Library, locks, keys), run by its own process. Nothing changes for anyone who never sets profiles up; the first set-up backs up the existing profile's critical files (with a sha256 manifest) and can be rolled back.
+
+**Covered**
+- Another person using the app on the same Windows login without the credentials: locked profiles are encrypted at rest with per-profile keys; each profile has its own process, staging and caches; Browser state is not shared.
+- Casual browsing of folders and the picker: profile folders have random names; the registry (`profiles.bin`) has fixed-size slots; the picker lists only visible profiles and takes no secret (each profile's own process shows its lock screen).
+- A lost disk or backup, for profiles that use app-file encryption and a password.
+- Admin overreach: an administrator can delete another profile (never a hidden one, and not while it runs) but cannot decrypt it.
+- Hidden profiles: stored in the encrypted hidden region (Argon2id slot key, 256 slots, 3 copies, rewritten on every use). A wrong username/password costs the same work and gives the same error as no profile. A hidden profile requires a password (8+ characters), app-file encryption, no tray and no notifications, and is never an administrator. Its folder is reached by its id only; the command line carries no secret.
+- Cross-process safety: one process per data folder (named-pipe guard from the canonical folder id, not the path); the secret never travels in argv or the environment; the updater has one owner and does not install on quit while other profiles run; heavy jobs take a machine-wide token; cleanup of staging only removes a process's own folder.
+
+**Not covered**
+- Any program or person running as the same Windows account while a profile is unlocked (memory, staging copies, keystrokes), and Windows administrators.
+- Windows itself: file-dialog recent lists, Prefetch, thumbnail cache, page file, hibernation, crash dumps.
+- Someone watching the machine: Task Manager shows Montage Maker processes, and a hidden profile's activity can be noticed. A hidden profile existing at all is detectable by an administrator-level examiner (its folder exists, slots are high-entropy, its process runs). "Hidden" is not "undetectable".
+- Registry fields that are not signed (administrator flag, visibility) can be edited by someone with write access to the registry folder; they prevent UI mistakes, not an attacker. They cannot reveal or decrypt profile data.
+- Offline guessing of a 4-8 digit PIN (hence hidden profiles need a password). DPAPI seals (PIN/question wraps, saved Browser passwords) are per Windows account and add nothing between profiles; a profile moved to a removable drive loses them and falls back to password or recovery unlock.
+- Profile 1 cannot be truly hidden (only unlisted). Its adopted folder stays on disk when its entry is removed.
+- The picker handoff pipe cannot carry a custom access list from Node: it uses a 96-bit random name and one-shot use; another process of the same account that learns the name could connect first. Only a project path ever travels on it.
+- Sharing between profiles: `shared/sharing.ts`, `main/sharedArea.ts` and `main/shareCrypto.ts` (X25519 wraps per generation, re-key on revoke, export bundle) exist as tested core code but are **not wired to any UI or IPC**, so nothing is shared by the app today. Items already exported or copied by a member remain with that member; unencrypted shares protect nothing from other members.
+- Not yet built: the count-only tray entry for a kept-running profile, sign-out from the lock screen, approval on the spot in the picker, a conversion of an existing named Library/outputs folder into a hidden profile.
+
+Different Windows logins remain the real separation, and the app says so.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

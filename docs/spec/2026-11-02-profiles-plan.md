@@ -268,5 +268,7 @@ Each task is one Sonnet session. Unless stated, a task runs `npm run typecheck` 
 
 - **P13 (stage-end verification):** no code change. 958/958 tests, typecheck and build pass; legacy start checked in-app. The in-app hidden-profile and share/revoke checks were **not run**: sharing has no IPC/UI (P11/P12 are core only) and nothing calls `SharedArea`; hidden profiles are unit-tested only. Wiring sharing is not in tasks P14/P15 as written and needs a product call (add a wiring task, or ship sharing as core-only and say so in the P14 docs).
 
+- **P14 (docs):** SECURITY.md section "User profiles" written from section 9 plus the build's changes (hidden region details, picker pipe limit, unsigned registry fields, DPAPI on removable drives, profile 1 only unlisted). Help topic `profiles` added. Sharing is documented honestly as core code with no IPC/UI; the product call (wire it or ship core-only) is still open for P15/the owner.
+
 ## 14. Acceptance (whole plan)
 A user who never adds a profile sees no change; migration leaves Stable data untouched and is reversible; no profile's data, keys, Browser state, staging or caches are reachable by another profile's process; hidden profiles leave none of the traces in 3.6; admins cannot decrypt; jobs of a signed-out profile keep running as that profile; updates cannot start while any profile has running work; every claim in 9 matches the shipped behaviour.

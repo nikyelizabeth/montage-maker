@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles'
 
 
 export interface HelpSection {
@@ -669,7 +669,49 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       }
     ],
-    related: ['library', 'troubleshooting', 'getting-started']
+    related: ['library', 'troubleshooting', 'getting-started', 'profiles']
+  },
+  {
+    id: 'profiles',
+    title: 'Profiles on one computer',
+    summary: 'Separate profiles for different people on the same Windows login: what they keep apart, hidden profiles and what they cannot protect against.',
+    keywords: ['profile', 'profiles', 'user', 'users', 'switch user', 'sign out', 'administrator', 'admin', 'hidden profile', 'username', 'picker', 'family', 'share', 'sharing'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'What a profile is',
+        text: [
+          'Each profile has its own settings, projects, Library, locks and keys, in its own data folder. Nothing is set up until you choose Settings → Profile… → Set up profiles…; before that, Montage Maker works exactly as it did. Setting up first makes a small backup of your existing profile\'s critical files and keeps them in a folder you are shown.'
+        ]
+      },
+      {
+        heading: 'Using profiles',
+        points: [
+          'Once profiles exist, Montage Maker opens a picker that lists the visible profiles, last used first. Choosing one opens it; that profile asks for its own PIN or password.',
+          'Settings → Profile… → Sign out… returns to the picker. If jobs are running you choose to keep them running or pause them and lock. Jobs on protected items pause by default; keeping them running is a warned choice.',
+          'Settings → Profile… → Manage profiles… creates, renames and deletes profiles, sets names, pictures and usernames, and grants or removes administrators. An administrator can delete another profile but cannot open or decrypt it. A profile needs a PIN or password before it can add, grant or remove anything.',
+          'Heavy jobs (export, conversion, split) run one at a time across all profiles, so a second profile\'s export waits and says so in the estimate. At most 4 profiles run at once.'
+        ]
+      },
+      {
+        heading: 'Hidden and unlisted profiles',
+        points: [
+          '"Unlisted" keeps a profile out of the picker; you reach it with "Sign in with a username". A hidden profile is not stored in the visible list at all: it is found only by its username and password together, and a wrong entry gives the same answer as no profile. A hidden profile needs a password (8 or more characters) and app-file encryption, and is never an administrator.',
+          'Your first (existing) profile can be unlisted but not hidden.',
+          'Hidden does not mean undetectable. Someone who looks at the folders, Task Manager or the registry files with Windows administrator rights can tell that something is there.'
+        ]
+      },
+      {
+        heading: 'What profiles do not protect against',
+        points: [
+          'Profiles separate people who share the computer. They do not stop another program or person running as your Windows account while your profile is unlocked, or a Windows administrator. Use separate Windows logins when you need real separation.',
+          'Windows itself keeps traces outside the app: recent-file lists in file dialogs, thumbnail caches, the page file, hibernation and crash dumps.',
+          'A 4-digit PIN can be guessed offline by a program on your account; use a password for anything sensitive.',
+          'Sharing between profiles is not available in the app yet. The groundwork exists in the code but there is nothing to use.'
+        ]
+      }
+    ],
+    related: ['protection', 'library', 'getting-started']
   },
   {
     id: 'troubleshooting',
