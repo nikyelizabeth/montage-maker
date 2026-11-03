@@ -82,7 +82,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 
 ## Timeline, Storyboard and Media plan ([spec/2026-11-02-tsm-plan.md](spec/2026-11-02-tsm-plan.md))
 - [x] A1 Redraw lifecycle + repro harness (detached measurements still to be taken, see HANDOFF)
-- [ ] A2-A5, B1-B7, C1-C7, D1-D5, E1-E6
+- [x] A2 Row heights and space distribution (pure `timelineLayout`, density in Rows popover)
+- [ ] A3-A5, B1-B7, C1-C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

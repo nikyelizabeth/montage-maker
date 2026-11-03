@@ -40,7 +40,8 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { canvasSize, MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
+import { panelSpace, rowHeight, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
   id: string
@@ -299,6 +300,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
   const [hiddenRows, setHiddenRows] = useState<ReadonlySet<number>>(() => new Set())
   const [rowStep, setRowStep] = useState(0)
+  const [density, setDensity] = useState<RowDensity>('normal')
   /** Collapsed scenes (spec 30): view state per project, outside the project and undo. Time axis unchanged. */
   const filePath = store.useProjectState().filePath
   const collapsedIds = useCollapsed(filePath)
@@ -343,8 +345,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return out.length ? out : [0]
   }, [model.rowCount, hiddenRows])
   const posOf = useMemo(() => new Map(shownRows.map((r, p) => [r, p])), [shownRows])
-  const baseRowH = visual ? VISUAL_SIZES[visual] : shownRows.length <= 8 ? 24 : shownRows.length <= 16 ? 18 : 12
-  const rowH = Math.max(8, Math.min(160, Math.round(baseRowH * Math.pow(1.25, rowStep))))
+  // Rows share the space under the header (the bottom bands keep a fixed minimum); with many rows the readable
+  // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
+  const baseRowH = visual
+    ? VISUAL_SIZES[visual]
+    : rowHeight(shownRows.length, panelSpace(view.h, headerH, MUSIC_H + 4 + TEXT_H), density)
+  const rowH = stepRowHeight(baseRowH, rowStep)
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
   const layerById = useMemo(() => new Map((a.layers ?? []).map((l) => [l.id, l])), [a.layers])
@@ -2506,16 +2512,29 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           {rowsOpen && (
             <div className="tl-rows-pop" role="group" aria-label="Panel rows">
               <div className="tl-rows-head">
-                <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= 8} onClick={() => setRowStep((n) => n - 1)}>
+                <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= ROW_H_MIN} onClick={() => setRowStep((n) => n - 1)}>
                   −
                 </button>
                 <span className="muted small">Row height {rowH}px</span>
-                <button aria-label="Taller rows" title="Taller rows" disabled={rowH >= 160} onClick={() => setRowStep((n) => n + 1)}>
+                <button aria-label="Taller rows" title="Taller rows" disabled={rowH >= ROW_H_MAX} onClick={() => setRowStep((n) => n + 1)}>
                   +
                 </button>
-                <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0))}>
+                <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0), setDensity('normal'))}>
                   Reset
                 </button>
+              </div>
+              <div className="tl-rows-head" role="group" aria-label="Row density">
+                <span className="muted small">Density</span>
+                {ROW_DENSITIES.map((d) => (
+                  <button
+                    key={d}
+                    aria-pressed={density === d}
+                    title={`${d[0].toUpperCase()}${d.slice(1)} rows. Rows share the free height; with many panels the list scrolls.`}
+                    onClick={() => (setDensity(d), setRowStep(0))}
+                  >
+                    {d[0].toUpperCase()}{d.slice(1)}
+                  </button>
+                ))}
               </div>
               <div className="tl-rows-head" role="group" aria-label="Scenes">
                 <span className="muted small">Scenes{spans.length ? ` (${spans.length} collapsed)` : ''}</span>
