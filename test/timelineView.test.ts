@@ -21,7 +21,7 @@ test('the default view state is valid and round-trips through JSON', () => {
   assert.deepEqual(parseTimelineView(JSON.parse(JSON.stringify(d))), d)
   const v = { zoom: 42.5, scrollX: 1200, hiddenRows: [3, 1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] }
   const p = parseTimelineView(JSON.parse(JSON.stringify(v)))
-  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'], collapsedGroups: [] })
+  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'], collapsedGroups: [], sbMode: 'tiles', sbOpen: [] })
   assert.ok(p && sameTimelineView(p, parseTimelineView(p)!))
 })
 
@@ -76,6 +76,20 @@ test('collapsedGroups: closed list, de-duplicated, ordered; unknown or oversized
   assert.equal(parseTimelineView({ collapsedGroups: ['panels', 'music', 'text', 'backgrounds', 'overlays', 'panels'] }), null)
   const a = parseTimelineView({ collapsedGroups: ['panels'] })!
   assert.ok(!sameTimelineView(a, defaultTimelineView()))
+})
+
+test('storyboard mode and opened outline entries: validated, de-duplicated, bounded', () => {
+  assert.equal(defaultTimelineView().sbMode, 'tiles')
+  const v = parseTimelineView({ sbMode: 'outline', sbOpen: ['s1', 's1', 's1|panels'] })
+  assert.equal(v?.sbMode, 'outline')
+  assert.deepEqual(v?.sbOpen, ['s1', 's1|panels'])
+  assert.equal(parseTimelineView({ sbMode: 'grid' }), null)
+  assert.equal(parseTimelineView({ sbOpen: [1] }), null)
+  assert.equal(parseTimelineView({ sbOpen: ['x'.repeat(201)] }), null)
+  assert.equal(parseTimelineView({ sbOpen: Array.from({ length: MAX_EXPANDED + 1 }, (_, i) => `s${i}`) }), null)
+  const a = defaultTimelineView()
+  assert.equal(sameTimelineView(a, { ...a, sbMode: 'outline' }), false)
+  assert.equal(sameTimelineView(a, { ...a, sbOpen: ['s1'] }), false)
 })
 
 test('label width is clamped to 46..240', () => {

@@ -15,6 +15,7 @@ import { addPanelNow, movePanelNow, removePanelNow } from '../store/panelStructu
 import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
+import { buildOutline } from '../../../shared/storyboardOutline'
 import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../shared/storyboard'
 import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
 import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
@@ -2613,6 +2614,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const sceneLabels = a.scenes.map((s, i) => scenes?.find((x) => x.id === s.id)?.label ?? `Scene ${i + 1}`)
   const mediaPaths = useMemo(() => new Map(project.media.map((m) => [m.id, m.path])), [project.media])
   const mediaKinds = useMemo(() => new Map(project.media.map((m) => [m.id, m.kind])), [project.media])
+  const outline = useMemo(() => (storyboard ? buildOutline({ arrangement: a, panels: project.panels, media: project.media }) : undefined), [storyboard, a, project.panels, project.media])
   const mediaNames = useMemo(() => new Map(project.media.map((m) => [m.id, displayTitle(m)])), [project.media])
   /** Jump box (spec 30): a scene number, a time, or text matched against scene and file names. Selects and moves the playhead; nothing is hidden or changed. */
   const goToScene = (i: number): void => {
@@ -2882,6 +2884,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           paths={mediaPaths}
           kinds={mediaKinds}
           names={mediaNames}
+          outline={outline}
           selected={selectedScenes}
           time={preview?.time ?? 0}
           editable={editable}

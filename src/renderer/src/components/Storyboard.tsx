@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Scene } from '../../../shared/montage/model'
 import type { MediaKind } from '../../../shared/types'
 import { Thumb, onProtectedThumbsForgotten } from './Thumb'
+import { StoryboardOutline } from './StoryboardOutline'
+import type { Outline } from '../../../shared/storyboardOutline'
+import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import {
   clickSelection,
   dropIndex,
@@ -43,12 +46,22 @@ interface Props {
   onPickClip?: (scene: Scene, panelId: string, clipId: string, at: number) => void
   /** A time typed in the jump box. */
   onSeek?: (t: number) => void
+  /** The derived outline; without it the Storyboard only offers tiles. */
+  outline?: Outline
 }
 
 const fmt = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s * 10) / 10}s`)
 
 /** Scene tiles for jumping around and reordering. Only the tiles near the view exist in the DOM. */
-export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek }: Props): React.JSX.Element {
+export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek, outline }: Props): React.JSX.Element {
+  const tv = useTimelineView()
+  const asOutline = !!outline && tv.sbMode === 'outline'
+  const openSet = useMemo(() => new Set(tv.sbOpen), [tv.sbOpen])
+  const toggleOpen = (key: string): void => {
+    const s = new Set(getTimelineView().sbOpen)
+    if (!s.delete(key)) s.add(key)
+    patchTimelineView({ sbOpen: [...s] })
+  }
   const box = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState({ left: 0, w: 800 })
@@ -206,16 +219,29 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
           </span>
         )}
         <span className="sb-spacer" />
+        {outline && (
+          <span className="sb-mode" role="group" aria-label="Storyboard view">
+            <button aria-pressed={!asOutline} title="Scene tiles in a strip" onClick={() => patchTimelineView({ sbMode: 'tiles' })}>
+              Tiles
+            </button>
+            <button aria-pressed={asOutline} title="Scenes as an outline with their panels, texts, backgrounds and overlays" onClick={() => patchTimelineView({ sbMode: 'outline' })}>
+              Outline
+            </button>
+          </span>
+        )}
         {onPreview && (
           <button disabled={!sel} title="Preview the selected scene: seek to it and play. Nothing is changed." onClick={() => sel && onPreview(sel)}>
             ▶ Preview
           </button>
         )}
-        <button aria-pressed={browse} disabled={!sel} title="Show the selected scene's clips as pictures; click one to reveal it on the timeline and show it in the preview" onClick={() => setBrowse((v) => !v)}>
+        <button hidden={asOutline} aria-pressed={browse} disabled={!sel} title="Show the selected scene's clips as pictures; click one to reveal it on the timeline and show it in the preview" onClick={() => setBrowse((v) => !v)}>
           Clips
         </button>
       </div>
-      <div className="sb">
+      {asOutline && outline && (
+        <StoryboardOutline outline={outline} scenes={scenes} paths={paths} kinds={kinds} names={names} selected={selected} current={current} open={openSet} onToggle={toggleOpen} onPick={onPick} onPickClip={onPickClip} />
+      )}
+      <div className="sb" hidden={asOutline}>
         <div
           ref={box}
           className="sb-strip"
@@ -252,6 +278,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
       </div>
       {scenes.length > 1 && (
         <div
+          hidden={asOutline}
           ref={bar}
           className="sb-nav"
           role="scrollbar"
@@ -281,7 +308,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
           {current >= 0 && <i className="sb-nav-now" style={{ left: ((current + 0.5) / scenes.length) * barW }} />}
         </div>
       )}
-      {browse && sel && (
+      {browse && sel && !asOutline && (
         <div className="sb-clips" role="list" aria-label={`Clips of ${labels[selIdx]}`}>
           {clips.length === 0 && <span className="muted small">This scene has no media clips.</span>}
           {clips.map((c) => {

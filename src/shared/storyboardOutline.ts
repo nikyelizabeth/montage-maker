@@ -162,6 +162,37 @@ export function buildOutline(inp: OutlineInput): Outline {
   return { scenes, unassignedMedia: inp.media.filter((m) => !used.has(m.id)).length }
 }
 
+/** Outline row geometry (px). A scene row is its header plus, when opened, its sections. */
+export const OUTLINE_HEAD_H = 40
+export const OUTLINE_SEC_H = 24
+export const OUTLINE_PANEL_H = 24
+export const OUTLINE_CLIPS_H = 60
+export const OUTLINE_NOTE_H = 22
+export const OUTLINE_SECTIONS = ['panels', 'text', 'backgrounds', 'overlays'] as const
+export type OutlineSection = (typeof OUTLINE_SECTIONS)[number]
+
+/** Open-state keys: the scene itself, a section of it, or one panel's clip strip. */
+export const sectionKey = (sceneId: string, section: OutlineSection): string => `${sceneId}|${section}`
+export const panelKey = (sceneId: string, index: number): string => `${sceneId}|p${index}`
+
+/** The height of one scene row for the given set of opened keys (see `sectionKey`, `panelKey`). */
+export function outlineSceneHeight(s: OutlineScene, open: ReadonlySet<string>): number {
+  if (!open.has(s.id)) return OUTLINE_HEAD_H
+  let h = OUTLINE_HEAD_H
+  if (s.musicRef) h += OUTLINE_NOTE_H
+  for (const sec of OUTLINE_SECTIONS) {
+    h += OUTLINE_SEC_H
+    if (!open.has(sectionKey(s.id, sec))) continue
+    if (sec === 'panels') {
+      for (const p of s.panels) {
+        h += OUTLINE_PANEL_H
+        if (p.clipCount > 0 && open.has(panelKey(s.id, p.index))) h += OUTLINE_CLIPS_H
+      }
+    } else if (s.groups[sec] > 0) h += OUTLINE_NOTE_H
+  }
+  return h
+}
+
 /** Offsets (prefix sums) of variable-height rows: `offsets[i]` is the top of row i, the last entry the total. */
 export function rowOffsets(heights: number[]): number[] {
   const out = new Array<number>(heights.length + 1)

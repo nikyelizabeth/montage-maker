@@ -7,7 +7,21 @@ import { insertScene, keepCards } from '../src/shared/montage/scenes'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
-import { buildOutline, layoutLabel, rowOffsets, sceneSummary, visibleRange } from '../src/shared/storyboardOutline'
+import {
+  OUTLINE_CLIPS_H,
+  OUTLINE_HEAD_H,
+  OUTLINE_NOTE_H,
+  OUTLINE_PANEL_H,
+  OUTLINE_SEC_H,
+  buildOutline,
+  layoutLabel,
+  outlineSceneHeight,
+  panelKey,
+  rowOffsets,
+  sceneSummary,
+  sectionKey,
+  visibleRange
+} from '../src/shared/storyboardOutline'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 
 const item = (i: number): MediaItem => ({ id: `m${i}`, path: `C:/lib/${i}.jpg`, name: `${i}`, kind: 'image', naturalDuration: null, width: 1000, height: 800, durationOverride: 2, filter: 'inherit', panels: [], assetId: `a${i}` })
@@ -96,4 +110,27 @@ test('visibleRange over variable row heights', () => {
   const r = visibleRange(big, 150_000, 600, 0)
   assert.equal(r.first, 5000)
   assert.ok(r.last - r.first < 25)
+})
+
+test('outline rows: closed scenes are one header; opened sections add their rows; 500 scenes render a bounded window', () => {
+  const p = project(4, 4)
+  const A = p.arrangement as unknown as Arrangement
+  const o = buildOutline({ arrangement: A, panels: p.panels, media: p.media })
+  const s = o.scenes[0]
+  assert.equal(outlineSceneHeight(s, new Set()), OUTLINE_HEAD_H)
+  const withSecs = new Set([s.id])
+  const base = outlineSceneHeight(s, withSecs)
+  assert.equal(base, OUTLINE_HEAD_H + (s.musicRef ? OUTLINE_NOTE_H : 0) + 4 * OUTLINE_SEC_H)
+  withSecs.add(sectionKey(s.id, 'panels'))
+  assert.equal(outlineSceneHeight(s, withSecs), base + s.panels.length * OUTLINE_PANEL_H)
+  const withClips = s.panels.find((q) => q.clipCount > 0)
+  if (withClips) {
+    withSecs.add(panelKey(s.id, withClips.index))
+    assert.equal(outlineSceneHeight(s, withSecs), base + s.panels.length * OUTLINE_PANEL_H + OUTLINE_CLIPS_H)
+  }
+  // A section key without the scene opened changes nothing.
+  assert.equal(outlineSceneHeight(s, new Set([sectionKey(s.id, 'panels')])), OUTLINE_HEAD_H)
+  const heights = Array.from({ length: 500 }, () => outlineSceneHeight(s, new Set()))
+  const r = visibleRange(rowOffsets(heights), 10_000, 260)
+  assert.ok(r.last - r.first < 20)
 })

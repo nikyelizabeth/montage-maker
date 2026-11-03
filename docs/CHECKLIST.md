@@ -99,7 +99,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] C6 (task 16, reorder panels): `panel.move` op + `movePanel` remap, "Move panel up/down" in the Timeline label menu; typecheck, `panelStructure.test.ts` (11). Not in-app verified (C7)
 - [x] C7 (task 17, stage C verification): full tests, typecheck, build pass; `qa-engineer` no blockers (deferred risks in HANDOFF); in-app check partial (add/undo, speeds, Stop); manual checks remain
 - [x] D1 (task 18, outline model): `shared/storyboardOutline.ts`, `Scene.name` + op `scene.rename` (inserted scenes only); typecheck, `storyboardOutline.test.ts` (5). No UI yet
-- [ ] B6-B7, D2-D5, E1-E6
+- [x] D2 (task 19, outline UI): Tiles | Outline switch, `StoryboardOutline.tsx` virtualised list, `sbMode`/`sbOpen` in the timelineView state; typecheck, `storyboardOutline.test.ts` (6), `timelineView.test.ts` (10). Not in-app verified (D5)
+- [ ] B6-B7, D3-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

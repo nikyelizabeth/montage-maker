@@ -38,10 +38,16 @@ export interface TimelineViewState {
   expanded: string[]
   /** Groups the person folded (view only; never changes export). */
   collapsedGroups: GroupId[]
+  /** Storyboard mode: scene tiles (default) or the outline. */
+  sbMode: 'tiles' | 'outline'
+  /** Outline entries the person opened: a scene id, or `<scene id>|<section>` for its Panels/Text/Backgrounds/Overlays. */
+  sbOpen: string[]
 }
 
 export const defaultTimelineView = (): TimelineViewState => ({
   collapsedGroups: [],
+  sbMode: 'tiles',
+  sbOpen: [],
   zoom: null,
   scrollX: 0,
   hiddenRows: [],
@@ -112,6 +118,20 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     }
     d.expanded = [...set]
   }
+  if (o['sbMode'] !== undefined) {
+    if (o['sbMode'] !== 'tiles' && o['sbMode'] !== 'outline') return null
+    d.sbMode = o['sbMode']
+  }
+  if (o['sbOpen'] !== undefined) {
+    const e = o['sbOpen']
+    if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
+    const set = new Set<string>()
+    for (const id of e) {
+      if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
+      set.add(id)
+    }
+    d.sbOpen = [...set]
+  }
   if (o['collapsedGroups'] !== undefined) {
     const c = o['collapsedGroups']
     if (!Array.isArray(c) || c.length > GROUP_ORDER.length) return null
@@ -133,6 +153,9 @@ export function sameTimelineView(a: TimelineViewState, b: TimelineViewState): bo
     a.rowStep === b.rowStep &&
     a.labelW === b.labelW &&
     a.density === b.density &&
+    a.sbMode === b.sbMode &&
+    a.sbOpen.length === b.sbOpen.length &&
+    a.sbOpen.every((r, i) => r === b.sbOpen[i]) &&
     a.hiddenRows.length === b.hiddenRows.length &&
     a.hiddenRows.every((r, i) => r === b.hiddenRows[i]) &&
     a.expanded.length === b.expanded.length &&
