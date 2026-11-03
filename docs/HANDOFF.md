@@ -20,6 +20,7 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
   - Phase C: `restart-dev.ps1` starts the `develop` worktree (reusing the main checkout's Electron binary, same version) with data in `%TEMP%\mm-c\data` unless `MM_DATA` says otherwise.
 
 ## Completed
+- TSM task 12 (plan C2): reverse spike measured on a long-GOP clip (16 seeks/s at 1x vs 30 needed, up to one frame off); decision: reverse not shipped, numbers in the plan ("Changes during build"). Proxies and multi-panel not measured.
 - TSM task 11 (plan C1): preview clock rate and shared transport state (`shared/transport.ts`, `Clock.setRate/setDir`, `PreviewEngine.setRate/stop`, commands `rate`/`stop`, `UiClock.rate/dir`); no visible control yet (C3).
 - TSM task 9 (plan B4): panel names (`PanelConfig.name`, `panel.rename`, `panelLabel`), rename by double-clicking a timeline label or in Panel settings.
 - A0: spec saved, checklist, this handoff, channel identity.
