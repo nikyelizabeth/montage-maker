@@ -77,7 +77,8 @@ export function pendingMigrationSync(root: string): MigrationState | null {
     return st && st.version === 1 && !FINAL.includes(st.step) ? st : null
   } catch {
     // An unreadable state file next to a registry is treated as unfinished (rolled back at recovery).
-    return existsSync(path.join(root, STATE_FILE)) ? ({ version: 1, step: 'started', id: '', dataDir: '', backupDir: '', rootExisted: true, at: 0 } as MigrationState) : null
+    if (!existsSync(path.join(root, STATE_FILE)) || existsSync(path.join(root, 'profiles.bin'))) return null
+    return ({ version: 1, step: 'started', id: '', dataDir: '', backupDir: '', rootExisted: true, at: 0 } as MigrationState)
   }
 }
 
@@ -315,7 +316,17 @@ export async function migrate(o: MigrationOptions): Promise<MigrationResult> {
 export async function recoverMigration(o: MigrationOptions): Promise<'none' | 'done' | 'rolled-back' | 'failed'> {
   const st = await readState(o.root)
   if (existsSync(path.join(o.root, STATE_FILE)) && !st) {
-    // The state file itself is unreadable: undo what can be undone from the newest backup folder.
+    // An unreadable state file next to a live registry must never trigger a rollback (it would delete every profile
+    // and restore stale vault files): keep the registry and mark the state done.
+    if (existsSync(path.join(o.root, 'profiles.bin'))) {
+      try {
+        await saveState(o.root, { version: 1, step: 'done', id: '', dataDir: o.dataDir, backupDir: '', rootExisted: true, at: Date.now() })
+      } catch {
+        /* leave the file; the registry is kept either way */
+      }
+      return 'none'
+    }
+    // No registry: undo what can be undone from the newest backup folder.
     const dirs = (await readdir(o.root)).filter((n) => n.startsWith('migration-backup-')).sort()
     const synthetic: MigrationState = { version: 1, step: 'started', id: '', dataDir: o.dataDir, backupDir: dirs[dirs.length - 1] ?? '', rootExisted: true, at: 0 }
     try {

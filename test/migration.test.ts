@@ -224,16 +224,33 @@ test('truncated registry after a crash: rolled back, nothing left half-done', as
   }
 })
 
-test('an unreadable state file is rolled back from the newest backup', async () => {
+test('an unreadable state file before any registry exists is rolled back from the newest backup', async () => {
   const t = await setup()
   try {
     const before = await t.hashes()
-    await assert.rejects(migrate({ ...t.o, fault: (p) => { if (p === 'after-registry') throw new Crash(p) } }), Crash)
+    await assert.rejects(migrate({ ...t.o, fault: (p) => { if (p === 'after-backup') throw new Crash(p) } }), Crash)
     await writeFile(path.join(t.root, 'migration.json'), '{ broken')
     assert.ok(pendingMigrationSync(t.root))
     assert.equal(await recoverMigration(t.o), 'rolled-back')
     assert.deepEqual(await t.hashes(), before)
     assert.equal(existsSync(path.join(t.data, 'profile-meta.json')), false)
+  } finally {
+    await t.done()
+  }
+})
+
+test('an unreadable state file next to a live registry never rolls back (security review)', async () => {
+  const t = await setup()
+  try {
+    assert.equal((await migrate(t.o)).ok, true)
+    const after = await t.hashes()
+    await writeFile(path.join(t.root, 'migration.json'), '{ broken')
+    assert.equal(pendingMigrationSync(t.root), null)
+    assert.equal(await recoverMigration(t.o), 'none')
+    assert.equal(existsSync(path.join(t.root, 'profiles.bin')), true)
+    assert.equal(existsSync(path.join(t.data, 'profile-meta.json')), true)
+    assert.deepEqual(await t.hashes(), after)
+    assert.equal(JSON.parse(await readFile(path.join(t.root, 'migration.json'), 'utf8')).step, 'done')
   } finally {
     await t.done()
   }

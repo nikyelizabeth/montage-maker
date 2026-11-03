@@ -270,5 +270,7 @@ Each task is one Sonnet session. Unless stated, a task runs `npm run typecheck` 
 
 - **P14 (docs):** SECURITY.md section "User profiles" written from section 9 plus the build's changes (hidden region details, picker pipe limit, unsigned registry fields, DPAPI on removable drives, profile 1 only unlisted). Help topic `profiles` added. Sharing is documented honestly as core code with no IPC/UI; the product call (wire it or ship core-only) is still open for P15/the owner.
 
+- **P15 (final):** `qa-engineer` and `senior-engineer` passes done (HANDOFF). Blocker fixed in `migration.ts`: an unreadable `migration.json` next to a live `profiles.bin` is never rolled back (state rewritten as `done`). **Section 14's last clause holds except for sharing, which ships core-only (no IPC/UI), as SECURITY.md already says.** Deferred risks are listed in HANDOFF "Unresolved issues".
+
 ## 14. Acceptance (whole plan)
 A user who never adds a profile sees no change; migration leaves Stable data untouched and is reversible; no profile's data, keys, Browser state, staging or caches are reachable by another profile's process; hidden profiles leave none of the traces in 3.6; admins cannot decrypt; jobs of a signed-out profile keep running as that profile; updates cannot start while any profile has running work; every claim in 9 matches the shipped behaviour.
