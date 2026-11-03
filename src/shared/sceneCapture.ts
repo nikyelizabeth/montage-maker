@@ -21,9 +21,18 @@ export function sceneMidTime(scene: Pick<Scene, 'start' | 'duration'>, fps: numb
 }
 
 /** Media ids a scene's clips (and its panels' texts/overlays through layerMedia) use. */
-function sceneMediaIds(scene: Scene): Set<string> {
+function sceneMediaIds(scene: Scene, project?: Project): Set<string> {
   const ids = new Set<string>()
   for (const p of scene.panels) for (const c of p.clips) if (c.sourceId) ids.add(c.sourceId)
+  // Background media (the scene's own items and layers, and the project's background rules): every
+  // media id named there counts, so a protected background is never missed.
+  const found = (v: unknown): void => {
+    if (v === undefined || v === null) return
+    for (const m of JSON.stringify(v).matchAll(/"sourceId":"([^"]+)"/g)) ids.add(m[1])
+  }
+  found(scene.bg)
+  found(scene.bgLayers)
+  if (project) found(project.render?.effects?.background)
   return ids
 }
 
@@ -31,15 +40,19 @@ function sceneMediaIds(scene: Scene): Set<string> {
  * Cache key of a scene's picture: everything that decides what the preview draws at its middle.
  * Edits to other scenes, music or unrelated settings leave it unchanged.
  */
-export function sceneCaptureKey(project: Project, scene: Scene): string {
-  const a = project.arrangement
+function sceneTouches(scene: Scene): (t: { scene?: string; start: number; span?: number; duration?: number }) => boolean {
   const end = scene.start + scene.duration
-  const touches = (t: { scene?: string; start: number; span?: number; duration?: number }): boolean => {
+  return (t) => {
     if (t.scene) return t.scene === scene.id
     const len = t.span ?? t.duration
     return t.start < end && (len === undefined || t.start + len > scene.start)
   }
-  const ids = sceneMediaIds(scene)
+}
+
+export function sceneCaptureKey(project: Project, scene: Scene): string {
+  const a = project.arrangement
+  const touches = sceneTouches(scene)
+  const ids = sceneMediaIds(scene, project)
   const layers = (a.layers ?? []).filter(touches)
   for (const l of layers) if (l.sourceId) ids.add(l.sourceId)
   const texts = (a.texts ?? []).filter(touches)
@@ -59,7 +72,8 @@ export function sceneCaptureKey(project: Project, scene: Scene): string {
 
 /** True when any media the scene's picture draws lives in a protected folder (held in memory only). */
 export function sceneCaptureProtected(project: Project, scene: Scene): boolean {
-  const ids = sceneMediaIds(scene)
-  for (const l of project.arrangement.layers ?? []) if (l.sourceId && (l.scene ? l.scene === scene.id : true)) ids.add(l.sourceId)
+  const ids = sceneMediaIds(scene, project)
+  const touches = sceneTouches(scene)
+  for (const l of (project.arrangement.layers ?? []).filter(touches)) if (l.sourceId) ids.add(l.sourceId)
   return [...project.media, ...(project.layerMedia ?? [])].some((m) => ids.has(m.id) && isProtectedPath(m.path))
 }

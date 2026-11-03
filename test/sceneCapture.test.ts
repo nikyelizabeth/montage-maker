@@ -77,3 +77,19 @@ test('pictures showing protected media are flagged so they stay in memory and dr
   assert.equal(sceneCaptureProtected(pr, sp), true)
   assert.equal(sceneCaptureProtected(pr, sa), false)
 })
+
+test('background media counts for the flag and the key', () => {
+  const plain = scene('s1', 0, 4, 'a')
+  const bgScene = scene('s1', 0, 4, 'a', { bg: [{ source: { kind: 'media', sourceId: 'p' } }] } as never)
+  const layered = scene('s1', 0, 4, 'a', { bgLayers: [{ items: [{ source: { kind: 'media', sourceId: 'p' } }] }] } as never)
+  assert.equal(sceneCaptureProtected(project([plain]), plain), false)
+  assert.equal(sceneCaptureProtected(project([bgScene]), bgScene), true)
+  assert.equal(sceneCaptureProtected(project([layered]), layered), true)
+  const rule = project([plain], { render: { resolution: '1920x1080', fps: 30, effects: { background: { source: { kind: 'media', sourceId: 'p' } } } } })
+  assert.equal(sceneCaptureProtected(rule, plain), true)
+  // Re-pointing the background media changes the key.
+  const p1 = project([bgScene])
+  const p2 = project([bgScene])
+  p2.media[2] = { ...p2.media[2], path: 'mmlib:other' }
+  assert.notEqual(sceneCaptureKey(p1, bgScene), sceneCaptureKey(p2, bgScene))
+})

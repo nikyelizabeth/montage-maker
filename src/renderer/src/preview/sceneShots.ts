@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Scene } from '../../../shared/montage/model'
 import { SCENE_CAPTURE_W, sceneCaptureKey, sceneCaptureProtected, sceneMidTime } from '../../../shared/sceneCapture'
 import type { Project } from '../../../shared/types'
+import { onLoad } from '../store/project'
 import { activePreview } from './active'
 
 /**
@@ -55,6 +56,9 @@ export function forgetSceneShots(): void {
   wants.clear()
   notify()
 }
+
+// Another project loaded (open, new, session restore): the previous project's pictures are released.
+onLoad(() => forgetSceneShots())
 
 async function takeOne(w: Want): Promise<Shot | null> {
   const e = activePreview()

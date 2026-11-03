@@ -448,6 +448,7 @@ export class PreviewEngine {
   }
 
   seek(t: number): void {
+    if (!this.capturing) this.userSeeks++
     this.clock.seek(t)
     this.images.cancelQueued()
     this.dirty = true
@@ -499,6 +500,9 @@ export class PreviewEngine {
     return this.withFrameAt(null, take)
   }
 
+  private capturing = false
+  private userSeeks = 0
+
   /** True while the preview plays (picture captures of other times wait for it to pause). */
   get isPlaying(): boolean {
     return this.wantPlaying
@@ -514,16 +518,53 @@ export class PreviewEngine {
     const wasPlaying = this.wantPlaying
     const keep = this.scale
     const t = this.clock.now()
-    if (wasPlaying) this.pause()
-    if (keep !== 1) this.setScale(1)
-    this.seek(at ?? t)
-    const ok = await this.settled()
-    let out: T | null = null
-    if (ok) out = take(this.canvas)
-    if (keep !== 1) this.setScale(keep)
-    this.seek(t)
-    if (wasPlaying) void this.play()
-    return out
+    // A capture of another time must not show: the picture on screen is held in a copy meanwhile.
+    const release = at !== null ? this.holdPicture() : null
+    try {
+      if (wasPlaying) this.pause()
+      if (keep !== 1) this.setScale(1)
+      this.capturing = at !== null
+      this.seek(at ?? t)
+      const mine = this.userSeeks
+      this.capturing = false
+      const ok = await this.settled()
+      let out: T | null = null
+      if (ok) out = take(this.canvas)
+      if (keep !== 1) this.setScale(keep)
+      // A seek or play the user made meanwhile stays; only our own jump is undone.
+      if (at === null || (this.userSeeks === mine && !this.wantPlaying)) {
+        this.capturing = at !== null
+        this.seek(t)
+        this.capturing = false
+      }
+      if (release) await this.settled(1500)
+      if (wasPlaying) void this.play()
+      return out
+    } finally {
+      release?.()
+    }
+  }
+
+  /** Lays a still copy of the canvas over it (no pointer events) until the returned function is called. */
+  private holdPicture(): () => void {
+    const cv = this.canvas
+    if (!cv.width || !cv.height || !cv.isConnected) return () => {}
+    const snap = document.createElement('canvas')
+    snap.width = cv.width
+    snap.height = cv.height
+    snap.getContext('2d')?.drawImage(cv, 0, 0)
+    const r = cv.getBoundingClientRect()
+    Object.assign(snap.style, {
+      position: 'fixed',
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+      pointerEvents: 'none',
+      zIndex: '2'
+    })
+    document.body.appendChild(snap)
+    return () => snap.remove()
   }
 
   diagnostics(): {
