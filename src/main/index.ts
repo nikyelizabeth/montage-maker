@@ -286,7 +286,9 @@ import { CLIP_MODEL_ID, MODELS } from '../shared/models'
 import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
 import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
-import { indexingEnabled, type ModelsProgress } from '../shared/ai'
+import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../shared/ai'
+import { Assistant } from './ai/assistant'
+import { MAX_DIGEST_CHARS } from '../shared/assistant/digest'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
 import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
@@ -655,7 +657,27 @@ const llama = new LlamaServer({
   blocked: () => inDecoy() || isLocked() || !modelCapabilities().aiModels,
   onEvent: (kind) => logSecurityEvent(kind)
 })
-void llama // no channel reaches it before L2
+
+/** Assistant (plan L3, Ask mode): one conversation per process, in memory; ended by lock, decoy, "New chat" and quit. */
+const assistant = new Assistant({
+  endpoint: async () => {
+    if (inDecoy() || isLocked() || !modelCapabilities().assistant) throw new Error('The assistant is not available.')
+    return llama.start().catch(() => {
+      throw new Error('The assistant could not start. Check that its model is installed.')
+    })
+  }
+})
+
+async function assistantStatus(): Promise<AssistantStatus> {
+  const caps = modelCapabilities()
+  if (inDecoy() || isLocked() || !caps.assistant) return { state: 'unavailable', allowProtected: false, canManage: false }
+  const settings = await ensureSettings()
+  if (settings?.ai?.assistant === false) return { state: 'unavailable', allowProtected: false, canManage: false }
+  const st = await models.status()
+  const has = (id: string): boolean => st.models.some((m) => m.id === id && m.state === 'installed')
+  const llmOk = st.models.some((m) => m.role === 'llm' && m.state === 'installed') && pickVariant(has) !== null
+  return { state: llmOk ? 'ready' : 'not-installed', allowProtected: await aiAllowsProtected(), canManage: caps.aiModels }
+}
 
 /** Index worker (plan E1): the embedding API for E2b/S1. Stopped on lock, decoy and quit; no channel reaches it yet. */
 const embedService = createEmbedService({
@@ -1302,6 +1324,16 @@ function registerIpc(): void {
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
+  handle('assistant:status', () => assistantStatus())
+  handle('assistant:ask', async (_e, question: unknown, digest: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
+    return assistant.ask(typeof question === 'string' ? question : '', { digest: d })
+  })
+  handle('assistant:cancel', () => assistant.cancel())
+  handle('assistant:clear', () => {
+    assistant.clear()
+  })
   // Approval of assistant/index batches is decided here, not in the window (AI plan O1): single use, bound, expiring.
   handle('ops:approve', async (_e, binding: unknown) => {
     if (!binding || typeof binding !== 'object') return null
@@ -2186,6 +2218,7 @@ app.whenReady().then(async () => {
   setLockHooks({
     locking: (domains) => {
       models.cancelAll()
+      assistant.clear()
       void llama.stop()
       void embedService.stop()
       embedder.dropQueries()

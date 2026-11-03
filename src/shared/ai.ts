@@ -80,5 +80,22 @@ export interface ModelsProgress {
 
 export type ModelsResult = { ok: true } | { ok: false; error: string; cancelled?: boolean }
 
+// ---- assistant:* channel shapes (L3) ----
+
+/** What the assistant panel can offer now. `unavailable` is also what a decoy session sees: no reason is given. */
+export type AssistantAvailability = 'ready' | 'not-installed' | 'unavailable'
+
+export interface AssistantStatus {
+  state: AssistantAvailability
+  /** The profile's `ai.allowProtected` took effect (never in a decoy or while locked): the panel shows the banner. */
+  allowProtected: boolean
+  /** The signed-in profile may open the model download dialog. */
+  canManage: boolean
+}
+
+export const NEUTRAL_ASSISTANT_STATUS: AssistantStatus = { state: 'unavailable', allowProtected: false, canManage: false }
+export type AssistantAskResult = { ok: true; answer: string } | { ok: false; code: string; message: string }
+export const NEUTRAL_ASSISTANT_ASK: AssistantAskResult = { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+
 export const NEUTRAL_MODELS_STATUS: ModelsStatus = { available: false, canManage: false, models: [], freeBytes: null }
 export const NEUTRAL_MODELS_RESULT: ModelsResult = { ok: false, error: 'Models are not available.' }

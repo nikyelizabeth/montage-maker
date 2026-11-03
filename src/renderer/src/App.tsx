@@ -66,6 +66,9 @@ import { UpdatesDialog } from './components/UpdatesDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
+import { AssistantPanel } from './components/AssistantPanel'
+import { clearChat } from './store/assistant'
+import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
@@ -201,6 +204,14 @@ export default function App(): React.JSX.Element {
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
+  const [showAssistant, setShowAssistant] = useState(false)
+  const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
+  const refreshAssistant = useCallback(() => {
+    void window.api.assistant
+      .status()
+      .then(setAssistantStatus)
+      .catch(() => setAssistantStatus(null))
+  }, [])
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -298,10 +309,19 @@ export default function App(): React.JSX.Element {
     else forgetLibrary()
   }, [unlocked, libraryOpen])
 
+  // The assistant button and panel state follow the lock: asked again whenever the app (un)locks.
+  useEffect(() => {
+    if (unlocked) refreshAssistant()
+    else setAssistantStatus(null)
+  }, [unlocked, refreshAssistant])
+
   // Protected folders are locking: playback stops and nothing decrypted from them stays loaded.
   useEffect(
     () =>
       window.api.library.onLocked(() => {
+        // Answers may quote protected titles: the conversation ends with the lock, as main's does.
+        clearChat()
+        refreshAssistant()
         stopHoverPreviews()
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
@@ -310,7 +330,7 @@ export default function App(): React.JSX.Element {
         closeThumbnailDialog()
         void refreshLibrary()
       }),
-    []
+    [refreshAssistant]
   )
 
   /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
@@ -1535,6 +1555,9 @@ export default function App(): React.JSX.Element {
         mode={mode}
         onMode={setMode}
         tutorialOpen={showTutorial}
+        assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
+        assistantOpen={showAssistant}
+        onAssistant={() => setShowAssistant((v) => !v)}
         onTutorial={() => setShowTutorial(!showTutorial)}
         jobs={jobs}
         projectName={projectName}
@@ -1905,6 +1928,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowTutorial(false)}
         />
       )}
+      {showAssistant && assistantStatus && <AssistantPanel status={assistantStatus} onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
       {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
       {showIntro && (
         <SetupIntro

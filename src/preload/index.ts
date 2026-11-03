@@ -1,5 +1,5 @@
 import type { BackgroundState } from '../shared/background'
-import type { ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
+import type { AssistantAskResult, AssistantStatus, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -286,6 +286,13 @@ const api = {
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
   },
 
+  /** Assistant (AI plan L3, Ask mode). The renderer sends the question and its own project digest; main talks to the model. */
+  assistant: {
+    status: (): Promise<AssistantStatus> => ipcRenderer.invoke('assistant:status'),
+    ask: (question: string, digest?: string): Promise<AssistantAskResult> => ipcRenderer.invoke('assistant:ask', question, digest),
+    cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
+    clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
+  },
   /** Downloadable models (AI plan 2.3). Downloading and removing need the owner/administrator capability, checked in main. */
   models: {
     status: (): Promise<ModelsStatus> => ipcRenderer.invoke('models:status'),
