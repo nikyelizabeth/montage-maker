@@ -43,7 +43,7 @@ import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { usePopoverPlace } from './usePopoverPlace'
-import { clipJumpTime, panelSpace, rowHeight, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -362,7 +362,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
   const baseRowH = visual
     ? VISUAL_SIZES[visual]
-    : rowHeight(shownRows.length, panelSpace(view.h, headerH, MUSIC_H + 4 + TEXT_H), density)
+    : fillRowHeight(shownRows.length, panelSpace(view.h, headerH, MUSIC_H + 4 + TEXT_H), density)
   const rowH = stepRowHeight(baseRowH, rowStep)
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])

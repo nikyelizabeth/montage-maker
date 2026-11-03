@@ -34,6 +34,21 @@ export function rowHeight(count: number, availableH: number, density: RowDensity
   return Math.max(lim.min, Math.min(lim.max, Math.floor(avail / n)))
 }
 
+/**
+ * Largest row height (px) when the stack is shorter than the window: rows grow into the free space instead of
+ * leaving a blank area, up to this per-density limit (`rowHeight` keeps the tighter `DENSITY_LIMITS.max`).
+ */
+export const FILL_MAX: Record<RowDensity, number> = { compact: 24, normal: 40, large: 64 }
+
+/** Like `rowHeight` but rows may grow to `FILL_MAX` to use free vertical space; never below `rowHeight`. */
+export function fillRowHeight(count: number, availableH: number, density: RowDensity = 'normal'): number {
+  const d = isRowDensity(density) ? density : 'normal'
+  const n = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 1
+  const avail = Number.isFinite(availableH) ? Math.max(0, availableH) : 0
+  const grown = Math.min(FILL_MAX[d], Math.floor(avail / n))
+  return Math.max(rowHeight(count, availableH, d), grown)
+}
+
 /** Apply the fine step (a 1.25 factor per step) and keep the result in the absolute bounds. */
 export function stepRowHeight(base: number, step: number): number {
   const s = Number.isFinite(step) ? step : 0
@@ -46,6 +61,82 @@ export function clipJumpTime(clipStart: number, videoDuration: number, fps: numb
   const end = Math.max(0, (Number.isFinite(videoDuration) ? videoDuration : 0) - 1 / f)
   const t = Number.isFinite(clipStart) ? clipStart : 0
   return Math.min(end, Math.max(0, Math.round(t * f) / f))
+}
+
+// ---- Group stack (plan B1): vertical sections with header, collapsed summary and content ----
+
+export type GroupId = 'panels' | 'music' | 'text' | 'backgrounds' | 'overlays'
+
+/** Stacking order, top to bottom. */
+export const GROUP_ORDER: readonly GroupId[] = ['panels', 'music', 'text', 'backgrounds', 'overlays']
+
+export const GROUP_HEADER_H = 16
+export const GROUP_SUMMARY_H = 10
+
+export interface GroupInput {
+  id: GroupId
+  /** Content height when open (rows x row height). 0 with no items. */
+  contentH: number
+  collapsed: boolean
+  /** Number of items; a group with none and no header request takes no space. */
+  count: number
+  /** Override the header height (0 = no header, as the legacy pinned bands have). Default `GROUP_HEADER_H`. */
+  headerH?: number
+}
+
+export interface GroupBox {
+  id: GroupId
+  y: number
+  /** Total height of the section. */
+  h: number
+  headerY: number
+  headerH: number
+  /** Summary strip when collapsed, otherwise the content: `bodyY`..`bodyY+bodyH`. */
+  bodyY: number
+  bodyH: number
+  collapsed: boolean
+  summary: boolean
+}
+
+export interface GroupLayout {
+  boxes: GroupBox[]
+  /** Total stack height. */
+  h: number
+  /** Free space under the stack in a window of `viewH`; 0 when the stack is taller (it scrolls). */
+  slack: number
+}
+
+const fin = (v: number): number => (Number.isFinite(v) ? Math.max(0, v) : 0)
+
+/** Stack the sections in `GROUP_ORDER` (inputs may come in any order; missing ones are left out). */
+export function layoutGroups(inputs: readonly GroupInput[], viewH = 0, top = 0): GroupLayout {
+  const byId = new Map(inputs.map((g) => [g.id, g]))
+  const boxes: GroupBox[] = []
+  let y = fin(top)
+  for (const id of GROUP_ORDER) {
+    const g = byId.get(id)
+    if (!g) continue
+    const headerH = g.headerH === undefined ? GROUP_HEADER_H : fin(g.headerH)
+    const empty = fin(g.count) === 0
+    const collapsed = g.collapsed && !empty
+    const bodyH = empty ? 0 : collapsed ? GROUP_SUMMARY_H : fin(g.contentH)
+    const h = headerH + bodyH
+    boxes.push({ id, y, h, headerY: y, headerH, bodyY: y + headerH, bodyH, collapsed, summary: collapsed })
+    y += h
+  }
+  return { boxes, h: y, slack: Math.max(0, fin(viewH) - y) }
+}
+
+export type GroupHit = { id: GroupId; part: 'header' | 'body' }
+
+/** Which section and part sits at `y` (stack coordinates, vertical scroll already added); null outside the stack. */
+export function groupAt(layout: GroupLayout, y: number): GroupHit | null {
+  if (!Number.isFinite(y)) return null
+  for (const b of layout.boxes) {
+    if (y < b.y || y >= b.y + b.h) continue
+    return { id: b.id, part: y < b.bodyY ? 'header' : 'body' }
+  }
+  return null
 }
 
 /** Vertical space the panel group may use: what is left under the header after the bottom bands' fixed minimum. */
