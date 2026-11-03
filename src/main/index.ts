@@ -488,15 +488,23 @@ const str = (v: unknown): string => String(v ?? '')
 const JOBS_HIDDEN = new Set(['jobs:outputs', 'jobs:problems', 'jobs:deletePlan', 'jobs:deleteOutputs', 'jobs:archive', 'jobs:archiveAllFinished', 'jobs:clearArchive', 'jobs:changeOutputDir'])
 /** A job with no names, paths or messages: progress and controls only. */
 const neutralJob = (j: JobSummary): JobSummary => ({
-  ...j,
+  id: j.id,
+  type: j.type,
   title: 'Locked job',
-  destRoot: undefined,
-  outputs: [],
+  status: j.status,
+  createdAt: j.createdAt,
+  startedAt: j.startedAt,
+  finishedAt: j.finishedAt,
   error: j.error ? 'Failed' : undefined,
-  stages: undefined,
-  warnings: undefined,
-  library: undefined,
-  measured: undefined
+  interrupted: j.interrupted,
+  total: j.total,
+  done: j.done,
+  failed: j.failed,
+  skipped: j.skipped,
+  running: j.running,
+  eta: j.eta,
+  outputs: [],
+  lockPaused: j.lockPaused
 })
 
 /** A Library destination as sent by the window (null: not added to the Library). */

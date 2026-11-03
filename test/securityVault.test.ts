@@ -22,6 +22,7 @@ import {
   openSection,
   setAccess,
   setDecoy,
+  setEncrypted as setEncryptedForTest,
   setMaster,
   setPolicy,
   setPrimary,
@@ -414,4 +415,23 @@ test('the log keeps earlier events across several lock and unlock cycles', async
   const kinds = (await getSecurityLog('482913')).entries!.map((e) => e.kind as string)
   for (const k of ['unlock-failed', 'lock', 'unlock']) assert.ok(kinds.includes(k), k + ' in ' + kinds.join(','))
   assert.ok(kinds.filter((k) => k === 'unlock').length >= 2)
+})
+
+test('locking while encryption is running does not hand the job a zeroed key', async () => {
+  fresh()
+  let seen: Buffer | null = null
+  __resetForTests()
+  initSecurity({
+    ...hooks,
+    encryptAll: async (k) => {
+      lock()
+      await new Promise((r) => setTimeout(r, 20))
+      seen = Buffer.from(k)
+    }
+  })
+  await setPrimary('', 'password', 'a good password')
+  await setAccess('a good password', NEVER)
+  const r = await setEncryptedForTest('a good password', true)
+  assert.equal(r.ok, true, JSON.stringify(r))
+  assert.ok(seen && (seen as Buffer).some((b) => b !== 0), 'the key given to encryptAll stays intact')
 })

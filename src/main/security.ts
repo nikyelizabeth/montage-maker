@@ -141,6 +141,8 @@ let locked = false
 let needsNewSecret = false
 /** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
 let decoy = false
+/** Counts locks, so an unlock that was still working when one arrived does not leave the app open. */
+let lockSeq = 0
 let lastActivity = now()
 /** In-session checks (Security page, section locks, Browser reveal) have their own delay and never disable the PIN or wipe. */
 let authFailures = 0
@@ -245,6 +247,16 @@ function emit(): void {
   hooks?.onChange(stateOf())
 }
 
+/** Long jobs get their own copy of the key: locking zeroes the live one, and a half-finished encryption must not continue with zeros. */
+async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undefined): Promise<void> {
+  const copy = Buffer.from(key)
+  try {
+    await fn(copy)
+  } finally {
+    copy.fill(0)
+  }
+}
+
 function forgetKey(): void {
   dataKey?.fill(0)
   dataKey = null
@@ -333,6 +345,7 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
     }
     return
   }
+  lockSeq++
   logEvent(why)
   locked = true
   hooks?.beforeLock?.()
@@ -549,8 +562,9 @@ async function primaryFailure(method: UnlockMethod, asDecoy = false): Promise<Un
   } else if (maxAttempts === 0 && vault.failures >= FREE_ATTEMPTS) {
     vault.blockedUntil = t + retryDelayMs(vault.failures, FREE_ATTEMPTS)
   }
-  await persist(disabled)
+  // The older copies go first (they still hold the PIN wrap), and a failed write must not leave the limit bypassable: the disabled state stays in memory.
   if (disabled) await rm(preFile(), { force: true }).catch(() => {})
+  await persist(disabled).catch(() => {})
   emit()
   if (disabled) return { ok: false, lockedOut: true, attemptsLeft: 0 }
   const attemptsLeft = maxAttempts > 0 ? Math.max(0, maxAttempts - vault.failures) : null
@@ -624,6 +638,7 @@ export function unlock(method: UnlockMethod, secret: string | string[]): Promise
     }
     if (!locked) return { ok: true }
     if (damaged) return { ok: false, error: damagedMessage }
+    const seq = lockSeq
     const t = now()
     const isBackup = method === 'master' || method === 'recovery'
     const text0 = method === 'questions' ? normalizeAnswers(Array.isArray(secret) ? secret : [String(secret)]) : String(secret)
@@ -637,6 +652,7 @@ export function unlock(method: UnlockMethod, secret: string | string[]): Promise
       const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
       if (key && text) {
         await completeUnlock(key, method, text, !!wrap && isLegacyWrap(wrap))
+        if (seq !== lockSeq) lock()
         emit()
         return { ok: true }
       }
@@ -662,6 +678,7 @@ export function unlock(method: UnlockMethod, secret: string | string[]): Promise
       await persist()
       await rm(legacyFile(), { force: true })
       await completeUnlock(key, method, text0, false)
+      if (seq !== lockSeq) lock()
       emit()
       return { ok: true }
     }
@@ -671,6 +688,7 @@ export function unlock(method: UnlockMethod, secret: string | string[]): Promise
     const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
     if (key) {
       await completeUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap))
+      if (seq !== lockSeq) lock()
       emit()
       return { ok: true }
     }
@@ -796,7 +814,7 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
     if (mode === 'off') {
       if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
       await hooks?.beforeLockRemoved?.().catch(() => {})
-      if (vault.encrypted && dataKey) await hooks?.decryptAll(dataKey)
+      if (vault.encrypted && dataKey) await withKeyCopy(dataKey, (k) => hooks?.decryptAll(k))
       vault = emptyVault(vault.options)
       forgetKey()
       log = []
@@ -1042,8 +1060,7 @@ export function setEncrypted(auth: string, on: boolean): Promise<SecurityResult>
     if (!a.ok) return denied(a)
     if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
     if (on === vault.encrypted) return { ok: true }
-    if (on) await hooks?.encryptAll(dataKey!)
-    else await hooks?.decryptAll(dataKey!)
+    await withKeyCopy(dataKey!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
     vault.encrypted = on
     logEvent('policy-changed', undefined, 'encryption')
     await persist()
