@@ -16,6 +16,16 @@ const MANY_MOVES = 10
 const SEC = { t: 'num', min: 0, max: 86_400 } as const
 const ID = { t: 'str', max: 120 } as const
 
+/** A relative ("by") argument: the person's "five seconds longer" is resolved here against the project, never by the model. */
+const DELTA = (n: number) => ({ t: 'num', min: -n, max: n, optional: true }) as const
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
+/** Exactly one of an absolute and a relative argument must be given. */
+const exactlyOne = (a: Args, abs: string, rel: string): string | null => ((a[abs] === undefined) === (a[rel] === undefined) ? `Give either ${abs} or ${rel}, one of them.` : null)
+const sec1 = (n: number): string => `${n.toFixed(1)} s`
+const db1 = (n: number): string => `${Math.round(n * 10) / 10} dB`
+/** Resolves an absolute-or-relative value against the current one, clamped to the range. */
+const resolve = (a: Args, abs: string, rel: string, cur: number, lo: number, hi: number): number => clampTo(a[abs] !== undefined ? (a[abs] as number) : cur + (a[rel] as number), lo, hi)
+
 const arr = (d: Draft<Project> | Project): Arrangement => d.arrangement as unknown as Arrangement
 const fx = (added: number, removed: number, changed: number, note: string): Effect => ({ added, removed, changed, note })
 const refsOf = (a: Args): ClipRef[] => a.refs as ClipRef[]
@@ -85,18 +95,32 @@ const defs: OpDef[] = [
   {
     name: 'clip.trim',
     destructive: false,
-    description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length.',
+    description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length (`duration` to a value, or `durationBy` to add/remove seconds).',
     target: 'project',
-    params: { ref: { t: 'ref' }, startDelta: { t: 'num', min: -3600, max: 3600, optional: true }, duration: { t: 'num', min: 0.04, max: 86_400, optional: true } },
+    params: {
+      ref: { t: 'ref' },
+      startDelta: { t: 'num', min: -3600, max: 3600, optional: true },
+      duration: { t: 'num', min: 0.04, max: 86_400, optional: true },
+      durationBy: DELTA(86_400)
+    },
     risk: () => 'safe',
-    check: (p, a) => (a.startDelta === undefined && a.duration === undefined ? 'Give a start change or a length.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
+    check: (p, a) => {
+      if (a.duration !== undefined && a.durationBy !== undefined) return 'Give either duration or durationBy, one of them.'
+      if (a.startDelta === undefined && a.duration === undefined && a.durationBy === undefined) return 'Give a start change or a length.'
+      return clipsCheck(p, [a.ref as ClipRef], 'edit')
+    },
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
       const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const facts: string[] = []
       if (a.startDelta !== undefined) trimClipStart(l.clip, a.startDelta as number, d.render.fps, item as never)
-      if (a.duration !== undefined) setClipDuration(l.clip, a.duration as number, d.render.fps)
+      if (a.duration !== undefined || a.durationBy !== undefined) {
+        const before = l.clip.duration
+        setClipDuration(l.clip, resolve(a, 'duration', 'durationBy', before, 0.04, 86_400), d.render.fps)
+        if (l.clip.duration !== before) facts.push(`Clip length: ${sec1(before)} -> ${sec1(l.clip.duration)}`)
+      }
       settleEdits(arr(d), d.render.fps)
-      return fx(0, 0, 1, 'Trims 1 clip')
+      return { ...fx(0, 0, 1, 'Trims 1 clip'), ...(facts.length ? { facts } : {}) }
     }
   },
   {
@@ -159,22 +183,25 @@ const defs: OpDef[] = [
       ref: { t: 'ref' },
       flip: { t: 'str', oneOf: ['none', 'h', 'v', 'hv'], optional: true },
       gain: { t: 'num', min: -60, max: 24, optional: true },
+      gainBy: DELTA(84),
       title: { t: 'str', max: 200, optional: true },
       filter: { t: 'str', oneOf: FILTERS, optional: true },
       transition: { t: 'obj', of: { kind: { t: 'str', oneOf: TRANSITIONS }, duration: { t: 'num', min: 0, max: 10 } }, optional: true }
     },
     risk: () => 'safe',
-    check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+    check: (p, a) => (a.gain !== undefined && a.gainBy !== undefined ? 'Give either gain or gainBy, one of them.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
+      const gainNow = l.clip.gain ?? 0
+      const gain = a.gain !== undefined || a.gainBy !== undefined ? resolve(a, 'gain', 'gainBy', gainNow, -60, 24) : undefined
       setClipFields(l.clip, {
         ...(a.flip !== undefined ? { flip: a.flip as never } : {}),
-        ...(a.gain !== undefined ? { gain: a.gain as number } : {}),
+        ...(gain !== undefined ? { gain } : {}),
         ...(a.title !== undefined ? { title: a.title as string } : {}),
         ...(a.filter !== undefined ? { filter: a.filter as never } : {}),
         ...(a.transition !== undefined ? { transition: a.transition as never } : {})
       })
-      return fx(0, 0, 1, 'Changes 1 clip')
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(gain !== undefined && gain !== gainNow ? { facts: [`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`] } : {}) }
     }
   },
   {
@@ -218,18 +245,21 @@ const defs: OpDef[] = [
   {
     name: 'scene.setLength',
     destructive: false,
-    description: 'Change the length of an inserted scene.',
+    description: 'Change the length of an inserted scene: `seconds` sets it to a value, `by` adds (positive) or removes (negative) seconds. For "N seconds longer" use `by`; never work out the new length yourself.',
     target: 'project',
-    params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600 } },
+    params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600, optional: true }, by: DELTA(3600) },
     risk: () => 'safe',
     check: (p, a) => {
       const s = sceneOf(p, a.id)
       if (!s?.card) return 'Only inserted scenes have a set length.'
-      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+      return exactlyOne(a, 'seconds', 'by') ?? (ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null)
     },
     apply: (d, a) => {
-      setSceneLength(arr(d), a.id as string, a.seconds as number, d.render.fps)
-      return fx(0, 0, 1, 'Changes a scene length')
+      const A = arr(d)
+      const s = A.scenes.find((x) => x.id === a.id)!
+      const before = s.duration
+      setSceneLength(A, a.id as string, resolve(a, 'seconds', 'by', before, 0.04, 3600), d.render.fps)
+      return { ...fx(0, 0, 1, 'Changes a scene length'), facts: [`Scene ${A.scenes.indexOf(s) + 1}: ${sec1(before)} -> ${sec1(s.duration)}`] }
     }
   },
   {
@@ -399,22 +429,42 @@ const defs: OpDef[] = [
   {
     name: 'text.update',
     destructive: false,
-    description: 'Change a text: its words (first block), start, length or name.',
+    description: 'Change a text: its words (first block), start, length or name. `start`/`seconds` set values; `startBy`/`secondsBy` move or lengthen by that many seconds (use these for "later", "longer").',
     target: 'project',
-    params: { id: ID, text: { t: 'str', max: 2000, optional: true }, start: { ...SEC, optional: true }, seconds: { t: 'num', min: 0.1, max: 3600, optional: true }, name: { t: 'str', max: 120, optional: true } },
+    params: {
+      id: ID,
+      text: { t: 'str', max: 2000, optional: true },
+      start: { ...SEC, optional: true },
+      startBy: DELTA(86_400),
+      seconds: { t: 'num', min: 0.1, max: 3600, optional: true },
+      secondsBy: DELTA(3600),
+      name: { t: 'str', max: 120, optional: true }
+    },
     risk: () => 'safe',
     check: (p, a) => {
       const t = arr(p).texts?.find((x) => x.id === a.id)
       if (!t) return 'That text is not there.'
+      if (a.start !== undefined && a.startBy !== undefined) return 'Give either start or startBy, one of them.'
+      if (a.seconds !== undefined && a.secondsBy !== undefined) return 'Give either seconds or secondsBy, one of them.'
       return t.locked ? 'That text is locked.' : null
     },
     apply: (d, a) => {
       const t = arr(d).texts!.find((x) => x.id === a.id)!
+      const facts: string[] = []
       if (a.text !== undefined && t.blocks[0]) t.blocks[0].text = a.text as string
-      if (a.start !== undefined) t.start = a.start as number
-      if (a.seconds !== undefined) t.span = a.seconds as number
+      if (a.start !== undefined || a.startBy !== undefined) {
+        const before = t.start
+        t.start = resolve(a, 'start', 'startBy', before, 0, 86_400)
+        if (t.start !== before) facts.push(`Text start: ${sec1(before)} -> ${sec1(t.start)}`)
+      }
+      if (a.seconds !== undefined || a.secondsBy !== undefined) {
+        const before = t.span ?? 0
+        const after = resolve(a, 'seconds', 'secondsBy', before, 0.1, 3600)
+        t.span = after
+        if (after !== before) facts.push(`Text length: ${sec1(before)} -> ${sec1(after)}`)
+      }
       if (a.name !== undefined) t.name = a.name as string
-      return fx(0, 0, 1, 'Changes 1 text')
+      return { ...fx(0, 0, 1, 'Changes 1 text'), ...(facts.length ? { facts } : {}) }
     }
   },
   {
@@ -440,14 +490,17 @@ const defs: OpDef[] = [
   {
     name: 'audio.setGain',
     destructive: false,
-    description: 'Set the volume (dB) of a music/audio track.',
+    description: 'Set the volume (dB) of a music/audio track: `gain` sets it, `gainBy` raises (positive) or lowers (negative) it by that many dB.',
     target: 'project',
-    params: { id: ID, gain: { t: 'num', min: -60, max: 24 } },
+    params: { id: ID, gain: { t: 'num', min: -60, max: 24, optional: true }, gainBy: DELTA(84) },
     risk: () => 'safe',
-    check: (p, a) => (p.audio.some((t) => t.id === a.id) ? null : 'That track is not there.'),
+    check: (p, a) => (p.audio.some((t) => t.id === a.id) ? exactlyOne(a, 'gain', 'gainBy') : 'That track is not there.'),
     apply: (d, a) => {
-      d.audio.find((t) => t.id === a.id)!.gain = a.gain as number
-      return fx(0, 0, 1, 'Changes a track volume')
+      const track = d.audio.find((t) => t.id === a.id)!
+      const before = track.gain ?? 0
+      const after = resolve(a, 'gain', 'gainBy', before, -60, 24)
+      track.gain = after
+      return { ...fx(0, 0, 1, 'Changes a track volume'), facts: [`Music volume: ${db1(before)} -> ${db1(after)}`] }
     }
   }
 ]

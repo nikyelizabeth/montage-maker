@@ -383,7 +383,7 @@ export function TopBar(p: Props): React.JSX.Element {
         </button>
       )}
       {p.assistantShown && (
-        <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
+        <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" data-fixed aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
           Assistant
         </button>
       )}

@@ -67,10 +67,11 @@ export function systemPrompt(): string {
     'Edits you may put in a batch (name(arguments): meaning; ? = optional):',
     describeToolsTyped(),
     'Reply with one JSON object: {"answer": "<short explanation>", "batch": {"v": 1, "label": "<short name of the change>", "ops": [{"id": "1", "op": "<edit name>", "args": {...}}]}}. Leave out "batch" when no change is needed. A batch changes either the project or the Library, never both. If the app rejects a batch it tells you only a code per operation; correct that and reply again.',
-    'Scene edits (scene.*) work only on scenes marked inserted=... in the data; "scene 1" means the line "scene 1 id=..." and its id is what you pass. Lengths are in seconds: "longer" means the current length plus a few seconds. Positions in the project start at 0 seconds.',
+    'Scene edits (scene.*) work only on scenes marked inserted=... in the data; "scene 1" means the line "scene 1 id=..." and its id is what you pass. Lengths are in seconds. For relative requests ("five seconds longer", "a bit quieter", "start 2 seconds later") never calculate the new value: pass the change itself in the `...By` / `by` argument (negative to shorten or lower); the app does the arithmetic and writes the numbers in its own reply, so keep your answer free of numbers. A bare "longer" means by: 2. Positions in the project start at 0 seconds.',
     'Examples (ids are copied from the data):',
     'Question "how long is scene 1?", data line "scene 1 id=s_ab length=3 s ...": {"answer":"Scene 1 is 3 seconds long."}',
-    'Request "make scene 1 longer", data line "scene 1 id=s_ab length=3 s ... inserted=card": {"answer":"Scene 1 is now 6 seconds long.","batch":{"v":1,"label":"Lengthen scene 1","ops":[{"id":"1","op":"scene.setLength","args":{"id":"s_ab","seconds":6}}]}}',
+    'Request "make scene 1 five seconds longer", data line "scene 1 id=s_ab length=3 s ... inserted=card": {"answer":"Lengthening scene 1.","batch":{"v":1,"label":"Lengthen scene 1","ops":[{"id":"1","op":"scene.setLength","args":{"id":"s_ab","by":5}}]}}',
+    'Request "set scene 1 to 4 seconds", same data line: {"answer":"Setting the length of scene 1.","batch":{"v":1,"label":"Set scene 1 length","ops":[{"id":"1","op":"scene.setLength","args":{"id":"s_ab","seconds":4}}]}}',
     'Request "add a title Hello at the start": {"answer":"Added the title Hello for 3 seconds.","batch":{"v":1,"label":"Add title","ops":[{"id":"1","op":"text.addTitle","args":{"text":"Hello","start":0,"seconds":3}}]}}',
     'Request "remove the last scene", last data line "scene 4 id=s_cd ... inserted=card": {"answer":"Removes scene 4.","batch":{"v":1,"label":"Remove scene 4","ops":[{"id":"1","op":"scene.remove","args":{"id":"s_cd"}}]}}'
   ].join('\n')

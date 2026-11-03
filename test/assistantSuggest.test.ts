@@ -6,7 +6,7 @@ import { produce } from 'immer'
 import { Assistant, systemPrompt } from '../src/main/ai/assistant'
 import { createApprovals } from '../src/main/opsApproval'
 import { FENCE_CLOSE, FENCE_OPEN, buildProjectDigest } from '../src/shared/assistant/digest'
-import { MAX_AUTO_OPS, MAX_REPAIRS, VALIDATION_CODES, findingsOf, isDestructiveOp, mayAutoApply, parseSuggestReply, repairMessage, runSuggestLoop, sanitizeFindings, subsetBatch, type Wire } from '../src/shared/assistant/suggest'
+import { MAX_AUTO_OPS, MAX_REPAIRS, VALIDATION_CODES, findingsOf, isDestructiveOp, mayAutoApply, parseSuggestReply, planFacts, repairMessage, replyFromPlan, runSuggestLoop, sanitizeFindings, subsetBatch, type Wire } from '../src/shared/assistant/suggest'
 import { OPS } from '../src/shared/oplayer/defs'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -252,4 +252,61 @@ test('Wire type: loop treats a doubtful wire batch as a failed plan, not a crash
   })
   assert.equal(r.ok, false)
   assert.equal(repaired, MAX_REPAIRS)
+})
+
+// ---- relative edits and reply text from the plan ----
+
+/** A project whose first scene is an inserted 3 s card; returns it with that scene's id. */
+function withCard(): { p: Project; id: string } {
+  const base = project()
+  const added = produce(base, (d) => applyProjectBatch(d, { v: 1, label: 'x', ops: [{ id: '1', op: 'scene.add', args: { before: 0, duration: 3, color: '#112233' } }] }, ctx))
+  return { p: added, id: (added.arrangement as any).scenes[0].id }
+}
+const lenBatch = (id: string, args: Record<string, unknown>): Batch => ({ v: 1, label: 'Lengthen', ops: [{ id: '1', op: 'scene.setLength', args: { id, ...args } }] })
+
+test('scene.setLength by: resolved in code, clamped, exactly one of seconds/by', () => {
+  const { p, id } = withCard()
+  const apply = (b: Batch) => (produce(p, (d) => applyProjectBatch(d, b, ctx)).arrangement as any).scenes[0].duration
+  assert.equal(plan(p, lenBatch(id, { by: 5 })).ok, true)
+  assert.equal(apply(lenBatch(id, { by: 5 })), 8)
+  assert.equal(apply(lenBatch(id, { by: -1 })), 2)
+  assert.ok(Math.abs(apply(lenBatch(id, { by: -100 })) - 1 / 30) < 1e-9, 'minimum length is one frame')
+  assert.equal(apply(lenBatch(id, { by: 3600 })), 3600, 'maximum length')
+  assert.equal(apply(lenBatch(id, { seconds: 4 })), 4)
+  assert.equal(plan(p, lenBatch(id, {})).ok, false)
+  assert.equal(plan(p, lenBatch(id, { by: 1, seconds: 2 })).ok, false)
+})
+
+test('other relative arguments: audio gain, text start/length', () => {
+  const { p } = withCard()
+  const g = produce(p, (d) => applyProjectBatch(d, { v: 1, label: 'q', ops: [{ id: '1', op: 'audio.setGain', args: { id: 't1', gain: -10 } }, { id: '2', op: 'audio.setGain', args: { id: 't1', gainBy: -3 } }] }, ctx))
+  assert.equal(g.audio[0].gain, -13)
+  const low = produce(g, (d) => applyProjectBatch(d, { v: 1, label: 'q', ops: [{ id: '1', op: 'audio.setGain', args: { id: 't1', gainBy: -80 } }] }, ctx))
+  assert.equal(low.audio[0].gain, -60)
+  assert.equal(plan(p, { v: 1, label: 'q', ops: [{ id: '1', op: 'audio.setGain', args: { id: 't1' } }] }).ok, false)
+  const t = produce(p, (d) => applyProjectBatch(d, { v: 1, label: 't', ops: [{ id: '1', op: 'text.addTitle', args: { text: 'Hi', start: 1, seconds: 2 } }] }, ctx))
+  const tid = (t.arrangement as any).texts[0].id
+  const moved = produce(t, (d) => applyProjectBatch(d, { v: 1, label: 't', ops: [{ id: '1', op: 'text.update', args: { id: tid, startBy: -5, secondsBy: 3 } }] }, ctx))
+  assert.equal((moved.arrangement as any).texts[0].start, 0, 'start clamps at 0')
+  assert.equal((moved.arrangement as any).texts[0].span, 5)
+  assert.equal(plan(t, { v: 1, label: 't', ops: [{ id: '1', op: 'text.update', args: { id: tid, start: 1, startBy: 1 } }] }).ok, false)
+})
+
+test('reply text comes from the plan; model numbers are dropped, number-free prose is kept', () => {
+  const { p, id } = withCard()
+  const pl = plan(p, lenBatch(id, { by: 5 }))
+  assert.ok(pl.ok)
+  assert.deepEqual(planFacts(pl), ['Scene 1: 3.0 s -> 8.0 s', 'Montage length: ' + pl.durationBefore.toFixed(1) + ' s -> ' + pl.durationAfter.toFixed(1) + ' s'])
+  const wrong = replyFromPlan('Scene 1 is now 6 seconds long.', pl)
+  assert.ok(!wrong.includes('6 seconds') && wrong.includes('Scene 1: 3.0 s -> 8.0 s'))
+  const prose = replyFromPlan('Lengthening scene one.', pl)
+  assert.ok(prose.startsWith('Lengthening scene one.\n') && prose.includes('3.0 s -> 8.0 s'))
+  // No facts (e.g. a batch without computed numbers): the model's text stays as it was.
+  assert.equal(replyFromPlan('Done 3', { ...pl, outcomes: [], durationAfter: pl.durationBefore }), 'Done 3')
+})
+
+test('the loop returns the plan-made reply', async () => {
+  const { p, id } = withCard()
+  const r = await runSuggestLoop({ first: async () => ({ ok: true, answer: 'Scene 1 is now 6 seconds long.', batch: lenBatch(id, { by: 5 }) }), repair: async () => ({ ok: false, code: 'x', message: 'x' }), plan: (b) => plan(p, b) })
+  assert.ok(r.ok && r.answer.includes('3.0 s -> 8.0 s') && !r.answer.includes('6 seconds'))
 })

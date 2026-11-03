@@ -239,7 +239,8 @@ export function contextFor(c: Chat, allowProtected: boolean): { role: 'user' | '
   let chars = 0
   for (let i = usable.length - 1; i >= 0 && out.length < MAX_CONTEXT_MESSAGES; i--) {
     const m = usable[i]
-    const content = m.role === 'assistant' ? JSON.stringify({ answer: m.text }) : cleanUntrusted(m.text, 1000)
+    // A change card's text is the app's own before -> after lines; the model gets only the number-free label, so it never copies those lines as its own reply.
+    const content = m.role === 'assistant' ? JSON.stringify({ answer: m.change ? m.change.label : m.text }) : cleanUntrusted(m.text, 1000)
     if (chars + content.length > MAX_CONTEXT_CHARS) break
     chars += content.length
     out.unshift({ role: m.role, content })

@@ -28,6 +28,8 @@ export interface Effect {
   changed: number
   /** Plain-language line; never contains titles or paths of items. */
   note: string
+  /** Exact before -> after facts computed in code ("Scene 1: 3.0 s -> 8.0 s"); the assistant's reply text is built from these. */
+  facts?: string[]
 }
 
 export interface LibFacts {

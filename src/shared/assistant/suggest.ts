@@ -151,6 +151,24 @@ export function parseSuggestReply(content: unknown): SuggestParse {
 
 // ---- the loop: ask, dry-run, ask again with codes (at most MAX_REPAIRS times) -------------------------
 
+/** The facts of a plan, computed in code: each operation's before -> after line, then the montage length when it changed. */
+export function planFacts(plan: Plan): string[] {
+  const out = plan.outcomes.flatMap((o) => o.effect?.facts ?? [])
+  if (plan.target === 'project' && Math.abs(plan.durationAfter - plan.durationBefore) >= 0.05) out.push(`Montage length: ${plan.durationBefore.toFixed(1)} s -> ${plan.durationAfter.toFixed(1)} s`)
+  return out
+}
+
+/**
+ * The confirmation text of a change card. Numbers come from the plan, not from the model: prose the model wrote
+ * is kept only when it has no digits (it may have done the arithmetic wrong); otherwise the plan's facts replace it.
+ */
+export function replyFromPlan(modelAnswer: string, plan: Plan): string {
+  const facts = planFacts(plan)
+  if (!facts.length) return modelAnswer
+  const prose = /\d/.test(modelAnswer) ? '' : modelAnswer.trim()
+  return [prose, ...facts].filter(Boolean).join('\n')
+}
+
 export type Wire = { ok: true; answer: string; batch: unknown | null } | { ok: false; code: string; message: string; repairable?: boolean }
 export interface LoopDeps {
   first(): Promise<Wire>
@@ -173,7 +191,7 @@ export async function runSuggestLoop(d: LoopDeps): Promise<LoopResult> {
       // The wire batch came from main's parser; the planner checks it again, so a doubtful one is just a failed plan.
       const parsed = parseBatch(r.batch)
       const plan = parsed.ok ? d.plan(parsed.batch) : null
-      if (parsed.ok && plan?.ok) return { ok: true, answer: r.answer, batch: parsed.batch, plan, repairs: n }
+      if (parsed.ok && plan?.ok) return { ok: true, answer: replyFromPlan(r.answer, plan), batch: parsed.batch, plan, repairs: n }
       if (n >= MAX_REPAIRS) return { ok: false, message: 'The assistant could not produce a change that works.', repairs: n }
       findings = plan ? findingsOf(plan) : [{ at: 0, code: 'shape', op: null }]
     }
