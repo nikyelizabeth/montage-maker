@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
 import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
+import { parseClock, rangeProblem } from '../../../shared/extract'
 import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
@@ -35,6 +36,9 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
   const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
   const [convert, setConvert] = useState<'mp4' | 'gif' | 'audio'>('mp4')
   const [audio, setAudio] = useState<'m4a' | 'mp3' | 'wav' | 'flac'>('m4a')
+  const [fromText, setFromText] = useState('')
+  const [toText, setToText] = useState('')
+  const [precise, setPrecise] = useState(true)
   const [notice, setNotice] = useState<{ text: string; mode: 'download' | 'convert' } | null>(null)
   const lib = useLibrary()
   const id = tab?.id
@@ -64,7 +68,12 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
   const send = (mode: 'download' | 'convert'): void => {
     const problem = targetProblem(target, lib, false)
     if (problem) return setMsg(problem)
-    const options = { keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null, convert, audio }
+    const from = parseClock(fromText)
+    const to = parseClock(toText)
+    if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
+    const rp = rangeProblem({ from, to })
+    if (rp) return setMsg(rp)
+    const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null, convert, audio }
     void act('mediaPick', { id, ids: live, mode, options }).then((r) => {
       if (r['notice'] === true) return setNotice({ text: r.error ?? '', mode })
       setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
@@ -115,7 +124,7 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
             </button>
           </div>
           <details>
-            <summary>Where the files go{live.length ? '' : ' and conversion'}</summary>
+            <summary>Where the files go, range{live.length ? '' : ' and conversion'}</summary>
             <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
             <label className="muted small">
               Extract &amp; Convert makes{' '}
@@ -133,6 +142,22 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
                 </select>
               )}
             </label>
+            <fieldset className="media-range">
+              <legend className="muted small">Only part of the video or sound (optional)</legend>
+              <div className="row wrap">
+                <label className="muted small">
+                  From <input aria-label="From" size={7} placeholder="0:00" value={fromText} onChange={(e) => setFromText(e.target.value)} />
+                </label>
+                <label className="muted small">
+                  To <input aria-label="To" size={7} placeholder="end" value={toText} onChange={(e) => setToText(e.target.value)} />
+                </label>
+                <select aria-label="Cut mode" value={precise ? 'precise' : 'fast'} onChange={(e) => setPrecise(e.target.value === 'precise')}>
+                  <option value="precise">Precise (re-encodes the cut)</option>
+                  <option value="fast">Fast (no re-encoding, may start a little early)</option>
+                </select>
+              </div>
+              <p className="muted small">Seconds (90) or minutes:seconds (1:30). Applies to every selected video or sound; photos and GIFs are kept whole. For streams only the needed parts are downloaded when the stream says how long they are.</p>
+            </fieldset>
             <p className="muted small">While a result is converted or added to an encrypted Library folder, the downloaded original sits as an ordinary file in a private temporary folder and is removed afterwards.</p>
           </details>
           {notice && (

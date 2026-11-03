@@ -31,7 +31,7 @@ test('html is not media', () => {
 
 test('options are checked', () => {
   const o = parseOptions({ keepFile: false, library: { folderId: 'f1' }, convert: 'gif', audio: 'bogus' }, 'convert')
-  assert.deepEqual(o, { keepFile: false, library: { folderId: 'f1', keepFile: false }, convert: 'gif', audio: 'm4a' })
+  assert.deepEqual(o, { keepFile: false, library: { folderId: 'f1', keepFile: false }, convert: 'gif', audio: 'm4a', from: null, to: null, precise: true })
   assert.equal(parseOptions({ convert: 'gif' }, 'download').convert, null)
   assert.equal(parseOptions('x', 'convert').convert, 'mp4')
 })

@@ -130,6 +130,10 @@ export type FailureCode =
   | 'drm'
   | 'live'
   | 'dash'
+  | 'dash-periods'
+  | 'dash-unsupported'
+  | 'cut-outside'
+  | 'cut-failed'
   | 'hls-invalid'
   | 'hls-nested'
   | 'hls-empty'
@@ -173,7 +177,11 @@ const TEXT: Record<FailureCode, Described> = {
   'no-picture': { text: 'The downloaded file has no picture or sound.', hint: 'Pick a different item on the page.', enhanced: false },
   drm: { text: 'This stream is protected (DRM), so it cannot be saved.', hint: 'Protected streams are never saved, in any mode.', enhanced: false },
   live: { text: 'This looks like a live stream, which cannot be saved as a file.', hint: 'Wait until the broadcast is a finished recording, then load the page again.', enhanced: false },
-  dash: { text: 'This is a DASH stream (.mpd), which is not supported yet.', hint: 'Look for a direct video file or an HLS (.m3u8) stream on the page.', enhanced: false },
+  dash: { text: 'This DASH stream (.mpd) could not be read.', hint: 'Reload the page and pick the stream again. If it keeps failing the manifest is not a standard on-demand one.', enhanced: false },
+  'dash-periods': { text: 'This DASH stream is made of several parts (periods, for example adverts), which are not supported.', hint: 'Look for a direct video file or an HLS (.m3u8) stream on the page.', enhanced: false },
+  'dash-unsupported': { text: 'This DASH stream lists its parts in a way that is not supported.', hint: 'Look for a direct video file or an HLS (.m3u8) stream on the page.', enhanced: false },
+  'cut-outside': { text: 'The From/To range is outside this video or sound.', hint: 'Choose a range inside its length, or clear From and To.', enhanced: false },
+  'cut-failed': { text: 'The chosen range could not be cut out.', hint: 'Try the other cut mode (Precise or Fast), or clear From and To.', enhanced: false },
   'hls-invalid': { text: 'This is not a valid stream playlist.', hint: 'Try again later. If it persists the page may be serving something other than a stream.', enhanced: true },
   'hls-nested': { text: 'The stream playlist is nested too deeply.', hint: 'Enhanced Compatibility follows two more levels.', enhanced: true },
   'hls-empty': { text: 'The stream has no playable version or no parts.', hint: 'Reload the page and pick the stream again.', enhanced: false },

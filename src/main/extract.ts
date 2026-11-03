@@ -23,8 +23,11 @@ import {
   looksLikeHtml,
   opFor,
   parseHls,
+  pickStream,
+  rangeProblem,
+  formatClock,
+  selectRange,
   parseOptions,
-  pickVariant,
   redact,
   resumeStartOk,
   safeBase,
@@ -35,6 +38,7 @@ import {
   type HlsKey,
   type HlsSegment
 } from '../shared/extract'
+import { isMpd, parseMpd } from '../shared/extractDash'
 import { describeFailure, parseCompat, retryDelay, retryable, rulesFor, sniffMedia, statusCode, typeDecision, type Compat, type CompatRules, type FailureCode } from '../shared/extractCompat'
 import type { ExtractProgress, JobSummary, LibraryOutput, UnitStatus } from '../shared/jobs'
 import type { MediaSelection } from '../shared/pageMedia'
@@ -75,6 +79,19 @@ interface Unit {
   /** Resume facts for a stream: the parsed parts and how many are written. */
   segments: HlsSegment[] | null
   segDone: number
+  /** A separate sound track (HLS audio rendition, DASH audio): its parts and progress. */
+  aSegments: HlsSegment[] | null
+  aDone: number
+  aBytes: number
+  /** The From/To range still to cut from what was fetched: seconds into the file and length (null: to the end). */
+  cut: { start: number; length: number | null } | null
+  /** The range as asked for (`cut` is this, moved to where the fetched parts begin). */
+  want: { start: number; length: number | null } | null
+  /** `cut` as it stood when the parts were chosen (restored if the fetched file is lost). */
+  cutInit: { start: number; length: number | null } | null
+  /** Seconds to delay the video / sound input when joining, so a ranged start keeps them in step. */
+  vLag: number
+  aLag: number
   info: ProbeInfo | null
   op: ExtractOp | null
   outputs: string[]
@@ -290,7 +307,11 @@ function changed(force = false): void {
   notifyJobs()
 }
 
-const unitTotal = (u: Unit): number | null => (u.segments ? (u.segDone > 0 ? Math.round((u.bytes / u.segDone) * u.segments.length) : null) : u.total)
+const unitTotal = (u: Unit): number | null => {
+  if (!u.segments) return u.total
+  const done = u.segDone + u.aDone
+  return done > 0 ? Math.round(((u.bytes + u.aBytes) / done) * (u.segments.length + (u.aSegments?.length ?? 0))) : null
+}
 
 // --- Direct files -------------------------------------------------------------------------------------------------------
 
@@ -314,7 +335,8 @@ async function downloadFile(job: XJob, u: Unit, signal: AbortSignal): Promise<'s
   }
   if (/dash\+xml/i.test(ct)) {
     await res.body?.cancel().catch(() => {})
-    throw new Fail('dash')
+    note(u, 'The address is a DASH manifest; reading it as a stream')
+    return 'stream'
   }
   const decision = typeDecision(mime, rules)
   note(u, `Content type: ${mime.slice(0, 80) || 'none'}${decision === 'sniff' ? ' (unusual; checking the first bytes)' : ''}`)
@@ -375,27 +397,88 @@ async function downloadFile(job: XJob, u: Unit, signal: AbortSignal): Promise<'s
   return 'ok'
 }
 
-// --- Streams (HLS) ------------------------------------------------------------------------------------------------------
+// --- Streams (HLS and DASH) ------------------------------------------------------------------------------------------------------
 
-async function loadPlaylist(job: XJob, u: Unit, signal: AbortSignal): Promise<HlsSegment[]> {
+interface Loaded {
+  /** The video (or, for a sound-only stream, the sound) parts. */
+  main: HlsSegment[]
+  /** A separate sound track to join with it. */
+  audio: HlsSegment[] | null
+}
+
+/** One level of reading: HLS (master or media) or a DASH manifest. */
+async function readManifest(job: XJob, u: Unit, url: string, signal: AbortSignal): Promise<string> {
+  const res = await request(job, url, { Accept: '*/*' }, signal, u)
+  return (await readCapped(res, MAX_PLAYLIST_BYTES, signal, rulesOf(job).stallMs)).toString('utf8')
+}
+
+/** A media playlist for a separate sound track (a master here would be a nested level, which is not followed). */
+async function loadAudioPlaylist(job: XJob, u: Unit, url: string, signal: AbortSignal): Promise<HlsSegment[]> {
+  note(u, 'Read the separate sound playlist')
+  const text = await readManifest(job, u, url, signal)
+  const p = parseHls(text, url, rulesOf(job))
+  if (p.type === 'refused') throw new Fail(p.code)
+  if (p.type !== 'media') throw new Fail('hls-nested')
+  return p.segments
+}
+
+async function loadStream(job: XJob, u: Unit, signal: AbortSignal): Promise<Loaded> {
   const rules = rulesOf(job)
   let url = u.url
+  let audioUrl: string | null = null
   for (let depth = 0; depth < rules.hlsDepth; depth++) {
-    note(u, depth === 0 ? 'Read the stream playlist (HLS)' : `Followed the playlist to a nested level (${depth})`)
-    const res = await request(job, url, { Accept: '*/*' }, signal, u)
-    const text = (await readCapped(res, MAX_PLAYLIST_BYTES, signal, rules.stallMs)).toString('utf8')
+    note(u, depth === 0 ? 'Read the stream manifest' : `Followed the playlist to a nested level (${depth})`)
+    const text = await readManifest(job, u, url, signal)
+    if (depth === 0 && isMpd(text)) {
+      const d = parseMpd(text, url)
+      if (d.type === 'refused') throw new Fail(d.code)
+      note(u, `Read a DASH manifest: ${d.video ? 'one video track' : 'no video'}${d.audio ? ' and one sound track' : ''}`)
+      const main = d.video ?? d.audio!
+      return { main: main.segments, audio: d.video && d.audio ? d.audio.segments : null }
+    }
     const p = parseHls(text, url, rules)
     if (p.type === 'refused') throw new Fail(p.code)
     if (p.type === 'media') {
       note(u, `Found ${p.segments.length.toLocaleString()} parts${p.segments.some((s) => s.range) ? ' (byte ranges)' : ''}`)
-      return p.segments
+      const audio = audioUrl ? await loadAudioPlaylist(job, u, audioUrl, signal) : null
+      return { main: p.segments, audio }
     }
-    const next = pickVariant(p.variants)
-    if (!next) throw new Fail('hls-empty')
-    note(u, `Picked the best of ${p.variants.length.toLocaleString()} versions`)
-    url = next
+    const pick = pickStream(p.variants, p.audios)
+    if (!pick) throw new Fail('hls-empty')
+    note(u, `Picked the best of ${p.variants.length.toLocaleString()} versions${pick.audio ? ' and its separate sound track' : ''}`)
+    url = pick.url
+    audioUrl = pick.audio
   }
   throw new Fail('hls-nested')
+}
+
+/** Keeps only the parts that cover From/To (when part lengths are known) and works out where the range starts inside what is fetched. */
+function applyRange(u: Unit, l: Loaded): Loaded {
+  u.cut = u.want
+  u.cutInit = u.want
+  u.vLag = 0
+  u.aLag = 0
+  if (!u.want) return l
+  const from = u.want.start
+  const to = u.want.length === null ? null : from + u.want.length
+  const pick = (s: HlsSegment[]): ReturnType<typeof selectRange> => selectRange(s.map((x) => x.duration), from, to)
+  const rm = pick(l.main)
+  const ra = l.audio ? pick(l.audio) : null
+  if (rm === 'outside' || ra === 'outside') throw new Fail('cut-outside')
+  if (!rm || (l.audio && !ra)) {
+    note(u, 'The stream does not give its part lengths, so all of it is fetched and cut afterwards')
+    return l
+  }
+  const lead = from - Math.min(rm.start, ra ? ra.start : rm.start)
+  note(u, `Fetching only the parts that cover the range (${(rm.end - rm.first).toLocaleString()} of ${l.main.length.toLocaleString()})`)
+  u.cut = { start: lead, length: u.want.length }
+  u.cutInit = u.cut
+  if (ra) {
+    const first = Math.min(rm.start, ra.start)
+    u.vLag = rm.start - first
+    u.aLag = ra.start - first
+  }
+  return { main: l.main.slice(rm.first, rm.end), audio: l.audio && ra ? l.audio.slice(ra.first, ra.end) : null }
 }
 
 const rangeHeader = (r?: { start: number; end: number }): Record<string, string> => (r ? { Range: `bytes=${r.start}-${r.end}` } : {})
@@ -405,65 +488,96 @@ function checkRange(res: Response, r?: { start: number; end: number }): void {
   if (r && res.status !== 206) throw new Fail('range')
 }
 
-async function downloadStream(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
+/** Progress of one track: video uses `segDone`/`bytes`, a separate sound track `aDone`/`aBytes`. */
+interface Prog {
+  done: number
+  bytes: number
+}
+const progOf = (u: Unit, audio: boolean): Prog =>
+  audio
+    ? {
+        get done() { return u.aDone },
+        set done(v) { u.aDone = v },
+        get bytes() { return u.aBytes },
+        set bytes(v) { u.aBytes = v }
+      }
+    : {
+        get done() { return u.segDone },
+        set done(v) { u.segDone = v },
+        get bytes() { return u.bytes },
+        set bytes(v) { u.bytes = v }
+      }
+
+/** Appends the parts of one track to `part` (resuming where it stopped), decrypting as needed. */
+async function fetchTrack(job: XJob, u: Unit, segs: HlsSegment[], part: string, pr: Prog, first: boolean, signal: AbortSignal): Promise<void> {
   const rules = rulesOf(job)
-  if (!u.segments) u.segments = await loadPlaylist(job, u, signal)
-  const segs = u.segments
-  const fmp4 = !!segs[0]?.map
-  if (!u.name) u.name = fileNameFor({ url: u.url, title: job.pageTitle || u.item.title, mime: 'video/mp4', kind: 'video' }).replace(/\.[^.]+$/, '.mp4')
-  if (u.segDone > 0 && (!existsSync(u.part) || (await stat(u.part)).size !== u.bytes)) {
-    u.segDone = 0
-    u.bytes = 0
+  if (pr.done > 0 && (!existsSync(part) || (await stat(part)).size !== pr.bytes)) {
+    pr.done = 0
+    pr.bytes = 0
   }
-  const space = await checkSpace([{ dir: job.staging, bytes: 2 * 1024 ** 3 }])
-  if (space) throw new Fail('space', space)
   const keys = new Map<string, Buffer>()
-  const fh = await open(u.part, u.segDone > 0 ? 'a' : 'w')
+  const fh = await open(part, pr.done > 0 ? 'a' : 'w')
   try {
-    if (u.segDone === 0 && segs[0]?.map) {
+    if (pr.done === 0 && segs[0]?.map) {
       const init = await request(job, segs[0].map, rangeHeader(segs[0].mapRange), signal, u)
       checkRange(init, segs[0].mapRange)
       const b = await readCapped(init, 64 * 1024 * 1024, signal, rules.stallMs)
       await fh.write(b)
-      u.bytes += b.length
+      pr.bytes += b.length
     }
-    for (let i = u.segDone; i < segs.length; i++) {
+    for (let i = pr.done; i < segs.length; i++) {
       const s = segs[i]!
       const res = await request(job, s.url, rangeHeader(s.range), signal, u)
       checkRange(res, s.range)
       let data = await readCapped(res, 512 * 1024 * 1024, signal, rules.stallMs)
-      if (i === 0 && looksLikeHtml(data)) throw new Fail('html')
+      if (i === 0 && first && looksLikeHtml(data)) throw new Fail('html')
       if (s.key) data = await decrypt(job, s.key, s.seq, data, keys, signal, u)
-      if (u.bytes + data.length > MAX_FILE_BYTES) throw new Fail('too-big')
+      if (u.bytes + u.aBytes + data.length > MAX_FILE_BYTES) throw new Fail('too-big')
       await fh.write(data)
-      u.bytes += data.length
-      u.segDone = i + 1
+      pr.bytes += data.length
+      pr.done = i + 1
       changed()
     }
   } finally {
     await fh.close()
   }
-  // Remux the joined parts into an MP4 with FFmpeg, from a local file: no address or cookie reaches the process.
+}
+
+async function downloadStream(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
+  if (!u.segments) {
+    const l = applyRange(u, await loadStream(job, u, signal))
+    u.segments = l.main
+    u.aSegments = l.audio
+  }
+  const segs = u.segments
+  const fmp4 = u.aSegments ? !!u.aSegments[0]?.map && !!segs[0]?.map : !!segs[0]?.map
+  if (!u.name) u.name = fileNameFor({ url: u.url, title: job.pageTitle || u.item.title, mime: 'video/mp4', kind: 'video' }).replace(/\.[^.]+$/, '.mp4')
+  const space = await checkSpace([{ dir: job.staging, bytes: 2 * 1024 ** 3 }])
+  if (space) throw new Fail('space', space)
+  await fetchTrack(job, u, segs, u.part, progOf(u, false), true, signal)
+  const audioPart = `${u.part.replace(/\.part$/, '')}.a.part`
+  if (u.aSegments) await fetchTrack(job, u, u.aSegments, audioPart, progOf(u, true), false, signal)
+  // Join the parts into an MP4 with FFmpeg, from local files: no address or cookie reaches the process.
   u.stage = 'validating'
   changed(true)
-  note(u, 'Joined the parts and repackaged them as MP4 without re-encoding')
+  note(u, u.aSegments ? 'Joined the video and sound parts and repackaged them as MP4 without re-encoding' : 'Joined the parts and repackaged them as MP4 without re-encoding')
   const out = path.join(job.staging, String(u.index), safeBase(path.basename(u.name, '.mp4')) + '.mp4')
   await mkdir(path.dirname(out), { recursive: true })
-  const args = ['-y', '-i', u.part, '-c', 'copy']
-  if (!fmp4) args.push('-bsf:a', 'aac_adtstoasc')
+  const inputs = u.aSegments ? [...(u.vLag > 0 ? ['-itsoffset', u.vLag.toFixed(3)] : []), '-i', u.part, ...(u.aLag > 0 ? ['-itsoffset', u.aLag.toFixed(3)] : []), '-i', audioPart, '-map', '0:v:0?', '-map', '1:a:0'] : ['-i', u.part]
   try {
-    await runFfmpeg([...args, '-movflags', '+faststart', out], { signal })
+    await runFfmpeg(['-y', ...inputs, '-c', 'copy', ...(fmp4 ? [] : ['-bsf:a', 'aac_adtstoasc']), '-movflags', '+faststart', out], { signal })
   } catch (e) {
     if (signal.aborted) throw e
     // The audio filter only applies to AAC in a transport stream; retry plainly.
     try {
-      await runFfmpeg(['-y', '-i', u.part, '-c', 'copy', '-movflags', '+faststart', out], { signal })
+      await runFfmpeg(['-y', ...inputs, '-c', 'copy', '-movflags', '+faststart', out], { signal })
     } catch (e2) {
       if (signal.aborted) throw e2
       throw new Fail('join')
     }
   }
   await rm(u.part, { force: true })
+  await rm(audioPart, { force: true })
   u.staged = out
 }
 
@@ -525,6 +639,43 @@ async function save(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
   }
 }
 
+// --- From/To ------------------------------------------------------------------------------------------------------------
+
+/**
+ * Cuts the chosen range out of the fetched file (a local file, FFmpeg only). Fast: no re-encoding, so the start snaps back to the
+ * previous keyframe for video (sound is cut cleanly). Precise: the video is re-encoded once (near-lossless x264/AAC MP4) so it
+ * starts exactly at From. Photos and GIFs have no range and are kept whole.
+ */
+async function cutRange(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
+  const cut = u.cut
+  if (!cut || !u.info) return
+  if (u.item.kind === 'image' || u.item.kind === 'gif') {
+    u.note = 'Photos and GIFs have no range, so this one is kept whole.'
+    return
+  }
+  if (u.info.duration && cut.start >= u.info.duration - 0.05) throw new Fail('cut-outside')
+  const precise = job.opts.precise && u.info.hasVideo
+  const ext = path.extname(u.staged)
+  const out = path.join(job.staging, String(u.index), 'cut', safeBase(path.basename(u.staged, ext)) + (precise ? '.mp4' : ext))
+  await mkdir(path.dirname(out), { recursive: true })
+  const len = cut.length === null ? [] : ['-t', cut.length.toFixed(3)]
+  const args = precise
+    ? ['-y', '-ss', cut.start.toFixed(3), '-i', u.staged, ...len, '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out]
+    : ['-y', '-ss', cut.start.toFixed(3), '-i', u.staged, ...len, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...(/^.(mp4|m4v|mov|m4a)$/i.test(ext) ? ['-movflags', '+faststart'] : []), out]
+  note(u, `Cut ${formatClock(cut.start)}${cut.length === null ? ' to the end' : ' for ' + formatClock(cut.length)} (${precise ? 'precise' : 'fast'})`)
+  try {
+    await runFfmpeg(args, { signal })
+    u.info = await probeMedia(out, signal)
+  } catch (e) {
+    if (signal.aborted) throw e
+    throw new Fail('cut-failed')
+  }
+  if (!u.info.hasVideo && !u.info.hasAudio) throw new Fail('cut-failed')
+  await rm(u.staged, { force: true })
+  u.staged = out
+  u.cut = null
+}
+
 // --- One item -----------------------------------------------------------------------------------------------------------
 
 async function runUnit(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
@@ -535,8 +686,7 @@ async function runUnit(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
     await slot(signal, async () => {
       if (!u.url) throw new Fail('no-address')
       if (!u.staged) {
-        if (/\.mpd(?:[?#]|$)/i.test(u.url)) throw new Fail('dash')
-        const stream = u.item.kind === 'stream' || u.segments || /\.m3u8(?:[?#]|$)/i.test(u.url)
+        const stream = u.item.kind === 'stream' || u.segments || /\.(?:m3u8|mpd)(?:[?#]|$)/i.test(u.url)
         if (stream || (await downloadFile(job, u, signal)) === 'stream') await downloadStream(job, u, signal)
         else {
           u.staged = path.join(job.staging, String(u.index), u.name)
@@ -555,6 +705,7 @@ async function runUnit(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
       throw new Fail('not-media')
     }
     if (u.item.kind !== 'image' && u.item.kind !== 'gif' && !u.info.hasVideo && !u.info.hasAudio) throw new Fail('no-picture')
+    if (u.cut) await cutRange(job, u, signal)
     const plan = job.opts.convert ? opFor(downloadedKind(u.item.kind), u.staged, job.opts.convert) : null
     if (plan && 'op' in plan) {
       u.op = plan.op
@@ -694,6 +845,11 @@ function resetUnit(u: Unit): void {
   u.total = null
   u.segDone = 0
   u.segments = null
+  u.aSegments = null
+  u.aDone = 0
+  u.aBytes = 0
+  u.cut = u.want
+  u.cutInit = u.want
   u.validator = ''
   u.ranges = false
   u.info = null
@@ -872,6 +1028,7 @@ function browserEvent(e: 'locked' | 'forgot' | 'unlocked'): void {
       for (const u of j.units) {
         u.url = ''
         u.segments = null
+        u.aSegments = null
         if (u.status !== 'done') ((u.status = 'failed'), (u.error = 'Stopped because the app was locked.'))
       }
       for (const c of j.converts) void cancelJob(c)
@@ -889,7 +1046,7 @@ function lockDomains(domains: Set<string>): void {
     j.lockPaused = 'library'
     j.error = 'Paused because the Library folder it saves into was locked. Unlock it, then resume; unfinished files start again.'
     // Staging of that folder is cleared by the lock: partial downloads start over.
-    for (const u of j.units) if (u.status !== 'done') ((u.bytes = 0), (u.segDone = 0), (u.staged = ''))
+    for (const u of j.units) if (u.status !== 'done') ((u.bytes = 0), (u.segDone = 0), (u.aBytes = 0), (u.aDone = 0), (u.cut = u.cutInit), (u.staged = ''))
   }
   changed(true)
 }
@@ -900,7 +1057,7 @@ const STAGE_TEXT: Record<ExtractStage, string> = { waiting: 'Waiting', downloadi
 
 function summarize(j: XJob): JobSummary {
   const done = j.units.filter((u) => u.status === 'done').length
-  const bytes = j.units.reduce((n, u) => n + u.bytes, 0)
+  const bytes = j.units.reduce((n, u) => n + u.bytes + u.aBytes, 0)
   const totals = j.units.map(unitTotal)
   const totalBytes = totals.every((t) => t != null) ? totals.reduce<number>((n, t) => n + (t ?? 0), 0) : null
   const conv = j.converts.map((id) => jobBrief(id)).filter((b): b is NonNullable<typeof b> => !!b)
@@ -908,7 +1065,7 @@ function summarize(j: XJob): JobSummary {
     name: u.name || safeBase(u.item.title || redact(u.item.url)),
     status: (u.status === 'waiting' ? 'running' : u.status === 'paused' ? 'paused' : u.status) as UnitStatus | 'paused',
     stage: STAGE_TEXT[u.stage],
-    bytes: u.bytes,
+    bytes: u.bytes + u.aBytes,
     totalBytes: unitTotal(u),
     note: u.note,
     error: u.error,
@@ -979,6 +1136,9 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
     return { ok: false, error: (e as Error).message }
   }
   if (!opts.keepFile && !opts.library) return { ok: false, error: 'Choose where the files go.' }
+  const problem = rangeProblem(opts)
+  if (problem) return { ok: false, error: problem }
+  const wanted = opts.from !== null || opts.to !== null ? { start: opts.from ?? 0, length: opts.to === null ? null : opts.to - (opts.from ?? 0) } : null
   const id = `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
   const destDir = await hooks.downloadsDir()
   let staging: string
@@ -1003,6 +1163,14 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
     ranges: false,
     segments: null,
     segDone: 0,
+    aSegments: null,
+    aDone: 0,
+    aBytes: 0,
+    cut: wanted,
+    want: wanted,
+    cutInit: wanted,
+    vLag: 0,
+    aLag: 0,
     info: null,
     op: null,
     outputs: [],

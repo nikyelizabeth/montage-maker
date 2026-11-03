@@ -29,6 +29,39 @@ export interface ExtractOptions {
   /** null: keep the original format. */
   convert: ConvertTarget | null
   audio: AudioTarget
+  /** Range in seconds (From/To); null: from the start / to the end. */
+  from: number | null
+  to: number | null
+  /** Precise cut (re-encodes the cut part) or fast (no re-encode; may start a little before From). */
+  precise: boolean
+}
+
+const secs = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1_000_000 ? v : null)
+
+/** "90", "1:30", "1:02:03.5" as seconds; '' is null (not set); anything else is 'bad'. */
+export function parseClock(text: string): number | null | 'bad' {
+  const t = text.trim()
+  if (!t) return null
+  if (!/^\d+(?::\d{1,2}){0,2}(?:\.\d{1,3})?$/.test(t) && !/^\d*\.\d+$/.test(t)) return 'bad'
+  const parts = t.split(':').map(Number)
+  if (parts.length > 1 && parts.slice(1).some((n) => n >= 60)) return 'bad'
+  const v = parts.reduce((a, n) => a * 60 + n, 0)
+  return v <= 1_000_000 ? v : 'bad'
+}
+
+/** Seconds as 1:02 / 1:02:03.5 (for messages). */
+export function formatClock(sec: number): string {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = Math.round((sec - h * 3600 - m * 60) * 10) / 10
+  const ss = (Number.isInteger(s) ? String(s) : s.toFixed(1)).padStart(Number.isInteger(s) ? 2 : 4, '0')
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss
+}
+
+/** A message when the range cannot be used, else null. */
+export function rangeProblem(o: Pick<ExtractOptions, 'from' | 'to'>): string | null {
+  if (o.to !== null && o.to <= (o.from ?? 0)) return 'The end of the range must be after its start.'
+  return null
 }
 
 /** Reads what the sidebar sent (it comes from a renderer, so every field is checked). */
@@ -40,7 +73,8 @@ export function parseOptions(raw: unknown, mode: 'download' | 'convert'): Extrac
   const c = o['convert']
   const convert: ConvertTarget | null = mode === 'convert' ? (c === 'gif' || c === 'audio' ? c : 'mp4') : null
   const a = o['audio']
-  return { keepFile, library, convert, audio: a === 'mp3' || a === 'wav' || a === 'flac' ? a : 'm4a' }
+  const from = secs(o['from'])
+  return { keepFile, library, convert, audio: a === 'mp3' || a === 'wav' || a === 'flac' ? a : 'm4a', from: from === 0 ? null : from, to: secs(o['to']), precise: o['precise'] !== false }
 }
 
 // --- Addresses ---------------------------------------------------------------------------------------------------------
@@ -157,7 +191,7 @@ const MIME_EXT: Record<string, string> = {
   'image/avif': '.avif',
   'image/heic': '.heic'
 }
-const KNOWN_EXT = new Set([...Object.values(MIME_EXT), '.jpeg', '.m3u8'])
+const KNOWN_EXT = new Set([...Object.values(MIME_EXT), '.jpeg', '.m3u8', '.mpd'])
 
 export const isMediaType = (mime: string): boolean => /^(video|audio|image)\//.test(mime) || mime === 'application/octet-stream' || mime === 'binary/octet-stream' || mime === ''
 
@@ -226,13 +260,31 @@ export interface HlsSegment {
   key: HlsKey | null
   /** URL of the fMP4 initialization section in effect, or ''. */
   map: string
+  /** Length in seconds (EXTINF / the manifest); 0 when unknown. */
+  duration: number
   /** The part of the resource this segment is (EXT-X-BYTERANGE), inclusive offsets. */
   range?: { start: number; end: number }
   /** Byte range of the initialization section, if it is one. */
   mapRange?: { start: number; end: number }
 }
+export interface HlsVariant {
+  url: string
+  bandwidth: number
+  height: number
+  /** GROUP-ID of the audio renditions this version uses, or ''. */
+  audio: string
+}
+/** A separate audio rendition (EXT-X-MEDIA TYPE=AUDIO with a URI). */
+export interface HlsAudio {
+  url: string
+  group: string
+  name: string
+  lang: string
+  isDefault: boolean
+  autoselect: boolean
+}
 export type HlsParse =
-  | { type: 'master'; variants: { url: string; bandwidth: number; height: number }[] }
+  | { type: 'master'; variants: HlsVariant[]; audios: HlsAudio[] }
   | { type: 'media'; segments: HlsSegment[] }
   | { type: 'refused'; reason: string; code: FailureCode }
 
@@ -268,15 +320,23 @@ export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules
   if (lines[0] !== '#EXTM3U') return refuse('This is not a valid stream playlist.', 'hls-invalid')
   if (lines.some((l) => l.startsWith('#EXT-X-SESSION-KEY') && !/METHOD=NONE/.test(l))) return refuse('This stream is protected (DRM), so it cannot be saved.', 'drm')
   if (lines.some((l) => l.startsWith('#EXT-X-STREAM-INF'))) {
-    const variants: { url: string; bandwidth: number; height: number }[] = []
+    const variants: HlsVariant[] = []
+    const audios: HlsAudio[] = []
+    for (const l of lines) {
+      if (!l.startsWith('#EXT-X-MEDIA:')) continue
+      const a = attrs(l)
+      if (a['TYPE'] !== 'AUDIO' || !a['URI']) continue // no URI: the sound is already inside the version's own parts
+      const url = ref(a['URI'])
+      if (url && audios.length < 50) audios.push({ url, group: a['GROUP-ID'] ?? '', name: (a['NAME'] ?? '').slice(0, 80), lang: (a['LANGUAGE'] ?? '').slice(0, 20), isDefault: a['DEFAULT'] === 'YES', autoselect: a['AUTOSELECT'] === 'YES' })
+    }
     for (let i = 0; i < lines.length; i++) {
       if (!lines[i]!.startsWith('#EXT-X-STREAM-INF')) continue
       const a = attrs(lines[i]!)
       const next = lines.slice(i + 1).find((l) => l && !l.startsWith('#'))
       const url = next ? ref(next) : ''
-      if (url) variants.push({ url, bandwidth: Number(a['BANDWIDTH']) || 0, height: Number(a['RESOLUTION']?.split('x')[1]) || 0 })
+      if (url) variants.push({ url, bandwidth: Number(a['BANDWIDTH']) || 0, height: Number(a['RESOLUTION']?.split('x')[1]) || 0, audio: a['AUDIO'] ?? '' })
     }
-    return variants.length ? { type: 'master', variants: variants.slice(0, 50) } : refuse('The stream has no playable version.', 'hls-empty')
+    return variants.length ? { type: 'master', variants: variants.slice(0, 50), audios } : refuse('The stream has no playable version.', 'hls-empty')
   }
   if (!lines.includes('#EXT-X-ENDLIST')) return refuse('This looks like a live stream, which cannot be saved as a file.', 'live')
   let seq = 0
@@ -284,6 +344,7 @@ export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules
   let map = ''
   let mapRange: { start: number; end: number } | undefined
   let pending: string | null = null
+  let dur = 0
   const ends = new Map<string, number>()
   const segments: HlsSegment[] = []
   for (const l of lines) {
@@ -305,7 +366,8 @@ export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules
         mapRange = byteRange(a['BYTERANGE'], -1) ?? undefined
         if (!mapRange) return refuse('The stream has an invalid byte range.', 'hls-invalid')
       }
-    } else if (l.startsWith('#EXT-X-BYTERANGE:')) pending = l.slice(l.indexOf(':') + 1)
+    } else if (l.startsWith('#EXTINF:')) dur = Math.max(0, Number(l.slice(8).split(',')[0]) || 0)
+    else if (l.startsWith('#EXT-X-BYTERANGE:')) pending = l.slice(l.indexOf(':') + 1)
     else if (l && !l.startsWith('#')) {
       const url = ref(l)
       if (!url) return refuse('The stream has an invalid segment address.', 'hls-invalid')
@@ -317,7 +379,8 @@ export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules
         ends.set(url, r.end)
         pending = null
       }
-      segments.push({ url, seq: seq + segments.length, key, map, ...(range ? { range } : {}), ...(mapRange && map ? { mapRange } : {}) })
+      segments.push({ url, seq: seq + segments.length, key, map, duration: dur, ...(range ? { range } : {}), ...(mapRange && map ? { mapRange } : {}) })
+      dur = 0
       if (segments.length > MAX_SEGMENTS) return refuse('The stream has too many parts to save.', 'hls-too-many')
     }
   }
@@ -327,6 +390,38 @@ export function parseHls(rawText: string, base: string, rules?: Pick<CompatRules
 /** The best version: the tallest, then the highest bit rate. */
 export const pickVariant = (v: { url: string; bandwidth: number; height: number }[]): string | null =>
   [...v].sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth)[0]?.url ?? null
+
+/** The best version and, if it uses a separate audio group, the audio rendition to fetch with it (the default one, else auto-select, else the first). */
+export function pickStream(variants: HlsVariant[], audios: HlsAudio[]): { url: string; audio: string | null } | null {
+  const url = pickVariant(variants)
+  if (!url) return null
+  const v = variants.find((x) => x.url === url)
+  const group = v?.audio ? audios.filter((a) => a.group === v.audio) : []
+  const a = group.find((x) => x.isDefault) ?? group.find((x) => x.autoselect) ?? group[0]
+  return { url, audio: a?.url ?? null }
+}
+
+/**
+ * Which parts cover the range [from, to] (seconds): index of the first part, end index (exclusive) and the time the first part starts at.
+ * null: part lengths are unknown, so everything is fetched. 'outside': the range starts after the end.
+ */
+export function selectRange(durations: number[], from: number, to: number | null): { first: number; end: number; start: number } | 'outside' | null {
+  if (!durations.length || durations.some((d) => !(d > 0))) return null
+  let t = 0
+  let first = -1
+  let start = 0
+  let end = durations.length
+  for (let i = 0; i < durations.length; i++) {
+    if (first >= 0 && to !== null && t >= to) {
+      end = i
+      break
+    }
+    const next = t + durations[i]!
+    if (first < 0 && next > from) ((first = i), (start = t))
+    t = next
+  }
+  return first < 0 ? 'outside' : { first, end, start }
+}
 
 /** AES-128 IV for a segment: the playlist's, or its sequence number as 16 big-endian bytes. */
 export function segmentIv(key: HlsKey, seq: number): Uint8Array {
