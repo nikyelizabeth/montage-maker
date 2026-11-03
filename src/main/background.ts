@@ -57,6 +57,17 @@ export const initBackground = (d: BackgroundDeps): void => {
   deps = d
 }
 
+// Privacy options of the profile (plan P10): a hidden profile shows no tray and no notifications at all; the
+// "no names" option makes every completion notice neutral.
+let quiet = false
+let neutralAlways = false
+export function setPrivacyMode(m: { quiet: boolean; neutral: boolean }): void {
+  quiet = m.quiet
+  neutralAlways = m.neutral || m.quiet
+  if (quiet) destroyTray()
+}
+const canNotify = (): boolean => !quiet && Notification.isSupported()
+
 /** Set before any window is closed on the way out, so the close handler never blocks a quit. */
 export const markQuitting = (): void => {
   quitting = true
@@ -106,6 +117,7 @@ function destroyTray(): void {
 }
 
 function ensureTray(): boolean {
+  if (quiet) return false
   if (tray && !tray.isDestroyed()) return true
   try {
     const img = trayImage()
@@ -286,7 +298,7 @@ function plainOutput(s: JobSummary): string | null {
 }
 
 function neutralNow(s: JobSummary): boolean {
-  return priv() || D().sectionLocked() || !!s.library?.domain || !!s.projectLocked || s.outputs.some((o) => isProtectedPath(o))
+  return neutralAlways || priv() || D().sectionLocked() || !!s.library?.domain || !!s.projectLocked || s.outputs.some((o) => isProtectedPath(o))
 }
 
 function focused(): boolean {
@@ -302,7 +314,7 @@ function onFinished(s: JobSummary, status: 'done' | 'failed' | 'cancelled'): voi
   } else if (cfg.then !== 'nothing') stretch.then = cfg.then
   if (D().inDecoy() || status === 'cancelled') return
   const neutral = neutralNow(s)
-  if (cfg.notify && (hidden || !focused()) && Notification.isSupported()) {
+  if (cfg.notify && (hidden || !focused()) && canNotify()) {
     const t = doneText(status, s.type, neutral)
     const n = new Notification({ title: t.title, body: t.body, silent: true })
     n.on('click', () => restoreApp(!neutral))
@@ -334,7 +346,7 @@ export function jobsChanged(all: JobSummary[]): void {
     if (d.action !== 'nothing') {
       startCountdown(d.action)
     } else if (d.why) {
-      if (!D().inDecoy() && Notification.isSupported()) new Notification({ title: 'Montage Maker', body: d.why, silent: true }).show()
+      if (!D().inDecoy() && canNotify()) new Notification({ title: 'Montage Maker', body: d.why, silent: true }).show()
       stretch.then = 'nothing'
       armed = 'nothing'
     }
@@ -418,7 +430,7 @@ function cancelCountdown(notifyUser: boolean, why?: string): void {
   armed = 'nothing'
   stretch = freshStretch()
   if (c.win && !c.win.isDestroyed()) c.win.destroy()
-  if (notifyUser && !quitting && !D().inDecoy() && why && Notification.isSupported()) new Notification({ title: 'Montage Maker', body: why, silent: true }).show()
+  if (notifyUser && !quitting && !D().inDecoy() && why && canNotify()) new Notification({ title: 'Montage Maker', body: why, silent: true }).show()
   emitState()
 }
 

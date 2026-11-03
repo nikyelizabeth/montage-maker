@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
+import { PRIVACY_KEYS, PRIVACY_LABELS, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
 
 type Mode =
   | { k: 'list' }
@@ -9,11 +10,23 @@ type Mode =
   | { k: 'remove'; row: ProfileRow }
   | { k: 'delete-self'; row: ProfileRow }
   | { k: 'admin'; row: ProfileRow; on: boolean }
+  | { k: 'privacy' }
+  | { k: 'hide' }
+  | { k: 'add-hidden' }
+  | { k: 'unhide' }
+  | { k: 'delete-hidden' }
+
+const HIDDEN_NOTE =
+  'A hidden profile is not in the list and has no name on disk. It is found only by typing its username and password in the profile picker. This keeps it from a casual look; it does not stop someone who uses this Windows account while it is open, a Windows administrator, or someone who examines the computer closely (the profile’s folder, and the fact that Montage Maker runs, can still be noticed). Different Windows logins are the real separation.'
 
 /** Profile Manager (plan 3.4): add, rename, administrators, remove. Operations that need approval ask for the PIN or password. */
 export function ProfileManagerDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const [rows, setRows] = useState<ProfileRow[] | null>(null)
   const [hasLock, setHasLock] = useState(false)
+  const [isHidden, setIsHidden] = useState(false)
+  const [pv, setPv] = useState<ProfilePrivacyInfo | null>(null)
+  const [password, setPassword] = useState('')
+  const [days, setDays] = useState(7)
   const [mode, setMode] = useState<Mode>({ k: 'list' })
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
@@ -29,6 +42,10 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
     if (!r.available) return onClose()
     setRows(r.rows)
     setHasLock(r.hasLock)
+    setIsHidden(r.hidden === true)
+    const p = await window.api.profiles.privacyGet()
+    setPv(p)
+    if (p.available && p.visibleDays) setDays(p.visibleDays)
   }, [onClose])
   useEffect(() => {
     void reload()
@@ -41,6 +58,7 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
     setParent('')
     setTyped('')
     setAuth('')
+    setPassword('')
     setError(null)
   }
   const done = async (message?: string): Promise<void> => {
@@ -192,11 +210,170 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
         {hasLock && authField}
       </>
     )
+  } else if (mode.k === 'privacy') {
+    const info = pv && pv.available ? pv : null
+    const hiddenNow = info?.options.hidden === true
+    const setOpt = async (key: PrivacyKey, on: boolean): Promise<void> => {
+      setError(null)
+      const r = await window.api.profiles.privacySet(key, on)
+      if (!r.ok) setError(r.error)
+      await reload()
+    }
+    body = (
+      <>
+        <h3>Visibility and privacy</h3>
+        {!hiddenNow && info && (
+          <fieldset className="field">
+            <legend>In the profile list</legend>
+            {(['always', 'for-a-while', 'unlisted'] as const).map((v) => (
+              <label key={v} style={{ display: 'block' }}>
+                <input
+                  type="radio"
+                  name="vis"
+                  checked={(info.visibility ?? 'always') === v}
+                  onChange={async () => {
+                    setError(null)
+                    const r = await window.api.profiles.setVisibility(v, days)
+                    if (!r.ok) setError(r.error)
+                    await reload()
+                  }}
+                />{' '}
+                {v === 'always' ? 'Always shown' : v === 'for-a-while' ? `Shown for ${days} days after I last use it` : info.isAdopted ? 'Hidden from the list (reached by typing my username)' : 'Not shown in the list (reached by typing my username)'}
+              </label>
+            ))}
+            {info.visibility === 'for-a-while' && (
+              <label className="field">
+                <span>Days</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={days}
+                  onChange={(e) => setDays(Math.max(1, Math.min(365, Number(e.target.value) || 7)))}
+                  onBlur={async () => {
+                    const r = await window.api.profiles.setVisibility('for-a-while', days)
+                    if (!r.ok) setError(r.error)
+                  }}
+                />
+              </label>
+            )}
+            {!info.hasUsername && <p className="hint">Set a sign-in name first (Sign-in name…): without one, a profile off the list could not be reached, so it stays listed.</p>}
+          </fieldset>
+        )}
+        <fieldset className="field">
+          <legend>Privacy options{hiddenNow ? ' (a hidden profile keeps all of them on)' : ''}</legend>
+          {PRIVACY_KEYS.map((k) => (
+            <label key={k} style={{ display: 'block' }} title={PRIVACY_LABELS[k].note}>
+              <input type="checkbox" checked={info?.options[k] === true} disabled={!info || hiddenNow} onChange={(e) => void setOpt(k, e.target.checked)} /> {PRIVACY_LABELS[k].title}
+              <span className="hint"> — {PRIVACY_LABELS[k].note}</span>
+            </label>
+          ))}
+        </fieldset>
+        {hiddenNow ? (
+          <button type="button" onClick={() => go({ k: 'unhide' })}>
+            Show this profile in the list again…
+          </button>
+        ) : info?.isAdopted ? (
+          <p className="hint">This profile uses the original data folder, so it cannot be truly hidden; “Hidden from the list” is the strongest option for it.</p>
+        ) : (
+          <button type="button" onClick={() => go({ k: 'hide' })}>
+            Make this profile hidden…
+          </button>
+        )}
+      </>
+    )
+  } else if (mode.k === 'hide') {
+    submitLabel = 'Make hidden'
+    submit = () => run(() => window.api.profiles.makeHidden(username, password, auth), 'This profile is now hidden. It stays open until you sign out; then it is found only by its username and password.')
+    body = (
+      <>
+        <h3>Make this profile hidden</h3>
+        <p>{HIDDEN_NOTE}</p>
+        <p className="hint">Needs a password as your app lock, “Encrypt app files” turned on, and a Library and exports that do not sit in a folder with your name. Nothing is moved for you.</p>
+        <label className="field">
+          <span>Username (3–32 characters)</span>
+          <input value={username} maxLength={32} autoFocus autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Password for finding it (at least 8 characters; there is no way to recover it)</span>
+          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {authField}
+      </>
+    )
+  } else if (mode.k === 'add-hidden') {
+    submitLabel = 'Add hidden profile'
+    submit = () => run(() => window.api.profiles.createHidden({ displayName: name, username, password }, auth), 'Hidden profile added. It is not in the list; sign in to it with its username and password in the picker.')
+    body = (
+      <>
+        <h3>Add a hidden profile</h3>
+        <p>{HIDDEN_NOTE}</p>
+        {!hasLock && <p className="lock-error">Set a PIN or password for your own profile first (Security). Adding a profile needs something to approve it with.</p>}
+        <label className="field">
+          <span>Name (only shown to the profile itself)</span>
+          <input value={name} maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Username (3–32 characters)</span>
+          <input value={username} maxLength={32} autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Password (at least 8 characters; there is no way to recover it)</span>
+          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {authField}
+      </>
+    )
+  } else if (mode.k === 'unhide') {
+    submitLabel = 'Show in the list'
+    submit = () => run(() => window.api.profiles.makeVisible(username, password), 'This profile is listed again.')
+    body = (
+      <>
+        <h3>Show this profile in the list again</h3>
+        <p>Confirm with the username and password that find this profile.</p>
+        <label className="field">
+          <span>Username</span>
+          <input value={username} autoFocus autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Password</span>
+          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+        </label>
+      </>
+    )
+  } else if (mode.k === 'delete-hidden') {
+    submitLabel = 'Delete this profile'
+    submit = async () => {
+      if (busy) return
+      setBusy(true)
+      setError(null)
+      const r = await window.api.profiles.deleteHiddenSelf(username, password)
+      if (!r.ok) {
+        setBusy(false)
+        setError(r.error)
+      }
+    }
+    body = (
+      <>
+        <h3>Delete this hidden profile?</h3>
+        <p>Its projects, Library and settings are deleted from this computer. Confirm with its username and password. Montage Maker closes afterwards.</p>
+        <label className="field">
+          <span>Username</span>
+          <input value={username} autoFocus autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Password</span>
+          <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+        </label>
+      </>
+    )
   } else {
     body = <></>
   }
 
-  const canSubmit = !busy && (mode.k === 'rename' || mode.k === 'username' || mode.k === 'delete-self' || !needAuth || auth !== '')
+  const credsMode = mode.k === 'unhide' || mode.k === 'delete-hidden'
+  const canSubmit =
+    !busy && (credsMode ? username !== '' && password !== '' : mode.k === 'rename' || mode.k === 'username' || mode.k === 'delete-self' || !needAuth || auth !== '')
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
       <form
@@ -248,9 +425,25 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
               ))}
             </ul>
             {rows.find((r) => r.isSelf)?.isAdmin && (
-              <button type="button" onClick={() => go({ k: 'add' })}>
-                Add a profile…
-              </button>
+              <>
+                <button type="button" onClick={() => go({ k: 'add' })}>
+                  Add a profile…
+                </button>{' '}
+                <button type="button" onClick={() => go({ k: 'add-hidden' })}>
+                  Add a hidden profile…
+                </button>
+              </>
+            )}{' '}
+            <button type="button" onClick={() => go({ k: 'privacy' })}>
+              Visibility and privacy…
+            </button>
+            {isHidden && (
+              <>
+                {' '}
+                <button type="button" onClick={() => go({ k: 'delete-hidden' })}>
+                  Delete this profile…
+                </button>
+              </>
             )}
             {note && <p>{note}</p>}
           </>
@@ -262,7 +455,7 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
           <button type="button" disabled={busy} onClick={() => (mode.k === 'list' ? onClose() : go({ k: 'list' }))}>
             {mode.k === 'list' ? 'Close' : 'Cancel'}
           </button>
-          {mode.k !== 'list' && (
+          {mode.k !== 'list' && mode.k !== 'privacy' && (
             <button type="submit" className="primary" disabled={!canSubmit}>
               {submitLabel}
             </button>

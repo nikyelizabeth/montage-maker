@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
+import type { ProfilePrivacyInfo } from '../shared/privacy'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
@@ -292,7 +293,7 @@ const api = {
   },
 
   profiles: {
-    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean }> => ipcRenderer.invoke('profiles:list'),
+    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean }> => ipcRenderer.invoke('profiles:list'),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
       ipcRenderer.invoke('profiles:create', input, auth),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
@@ -300,7 +301,14 @@ const api = {
     setAdmin: (id: string, on: boolean, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAdmin', id, on, auth),
     remove: (id: string, typed: string, auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:remove', id, typed, auth),
     deleteSelf: (auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteSelf', auth),
-    pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, null)
+    pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, null),
+    privacyGet: (): Promise<ProfilePrivacyInfo> => ipcRenderer.invoke('profiles:privacyGet'),
+    privacySet: (key: string, on: boolean): Promise<ProfileOp> => ipcRenderer.invoke('profiles:privacySet', key, on),
+    setVisibility: (visibility: 'always' | 'for-a-while' | 'unlisted', days?: number): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setVisibility', visibility, days),
+    createHidden: (input: { displayName: string; username: string; password: string }, auth: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:createHidden', input, auth),
+    makeHidden: (username: string, password: string, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeHidden', username, password, auth),
+    makeVisible: (username: string, password: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeVisible', username, password),
+    deleteHiddenSelf: (username: string, password: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteHiddenSelf', username, password)
   },
 
   security: {

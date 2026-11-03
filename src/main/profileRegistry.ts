@@ -9,7 +9,7 @@ import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2, type Argon2Spec } from 
 import { tryAcquire, type HeldLock } from './ipcLock'
 import {
   HIDDEN_SLOTS, VISIBLE_SLOTS, RegistryError, checkAvatar, cleanDisplayName, cleanLocation, isHiddenPasswordOk, isProfileId,
-  normalizeUsername, type HiddenEntry, type NewVisible, type VisibleEntry
+  normalizeUsername, normalizeVisibility, type HiddenEntry, type NewVisible, type VisibleEntry
 } from '../shared/profiles'
 
 const MAGIC = Buffer.from('MMPR')
@@ -131,6 +131,16 @@ export class ProfileRegistry {
       if (st && (!state || st.counter > state.counter)) state = st
     }
     return (state?.visible ?? []).filter((e): e is VisibleEntry => !!e).map((e) => ({ ...e }))
+  }
+
+  /** The visible profile with this sign-in name (uniqueness is enforced at creation), or null. Never reveals hidden profiles. */
+  async findVisibleByUsername(username: string): Promise<VisibleEntry | null> {
+    const u = normalizeUsername(username)
+    const { state } = await this.load()
+    if (!u || !state) return null
+    const h = createHash('sha256').update(state.salt).update(u).digest('base64')
+    const e = state.visible.find((o) => o?.usernameHash === h)
+    return e ? { ...e } : null
   }
 
   /** Rewrites the whole file with fresh randomness and no content change. */
@@ -266,7 +276,7 @@ export class ProfileRegistry {
     if (!isProfileId(id)) throw new RegistryError('invalid', 'The profile id is not valid.')
     if (s.visible.some((e) => e?.id === id)) throw new RegistryError('duplicate', 'That profile already exists.')
     const e: VisibleEntry = {
-      id, displayName, location, isAdmin: input.isAdmin === true, visibility: input.visibility === 'for-a-while' ? 'for-a-while' : 'always',
+      id, displayName, location, isAdmin: input.isAdmin === true, visibility: normalizeVisibility(input.visibility),
       lastUsed: Number.isFinite(input.lastUsed) ? (input.lastUsed as number) : Date.now()
     }
     if (e.visibility === 'for-a-while') e.visibleDays = clampDays(input.visibleDays)
@@ -287,8 +297,8 @@ export class ProfileRegistry {
     }
     if (patch['isAdmin'] !== undefined) out.isAdmin = patch['isAdmin'] === true
     if (patch['visibility'] !== undefined) {
-      out.visibility = patch['visibility'] === 'for-a-while' ? 'for-a-while' : 'always'
-      if (out.visibility === 'always') delete out.visibleDays
+      out.visibility = normalizeVisibility(patch['visibility'])
+      if (out.visibility !== 'for-a-while') delete out.visibleDays
       else out.visibleDays = clampDays(patch['visibleDays'] ?? out.visibleDays)
     } else if (patch['visibleDays'] !== undefined && out.visibility === 'for-a-while') out.visibleDays = clampDays(patch['visibleDays'])
     if (patch['lastUsed'] !== undefined && Number.isFinite(patch['lastUsed'])) out.lastUsed = patch['lastUsed'] as number
@@ -364,7 +374,8 @@ export class ProfileRegistry {
       if (!input.id) throw new RegistryError('duplicate', 'That profile already exists.')
     }
     const hash = createHash('sha256').update(s.salt).update(u).digest('base64')
-    if (s.visible.some((e) => e?.usernameHash === hash)) throw new RegistryError('duplicate', 'Choose another username.')
+    // (the visible entry being converted, same id, may carry the same username)
+    if (s.visible.some((e) => e && e.id !== input.id && e.usernameHash === hash)) throw new RegistryError('duplicate', 'Choose another username.')
     if (prep.indexes.some((i) => this.openSlot(s, i, prep.key))) {
       prep.key.fill(0)
       throw new RegistryError('duplicate', 'Choose another username or password.')
@@ -477,7 +488,7 @@ export class ProfileRegistry {
     try {
       const o = JSON.parse(slot.subarray(8, 8 + len).toString('utf8')) as Partial<VisibleEntry>
       if (!isProfileId(o.id) || typeof o.displayName !== 'string' || typeof o.location !== 'string') return null
-      return { ...(o as VisibleEntry), isAdmin: o.isAdmin === true, lastUsed: Number(o.lastUsed) || 0, visibility: o.visibility === 'for-a-while' ? 'for-a-while' : 'always' }
+      return { ...(o as VisibleEntry), isAdmin: o.isAdmin === true, lastUsed: Number(o.lastUsed) || 0, visibility: normalizeVisibility(o.visibility) }
     } catch {
       return null
     }

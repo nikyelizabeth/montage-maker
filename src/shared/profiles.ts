@@ -11,7 +11,9 @@ export const LOCATION_MAX = 400
 export const AVATAR_MAX_BYTES = 24 * 1024
 export const AVATAR_MAX_SIDE = 128
 
-export type Visibility = 'always' | 'for-a-while'
+/** 'unlisted' = never drawn in the picker, reached by typing its username (profile 1's "hide from the list"). */
+export type Visibility = 'always' | 'for-a-while' | 'unlisted'
+export const normalizeVisibility = (v: unknown): Visibility => (v === 'for-a-while' || v === 'unlisted' ? v : 'always')
 
 /** A profile listed in the clear in the registry. */
 export interface VisibleEntry {

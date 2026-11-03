@@ -4,7 +4,9 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ProfileRegistry } from './profileRegistry'
-import { RegistryError, cleanDisplayName, cleanLocation, isProfileId, type VisibleEntry } from '../shared/profiles'
+import { HIDDEN_PASSWORD_MIN, RegistryError, USERNAME_MAX, USERNAME_MIN, cleanDisplayName, cleanLocation, isHiddenPasswordOk, isProfileId, normalizeUsername, normalizeVisibility, type VisibleEntry } from '../shared/profiles'
+import { canBecomeHidden, hiddenPrivacy, type HiddenCheckInput } from '../shared/privacy'
+import { readPrivacy, writePrivacy } from './profilePrivacy'
 import { checkAdminAction, adminLockRequired, confirmMatches, type AdminAction, type ProfileOp, type ProfileRow } from '../shared/profileAdmin'
 import { canCreateProfile, profileLimit } from '../shared/entitlements'
 
@@ -182,6 +184,115 @@ export class ProfileManager {
     if (!folderDeletable(me)) return { ok: true, folderKept: true }
     await this.queue(me.location, me.id)
     return { ok: true, folderKept: false }
+  }
+
+  // ---- visibility and hidden profiles (plan task P10) ----
+
+  /** The place a hidden profile's process finds without the registry: `<registry root>\<id>`. */
+  hiddenFolder(id: string): string {
+    return path.join(this.d.registry.root, id)
+  }
+
+  /** The profile itself chooses how it is listed. Anything but "always" needs a username, or nobody could reach it. */
+  async setVisibility(actorId: string, visibility: unknown, days?: unknown): Promise<OpResult> {
+    const all = await this.view()
+    const me = all.find((p) => p.id === actorId)
+    if (!me) return fail('Your profile is not in the list.')
+    const v = normalizeVisibility(visibility)
+    if (v !== 'always' && !me.usernameHash) return fail('Set a sign-in username first: without one, nobody could reach the profile once it is off the list.')
+    try {
+      await this.d.registry.updateVisible(actorId, { visibility: v, visibleDays: typeof days === 'number' ? days : undefined })
+      return { ok: true }
+    } catch (e) {
+      return fail(msg(e))
+    }
+  }
+
+  /** A new hidden profile: random folder in the default place, slot under username + password. */
+  async createHidden(actorId: string, input: { displayName: unknown; username: unknown; password: unknown }, adminHasLock: boolean): Promise<OpResult<{ id: string }>> {
+    const all = await this.view()
+    const v = this.verdict('create', actorId, null, all)
+    if (!v.ok) return v
+    const lock = adminLockRequired(all.length, adminHasLock)
+    if (!lock.ok) return fail(lock.reason)
+    const limit = canCreateProfile(all.length, (this.d.limit ?? profileLimit)())
+    if (!limit.ok) return fail(limit.reason)
+    const name = cleanDisplayName(input.displayName)
+    if (!name) return fail('Enter a name of 1 to 40 characters.')
+    if (normalizeUsername(input.username) === null) return fail(`The username needs ${USERNAME_MIN} to ${USERNAME_MAX} characters.`)
+    if (!isHiddenPasswordOk(input.password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
+    const id = randomBytes(8).toString('hex')
+    const location = this.hiddenFolder(id)
+    try {
+      await mkdir(location, { recursive: true })
+      await writePrivacy(location, { ...hiddenPrivacy(), hidden: true })
+      const h = await this.d.registry.createHidden(input.username as string, input.password as string, { displayName: name, location, id })
+      h.zero()
+      return { ok: true, id }
+    } catch (e) {
+      await rm(location, { recursive: true, force: true }).catch(() => {})
+      return fail(e instanceof RegistryError && e.code === 'duplicate' ? 'Choose another username or password.' : msg(e))
+    }
+  }
+
+  /** An existing visible profile becomes hidden (needs the checks of canBecomeHidden, done by the caller with live facts). */
+  async makeHidden(actorId: string, username: unknown, password: unknown, facts: Omit<HiddenCheckInput, 'folderIsOwn' | 'folderIsDefaultPlace'>): Promise<OpResult> {
+    const all = await this.view()
+    const me = all.find((p) => p.id === actorId)
+    if (!me) return fail('Your profile is not in the list.')
+    if (me.isAdmin) return fail('An administrator cannot be hidden. Remove the administrator right first (another administrator must remain).')
+    const verdict = canBecomeHidden({
+      ...facts,
+      folderIsOwn: folderDeletable(me),
+      folderIsDefaultPlace: path.resolve(me.location).toLowerCase() === path.resolve(this.hiddenFolder(me.id)).toLowerCase()
+    })
+    if (!verdict.ok) return fail(verdict.reason)
+    if (normalizeUsername(username) === null) return fail(`The username needs ${USERNAME_MIN} to ${USERNAME_MAX} characters.`)
+    if (!isHiddenPasswordOk(password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
+    try {
+      await writePrivacy(me.location, { ...hiddenPrivacy(), hidden: true })
+      const h = await this.d.registry.makeHidden(actorId, username as string, password as string)
+      h.zero()
+      return { ok: true }
+    } catch (e) {
+      await writePrivacy(me.location, { ...(await readPrivacy(me.location)), hidden: false }).catch(() => {})
+      return fail(e instanceof RegistryError && e.code === 'duplicate' ? 'Choose another username or password.' : msg(e))
+    }
+  }
+
+  /** Back to an ordinary listed profile; the options stay on but can now be changed. Needs the slot credentials. */
+  async makeVisible(actorId: string, username: unknown, password: unknown): Promise<OpResult> {
+    const h = typeof username === 'string' && typeof password === 'string' ? await this.d.registry.openHidden(username, password) : null
+    if (!h) return fail('Those credentials do not match this profile.')
+    try {
+      if (h.entry.id !== actorId) return fail('Those credentials do not match this profile.')
+      const folder = h.entry.location
+      await this.d.registry.makeVisible(h)
+      await writePrivacy(folder, { ...(await readPrivacy(folder)), hidden: false }).catch(() => {})
+      return { ok: true }
+    } catch (e) {
+      return fail(msg(e))
+    } finally {
+      h.zero()
+    }
+  }
+
+  /** A hidden profile deletes itself with its own username + password. Its folder is queued like any self-delete. */
+  async deleteHiddenSelf(actorId: string, username: unknown, password: unknown): Promise<OpResult<{ folderKept: boolean }>> {
+    const h = typeof username === 'string' && typeof password === 'string' ? await this.d.registry.openHidden(username, password) : null
+    if (!h) return fail('Those credentials do not match this profile.')
+    try {
+      if (h.entry.id !== actorId) return fail('Those credentials do not match this profile.')
+      const folder = h.entry.location
+      await this.d.registry.removeHidden(h)
+      if (!folderDeletable({ id: actorId, location: folder })) return { ok: true, folderKept: true }
+      await this.queue(folder, actorId)
+      return { ok: true, folderKept: false }
+    } catch (e) {
+      return fail(msg(e))
+    } finally {
+      h.zero()
+    }
   }
 
   private async dropFolder(e: VisibleEntry): Promise<boolean> {

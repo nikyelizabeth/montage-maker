@@ -11,8 +11,11 @@ import {
   jobsChanged,
   markQuitting,
   refreshTray,
-  restoreApp
+  restoreApp,
+  setPrivacyMode
 } from './background'
+import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
+import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -95,12 +98,12 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
-import { getRole, guardPipeName, lockEnabled, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
-import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, receiveHandoff } from './launcher'
+import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
-import { ProfileManager } from './profileManager'
+import { ProfileManager, folderDeletable } from './profileManager'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
@@ -782,6 +785,8 @@ function registerIpc(): void {
   const noManager = { ok: false as const, error: 'Profiles are not set up.' }
   handle('profiles:list', async () => {
     const x = manager()
+    // A hidden profile's manager shows nothing about other profiles.
+    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true }
     return x ? { available: true, rows: await x.m.list(x.me), hasLock: getSecurityState().mode !== 'off' } : { available: false, rows: [], hasLock: false }
   })
   handle('profiles:create', async (_e, input: unknown, auth: unknown) => {
@@ -818,6 +823,83 @@ function registerIpc(): void {
     if (bad) return { ok: false, error: bad }
     return x.m.removeOther(x.me, str(id), typed)
   })
+  // Visibility and privacy (plan P10).
+  const myFolder = (): string => app.getPath('userData')
+  const applyPrivacy = async (): Promise<void> => {
+    const p = await readPrivacy(myFolder())
+    setPrivacyMode({ quiet: p.hidden, neutral: p.noNamesInNotifications })
+  }
+  const markHiddenPossible = async (): Promise<void> => {
+    const dir = pickerUserData(profilesRoot)
+    await writePickerPrefs(dir, { ...(await readPickerPrefs(dir)), hiddenPossible: true, openAutomatically: false }).catch(() => {})
+  }
+  handle('profiles:privacyGet', async () => {
+    if (getRole().kind !== 'profile') return { available: false }
+    const s = getSecurityState()
+    const all = new ProfileRegistry(profilesRoot).peekVisibleSync()
+    const me = all.find((p) => p.id === (getRole() as { folderId: string }).folderId)
+    return { available: true, options: await readPrivacy(myFolder()), lockMode: s.mode, encrypted: s.encrypted, visibility: me?.visibility ?? null, visibleDays: me?.visibleDays ?? 7, hasUsername: !!me?.usernameHash, isAdopted: me ? !folderDeletable(me) : false, listedNow: me ? listedNow(me, Date.now()) : true }
+  })
+  handle('profiles:privacySet', async (_e, key: unknown, on: unknown) => {
+    if (getRole().kind !== 'profile') return noManager
+    const s = getSecurityState()
+    const cur = await readPrivacy(myFolder())
+    const r = changePrivacy(cur, str(key) as PrivacyKey, on === true, { lockMode: s.mode, encrypted: s.encrypted })
+    if (!r.ok) return r
+    await writePrivacy(myFolder(), r.next)
+    await applyPrivacy()
+    return { ok: true as const }
+  })
+  handle('profiles:setVisibility', async (_e, visibility: unknown, days: unknown) => {
+    const x = manager()
+    return x ? x.m.setVisibility(x.me, visibility, days) : noManager
+  })
+  handle('profiles:createHidden', async (_e, input: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
+    // The picker must from now on keep its window available to type a username.
+    if (r.ok) await markHiddenPossible()
+    return r
+  })
+  handle('profiles:makeHidden', async (_e, username: unknown, password: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const s = getSecurityState()
+    const me = (await new ProfileRegistry(profilesRoot).peekVisible()).find((p) => p.id === x.me)
+    const st = await ensureSettings()
+    const inside = !me || dataPathsOk(myFolder(), me.displayName, [st?.libraryDir, st?.outputDir])
+    const r = await x.m.makeHidden(x.me, username, password, { lockMode: s.mode, encrypted: s.encrypted, dataInside: inside })
+    if (r.ok) {
+      await markHiddenPossible()
+      await applyPrivacy()
+    }
+    return r
+  })
+  handle('profiles:makeVisible', async (_e, username: unknown, password: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const r = await x.m.makeVisible(x.me, username, password)
+    if (r.ok) await applyPrivacy()
+    return r
+  })
+  handle('profiles:deleteHiddenSelf', async (_e, username: unknown, password: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const r = await x.m.deleteHiddenSelf(x.me, username, password)
+    if (r.ok) {
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+    }
+    return r
+  })
+  if (getRole().kind === 'profile') void applyPrivacy()
   handle('profiles:deleteSelf', async (_e, auth: unknown) => {
     const x = manager()
     if (!x) return noManager
@@ -862,7 +944,13 @@ function registerIpc(): void {
     return /([0-9A-Z]{4}-){6}[0-9A-Z]{4}/i.exec(text)?.[0] ?? null
   }, true)
   // setPrimary is allowed during the forced reset after a recovery unlock.
-  handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) => setPrimary(str(auth), mode, str(secret)), true)
+  // Privacy options of the profile (plan P10) can forbid a PIN, no lock, or plain app files.
+  const privacyRefusal = async (change: Parameters<typeof securityRefusal>[1]): Promise<{ ok: false; error: string } | null> => {
+    if (getRole().kind !== 'profile') return null
+    const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
+    return bad ? { ok: false, error: bad } : null
+  }
+  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -903,7 +991,7 @@ function registerIpc(): void {
   handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', (_e, auth: string, on: boolean) => setEncrypted(str(auth), !!on))
+  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => (await privacyRefusal({ kind: 'encrypt', on: !!on })) ?? setEncrypted(str(auth), !!on))
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
