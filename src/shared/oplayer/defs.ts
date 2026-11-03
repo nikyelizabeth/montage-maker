@@ -12,6 +12,7 @@ import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
 const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
 const MANY = 20
+const MANY_MOVES = 10
 const SEC = { t: 'num', min: 0, max: 86_400 } as const
 const ID = { t: 'str', max: 120 } as const
 
@@ -438,6 +439,11 @@ const libCheck = (a: Args, ctx: OpsContext): string | null => {
   return null
 }
 const idsOf = (a: Args): string[] => a.ids as string[]
+function folderCheck(id: string | undefined, ctx: OpsContext): string | null {
+  if (!id) return null
+  if (!ctx.folderExists(id)) return 'That folder is not there.'
+  return ctx.folderProtected(id) && !ctx.allowProtected ? 'That folder is protected and this action may not use it.' : null
+}
 type Facts = NonNullable<ReturnType<OpsContext['lib']>>
 function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, string[]][] {
   const m = new Map<string, [T, string[]]>()
@@ -504,10 +510,47 @@ const libDefs: OpDef[] = [
     description: 'File Library items into a folder (omit folderId: top level).',
     target: 'library',
     params: { ids: IDS, folderId: { t: 'str', max: 120, optional: true } },
-    risk: (a) => bigger(idsOf(a).length),
-    libCheck: (a, ctx) => (a.folderId && !ctx.folderExists(a.folderId as string) ? 'That folder is not there.' : libCheck(a, ctx)),
+    // Moving is the Library change that is hardest to notice afterwards, so it asks for review earlier, by distinct items.
+    risk: (a) => (new Set(idsOf(a)).size > MANY_MOVES ? 'review' : 'safe'),
+    libCheck: (a, ctx) => folderCheck(a.folderId as string | undefined, ctx) ?? libCheck(a, ctx),
     toLibrary: (a) => ({ op: 'moveAssets', ids: idsOf(a), folderId: (a.folderId as string) ?? null }),
     inverse: (a, ctx) => group(idsOf(a), ctx, (f) => f.folderId).map(([folderId, ids]) => ({ op: 'moveAssets' as const, ids, folderId }))
+  },
+  {
+    name: 'library.createFolder',
+    description: 'Create an empty Library folder (omit parent: top level).',
+    target: 'library',
+    params: { name: { t: 'str', max: 120 }, parent: { t: 'str', max: 120, optional: true } },
+    risk: () => 'safe',
+    libCheck: (a, ctx) => folderCheck(a.parent as string | undefined, ctx),
+    toLibrary: (a) => ({ op: 'createFolder', name: a.name as string, parent: (a.parent as string) ?? null }),
+    inverse: () => [],
+    undoCreated: (id) => ({ op: 'deleteFolder', id })
+  },
+  {
+    name: 'library.createCollection',
+    description: 'Create a collection holding the given Library items.',
+    target: 'library',
+    params: { name: { t: 'str', max: 120 }, ids: IDS },
+    risk: (a) => bigger(new Set(idsOf(a)).size),
+    libCheck,
+    toLibrary: (a) => ({ op: 'createCollection', name: a.name as string, assetIds: [...new Set(idsOf(a))] }),
+    inverse: () => [],
+    undoCreated: (id) => ({ op: 'deleteCollection', id })
+  },
+  {
+    name: 'library.addToCollection',
+    description: 'Add Library items to an existing collection.',
+    target: 'library',
+    params: { collectionId: { t: 'str', max: 120 }, ids: IDS },
+    risk: (a) => bigger(new Set(idsOf(a)).size),
+    libCheck: (a, ctx) => (ctx.collection(a.collectionId as string) ? libCheck(a, ctx) : 'That collection is not there.'),
+    toLibrary: (a) => ({ op: 'addToCollection', id: a.collectionId as string, assetIds: [...new Set(idsOf(a))] }),
+    inverse: (a, ctx) => {
+      const have = new Set(ctx.collection(a.collectionId as string) ?? [])
+      const fresh = [...new Set(idsOf(a))].filter((i) => !have.has(i))
+      return fresh.length ? [{ op: 'removeFromCollection' as const, id: a.collectionId as string, assetIds: fresh }] : []
+    }
   }
 ]
 

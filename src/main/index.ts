@@ -34,6 +34,7 @@ import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
+import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
@@ -468,6 +469,14 @@ async function ensureSettings(): Promise<AppSettings | null> {
   return settings
 }
 
+/** Whether the assistant may use protected items now: the profile's setting, never locked, never in a decoy. */
+let allowProtectedNow = false
+async function aiAllowsProtected(): Promise<boolean> {
+  allowProtectedNow = !isLocked() && !inDecoy() && (await ensureSettings())?.ai?.allowProtected === true
+  return allowProtectedNow
+}
+const opsApprovals = createApprovals({ policyAllowsProtected: () => allowProtectedNow })
+
 async function sendPendingProject(): Promise<void> {
   if (!pendingProjectArg || isLocked() || !win) return
   const file = pendingProjectArg
@@ -807,6 +816,7 @@ function registerIpc(): void {
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
     const act = signOutAction(runningWork(), choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    opsApprovals.clear()
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
       await shutDown().catch(() => {})
@@ -1179,6 +1189,17 @@ function registerIpc(): void {
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
+  // Approval of assistant/index batches is decided here, not in the window (AI plan O1): single use, bound, expiring.
+  handle('ops:approve', async (_e, binding: unknown) => {
+    if (!binding || typeof binding !== 'object') return null
+    await aiAllowsProtected()
+    return opsApprovals.mint(binding as ApprovalBinding)
+  })
+  handle('ops:redeem', async (_e, token: unknown, binding: unknown) => {
+    await aiAllowsProtected()
+    return !!binding && typeof binding === 'object' && opsApprovals.redeem(token, binding as ApprovalBinding)
+  })
   handle('library:op', async (_e, op: LibraryOp) => {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
@@ -1899,6 +1920,7 @@ app.whenReady().then(async () => {
         closeTextWorker()
         stopPreparation()
         forgetAudit()
+        opsApprovals.clear()
         releasePlayback()
         dropWanted()
         forgetPathHashes()

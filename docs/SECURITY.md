@@ -105,6 +105,10 @@ Different Windows logins remain the real separation, and the app says so.
 - The `models:*` channels give a decoy session and a locked app neutral answers; a lock cancels running downloads. Download progress goes to the editor window only.
 - The downloader accepts only https on exact hosts, checks every redirect hop, and installs a file only if its size and SHA-256 equal the pinned values compiled into the app; an unpinned entry cannot be installed.
 
+## Operation approvals (AI features, in progress)
+- A batch from the assistant or the background index never applies on the window's say-so alone: the main process mints a one-time token bound to the exact plan (operation ids, parameters, project revision), the Library items it names and the Library generation. The token works once, expires after 5 minutes, and is void after any lock, decoy or sign-out. Views and the person's own actions need no token.
+- The assistant may use protected items only when the profile's "protected content visible to the assistant" setting is on; main checks it again when the token is minted and spent. The background index never edits protected items. The Library undo history is kept in the window's memory only and is dropped on lock.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

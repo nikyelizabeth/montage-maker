@@ -22,7 +22,7 @@ export interface AuditEntry {
 }
 
 const OUTCOMES = new Set(['previewed', 'applied', 'refused', 'undone'])
-const SOURCES = new Set(['user', 'view', 'assistant'])
+const SOURCES = new Set(['user', 'view', 'assistant', 'index'])
 const CODES = new Set(['ok', 'invalid', 'unavailable', 'protected', 'locked', 'stale', 'not-approved', 'failed'])
 const count = (v: unknown): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1_000_000 ? v : 0)
 

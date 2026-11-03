@@ -7,7 +7,7 @@ export const OPS_VERSION = 1
 export const MAX_BATCH_OPS = 50
 export const MAX_BATCH_BYTES = 64 * 1024
 
-export type OpSource = 'user' | 'view' | 'assistant'
+export type OpSource = 'user' | 'view' | 'assistant' | 'index'
 export type Risk = 'safe' | 'review'
 
 /** One argument: the single table the validator and the JSON schema both come from. */
@@ -47,6 +47,10 @@ export interface OpsContext {
   mediaItem(assetId: string): MediaItem | null
   lib(assetId: string): LibFacts | null
   folderExists(id: string): boolean
+  /** The folder is protected (or inside a protected area): unusable as a target unless protected items may be used. */
+  folderProtected(id: string): boolean
+  /** Ids of the items in a collection (null: not there or locked). */
+  collection(id: string): string[] | null
 }
 
 export interface OpDef {
@@ -61,6 +65,8 @@ export interface OpDef {
   /** Library operations: the real operation, and what undoes it (computed against the current view). */
   toLibrary?(args: Args): LibraryOp
   inverse?(args: Args, ctx: OpsContext): LibraryOp[]
+  /** Operations that create something: what undoes it, once the new id is known. */
+  undoCreated?(created: string): LibraryOp
   libCheck?(args: Args, ctx: OpsContext): string | null
 }
 

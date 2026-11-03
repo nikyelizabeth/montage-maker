@@ -25,7 +25,7 @@ import {
 import { DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 
 const item = (i: number): MediaItem => ({ id: `m${i}`, path: `C:/lib/${i}.jpg`, name: `${i}`, kind: 'image', naturalDuration: null, width: 1000, height: 800, durationOverride: 2, filter: 'inherit', panels: [], assetId: `a${i}` })
-const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false }
+const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false, folderProtected: () => false, collection: () => null }
 const rename = (id: string, name: string): Batch => ({ v: 1, label: 't', ops: [{ id: 'o0', op: 'scene.rename', args: { id, name } }] })
 
 function project(n = 4, layout = 4): Project {

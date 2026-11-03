@@ -471,7 +471,12 @@ const api = {
   /** Operation layer audit trail (editor only; content-free entries). */
   ops: {
     audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),
-    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList')
+    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList'),
+    /** Main's decision on whether the assistant may use protected items (profile setting `ai.allowProtected`). */
+    policy: (): Promise<{ allowProtected: boolean }> => ipcRenderer.invoke('ops:policy'),
+    /** Single-use approval token for exactly one plan (null: refused). Redeemed once by `redeem`. */
+    approve: (binding: unknown): Promise<string | null> => ipcRenderer.invoke('ops:approve', binding),
+    redeem: (token: string, binding: unknown): Promise<boolean> => ipcRenderer.invoke('ops:redeem', token, binding)
   },
 
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */
