@@ -39,7 +39,7 @@ export function addPanelToScene(sceneId: string, rect: PxRect | null): ScenePane
     store.edit(batch.label, (d) => {
       const generated = !d.arrangement.scenes.find((s) => s.id === sceneId)?.card
       if (generated) addPanel(d as never)
-      addScenePanel(d as never, sceneId, rect)
+      addScenePanel(d as never, sceneId, rect, batch.ops[batch.ops.length - 1].args.keepCurrent === true)
     })
   } else {
     const r = applyProjectOps(batch, 'user')

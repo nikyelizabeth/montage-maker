@@ -74,6 +74,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   // View-only zoom: null = fit the whole picture in the area; a number = scale vs. the output size.
   const view = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
+  const tools = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState<number | null>(null)
   const [avail, setAvail] = useState<Size | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
@@ -99,7 +100,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     const measure = (): void => {
       const own = focus || document.fullscreenElement === w
-      const barH = (bar.current?.offsetHeight ?? 32) + 6
+      const barH = (bar.current?.offsetHeight ?? 32) + (focus || document.fullscreenElement === w ? 0 : (tools.current?.offsetHeight ?? 0) + 6) + 6
       const area = own
         ? { w: v.offsetWidth, h: v.offsetHeight }
         : { w: w.clientWidth, h: Math.max(80, (scroller ? scroller.clientHeight : window.innerHeight) - barH - 40) }
@@ -110,6 +111,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     ro.observe(w)
     ro.observe(v)
     if (bar.current) ro.observe(bar.current)
+    if (tools.current) ro.observe(tools.current)
     if (scroller) ro.observe(scroller)
     window.addEventListener('resize', measure)
     return () => {
@@ -289,6 +291,36 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
 
   return (
     <div className={`preview ${focus ? 'focus' : ''}`} ref={wrap}>
+      <div className="transport preview-tools" role="group" aria-label="Add to the picture" ref={tools}>
+        <button
+          className="icon-btn"
+          aria-pressed={adding}
+          aria-label="Add text"
+          title={adding ? 'Leave Add text (Esc)' : 'Add text: then click the picture for a text box there, or drag to draw its box. It starts at the playhead; type its words straight away.'}
+          onClick={() => setAdding(!adding)}
+        >
+          T+
+        </button>
+        {adding && (
+          <select
+            aria-label="Add text in"
+            title="Where the new text goes: inside the panel you click (cut off at its edges, this scene only), or over the whole picture"
+            value={addScope}
+            onChange={(e) => setAddScope(e.target.value as 'panel' | 'frame')}
+          >
+            <option value="panel">In the panel clicked</option>
+            <option value="frame">Over the whole picture</option>
+          </select>
+        )}
+        <AddPanelButton className="icon-btn" scene={panels.sceneNow()?.id ?? null} compact onAdded={panels.openNew} />
+        <button
+          aria-pressed={drawingPanel}
+          title={drawingPanel ? 'Leave Draw panel (Esc)' : 'Draw panel: drag a rectangle on the picture to make a new panel exactly there, in the scene at the playhead only. It snaps to edges and the grid (Alt: no snapping).'}
+          onClick={() => (drawingPanel ? setDrawingPanel(false) : startDrawing())}
+        >
+          Draw panel
+        </button>
+      </div>
       <div
         className={`preview-view ${panning ? 'panning' : ''}`}
         ref={view}
@@ -372,34 +404,6 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
             </option>
           ))}
         </select>
-        <button
-          className="icon-btn"
-          aria-pressed={adding}
-          aria-label="Add text"
-          title={adding ? 'Leave Add text (Esc)' : 'Add text: then click the picture for a text box there, or drag to draw its box. It starts at the playhead; type its words straight away.'}
-          onClick={() => setAdding(!adding)}
-        >
-          T+
-        </button>
-        {adding && (
-          <select
-            aria-label="Add text in"
-            title="Where the new text goes: inside the panel you click (cut off at its edges, this scene only), or over the whole picture"
-            value={addScope}
-            onChange={(e) => setAddScope(e.target.value as 'panel' | 'frame')}
-          >
-            <option value="panel">In the panel clicked</option>
-            <option value="frame">Over the whole picture</option>
-          </select>
-        )}
-        <AddPanelButton className="icon-btn" scene={panels.sceneNow()?.id ?? null} compact onAdded={panels.openNew} />
-        <button
-          aria-pressed={drawingPanel}
-          title={drawingPanel ? 'Leave Draw panel (Esc)' : 'Draw panel: drag a rectangle on the picture to make a new panel exactly there, in the scene at the playhead only. It snaps to edges and the grid (Alt: no snapping).'}
-          onClick={() => (drawingPanel ? setDrawingPanel(false) : startDrawing())}
-        >
-          Draw panel
-        </button>
         <span className="zoom-ctl" role="group" aria-label="Zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −

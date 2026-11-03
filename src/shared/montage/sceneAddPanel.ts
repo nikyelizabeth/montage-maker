@@ -1,5 +1,6 @@
 import { OPS_VERSION, type Batch } from '../oplayer/types'
 import { MAX_PANELS, type Project } from '../types'
+import { recipeHash } from './generate'
 import { autoPanelRect, editedLayout, rawRects } from './layoutEdit'
 import { parseResolution, type PxRect } from './layouts'
 import type { Arrangement, Scene } from './model'
@@ -48,7 +49,8 @@ export function previewAddRefusal(p: Project, sceneId: unknown): string | null {
 export function sceneAddPanelBatch(p: Project, sceneId: string, rect: PxRect | null): Batch {
   const s = sceneOf(p, sceneId)
   const [W, H] = parseResolution(p.render.resolution)
-  const args: Record<string, unknown> = { id: sceneId, ...(rect ? { x: rect.x / W, y: rect.y / H, w: rect.w / W, h: rect.h / H } : {}) }
+  const fresh = p.arrangement.generatedFrom === recipeHash(p)
+  const args: Record<string, unknown> = { id: sceneId, ...(fresh ? { keepCurrent: true } : {}), ...(rect ? { x: rect.x / W, y: rect.y / H, w: rect.w / W, h: rect.h / H } : {}) }
   const ops = [...(s && !s.card ? [{ id: 'o1', op: 'panel.add', args: {} }] : []), { id: s && !s.card ? 'o2' : 'o1', op: 'scene.addPanel', args }]
   return { v: OPS_VERSION, label: rect ? 'Draw panel' : 'Add panel to scene', ops }
 }
@@ -57,7 +59,7 @@ export function sceneAddPanelBatch(p: Project, sceneId: string, rect: PxRect | n
  * Mutates `p`: appends an empty panel to the scene at `rect` (output pixels; null: a free place or half of the
  * biggest panel). Returns the new panel's recipe number. Check `sceneAddRefusal` first.
  */
-export function addScenePanel(p: Project, sceneId: string, rect: PxRect | null): number {
+export function addScenePanel(p: Project, sceneId: string, rect: PxRect | null, keepCurrent = false): number {
   const a = p.arrangement as unknown as Arrangement
   const s = a.scenes.find((x) => x.id === sceneId)!
   const [W, H] = parseResolution(p.render.resolution)
@@ -67,5 +69,7 @@ export function addScenePanel(p: Project, sceneId: string, rect: PxRect | null):
   s.layout = editedLayout(s.layout, [...placed.rects, placed.added], W, H) as Scene['layout']
   s.panels = [...s.panels, emptyPanel(index)]
   a.edited = true
+  // A deliberate per-scene edit: the arrangement was up to date before this panel, so it still is (no "Library or settings changed").
+  if (keepCurrent) a.generatedFrom = recipeHash(p)
   return index
 }

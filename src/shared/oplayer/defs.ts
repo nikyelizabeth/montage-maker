@@ -373,7 +373,8 @@ const defs: OpDef[] = [
       x: { t: 'num', min: 0, max: 1, optional: true },
       y: { t: 'num', min: 0, max: 1, optional: true },
       w: { t: 'num', min: 0.001, max: 1, optional: true },
-      h: { t: 'num', min: 0.001, max: 1, optional: true }
+      h: { t: 'num', min: 0.001, max: 1, optional: true },
+      keepCurrent: { t: 'bool', optional: true }
     },
     risk: () => 'safe',
     check: (p, a) => {
@@ -386,7 +387,7 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       const [W, H] = parseResolution(d.render.resolution)
       const rect = a.x !== undefined ? { x: Math.round((a.x as number) * W), y: Math.round((a.y as number) * H), w: Math.round((a.w as number) * W), h: Math.round((a.h as number) * H) } : null
-      addScenePanel(d as Project, a.id as string, rect)
+      addScenePanel(d as Project, a.id as string, rect, a.keepCurrent === true)
       return fx(1, 0, 1, 'Adds 1 panel to a scene')
     }
   },

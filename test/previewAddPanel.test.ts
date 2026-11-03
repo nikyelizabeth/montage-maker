@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPatches, produce, type Patch } from 'immer'
-import { generateArrangement } from '../src/shared/montage/generate'
+import { generateArrangement, recipeHash } from '../src/shared/montage/generate'
 import { autoPanelRect, drawnRect, MIN_PANEL, rawRects } from '../src/shared/montage/layoutEdit'
 import { baseOf } from '../src/shared/montage/layoutEdit'
 import { parseResolution, type PxRect } from '../src/shared/montage/layouts'
@@ -85,9 +85,9 @@ test('batch shape: generated scenes add the recipe panel first, the batch is one
   const b = sceneAddPanelBatch(p, id, { x: 480, y: 270, w: 960, h: 540 })
   assert.deepEqual(b.ops.map((o) => o.op), ['panel.add', 'scene.addPanel'])
   assert.equal(b.label, 'Draw panel')
-  assert.deepEqual(b.ops[1].args, { id, x: 0.25, y: 0.25, w: 0.5, h: 0.5 })
+  assert.deepEqual(b.ops[1].args, { id, keepCurrent: true, x: 0.25, y: 0.25, w: 0.5, h: 0.5 })
   const auto = sceneAddPanelBatch(p, id, null)
-  assert.deepEqual(auto.ops[1].args, { id })
+  assert.deepEqual(auto.ops[1].args, { id, keepCurrent: true })
   const plan = planBatch(p, b, 'user', ctx)
   assert.equal(plan.ok, true)
   assert.equal(plan.risk, 'safe')
@@ -121,6 +121,22 @@ test('Add panel on a 2x2 scene: 5 panels, custom layout of that scene only, one 
   assert.equal(next.arrangement.edited, true)
   assert.deepEqual(p, original)
   assert.deepEqual(applyPatches(next, inverse), original)
+})
+
+test('Add panel to a scene does not make the arrangement stale ("Rebuild" banner); an already stale one stays stale', () => {
+  const p = project(4)
+  const id = p.arrangement.scenes[0].id
+  const next = produce(p, (d) => applyProjectBatch(d, sceneAddPanelBatch(p, id, null), ctx))
+  assert.equal(next.arrangement.edited, true)
+  assert.equal(next.arrangement.generatedFrom, recipeHash(next))
+  // Inserted/second panel on the same project keeps it current.
+  const again = produce(next, (d) => applyProjectBatch(d, sceneAddPanelBatch(next, id, null), ctx))
+  assert.equal(again.arrangement.generatedFrom, recipeHash(again))
+  // Stale before (library changed since): still stale, the banner stays honest.
+  const stale = clone(p)
+  stale.arrangement.generatedFrom = 'old'
+  const after = produce(stale, (d) => applyProjectBatch(d, sceneAddPanelBatch(stale, id, null), ctx))
+  assert.notEqual(after.arrangement.generatedFrom, recipeHash(after))
 })
 
 test('Draw panel: the new panel has exactly the drawn rectangle, in output pixels', () => {
