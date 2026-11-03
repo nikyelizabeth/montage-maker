@@ -4,12 +4,12 @@ import type { SemanticInfo } from '../../shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../../shared/vocabulary'
 import { FFMPEG } from '../ffmpeg'
 import { EmbedServiceError } from '../index/embedService'
-import { MAX_FRAMES, frameTimes, meanUnit, modelKey, needsEmbedding, orphanVectorIds, zeroShotTags, type VocabVec } from '../index/semantic'
+import { MAX_FRAMES, QueryCache, frameTimes, meanUnit, modelKey, needsEmbedding, normaliseQuery, orphanVectorIds, rankByMeaning, usableVectors, zeroShotTags, type VocabVec } from '../index/semantic'
 import { localArgs } from '../protectedPaths'
 import { scheduler } from '../scheduler'
 import { indexGuard } from './commit'
 import type { LibraryStore } from './store'
-import { MAX_VECTORS_PER_ITEM, quantise, type VecSet } from './vectors'
+import { MAX_VECTORS_PER_ITEM, quantise, type QVec, type VecSet } from './vectors'
 
 /**
  * Model-based indexing of one Library item (AI plan E2b-1), the phase after Tier 1 analysis in the preparation loop.
@@ -89,6 +89,8 @@ export class Embedder {
   private vocab: { key: string; vecs: VocabVec[] } | null = null
   private readonly d: EmbedderDeps
   private readonly pruned = new WeakSet<VecSet>()
+  private readonly queries = new QueryCache(20)
+  private queriesKey: string | null = null
 
   constructor(deps: EmbedderDeps) {
     this.d = deps
@@ -209,6 +211,48 @@ export class Embedder {
       // Cancelled, locked, or the model is not available: nothing is written; the loop ends this run.
       return 'stopped'
     }
+  }
+
+  /** Forgets remembered query vectors (lock, decoy, profile switch). */
+  dropQueries(): void {
+    this.queries.clear()
+  }
+
+  /**
+   * Item ids ranked by meaning for the search words, best first. Only open (unlocked) areas count; a locked area
+   * has no vectors in memory and is never loaded here. Empty when search by meaning is off or not available.
+   */
+  async search(s: LibraryStore, text: string): Promise<string[]> {
+    const key = this.key()
+    const q = normaliseQuery(text)
+    if (!key || !q || !this.d.enabled()) return []
+    if (this.queriesKey !== key) {
+      this.queries.clear()
+      this.queriesKey = key
+    }
+    let vec = this.queries.get(q)
+    if (!vec) {
+      try {
+        vec = await this.d.api.embedText(promptFor(q))
+      } catch {
+        return []
+      }
+      // Locked or switched while the model worked: remember nothing and answer nothing.
+      if (!this.d.enabled()) return []
+      this.queries.set(q, vec)
+    }
+    const items: { id: string; vecs: QVec[] }[] = []
+    for (const ix of s.openIndexes()) {
+      if (ix.domain && !this.d.isUnlocked(ix.domain)) continue
+      const set = s.vectors(ix.domain)
+      if (!set) continue
+      for (const a of ix.assets) {
+        if (a.missing) continue
+        const vecs = usableVectors(a, key, set)
+        if (vecs?.length) items.push({ id: a.id, vecs })
+      }
+    }
+    return rankByMeaning(vec, items).map((x) => x.id)
   }
 
   /** Writes the vector files of these domains (those still open). Called with the index flush; a lock in between skips. */

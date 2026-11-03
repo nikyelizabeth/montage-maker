@@ -93,6 +93,77 @@ export function refineNearDuplicates(groups: string[][], vectors: ReadonlyMap<st
   return out
 }
 
+/** A text-image cosine below this is noise for CLIP B/32 (matches are about 0.22-0.35, unrelated pairs about 0.10-0.18). */
+export const MIN_SEARCH_COS = 0.2
+/** Only items within this much of the best score are listed, so a weak query does not return the whole Library. */
+export const SEARCH_BAND = 0.08
+export const MAX_SEARCH_RESULTS = 60
+
+/** Cosine of a unit float vector with a quantised one. */
+function cosineQ(query: ArrayLike<number>, v: QVec): number {
+  let d = 0
+  let n = 0
+  for (let i = 0; i < VEC_DIM; i++) {
+    d += query[i] * v.q[i]
+    n += v.q[i] * v.q[i]
+  }
+  return n ? d / Math.sqrt(n) : 0
+}
+
+/**
+ * Items ranked by how well their best vector (mean or a video frame) matches the query vector, best first.
+ * Keeps scores of at least `min` and within `band` of the best, at most `max`. Ties break by id (stable).
+ */
+export function rankByMeaning(
+  query: ArrayLike<number>,
+  items: Iterable<{ id: string; vecs: QVec[] }>,
+  o: { min?: number; band?: number; max?: number } = {}
+): { id: string; score: number }[] {
+  const scored: { id: string; score: number }[] = []
+  for (const it of items) {
+    let best = -1
+    for (const v of it.vecs) best = Math.max(best, cosineQ(query, v))
+    if (best >= (o.min ?? MIN_SEARCH_COS)) scored.push({ id: it.id, score: best })
+  }
+  scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1))
+  const top = scored[0]?.score ?? 0
+  return scored.filter((x) => x.score >= top - (o.band ?? SEARCH_BAND)).slice(0, o.max ?? MAX_SEARCH_RESULTS)
+}
+
+/** The last few query vectors (most recent last). Kept in memory only; the owner drops it on lock, decoy and model change. */
+export class QueryCache {
+  private readonly m = new Map<string, Float32Array>()
+  private readonly cap: number
+  constructor(cap = 20) {
+    this.cap = cap
+  }
+  get(key: string): Float32Array | undefined {
+    const v = this.m.get(key)
+    if (v) {
+      this.m.delete(key)
+      this.m.set(key, v)
+    }
+    return v
+  }
+  set(key: string, v: Float32Array): void {
+    this.m.delete(key)
+    this.m.set(key, v)
+    while (this.m.size > this.cap) this.m.delete(this.m.keys().next().value as string)
+  }
+  clear(): void {
+    this.m.forEach((v) => v.fill(0))
+    this.m.clear()
+  }
+  get size(): number {
+    return this.m.size
+  }
+}
+
+/** Search words normalised for caching and embedding: control characters out, spaces collapsed, lower case, 120 chars. */
+export const normaliseQuery = (t: string): string =>
+  // eslint-disable-next-line no-control-regex
+  t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120)
+
 /** Vector records that no longer belong to anything: no item with that id, or an item that has no embedding record. */
 export function orphanVectorIds(assets: { id: string; analysis?: MediaAnalysis }[], vectors: ReadonlyMap<string, QVec[]>): string[] {
   const live = new Map(assets.map((a) => [a.id, a]))

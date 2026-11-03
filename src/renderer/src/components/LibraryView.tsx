@@ -267,10 +267,37 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   })
 
   const pickerAccept = picker?.accept
-  const list = useMemo(() => {
+  const exact = useMemo(() => {
     const found = queryAssets(lib, query)
     return pickerAccept ? found.filter(pickerAccept) : found
   }, [lib, query, pickerAccept])
+
+  // Search by meaning (AI plan S1): ids ranked by the main process for the same words; shown after the word matches.
+  const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
+  const words = query.words.trim()
+  useEffect(() => {
+    if (words.length < 2) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .similar(words)
+        .then((ids) => !stale && setMeaning({ words, ids: Array.isArray(ids) ? ids : [] }))
+        .catch(() => !stale && setMeaning({ words, ids: [] }))
+    }, 350)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [words, lib.protection.areas])
+  const similar = useMemo(() => {
+    if (meaning.words !== words || !meaning.ids.length) return []
+    const rank = new Map(meaning.ids.map((id, i) => [id, i]))
+    const have = new Set(exact.map((a) => a.id))
+    const found = queryAssets(lib, { ...query, words: '' }).filter((a) => rank.has(a.id) && !have.has(a.id))
+    const ok = pickerAccept ? found.filter(pickerAccept) : found
+    return ok.sort((x, y) => rank.get(x.id)! - rank.get(y.id)!)
+  }, [meaning, words, exact, lib, query, pickerAccept])
+  const list = useMemo(() => (similar.length ? [...exact, ...similar] : exact), [exact, similar])
   const selection = useSelection(list)
 
   // What's on screen first: preparation does the top of the current list before the rest.
@@ -290,13 +317,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const entries = useMemo<Entry[]>(() => {
     const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
     const by = prefs.groupBy
-    if (by === 'none' || (by === 'month' && !dateSort) || place.type === 'recent') return list.map((a) => ({ type: 'asset', id: a.id, a }))
-    const groups = by === 'month' ? groupByMonth(list, query.sort) : groupAssets(list, by, lib.folders)
-    return groups.flatMap((g) => [
-      { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
-      ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
-    ])
-  }, [list, prefs.groupBy, query.sort, place.type, lib.folders])
+    let main: Entry[]
+    if (by === 'none' || (by === 'month' && !dateSort) || place.type === 'recent') main = exact.map((a) => ({ type: 'asset', id: a.id, a }))
+    else {
+      const groups = by === 'month' ? groupByMonth(exact, query.sort) : groupAssets(exact, by, lib.folders)
+      main = groups.flatMap((g) => [
+        { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
+        ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
+      ])
+    }
+    if (!similar.length) return main
+    return [...main, { type: 'head' as const, id: 'head:similar', label: 'Similar items', count: similar.length }, ...similar.map((a) => ({ type: 'asset' as const, id: a.id, a }))]
+  }, [exact, similar, prefs.groupBy, query.sort, place.type, lib.folders])
 
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])

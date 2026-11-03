@@ -377,6 +377,8 @@ const api = {
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
+    /** Item ids ranked by meaning for the search words (empty when search by meaning is not available). */
+    similar: (text: string): Promise<string[]> => ipcRenderer.invoke('library:similar', text),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */

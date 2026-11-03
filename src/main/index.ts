@@ -640,16 +640,15 @@ const embedService = createEmbedService({
 })
 
 /** Model-based indexing phase (plan E2b-1): only at the Smart level, only for a profile that may use the model. */
-setEmbedder(
-  new Embedder({
-    api: embedService,
-    src: assetSrc,
-    isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
-    keyFor: (d) => keyring.keyFor(d, 'area'),
-    model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
-    enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
-  })
-)
+const embedder = new Embedder({
+  api: embedService,
+  src: assetSrc,
+  isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
+  keyFor: (d) => keyring.keyFor(d, 'area'),
+  model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
+  enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
+})
+setEmbedder(embedder)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
@@ -1277,7 +1276,12 @@ function registerIpc(): void {
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
+  // Search by meaning (AI plan S1): ranked item ids for the search words; empty when the model or Smart indexing is off.
+  handle('library:similar', async (_e, text: string) => {
+    const s = await currentLibrary()
+    return s ? embedder.search(s, str(text)) : []
+  })
+  handle('library:prioritize',(_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
   let dupSearch: AbortController | null = null
   handle('library:findDuplicates', async (e, scope: string[] | null) => {
@@ -2042,6 +2046,7 @@ app.whenReady().then(async () => {
     locking: (domains) => {
       models.cancelAll()
       void embedService.stop()
+      embedder.dropQueries()
       broadcast('library:locked', domains)
       closeViews()
     },
