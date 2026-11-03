@@ -21,6 +21,8 @@ export interface ModelManagerDeps {
   /** Test seams passed on to the downloader. */
   downloadOpts?: Pick<DownloadOptions, 'policy' | 'freeBytes' | 'idleMs' | 'retryDelayMs' | 'maxAttempts'>
   freeBytes?: (dir: string) => Promise<number>
+  /** Called before a model folder is deleted. */
+  beforeRemove?: () => Promise<void>
 }
 
 const totalSize = (e: ModelEntry): number => e.files.reduce((n, f) => n + f.size, 0)
@@ -149,6 +151,7 @@ export class ModelManager {
     if (!e) return { ok: false, error: 'Unknown model.' }
     if (this.active.has(e.id)) return { ok: false, error: 'Cancel the download first.' }
     try {
+      await this.d.beforeRemove?.() // stop the server and helper that may hold the files open (Z1)
       await rm(path.join(this.d.root, e.id), { recursive: true, force: true })
       this.d.onEvent?.('model-removed')
       return { ok: true }

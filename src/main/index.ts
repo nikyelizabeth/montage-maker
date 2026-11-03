@@ -647,6 +647,10 @@ const models = new ModelManager({
   caps: modelCapabilities,
   blocked: () => inDecoy() || isLocked(),
   onEvent: (kind) => logSecurityEvent(kind),
+  beforeRemove: async () => {
+    await llama.stop().catch(() => {})
+    await embedService.stop().catch(() => {})
+  },
   onProgress: (p: ModelsProgress) => {
     if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
   }
@@ -2442,6 +2446,7 @@ function shutDown(): Promise<void> {
     cancelBenchmark()
     sampling?.abort()
     closeTextWorker()
+    stopAiForLock() // downloads, online request, conversation and chats too (Z1)
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())

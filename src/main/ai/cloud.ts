@@ -7,6 +7,8 @@
 
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { writeAtomic } from '../atomic'
+import { readCapped } from './assistant'
 import { dataDir, sealText, sealerAvailable, unsealText } from '../platform'
 import {
   CLOUD_ADAPTERS, MAX_CLOUD_QUESTION, buildCloudMessages, cleanApiKey, cleanCloudAnswer, cleanCloudConfig, destinationHost, outgoingText,
@@ -43,7 +45,7 @@ export async function saveCloudKey(configIn: unknown, keyIn: unknown): Promise<{
   const key = cleanApiKey(keyIn)
   if (!key) return { ok: false, error: 'That does not look like an API key.' }
   if (!sealerAvailable()) return { ok: false, error: 'Windows data protection is not available, so the key cannot be saved safely.' }
-  await fs.writeFile(file(), sealText(JSON.stringify({ v: 1, config, key } satisfies Stored)))
+  await writeAtomic(file(), sealText(JSON.stringify({ v: 1, config, key } satisfies Stored)))
   return { ok: true }
 }
 
@@ -85,11 +87,21 @@ export class CloudClient {
   }
 
   async ask(question: unknown, digest: unknown): Promise<CloudAskResult> {
+    // `busy` is taken before the first await so two quick asks cannot both pass (Z1).
+    if (this.busy) return { ok: false, code: 'busy', message: 'Still answering the last question.' }
+    this.busy = true
+    try {
+      return await this.run(question, digest)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  private async run(question: unknown, digest: unknown): Promise<CloudAskResult> {
     const no = (code: Extract<CloudAskResult, { ok: false }>['code'], message: string): CloudAskResult => ({ ok: false, code, message })
     if (!(await this.d.usable())) return no('unavailable', 'The assistant is not available.')
     if (!(await this.d.enabled())) return no('disabled', 'The online assistant is switched off.')
     if (await this.d.allowsProtected()) return no('protected', 'The online assistant is not available while the assistant may see protected content.')
-    if (this.busy) return no('busy', 'Still answering the last question.')
     if (typeof question === 'string' && question.length > MAX_CLOUD_QUESTION * 2) return no('empty', 'That question is too long.')
     const stored = await readStored()
     if (!stored) return no('nokey', 'Add the provider key first.')
@@ -98,7 +110,6 @@ export class CloudClient {
     const adapter = CLOUD_ADAPTERS[stored.config.provider]
     const req = adapter.build(stored.config, messages)
 
-    this.busy = true
     const ac = new AbortController()
     this.abort = ac
     const timer = setTimeout(() => ac.abort(), this.d.timeoutMs ?? CLOUD_TIMEOUT_MS)
@@ -124,14 +135,14 @@ export class CloudClient {
       if (!res.ok) return no('server', 'The online assistant could not answer that.')
       const len = Number(res.headers.get('content-length') ?? 0)
       if (len > CLOUD_MAX_RESPONSE) return no('format', 'The online assistant gave an oversized reply.')
-      let text: string
+      let text: string | null
       try {
-        text = await res.text()
+        text = await readCapped(res, CLOUD_MAX_RESPONSE) // capped while reading, not after (Z1)
       } catch {
         return no('server', 'The online assistant did not answer.')
       }
       if (ac.signal.aborted) return no('unavailable', 'The assistant is not available.')
-      if (text.length > CLOUD_MAX_RESPONSE) return no('format', 'The online assistant gave an oversized reply.')
+      if (text === null || text.length > CLOUD_MAX_RESPONSE) return no('format', 'The online assistant gave an oversized reply.')
       let json: unknown
       try {
         json = JSON.parse(text)
@@ -142,7 +153,6 @@ export class CloudClient {
       return answer ? { ok: true, answer } : no('format', 'The online assistant gave a reply that could not be read.')
     } finally {
       clearTimeout(timer)
-      this.busy = false
       if (this.abort === ac) this.abort = null
     }
   }

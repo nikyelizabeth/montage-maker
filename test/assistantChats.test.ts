@@ -221,6 +221,44 @@ test('guest and decoy: no io means memory only; nothing reaches disk and reset f
   assert.equal((await s.list()).length, 0, 'wiped with the session')
 })
 
+test('Z1: parallel appends keep both; a reset during a slow write leaves memory empty', async () => {
+  const io = memIo()
+  const slow: ChatIo = { ...io, write: async (f) => (await new Promise((r) => setTimeout(r, 20)), io.write(f)) }
+  let n = 0
+  const s = new ChatStore({ io: () => slow, newId: () => ID(++n), now: () => 1000 + n })
+  const id = await s.create()
+  await Promise.all([s.append(id, { user: 'first', assistant: 'a1' }), s.append(id, { user: 'second', assistant: 'a2' })])
+  assert.equal((await s.get(id))!.messages.length, 4, 'neither update was lost')
+  const pending = s.append(id, { user: 'third', assistant: 'a3' })
+  await new Promise((r) => setTimeout(r, 5))
+  s.reset() // a lock while the write is in flight
+  await pending
+  const peek = new ChatStore({ io: () => null })
+  assert.equal((await peek.list()).length, 0)
+  // the cache of `s` was not refilled by the finished write: the next read goes to the io again
+  let reads = 0
+  const counting: ChatIo = { ...io, read: async () => (reads++, io.read()) }
+  const t = new ChatStore({ io: () => counting })
+  await t.list()
+  t.reset()
+  await t.list()
+  assert.equal(reads, 2)
+})
+
+test('Z1: a plain-sealed chat file is removed once encryption is on', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mm-chats-z1-'))
+  try {
+    const file = path.join(dir, 'assistant-chats.bin')
+    const plain = new ChatStore({ io: () => fileIo({ file, key: () => null, encrypted: () => false }) })
+    await plain.append(await plain.create(), { user: 'old plain question', assistant: 'x' })
+    const enc = fileIo({ file, key: () => Buffer.alloc(32, 3), encrypted: () => true })
+    assert.equal(await enc.read(), null)
+    await assert.rejects(() => readFile(file), 'the plaintext file is gone')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 // ---- the model call: earlier turns of the chat are sent, project data is not part of them ----
 
 test('suggest sends the chat history as earlier turns, once, and the batch comes back with the answer', async () => {

@@ -61,7 +61,11 @@ export function fileIo(d: FileIoDeps): ChatIo {
         }
       }
       // A plain-sealed file read while the app is encrypted is an old or foreign file: not used.
-      if (d.encrypted()) return null
+      // It is removed so plaintext chats do not stay on disk once encryption is on (Z1).
+      if (d.encrypted()) {
+        await rm(d.file, { force: true }).catch(() => undefined)
+        return null
+      }
       return unsealJson<unknown>(buf)
     },
     async write(f) {
@@ -96,23 +100,38 @@ export class ChatStore {
   /** Forgets what is held in memory (lock, decoy, profile switch). Disk is untouched. */
   reset(): void {
     this.cache = null
+    this.gen++
+  }
+
+  /** Bumped by reset(): a write that finishes after a lock must not put its data back in memory (Z1). */
+  private gen = 0
+  private tail: Promise<unknown> = Promise.resolve()
+
+  /** Changes run one at a time, so two quick appends cannot overwrite each other (Z1). */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(fn, fn)
+    this.tail = run.catch(() => undefined)
+    return run
   }
 
   private async load(): Promise<ChatsFile> {
     if (this.cache) return this.cache
     const io = this.d.io()
+    const gen = this.gen
     const raw = io ? await io.read() : null
-    this.cache = raw ? parseChatsFile(raw, (this.d.now ?? Date.now)()) : emptyChats()
-    return this.cache
+    const loaded = raw ? parseChatsFile(raw, (this.d.now ?? Date.now)()) : emptyChats()
+    if (gen === this.gen) this.cache = loaded
+    return loaded
   }
 
   private async commit(next: ChatsFile): Promise<void> {
     const io = this.d.io()
+    const gen = this.gen
     if (io) {
       if (next.chats.length === 0) await io.remove()
       else await io.write(next)
     }
-    this.cache = next
+    if (gen === this.gen) this.cache = next
   }
 
   async list(query?: string): Promise<ChatSummary[]> {
@@ -124,32 +143,44 @@ export class ChatStore {
     return (await this.load()).chats.find((c) => c.id === id) ?? null
   }
 
-  async create(project?: unknown): Promise<string> {
-    const id = (this.d.newId ?? ((): string => randomBytes(8).toString('hex')))()
-    await this.commit(createChat(await this.load(), id, (this.d.now ?? Date.now)(), project))
-    return id
+  create(project?: unknown): Promise<string> {
+    return this.exclusive(async () => {
+      const id = (this.d.newId ?? ((): string => randomBytes(8).toString('hex')))()
+      await this.commit(createChat(await this.load(), id, (this.d.now ?? Date.now)(), project))
+      return id
+    })
   }
 
-  async rename(id: unknown, title: unknown): Promise<void> {
-    if (typeof id === 'string') await this.commit(renameChat(await this.load(), id, title))
+  rename(id: unknown, title: unknown): Promise<void> {
+    return this.exclusive(async () => {
+      if (typeof id === 'string') await this.commit(renameChat(await this.load(), id, title))
+    })
   }
 
-  async remove(id: unknown): Promise<void> {
-    if (typeof id === 'string') await this.commit(deleteChat(await this.load(), id))
+  remove(id: unknown): Promise<void> {
+    return this.exclusive(async () => {
+      if (typeof id === 'string') await this.commit(deleteChat(await this.load(), id))
+    })
   }
 
   /** Stores one question and its answer. Returns the new messages' ids, or null when the chat is gone. */
-  async append(id: unknown, ex: Exchange): Promise<{ user: number; assistant: number } | null> {
-    if (typeof id !== 'string') return null
-    const before = await this.get(id)
-    if (!before) return null
-    await this.commit(appendExchange(await this.load(), id, ex, (this.d.now ?? Date.now)()))
-    const after = await this.get(id)
-    if (!after || after.nextId === before.nextId) return null
-    return { user: before.nextId, assistant: before.nextId + 1 }
+  append(id: unknown, ex: Exchange): Promise<{ user: number; assistant: number } | null> {
+    return this.exclusive(async () => {
+      if (typeof id !== 'string') return null
+      const cur = await this.load()
+      const before = cur.chats.find((c) => c.id === id)
+      if (!before) return null
+      const next = appendExchange(cur, id, ex, (this.d.now ?? Date.now)())
+      await this.commit(next)
+      const after = next.chats.find((c) => c.id === id)
+      if (!after || after.nextId === before.nextId) return null
+      return { user: before.nextId, assistant: before.nextId + 1 }
+    })
   }
 
-  async setChange(id: unknown, msgId: unknown, status: unknown): Promise<void> {
-    if (typeof id === 'string' && typeof msgId === 'number') await this.commit(setChangeStatus(await this.load(), id, msgId, status))
+  setChange(id: unknown, msgId: unknown, status: unknown): Promise<void> {
+    return this.exclusive(async () => {
+      if (typeof id === 'string' && typeof msgId === 'number') await this.commit(setChangeStatus(await this.load(), id, msgId, status))
+    })
   }
 }

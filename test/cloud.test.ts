@@ -84,6 +84,40 @@ test('consent shows the exact outgoing text; Send posts it with the key, and the
   f.close()
 })
 
+test('Z1: two quick asks: the second is busy, only one dialog opens', async () => {
+  let dialogs = 0
+  let release: (v: boolean) => void = () => {}
+  const { c } = mk({ consent: () => (dialogs++, new Promise<boolean>((r) => (release = r))) })
+  await saveCloudKey({ provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1', model: 'gpt-x' }, KEY)
+  const first = c.ask('one', undefined)
+  const second = await c.ask('two', undefined)
+  assert.equal(second.ok, false)
+  assert.equal(!second.ok && second.code, 'busy')
+  await new Promise((r) => setTimeout(r, 20))
+  release(false)
+  await first
+  assert.equal(dialogs, 1)
+  await removeCloudKey()
+})
+
+test('Z1: a reply without Content-Length is cut off at the cap while reading', async () => {
+  await saveCloudKey({ provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1', model: 'gpt-x' }, KEY)
+  let pulled = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(ctl) {
+      pulled++
+      ctl.enqueue(new Uint8Array(100 * 1024).fill(97))
+      if (pulled > 50) ctl.close()
+    }
+  })
+  const { c } = mk({ fetch: (async () => new Response(body, { status: 200 })) as typeof fetch })
+  const r = await c.ask('hello', undefined)
+  assert.equal(r.ok, false)
+  assert.equal(!r.ok && r.code, 'format')
+  assert.ok(pulled < 10, `stopped reading early (pulled ${pulled})`)
+  await removeCloudKey()
+})
+
 test('Cancel sends nothing', async () => {
   const f = await fake(() => ({}))
   await saveCloudKey({ provider: 'openai-compatible', baseUrl: f.url, model: 'm1' }, KEY)

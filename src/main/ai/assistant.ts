@@ -92,7 +92,7 @@ export function askSystemPrompt(): string {
 
 const strip = (s: string): string => cleanUntrusted(s, MAX_QUESTION_CHARS)
 
-async function readCapped(res: Response, max: number): Promise<string | null> {
+export async function readCapped(res: Response, max: number): Promise<string | null> {
   const len = Number(res.headers.get('content-length') ?? 0)
   if (len > max) return null
   if (!res.body) return ''

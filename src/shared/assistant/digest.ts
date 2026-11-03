@@ -64,7 +64,7 @@ export function buildProjectDigest(project: Project, opts: DigestOptions = {}): 
   lines.push('scenes:')
   arr.scenes.slice(0, MAX_SCENES).forEach((s, i) => {
     const label = s.name ? ` name="${cleanUntrusted(s.name)}"` : ''
-    lines.push(`- scene ${i + 1} id=${cleanUntrusted(s.id, 60)} length=${sec(s.duration)} s panels=${s.panels.length}${s.card ? ` inserted=${s.card.template ?? 'card'}` : ''}${label}`)
+    lines.push(`- scene ${i + 1} id=${cleanUntrusted(s.id, 60)} length=${sec(s.duration)} s panels=${s.panels.length}${s.card ? ` inserted=${cleanUntrusted(String(s.card.template ?? 'card'), 40)}` : ''}${label}`)
     for (const p of s.panels.slice(0, MAX_PANELS)) {
       lines.push(`  - panel id=${cleanUntrusted(p.id, 60)} length=${sec(p.length)} s clips=${p.clips.length}${p.mirrorOf != null ? ' mirror' : ''}`)
       let shown = 0
