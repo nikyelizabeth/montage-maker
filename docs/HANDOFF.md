@@ -3,6 +3,7 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md); security model: [SECURITY.md](SECURITY.md).
 
 ## Where things are
+- 1.4.1 prepared; an automatic release follows. Notes: [RELEASE-1.4.1.md](RELEASE-1.4.1.md).
 - 1.4.0 prepared; an automatic release follows. Notes: [RELEASE-1.4.0.md](RELEASE-1.4.0.md).
 - 1.3.2 prepared; an automatic release follows. Notes: [RELEASE-1.3.2.md](RELEASE-1.3.2.md).
 - **1.3.1 prepared** (version bumped, notes written in [RELEASE-1.3.1.md](RELEASE-1.3.1.md)); an automatic release (planner-run) follows.
