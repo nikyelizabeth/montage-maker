@@ -24,6 +24,7 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   // The chats:* channels are not listed: a decoy session is refused them (default deny), and the panel is unavailable anyway.
   'assistant:suggest': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
   'assistant:repair': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:guidedStyle': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
   'assistant:finish': () => undefined,
   'assistant:cancel': () => undefined,
   'assistant:clear': () => undefined

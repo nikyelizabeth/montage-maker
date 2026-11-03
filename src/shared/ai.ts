@@ -105,5 +105,8 @@ export const NEUTRAL_ASSISTANT_ASK: AssistantAskResult = { ok: false, code: 'una
 /** Suggest/Edit reply (L4a): the answer and an optional batch (`shared/oplayer` Batch) for the editor to dry-run. */
 export type AssistantSuggestResult = { ok: true; answer: string; batch: unknown | null; repairs: number } | { ok: false; code: string; message: string; repairable?: boolean }
 
+/** The model's style choices for guided creation (already clamped and cleaned in main); `style` is a `MontageStyle`. */
+export type AssistantGuidedResult = { ok: true; style: import('./assistant/montagePlan').MontageStyle; targetSeconds: number | null; onlyTags: string[] } | { ok: false; code: string; message: string }
+
 export const NEUTRAL_MODELS_STATUS: ModelsStatus = { available: false, canManage: false, models: [], freeBytes: null }
 export const NEUTRAL_MODELS_RESULT: ModelsResult = { ok: false, error: 'Models are not available.' }

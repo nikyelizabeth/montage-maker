@@ -154,14 +154,14 @@ function gate(raw: unknown, source: OpSource, approved?: Proof): { plan: Plan; b
 const isResult = (g: ReturnType<typeof gate>): g is OpsResult => 'ok' in g
 
 /** Applies a project batch as exactly one undo step. Synchronous, so a lock cannot slip in between check and edit. */
-export function applyProjectOps(raw: unknown, source: OpSource, approved?: Proof): OpsResult {
+export function applyProjectOps(raw: unknown, source: OpSource, approved?: Proof, group?: string): OpsResult {
   const g = gate(raw, source, approved)
   if (isResult(g)) return g
   if (g.plan.target !== 'project') return refuse(source, g.plan, raw, 'invalid', 'Not a project batch.')
   const ctx = opsContext(source)
   try {
-    // No coalesce key: an operation batch never merges with other edits.
-    store.edit(g.batch.label, (d) => applyProjectBatch(d, g.batch, ctx), {})
+    // No coalesce key: an operation batch never merges with other edits. Only the parts of one guided plan share a unique `group`, so they undo together.
+    store.edit(g.batch.label, (d) => applyProjectBatch(d, g.batch, ctx), group ? { coalesce: group, sticky: true } : {})
   } catch (e) {
     return refuse(source, g.plan, raw, 'failed', (e as Error).message)
   }
@@ -195,9 +195,9 @@ export async function applyLibraryOps(raw: unknown, source: OpSource, approved?:
 }
 
 /** `token` is the approval from `approveOps` (assistant and index batches only); it is redeemed in main first. */
-export async function applyOps(raw: unknown, source: OpSource = 'user', token?: string): Promise<OpsResult> {
+export async function applyOps(raw: unknown, source: OpSource = 'user', token?: string, group?: string): Promise<OpsResult> {
   const proof = needsApproval(source) ? await redeemApproval(raw, source, token) : null
-  return isLibraryBatch(raw) ? applyLibraryOps(raw, source, proof ?? undefined) : applyProjectOps(raw, source, proof ?? undefined)
+  return isLibraryBatch(raw) ? applyLibraryOps(raw, source, proof ?? undefined) : applyProjectOps(raw, source, proof ?? undefined, group)
 }
 
 const isLibraryBatch = (raw: unknown): boolean => String((raw as Batch)?.ops?.[0]?.op).startsWith('library.')

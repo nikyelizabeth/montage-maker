@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { AssistantStatus } from '../../../shared/ai'
 import { opByName } from '../../../shared/oplayer/defs'
 import type { CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
-import { approveChange, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage } from '../store/assistant'
+import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, PACES } from '../../../shared/assistant/montagePlan'
+import { approveChange, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendExportCheck, sendGuidedForm, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage, type GuidedForm } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
 interface Props {
@@ -42,6 +43,7 @@ function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
   if (!c) return <StoredCard m={m} />
   const { proposal: p } = c
   const pending = c.status === 'pending'
+  const guided = !!p.guided
   const riskOf = (opName: string, args: Record<string, unknown>): 'safe' | 'review' => opByName(opName)?.risk(args) ?? 'review'
   const calls = new Map(p.batch.ops.map((o) => [o.id, o]))
   return (
@@ -51,21 +53,28 @@ function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
         <span className={`risk-badge ${p.plan.risk}`}>{p.plan.risk === 'safe' ? 'Low risk' : 'Review'}</span>
         {c.status !== 'pending' && <span className="assistant-change-status">{c.auto && c.status === 'applied' ? 'Applied automatically' : STATUS_TEXT[c.status]}</span>}
       </div>
-      <ul className="assistant-ops">
-        {p.plan.outcomes.map((o) => {
-          const call = calls.get(o.id)
-          const risk = call ? riskOf(call.op, call.args) : 'review'
-          return (
-            <li key={o.id}>
-              <label>
-                <input type="checkbox" checked={c.selected.includes(o.id)} disabled={!pending} onChange={() => toggleOp(m.id, o.id)} aria-label={`Include: ${o.effect?.note ?? o.op}`} />
-                <span>{o.effect?.note ?? o.op}</span>
-              </label>
-              <span className={`risk-badge ${risk}`}>{risk === 'safe' ? 'Low' : 'Review'}</span>
-            </li>
-          )
-        })}
-      </ul>
+      {guided && <div className="assistant-note">{p.plan.outcomes.length} steps, applied together as one undo step.</div>}
+      {React.createElement(
+        guided ? 'details' : 'div',
+        guided ? { className: 'assistant-guided-steps', 'data-testid': 'assistant-guided-steps' } : {},
+        guided && <summary>Show the steps</summary>,
+        <ul className="assistant-ops">
+          {p.plan.outcomes.slice(0, guided ? 300 : undefined).map((o) => {
+            const call = calls.get(o.id)
+            const risk = call ? riskOf(call.op, call.args) : 'review'
+            return (
+              <li key={o.id}>
+                <label>
+                  <input type="checkbox" checked={c.selected.includes(o.id)} disabled={!pending || guided} onChange={() => toggleOp(m.id, o.id)} aria-label={`Include: ${o.effect?.note ?? o.op}`} />
+                  <span>{o.effect?.note ?? o.op}</span>
+                </label>
+                <span className={`risk-badge ${risk}`}>{risk === 'safe' ? 'Low' : 'Review'}</span>
+              </li>
+            )
+          })}
+          {guided && p.plan.outcomes.length > 300 && <li>…and {p.plan.outcomes.length - 300} more</li>}
+        </ul>
+      )}
       {p.plan.target === 'project' && p.plan.durationBefore !== p.plan.durationAfter && (
         <div className="assistant-note">
           Montage length: {p.plan.durationBefore.toFixed(1)} s → {p.plan.durationAfter.toFixed(1)} s
@@ -91,6 +100,74 @@ function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
           </button>
         )}
       </div>
+    </div>
+  )
+}
+
+const PACE_LABEL = { calm: 'Calm (long scenes)', medium: 'Medium', fast: 'Fast (short cuts)' } as const
+
+/** "Make a montage": length, style and panels, straight to the planner (no model needed). */
+function GuidedFormView({ status, busy, onDone }: { status: AssistantStatus | null; busy: boolean; onDone: () => void }): React.JSX.Element {
+  const [minutes, setMinutes] = useState('1')
+  const [pace, setPace] = useState<GuidedForm['pace']>('medium')
+  const [panels, setPanels] = useState('auto')
+  const [intro, setIntro] = useState('')
+  const [outro, setOutro] = useState('')
+  const [only, setOnly] = useState('')
+  const seconds = Math.round(Number(minutes.replace(',', '.')) * 60)
+  const ok = Number.isFinite(seconds) && seconds >= MIN_TARGET_SECONDS && seconds <= MAX_TARGET_SECONDS
+  return (
+    <div className="assistant-guided" data-testid="assistant-guided-form">
+      <label className="field">
+        <span>Length (minutes)</span>
+        <input inputMode="decimal" value={minutes} aria-label="Length in minutes" aria-invalid={!ok} onChange={(e) => setMinutes(e.target.value)} />
+      </label>
+      {!ok && <p className="warn-text small">Between {MIN_TARGET_SECONDS} seconds (0.2) and {MAX_TARGET_SECONDS / 60} minutes.</p>}
+      <label className="field">
+        <span>Style</span>
+        <select value={pace} aria-label="Pace" onChange={(e) => setPace(e.target.value as GuidedForm['pace'])}>
+          {PACES.map((p) => (
+            <option key={p} value={p}>
+              {PACE_LABEL[p]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Panels</span>
+        <select value={panels} aria-label="Panels" onChange={(e) => setPanels(e.target.value)}>
+          <option value="auto">Automatic</option>
+          {[1, 2, 4, 6, 9].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Only clips matching (optional)</span>
+        <input value={only} placeholder="e.g. beach, sunset" maxLength={80} aria-label="Only clips matching" onChange={(e) => setOnly(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Intro title (optional)</span>
+        <input value={intro} maxLength={60} aria-label="Intro title" onChange={(e) => setIntro(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Outro title (optional)</span>
+        <input value={outro} maxLength={60} aria-label="Outro title" onChange={(e) => setOutro(e.target.value)} />
+      </label>
+      <button
+        className="primary"
+        disabled={!ok || busy}
+        data-testid="assistant-guided-go"
+        onClick={() => {
+          void sendGuidedForm({ seconds, pace, panels: panels === 'auto' ? null : Number(panels), intro, outro, only }, status)
+          onDone()
+        }}
+      >
+        Plan the montage
+      </button>
+      <span className="hint"> You review the plan as a card before anything is added.</span>
     </div>
   )
 }
@@ -183,6 +260,7 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
   const [text, setText] = useState('')
   const [showModel, setShowModel] = useState(false)
   const [showList, setShowList] = useState(false)
+  const [showGuided, setShowGuided] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   // Online assistant (L7b): offered only when it is switched on in Preferences and a key is saved.
   const [cloud, setCloud] = useState<CloudStatus | null>(null)
@@ -296,6 +374,17 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
         )}
         <div ref={endRef} />
       </div>
+      {state !== 'unavailable' && (
+        <div className="assistant-quick">
+          <button aria-expanded={showGuided} disabled={busy} onClick={() => setShowGuided((v) => !v)} data-testid="assistant-make-montage" title="Plan a montage from your Library: choose a length and style, then review it before it is added">
+            Make a montage
+          </button>
+          <button disabled={busy} onClick={() => void sendExportCheck('Is this ready to export?')} data-testid="assistant-export-check" title="Checks missing media, pacing, loudness and overlapping text">
+            Ready to export?
+          </button>
+        </div>
+      )}
+      {showGuided && state !== 'unavailable' && <GuidedFormView status={status} busy={busy} onDone={() => setShowGuided(false)} />}
       <div className="assistant-input">
         <textarea
           value={text}

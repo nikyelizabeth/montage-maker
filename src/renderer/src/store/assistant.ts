@@ -4,9 +4,15 @@ import { projectKey, type ChangeRec, type ChangeStatus, type ChatProject, type C
 import { buildProjectDigest } from '../../../shared/assistant/digest'
 import { cloudErrorText, cloudTooLarge } from '../../../shared/assistant/cloudUi'
 import { mayAutoApply, runSuggestLoop, subsetBatch } from '../../../shared/assistant/suggest'
+import { describeGuided, isExportCheckRequest, isGuidedRequest, planGuided } from '../../../shared/assistant/guided'
+import type { MontageStyle } from '../../../shared/assistant/montagePlan'
+import { hasBlocker, phraseFindings } from '../../../shared/assistant/preExport'
+import { applyProjectBatch, planBatch } from '../../../shared/oplayer/plan'
 import type { Batch, Plan } from '../../../shared/oplayer/types'
+import { produce } from 'immer'
+import { runExportChecks } from './exportChecks'
 import { librarySnapshot, onForgetLibrary } from './library'
-import { applyOps, approveOps, previewOps, refreshOpsPolicy, undoLibraryOps, type OpsResult } from './ops'
+import { applyOps, approveOps, opsContext, previewOps, refreshOpsPolicy, undoLibraryOps, type OpsResult } from './ops'
 import * as store from './project'
 
 /**
@@ -165,6 +171,9 @@ export function currentDigest(status: AssistantStatus | null): string | undefine
 export async function sendQuestion(text: string, status: AssistantStatus | null, autoApply = false): Promise<void> {
   const q = text.trim()
   if (!q || state.busy) return
+  // Two requests are handled by the app itself: "make a montage ..." (guided creation) and "is this ready to export?".
+  if (isExportCheckRequest(q)) return sendExportCheck(q)
+  if (isGuidedRequest(q)) return sendGuidedRequest(q, status)
   const mine = state.activeId
   set({ ...state, messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
   let msg: ChatMessage
@@ -220,6 +229,13 @@ export interface Proposal {
   /** The plan is small, low risk and destructive-free and "apply automatically" is on: it was applied without a click. */
   autoApplied: boolean
   applied?: OpsResult
+  /** Guided creation: the planner's batches, applied in order as one undo step. */
+  guided?: GuidedExtra
+}
+
+/** `batch` of a guided proposal is a display copy of all parts (ids renumbered, not a valid single batch); `parts` is what is applied. */
+export interface GuidedExtra {
+  parts: Batch[]
 }
 
 export type SuggestOutcome = { ok: true; answer: string; proposal: Proposal | null } | { ok: false; message: string }
@@ -261,6 +277,140 @@ export async function applyProposal(p: Proposal, confirmed = false): Promise<Ops
   return applyOps(p.batch, 'assistant', token)
 }
 
+// ---- guided creation (L5) and the export check (L6) ----
+
+/** The planner's batches dry-run in order on a copy (each sees the ones before); one merged plan for the card, or the first error. */
+export function mergedGuidedPlan(parts: Batch[]): { ok: true; plan: Plan; batch: Batch } | { ok: false; error: string } {
+  const s = store.getState()
+  const ctx = opsContext('assistant')
+  let project = s.project
+  const outcomes: Plan['outcomes'] = []
+  const ops: Batch['ops'] = []
+  let risk: Plan['risk'] = 'safe'
+  const hashes: string[] = []
+  for (const b of parts) {
+    const p = planBatch(project, b, 'assistant', ctx, s.revision)
+    if (!p.ok) return { ok: false, error: p.errors[0] ?? 'The plan does not fit the project.' }
+    if (p.risk === 'review') risk = 'review'
+    hashes.push(p.hash)
+    for (const [i, o] of p.outcomes.entries()) {
+      const id = `g${outcomes.length + 1}`
+      outcomes.push({ ...o, id })
+      ops.push({ ...b.ops[i], id })
+    }
+    project = produce(project, (d) => applyProjectBatch(d, b, ctx))
+  }
+  const label = parts[0]?.label.replace(/, part 1 of \d+$/, '') ?? 'Create montage'
+  const plan: Plan = { ok: true, target: 'project', outcomes, risk, needsApproval: true, hash: hashes.join('+'), durationBefore: s.project.arrangement.duration, durationAfter: project.arrangement.duration, errors: [] }
+  return { ok: true, plan, batch: { v: parts[0].v, label, ops } }
+}
+
+export interface GuidedForm {
+  /** Seconds. */
+  seconds: number
+  pace: MontageStyle['pace']
+  /** null: sized to the material. */
+  panels: number | null
+  intro: string
+  outro: string
+  /** Words the material must match (empty: everything). */
+  only: string
+}
+
+const mmss = (s: number): string => (s >= 90 ? `${(s / 60).toFixed(1).replace(/\.0$/, '')} min` : `${Math.round(s)} s`)
+
+/** Builds the plan from Library items and puts it in the chat as a change card (nothing is applied). */
+function guidedMessage(request: string, status: AssistantStatus | null, g: { modelSeconds?: number | null; style?: Partial<MontageStyle>; onlyTags?: string[] }): ChatMessage {
+  const s = store.getState()
+  if (!s.ready) return { id: nextId++, role: 'error', text: 'Open a project first; the montage is added to it.' }
+  const items = librarySnapshot()?.assets ?? []
+  const a = s.project.arrangement
+  const plan = planGuided({ request, ...g, items, allowProtected: status?.allowProtected === true, existing: { cardIds: a.scenes.map((x) => x.id), duration: a.duration } })
+  if (!plan.ok) return { id: nextId++, role: 'error', text: plan.message }
+  const merged = mergedGuidedPlan(plan.batches)
+  if (!merged.ok) return { id: nextId++, role: 'error', text: `The montage could not be built: ${merged.error}` }
+  const proposal: Proposal = { answer: '', batch: merged.batch, plan: merged.plan, autoApplied: false, guided: { parts: plan.batches } }
+  const text = describeGuided(plan)
+  return { id: nextId++, role: 'assistant', text, change: { proposal, status: 'pending', selected: merged.batch.ops.map((o) => o.id), auto: false } }
+}
+
+async function finishGuided(userText: string, msg: ChatMessage): Promise<void> {
+  if (!state.busy) return // a lock meanwhile emptied the chat
+  set({ ...state, messages: [...state.messages, msg], busy: false })
+  if (msg.role === 'assistant') await persist(userText, msg, msg.change ? changeRec(msg.change) : undefined)
+}
+
+/** "Make it about 10 minutes from my beach clips": the model chooses the style (JSON only); the app picks material and builds the plan. */
+export async function sendGuidedRequest(text: string, status: AssistantStatus | null): Promise<void> {
+  const q = text.trim()
+  if (!q || state.busy) return
+  set({ ...state, messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
+  let msg: ChatMessage
+  try {
+    await refreshOpsPolicy()
+    const r = await window.api.assistant.guidedStyle(q)
+    // Without a usable model reply the plan still works from the person's own words (length) with the default style.
+    msg = guidedMessage(q, status, r.ok ? { modelSeconds: r.targetSeconds, style: r.style, onlyTags: r.onlyTags } : {})
+    if (!r.ok && msg.role === 'assistant') msg = { ...msg, text: `${msg.text} (The assistant could not choose a style, so the default one was used.)` }
+  } catch {
+    msg = { id: nextId++, role: 'error', text: 'The montage could not be planned.' }
+  }
+  await finishGuided(q, msg)
+}
+
+/** The no-model path: a small form (length, style, panels) straight to the planner. Works before the model is downloaded. */
+export async function sendGuidedForm(f: GuidedForm, status: AssistantStatus | null): Promise<void> {
+  if (state.busy) return
+  const only = f.only.split(/[,;]/).map((x) => x.trim()).filter(Boolean).slice(0, 6)
+  const q = `Make a ${mmss(f.seconds)} montage, ${f.pace} pace${f.panels ? `, ${f.panels} panel${f.panels === 1 ? '' : 's'}` : ''}${only.length ? `, from “${only.join(', ')}”` : ''}.`
+  set({ ...state, messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
+  let msg: ChatMessage
+  try {
+    await refreshOpsPolicy()
+    const style: Partial<MontageStyle> = { pace: f.pace, panels: f.panels, intro: f.intro.trim().slice(0, 60), outro: f.outro.trim().slice(0, 60) }
+    msg = guidedMessage(`${f.seconds} seconds`, status, { style, onlyTags: only })
+  } catch {
+    msg = { id: nextId++, role: 'error', text: 'The montage could not be planned.' }
+  }
+  await finishGuided(q, msg)
+}
+
+/** "Is this ready to export?": the L6 checks in plain words (no model; the facts come from the project). */
+export async function sendExportCheck(text: string): Promise<void> {
+  const q = text.trim()
+  if (!q || state.busy) return
+  set({ ...state, messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
+  let msg: ChatMessage
+  const s = store.getState()
+  if (!s.ready) msg = { id: nextId++, role: 'error', text: 'Open a project first.' }
+  else {
+    try {
+      const r = await runExportChecks(s.project)
+      msg = { id: nextId++, role: 'assistant', text: `${phraseFindings(r.findings)}${hasBlocker(r.findings) ? '' : '\nYou can fix some of these in the export dialog (Before you export).'}` }
+    } catch {
+      msg = { id: nextId++, role: 'error', text: 'The checks could not be run.' }
+    }
+  }
+  await finishGuided(q, msg)
+}
+
+/** Applies a guided proposal: each part is approved (by this click) and applied in order; all parts share one undo step, and a failure takes back what was applied. */
+async function applyGuided(p: Proposal): Promise<OpsResult> {
+  const parts = p.guided!.parts
+  const group = `guided-${Date.now()}-${nextId}`
+  let last: OpsResult | null = null
+  for (const [i, b] of parts.entries()) {
+    const token = await approveOps(b, 'assistant', true)
+    const r = token ? await applyOps(b, 'assistant', token, group) : ({ ok: false, code: 'not-approved', plan: p.plan, error: 'This change could not be approved.' } as OpsResult)
+    if (!r.ok) {
+      if (i > 0) store.undo()
+      return r
+    }
+    last = r
+  }
+  return last ?? { ok: false, code: 'invalid', plan: p.plan, error: 'The plan is empty.' }
+}
+
 const patchChange = (id: number, f: (c: ProposalView) => ProposalView): void =>
   set({ ...state, messages: state.messages.map((m) => (m.id === id && m.change ? { ...m, change: f(m.change) } : m)) })
 
@@ -285,6 +435,17 @@ export async function approveChange(msgId: number): Promise<void> {
   const c = m?.change
   if (!c || c.status !== 'pending') return
   const fail = (error: string): void => patchChange(msgId, (x) => ({ ...x, error }))
+  if (c.proposal.guided) {
+    await refreshOpsPolicy()
+    const re = mergedGuidedPlan(c.proposal.guided.parts)
+    if (!re.ok) return fail('The project changed since this was planned. Ask again to plan it for the project as it is now.')
+    const r = await applyGuided(c.proposal)
+    if (r.ok) {
+      patchChange(msgId, (x) => ({ ...x, status: 'applied', error: undefined, proposal: { ...x.proposal, plan: re.plan, applied: r } }))
+      saveStatus(msgId, 'applied')
+    } else fail(r.error)
+    return
+  }
   const sub = subsetBatch(c.proposal.batch, new Set(c.selected))
   if (!sub) return fail('Tick at least one change, or reject all.')
   await refreshOpsPolicy()

@@ -777,6 +777,20 @@ export async function libraryHashes(assetIds: string[]): Promise<Map<string, str
   return out
 }
 
+/** Loudness numbers from the Library's analysis for the pre-export check (main only; the window never gets the analysis). Open areas only. */
+export async function libraryLoudness(assetIds: string[]): Promise<Record<string, { lufs: number | null; peak: number | null; silent?: boolean }>> {
+  const out: Record<string, { lufs: number | null; peak: number | null; silent?: boolean }> = {}
+  const s = await currentLibrary()
+  if (!s) return out
+  const want = new Set(assetIds.slice(0, 500))
+  for (const ix of s.openIndexes())
+    for (const a of ix.assets) {
+      const l = want.has(a.id) ? a.analysis?.loudness : undefined
+      if (l) out[a.id] = { lufs: l.lufs, peak: l.peak, ...(a.analysis?.silent ? { silent: true } : {}) }
+    }
+  return out
+}
+
 const pathHashes = new Map<string, string>()
 
 /** Forgets fingerprints of project files (kept in memory only; on lock). */

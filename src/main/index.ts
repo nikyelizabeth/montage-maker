@@ -212,6 +212,7 @@ import {
   findDuplicates,
   findPathDuplicates,
   libraryHashes,
+  libraryLoudness,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -1389,6 +1390,16 @@ function registerIpc(): void {
       /* chats locked: answer without earlier turns */
     }
     return assistant.suggest(typeof question === 'string' ? question : '', { digest: d, history })
+  })
+  // Guided creation: the model returns the style JSON only; the window picks the material and builds the batches.
+  handle('assistant:guidedStyle', async (_e, request: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    return assistant.guidedStyle(typeof request === 'string' ? request : '')
+  })
+  // Pre-export check: loudness numbers of the given Library items (never the analysis itself). Neutral while locked or in a decoy.
+  handle('library:loudness', async (_e, ids: unknown) => {
+    if (inDecoy() || isLocked() || !Array.isArray(ids)) return {}
+    return libraryLoudness(ids.filter((i): i is string => typeof i === 'string').slice(0, 500))
   })
   // Chats (this profile's data folder; encrypted when encryption is on). Neutral failures while locked or in a decoy.
   const chatsOk = (): boolean => !inDecoy() && !isLocked() && modelCapabilities().assistant

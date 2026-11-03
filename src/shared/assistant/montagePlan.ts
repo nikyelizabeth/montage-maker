@@ -267,6 +267,8 @@ export const GUIDED_STYLE_SCHEMA = {
     titles: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 60 } },
     preferTags: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 30 } },
     order: { type: 'string', enum: [...ORDERS] },
+    targetSeconds: { type: 'number', minimum: MIN_TARGET_SECONDS, maximum: MAX_TARGET_SECONDS },
+    onlyTags: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 30 } },
     iteration: {
       type: 'object',
       properties: {
@@ -282,7 +284,8 @@ export const GUIDED_STYLE_SCHEMA = {
   additionalProperties: false
 } as const
 
-export type StyleParse = { ok: true; style: MontageStyle; iteration: Iteration | null } | { ok: false }
+/** `targetSeconds` is what the model heard as the length (null if none); `onlyTags` limits the source material by words. */
+export type StyleParse = { ok: true; style: MontageStyle; iteration: Iteration | null; targetSeconds: number | null; onlyTags: string[] } | { ok: false }
 
 const list = (v: unknown, n: number, max: number): string[] =>
   Array.isArray(v) ? v.slice(0, n).map((x) => cleanUntrusted(x, max)).filter(Boolean) : []
@@ -298,7 +301,7 @@ export function parseStyleReply(content: unknown): StyleParse {
   }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false }
   const r = v as Record<string, unknown>
-  const known = ['pace', 'panels', 'color', 'intro', 'outro', 'titles', 'preferTags', 'order', 'iteration']
+  const known = ['pace', 'panels', 'color', 'intro', 'outro', 'titles', 'preferTags', 'order', 'targetSeconds', 'onlyTags', 'iteration']
   if (Object.keys(r).some((k) => !known.includes(k))) return { ok: false }
   const style: MontageStyle = {
     pace: PACES.includes(r.pace as Pace) ? (r.pace as Pace) : DEFAULT_STYLE.pace,
@@ -323,7 +326,8 @@ export function parseStyleReply(content: unknown): StyleParse {
       }
     }
   }
-  return { ok: true, style, iteration }
+  const targetSeconds = typeof r.targetSeconds === 'number' && Number.isFinite(r.targetSeconds) ? clamp(r.targetSeconds, MIN_TARGET_SECONDS, MAX_TARGET_SECONDS) : null
+  return { ok: true, style, iteration, targetSeconds, onlyTags: list(r.onlyTags, 6, 30) }
 }
 
 // ---- iteration: "longer intro" -> scene.setLength ------------------------------------------------

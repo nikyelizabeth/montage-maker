@@ -9,6 +9,7 @@
 
 import { estimateOutputBytes, exportFormat, type ExportFormatId } from '../exportFormats'
 import type { OutputQuality } from '../perf'
+import { OPS_VERSION, type Batch, type OpCall } from '../oplayer/types'
 import type { Project, RenderSettings, Resolution } from '../types'
 
 export type Severity = 'problem' | 'warning' | 'note'
@@ -175,6 +176,30 @@ export function phraseFindings(f: readonly Finding[]): string {
   if (!f.length) return 'No problems found before export.'
   const label: Record<Severity, string> = { problem: 'Fix before exporting', warning: 'Check', note: 'Note' }
   return f.map((x) => `${label[x.severity]}: ${x.message}`).join('\n')
+}
+
+// ---- fixes ----------------------------------------------------------------------------------------
+
+export const FIX_TARGET_LUFS = -14
+
+/**
+ * The one fix that exists today: a loudness finding becomes `audio.setGain` ops that move each named track to
+ * `FIX_TARGET_LUFS` (gain change clamped to -24..+12 dB). Null when the finding is not about level or no track has a measured level.
+ */
+export function loudnessFix(project: Pick<Project, 'audio'>, finding: Finding, info: CheckInput['loudness'], target = FIX_TARGET_LUFS): Batch | null {
+  if (finding.kind !== 'loudness') return null
+  const ops: OpCall[] = []
+  for (const id of finding.refs) {
+    const a = project.audio.find((t) => t.id === id)
+    if (!a || a.mute || a.missing) continue
+    const l = lookup(info, a.id) ?? (a.assetId ? lookup(info, a.assetId) : undefined)
+    if (!l || l.silent || !finite(l.lufs)) continue
+    const delta = Math.max(-24, Math.min(12, target - l.lufs))
+    const gain = Math.max(-60, Math.min(24, r1((finite(a.gain) ? a.gain : 0) + delta)))
+    if (Math.abs(delta) < 0.5 || gain === (a.gain ?? 0)) continue
+    ops.push({ id: `o${ops.length + 1}`, op: 'audio.setGain', args: { id: a.id, gain } as never })
+  }
+  return ops.length ? { v: OPS_VERSION, label: `Set music to about ${target} LUFS`, ops } : null
 }
 
 // ---- export targets -------------------------------------------------------------------------------

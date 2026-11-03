@@ -4864,6 +4864,46 @@ button.lib-place.locked:not(:disabled) {
   display: flex;
   gap: 6px;
 }
+.assistant-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px 0;
+}
+.assistant-guided {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.assistant-guided .field {
+  display: grid;
+  gap: 2px;
+}
+.assistant-guided-steps summary {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.export-check-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.export-check.problem {
+  border-left: 3px solid #c53030;
+  padding-left: 6px;
+}
+.export-check.warning {
+  border-left: 3px solid #d69e2e;
+  padding-left: 6px;
+}
+.export-targets-quick {
+  align-items: center;
+  gap: 8px;
+}
 .assistant-input {
   display: flex;
   gap: 6px;

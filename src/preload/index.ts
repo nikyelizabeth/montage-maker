@@ -1,7 +1,7 @@
 import type { BackgroundState } from '../shared/background'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
-import type { AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
+import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -294,6 +294,10 @@ const api = {
     /** The answer plus an optional batch, to be dry-run by the editor. `chatId` selects the earlier turns main sends along. `repair` sends codes of what failed. */
     suggest: (chatId: string | null, question: string, digest?: string): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:suggest', chatId, question, digest),
     repair: (findings: unknown): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:repair', findings),
+    /** Guided creation: the model's style JSON for a request (sanitized in main); the window builds the plan. */
+    guidedStyle: (request: string): Promise<AssistantGuidedResult> => ipcRenderer.invoke('assistant:guidedStyle', request),
+    /** Loudness numbers (LUFS, peak) of Library items for the pre-export check; open areas only. */
+    loudness: (ids: string[]): Promise<Record<string, { lufs: number | null; peak: number | null; silent?: boolean }>> => ipcRenderer.invoke('library:loudness', ids),
     finish: (): Promise<void> => ipcRenderer.invoke('assistant:finish'),
     cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
     clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
