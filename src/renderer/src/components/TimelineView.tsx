@@ -74,6 +74,8 @@ interface Props {
   onRegenerateScenes?: (ids: string[]) => void
   /** "+" on the Music group: opens the Library music picker (the editor's own command). */
   onAddMusic?: () => void
+  /** The Storyboard outline was opened: the host may grow the pane to at least this many pixels. */
+  onWantHeight?: (px: number) => void
 }
 
 const NO_ROWS: number[] = []
@@ -292,7 +294,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -2713,7 +2715,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                 </span>
               )}
             </span>
-            <span className="muted small" aria-live="polite">
+            <span className="muted small tl-hint" aria-live="polite" title="Click, Ctrl+click, Shift+click or drag to select">
               {count ? `${count.toLocaleString()} selected` : 'Click, Ctrl+click, Shift+click or drag to select'}
             </span>
           </>
@@ -2761,7 +2763,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap
           </label>
         )}
-        <button className="icon-btn" aria-pressed={storyboard} title="Storyboard: scene tiles to jump around and reorder" onClick={() => setStoryboard((v) => !v)}>
+        <button className="icon-btn" aria-pressed={storyboard} title="Storyboard: scene tiles to jump around and reorder" onClick={() => {
+            if (!storyboard) onWantHeight?.(440)
+            setStoryboard((v) => !v)
+          }}>
           Storyboard
         </button>
         <input
@@ -2871,15 +2876,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           <option value="medium">Thumbnails M</option>
           <option value="large">Thumbnails L</option>
         </select>
-        <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
-          −
-        </button>
-        <button className="icon-btn" aria-label="Fit" title="Zoom to fit the whole montage in view (0)" onClick={() => setZoom(null)}>
-          ↔
-        </button>
-        <button className="icon-btn" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel)" onClick={() => zoomTo(pps * 1.5, view.w / 2)}>
-          +
-        </button>
+        <span className="tl-zoom">
+          <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
+            −
+          </button>
+          <button className="icon-btn" aria-label="Fit" title="Zoom to fit the whole montage in view (0)" onClick={() => setZoom(null)}>
+            ↔
+          </button>
+          <button className="icon-btn" aria-label="Zoom in" title="Zoom in (+, or Ctrl+wheel)" onClick={() => zoomTo(pps * 1.5, view.w / 2)}>
+            +
+          </button>
+        </span>
       </div>
       {storyboard && (
         <Storyboard

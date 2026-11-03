@@ -5194,6 +5194,9 @@ button.lib-place.locked:not(:disabled) {
 .sbo-clips .sb-clip { flex: 0 0 72px; }
 .sbo-clips .sb-pic { height: 44px; }
 .tl-toolbar .tl-jump { width: 170px; }
+.tl-zoom { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
+.tl-toolbar .tl-jump { min-width: 90px; width: 140px; flex: 0 1 140px; }
+.tl-hint { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-rows { position: relative; display: inline-block; }
 .tl-rows-pop { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 220px; max-height: 60vh; overflow: auto; padding: 8px; background: var(--panel, #222); border: 1px solid var(--border, #444); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .tl-rows-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }

@@ -1646,6 +1646,9 @@ export default function App(): React.JSX.Element {
                 onSelectScenes={setSelectedScenes}
                 onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
                 onAddMusic={() => uiRun.current('fromLibrary', 'music')}
+                onWantHeight={(px) => {
+                  if (modeLayout.bottom < px) setModeLayout({ bottom: px })
+                }}
               />
             }
           />

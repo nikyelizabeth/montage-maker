@@ -87,15 +87,12 @@ export function TransportBar({ engine, playing, rate, dir, skipped, disabled }: 
           <button className="icon-btn" aria-label="Slower" title="Slower preview (not the export)" disabled={!b.slower} onClick={() => engine?.setRate(stepRate(rate, -1))}>
             «
           </button>
-          <button className="icon-btn" aria-label="Normal speed" title="Back to normal speed" disabled={!b.reset} onClick={() => engine?.setRate(1)}>
-            1x
+          <button className="icon-btn" aria-label="Normal speed" title="Current speed; click for normal speed" disabled={!b.reset} onClick={() => engine?.setRate(1)}>
+            {rateLabel(rate)}
           </button>
           <button className="icon-btn" aria-label="Faster" title="Faster preview (not the export)" disabled={!b.faster} onClick={() => engine?.setRate(stepRate(rate, 1))}>
             »
           </button>
-          <span className="rate-readout" role="status" aria-label="Playback speed">
-            {rateLabel(rate)}
-          </span>
         </>
       )}
       {reversing && (
