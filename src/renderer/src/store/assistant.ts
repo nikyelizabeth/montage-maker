@@ -4,7 +4,7 @@ import { projectKey, type ChangeRec, type ChangeStatus, type ChatProject, type C
 import { buildProjectDigest } from '../../../shared/assistant/digest'
 import { cloudErrorText, cloudTooLarge } from '../../../shared/assistant/cloudUi'
 import { mayAutoApply, runSuggestLoop, subsetBatch } from '../../../shared/assistant/suggest'
-import { describeGuided, isExportCheckRequest, isGuidedRequest, planGuided } from '../../../shared/assistant/guided'
+import { describeGuided, isExportCheckRequest, isGuidedRequest, lengthIntent, parseLength, planGuidedOptions, planShorten, type SceneBrief } from '../../../shared/assistant/guided'
 import type { MontageStyle } from '../../../shared/assistant/montagePlan'
 import { hasBlocker, phraseFindings } from '../../../shared/assistant/preExport'
 import { applyProjectBatch, planBatch } from '../../../shared/oplayer/plan'
@@ -33,6 +33,9 @@ export interface ProposalView {
   /** Applied without a click ("Apply small, safe changes automatically"). */
   auto: boolean
   error?: string
+  /** Guided creation in a project with content: the ways to meet the length; `option` is the chosen one (default: the first). */
+  options?: { label: string; proposal: Proposal }[]
+  option?: number
 }
 
 export interface ChatMessage {
@@ -320,18 +323,67 @@ export interface GuidedForm {
 const mmss = (s: number): string => (s >= 90 ? `${(s / 60).toFixed(1).replace(/\.0$/, '')} min` : `${Math.round(s)} s`)
 
 /** Builds the plan from Library items and puts it in the chat as a change card (nothing is applied). */
+function sceneBriefs(): SceneBrief[] {
+  return store.getState().project.arrangement.scenes.map((x) => ({
+    id: x.id,
+    start: x.start,
+    duration: x.duration,
+    card: !!x.card,
+    hasClips: x.panels.some((p) => p.clips.length > 0),
+    name: x.name,
+    template: x.card?.template,
+    locked: !!x.card?.owner?.lock.includes('remove')
+  }))
+}
+
 function guidedMessage(request: string, status: AssistantStatus | null, g: { modelSeconds?: number | null; style?: Partial<MontageStyle>; onlyTags?: string[] }): ChatMessage {
   const s = store.getState()
   if (!s.ready) return { id: nextId++, role: 'error', text: 'Open a project first; the montage is added to it.' }
   const items = librarySnapshot()?.assets ?? []
   const a = s.project.arrangement
-  const plan = planGuided({ request, ...g, items, allowProtected: status?.allowProtected === true, existing: { cardIds: a.scenes.map((x) => x.id), duration: a.duration } })
-  if (!plan.ok) return { id: nextId++, role: 'error', text: plan.message }
-  const merged = mergedGuidedPlan(plan.batches)
-  if (!merged.ok) return { id: nextId++, role: 'error', text: `The montage could not be built: ${merged.error}` }
-  const proposal: Proposal = { answer: '', batch: merged.batch, plan: merged.plan, autoApplied: false, guided: { parts: plan.batches } }
-  const text = describeGuided(plan)
-  return { id: nextId++, role: 'assistant', text, change: { proposal, status: 'pending', selected: merged.batch.ops.map((o) => o.id), auto: false } }
+  const scenes = sceneBriefs()
+  const input = { request, ...g, items, allowProtected: status?.allowProtected === true, existing: { cardIds: a.scenes.map((x) => x.id), duration: a.duration, scenes } }
+  const intent = lengthIntent(request)
+  if (intent === 'shorter') {
+    const secs = parseLength(request) ?? 0
+    const r = planShorten(scenes, secs)
+    if (!r.ok) return { id: nextId++, role: 'error', text: r.message }
+    const merged = mergedGuidedPlan(r.batches)
+    if (!merged.ok) return { id: nextId++, role: 'error', text: `The change could not be built: ${merged.error}` }
+    const proposal: Proposal = { answer: '', batch: merged.batch, plan: merged.plan, autoApplied: false, guided: { parts: r.batches } }
+    return { id: nextId++, role: 'assistant', text: r.text, change: { proposal, status: 'pending', selected: merged.batch.ops.map((o) => o.id), auto: false } }
+  }
+  // "N longer" = N more seconds in the whole: rebuild to current + N, or add N at the end.
+  const more = parseLength(request) ?? undefined
+  const res = planGuidedOptions(input, intent, intent === 'longer' && more ? { total: a.duration + more, more } : {})
+  if (!res.ok) return { id: nextId++, role: 'error', text: res.message }
+  const options: { label: string; proposal: Proposal; text: string }[] = []
+  for (const o of res.options) {
+    const merged = mergedGuidedPlan(o.plan.batches)
+    if (!merged.ok) {
+      if (options.length === 0 && o === res.options[0] && res.options.length === 1) return { id: nextId++, role: 'error', text: `The montage could not be built: ${merged.error}` }
+      continue
+    }
+    options.push({ label: o.label, text: describeGuided(o.plan), proposal: { answer: '', batch: merged.batch, plan: merged.plan, autoApplied: false, guided: { parts: o.plan.batches } } })
+  }
+  if (!options.length) return { id: nextId++, role: 'error', text: 'The montage could not be built for the project as it is.' }
+  const first = options[0]
+  const multi = options.length > 1
+  const text = multi ? `The project is ${a.duration.toFixed(1)} s now. Choose how to meet the length below; the length line shows the result. Either choice is one undo step.` : first.text
+  return {
+    id: nextId++,
+    role: 'assistant',
+    text,
+    change: { proposal: first.proposal, status: 'pending', selected: first.proposal.batch.ops.map((o) => o.id), auto: false, ...(multi ? { options: options.map(({ label, proposal }) => ({ label, proposal })), option: 0 } : {}) }
+  }
+}
+
+/** Picks one of the card's options (before Apply). */
+export function chooseOption(msgId: number, index: number): void {
+  patchChange(msgId, (c) => {
+    const o = c.options?.[index]
+    return c.status !== 'pending' || !o ? c : { ...c, proposal: o.proposal, option: index, selected: o.proposal.batch.ops.map((x) => x.id), error: undefined }
+  })
 }
 
 async function finishGuided(userText: string, msg: ChatMessage): Promise<void> {
@@ -348,6 +400,10 @@ export async function sendGuidedRequest(text: string, status: AssistantStatus | 
   let msg: ChatMessage
   try {
     await refreshOpsPolicy()
+    if (lengthIntent(q) === 'shorter') {
+      await finishGuided(q, guidedMessage(q, status, {}))
+      return
+    }
     const r = await window.api.assistant.guidedStyle(q)
     // Without a usable model reply the plan still works from the person's own words (length) with the default style.
     msg = guidedMessage(q, status, r.ok ? { modelSeconds: r.targetSeconds, style: r.style, onlyTags: r.onlyTags } : {})

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { produce } from 'immer'
 import { DEFAULT_STYLE, GUIDED_STYLE_SCHEMA, MAX_PLAN_CLIPS, OPS_PER_BATCH, buildMontagePlan, iterationBatch, orderAssets, parseStyleReply, type MontageStyle, type PlanAsset } from '../src/shared/assistant/montagePlan'
+import { isGuidedRequest, lengthIntent, parseLength, planGuidedOptions, planShorten, type AssetLike, type GuidedInput, type SceneBrief } from '../src/shared/assistant/guided'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -117,6 +118,84 @@ test('goes after what the project already has, and caps a huge request', () => {
   assert.ok(big.ok)
   assert.ok(big.stats.clips <= MAX_PLAN_CLIPS)
   assert.ok(big.batches.every((b) => JSON.stringify(b).length < 64 * 1024))
+})
+
+const briefs = (p: Project): SceneBrief[] =>
+  p.arrangement.scenes.map((s) => ({ id: s.id, start: s.start, duration: s.duration, card: !!s.card, hasClips: s.panels.some((x) => x.clips.length > 0), name: s.name, template: s.card?.template }))
+const guidedItems = (assets: PlanAsset[]): AssetLike[] => assets.map((a) => ({ id: a.assetId, kind: a.kind, duration: a.seconds, tags: a.tags ?? [], originalName: `${a.assetId}.mp4`, storage: { type: 'reference' } }))
+
+test('length intent: total, append, relative', () => {
+  assert.equal(lengthIntent('make it about 1 minute'), 'total')
+  assert.equal(lengthIntent('Make a 2 minute montage'), 'total')
+  assert.equal(lengthIntent('add a 1-minute montage'), 'append')
+  assert.equal(lengthIntent('add 30 seconds more'), 'append')
+  assert.equal(lengthIntent('make it 30 seconds shorter'), 'shorter')
+  assert.equal(lengthIntent('shorten it by 20 seconds'), 'shorter')
+  assert.equal(lengthIntent('make it 1 minute longer'), 'longer')
+  assert.equal(lengthIntent('make the intro 5 seconds longer'), 'total') // about one scene, not the whole length
+  assert.equal(parseLength('add a 1-minute montage'), 60)
+  assert.ok(isGuidedRequest('add a 1-minute montage'))
+  assert.ok(isGuidedRequest('make it 30 seconds shorter'))
+  assert.ok(!isGuidedRequest('make the intro 5 seconds longer'))
+})
+
+test('target length is the total: empty builds N; with content, rebuild (default) or append', () => {
+  const assets = clips(8, 12)
+  const input = (p: Project, request: string): GuidedInput => ({ request, items: guidedItems(assets), allowProtected: false, existing: { cardIds: p.arrangement.scenes.map((s) => s.id), duration: p.arrangement.duration, scenes: briefs(p) } })
+  const e = empty()
+  const none = planGuidedOptions(input(e, 'make it about 1 minute'))
+  assert.ok(none.ok && none.options.length === 1)
+  const p53 = applyAll(none.options[0].plan.batches, assets) // stands in for the project that already has a montage
+  const first = buildMontagePlan({ targetSeconds: 53, assets, style: style({ intro: 'Hi', outro: 'Bye' }) })
+  assert.ok(first.ok)
+  const base = applyAll(first.batches, assets)
+  assert.ok(Math.abs(base.arrangement.duration - 53) <= 3)
+  assert.ok(Math.abs(p53.arrangement.duration - 60) <= 3)
+
+  const res = planGuidedOptions(input(base, 'make it about 1 minute'))
+  assert.ok(res.ok)
+  assert.equal(res.options.length, 2)
+  assert.equal(res.options[0].kind, 'rebuild')
+  assert.match(res.options[0].label, /^Rebuild the montage to about 60 seconds/)
+  assert.match(res.options[1].label, /^Add 60 seconds more/)
+  const rebuilt = applyAll(res.options[0].plan.batches, assets, base)
+  assert.ok(Math.abs(rebuilt.arrangement.duration - 60) <= 3, `rebuilt ${rebuilt.arrangement.duration}`)
+  // The intro and outro cards stay: first and last, once each.
+  assert.equal(rebuilt.arrangement.scenes[0].name, 'Intro')
+  assert.equal(rebuilt.arrangement.scenes[rebuilt.arrangement.scenes.length - 1].name, 'Outro')
+  assert.equal(rebuilt.arrangement.scenes.filter((s) => s.name === 'Intro').length, 1)
+  assert.equal(rebuilt.arrangement.texts!.length, 2)
+  // The original project object is untouched (undo restores it).
+  assert.ok(Math.abs(base.arrangement.duration - 53) <= 3)
+
+  const appended = applyAll(res.options[1].plan.batches, assets, base)
+  assert.ok(Math.abs(appended.arrangement.duration - (base.arrangement.duration + 60)) <= 3)
+
+  const add = planGuidedOptions(input(base, 'add a 1-minute montage'), 'append')
+  assert.ok(add.ok && add.options.length === 1 && add.options[0].kind === 'append')
+})
+
+test('"N longer" rebuilds to current + N; "N shorter" scales the made scenes and says so', () => {
+  const assets = clips(8, 12)
+  const first = buildMontagePlan({ targetSeconds: 53, assets, style: style({ intro: 'Hi', outro: 'Bye' }) })
+  assert.ok(first.ok)
+  const base = applyAll(first.batches, assets)
+  const have = base.arrangement.duration
+  const g: GuidedInput = { request: 'make it 30 seconds longer', items: guidedItems(assets), allowProtected: false, existing: { cardIds: base.arrangement.scenes.map((s) => s.id), duration: have, scenes: briefs(base) } }
+  const longer = planGuidedOptions(g, 'longer', { total: have + 30, more: 30 })
+  assert.ok(longer.ok)
+  const out = applyAll(longer.options[0].plan.batches, assets, base)
+  assert.ok(Math.abs(out.arrangement.duration - (have + 30)) <= 3, `longer ${out.arrangement.duration}`)
+
+  const sh = planShorten(briefs(base), 20)
+  assert.ok(sh.ok)
+  assert.match(sh.text, /in proportion/)
+  const shorter = applyAll(sh.batches, assets, base)
+  assert.ok(Math.abs(shorter.arrangement.duration - (have - 20)) <= 1.5, `shorter ${shorter.arrangement.duration}`)
+  assert.equal(shorter.arrangement.scenes[0].name, 'Intro')
+  const tooMuch = planShorten(briefs(base), 500)
+  assert.ok(tooMuch.ok && /most that can be taken out/.test(tooMuch.text))
+  assert.ok(!planShorten([], 10).ok)
 })
 
 test('style reply: clamped, cleaned, unknown keys refused', () => {

@@ -62,7 +62,12 @@ export interface PlanInput {
   assets: readonly PlanAsset[]
   style: MontageStyle
   /** What the open project already has: new scenes go to its end and need free card ids and a start time. */
-  existing?: { cardIds: readonly string[]; duration: number }
+  existing?: {
+    cardIds: readonly string[]
+    duration: number
+    /** New scenes go before scene number `index` (starting at `time` s) instead of at the end. */
+    insertAt?: { index: number; time: number }
+  }
 }
 
 export interface PlanStats {
@@ -164,13 +169,20 @@ export function buildMontagePlan(input: PlanInput): MontagePlan {
     taken.add(`card${n}`)
     return `card${n}`
   }
-  let t = input.existing?.duration ?? 0
+  const startT = input.existing?.insertAt?.time ?? input.existing?.duration ?? 0
+  let t = startT
+  let sceneNo = 0
+  const addScene = (args: Record<string, unknown>): void => {
+    const at = input.existing?.insertAt
+    add('scene.add', at ? { ...args, before: at.index + sceneNo } : args)
+    sceneNo++
+  }
   const titles = style.titles.slice(0, bodyScenes)
   const titleAt = new Map<number, string>(titles.map((x, j) => [Math.floor((j * bodyScenes) / titles.length), x]))
 
   const card = (name: string, text: string, seconds: number): void => {
     const id = nextCard()
-    add('scene.add', { duration: seconds, color: style.color })
+    addScene({ duration: seconds, color: style.color })
     add('scene.rename', { id, name })
     add('text.addTitle', { text, start: round1(t), seconds: round1(Math.max(0.1, seconds - 0.5)) })
     t += seconds
@@ -185,7 +197,7 @@ export function buildMontagePlan(input: PlanInput): MontagePlan {
   for (let s = 0; s < bodyScenes; s++) {
     const dur = s === bodyScenes - 1 ? lastLen : sceneLen
     const id = nextCard()
-    add('scene.add', { duration: dur, color: style.color, cols, rows })
+    addScene({ duration: dur, color: style.color, cols, rows })
     const title = titleAt.get(s)
     if (title) add('text.addTitle', { text: title, start: round1(t + 0.3), seconds: round1(clamp(dur - 0.6, 0.1, 4)) })
     for (let p = 0; p < panelCount; p++) {
@@ -214,13 +226,13 @@ export function buildMontagePlan(input: PlanInput): MontagePlan {
   return {
     ok: true,
     batches,
-    stats: { seconds: round1(t - (input.existing?.duration ?? 0)), scenes: bodyScenes + (introLen ? 1 : 0) + (outroLen ? 1 : 0), bodyScenes, clips, panels: panelCount, assetsUsed: used.size, assetsAvailable: ordered.length, reused },
+    stats: { seconds: round1(t - startT), scenes: bodyScenes + (introLen ? 1 : 0) + (outroLen ? 1 : 0), bodyScenes, clips, panels: panelCount, assetsUsed: used.size, assetsAvailable: ordered.length, reused },
     notes
   }
 }
 
 /** Splits the flat op list, in order, into batches within the op and byte caps (every dependency points backwards). */
-function chunk(ops: OpCall[], label: string): Batch[] {
+export function chunk(ops: OpCall[], label: string): Batch[] {
   const groups: OpCall[][] = []
   let cur: OpCall[] = []
   let bytes = 0

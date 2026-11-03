@@ -4,7 +4,7 @@ import { opByName } from '../../../shared/oplayer/defs'
 import type { CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
 import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, PACES } from '../../../shared/assistant/montagePlan'
-import { approveChange, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendExportCheck, sendGuidedForm, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage, type GuidedForm } from '../store/assistant'
+import { approveChange, chooseOption, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendExportCheck, sendGuidedForm, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage, type GuidedForm } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
 interface Props {
@@ -53,6 +53,15 @@ function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
         <span className={`risk-badge ${p.plan.risk}`}>{p.plan.risk === 'safe' ? 'Low risk' : 'Review'}</span>
         {c.status !== 'pending' && <span className="assistant-change-status">{c.auto && c.status === 'applied' ? 'Applied automatically' : STATUS_TEXT[c.status]}</span>}
       </div>
+      {c.options && (
+        <div className="assistant-options" role="radiogroup" data-testid="assistant-options">
+          {c.options.map((o, i) => (
+            <label key={i}>
+              <input type="radio" name={`opt-${m.id}`} checked={(c.option ?? 0) === i} disabled={!pending} onChange={() => chooseOption(m.id, i)} /> {o.label}
+            </label>
+          ))}
+        </div>
+      )}
       {guided && <div className="assistant-note">{p.plan.outcomes.length} steps, applied together as one undo step.</div>}
       {React.createElement(
         guided ? 'details' : 'div',
