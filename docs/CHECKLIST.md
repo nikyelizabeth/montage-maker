@@ -90,7 +90,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] B2 Panels group in the canvas: header ("Panels (N)", arrow), fold to a merged-span summary strip, `collapsedGroups` in the shared view state; not in-app verified (B7)
 - [x] B3 Music, Overlays, Text groups: headers (arrow, count, "+"), fold to a summary strip, `bottomLayout`; bands stay pinned (not scrolled with the stack); not in-app verified (B7)
 - [x] B4 (labels and names, task 9): `PanelConfig.name`, `shared/montage/panelName.ts`, op `panel.rename`, rename by double-click on the timeline label and a field in Panel settings; names shown in Timeline rows/targets, Panels panel, Assign dialog, panel visibility note; not in-app verified (B7)
-- [ ] B5-B7, C1-C7, D1-D5, E1-E6
+- [x] B5 (task 10, stage-end verification): full tests 791/791, typecheck, build; detached Timeline at 900x500 and 1400x800 DPR 1.5 with 16 panels: rows fill the window (screenshots `planning/app/shots/t29-10-det-*.png`). Not checked in-app: collapse of each group, 64 panels, rename display, export with groups collapsed (see HANDOFF)
+- [ ] B6-B7, C1-C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
