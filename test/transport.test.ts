@@ -1,13 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Clock } from '../src/renderer/src/preview/clock'
-import { atBoundary, clockAt, isPlayRate, nearestRate, PLAY_RATES, stepRate } from '../src/shared/transport'
+import { atBoundary, clockAt, isPlayRate, nearestRate, PLAY_RATES, rateButtons, rateLabel, stepRate } from '../src/shared/transport'
 import { COMMANDS, extrapolate, parseUiIntent } from '../src/shared/uiSync'
 
 const fakeCtx = (): { ctx: AudioContext; set: (t: number) => void } => {
   const o = { currentTime: 0, state: 'running', resume: async () => {} }
   return { ctx: o as unknown as AudioContext, set: (t) => void (o.currentTime = t) }
 }
+
+test('transport buttons: labels and which speed buttons can act', () => {
+  assert.equal(rateLabel(1), '1x')
+  assert.equal(rateLabel(0.25), '0.25x')
+  assert.equal(rateLabel(1.5), '1.5x')
+  assert.deepEqual(rateButtons(1), { slower: true, faster: true, reset: false })
+  assert.deepEqual(rateButtons(0.25), { slower: false, faster: true, reset: true })
+  assert.deepEqual(rateButtons(4), { slower: true, faster: false, reset: true })
+  // walking Slower from the top reaches the bottom and then the button is off
+  let r = 4
+  while (rateButtons(r).slower) r = stepRate(r, -1)
+  assert.equal(r, 0.25)
+})
 
 test('rates: listed values only, stepping stays inside the list', () => {
   assert.ok(isPlayRate(1) && isPlayRate(0.25) && !isPlayRate(3) && !isPlayRate('1') && !isPlayRate(NaN))

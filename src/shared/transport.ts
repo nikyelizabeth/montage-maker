@@ -32,6 +32,15 @@ export function stepRate(current: number, step: -1 | 1): number {
   return PLAY_RATES[Math.max(0, Math.min(PLAY_RATES.length - 1, i + step))]!
 }
 
+/** Speed readout: `1x`, `0.25x`, `1.5x`. */
+export const rateLabel = (r: number): string => `${nearestRate(r)}x`
+
+/** Which speed buttons can act at `current` (Slower/Faster stop at the ends; Reset only off the default). */
+export function rateButtons(current: number): { slower: boolean; faster: boolean; reset: boolean } {
+  const r = nearestRate(current)
+  return { slower: r > PLAY_RATES[0]!, faster: r < PLAY_RATES[PLAY_RATES.length - 1]!, reset: r !== DEFAULT_RATE }
+}
+
 /** A clock reading from its anchor: `base + dir * rate * elapsed`, kept inside `[0, duration]`. */
 export function clockAt(base: number, dir: PlayDir, rate: number, elapsed: number, duration: number): number {
   return Math.min(duration, Math.max(0, base + dir * rate * elapsed))

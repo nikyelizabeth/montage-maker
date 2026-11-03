@@ -22,6 +22,7 @@ import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
+import { TransportBar } from './TransportBar'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -2610,6 +2611,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
+        <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} disabled={!engine || (preview?.duration ?? 0) <= 0} />
         {editable && (
           <>
             <button
