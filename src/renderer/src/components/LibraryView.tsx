@@ -21,6 +21,7 @@ import {
   type LibraryPlace,
   type LibraryQuery,
   type LibrarySnapshot,
+  defaultLibraryDesc,
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
@@ -1202,7 +1203,7 @@ function Toolbar({
         <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
       </label>
       <div className="topbar-spacer" />
-      <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => onPrefs({ ...prefs, sort: e.target.value as LibrarySort })}>
+      <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => { const sort = e.target.value as LibrarySort; onPrefs({ ...prefs, sort, desc: defaultLibraryDesc(sort) }) }}>
         {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
           <option key={s} value={s}>
             {SORT_LABEL[s]}

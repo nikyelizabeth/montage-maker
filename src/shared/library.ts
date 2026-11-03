@@ -1290,6 +1290,11 @@ export type LibraryPlace =
 
 export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'recent'
 
+/** Direction a sort key starts in when chosen: text keys ascending, dates/sizes/lengths/recency descending. */
+export function defaultLibraryDesc(key: LibrarySort): boolean {
+  return !(key === 'title' || key === 'name' || key === 'type')
+}
+
 /** How the list is split into headed groups (view only; never changes an item). */
 export type LibraryGroupBy = 'none' | 'month' | 'type' | 'folder' | 'favorites' | 'tag'
 export const LIBRARY_GROUPS: LibraryGroupBy[] = ['none', 'month', 'type', 'folder', 'favorites', 'tag']

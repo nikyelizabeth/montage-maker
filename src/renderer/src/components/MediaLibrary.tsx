@@ -6,6 +6,7 @@ import { displayTitle, titleTip } from '../../../shared/titles'
 import type { Arrangement } from '../../../shared/montage/model'
 import {
   buildUsage,
+  defaultDesc,
   DEFAULT_MEDIA_ORDER,
   flattenMedia,
   MEDIA_GROUP_KEYS,
@@ -102,6 +103,14 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const [recursive, setRecursive] = useState(true)
   const [dupOpen, setDupOpen] = useState(false)
   const [dupNote, setDupNote] = useState<string | null>(null)
+  // The merge notice describes the list as the merge left it: any later change of the list (Undo/Redo, another project) clears it.
+  const dupBase = useRef(0)
+  useEffect(() => {
+    if (dupNote) dupBase.current = media.length
+  }, [dupNote]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (dupNote && media.length !== dupBase.current) setDupNote(null)
+  }, [media]) // eslint-disable-line react-hooks/exhaustive-deps
   // Automatic layouts don't use panel assignments, so the panel tabs only appear for fixed layouts.
   const n = settings.autoLayout?.enabled ? 1 : settings.layout
 
@@ -349,7 +358,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
             <div className="row small">
               <label title="Order of the items shown here. 'Date added' is the project's own order (the one drag-to-reorder changes).">
                 Sort by{' '}
-                <select aria-label="Sort by" value={order.sort} onChange={(e) => setOrder({ ...order, sort: e.target.value as MediaSortKey })}>
+                <select aria-label="Sort by" value={order.sort} onChange={(e) => { const sort = e.target.value as MediaSortKey; setOrder({ ...order, sort, desc: defaultDesc(sort) }) }}>
                   {MEDIA_SORT_KEYS.map((k) => (
                     <option key={k} value={k}>
                       {SORT_LABELS[k]}

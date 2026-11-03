@@ -22,15 +22,20 @@ const initial = (name: string): string => esc([...name.trim()][0]?.toUpperCase()
 export const USER_FORM_URL = 'mm-user://form'
 export const USER_GO_URL = 'mm-user://go'
 
+// Same dark tokens as the main window (renderer styles.css :root).
+const BASE_CSS = `:root{color-scheme:dark;--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--fg:#e6e8ee;--muted:#8a91a3;--acc:#7c5cff;--acc2:#a48bff;--danger:#ff5c6c}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:14px/1.4 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
+h1{font-size:22px;font-weight:600;margin:0}`
+
 const STYLE = `<style>
-:root{color-scheme:light dark;--bg:#f4f5f7;--fg:#1c1e22;--card:#fff;--line:#c9ccd3;--acc:#2b6cff}
-@media (prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#eceef2;--card:#272a31;--line:#3d414b;--acc:#6b9cff}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px Segoe UI,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
-h1{font-size:22px;font-weight:600;margin:0}
+${BASE_CSS}
 form{display:flex;flex-direction:column;gap:12px;width:300px}
-input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
-button{font:inherit;padding:8px 12px;border:0;border-radius:6px;background:var(--acc);color:#fff;cursor:pointer}
-.err{color:#c0392b;margin:0}.auto{font-size:13px;margin:0}.auto a{color:var(--acc)}
+input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg)}
+input:focus{outline:none;border-color:var(--acc)}
+button{font:inherit;padding:8px 12px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:#fff;cursor:pointer}
+button:hover{background:var(--acc2);border-color:var(--acc2)}
+.err{color:var(--danger);margin:0}.auto{font-size:13px;margin:0}.auto a{color:var(--acc2)}
 </style>`
 
 /** The username form: a plain GET form to `mm-user://go` that the main process intercepts; nothing leaves the process. */
@@ -48,16 +53,13 @@ export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: bo
     .join('')
   const auto = (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '') + `<p class="auto"><a href="${USER_FORM_URL}">Sign in with a username</a></p>`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Maker</title><style>
-:root{color-scheme:light dark;--bg:#f4f5f7;--fg:#1c1e22;--card:#fff;--line:#c9ccd3;--acc:#2b6cff}
-@media (prefers-color-scheme:dark){:root{--bg:#1b1d22;--fg:#eceef2;--card:#272a31;--line:#3d414b;--acc:#6b9cff}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px Segoe UI,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
-h1{font-size:22px;font-weight:600;margin:0}
+${BASE_CSS}
 .grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:720px;padding:0 16px}
-.card{width:130px;padding:16px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:inherit}
-.card:hover,.card:focus-visible{border-color:var(--acc);outline:2px solid var(--acc);outline-offset:1px}
+.card{width:130px;padding:16px 8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:inherit}
+.card:hover,.card:focus-visible{border-color:var(--acc);background:var(--panel2);outline:2px solid var(--acc);outline-offset:1px}
 .card img,.ini{width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-size:30px}
-.nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;opacity:.7}
-.auto{font-size:13px;margin:0}.auto a{color:var(--acc)}
+.nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
+.auto{font-size:13px;margin:0}.auto a{color:var(--acc2)}
 </style></head><body><h1>Who is using Montage Maker?</h1><div class="grid">${cards}</div>${auto}</body></html>`
 }
 

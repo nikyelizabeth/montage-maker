@@ -19,6 +19,11 @@ export interface MediaOrderPrefs {
   group: MediaGroupKey
 }
 
+/** Direction a sort key starts in when chosen: name/type/project order ascending, the rest (newest, largest, longest, favourites first) descending. */
+export function defaultDesc(key: MediaSortKey): boolean {
+  return !(key === 'name' || key === 'type' || key === 'added')
+}
+
 export const DEFAULT_MEDIA_ORDER: MediaOrderPrefs = { sort: 'added', desc: false, group: 'none' }
 
 /** What the Library knows about an item's asset (looked up by `assetId`; absent for files added from disk). */
