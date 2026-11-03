@@ -1,6 +1,7 @@
 // The profile registry (`profiles.bin`): visible profiles in the clear, hidden profiles as AES-GCM slots under a key
 // derived from username + password. Format, threat model and limits: docs/spec/2026-11-02-profiles-registry-crypto-design.md.
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { renameRetrying, writeAtomic } from './atomic'
@@ -110,6 +111,25 @@ export class ProfileRegistry {
   /** Visible profiles, no write. */
   async peekVisible(): Promise<VisibleEntry[]> {
     const { state } = await this.load()
+    return (state?.visible ?? []).filter((e): e is VisibleEntry => !!e).map((e) => ({ ...e }))
+  }
+
+  /**
+   * Synchronous read of the visible profiles for start-up (userData must be set before anything async can run).
+   * Same validity rules as `load`: the valid copy with the highest counter wins. Empty when there is no usable file.
+   */
+  peekVisibleSync(): VisibleEntry[] {
+    let state: State | null = null
+    for (const f of [this.file, this.next, this.bak]) {
+      let buf: Buffer
+      try {
+        buf = readFileSync(f)
+      } catch {
+        continue
+      }
+      const st = this.decode(buf)
+      if (st && (!state || st.counter > state.counter)) state = st
+    }
     return (state?.visible ?? []).filter((e): e is VisibleEntry => !!e).map((e) => ({ ...e }))
   }
 

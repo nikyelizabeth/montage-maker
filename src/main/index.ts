@@ -94,7 +94,10 @@ import {
   type ProxyRequest
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
-import { getRole, guardPipeName, lockEnabled, parseRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { getRole, guardPipeName, lockEnabled, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, receiveHandoff } from './launcher'
+import { runPicker } from './pickerRole'
+import { ProfileRegistry } from './profileRegistry'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
@@ -310,8 +313,24 @@ import {
 // Each build channel has its own data folder; tests can point at a throwaway one instead.
 app.setName(APP_TITLE)
 // The role (legacy / picker / profile) comes from the command line and must be known before userData is set.
-setRole(parseRole(process.argv))
-app.setPath('userData', process.env['MONTAGE_USER_DATA'] || userDataFor(getRole(), app.getPath('appData'), DATA_FOLDER))
+// A registry on disk (profiles were set up) makes a plain start the picker; without one nothing changes.
+const profilesRoot = profilesRootFor(app.getPath('appData'), DATA_FOLDER)
+// An isolated run without MM_PROFILES_ROOT never looks at the real registry folder.
+const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || !!process.env['MM_PROFILES_ROOT']
+setRole(resolveRole(process.argv, mayProbeRegistry && existsSync(path.join(profilesRoot, 'profiles.bin'))))
+app.setPath('userData', profileUserDataPath())
+function profileUserDataPath(): string {
+  const r = getRole()
+  // Profile and picker processes of an isolated family use MM_PROFILES_ROOT, never the family's single MONTAGE_USER_DATA.
+  if (r.kind === 'legacy') return process.env['MONTAGE_USER_DATA'] || userDataFor(r, app.getPath('appData'), DATA_FOLDER)
+  if (!process.env['MM_PROFILES_ROOT'] && process.env['MONTAGE_USER_DATA']) return process.env['MONTAGE_USER_DATA']
+  if (r.kind === 'profile') {
+    // The registry says where the profile's folder is (profile 1 keeps its original folder); an unknown id gets the default place.
+    const e = new ProfileRegistry(profilesRoot).peekVisibleSync().find((v) => v.id === r.folderId)
+    if (e) return e.location
+  }
+  return userDataFor(r, app.getPath('appData'), DATA_FOLDER, profilesRoot)
+}
 setDataDir(app.getPath('userData'))
 configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
@@ -320,7 +339,13 @@ if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
   const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
   setClock(() => Date.now() + off)
 }
-if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
+if (process.platform === 'win32') {
+  const aumid = CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev'
+  const r = getRole()
+  // Profile mode: own identity per profile (notifications, taskbar grouping) and no jump lists / recent-document entries.
+  app.setAppUserModelId(r.kind === 'profile' ? profileAumid(aumid, r.folderId) : r.kind === 'picker' ? pickerAumid(aumid) : aumid)
+  if (r.kind !== 'legacy') app.setJumpList(null)
+}
 // A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
 // MM_ENABLE_LOCK=1 turns the lock on for isolated runs too (tests of the lock itself).
 const firstInstance = lockEnabled() ? app.requestSingleInstanceLock() : true
@@ -1527,8 +1552,43 @@ function registerIpc(): void {
 app.whenReady().then(async () => {
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
-    const guard = await tryAcquire(guardName(null))
+    // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
+    const guard = await tryAcquire(guardName(null), (line, reply) => {
+      const open = decodeOpenLine(line)
+      if (!open) return reply('ok')
+      if (open.project) {
+        pendingProjectArg = open.project
+        void sendPendingProject()
+      }
+      if (isHidden()) restoreApp()
+      else if (win) {
+        if (win.isMinimized()) win.restore()
+        win.focus()
+      }
+      reply('ok')
+    })
     if (!guard) app.exit(0)
+  }
+  if (getRole().kind === 'picker') {
+    const root = profilesRoot
+    await runPicker({
+      root,
+      prefsDir: app.getPath('userData'),
+      guard: guardName,
+      liveProfiles: () => runRegistry.liveProfiles(),
+      projectPath: findProjectArg(process.argv)
+    })
+    return
+  }
+  // A profile process started by the picker takes its project (and, later, other hand-over data) from the one-shot pipe.
+  const handoffName = parseHandoffName(process.argv)
+  if (handoffName) {
+    void receiveHandoff(handoffName).then((m) => {
+      if (m?.projectPath) {
+        pendingProjectArg = m.projectPath
+        void sendPendingProject()
+      }
+    })
   }
   await runRegistry.join()
   setJobGate(() => acquireHeavyToken(scope))

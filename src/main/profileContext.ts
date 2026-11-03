@@ -35,10 +35,23 @@ export const pickerUserData = (root: string): string => path.join(root, 'picker-
 /** Default folder of a profile process (the chosen location of a moved profile comes with the registry, later). */
 export const profileUserData = (root: string, folderId: string): string => path.join(root, folderId)
 
-/** userData for a role; legacy keeps today's folder exactly. */
-export function userDataFor(r: Role, appData: string, dataFolder: string): string {
+/**
+ * Role at start-up: an explicit role flag wins; otherwise a registry on disk (profiles were set up) makes this
+ * process the picker. No registry = legacy mode, exactly today's behaviour.
+ */
+export function resolveRole(argv: readonly string[], registryPresent: boolean): Role {
+  const r = parseRole(argv)
+  return r.kind === 'legacy' && registryPresent ? { kind: 'picker' } : r
+}
+
+/** Registry root; isolated runs may point it elsewhere with MM_PROFILES_ROOT (so a test family never meets real profiles). */
+export const profilesRootFor = (appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string =>
+  env['MM_PROFILES_ROOT'] || registryRoot(appData, dataFolder)
+
+/** userData for a role; legacy keeps today's folder exactly. `root` overrides the registry root (tests, MM_PROFILES_ROOT). */
+export function userDataFor(r: Role, appData: string, dataFolder: string, root?: string): string {
   if (r.kind === 'legacy') return path.join(appData, dataFolder)
-  const root = registryRoot(appData, dataFolder)
+  root ??= registryRoot(appData, dataFolder)
   return r.kind === 'picker' ? pickerUserData(root) : profileUserData(root, r.folderId)
 }
 
