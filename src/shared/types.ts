@@ -84,6 +84,8 @@ export interface PanelConfig {
   solo?: boolean
   /** EQ of this panel's sound (applied to each of its clips after the clip's own EQ). */
   eq?: Eq | null
+  /** A name for this panel (display only; never regenerates). Unset shows "Panel N". */
+  name?: string
 }
 
 export type TransitionKind = 'cut' | 'dissolve' | 'fade' | 'spiral' | 'pulseZoom' | 'radialWipe' | 'breathe' | 'tunnel' | 'lumaWipe' | 'lumaWipeInverse'

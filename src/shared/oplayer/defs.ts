@@ -1,7 +1,8 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
-import { insertScene, moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
+import { setPanelName } from '../montage/panelName'
+import { insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
@@ -249,6 +250,18 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       setScenePanels(arr(d), a.id as string, a.cols && a.rows ? { kind: 'grid', cols: a.cols as number, rows: a.rows as number } : null)
       return fx(0, 0, 1, 'Changes a scene layout')
+    }
+  },
+  {
+    name: 'panel.rename',
+    description: 'Give a panel a name (empty clears it). Display only.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true }, name: { t: 'str', max: 200 } },
+    risk: () => 'safe',
+    check: (p, a) => ((a.panel as number) < Math.max(p.panels.length, p.render.layout) ? null : 'That panel is not there.'),
+    apply: (d, a) => {
+      setPanelName(d as never, a.panel as number, a.name)
+      return fx(0, 0, 1, 'Renames a panel')
     }
   },
   {

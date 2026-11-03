@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { linkedPanels } from '../../../shared/montage/effects'
 import { describeDelete, planPanelDelete, sharingScenes, type DeleteScope } from '../../../shared/montage/panelDelete'
+import { panelLabel } from '../../../shared/montage/panelName'
 import { isHidden, opacityOf } from '../../../shared/montage/panelOpacity'
 import { sceneAt } from '../../../shared/montage/resolve'
 import { usePreviewState } from '../preview/active'
@@ -25,7 +26,7 @@ export function PanelVisibilityAtPlayhead({ index }: { index: number }): React.J
       {at && panel ? (
         <PanelVisibility key={`${at.scene.id}/${panel.id}`} sceneId={at.scene.id} panelId={panel.id} quick={!advanced} />
       ) : (
-        <p className="muted small">Panel {index + 1} isn’t in {where}. Move the playhead to a scene that has it.</p>
+        <p className="muted small">{panelLabel(index, p.panels[index])} isn’t in {where}. Move the playhead to a scene that has it.</p>
       )}
     </fieldset>
   )

@@ -9,6 +9,8 @@ import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
+import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
+import { renamePanel } from '../store/panelNames'
 import { Storyboard } from './Storyboard'
 import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../shared/storyboard'
 import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
@@ -89,6 +91,14 @@ const SNAP_PX = 8
 const DRAG_PX = 4
 const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
+
+/** `text` shortened with an ellipsis to fit `maxW` pixels in the context's current font. */
+function fitText(c: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (c.measureText(text).width <= maxW) return text
+  let s = text
+  while (s.length > 1 && c.measureText(`${s}…`).width > maxW) s = s.slice(0, -1)
+  return `${s}…`
+}
 
 /** One clip as drawn: the part of it its scene shows, in montage seconds. */
 interface Block {
@@ -824,7 +834,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     for (let p = firstRow; p <= lastRow; p++) {
       const r = rowList[p]
       const y = rowsTop + p * rowH - g.sy
-      c.fillText(`P${r + 1}${model.mirrors.has(r) ? ' =' : ''}`, 6, y + rowH / 2)
+      c.fillText(fitText(c, `${panelLabel(r, project.panels[r]).replace('Panel ', 'P')}${model.mirrors.has(r) ? ' =' : ''}`, LABEL_W - 10), 6, y + rowH / 2)
     }
     c.restore()
 
@@ -1355,7 +1365,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.rect(x + 2, y, w - 4, TEXT_H)
           c.clip()
           c.fillStyle = '#000'
-          const where = l.target === 'clip' ? '▶ ' : l.target === 'panel' ? `P${(l.panel ?? 0) + 1} ` : ''
+          const where = l.target === 'clip' ? '▶ ' : l.target === 'panel' ? `${panelShort(l.panel ?? 0, project.panels[l.panel ?? 0])} ` : ''
           c.fillText(`${where}${l.name}`, Math.max(x, LABEL_W) + 4, y + TEXT_H / 2)
           c.restore()
         }
@@ -2142,7 +2152,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (!rect) return
     const x = e.clientX - rect.left
     const y = e.clientY - rect.top
-    if (x < LABEL_W) return
+    if (x < LABEL_W) {
+      // Double-click on a panel's label: rename it.
+      const lr = rowAt(y)
+      if (editable && lr >= 0) {
+        const row = lr
+        setPrompt({ x: e.clientX, y: e.clientY, heading: `Name for panel ${row + 1}`, value: project.panels[row]?.name ?? '', placeholder: 'Panel name (empty clears)', hint: `Up to ${PANEL_NAME_MAX} characters`, onApply: (text) => renamePanel(row, text) })
+      }
+      return
+    }
     const r = rowAt(y)
     if (r < 0) return
     const t = timeAt(x)

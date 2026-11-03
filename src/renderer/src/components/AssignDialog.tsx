@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ASSIGN_MODES } from '../../../shared/assign'
+import { panelLabel } from '../../../shared/montage/panelName'
 import type { AssignMode, PanelConfig } from '../../../shared/types'
 
 interface Props {
@@ -38,7 +39,7 @@ export function AssignDialog({ count, layout, panels, title, onApply, onClose }:
                 checked={chosen.includes(i)}
                 onChange={(e) => setChosen(e.target.checked ? [...chosen, i] : chosen.filter((x) => x !== i))}
               />
-              Panel {i + 1}
+              {panelLabel(i, panels[i])}
             </label>
           ))}
           <button className="link" disabled={!needsPanels} title={needsPanels ? 'Tick every panel' : 'Not used with Leave shared'} onClick={() => setChosen(choosable)}>
