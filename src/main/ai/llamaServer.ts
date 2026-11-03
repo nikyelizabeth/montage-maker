@@ -209,6 +209,11 @@ export class LlamaServer {
     }
     const key = randomBytes(24).toString('hex')
     const port = await (this.d.freePort ?? findFreePort)()
+    // A lock or stop may have landed while the port was being chosen: never spawn after it.
+    if (gen !== this.generation || this.d.blocked?.()) {
+      if (gen === this.generation) this.state = 'stopped'
+      throw new LlamaError('stopped', 'Stopped before it started.')
+    }
     const env = buildLlamaEnv(this.d.env ?? process.env, key, prep.dir)
     let child: ChildLike
     try {

@@ -214,6 +214,8 @@ export class Assistant {
     } catch {
       return ac.signal.aborted ? { ok: false, code: 'cancelled', message: 'Stopped.' } : { ok: false, code: 'server', message: 'The assistant did not answer.' }
     }
+    // A clear() (lock, decoy, switch) that landed while the body was read must not leave a reply in the history.
+    if (ac.signal.aborted) return { ok: false, code: 'cancelled', message: 'Stopped.' }
     if (text === null) return { ok: false, code: 'format', message: 'The assistant gave an oversized reply.' }
     try {
       return { ok: true, content: (JSON.parse(text) as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content }

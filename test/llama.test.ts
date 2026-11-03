@@ -230,6 +230,20 @@ test('server: blocked (decoy or locked) refuses to start; a lock during prepare 
   assert.equal(children.length, 0)
 })
 
+test('server: a lock while the port is being chosen spawns nothing', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  const { srv, children } = make({ freePort: async () => (await gate, 50556) })
+  const p = srv.start()
+  const settled = assert.rejects(p, (e: unknown) => e instanceof LlamaError && e.code === 'stopped')
+  await new Promise((r) => setTimeout(r, 10))
+  await srv.stop()
+  release()
+  await settled
+  assert.equal(children.length, 0, 'nothing was spawned')
+  assert.equal(srv.running, false)
+})
+
 test('server: lock while the model loads kills the child', async () => {
   const { srv, children, setHealthy } = make()
   setHealthy(false)
