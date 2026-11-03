@@ -108,7 +108,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] E3 (task 25, Library group-by/sort): sort by favourites and recently used, `LibraryPrefs.groupBy` (month, type, folder, favourites, tag), `groupAssets`; typecheck, `library-ops.test.ts` (12). Not in-app verified (E6)
 - [x] E4 (task 26, project duplicate scan): `shared/mediaDuplicates.ts`, `main/mediaDuplicates.ts`, IPC `media:findDuplicates`/`cancelDuplicates`/`dupProgress`, `MetaEntry.sha256`; typecheck, `media-duplicates.test.ts` (5). No UI yet (E5)
 - [x] E5 (task 27, Remove duplicates dialog + merge): `shared/montage/mediaMerge.ts`, op `media.mergeDuplicates` (review risk), `store/mediaMerge.ts`, `MediaDuplicatesDialog`, button on the Media tab; typecheck, `media-merge.test.ts` (6), `oplayer.test.ts`. Not in-app verified (E6)
-- [ ] B6-B7, E6
+- [~] E6 (task 28, final verification): typecheck, full `npm test` 844/844, build clean; `qa-engineer` over stage E: no blockers. In-app checks of Media sort/group, duplicates dialog/merge and Library group-by NOT done (no media files could be created unattended); left for the owner
+- [ ] B6-B7
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
