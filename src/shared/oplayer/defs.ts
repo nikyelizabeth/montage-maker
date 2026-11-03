@@ -44,6 +44,7 @@ function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit
 const defs: OpDef[] = [
   {
     name: 'clip.add',
+    destructive: false,
     description: 'Put a Library item into a panel of a scene as a new clip.',
     target: 'project',
     params: { scene: ID, panel: ID, asset: ID, seconds: { t: 'num', min: 0.04, max: 86_400 }, before: { t: 'str', max: 120, optional: true } },
@@ -69,6 +70,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.remove',
+    destructive: true,
     description: 'Take clips off the timeline (the Library keeps the items).',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 } },
@@ -82,6 +84,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.trim',
+    destructive: false,
     description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length.',
     target: 'project',
     params: { ref: { t: 'ref' }, startDelta: { t: 'num', min: -3600, max: 3600, optional: true }, duration: { t: 'num', min: 0.04, max: 86_400, optional: true } },
@@ -98,6 +101,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.move',
+    destructive: false,
     description: 'Move clips to a place in the same or another panel (before the clip given, or at the end).',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 }, scene: ID, panel: ID, before: { t: 'str', max: 120, optional: true } },
@@ -117,6 +121,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.split',
+    destructive: false,
     description: 'Split a clip in two at a time (seconds into its panel lane).',
     target: 'project',
     params: { ref: { t: 'ref' }, at: SEC },
@@ -133,6 +138,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.duplicate',
+    destructive: false,
     description: 'Copy clips right after themselves.',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 } },
@@ -146,6 +152,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.set',
+    destructive: false,
     description: 'Change a clip: mirror, volume (dB), its own title, filter or the transition into it.',
     target: 'project',
     params: {
@@ -172,6 +179,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.add',
+    destructive: false,
     description: 'Insert a title-card or empty scene before scene number `before` (omit: at the end).',
     target: 'project',
     params: {
@@ -192,6 +200,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.remove',
+    destructive: true,
     description: 'Remove an inserted (title card / empty) scene with its texts and overlays.',
     target: 'project',
     params: { id: ID },
@@ -208,6 +217,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.setLength',
+    destructive: false,
     description: 'Change the length of an inserted scene.',
     target: 'project',
     params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600 } },
@@ -224,6 +234,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.move',
+    destructive: false,
     description: 'Move an inserted scene to position `to` (0 is first).',
     target: 'project',
     params: { id: ID, to: { t: 'num', min: 0, max: 10_000, int: true } },
@@ -241,6 +252,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.setLayout',
+    destructive: false,
     description: 'Give an inserted scene a grid of panels (cols x rows); 0 x 0 is none.',
     target: 'project',
     params: { id: ID, cols: { t: 'num', min: 0, max: 8, int: true }, rows: { t: 'num', min: 0, max: 8, int: true } },
@@ -257,6 +269,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.duplicate',
+    destructive: false,
     description: 'Copy an inserted scene (with its clips, texts and overlays) right after itself. Generated scenes cannot be copied.',
     target: 'project',
     params: { id: ID },
@@ -273,6 +286,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.rename',
+    destructive: false,
     description: 'Give an inserted scene a name (empty clears it). Display only.',
     target: 'project',
     params: { id: ID, name: { t: 'str', max: 200 } },
@@ -292,6 +306,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.rename',
+    destructive: false,
     description: 'Give a panel a name (empty clears it). Display only.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true }, name: { t: 'str', max: 200 } },
@@ -304,6 +319,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.add',
+    destructive: false,
     description: 'Add one panel to the montage layout (at most 64). Existing scenes keep their panels; an unedited arrangement is regenerated.',
     target: 'project',
     params: {},
@@ -316,6 +332,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.remove',
+    destructive: true,
     description: 'Remove a panel from the montage layout: its clips, texts and overlays go; the panels after it move up one number. Media files are never touched.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true } },
@@ -328,6 +345,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.move',
+    destructive: false,
     description: 'Give a panel another number: its settings, media, clips, texts and overlays go with it and the panels in between shift by one. Nothing is deleted.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true }, to: { t: 'num', min: 0, max: 63, int: true } },
@@ -340,6 +358,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'media.mergeDuplicates',
+    destructive: true,
     description: 'Merge duplicate entries of the project media list into one: clips of the removed entries use the kept one. Only project entries are removed; no file is deleted.',
     target: 'project',
     params: { keep: ID, remove: { t: 'strs', max: 500 } },
@@ -352,6 +371,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'text.addTitle',
+    destructive: false,
     description: 'Add a title over the whole picture.',
     target: 'project',
     params: { text: { t: 'str', max: 2000 }, start: SEC, seconds: { t: 'num', min: 0.1, max: 3600 } },
@@ -378,6 +398,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'text.update',
+    destructive: false,
     description: 'Change a text: its words (first block), start, length or name.',
     target: 'project',
     params: { id: ID, text: { t: 'str', max: 2000, optional: true }, start: { ...SEC, optional: true }, seconds: { t: 'num', min: 0.1, max: 3600, optional: true }, name: { t: 'str', max: 120, optional: true } },
@@ -398,6 +419,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'text.remove',
+    destructive: true,
     description: 'Remove a text.',
     target: 'project',
     params: { id: ID },
@@ -417,6 +439,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'audio.setGain',
+    destructive: false,
     description: 'Set the volume (dB) of a music/audio track.',
     target: 'project',
     params: { id: ID, gain: { t: 'num', min: -60, max: 24 } },
@@ -461,6 +484,7 @@ function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, st
 const libDefs: OpDef[] = [
   {
     name: 'library.setTitle',
+    destructive: false,
     description: 'Set the display title of Library items (the file is not renamed).',
     target: 'library',
     params: { ids: IDS, title: { t: 'str', max: 200 } },
@@ -471,6 +495,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.addTags',
+    destructive: false,
     description: 'Add tags to Library items.',
     target: 'library',
     params: { ids: IDS, tags: { t: 'strs', max: 20 } },
@@ -484,6 +509,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.removeTags',
+    destructive: true,
     description: 'Take tags off Library items.',
     target: 'library',
     params: { ids: IDS, tags: { t: 'strs', max: 20 } },
@@ -497,6 +523,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.setFavorite',
+    destructive: false,
     description: 'Mark Library items as favourites or not.',
     target: 'library',
     params: { ids: IDS, favorite: { t: 'bool' } },
@@ -507,6 +534,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.moveAssets',
+    destructive: false,
     description: 'File Library items into a folder (omit folderId: top level).',
     target: 'library',
     params: { ids: IDS, folderId: { t: 'str', max: 120, optional: true } },
@@ -518,6 +546,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.createFolder',
+    destructive: false,
     description: 'Create an empty Library folder (omit parent: top level).',
     target: 'library',
     params: { name: { t: 'str', max: 120 }, parent: { t: 'str', max: 120, optional: true } },
@@ -529,6 +558,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.createCollection',
+    destructive: false,
     description: 'Create a collection holding the given Library items.',
     target: 'library',
     params: { name: { t: 'str', max: 120 }, ids: IDS },
@@ -540,6 +570,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.addToCollection',
+    destructive: false,
     description: 'Add Library items to an existing collection.',
     target: 'library',
     params: { collectionId: { t: 'str', max: 120 }, ids: IDS },

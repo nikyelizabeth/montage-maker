@@ -19,8 +19,11 @@ export const MAX_MEDIA = 60
 export const MAX_DIGEST_CHARS = 12_000
 
 export interface DigestOptions {
-  /** Whether an item of the Library (by asset id) lives in a protected area. */
-  isProtected?: (assetId: string) => boolean
+  /**
+   * What the Library view says about an asset id: `null` when the snapshot is unavailable or the id is unknown (for example
+   * in a locked area). Fails closed: without this callback, or when it returns `null`, the item is left out.
+   */
+  libraryItem?: (assetId: string) => { protected: boolean } | null
   /** `ai.allowProtected` of the profile and the area unlocked: protected items are then included. */
   allowProtected?: boolean
 }
@@ -41,7 +44,12 @@ export const fence = (body: string): string => `${FENCE_OPEN}\n${body.split(FENC
 const sec = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 10) / 10
 
 export function buildProjectDigest(project: Project, opts: DigestOptions = {}): string {
-  const protectedHidden = (assetId: string | undefined): boolean => !!assetId && !opts.allowProtected && !!opts.isProtected?.(assetId)
+  const protectedHidden = (assetId: string | undefined): boolean => {
+    if (!assetId) return false
+    const f = opts.libraryItem?.(assetId) ?? null
+    if (!f) return true // unknown or no snapshot: treat as protected
+    return f.protected && !opts.allowProtected
+  }
   const byId = new Map(project.media.map((m) => [m.id, m]))
   const lines: string[] = []
   const arr = project.arrangement

@@ -28,8 +28,8 @@ export interface Finding {
 
 const isCode = (c: unknown): c is ValidationCode => typeof c === 'string' && (VALIDATION_CODES as readonly string[]).includes(c)
 
-/** Operations that remove or merge things: always need a click, in every mode. */
-export const isDestructiveOp = (name: string): boolean => /(^|\.)(remove|merge)/i.test(name) || name === 'library.removeTags'
+/** Operations that remove or merge things: always need a click, in every mode. Declared per operation; an unknown name counts as destructive. */
+export const isDestructiveOp = (name: string): boolean => opByName(name)?.destructive !== false
 
 const classify = (message: string): ValidationCode => {
   const m = message.toLowerCase()

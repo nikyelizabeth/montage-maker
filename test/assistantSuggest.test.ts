@@ -117,6 +117,14 @@ test('Edit auto-applies only small, safe, destructive-free, valid plans; Suggest
   assert.equal(mayAutoApply({ ...pl, risk: 'safe' }, rm, 'edit'), false)
 })
 
+test('every operation declares destructive; the flag matches the known set; unknown names count as destructive', () => {
+  const destructive = OPS.filter((o) => o.destructive).map((o) => o.name).sort()
+  assert.deepEqual(destructive, ['clip.remove', 'library.removeTags', 'media.mergeDuplicates', 'panel.remove', 'scene.remove', 'text.remove'])
+  for (const o of OPS) assert.equal(typeof o.destructive, 'boolean', `${o.name} must declare destructive`)
+  assert.equal(isDestructiveOp('no.such.op'), true)
+  assert.equal(isDestructiveOp('audio.setGain'), false)
+})
+
 // ---- the loop against a fake model server ----
 
 test('loop: a rejected batch is repaired with codes only, then planned and approved once', async () => {
@@ -137,7 +145,7 @@ test('loop: a rejected batch is repaired with codes only, then planned and appro
     assert.equal(f.requests[0].body.response_format.json_schema.schema.properties.batch.type, 'object')
     // approval: main mints for the exact plan, spends it once
     const approvals = createApprovals()
-    const binding = { source: 'assistant', hash: r.plan!.hash, ids: [], generation: 1, usesProtected: false }
+    const binding = { source: 'assistant', hash: r.plan!.hash, ids: [], generation: 1, usesProtected: false, ops: ['audio.setGain'] }
     const token = approvals.mint(binding)
     assert.ok(token)
     assert.equal(approvals.redeem(token, { ...binding, hash: 'other' }), false)

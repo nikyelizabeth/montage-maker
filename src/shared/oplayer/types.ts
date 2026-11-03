@@ -57,6 +57,8 @@ export interface OpDef {
   name: string
   description: string
   target: 'project' | 'library'
+  /** Removes or merges things: needs a click in every mode, and main refuses it without a confirmed approval. Every op must declare it. */
+  destructive: boolean
   params: Record<string, Spec>
   risk(args: Args): Risk
   /** Project operations: error text (plain) or null. Runs against the draft left by earlier operations. */

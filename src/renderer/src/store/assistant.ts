@@ -78,9 +78,9 @@ export function currentDigest(status: AssistantStatus | null): string | undefine
   const assets = new Map((librarySnapshot()?.assets ?? []).map((a) => [a.id, a]))
   return buildProjectDigest(s.project, {
     allowProtected: status?.allowProtected === true,
-    isProtected: (id) => {
+    libraryItem: (id) => {
       const a = assets.get(id)
-      return !!a && (!!a.domain || (a.storage.type === 'object' && a.storage.encrypted))
+      return a ? { protected: !!a.domain || (a.storage.type === 'object' && a.storage.encrypted) } : null
     }
   })
 }
@@ -154,8 +154,8 @@ export async function suggestChanges(text: string, status: AssistantStatus | nul
 }
 
 /** The person approved this proposal (or Edit mode may apply it alone): main mints a single-use token, the editor redeems it and applies one undo step. */
-export async function applyProposal(p: Proposal): Promise<OpsResult> {
-  const token = await approveOps(p.batch, 'assistant')
+export async function applyProposal(p: Proposal, confirmed = false): Promise<OpsResult> {
+  const token = await approveOps(p.batch, 'assistant', confirmed)
   if (!token) return { ok: false, code: 'not-approved', plan: p.plan, error: 'This change could not be approved.' }
   return applyOps(p.batch, 'assistant', token)
 }
@@ -182,7 +182,7 @@ export async function approveChange(msgId: number): Promise<void> {
   await refreshOpsPolicy()
   const plan = previewOps(sub, 'assistant')
   if (!plan.ok) return fail('These changes do not work without the ones you unticked, or the project changed meanwhile.')
-  const r = await applyProposal({ ...c.proposal, batch: sub, plan })
+  const r = await applyProposal({ ...c.proposal, batch: sub, plan }, true) // the person clicked Apply on exactly these operations
   if (r.ok) patchChange(msgId, (x) => ({ ...x, status: 'applied', error: undefined, proposal: { ...x.proposal, batch: sub, plan, applied: r } }))
   else fail(r.error)
 }

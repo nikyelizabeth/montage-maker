@@ -63,7 +63,7 @@ const live = new WeakSet<Proof>()
  * The Library state a plan was made on, as the approval binds it: every id the batch names, whether any is
  * protected, and the Library generation (changes on every lock).
  */
-export function approvalBinding(raw: unknown, source: OpSource, plan: Plan): { source: OpSource; hash: string; ids: string[]; generation: number; usesProtected: boolean } {
+export function approvalBinding(raw: unknown, source: OpSource, plan: Plan): { source: OpSource; hash: string; ids: string[]; generation: number; usesProtected: boolean; ops: string[] } {
   const ids = new Set<string>()
   const ctx = opsContext(source)
   let usesProtected = false
@@ -75,16 +75,19 @@ export function approvalBinding(raw: unknown, source: OpSource, plan: Plan): { s
     if (typeof a.parent === 'string' && ctx.folderProtected(a.parent)) usesProtected = true
   }
   for (const i of ids) if (ctx.lib(i)?.protected) usesProtected = true
-  return { source, hash: plan.hash, ids: [...ids].sort(), generation: libraryGeneration(), usesProtected }
+  return { source, hash: plan.hash, ids: [...ids].sort(), generation: libraryGeneration(), usesProtected, ops: (safeBatch(raw)?.ops ?? []).map((c) => String(c.op)) }
 }
 
-/** The person approved exactly this plan: main mints a single-use token bound to it (null if main refuses). */
-export async function approveOps(raw: unknown, source: OpSource): Promise<string | null> {
+/**
+ * The person approved exactly this plan: main mints a single-use token bound to it (null if main refuses).
+ * `confirmed` is true only for an explicit click on this batch; main refuses a destructive batch without it.
+ */
+export async function approveOps(raw: unknown, source: OpSource, confirmed = false): Promise<string | null> {
   await refreshOpsPolicy()
   const s = store.getState()
   const plan = planBatch(s.project, raw, source, opsContext(source), s.revision)
   if (!plan.ok || !plan.needsApproval) return null
-  return window.api.ops.approve(approvalBinding(raw, source, plan)).catch(() => null)
+  return window.api.ops.approve(approvalBinding(raw, source, plan), confirmed).catch(() => null)
 }
 
 /** Spends a token in main for the batch as it is planned right now; a proof only if main agrees. */

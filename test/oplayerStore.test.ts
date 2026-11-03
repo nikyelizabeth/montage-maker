@@ -15,7 +15,7 @@ const libOps: LibraryOp[] = []
     ops: {
       audit: async (e: unknown) => void audits.push(e),
       policy: async () => ({ allowProtected: false }),
-      approve: async (b: ApprovalBinding) => approvals.mint(b),
+      approve: async (b: ApprovalBinding, confirmed?: boolean) => approvals.mint(b, confirmed),
       redeem: async (t: string, b: ApprovalBinding) => approvals.redeem(t, b)
     },
     library: {
@@ -100,6 +100,29 @@ test('approvals are only minted for the assistant and the index; the person and 
   assert.equal(await approveOps(addScene, 'user'), null)
   assert.equal(await approveOps(addScene, 'view'), null)
   assert.ok(await approveOps(addScene, 'index'))
+})
+
+test('main refuses a destructive batch unless the approval carries the explicit confirmation', async () => {
+  load()
+  assert.equal(applyProjectOps(addScene, 'user').ok, true)
+  const sc = store.getState().project.arrangement.scenes
+  assert.ok(sc.length > 1)
+  const rm = { v: 1, label: 'Remove scene', ops: [{ id: 'a', op: 'scene.remove', args: { id: sc[0].id } }] }
+  assert.equal(await approveOps(rm, 'assistant'), null, 'no confirm flag: refused in main')
+  assert.equal(await approveOps(rm, 'assistant', false), null)
+  // A renderer that skips the UI and calls the bridge directly gets the same answer.
+  const api = (globalThis as unknown as { window: { api: { ops: { approve: (b: unknown, c?: boolean) => Promise<string | null> } } } }).window.api.ops
+  const plan = planOps(rm, 'assistant')
+  assert.ok(plan.ok)
+  const binding = { source: 'assistant', hash: plan.hash, ids: [], generation: 0, usesProtected: false, ops: ['scene.remove'] }
+  assert.equal(await api.approve(binding), null)
+  const token = await approveOps(rm, 'assistant', true)
+  assert.ok(token)
+  assert.equal((await applyOps(rm, 'assistant', token!)).ok, true)
+  // a token minted for a safe batch cannot carry a destructive one
+  load()
+  const safeTok = await approveOps(addScene, 'assistant')
+  assert.equal((await applyOps(rm, 'assistant', safeTok!)).ok, false)
 })
 
 test('a lock (forgetting the Library) drops the Library undo journal and voids open approvals', async () => {

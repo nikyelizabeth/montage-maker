@@ -1349,10 +1349,11 @@ function registerIpc(): void {
     assistant.clear()
   })
   // Approval of assistant/index batches is decided here, not in the window (AI plan O1): single use, bound, expiring.
-  handle('ops:approve', async (_e, binding: unknown) => {
+  handle('ops:approve', async (_e, binding: unknown, confirmed?: unknown) => {
     if (!binding || typeof binding !== 'object') return null
     await aiAllowsProtected()
-    return opsApprovals.mint(binding as ApprovalBinding)
+    // A destructive batch is minted only with the person's explicit confirmation (enforced inside `mint`).
+    return opsApprovals.mint(binding as ApprovalBinding, confirmed === true)
   })
   handle('ops:redeem', async (_e, token: unknown, binding: unknown) => {
     await aiAllowsProtected()

@@ -507,7 +507,7 @@ const api = {
     /** Main's decision on whether the assistant may use protected items (profile setting `ai.allowProtected`). */
     policy: (): Promise<{ allowProtected: boolean }> => ipcRenderer.invoke('ops:policy'),
     /** Single-use approval token for exactly one plan (null: refused). Redeemed once by `redeem`. */
-    approve: (binding: unknown): Promise<string | null> => ipcRenderer.invoke('ops:approve', binding),
+    approve: (binding: unknown, confirmed?: boolean): Promise<string | null> => ipcRenderer.invoke('ops:approve', binding, confirmed === true),
     redeem: (token: string, binding: unknown): Promise<boolean> => ipcRenderer.invoke('ops:redeem', token, binding)
   },
 

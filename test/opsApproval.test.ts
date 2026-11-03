@@ -2,7 +2,24 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { APPROVAL_TTL_MS, createApprovals, type ApprovalBinding } from '../src/main/opsApproval'
 
-const b = (over: Partial<ApprovalBinding> = {}): ApprovalBinding => ({ source: 'assistant', hash: 'abc123', ids: ['a1', 'a2'], generation: 1, usesProtected: false, ...over })
+const b = (over: Partial<ApprovalBinding> = {}): ApprovalBinding => ({ source: 'assistant', hash: 'abc123', ids: ['a1', 'a2'], generation: 1, usesProtected: false, ops: ['audio.setGain'], ...over })
+
+test('destructive batches are minted only with an explicit confirmation, bound into the token', () => {
+  const a = createApprovals()
+  const d = b({ ops: ['audio.setGain', 'clip.remove'] })
+  assert.equal(a.mint(d), null, 'no confirm flag')
+  assert.equal(a.mint(d, false), null)
+  assert.equal(a.mint(d, 'yes' as unknown as boolean), null, 'only a real true counts')
+  assert.equal(a.mint(b({ ops: ['made.up'] })), null, 'unknown operation counts as destructive')
+  const t = a.mint(d, true)!
+  assert.ok(t)
+  assert.equal(a.redeem(t, d), true)
+  // a token minted for a non-destructive batch cannot be redeemed for a destructive one
+  const safe = a.mint(b())!
+  assert.equal(a.redeem(safe, d), false)
+  assert.equal(a.mint(b({ ops: [] })), null)
+  assert.ok(a.mint(b()), 'a non-destructive batch needs no confirm')
+})
 
 test('a token works once, for exactly its binding (id order does not matter)', () => {
   const a = createApprovals()

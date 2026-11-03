@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import { LlamaError, LlamaServer, buildLlamaArgs, buildLlamaEnv, defaultWatchdog, pickVariant, type ChildLike, type Prepared } from '../src/main/ai/llamaServer'
-import { ZipExtractError, extractZip, verifyExtracted } from '../src/main/ai/zipExtract'
+import { MAX_ZIP_FILE_BYTES, MAX_ZIP_TOTAL_BYTES, ZipExtractError, extractZip, verifyExtracted } from '../src/main/ai/zipExtract'
 import { MODELS, validateManifest, type ModelEntry } from '../src/shared/models'
 
 // ---- argument and environment builder ----
@@ -148,6 +148,21 @@ test('extraction guard: symlinks, reparse points, encryption, bad compression, Z
 test('extraction guard: a size that differs from the header is refused (declared small, real large)', async () => {
   await expectZipError(makeZip([{ name: 'ggml.dll', data: Buffer.alloc(10000, 1), usize: 10 }]), 'size')
   await expectZipError(makeZip([{ name: 'ggml.dll', data: Buffer.alloc(10, 1), usize: 10000 }]), 'size')
+})
+
+test('extraction guard: entry-count cap, per-file cap and total uncompressed cap (zip bomb)', async () => {
+  // Declared in the headers, so nothing is inflated: the caps refuse before any data is decoded.
+  await expectZipError(makeZip([{ name: 'ggml.dll' }], { count: 201 }), 'format')
+  await expectZipError(makeZip([{ name: 'ggml.dll', usize: MAX_ZIP_FILE_BYTES + 1 }]), 'size')
+  const big = 500 * 1024 ** 2
+  assert.ok(big <= MAX_ZIP_FILE_BYTES && big * 4 > MAX_ZIP_TOTAL_BYTES)
+  const names = ['a.dll', 'b.dll', 'c.dll', 'd.dll']
+  await withTmp(async (dir) => {
+    const z = path.join(dir, 'r.zip')
+    await writeFile(z, makeZip(names.map((name) => ({ name, usize: big }))))
+    await assert.rejects(extractZip(z, path.join(dir, 'out'), names), (e: unknown) => e instanceof ZipExtractError && e.code === 'size' && /too much/.test(e.message))
+    assert.deepEqual((await readdir(dir)).sort(), ['r.zip'], 'nothing was written')
+  })
 })
 
 // ---- server with a fake child ----
