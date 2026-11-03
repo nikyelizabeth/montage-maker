@@ -40,6 +40,14 @@ export function stepRowHeight(base: number, step: number): number {
   return Math.max(ROW_H_MIN, Math.min(ROW_H_MAX, Math.round(base * Math.pow(1.25, s))))
 }
 
+/** Where a double-click on a clip puts the playhead: the clip start, on the frame grid, inside the playable range. */
+export function clipJumpTime(clipStart: number, videoDuration: number, fps: number): number {
+  const f = Number.isFinite(fps) && fps > 0 ? fps : 30
+  const end = Math.max(0, (Number.isFinite(videoDuration) ? videoDuration : 0) - 1 / f)
+  const t = Number.isFinite(clipStart) ? clipStart : 0
+  return Math.min(end, Math.max(0, Math.round(t * f) / f))
+}
+
 /** Vertical space the panel group may use: what is left under the header after the bottom bands' fixed minimum. */
 export function panelSpace(viewH: number, headerH: number, bandsMinH: number): number {
   return Math.max(0, (Number.isFinite(viewH) ? viewH : 0) - headerH - bandsMinH)

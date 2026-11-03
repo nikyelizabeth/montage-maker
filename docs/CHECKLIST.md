@@ -84,7 +84,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] A1 Redraw lifecycle + repro harness (detached measurements still to be taken, see HANDOFF)
 - [x] A2 Row heights and space distribution (pure `timelineLayout`, density in Rows popover)
 - [x] A3 Resizable label column and row height, shared `timelineView` view-state store (docked and detached)
-- [ ] A4-A5, B1-B7, C1-C7, D1-D5, E1-E6
+- [x] A4 Popover placement (`placePopover`) for Select matching, Rows and context menus; double-click on a clip jumps to its start and selects it
+- [ ] A5, B1-B7, C1-C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

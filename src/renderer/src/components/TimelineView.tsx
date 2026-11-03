@@ -42,7 +42,8 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { panelSpace, rowHeight, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { usePopoverPlace } from './usePopoverPlace'
+import { clipJumpTime, panelSpace, rowHeight, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -327,6 +328,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [view, setView] = useState({ w: 0, h: 0 })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [matchOpen, setMatchOpen] = useState(false)
+  const matchPlace = usePopoverPlace<HTMLButtonElement, HTMLSpanElement>(matchOpen)
+  const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -2008,6 +2011,23 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
   }
 
+  /** Double-click on a clip: select it and put the playhead (and the preview) at its start. */
+  const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>): void => {
+    const rect = scroller.current?.getBoundingClientRect()
+    if (!rect) return
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    if (x < LABEL_W) return
+    const r = rowAt(y)
+    if (r < 0) return
+    const t = timeAt(x)
+    if (spanAt(spansRef.current, t)) return
+    const b = blockAt(model.rows[r], t)
+    if (!b?.ref) return
+    setSelection([b.key], b.key)
+    seek(clipJumpTime(b.x0, timeline.videoDuration, fps))
+  }
+
   /** The scene whose end edge is under `x` in the scene strip. */
   const sceneEdgeAt = (x: number): Scene | null => {
     let best: Scene | null = null
@@ -2471,6 +2491,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             </button>
             <span className="tl-menu">
               <button
+                ref={matchPlace.anchor}
                 title={count ? 'Select every clip like the selected one, anywhere in the montage' : 'Select a clip first, then pick what the others should have in common'}
                 disabled={!count}
                 aria-expanded={matchOpen}
@@ -2479,7 +2500,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                 Select matching ▾
               </button>
               {matchOpen && (
-                <span className="tl-menu-list" role="menu" onMouseLeave={() => setMatchOpen(false)}>
+                <span ref={matchPlace.ref} className="tl-menu-list" role="menu" style={matchPlace.style} onMouseLeave={() => setMatchOpen(false)}>
                   <button role="menuitem" title="Every clip that uses the same media file" onClick={() => selectMatching('source')}>
                     Same file
                   </button>
@@ -2565,6 +2586,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         )}
         <span className="tl-rows">
           <button
+            ref={rowsPlace.anchor}
             className="icon-btn"
             aria-pressed={rowsOpen}
             aria-expanded={rowsOpen}
@@ -2574,7 +2596,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             Rows{hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}{spans.length ? ` · ${spans.length} collapsed` : ''}
           </button>
           {rowsOpen && (
-            <div className="tl-rows-pop" role="group" aria-label="Panel rows">
+            <div ref={rowsPlace.ref} className="tl-rows-pop" role="group" aria-label="Panel rows" style={rowsPlace.style}>
               <div className="tl-rows-head">
                 <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= ROW_H_MIN} onClick={() => setRowStep((n) => n - 1)}>
                   −
@@ -2710,6 +2732,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onDoubleClick={onDoubleClick}
           onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
