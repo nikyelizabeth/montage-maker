@@ -100,6 +100,11 @@ A profile is a separate data folder (settings, projects, Library, locks, keys), 
 
 Different Windows logins remain the real separation, and the app says so.
 
+## Downloadable models (AI features, in progress)
+- Model files are public and live in one machine-wide folder (`%APPDATA%\<data folder> Models`), shared by all profiles. They hold no user data. Only the single-user owner or an administrator profile can download or remove them (`capabilitiesFor`, checked in the main process, not in the UI); other profiles and the picker cannot, and their AI switches are forced off (`effectiveAi`).
+- The `models:*` channels give a decoy session and a locked app neutral answers; a lock cancels running downloads. Download progress goes to the editor window only.
+- The downloader accepts only https on exact hosts, checks every redirect hop, and installs a file only if its size and SHA-256 equal the pinned values compiled into the app; an unpinned entry cannot be installed.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

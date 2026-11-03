@@ -1,3 +1,4 @@
+import type { AiSettings, IndexLevel } from './ai'
 import type { BackgroundSettings } from './background'
 import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
@@ -553,8 +554,12 @@ export interface AppSettings {
   libraryDir?: string
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
-  /** Local media analysis of Library items (shots, loudness, silence); unset means on. */
-  indexing?: boolean
+  /** Local media analysis of Library items: 'off', 'basic' (shots, loudness, silence) or 'smart' (adds model-based search). Unset means 'basic'. Older versions saved a boolean. */
+  indexing?: IndexLevel
+  /** Index protected items too, into their own encrypted index while unlocked; unset means yes. */
+  indexProtected?: boolean
+  /** Assistant and model switches of this profile (AI plan 2.4). */
+  ai?: AiSettings
   /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */
   folders?: {
     projects?: string

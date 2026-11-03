@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -281,6 +282,15 @@ const api = {
     lastBenchmark: (): Promise<BenchmarkResult | null> => ipcRenderer.invoke('bench:last'),
     benchmarkProgress: (): Promise<BenchProgress> => ipcRenderer.invoke('bench:progress'),
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
+  },
+
+  /** Downloadable models (AI plan 2.3). Downloading and removing need the owner/administrator capability, checked in main. */
+  models: {
+    status: (): Promise<ModelsStatus> => ipcRenderer.invoke('models:status'),
+    download: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:download', id),
+    cancel: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:cancel', id),
+    remove: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:remove', id),
+    onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb)
   },
 
   profile: {

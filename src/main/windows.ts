@@ -22,6 +22,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'jobs:changed': 'all',
   'perf:changed': 'all',
   'bench:progress': 'all',
+  // Model download progress: the Storage dialog lives in the editor.
+  'models:progress': 'editor',
   'project:locked': 'all',
   'power:suspend': 'all',
   'power:resume': 'all',

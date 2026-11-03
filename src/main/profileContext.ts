@@ -63,6 +63,16 @@ export function profilesTestAllowed(env: NodeJS.ProcessEnv, tmp: string): boolea
 export const profilesRootFor = (appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string =>
   env['MM_PROFILES_ROOT'] || registryRoot(appData, dataFolder)
 
+/**
+ * Machine-wide models folder, shared by all profiles (public model files, no user data): `%APPDATA%\<data folder> Models`,
+ * a sibling of the registry root, never inside a profile. Isolated runs (MONTAGE_USER_DATA) use a `models` folder inside
+ * that throwaway folder, so a test never reaches the real one. `MM_MODELS_DIR` overrides everything (see `modelsRoot`).
+ */
+export function modelsDefaultRoot(appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string {
+  const iso = env['MONTAGE_USER_DATA']
+  return iso ? path.join(iso, 'models') : path.join(appData, `${dataFolder} Models`)
+}
+
 /** userData for a role; legacy keeps today's folder exactly. `root` overrides the registry root (tests, MM_PROFILES_ROOT). */
 export function userDataFor(r: Role, appData: string, dataFolder: string, root?: string): string {
   if (r.kind === 'legacy') return path.join(appData, dataFolder)

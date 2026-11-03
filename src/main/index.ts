@@ -98,7 +98,7 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
-import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { getRole, guardPipeName, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
@@ -264,6 +264,11 @@ import {
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
+import { ModelManager } from './models/manager'
+import { modelsRoot } from './models/download'
+import { MODELS } from '../shared/models'
+import { capabilitiesFor } from '../shared/entitlements'
+import { indexingEnabled, type ModelsProgress } from '../shared/ai'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
 import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
@@ -451,7 +456,7 @@ async function ensureSettings(): Promise<AppSettings | null> {
     settings = await loadSettings()
     if (settings) {
       bgSettings = normalizeBackground(settings.background, isEncrypted())
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: settings.indexing })
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing) })
       if (!isLocked()) kickPreparation()
     }
   }
@@ -582,8 +587,31 @@ function createWindow(): void {
   else win.loadFile(path.join(__dirname, '../renderer/index.html'))
 }
 
+/** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
+function modelCapabilities(): ReturnType<typeof capabilitiesFor> {
+  const r = getRole()
+  if (r.kind !== 'profile') return capabilitiesFor({ inProfile: false, picker: r.kind === 'picker', isAdmin: true })
+  let isAdmin = false
+  try {
+    // A hidden profile is not in the visible list, so it is never an administrator here.
+    isAdmin = new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === r.folderId && v.isAdmin)
+  } catch {
+    /* unreadable registry: no capability */
+  }
+  return capabilitiesFor({ inProfile: true, isAdmin })
+}
+const models = new ModelManager({
+  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  entries: MODELS,
+  caps: modelCapabilities,
+  blocked: () => inDecoy() || isLocked(),
+  onProgress: (p: ModelsProgress) => {
+    if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
+  }
+})
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
+type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
   guardedHandle(channel, (e, ...args) => {
@@ -756,6 +784,11 @@ function registerIpc(): void {
 
   // The display name is shown on the home page before unlock; changing it needs the app unlocked.
   handle('profile:get', () => getProfile(), true)
+  // Models (AI plan 2.3/2.4): the folder is machine-wide; downloading and removing need the owner/administrator capability.
+  handle('models:status', () => models.status())
+  handle('models:download', (_e, id: unknown) => models.download(id))
+  handle('models:cancel', (_e, id: unknown) => models.cancel(id))
+  handle('models:remove', (_e, id: unknown) => models.remove(id))
   handle('profile:set', (_e, patch: unknown) => setProfile(patch))
   // Stub entry for the lazy adoption (plan section 7): only the legacy role can set profiles up; takes effect at the next start.
   handle('profile:setup', async () => {
@@ -1170,7 +1203,8 @@ function registerIpc(): void {
   handle('library:setIndexing', async (_e, on: boolean) => {
     const current = await ensureSettings()
     if (current) {
-      current.indexing = !!on
+      // Turning analysis on keeps 'smart' if that was the level; the level itself is chosen where model search is enabled.
+      current.indexing = !on ? 'off' : current.indexing === 'smart' ? 'smart' : 'basic'
       await saveSettings(current)
     }
     setIndexing(!!on)
@@ -1867,7 +1901,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: s?.indexing })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing) })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
@@ -1940,6 +1974,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
+      models.cancelAll()
       broadcast('library:locked', domains)
       closeViews()
     },

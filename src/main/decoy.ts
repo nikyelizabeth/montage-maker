@@ -13,7 +13,12 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'library:snapshot': () => null,
   'jobs:list': () => [],
   'perf:status': () => null,
-  'updates:get': () => null
+  'updates:get': () => null,
+  // Models (AI plan 2.5): a decoy session sees no models and cannot start anything.
+  'models:status': () => ({ available: false, canManage: false, models: [], freeBytes: null }),
+  'models:download': () => ({ ok: false, error: 'Models are not available.' }),
+  'models:cancel': () => ({ ok: false, error: 'Models are not available.' }),
+  'models:remove': () => ({ ok: false, error: 'Models are not available.' })
 }
 
 export const decoyAllows = (channel: string): boolean => DECOY_PASS.has(channel) || channel === 'settings:get' || channel in DECOY_REPLIES

@@ -13,6 +13,7 @@ import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '.
 import { DEFAULT_AUTO_LOCK } from '../shared/library'
 import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
+import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
 import {
@@ -160,7 +161,10 @@ export async function loadSettings(): Promise<AppSettings | null> {
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
-    indexing: typeof saved.indexing === 'boolean' ? saved.indexing : undefined,
+    // Saved as a boolean by versions before the AI work (true/false), or as 'off' | 'basic' | 'smart'.
+    indexing: normalizeIndexing(saved.indexing),
+    indexProtected: typeof saved.indexProtected === 'boolean' ? saved.indexProtected : undefined,
+    ai: normalizeAi(saved.ai),
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
     protectNewProjects: saved.protectNewProjects === true ? true : undefined,
@@ -175,6 +179,12 @@ export async function loadSettings(): Promise<AppSettings | null> {
 export async function saveSettings(settings: AppSettings): Promise<void> {
   setPerformance(settings.performance)
   // Older versions read this field; keep it close to what actually runs (they only allow 1–4).
-  const compat = { ...settings, taskConcurrency: Math.min(4, Math.max(1, currentBudget().workers)) }
+  // `indexing` stays a boolean unless it is 'smart', so an older version still reads "off" as off.
+  const compat = {
+    ...settings,
+    taskConcurrency: Math.min(4, Math.max(1, currentBudget().workers)),
+    indexing: indexingForDisk(normalizeIndexing(settings.indexing)),
+    ai: normalizeAi(settings.ai)
+  }
   await writeAppJson('settings', compat)
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PREP_POLICIES, type LibrarySnapshot } from '../../../shared/library'
 import type { StorageInfo, StorageKind } from '../../../shared/types'
 import { useLibrary } from '../store/library'
+import { ModelDialog } from './ModelDialog'
 
 interface Props {
   onClose: () => void
@@ -58,7 +59,7 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
 }
 
-function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
+function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearchModel: () => void }): React.JSX.Element {
   const c = { queued: 0, processing: 0, ready: 0, attention: 0 }
   for (const a of lib.assets) c[a.prep]++
   const policy = PREP_POLICIES.find((p) => p.id === lib.prep.policy)
@@ -89,6 +90,9 @@ function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
         </button>{' '}
         <button disabled={!analysed} onClick={() => void window.api.library.clearAnalysis()} title="Forgets everything the analysis found; items are analysed again if analysis is on">
           Clear analysis
+        </button>{' '}
+        <button onClick={onSearchModel} title="Search by meaning needs a one-time model download">
+          Search model…
         </button>
       </p>
     </div>
@@ -101,6 +105,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   const [busy, setBusy] = useState<StorageKind | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmBackups, setConfirmBackups] = useState(false)
+  const [showModel, setShowModel] = useState(false)
   const lib = useLibrary()
 
   const refresh = useCallback(() => void window.api.storage.info().then(setInfo), [])
@@ -156,7 +161,8 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
             </tbody>
           </table>
         )}
-        {lib?.exists && <LibraryStorage lib={lib} />}
+        {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel(true)} />}
+        {showModel && <ModelDialog onClose={() => setShowModel(false)} />}
         {confirmBackups && (
           <div className="danger-box" role="alertdialog" aria-label="Delete backups">
             Delete all project backups? They are the only copies of projects as they were before this version converted them.

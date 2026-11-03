@@ -1,0 +1,82 @@
+// Per-profile AI settings (AI plan 2.4) and the shapes the `models:*` channels exchange. Pure: no Electron imports.
+
+/** Media analysis level: off, Tier 1 only (shots, brightness, loudness), or Tier 1 plus model-based search (Tier 2). */
+export type IndexLevel = 'off' | 'basic' | 'smart'
+export type AssistantMode = 'ask' | 'suggest' | 'edit'
+
+export interface AiSettings {
+  assistant?: boolean
+  /** Protected content visible to the assistant (off by default, plan 2.5). */
+  allowProtected?: boolean
+  cloud?: { enabled: boolean }
+  mode?: AssistantMode
+}
+
+/**
+ * `indexing` used to be a boolean (unset = on). Booleans and the union both load: true -> 'basic', false -> 'off',
+ * unset or unknown -> undefined (means 'basic', as before).
+ */
+export function normalizeIndexing(v: unknown): IndexLevel | undefined {
+  if (v === true) return 'basic'
+  if (v === false) return 'off'
+  return v === 'off' || v === 'basic' || v === 'smart' ? v : undefined
+}
+
+/**
+ * What goes to settings.json. Older versions only read a boolean, so 'off' and 'basic' stay booleans (an older app
+ * still sees "off" as off); only 'smart' is the string, which an older app reads as "unset" = on.
+ */
+export function indexingForDisk(v: IndexLevel | undefined): boolean | 'smart' | undefined {
+  if (v === undefined) return undefined
+  return v === 'off' ? false : v === 'basic' ? true : 'smart'
+}
+
+/** Whether the background analysis runs at all (Tier 1). Unset means on. */
+export const indexingEnabled = (v: IndexLevel | undefined): boolean => v !== 'off'
+
+export function normalizeAi(v: unknown): AiSettings | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+  const o = v as Record<string, unknown>
+  const out: AiSettings = {}
+  if (typeof o['assistant'] === 'boolean') out.assistant = o['assistant']
+  if (typeof o['allowProtected'] === 'boolean') out.allowProtected = o['allowProtected']
+  const cloud = o['cloud']
+  if (cloud && typeof cloud === 'object' && typeof (cloud as Record<string, unknown>)['enabled'] === 'boolean') out.cloud = { enabled: (cloud as { enabled: boolean }).enabled }
+  if (o['mode'] === 'ask' || o['mode'] === 'suggest' || o['mode'] === 'edit') out.mode = o['mode']
+  return Object.keys(out).length ? out : undefined
+}
+
+// ---- models:* channel shapes ----
+
+export type ModelState = 'missing' | 'installed' | 'downloading' | 'unpinned'
+
+export interface ModelInfo {
+  id: string
+  role: 'embed' | 'llm' | 'llm-runtime'
+  state: ModelState
+  /** Total bytes of all files. */
+  size: number
+  licence: string
+  licenceUrl: string
+}
+
+export interface ModelsStatus {
+  /** False in a decoy session or when the feature is unavailable: the dialog shows nothing. */
+  available: boolean
+  /** The signed-in profile may download or remove models. */
+  canManage: boolean
+  models: ModelInfo[]
+  /** Free bytes on the volume that holds the models folder; null when unknown. */
+  freeBytes: number | null
+}
+
+export interface ModelsProgress {
+  id: string
+  done: number
+  total: number
+}
+
+export type ModelsResult = { ok: true } | { ok: false; error: string; cancelled?: boolean }
+
+export const NEUTRAL_MODELS_STATUS: ModelsStatus = { available: false, canManage: false, models: [], freeBytes: null }
+export const NEUTRAL_MODELS_RESULT: ModelsResult = { ok: false, error: 'Models are not available.' }
