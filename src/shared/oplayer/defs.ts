@@ -1,0 +1,423 @@
+import type { Draft } from 'immer'
+import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import type { Arrangement, Scene, TextScript } from '../montage/model'
+import { insertScene, moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
+import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
+import type { FilterName, Project, TransitionKind } from '../types'
+import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
+
+const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
+const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
+const MANY = 20
+const SEC = { t: 'num', min: 0, max: 86_400 } as const
+const ID = { t: 'str', max: 120 } as const
+
+const arr = (d: Draft<Project> | Project): Arrangement => d.arrangement as unknown as Arrangement
+const fx = (added: number, removed: number, changed: number, note: string): Effect => ({ added, removed, changed, note })
+const refsOf = (a: Args): ClipRef[] => a.refs as ClipRef[]
+const sceneOf = (p: Project, id: unknown): Scene | undefined => arr(p).scenes.find((s) => s.id === id)
+const ownerLocks = (s: Scene | undefined, verb: 'remove' | 'move' | 'edit'): boolean => !!s?.card?.owner?.lock.includes(verb)
+const bigger = (n: number): Risk => (n > MANY ? 'review' : 'safe')
+
+function protectedBlock(ctx: OpsContext, assetId: string): string | null {
+  const f = ctx.lib(assetId)
+  if (!f) return 'That Library item is not available (it may be in a locked folder).'
+  if (f.protected && !ctx.allowProtected) return 'That item is in a protected folder and this action may not use it.'
+  return null
+}
+
+/** Clips must exist and no scene of theirs may be locked by the app for this verb. */
+function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit'): string | null {
+  const a = arr(p)
+  for (const r of refs) {
+    const l = locate(a, r)
+    if (!l) return 'A clip in this action is no longer there.'
+    if (ownerLocks(l.scene, verb)) return 'A clip is in a scene the app keeps fixed.'
+  }
+  return null
+}
+
+const defs: OpDef[] = [
+  {
+    name: 'clip.add',
+    description: 'Put a Library item into a panel of a scene as a new clip.',
+    target: 'project',
+    params: { scene: ID, panel: ID, asset: ID, seconds: { t: 'num', min: 0.04, max: 86_400 }, before: { t: 'str', max: 120, optional: true } },
+    risk: () => 'safe',
+    check: (p, a, ctx) => {
+      const s = sceneOf(p, a.scene)
+      const panel = s?.panels.find((x) => x.id === a.panel)
+      if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+      if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      if (a.before && !panel.clips.some((c) => c.id === a.before)) return 'The clip to insert before is not there.'
+      return protectedBlock(ctx, a.asset as string) ?? (ctx.mediaItem(a.asset as string) ? null : 'That Library item cannot be used in a project.')
+    },
+    apply: (d, a, ctx) => {
+      let item = d.media.find((m) => m.assetId === a.asset)
+      if (!item) {
+        d.media.push(ctx.mediaItem(a.asset as string)! as never)
+        item = d.media[d.media.length - 1]
+      }
+      const made = insertClips(arr(d), a.scene as string, a.panel as string, (a.before as string) ?? null, [{ item: item as never, seconds: a.seconds as number }], d.render.fps)
+      settleEdits(arr(d), d.render.fps)
+      return fx(made.length, 0, 0, 'Adds 1 clip')
+    }
+  },
+  {
+    name: 'clip.remove',
+    description: 'Take clips off the timeline (the Library keeps the items).',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: () => 'review',
+    check: (p, a) => clipsCheck(p, refsOf(a), 'remove'),
+    apply: (d, a) => {
+      const n = removeClips(arr(d), refsOf(a))
+      settleEdits(arr(d), d.render.fps)
+      return fx(0, n, 0, `Removes ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'clip.trim',
+    description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, startDelta: { t: 'num', min: -3600, max: 3600, optional: true }, duration: { t: 'num', min: 0.04, max: 86_400, optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => (a.startDelta === undefined && a.duration === undefined ? 'Give a start change or a length.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      if (a.startDelta !== undefined) trimClipStart(l.clip, a.startDelta as number, d.render.fps, item as never)
+      if (a.duration !== undefined) setClipDuration(l.clip, a.duration as number, d.render.fps)
+      settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, 1, 'Trims 1 clip')
+    }
+  },
+  {
+    name: 'clip.move',
+    description: 'Move clips to a place in the same or another panel (before the clip given, or at the end).',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 }, scene: ID, panel: ID, before: { t: 'str', max: 120, optional: true } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      const panel = s?.panels.find((x) => x.id === a.panel)
+      if (!s || !panel || panel.mirrorOf !== null) return 'The place to move to is not there.'
+      if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      return clipsCheck(p, refsOf(a), 'move')
+    },
+    apply: (d, a) => {
+      const moved = moveClips(arr(d), refsOf(a), { scene: a.scene as string, panel: a.panel as string, before: (a.before as string) ?? null })
+      settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, moved.length, `Moves ${moved.length} clip${moved.length === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'clip.split',
+    description: 'Split a clip in two at a time (seconds into its panel lane).',
+    target: 'project',
+    params: { ref: { t: 'ref' }, at: SEC },
+    risk: () => 'safe',
+    check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const made = splitClip(arr(d), a.ref as ClipRef, a.at as number, d.render.fps, item as never)
+      if (!made) throw new Error('The split time is outside the clip.')
+      settleEdits(arr(d), d.render.fps)
+      return fx(1, 0, 1, 'Splits 1 clip')
+    }
+  },
+  {
+    name: 'clip.duplicate',
+    description: 'Copy clips right after themselves.',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      const made = duplicateClips(arr(d), refsOf(a))
+      settleEdits(arr(d), d.render.fps)
+      return fx(made.length, 0, 0, `Adds ${made.length} copies`)
+    }
+  },
+  {
+    name: 'clip.set',
+    description: 'Change a clip: mirror, volume (dB), its own title, filter or the transition into it.',
+    target: 'project',
+    params: {
+      ref: { t: 'ref' },
+      flip: { t: 'str', oneOf: ['none', 'h', 'v', 'hv'], optional: true },
+      gain: { t: 'num', min: -60, max: 24, optional: true },
+      title: { t: 'str', max: 200, optional: true },
+      filter: { t: 'str', oneOf: FILTERS, optional: true },
+      transition: { t: 'obj', of: { kind: { t: 'str', oneOf: TRANSITIONS }, duration: { t: 'num', min: 0, max: 10 } }, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      setClipFields(l.clip, {
+        ...(a.flip !== undefined ? { flip: a.flip as never } : {}),
+        ...(a.gain !== undefined ? { gain: a.gain as number } : {}),
+        ...(a.title !== undefined ? { title: a.title as string } : {}),
+        ...(a.filter !== undefined ? { filter: a.filter as never } : {}),
+        ...(a.transition !== undefined ? { transition: a.transition as never } : {})
+      })
+      return fx(0, 0, 1, 'Changes 1 clip')
+    }
+  },
+  {
+    name: 'scene.add',
+    description: 'Insert a title-card or empty scene before scene number `before` (omit: at the end).',
+    target: 'project',
+    params: {
+      before: { t: 'num', min: 0, max: 10_000, int: true, optional: true },
+      duration: { t: 'num', min: 0.04, max: 3600 },
+      color: { t: 'str', max: 9 },
+      cols: { t: 'num', min: 1, max: 8, int: true, optional: true },
+      rows: { t: 'num', min: 1, max: 8, int: true, optional: true }
+    },
+    risk: () => 'safe',
+    check: (_p, a) => (/^#[0-9a-fA-F]{6}$/.test(a.color as string) ? null : 'The colour must look like #000000.'),
+    apply: (d, a) => {
+      const A = arr(d)
+      const panels = a.cols && a.rows ? ({ kind: 'grid', cols: a.cols as number, rows: a.rows as number } as const) : undefined
+      insertScene(A, (a.before as number) ?? A.scenes.length, { duration: a.duration as number, color: a.color as string, inherit: true, ...(panels ? { panels } : {}) }, d.render.fps)
+      return fx(1, 0, 0, 'Adds 1 scene')
+    }
+  },
+  {
+    name: 'scene.remove',
+    description: 'Remove an inserted (title card / empty) scene with its texts and overlays.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'review',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be removed.'
+      return ownerLocks(s, 'remove') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      removeScene(arr(d), a.id as string)
+      return fx(0, 1, 0, 'Removes 1 scene')
+    }
+  },
+  {
+    name: 'scene.setLength',
+    description: 'Change the length of an inserted scene.',
+    target: 'project',
+    params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes have a set length.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      setSceneLength(arr(d), a.id as string, a.seconds as number, d.render.fps)
+      return fx(0, 0, 1, 'Changes a scene length')
+    }
+  },
+  {
+    name: 'scene.move',
+    description: 'Move an inserted scene to position `to` (0 is first).',
+    target: 'project',
+    params: { id: ID, to: { t: 'num', min: 0, max: 10_000, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be moved.'
+      return ownerLocks(s, 'move') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      const A = arr(d)
+      if (!moveScene(A, A.scenes.findIndex((s) => s.id === a.id), a.to as number)) throw new Error('The scene cannot go there.')
+      return fx(0, 0, 1, 'Moves a scene')
+    }
+  },
+  {
+    name: 'scene.setLayout',
+    description: 'Give an inserted scene a grid of panels (cols x rows); 0 x 0 is none.',
+    target: 'project',
+    params: { id: ID, cols: { t: 'num', min: 0, max: 8, int: true }, rows: { t: 'num', min: 0, max: 8, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes have their own layout.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      setScenePanels(arr(d), a.id as string, a.cols && a.rows ? { kind: 'grid', cols: a.cols as number, rows: a.rows as number } : null)
+      return fx(0, 0, 1, 'Changes a scene layout')
+    }
+  },
+  {
+    name: 'text.addTitle',
+    description: 'Add a title over the whole picture.',
+    target: 'project',
+    params: { text: { t: 'str', max: 2000 }, start: SEC, seconds: { t: 'num', min: 0.1, max: 3600 } },
+    risk: () => 'safe',
+    apply: (d, a) => {
+      const A = arr(d)
+      const texts = A.texts ?? []
+      const t: TextScript = {
+        id: newTextId(texts),
+        name: 'Title',
+        kind: 'title',
+        target: 'frame',
+        start: a.start as number,
+        span: a.seconds as number,
+        ...TEXT_PLACEMENTS[0].box,
+        blocks: [{ id: 'b1', text: a.text as string }],
+        perBlock: a.seconds as number,
+        gap: 0,
+        style: TITLE_STYLE
+      }
+      A.texts = [...texts, t] as never
+      return fx(1, 0, 0, 'Adds 1 title')
+    }
+  },
+  {
+    name: 'text.update',
+    description: 'Change a text: its words (first block), start, length or name.',
+    target: 'project',
+    params: { id: ID, text: { t: 'str', max: 2000, optional: true }, start: { ...SEC, optional: true }, seconds: { t: 'num', min: 0.1, max: 3600, optional: true }, name: { t: 'str', max: 120, optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const t = arr(p).texts?.find((x) => x.id === a.id)
+      if (!t) return 'That text is not there.'
+      return t.locked ? 'That text is locked.' : null
+    },
+    apply: (d, a) => {
+      const t = arr(d).texts!.find((x) => x.id === a.id)!
+      if (a.text !== undefined && t.blocks[0]) t.blocks[0].text = a.text as string
+      if (a.start !== undefined) t.start = a.start as number
+      if (a.seconds !== undefined) t.span = a.seconds as number
+      if (a.name !== undefined) t.name = a.name as string
+      return fx(0, 0, 1, 'Changes 1 text')
+    }
+  },
+  {
+    name: 'text.remove',
+    description: 'Remove a text.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'review',
+    check: (p, a) => {
+      const t = arr(p).texts?.find((x) => x.id === a.id)
+      return !t ? 'That text is not there.' : t.locked ? 'That text is locked.' : null
+    },
+    apply: (d, a) => {
+      const A = arr(d)
+      const left = A.texts!.filter((x) => x.id !== a.id)
+      if (left.length) A.texts = left as never
+      else delete A.texts
+
+      return fx(0, 1, 0, 'Removes 1 text')
+    }
+  },
+  {
+    name: 'audio.setGain',
+    description: 'Set the volume (dB) of a music/audio track.',
+    target: 'project',
+    params: { id: ID, gain: { t: 'num', min: -60, max: 24 } },
+    risk: () => 'safe',
+    check: (p, a) => (p.audio.some((t) => t.id === a.id) ? null : 'That track is not there.'),
+    apply: (d, a) => {
+      d.audio.find((t) => t.id === a.id)!.gain = a.gain as number
+      return fx(0, 0, 1, 'Changes a track volume')
+    }
+  }
+]
+
+const IDS = { t: 'strs', max: 500 } as const
+const libCheck = (a: Args, ctx: OpsContext): string | null => {
+  for (const id of a.ids as string[]) {
+    const f = ctx.lib(id)
+    if (!f) return 'A Library item is not available (it may be in a locked folder).'
+    if (f.protected && !ctx.allowProtected) return 'An item is in a protected folder and this action may not change it.'
+  }
+  return null
+}
+const idsOf = (a: Args): string[] => a.ids as string[]
+type Facts = NonNullable<ReturnType<OpsContext['lib']>>
+function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, string[]][] {
+  const m = new Map<string, [T, string[]]>()
+  for (const id of ids) {
+    const f = ctx.lib(id)
+    if (!f) continue
+    const k = JSON.stringify(pick(f))
+    const e = m.get(k) ?? [pick(f), []]
+    e[1].push(id)
+    m.set(k, e)
+  }
+  return [...m.values()]
+}
+
+const libDefs: OpDef[] = [
+  {
+    name: 'library.setTitle',
+    description: 'Set the display title of Library items (the file is not renamed).',
+    target: 'library',
+    params: { ids: IDS, title: { t: 'str', max: 200 } },
+    risk: (a) => bigger(idsOf(a).length),
+    libCheck,
+    toLibrary: (a) => ({ op: 'setTitle', ids: idsOf(a), title: a.title as string }),
+    inverse: (a, ctx) => group(idsOf(a), ctx, (f) => f.title ?? '').map(([t, ids]) => ({ op: 'setTitle' as const, ids, title: t }))
+  },
+  {
+    name: 'library.addTags',
+    description: 'Add tags to Library items.',
+    target: 'library',
+    params: { ids: IDS, tags: { t: 'strs', max: 20 } },
+    risk: (a) => bigger(idsOf(a).length),
+    libCheck,
+    toLibrary: (a) => ({ op: 'addTags', ids: idsOf(a), tags: a.tags as string[] }),
+    inverse: (a, ctx) =>
+      group(idsOf(a), ctx, (f) => (a.tags as string[]).filter((t) => !f.tags.includes(t)))
+        .filter(([tags]) => tags.length)
+        .map(([tags, ids]) => ({ op: 'removeTags' as const, ids, tags }))
+  },
+  {
+    name: 'library.removeTags',
+    description: 'Take tags off Library items.',
+    target: 'library',
+    params: { ids: IDS, tags: { t: 'strs', max: 20 } },
+    risk: (a) => bigger(idsOf(a).length),
+    libCheck,
+    toLibrary: (a) => ({ op: 'removeTags', ids: idsOf(a), tags: a.tags as string[] }),
+    inverse: (a, ctx) =>
+      group(idsOf(a), ctx, (f) => (a.tags as string[]).filter((t) => f.tags.includes(t)))
+        .filter(([tags]) => tags.length)
+        .map(([tags, ids]) => ({ op: 'addTags' as const, ids, tags }))
+  },
+  {
+    name: 'library.setFavorite',
+    description: 'Mark Library items as favourites or not.',
+    target: 'library',
+    params: { ids: IDS, favorite: { t: 'bool' } },
+    risk: (a) => bigger(idsOf(a).length),
+    libCheck,
+    toLibrary: (a) => ({ op: 'setFavorite', ids: idsOf(a), favorite: a.favorite as boolean }),
+    inverse: (a, ctx) => group(idsOf(a), ctx, (f) => f.favorite).map(([favorite, ids]) => ({ op: 'setFavorite' as const, ids, favorite }))
+  },
+  {
+    name: 'library.moveAssets',
+    description: 'File Library items into a folder (omit folderId: top level).',
+    target: 'library',
+    params: { ids: IDS, folderId: { t: 'str', max: 120, optional: true } },
+    risk: (a) => bigger(idsOf(a).length),
+    libCheck: (a, ctx) => (a.folderId && !ctx.folderExists(a.folderId as string) ? 'That folder is not there.' : libCheck(a, ctx)),
+    toLibrary: (a) => ({ op: 'moveAssets', ids: idsOf(a), folderId: (a.folderId as string) ?? null }),
+    inverse: (a, ctx) => group(idsOf(a), ctx, (f) => f.folderId).map(([folderId, ids]) => ({ op: 'moveAssets' as const, ids, folderId }))
+  }
+]
+
+export const OPS: readonly OpDef[] = [...defs, ...libDefs]
+export const opByName = (n: string): OpDef | undefined => OPS.find((o) => o.name === n)
+
+/** Things that are deliberately not operations (tested): files, removal from the Library, jobs, security, paths. */
+export const NOT_OPERATIONS: readonly string[] = [
+  'library.remove', 'library.deleteFolder', 'library.consolidate', 'file.write', 'file.delete', 'file.rename', 'export.start', 'convert.start', 'split.start',
+  'security.set', 'lock.set', 'protection.set', 'decoy.set', 'browser.open', 'download.start', 'project.open', 'project.save', 'project.close'
+]
