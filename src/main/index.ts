@@ -475,7 +475,10 @@ async function aiAllowsProtected(): Promise<boolean> {
   allowProtectedNow = !isLocked() && !inDecoy() && (await ensureSettings())?.ai?.allowProtected === true
   return allowProtectedNow
 }
-const opsApprovals = createApprovals({ policyAllowsProtected: () => allowProtectedNow })
+const opsApprovals = createApprovals({
+  policyAllowsProtected: () => allowProtectedNow,
+  onRedeem: (source) => logSecurityEvent(source === 'assistant' ? 'ops-assistant' : 'ops-index')
+})
 
 async function sendPendingProject(): Promise<void> {
   if (!pendingProjectArg || isLocked() || !win) return
@@ -619,6 +622,7 @@ const models = new ModelManager({
   entries: MODELS,
   caps: modelCapabilities,
   blocked: () => inDecoy() || isLocked(),
+  onEvent: (kind) => logSecurityEvent(kind),
   onProgress: (p: ModelsProgress) => {
     if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
   }

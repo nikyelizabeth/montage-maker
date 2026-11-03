@@ -109,6 +109,10 @@ Different Windows logins remain the real separation, and the app says so.
 - A batch from the assistant or the background index never applies on the window's say-so alone: the main process mints a one-time token bound to the exact plan (operation ids, parameters, project revision), the Library items it names and the Library generation. The token works once, expires after 5 minutes, and is void after any lock, decoy or sign-out. Views and the person's own actions need no token.
 - The assistant may use protected items only when the profile's "protected content visible to the assistant" setting is on; main checks it again when the token is minted and spent. The background index never edits protected items. The Library undo history is kept in the window's memory only and is dropped on lock.
 
+## AI activity in the security log (AI features, in progress)
+- The log records, from a fixed vocabulary and with no titles, paths, ids or text: model download, check and removal; media-analysis helper start and stop; assistant session start and end; an approved operation batch from the assistant or the index; and consent to an online send. Identical events within 60 seconds fold into one counted entry, so a restarting helper cannot flood the log.
+- Not an OS sandbox: the analysis helper runs as the same Windows user with the app's rights, and a local language-model server (when used) listens on loopback only. Both are limited by what the app passes them and by the approvals above, not by Windows isolation. Helper, assistant and online-send events are logged where those features start them.
+
 ## Limitations to know
 
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.

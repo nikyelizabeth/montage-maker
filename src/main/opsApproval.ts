@@ -39,7 +39,7 @@ export const APPROVAL_TTL_MS = 5 * 60_000
 
 const keyOf = (b: ApprovalBinding): string => `${b.source}|${b.hash}|${b.generation}|${b.usesProtected ? 'p' : 'n'}|${[...new Set(b.ids)].sort().join(',')}`
 
-export function createApprovals(opts: { now?: () => number; ttlMs?: number; policyAllowsProtected?: () => boolean } = {}): Approvals {
+export function createApprovals(opts: { now?: () => number; ttlMs?: number; policyAllowsProtected?: () => boolean; onRedeem?: (source: ApprovalSource) => void } = {}): Approvals {
   const now = opts.now ?? Date.now
   const ttl = opts.ttlMs ?? APPROVAL_TTL_MS
   const allows = opts.policyAllowsProtected ?? ((): boolean => false)
@@ -67,6 +67,7 @@ export function createApprovals(opts: { now?: () => number; ttlMs?: number; poli
       if (e.epoch !== epoch || e.expires <= now()) return false
       if (e.key !== keyOf(b)) return false
       if (b.usesProtected && !allows()) return false
+      opts.onRedeem?.(b.source as ApprovalSource)
       return true
     },
     clear() {

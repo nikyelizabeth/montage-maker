@@ -16,6 +16,8 @@ export interface ModelManagerDeps {
   /** Decoy sessions and the picker get neutral answers. */
   blocked?: () => boolean
   onProgress?: (p: ModelsProgress) => void
+  /** Security-log hook: fixed kinds only, no ids or paths. */
+  onEvent?: (kind: 'model-download' | 'model-verified' | 'model-removed') => void
   /** Test seams passed on to the downloader. */
   downloadOpts?: Pick<DownloadOptions, 'policy' | 'freeBytes' | 'idleMs'>
   freeBytes?: (dir: string) => Promise<number>
@@ -102,6 +104,7 @@ export class ModelManager {
     if (this.active.has(e.id)) return { ok: false, error: 'This model is already downloading.' }
     const ac = new AbortController()
     this.active.set(e.id, ac)
+    this.d.onEvent?.('model-download')
     try {
       let doneBefore = 0
       const total = totalSize(e)
@@ -113,6 +116,7 @@ export class ModelManager {
         })
         doneBefore += f.size
       }
+      this.d.onEvent?.('model-verified')
       return { ok: true }
     } catch (err) {
       const code = (err as { code?: string }).code
@@ -145,6 +149,7 @@ export class ModelManager {
     if (this.active.has(e.id)) return { ok: false, error: 'Cancel the download first.' }
     try {
       await rm(path.join(this.d.root, e.id), { recursive: true, force: true })
+      this.d.onEvent?.('model-removed')
       return { ok: true }
     } catch (err) {
       return { ok: false, error: `Could not remove it: ${(err as Error).message}` }
