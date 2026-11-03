@@ -1181,6 +1181,13 @@ async function planProblem(job: Job): Promise<string | null> {
 
 let held = false
 
+/** Machine-wide token for a heavy job (one export at a time across profile processes). Null = another process has it; the job waits. */
+type JobGate = () => Promise<{ release(): Promise<void> } | null>
+let jobGate: JobGate | null = null
+export const setJobGate = (g: JobGate | null): void => {
+  jobGate = g
+}
+
 /** Keeps queued jobs waiting (while the benchmark runs). Returns false if a job is already running. */
 export function holdQueue(on: boolean): boolean {
   if (on && running) return false
@@ -1207,6 +1214,14 @@ async function pump(): Promise<void> {
     finished()
     changed()
     setTimeout(() => void pump(), 0)
+    return
+  }
+  const token = jobGate ? await jobGate().catch(() => null) : undefined
+  if (token === null) {
+    // Another profile is running a heavy job: stay queued and look again shortly.
+    running = null
+    finished()
+    setTimeout(() => void pump(), 3000).unref()
     return
   }
   job.status = 'running'
@@ -1237,6 +1252,7 @@ async function pump(): Promise<void> {
     scheduler.setJobBudget(null)
     running = null
     finished()
+    await token?.release().catch(() => {})
     if (clearCacheWhenIdle && !frozen) {
       clearCacheWhenIdle = false
       await clearRenderCache()

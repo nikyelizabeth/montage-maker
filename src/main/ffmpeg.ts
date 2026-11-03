@@ -8,6 +8,7 @@ import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
 import { localArgs, localFile } from './protectedPaths'
+import { getRole, workFolderName } from './profileContext'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -31,7 +32,9 @@ const MAX_COMMAND = 24_000
 export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<void> {
   const i = args.indexOf('-filter_complex')
   if (i < 0 || args.reduce((n, a) => n + a.length + 3, 0) <= MAX_COMMAND) return runFfmpegNow(args, opts)
-  const file = path.join(os.tmpdir(), 'montage-maker-work', `graph-${randomUUID()}.txt`)
+  // Legacy keeps its historic folder; a profile process uses its own work folder (nothing shared between profiles).
+  const graphDir = getRole().kind === 'legacy' ? path.join(os.tmpdir(), 'montage-maker-work') : path.join(os.tmpdir(), workFolderName('montage-maker-work'))
+  const file = path.join(graphDir, `graph-${randomUUID()}.txt`)
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, args[i + 1])
   try {

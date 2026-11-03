@@ -151,6 +151,9 @@ export function setViewRouter(r: ViewRouter | null): void {
   router = r
 }
 
+/** True in a pop-out view window (edits go to the editor as intents). */
+export const isViewWindow = (): boolean => router !== null
+
 /** View windows only: takes the editor's project as this store's state (no history, nothing replicated onward). */
 export function mirror(s: { project: Project; filePath: string | null; name: string | null; dirty: boolean; undoLabel: string | null; redoLabel: string | null; ready: boolean }): void {
   state = { ...state, ...s, revision: state.revision + 1 }

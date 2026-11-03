@@ -14,6 +14,7 @@ import { DEFAULT_AUTO_LOCK } from '../shared/library'
 import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
 import { cleanTooltips } from '../shared/help'
+import { normalizeMediaOrder } from '../shared/mediaOrder'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -67,6 +68,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
       ? { monitor: { db: Math.min(0, Math.max(MONITOR_MIN_DB, saved.monitor.db)), mute: !!saved.monitor.mute } }
       : {}),
     ...(saved?.library ? { library: normalizeLibraryPrefs(saved.library) } : {}),
+    ...(saved?.media ? { media: normalizeMediaOrder(saved.media) } : {}),
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
@@ -91,16 +93,18 @@ function normalizeFolders(v: AppSettings['folders']): AppSettings['folders'] {
   return Object.keys(out).length ? out : undefined
 }
 
-const SORTS = ['title', 'name', 'imported', 'captured', 'modified', 'type', 'duration', 'dimensions', 'size', 'prep']
+const SORTS = ['title', 'name', 'imported', 'captured', 'modified', 'type', 'duration', 'dimensions', 'size', 'prep', 'favorite', 'recent']
+const GROUPS = ['none', 'month', 'type', 'folder', 'favorites', 'tag']
 
-function normalizeLibraryPrefs(p: Partial<LibraryPrefs>): LibraryPrefs {
+function normalizeLibraryPrefs(p: Partial<LibraryPrefs> & { group?: boolean }): LibraryPrefs {
   const d = DEFAULT_LIBRARY_PREFS
   return {
     view: p.view === 'table' || p.view === 'list' ? p.view : 'grid',
     thumb: typeof p.thumb === 'number' && Number.isFinite(p.thumb) ? Math.min(400, Math.max(90, Math.round(p.thumb))) : d.thumb,
     sort: SORTS.includes(p.sort as string) ? (p.sort as LibraryPrefs['sort']) : d.sort,
     desc: typeof p.desc === 'boolean' ? p.desc : d.desc,
-    group: !!p.group,
+    // Older settings saved a "by month" checkbox.
+    groupBy: GROUPS.includes(p.groupBy as string) ? (p.groupBy as LibraryPrefs['groupBy']) : p.group ? 'month' : 'none',
     deep: typeof p.deep === 'boolean' ? p.deep : d.deep
   }
 }

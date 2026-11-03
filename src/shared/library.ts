@@ -1288,7 +1288,16 @@ export type LibraryPlace =
   | { type: 'folder'; id: string; deep: boolean }
   | { type: 'collection'; id: string }
 
-export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep'
+export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'recent'
+
+/** Direction a sort key starts in when chosen: text keys ascending, dates/sizes/lengths/recency descending. */
+export function defaultLibraryDesc(key: LibrarySort): boolean {
+  return !(key === 'title' || key === 'name' || key === 'type')
+}
+
+/** How the list is split into headed groups (view only; never changes an item). */
+export type LibraryGroupBy = 'none' | 'month' | 'type' | 'folder' | 'favorites' | 'tag'
+export const LIBRARY_GROUPS: LibraryGroupBy[] = ['none', 'month', 'type', 'folder', 'favorites', 'tag']
 
 export interface LibraryQuery {
   place: LibraryPlace
@@ -1368,11 +1377,14 @@ ${'terms' in a ? ((a as { terms?: string }).terms ?? '') : analysisTerms(a.analy
     list = list.filter((a) => isProt(a) === (q.protection === 'protected'))
   }
   if (p.type === 'recent') return list
-  return sortAssets(list, q.sort, q.desc)
+  return sortAssets(list, q.sort, q.desc, view.recent)
 }
 
-export function sortAssets<A extends Asset>(list: A[], sort: LibrarySort, desc: boolean): A[] {
+export function sortAssets<A extends Asset>(list: A[], sort: LibrarySort, desc: boolean, recent?: { assetId: string; at: string }[]): A[] {
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  // Most recently used = rank 0 in the Library's `recent` list; never-used items rank after all used ones.
+  const rank = new Map((recent ?? []).map((r, i) => [r.assetId, i]))
+  const lastUsed = (a: A): number => -(rank.get(a.id) ?? Number.MAX_SAFE_INTEGER)
   const key: (a: A, b: A) => number = {
     title: (a: A, b: A) => coll.compare(assetTitle(a), assetTitle(b)),
     name: (a: A, b: A) => coll.compare(a.originalName, b.originalName),
@@ -1383,7 +1395,9 @@ export function sortAssets<A extends Asset>(list: A[], sort: LibrarySort, desc: 
     duration: (a: A, b: A) => (a.duration ?? 0) - (b.duration ?? 0),
     dimensions: (a: A, b: A) => (a.width ?? 0) * (a.height ?? 0) - (b.width ?? 0) * (b.height ?? 0),
     size: (a: A, b: A) => a.size - b.size,
-    prep: (a: A, b: A) => PREP_ORDER[a.prep] - PREP_ORDER[b.prep]
+    prep: (a: A, b: A) => PREP_ORDER[a.prep] - PREP_ORDER[b.prep],
+    favorite: (a: A, b: A) => Number(!!a.favorite) - Number(!!b.favorite),
+    recent: (a: A, b: A) => lastUsed(a) - lastUsed(b)
   }[sort]
   const dir = desc ? -1 : 1
   return [...list].sort((a, b) => key(a, b) * dir || coll.compare(a.originalName, b.originalName) || a.id.localeCompare(b.id))
@@ -1401,6 +1415,47 @@ export function groupByMonth<A extends Asset>(list: A[], sort: LibrarySort): { l
     else groups.push({ label, items: [a] })
   }
   return groups
+}
+
+const KIND_GROUP: Record<AssetKind, string> = { video: 'Videos', image: 'Photos', gif: 'GIFs', audio: 'Sounds' }
+
+/**
+ * Splits a list (already sorted) into headed groups for type, folder, favourites and tag; the order inside a group is the list's.
+ * Each item is in exactly one group (an item with several tags goes under its first tag alphabetically).
+ * Fixed-order groups first (type: videos, photos, GIFs, sounds; favourites first), named groups alphabetically, "none" groups last.
+ */
+export function groupAssets<A extends Asset>(list: A[], by: Exclude<LibraryGroupBy, 'none' | 'month'>, folders: Folder[]): { label: string; items: A[] }[] {
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  const buckets = new Map<string, { label: string; rank: number; items: A[] }>()
+  for (const a of list) {
+    let key: string
+    let label: string
+    let rank = 1
+    if (by === 'type') {
+      key = a.kind
+      label = KIND_GROUP[a.kind]
+      rank = ['video', 'image', 'gif', 'audio'].indexOf(a.kind)
+    } else if (by === 'favorites') {
+      key = a.favorite ? 'fav' : 'other'
+      label = a.favorite ? 'Favourites' : 'Other items'
+      rank = a.favorite ? 0 : 1
+    } else if (by === 'folder') {
+      const path = folderPath(folders, a.folderId ?? null)
+      key = path.length ? (a.folderId as string) : ''
+      label = path.length ? path.map((f) => f.name).join(' / ') : 'Not in a folder'
+      rank = path.length ? 0 : 1
+    } else {
+      const first = [...a.tags].sort((x, y) => coll.compare(x, y))[0]
+      key = first ?? ''
+      label = first ?? 'Untagged'
+      rank = first ? 0 : 1
+    }
+    const b = buckets.get(key)
+    if (b) b.items.push(a)
+    else buckets.set(key, { label, rank, items: [a] })
+  }
+  const fixed = by === 'type' || by === 'favorites'
+  return [...buckets.values()].sort((x, y) => (fixed ? x.rank - y.rank : x.rank - y.rank || coll.compare(x.label, y.label))).map(({ label, items }) => ({ label, items }))
 }
 
 /** Folder path from the top, for breadcrumbs and pickers. */

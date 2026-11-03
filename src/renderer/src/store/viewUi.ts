@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { applyUi, emptyUi, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
+import { applyUi, emptyUi, extrapolate, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
 import { setActivePreview } from '../preview/active'
 import type { PreviewEngine, PreviewState } from '../preview/engine'
 import { mirrorLoudness } from '../preview/loudness'
 import { setMonitor, setMonitorRouter } from '../preview/monitor'
 import { applyRemoteSelection, setSelectionRouter } from './selection'
+import { applyRemoteTimelineView, setTimelineViewRouter } from './timelineView'
 
 /**
  * The editor's shared UI state in a pop-out window (D3.6). Read with `useUi()`; change only through `uiSet` and
@@ -19,7 +20,7 @@ let started = false
 
 const send = (i: UiIntent): void => window.api.ui.send(i)
 
-export function uiSet(key: 'selection' | 'scenes' | 'panel', value: unknown): void {
+export function uiSet(key: 'selection' | 'scenes' | 'panel' | 'timelineView', value: unknown): void {
   send({ kind: 'set', key, value })
 }
 
@@ -47,8 +48,8 @@ export class RemotePreview {
       this.st = EMPTY_STATE
     } else {
       const o = this.st
-      if (o.time !== c.time || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
-        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, buffering: c.buffering, preparing: c.preparing }
+      if (o.time !== c.time || o.rate !== c.rate || o.dir !== c.dir || o.skipped !== c.skipped || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
+        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, rate: c.rate, dir: c.dir, skipped: c.skipped, buffering: c.buffering, preparing: c.preparing }
         for (const s of this.subs) s(this.st)
       }
     }
@@ -62,7 +63,24 @@ export class RemotePreview {
   now(): number {
     const c = this.clock
     if (!c) return 0
-    return c.playing ? Math.min(c.duration, c.now + (performance.now() - this.at) / 1000) : c.now
+    return c.playing ? extrapolate(c, (performance.now() - this.at) / 1000) : c.now
+  }
+
+  get rate(): number {
+    return this.clock?.rate ?? 1
+  }
+
+  setRate(r: number): void {
+    uiCmd('rate', r)
+  }
+
+  stop(): void {
+    uiCmd('stop')
+  }
+
+  playReverse(): Promise<void> {
+    uiCmd('reverse')
+    return Promise.resolve()
   }
 
   subscribe(cb: (s: PreviewState) => void): () => void {
@@ -139,6 +157,7 @@ export function startViewUi(): () => void {
       applyingMonitor = false
     }
     if (m.patch.loudness) mirrorLoudness(state.loudness)
+    if (m.patch.timelineView) applyRemoteTimelineView(state.timelineView)
     if ('clock' in m.patch) {
       remote.update(state.clock)
       setActivePreview(state.clock ? (remote as unknown as PreviewEngine) : null)
@@ -149,9 +168,11 @@ export function startViewUi(): () => void {
     if (!applyingMonitor) uiCmd('monitor', m)
   })
   setSelectionRouter((s) => uiSet('selection', { keys: [...s.keys], anchor: s.anchor }))
+  setTimelineViewRouter((v) => uiSet('timelineView', v))
   const off = window.api.ui.onMessage(apply)
   return () => {
     off()
+    setTimelineViewRouter(null)
     setSelectionRouter(null)
     setMonitorRouter(null)
     setActivePreview(null)

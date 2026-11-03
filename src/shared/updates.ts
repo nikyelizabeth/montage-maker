@@ -77,6 +77,8 @@ export interface InstallResult {
   ok: boolean
   blockers: InstallBlocker[]
   view: UpdatesView
+  /** Other profile processes that would be closed (count only, never names); set only when there are some. */
+  others?: { count: number; jobsRunning: number }
 }
 
 /** What the About / Updates area shows. */

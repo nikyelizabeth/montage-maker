@@ -11,8 +11,11 @@ import {
   jobsChanged,
   markQuitting,
   refreshTray,
-  restoreApp
+  restoreApp,
+  setPrivacyMode
 } from './background'
+import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
+import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -36,12 +39,16 @@ import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrow
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, stat, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
-import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
+import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL } from '../shared/updates'
-import { flushMeta, forgetMeta } from './metaCache'
+import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
+import { scanMediaDuplicates } from './mediaDuplicates'
+import { hashFile } from './library/copy'
+import type { DupItem } from '../shared/mediaDuplicates'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
@@ -90,6 +97,15 @@ import {
   type ProxyRequest
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
+import { migrate, pendingMigrationSync, recoverMigration } from './migration'
+import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
+import { runPicker, startPickerProcess } from './pickerRole'
+import { signOutAction, type RunningWork } from '../shared/signOut'
+import { ProfileRegistry } from './profileRegistry'
+import { ProfileManager, folderDeletable } from './profileManager'
+import { tryAcquire, isAlive } from './ipcLock'
+import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
@@ -141,6 +157,7 @@ import {
   addSplitJob,
   splitEstimate,
   jobsRunning,
+  setJobGate,
   removeJobs,
   archiveJobs,
   archiveAllFinished,
@@ -188,6 +205,7 @@ import {
   startImport,
   findDuplicates,
   findPathDuplicates,
+  libraryHashes,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -300,7 +318,34 @@ import {
 
 // Each build channel has its own data folder; tests can point at a throwaway one instead.
 app.setName(APP_TITLE)
-app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+// The role (legacy / picker / profile) comes from the command line and must be known before userData is set.
+// A registry on disk (profiles were set up) makes a plain start the picker; without one nothing changes.
+const profilesRoot = profilesRootFor(app.getPath('appData'), DATA_FOLDER)
+// An isolated run without MM_PROFILES_ROOT never looks at the real registry folder.
+const testProfiles = profilesTestAllowed(process.env, os.tmpdir())
+const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || testProfiles
+// Test-only (temp folders + MM_PROFILES_TEST): every process of the family opens DevTools on its own random local port
+// (written to DevToolsActivePort in its data folder) so the in-app harness can drive the picker and profile processes.
+if (testProfiles) {
+  app.commandLine.appendSwitch('remote-debugging-port', '0')
+  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+}
+// An unfinished set-up (migration.json not done) is not trusted: this start is a plain legacy start, and recovery runs after ready.
+const migrationPending = mayProbeRegistry && !!pendingMigrationSync(profilesRoot)
+setRole(resolveRole(process.argv, mayProbeRegistry && !migrationPending && existsSync(path.join(profilesRoot, 'profiles.bin'))))
+app.setPath('userData', profileUserDataPath())
+function profileUserDataPath(): string {
+  const r = getRole()
+  // Profile and picker processes of an isolated family use MM_PROFILES_ROOT, never the family's single MONTAGE_USER_DATA.
+  if (r.kind === 'legacy') return process.env['MONTAGE_USER_DATA'] || userDataFor(r, app.getPath('appData'), DATA_FOLDER)
+  if (!testProfiles && process.env['MONTAGE_USER_DATA']) return process.env['MONTAGE_USER_DATA']
+  if (r.kind === 'profile') {
+    // The registry says where the profile's folder is (profile 1 keeps its original folder); an unknown id gets the default place.
+    const e = new ProfileRegistry(profilesRoot).peekVisibleSync().find((v) => v.id === r.folderId)
+    if (e) return e.location
+  }
+  return userDataFor(r, app.getPath('appData'), DATA_FOLDER, profilesRoot)
+}
 setDataDir(app.getPath('userData'))
 configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
@@ -309,9 +354,16 @@ if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
   const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
   setClock(() => Date.now() + off)
 }
-if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
+if (process.platform === 'win32') {
+  const aumid = CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev'
+  const r = getRole()
+  // Profile mode: own identity per profile (notifications, taskbar grouping) and no jump lists / recent-document entries.
+  app.setAppUserModelId(r.kind === 'profile' ? profileAumid(aumid, r.folderId) : r.kind === 'picker' ? pickerAumid(aumid) : aumid)
+  if (r.kind !== 'legacy') app.setJumpList(null)
+}
 // A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
-const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
+// MM_ENABLE_LOCK=1 turns the lock on for isolated runs too (tests of the lock itself).
+const firstInstance = lockEnabled() ? app.requestSingleInstanceLock() : true
 if (!firstInstance) app.exit(0)
 app.on('second-instance', (_e, argv) => {
   const file = argv.slice(1).find((a) => a.toLowerCase().endsWith('.json'))
@@ -331,6 +383,42 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+// Cross-process coordination (plan P3): a run registry of live processes, one updater owner, one heavy job at a time.
+// With a single process nothing here changes what the user sees.
+const scope = runChannel(CHANNEL, process.env['MONTAGE_USER_DATA'])
+const runRegistry = createRunRegistry({
+  dir: process.env['MONTAGE_USER_DATA']
+    ? path.join(process.env['MONTAGE_USER_DATA'], 'run')
+    : path.join(process.env['LOCALAPPDATA'] || app.getPath('appData'), DATA_FOLDER, 'run'),
+  channel: scope,
+  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning() }),
+  onClose: () => app.quit()
+})
+// Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
+let lingering = false
+let lingerTimer: NodeJS.Timeout | null = null
+const liveJobs = (): boolean => listJobs().some((j) => j.status === 'running' || j.status === 'queued')
+const runningWork = (): RunningWork => (!liveJobs() ? 'none' : protectedJobsActive() ? 'protected' : 'unprotected')
+async function beginLinger(): Promise<void> {
+  lingering = true
+  void saveLayout() // reads the open windows before they go
+  closeViews()
+  await shutBrowser().catch(() => {})
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy()
+  lingerTimer = setInterval(() => {
+    if (liveJobs()) return
+    endLinger()
+    app.quit()
+  }, 3000)
+}
+function endLinger(): void {
+  lingering = false
+  if (lingerTimer) clearInterval(lingerTimer)
+  lingerTimer = null
+}
+/** Pipe that says "this data folder is in use", keyed by folder id and scope rather than by path spelling. */
+const guardName = (id: string | null): string => `${guardPipeName(id ? { kind: 'profile', folderId: id } : getRole())}-${scope}`
+const syncQuitInstall = async (): Promise<void> => updates.syncQuitInstall((await runRegistry.others()).length > 0)
 // Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
 let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
@@ -338,7 +426,13 @@ const updates = initUpdates({
     if (!isLocked()) broadcast('updates:changed', view)
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
-  beforeInstall: () => flushWindow()
+  beforeInstall: () => flushWindow(),
+  others: async () => {
+    const o = await runRegistry.others()
+    return { count: o.length, jobsRunning: othersRunningJobs(o) }
+  },
+  closeOthers: () => runRegistry.closeOthers(),
+  acquireOwner: () => acquireUpdaterOwner(scope)
 })
 let settings: AppSettings | null = null
 let nextScanId = 1
@@ -663,6 +757,170 @@ function registerIpc(): void {
   // The display name is shown on the home page before unlock; changing it needs the app unlocked.
   handle('profile:get', () => getProfile(), true)
   handle('profile:set', (_e, patch: unknown) => setProfile(patch))
+  // Stub entry for the lazy adoption (plan section 7): only the legacy role can set profiles up; takes effect at the next start.
+  handle('profile:setup', async () => {
+    if (getRole().kind !== 'legacy') return { ok: false, error: 'Profiles are already set up.' }
+    if (!mayProbeRegistry) return { ok: false, error: 'Profiles cannot be set up in a test run.' }
+    return migrate({ dataDir: app.getPath('userData'), root: profilesRoot, inUse: async () => (await runRegistry.others()).length > 0 })
+  })
+  // Sign-out (plan 4.1): only a profile process has anything to sign out of.
+  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork() }))
+  handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
+    if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
+    const act = signOutAction(runningWork(), choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    if (act.pauseAndLock) {
+      // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+      return { ok: true, lingering: false }
+    }
+    await beginLinger()
+    startPickerProcess()
+    return { ok: true, lingering: true }
+  })
+  // Profile Manager (plan P8): profile role only; admin operations are confirmed with the actor's own credential first.
+  const manager = (): { m: ProfileManager; me: string } | null => {
+    const r = getRole()
+    if (r.kind !== 'profile') return null
+    return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
+  }
+  const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
+    if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
+    return (await verifyAuth(str(auth))) ? null : 'That PIN or password isn’t right.'
+  }
+  const noManager = { ok: false as const, error: 'Profiles are not set up.' }
+  handle('profiles:list', async () => {
+    const x = manager()
+    // A hidden profile's manager shows nothing about other profiles.
+    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true }
+    return x ? { available: true, rows: await x.m.list(x.me), hasLock: getSecurityState().mode !== 'off' } : { available: false, rows: [], hasLock: false }
+  })
+  handle('profiles:create', async (_e, input: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    return x.m.create(x.me, { displayName: i['displayName'], username: i['username'], avatar: i['avatar'], parent: i['parent'] }, getSecurityState().mode !== 'off')
+  })
+  handle('profiles:rename', async (_e, id: unknown, name: unknown) => {
+    const x = manager()
+    return x ? x.m.rename(x.me, str(id), name) : noManager
+  })
+  handle('profiles:setAvatar', async (_e, id: unknown, avatar: unknown) => {
+    const x = manager()
+    return x ? x.m.setAvatar(x.me, str(id), typeof avatar === 'string' ? avatar : null) : noManager
+  })
+  handle('profiles:setUsername', async (_e, username: unknown) => {
+    const x = manager()
+    return x ? x.m.setUsername(x.me, typeof username === 'string' ? username : null) : noManager
+  })
+  handle('profiles:setAdmin', async (_e, id: unknown, on: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    return x.m.setAdmin(x.me, str(id), on === true)
+  })
+  handle('profiles:remove', async (_e, id: unknown, typed: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    return x.m.removeOther(x.me, str(id), typed)
+  })
+  // Visibility and privacy (plan P10).
+  const myFolder = (): string => app.getPath('userData')
+  const applyPrivacy = async (): Promise<void> => {
+    const p = await readPrivacy(myFolder())
+    setPrivacyMode({ quiet: p.hidden, neutral: p.noNamesInNotifications })
+  }
+  const markHiddenPossible = async (): Promise<void> => {
+    const dir = pickerUserData(profilesRoot)
+    await writePickerPrefs(dir, { ...(await readPickerPrefs(dir)), hiddenPossible: true, openAutomatically: false }).catch(() => {})
+  }
+  handle('profiles:privacyGet', async () => {
+    if (getRole().kind !== 'profile') return { available: false }
+    const s = getSecurityState()
+    const all = new ProfileRegistry(profilesRoot).peekVisibleSync()
+    const me = all.find((p) => p.id === (getRole() as { folderId: string }).folderId)
+    return { available: true, options: await readPrivacy(myFolder()), lockMode: s.mode, encrypted: s.encrypted, visibility: me?.visibility ?? null, visibleDays: me?.visibleDays ?? 7, hasUsername: !!me?.usernameHash, isAdopted: me ? !folderDeletable(me) : false, listedNow: me ? listedNow(me, Date.now()) : true }
+  })
+  handle('profiles:privacySet', async (_e, key: unknown, on: unknown) => {
+    if (getRole().kind !== 'profile') return noManager
+    const s = getSecurityState()
+    const cur = await readPrivacy(myFolder())
+    const r = changePrivacy(cur, str(key) as PrivacyKey, on === true, { lockMode: s.mode, encrypted: s.encrypted })
+    if (!r.ok) return r
+    await writePrivacy(myFolder(), r.next)
+    await applyPrivacy()
+    return { ok: true as const }
+  })
+  handle('profiles:setVisibility', async (_e, visibility: unknown, days: unknown) => {
+    const x = manager()
+    return x ? x.m.setVisibility(x.me, visibility, days) : noManager
+  })
+  handle('profiles:createHidden', async (_e, input: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
+    // The picker must from now on keep its window available to type a username.
+    if (r.ok) await markHiddenPossible()
+    return r
+  })
+  handle('profiles:makeHidden', async (_e, username: unknown, password: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const s = getSecurityState()
+    const me = (await new ProfileRegistry(profilesRoot).peekVisible()).find((p) => p.id === x.me)
+    const st = await ensureSettings()
+    const inside = !me || dataPathsOk(myFolder(), me.displayName, [st?.libraryDir, st?.outputDir])
+    const r = await x.m.makeHidden(x.me, username, password, { lockMode: s.mode, encrypted: s.encrypted, dataInside: inside })
+    if (r.ok) {
+      await markHiddenPossible()
+      await applyPrivacy()
+    }
+    return r
+  })
+  handle('profiles:makeVisible', async (_e, username: unknown, password: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const r = await x.m.makeVisible(x.me, username, password)
+    if (r.ok) await applyPrivacy()
+    return r
+  })
+  handle('profiles:deleteHiddenSelf', async (_e, username: unknown, password: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const r = await x.m.deleteHiddenSelf(x.me, username, password)
+    if (r.ok) {
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+    }
+    return r
+  })
+  if (getRole().kind === 'profile') void applyPrivacy()
+  handle('profiles:deleteSelf', async (_e, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, false)
+    if (bad) return { ok: false, error: bad }
+    const r = await x.m.deleteSelf(x.me)
+    if (r.ok) {
+      // This profile is gone from the list: shut down as for a sign-out, then the folder is removed by the next start.
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+    }
+    return r
+  })
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
   handle(
@@ -693,7 +951,13 @@ function registerIpc(): void {
     return /([0-9A-Z]{4}-){6}[0-9A-Z]{4}/i.exec(text)?.[0] ?? null
   }, true)
   // setPrimary is allowed during the forced reset after a recovery unlock.
-  handle('security:setPrimary', (_e, auth: string, mode: LockMode, secret: string) => setPrimary(str(auth), mode, str(secret)), true)
+  // Privacy options of the profile (plan P10) can forbid a PIN, no lock, or plain app files.
+  const privacyRefusal = async (change: Parameters<typeof securityRefusal>[1]): Promise<{ ok: false; error: string } | null> => {
+    if (getRole().kind !== 'profile') return null
+    const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
+    return bad ? { ok: false, error: bad } : null
+  }
+  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -734,7 +998,7 @@ function registerIpc(): void {
   handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', (_e, auth: string, on: boolean) => setEncrypted(str(auth), !!on))
+  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => (await privacyRefusal({ kind: 'encrypt', on: !!on })) ?? setEncrypted(str(auth), !!on))
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -938,6 +1202,40 @@ function registerIpc(): void {
       if (dupSearch === ac) dupSearch = null
     }
   })
+  // Duplicate entries in the open project's media (same path / Library item / content).
+  let mediaDupScan: AbortController | null = null
+  handle('media:findDuplicates', async (e, raw: unknown) => {
+    mediaDupScan?.abort()
+    const ac = (mediaDupScan = new AbortController())
+    const items: DupItem[] = (Array.isArray(raw) ? raw : []).slice(0, 20000).flatMap((r: Record<string, unknown>) =>
+      typeof r?.id === 'string' && typeof r.path === 'string'
+        ? [{ id: r.id, path: r.path, size: typeof r.size === 'number' ? r.size : undefined, assetId: typeof r.assetId === 'string' ? r.assetId : undefined, protected: isProtectedPath(r.path), missing: r.missing === true }]
+        : []
+    )
+    const lib = await libraryHashes(items.filter((i) => i.protected && i.assetId).map((i) => i.assetId!))
+    try {
+      return await scanMediaDuplicates(
+        items,
+        {
+          stat: async (p) => {
+            const st = await stat(p).catch(() => null)
+            return st?.isFile() ? { size: st.size, mtime: Math.round(st.mtimeMs) } : null
+          },
+          cachedHash: getMetaHash,
+          saveHash: setMetaHash,
+          hash: (p, signal, onBytes) => hashFile(p, signal, onBytes),
+          libraryHash: (id) => lib.get(id)
+        },
+        ac.signal,
+        (done, total) => {
+          if (!e.sender.isDestroyed()) e.sender.send('media:dupProgress', { done, total })
+        }
+      )
+    } finally {
+      if (mediaDupScan === ac) mediaDupScan = null
+    }
+  })
+  handle('media:cancelDuplicates', () => mediaDupScan?.abort(), true)
   handle('library:cancelImport', (_e, id: number) => cancelImport(Number(id)), true)
   handle('library:checkMissing', () => checkLibraryMissing())
   handle('library:relink', async (_e, ids: string[]) => {
@@ -1289,6 +1587,9 @@ function registerIpc(): void {
       const current = (await ensureSettings()) ?? defaultSettings()
       const snap = renderSnapshot(project, current.outputDir, request === undefined || request === null ? undefined : exportRequest(request))
       const estimate = await estimateSnapshot(snap, abort.signal, queueAhead())
+      // Other profiles share this computer's encoder: a neutral note (never who), from the run registry.
+      if (getRole().kind === 'profile' && othersRunningJobs(await runRegistry.others()) > 0)
+        estimate.notes = [...estimate.notes, 'Another profile is exporting right now, so this export may start later or run slower.']
       return abort.signal.aborted ? { token, stale: true } : { token, estimate }
     } catch (err) {
       if (abort.signal.aborted) return { token, stale: true }
@@ -1448,7 +1749,9 @@ function registerIpc(): void {
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
-  handle('updates:install', (_e, unsaved: unknown) => (isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false)))
+  handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
+    isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
+  )
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 
@@ -1457,6 +1760,56 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
+  if (lockEnabled()) {
+    // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
+    const guard = await tryAcquire(guardName(null), (line, reply) => {
+      const open = decodeOpenLine(line)
+      if (!open) return reply('ok')
+      if (open.project) {
+        pendingProjectArg = open.project
+        void sendPendingProject()
+      }
+      if (lingering) {
+        // Coming back to a signed-out process: the lock screen comes first, so the window shows nothing before the secret.
+        endLinger()
+        if (lockConfigured()) lock()
+        createWindow()
+      } else if (isHidden()) restoreApp()
+      else if (win) {
+        if (win.isMinimized()) win.restore()
+        win.focus()
+      }
+      reply('ok')
+    })
+    if (!guard) app.exit(0)
+  }
+  // An interrupted "Set up profiles" ends in done or rolled-back; this start already runs as a plain legacy start.
+  if (migrationPending) void recoverMigration({ dataDir: app.getPath('userData'), root: profilesRoot }).catch(() => {})
+  if (getRole().kind === 'picker') {
+    const root = profilesRoot
+    await runPicker({
+      root,
+      prefsDir: app.getPath('userData'),
+      guard: guardName,
+      liveProfiles: () => runRegistry.liveProfiles(),
+      projectPath: findProjectArg(process.argv)
+    })
+    return
+  }
+  // A profile process started by the picker takes its project (and, later, other hand-over data) from the one-shot pipe.
+  const handoffName = parseHandoffName(process.argv)
+  if (handoffName) {
+    void receiveHandoff(handoffName).then((m) => {
+      if (m?.projectPath) {
+        pendingProjectArg = m.projectPath
+        void sendPendingProject()
+      }
+    })
+  }
+  await runRegistry.join()
+  setJobGate(() => acquireHeavyToken(scope))
+  setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
   onLibraryChange(() => {
@@ -1539,6 +1892,12 @@ app.whenReady().then(async () => {
   })
   await ensureSettings()
   void cleanStaleWork()
+  // Work folders of other profiles are removed only when their owner is gone (never a live process's).
+  if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
+  // Folders of profiles that removed themselves are deleted once nobody runs them.
+  if (lockEnabled() && getRole().kind !== 'legacy') {
+    void new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: profilesRoot, isLive: (id) => isAlive(guardName(id)) }).sweepPending().catch(() => {})
+  }
   // Temporary decrypted copies left by a crash; strict mode is read from the Library each time.
   await cleanStaleStaging()
   configureAccess({ strict: async () => (await currentLibrary())?.manifest.strict ?? false })
@@ -1691,6 +2050,10 @@ function shutDown(): Promise<void> {
 }
 
 app.on('window-all-closed', () => {
+  // The picker closes its window before it launches the chosen profile; it ends itself (pickerRole.runPicker).
+  if (getRole().kind === 'picker') return
+  // Signed out with work still running: no window, the process ends when the queue is done (signOut below).
+  if (lingering) return
   void shutDown().finally(() => {
     if (process.platform !== 'darwin') app.quit()
   })
@@ -1700,5 +2063,9 @@ app.on('window-all-closed', () => {
 app.on('before-quit', (e) => {
   if (shutdownDone) return
   e.preventDefault()
-  void shutDown().finally(() => app.quit())
+  // Quitting one process must never run the installer while others are alive.
+  void syncQuitInstall()
+    .catch(() => {})
+    .then(() => shutDown())
+    .finally(() => app.quit())
 })

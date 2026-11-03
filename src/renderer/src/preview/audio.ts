@@ -97,6 +97,8 @@ export class AudioMixer {
   private buf = new Float32Array(2048)
   private urlOf: (e: AudioEvent) => string | null = () => null
   private offMonitor: () => void
+  private rateMuted = false
+  private lastMonitor: Monitor = getMonitor()
   /** Panel channels left out of the preview (over MAX_PANEL_CHANNELS). */
   dropped = 0
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
@@ -142,7 +144,14 @@ export class AudioMixer {
   }
 
   private applyMonitor(m: Monitor): void {
-    this.monitor.gain.setTargetAtTime(monitorGain(m), this.ctx.currentTime, 0.02)
+    this.lastMonitor = m
+    this.monitor.gain.setTargetAtTime(this.rateMuted ? 0 : monitorGain(m), this.ctx.currentTime, 0.02)
+  }
+
+  /** Silences the output at playback rates other than 1 (on the graph gain; the elements are never paused for it). */
+  setRateMuted(on: boolean): void {
+    this.rateMuted = on
+    this.applyMonitor(this.lastMonitor)
   }
 
   /** sum → master EQ → master gain → (limiter) → out, with the clip meter after the master gain. */

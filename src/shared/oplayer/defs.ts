@@ -1,7 +1,10 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
-import { insertScene, moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
+import { cleanPanelName, setPanelName } from '../montage/panelName'
+import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
+import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
+import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
@@ -249,6 +252,101 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       setScenePanels(arr(d), a.id as string, a.cols && a.rows ? { kind: 'grid', cols: a.cols as number, rows: a.rows as number } : null)
       return fx(0, 0, 1, 'Changes a scene layout')
+    }
+  },
+  {
+    name: 'scene.duplicate',
+    description: 'Copy an inserted scene (with its clips, texts and overlays) right after itself. Generated scenes cannot be copied.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be copied.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      if (!duplicateScene(arr(d), a.id as string)) throw new Error('The scene cannot be copied.')
+      return fx(1, 0, 0, 'Copies a scene')
+    }
+  },
+  {
+    name: 'scene.rename',
+    description: 'Give an inserted scene a name (empty clears it). Display only.',
+    target: 'project',
+    params: { id: ID, name: { t: 'str', max: 200 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be named.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      const s = arr(d).scenes.find((x) => x.id === a.id)!
+      const name = cleanPanelName(a.name)
+      if (name) s.name = name
+      else delete s.name
+      return fx(0, 0, 1, 'Renames a scene')
+    }
+  },
+  {
+    name: 'panel.rename',
+    description: 'Give a panel a name (empty clears it). Display only.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true }, name: { t: 'str', max: 200 } },
+    risk: () => 'safe',
+    check: (p, a) => ((a.panel as number) < Math.max(p.panels.length, p.render.layout) ? null : 'That panel is not there.'),
+    apply: (d, a) => {
+      setPanelName(d as never, a.panel as number, a.name)
+      return fx(0, 0, 1, 'Renames a panel')
+    }
+  },
+  {
+    name: 'panel.add',
+    description: 'Add one panel to the montage layout (at most 64). Existing scenes keep their panels; an unedited arrangement is regenerated.',
+    target: 'project',
+    params: {},
+    risk: () => 'safe',
+    check: (p) => addRefusal(p),
+    apply: (d) => {
+      addPanel(d as Project)
+      return fx(1, 0, 0, 'Adds 1 panel')
+    }
+  },
+  {
+    name: 'panel.remove',
+    description: 'Remove a panel from the montage layout: its clips, texts and overlays go; the panels after it move up one number. Media files are never touched.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'review',
+    check: (p, a) => removeRefusal(p, a.panel as number),
+    apply: (d, a) => {
+      const plan = removePanel(d as Project, a.panel as number)
+      return fx(0, 1 + plan.clips + plan.texts + plan.overlays, plan.mirrors, `Removes 1 panel${plan.clips ? ` and ${plan.clips} clip${plan.clips === 1 ? '' : 's'}` : ''}`)
+    }
+  },
+  {
+    name: 'panel.move',
+    description: 'Give a panel another number: its settings, media, clips, texts and overlays go with it and the panels in between shift by one. Nothing is deleted.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true }, to: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => moveRefusal(p, a.panel as number, a.to as number),
+    apply: (d, a) => {
+      const scenes = movePanel(d as Project, a.panel as number, a.to as number)
+      return fx(0, 0, 1 + scenes, 'Moves a panel')
+    }
+  },
+  {
+    name: 'media.mergeDuplicates',
+    description: 'Merge duplicate entries of the project media list into one: clips of the removed entries use the kept one. Only project entries are removed; no file is deleted.',
+    target: 'project',
+    params: { keep: ID, remove: { t: 'strs', max: 500 } },
+    risk: () => 'review',
+    check: (p, a) => mergeRefusal(p, { keep: a.keep as string, remove: a.remove as string[] }),
+    apply: (d, a) => {
+      const r = mergeMedia(d as Project, { keep: a.keep as string, remove: a.remove as string[] })
+      return fx(0, r.removed, r.clips, `Merges ${r.removed} duplicate item${r.removed === 1 ? '' : 's'} (${r.clips} clip${r.clips === 1 ? '' : 's'} now use the kept one)`)
     }
   },
   {

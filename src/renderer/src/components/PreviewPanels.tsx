@@ -3,6 +3,7 @@ import { effectiveArrangement } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
 import { planDrop, type DropPlan } from '../../../shared/montage/panelDrop'
+import { panelLabel } from '../../../shared/montage/panelName'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import type { AssetView } from '../../../shared/library'
 import { itemDuration } from '../../../shared/timeline'
@@ -404,14 +405,14 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     const item = clip?.sourceId ? media.get(clip.sourceId) : undefined
     const unavailable = item ? (actions.mediaProblem?.(item) ?? (item.missing ? 'Missing' : null)) : null
     const panelNo = hit ? hit.panel.index + 1 : 0
-    const where = hit ? `Panel ${panelNo}${hit.panel.mirrorOf !== null ? ` (mirrors panel ${hit.panel.mirrorOf + 1})` : ''} · ${sceneName(p, hit.sceneIndex)}` : ''
+    const where = hit ? `${panelLabel(hit.panel.index, p.panels[hit.panel.index])}${hit.panel.mirrorOf !== null ? ` (mirrors panel ${hit.panel.mirrorOf + 1})` : ''} · ${sceneName(p, hit.sceneIndex)}` : ''
     const label = (x: Pick): string => {
       if (x.kind === 'cover') return `${x.cover.kind === 'text' ? 'Text' : 'Overlay'}: ${x.cover.name}`
       const cl = x.hit.clips[x.clip]
       const it = cl?.sourceId ? media.get(cl.sourceId) : undefined
       const name = !cl ? 'Empty (black)' : cl.sourceId ? displayTitle(it) || 'Missing item' : 'Black filler'
       const side = [x.hit.sceneRole !== 'only' ? `${roleLabel[x.hit.sceneRole]} scene` : '', cl && cl.role !== 'only' ? `${roleLabel[cl.role]} clip` : ''].filter(Boolean).join(', ')
-      return `Panel ${x.hit.panel.index + 1}: ${name}${side ? ` (${side})` : ''}`
+      return `${panelLabel(x.hit.panel.index, p.panels[x.hit.panel.index])}: ${name}${side ? ` (${side})` : ''}`
     }
     const go = (section: string, inner?: string): void => {
       actions.onLeaveFocus?.()
@@ -422,7 +423,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return (
       <div className="panel-card" role="region" aria-label="Selected in the preview">
         <div className="panel-card-head">
-          <strong>{pk.kind === 'cover' ? label(pk) : clip ? label(pk) : `Panel ${panelNo}: empty`}</strong>
+          <strong>{pk.kind === 'cover' ? label(pk) : clip ? label(pk) : `${panelLabel(panelNo - 1, p.panels[panelNo - 1])}: empty`}</strong>
           {hit && <span className="muted small"> {where}</span>}
           <button className="icon-btn panel-card-close" aria-label="Close" title="Close (Esc)" onClick={() => setCard(null)}>
             ✕

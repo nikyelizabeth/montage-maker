@@ -2,6 +2,8 @@ import type { BackgroundState } from '../shared/background'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
+import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
+import type { ProfilePrivacyInfo } from '../shared/privacy'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
@@ -283,7 +285,30 @@ const api = {
 
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
-    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch)
+    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
+    setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup'),
+    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected' }> => ipcRenderer.invoke('profile:signOutInfo'),
+    signOut: (choice: 'keep' | 'pause', acknowledged: boolean): Promise<{ ok: true; lingering: boolean } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('profile:signOut', choice, acknowledged)
+  },
+
+  profiles: {
+    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean }> => ipcRenderer.invoke('profiles:list'),
+    create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
+      ipcRenderer.invoke('profiles:create', input, auth),
+    rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
+    setUsername: (username: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setUsername', username),
+    setAdmin: (id: string, on: boolean, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAdmin', id, on, auth),
+    remove: (id: string, typed: string, auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:remove', id, typed, auth),
+    deleteSelf: (auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteSelf', auth),
+    pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, null),
+    privacyGet: (): Promise<ProfilePrivacyInfo> => ipcRenderer.invoke('profiles:privacyGet'),
+    privacySet: (key: string, on: boolean): Promise<ProfileOp> => ipcRenderer.invoke('profiles:privacySet', key, on),
+    setVisibility: (visibility: 'always' | 'for-a-while' | 'unlisted', days?: number): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setVisibility', visibility, days),
+    createHidden: (input: { displayName: string; username: string; password: string }, auth: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:createHidden', input, auth),
+    makeHidden: (username: string, password: string, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeHidden', username, password, auth),
+    makeVisible: (username: string, password: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeVisible', username, password),
+    deleteHiddenSelf: (username: string, password: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteHiddenSelf', username, password)
   },
 
   security: {
@@ -345,6 +370,11 @@ const api = {
     findDuplicates: (scope: string[] | null): Promise<DuplicateGroup[]> => ipcRenderer.invoke('library:findDuplicates', scope),
     cancelDuplicates: (): Promise<void> => ipcRenderer.invoke('library:cancelDuplicates'),
     onDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:dupProgress', cb),
+    /** Duplicate entries among a project's media (same path, Library item or content); one scan at a time. */
+    findMediaDuplicates: (items: { id: string; path: string; size?: number; assetId?: string; missing?: boolean }[]): Promise<{ ids: string[]; reason: 'path' | 'asset' | 'content' }[]> =>
+      ipcRenderer.invoke('media:findDuplicates', items),
+    cancelMediaDuplicates: (): Promise<void> => ipcRenderer.invoke('media:cancelDuplicates'),
+    onMediaDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('media:dupProgress', cb),
     /** Groups of identical files among these paths (a project's sources). */
     pathDuplicates: (paths: string[]): Promise<string[][]> => ipcRenderer.invoke('library:pathDuplicates', paths),
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),

@@ -1,4 +1,6 @@
 import { fixedLayout, gutterPx, layoutLabel, panelRects, parseResolution } from '../../../shared/montage/layouts'
+import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
+import { renamePanel } from '../store/panelNames'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import type {
   FitMode,
@@ -139,10 +141,10 @@ export function PanelsPanel({
     const l = timeline.lanes[i]
     return (
       <>
-        <strong>P{i + 1}</strong>
+        <strong title={panelLabel(i, panels[i])}>{panelShort(i, panels[i])}</strong>
         {l && (
           <>
-            <span>{l.mirrorOf !== null ? `mirror P${l.mirrorOf + 1}${l.flip !== 'none' ? ` (${l.flip})` : ''}` : `${l.itemCount} items`}</span>
+            <span>{l.mirrorOf !== null ? `mirror ${panelShort(l.mirrorOf, panels[l.mirrorOf])}${l.flip !== 'none' ? ` (${l.flip})` : ''}` : `${l.itemCount} items`}</span>
             {count <= 16 && <span>{formatTime(l.passLength)}</span>}
           </>
         )}
@@ -248,7 +250,18 @@ export function PanelsPanel({
       )}
 
       <div className="panel-editor">
-        <h3 data-panel-settings>Panel {selected + 1}</h3>
+        <h3 data-panel-settings>{panelLabel(selected, p)}</h3>
+        <input
+          key={`name-${selected}-${p.name ?? ''}`}
+          type="text"
+          className="panel-name"
+          aria-label={`Name for panel ${selected + 1}`}
+          placeholder="Panel name"
+          maxLength={PANEL_NAME_MAX}
+          defaultValue={p.name ?? ''}
+          onBlur={(e) => e.currentTarget.value.trim() !== (p.name ?? '') && renamePanel(selected, e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
         <PanelVisibilityAtPlayhead index={selected} />
         {s.layout > 1 && !auto && (
           <select

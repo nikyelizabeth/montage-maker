@@ -1,4 +1,5 @@
 import { HdrSample } from './HdrSample'
+import { TransportBar } from './TransportBar'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
@@ -305,21 +306,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
       </div>
       </div>
       <div className="transport" role="group" aria-label="Playback" ref={bar}>
-        <button
-          className="icon-btn"
-          aria-label={s?.playing ? 'Pause' : 'Play'}
-          title={!project.media.length ? 'Add media first' : s?.playing ? 'Pause (Space)' : 'Play the montage with its music (Space)'}
-          disabled={!project.media.length}
-          onClick={() => engine.current?.toggle()}
-        >
-          {s?.playing ? '❚❚' : '▶'}
-        </button>
-        <button className="icon-btn" aria-label="Previous frame" title="Step back one frame (,)" onClick={() => engine.current?.step(-1)}>
-          ⏮
-        </button>
-        <button className="icon-btn" aria-label="Next frame" title="Step forward one frame (.)" onClick={() => engine.current?.step(1)}>
-          ⏭
-        </button>
+        <TransportBar engine={engine.current} playing={!!s?.playing} rate={s?.rate ?? 1} dir={s?.dir} skipped={s?.skipped} disabled={!project.media.length} />
         <input
           className="scrubber"
           type="range"

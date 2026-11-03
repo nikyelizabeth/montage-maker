@@ -35,6 +35,9 @@ export interface UpdateHooks {
   onChange: (v: UpdatesView) => void
   work: () => { jobsRunning: boolean; libraryBusy: boolean }
   beforeInstall: () => Promise<void>
+  others?: () => Promise<{ count: number; jobsRunning: number }>
+  closeOthers?: () => Promise<unknown>
+  acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
 }
 
 export function initUpdates(h: UpdateHooks): UpdateChecker {
@@ -50,7 +53,10 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
     onChange: h.onChange,
     newCancel: () => new CancellationToken(),
     work: h.work,
-    beforeInstall: h.beforeInstall
+    beforeInstall: h.beforeInstall,
+    others: h.others,
+    closeOthers: h.closeOthers,
+    acquireOwner: h.acquireOwner
   })
   return checker
 }

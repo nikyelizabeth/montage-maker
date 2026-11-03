@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -131,17 +132,28 @@ export function ProfileDialog({
   profile,
   hasLock,
   onSave,
-  onClose
+  onClose,
+  onSignOut
 }: {
   profile: Profile
   hasLock: boolean
   onSave: (patch: Partial<Profile>) => Promise<string | null>
   onClose: () => void
+  /** Starts sign-out (after the unsaved-changes question). */
+  onSignOut: () => void
 }): React.JSX.Element {
+  const [canSignOut, setCanSignOut] = useState(false)
+  useEffect(() => {
+    void window.api.profile.signOutInfo().then((i) => setCanSignOut(i.available))
+  }, [])
   const [name, setName] = useState(profile.displayName ?? '')
   const [autoOpen, setAutoOpen] = useState(profile.autoOpen)
   const [error, setError] = useState<string | null>(null)
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [setupNote, setSetupNote] = useState<string | null>(null)
+  const [showManager, setShowManager] = useState(false)
   const problem = displayNameProblem(name)
+  if (showManager) return <ProfileManagerDialog onClose={() => setShowManager(false)} />
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <form
@@ -165,6 +177,32 @@ export function ProfileDialog({
         </label>
         {hasLock && <p className="hint">Not used while an app lock is set: the home page leads to the unlock screen.</p>}
         {error && <div className="lock-error">{error}</div>}
+        <div className="hint">
+          <button
+            type="button"
+            disabled={setupBusy}
+            title="Lets several people use this computer, each with their own projects. Nothing is moved; a safety copy of the small settings files is made first."
+            onClick={async () => {
+              setSetupBusy(true)
+              const r = await window.api.profile.setup()
+              setSetupBusy(false)
+              setSetupNote(r.ok ? `Profiles are set up. A safety copy is in ${r.backupDir}. Restart Montage Maker to use them.` : r.error)
+            }}
+          >
+            Set up profiles…
+          </button>
+          {setupNote && <p>{setupNote}</p>}
+          {canSignOut && (
+            <button type="button" title="Add, rename or remove profiles on this computer" onClick={() => setShowManager(true)}>
+              Manage profiles…
+            </button>
+          )}
+          {canSignOut && (
+            <button type="button" title="Closes this profile's windows and returns to the profile list" onClick={onSignOut}>
+              Sign out…
+            </button>
+          )}
+        </div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
             Cancel

@@ -30,6 +30,7 @@ function useCtx(project: Project): MontageCtx {
       <MediaLibrary
         media={project.media}
         settings={project.render}
+        arrangement={project.arrangement}
         scan={ui.scan}
         onCancelScan={() => uiCmd('cancelScan')}
         onChange={(fn) => editMedia('Edit library', fn)}

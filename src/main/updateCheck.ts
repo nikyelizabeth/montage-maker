@@ -53,6 +53,12 @@ export interface CheckerDeps {
   work: () => { jobsRunning: boolean; libraryBusy: boolean }
   /** Runs just before restarting to install (the window writes its autosave). */
   beforeInstall: () => Promise<void>
+  /** Several profile processes: other live processes (count, and how many run jobs). Absent = this is the only process. */
+  others?: () => Promise<{ count: number; jobsRunning: number }>
+  /** Asks the other processes to close (each through its own pipe); resolves when done or after the wait. */
+  closeOthers?: () => Promise<unknown>
+  /** One updater owner per installation: null when another process holds it (then this one neither checks nor downloads). */
+  acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
 }
 
 export interface UpdateChecker {
@@ -66,10 +72,15 @@ export interface UpdateChecker {
   /** Downloads the available update (progress is reported through `onChange`). */
   download(): Promise<UpdatesView>
   cancelDownload(): UpdatesView
-  /** Restarts to install the downloaded update, unless something must be resolved first (then nothing happens). */
-  install(unsavedWork: boolean): Promise<InstallResult>
+  /**
+   * Restarts to install the downloaded update, unless something must be resolved first (then nothing happens).
+   * With other profile processes alive nothing is closed until `confirmOthers` is true.
+   */
+  install(unsavedWork: boolean, confirmOthers?: boolean): Promise<InstallResult>
   /** For this run only: install the downloaded update when the app is closed normally. */
   setInstallOnQuit(on: boolean): UpdatesView
+  /** Keeps `autoInstallOnAppQuit` off while other processes are alive (call when the count changes and before quitting). */
+  syncQuitInstall(othersLive: boolean): void
 }
 
 /** Update checking for the About / Updates area. Checks run in the main process and never block the editor. */
@@ -82,6 +93,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   let offered: AvailableUpdate | null = null
   let downloading: { token: CancelLike; promise: Promise<UpdatesView>; cancelled: boolean } | null = null
   let installOnQuit = false
+  let othersLive = false
   let hooked = false
 
   const view = (): UpdatesView => ({
@@ -111,6 +123,17 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   const run = async (): Promise<UpdatesView> => {
     // A downloaded or downloading update is kept as it is; checking again can't replace it.
     if (status.state === 'downloading' || status.state === 'downloaded') return view()
+    const owner = d.acquireOwner ? await d.acquireOwner() : undefined
+    // Another process is checking or downloading for the installation: this one stays quiet.
+    if (owner === null) return view()
+    try {
+      return await runCheck()
+    } finally {
+      await owner?.release()
+    }
+  }
+
+  const runCheck = async (): Promise<UpdatesView> => {
     lastAttempt = d.now()
     status = { state: 'checking' }
     changed()
@@ -154,12 +177,14 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
         changed()
       })
     }
+    const owner = d.acquireOwner ? await d.acquireOwner() : undefined
+    if (owner === null) return view()
     status = { state: 'downloading', version: target.version, percent: 0, transferred: 0, total: 0 }
     changed()
     try {
       await u.downloadUpdate(job.token)
       status = { state: 'downloaded', version: target.version }
-      u.autoInstallOnAppQuit = installOnQuit
+      u.autoInstallOnAppQuit = installOnQuit && !othersLive
     } catch (err) {
       if (job.cancelled) {
         status = { state: 'available', ...target }
@@ -167,6 +192,8 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
         status = statusFromDownloadError(err)
         offered = null
       }
+    } finally {
+      await owner?.release()
     }
     return changed()
   }
@@ -192,17 +219,27 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     },
     setInstallOnQuit(on) {
       installOnQuit = on
-      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = on
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = on && !othersLive
       return changed()
     },
-    async install(unsavedWork) {
+    syncQuitInstall(live) {
+      othersLive = live
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = installOnQuit && !live
+    },
+    async install(unsavedWork, confirmOthers = false) {
       if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }
       const blockers = installBlockers({ ...d.work(), unsavedWork })
-      if (blockers.length) return { ok: false, blockers, view: view() }
+      const others = d.others ? await d.others().catch(() => ({ count: 0, jobsRunning: 0 })) : { count: 0, jobsRunning: 0 }
+      // Another process running jobs blocks the restart the same way a local job does.
+      if (others.jobsRunning > 0 && !blockers.includes('jobs')) blockers.push('jobs')
+      if (blockers.length) return { ok: false, blockers, view: view(), ...(others.count ? { others } : {}) }
+      if (others.count > 0 && !confirmOthers) return { ok: false, blockers: [], view: view(), others }
       await d.beforeInstall().catch(() => {})
       // Re-checked after the autosave: a job may have started while the window was writing.
       const again = installBlockers({ ...d.work(), unsavedWork })
       if (again.length) return { ok: false, blockers: again, view: view() }
+      // Closed through their own pipes; one that doesn't close in time is left to the installer's own prompt.
+      if (others.count > 0) await d.closeOthers?.().catch(() => {})
       d.updater().quitAndInstall(false, true)
       return { ok: true, blockers: [], view: view() } satisfies InstallResult
     },

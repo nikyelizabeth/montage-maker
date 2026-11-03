@@ -17,6 +17,19 @@ export const MAX_THUMB_WANTS = 64
 
 export type Lod = 'none' | 'single' | 'strip'
 
+/**
+ * Backing-store size of the timeline canvas for a CSS size and a device pixel ratio. The one place
+ * that decides it, so a resize, a monitor change or a Windows scaling change all agree. Bad input
+ * (0, NaN, negative) gives an empty canvas size, never a throw.
+ */
+export function canvasSize(cssW: number, cssH: number, dpr: number): { width: number; height: number; cssW: number; cssH: number } {
+  const ok = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0)
+  const r = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
+  const w = ok(cssW)
+  const h = ok(cssH)
+  return { width: w && h ? Math.max(1, Math.round(w * r)) : 0, height: w && h ? Math.max(1, Math.round(h * r)) : 0, cssW: w, cssH: h }
+}
+
 /** A tile is 16:9 and fills the row height (less a 2 px margin). */
 export const tileWidth = (rowH: number): number => Math.max(8, Math.round(((rowH - 2) * 16) / 9))
 

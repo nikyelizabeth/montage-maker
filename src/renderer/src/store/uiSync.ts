@@ -4,7 +4,9 @@ import { activePreview, onActivePreview } from '../preview/active'
 import { loudnessSnapshot, onLoudness } from '../preview/loudness'
 import { getMonitor, onMonitor, setMonitor } from '../preview/monitor'
 import type { PreviewEngine } from '../preview/engine'
+import type { TimelineViewState } from '../../../shared/timelineView'
 import { getSelection, setSelection, subscribeSelection } from './selection'
+import { applyRemoteTimelineView, bindTimelineProject, getTimelineView, subscribeTimelineView } from './timelineView'
 import * as store from './project'
 
 /**
@@ -51,6 +53,12 @@ export function startUiSync(o: UiSyncOptions): UiSync {
   state.selection = selectionPatch().selection!
   const offSelection = subscribeSelection(() => publish(selectionPatch(), except))
 
+  // Timeline view state follows the open project's path; the editor owns it, a pop-out's changes arrive as intents.
+  bindTimelineProject(store.getState().filePath)
+  state.timelineView = getTimelineView()
+  const offTimelineView = subscribeTimelineView(() => publish({ timelineView: getTimelineView() }, except))
+  const offProjectPath = store.subscribe(() => bindTimelineProject(store.getState().filePath))
+
   // The listening volume and the loudness measurements are the editor's too (it plays the sound).
   state.monitor = getMonitor()
   state.loudness = loudnessSnapshot()
@@ -85,6 +93,9 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       duration: s.duration,
       fps: s.fps,
       playing: s.playing,
+      rate: s.rate ?? 1,
+      dir: s.dir ?? 1,
+      skipped: !!s.skipped,
       buffering: s.buffering,
       preparing: s.preparing,
       flashing: e.isFlashing,
@@ -93,10 +104,16 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       channels: ids ? e.channelLevels(ids) : (state.clock?.channels ?? {})
     }
   }
+  // A clock update the throttle swallowed (e.g. Stop: pause, rate and seek in a few ms) goes out on the next tick.
+  let pending = false
   const sendClock = (force = false): void => {
     if (!engine || views === 0) return
     const t = performance.now()
-    if (!force && t - lastMeter < METER_MS) return
+    if (!force && t - lastMeter < METER_MS) {
+      pending = true
+      return
+    }
+    pending = false
     lastMeter = t
     publish({ clock: clockOf(engine, true) })
   }
@@ -104,14 +121,23 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     if (e === engine) return
     offEngine?.()
     engine = e
-    offEngine = e ? e.subscribe(() => sendClock()) : null
+    // A change of play/pause, direction or speed is sent at once (the 100 ms throttle may not swallow the last word of a run).
+    let shape = ''
+    offEngine = e
+      ? e.subscribe((s) => {
+          const now = `${s.playing}|${s.rate ?? 1}|${s.dir ?? 1}`
+          const changed = now !== shape
+          shape = now
+          sendClock(changed)
+        })
+      : null
     if (!e) publish({ clock: null })
   }
   const offActive = onActivePreview(follow)
   follow(activePreview())
   // Meters move without a state change while playing: keep sending while someone asked for them.
   const timer = setInterval(() => {
-    if (engine && views > 0 && wantedIds()) sendClock()
+    if (engine && views > 0 && (pending || wantedIds())) sendClock()
   }, METER_MS)
 
   const exec = (name: string, args: unknown, from: number): void => {
@@ -128,6 +154,15 @@ export function startUiSync(o: UiSyncOptions): UiSync {
         return
       case 'toggle':
         e?.toggle()
+        return
+      case 'stop':
+        e?.stop()
+        return
+      case 'reverse':
+        void e?.playReverse()
+        return
+      case 'rate':
+        e?.setRate(args as number)
         return
       case 'step':
         e?.step(args as number)
@@ -169,6 +204,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
         if (keys.length !== v.keys.length || anchor !== v.anchor) publish(selectionPatch())
       } else if (intent.key === 'scenes') o.setScenes(intent.value as string[])
       else if (intent.key === 'panel') o.setPanel(intent.value as number)
+      else if (intent.key === 'timelineView') applyRemoteTimelineView(intent.value as TimelineViewState)
     } finally {
       except = undefined
     }
@@ -192,6 +228,8 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     },
     stop: () => {
       offSelection()
+      offTimelineView()
+      offProjectPath()
       offMonitor()
       offLoudness()
       offActive()
