@@ -55,7 +55,7 @@ test('a view applies the editor’s patches; the full state is every key', () =>
   assert.equal(b.panel, 3)
   assert.deepEqual(b.scenes, ['x'])
   assert.equal(a.panel, 0, 'the old state is not changed')
-  assert.deepEqual(Object.keys(emptyUi()).sort(), ['clock', 'jobs', 'loudness', 'monitor', 'panel', 'performance', 'presets', 'scan', 'scenes', 'selection'])
+  assert.deepEqual(Object.keys(emptyUi()).sort(), ['clock', 'jobs', 'loudness', 'monitor', 'panel', 'performance', 'presets', 'scan', 'scenes', 'selection', 'timelineView'])
 })
 
 test('wiring: the editor parses and runs every intent itself; a view never publishes', () => {

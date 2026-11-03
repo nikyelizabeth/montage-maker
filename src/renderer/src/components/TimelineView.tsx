@@ -24,6 +24,8 @@ import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } f
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
+import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
+import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { selectLayer, setLayer, useLayerSelection } from '../store/layers'
@@ -64,7 +66,6 @@ interface Props {
   onRegenerateScenes?: (ids: string[]) => void
 }
 
-const LABEL_W = 46
 const RULER_H = 18
 const SCENE_H = 18
 const MUSIC_H = 22
@@ -281,7 +282,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const music = useMemo(() => placedMusic(project), [project])
   const musicSel = useMusicSelection()
   const textSel = useLayerSelection()
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  // View state shared with the detached window and kept per project (zoom, scroll, rows, sizes): `store/timelineView`.
+  const tv = useTimelineView()
+  const expanded = useMemo<ReadonlySet<string>>(() => new Set(tv.expanded), [tv.expanded])
+  const setExpanded = (f: (s: ReadonlySet<string>) => ReadonlySet<string>): void => patchTimelineView({ expanded: [...f(new Set(getTimelineView().expanded))] })
+  const LABEL_W = clampLabelW(tv.labelW)
   // Worked out from the texts' rules, never stored (only the visible part is drawn).
   const textRows = useMemo(() => trackRows(a, fps, expanded), [a, fps, expanded])
   const textById = useMemo(() => new Map((a.texts ?? []).map((t) => [t.id, t])), [a.texts])
@@ -293,14 +298,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const engine = useActivePreview()
   const preview = usePreviewState()
   const [snap, setSnap] = useState(true)
-  const [zoom, setZoom] = useState<number | null>(null)
+  const zoom = tv.zoom
+  const setZoom = (z: number | null): void => patchTimelineView({ zoom: z })
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
   const [visual, setVisual] = useState<VisualSize | null>(null)
   const [storyboard, setStoryboard] = useState(false)
   /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
-  const [hiddenRows, setHiddenRows] = useState<ReadonlySet<number>>(() => new Set())
-  const [rowStep, setRowStep] = useState(0)
-  const [density, setDensity] = useState<RowDensity>('normal')
+  const hiddenRows = useMemo<ReadonlySet<number>>(() => new Set(tv.hiddenRows), [tv.hiddenRows])
+  const setHiddenRows = (f: ReadonlySet<number> | ((h: ReadonlySet<number>) => ReadonlySet<number>)): void =>
+    patchTimelineView({ hiddenRows: [...(typeof f === 'function' ? f(new Set(getTimelineView().hiddenRows)) : f)] })
+  const rowStep = tv.rowStep
+  const setRowStep = (f: number | ((n: number) => number)): void => patchTimelineView({ rowStep: clampRowStep(typeof f === 'function' ? f(getTimelineView().rowStep) : f) })
+  const density = tv.density
+  const setDensity = (d: RowDensity): void => patchTimelineView({ density: d })
   /** Collapsed scenes (spec 30): view state per project, outside the project and undo. Time axis unchanged. */
   const filePath = store.useProjectState().filePath
   const collapsedIds = useCollapsed(filePath)
@@ -420,6 +430,60 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     scroller.current.scrollLeft = pendingScroll.current
     pendingScroll.current = null
   })
+
+  // Start where the shared view state says (docked or detached): restore the scroll once, when the size is known.
+  const scrollRestored = useRef(false)
+  useLayoutEffect(() => {
+    if (scrollRestored.current || view.w === 0 || !scroller.current) return
+    scrollRestored.current = true
+    if (tv.scrollX > 0) scroller.current.scrollLeft = tv.scrollX
+  })
+  // The scroll position is remembered a moment after it settles (not on every pixel).
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => void (scrollTimer.current && clearTimeout(scrollTimer.current)), [])
+  const onScrolled = (): void => {
+    requestDraw()
+    if (!scrollRestored.current) return
+    if (scrollTimer.current) clearTimeout(scrollTimer.current)
+    scrollTimer.current = setTimeout(() => {
+      scrollTimer.current = null
+      if (scroller.current) patchTimelineView({ scrollX: Math.max(0, Math.round(scroller.current.scrollLeft)) })
+    }, 250)
+  }
+
+  /** Drag the edge of the label column (horizontal) or the bottom of the header (row height). */
+  const startGrip = (e: React.PointerEvent<HTMLDivElement>, axis: 'x' | 'y'): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const w0 = LABEL_W
+    const h0 = rowH
+    const base = baseRowH
+    const move = (m: PointerEvent): void => {
+      if (axis === 'x') patchTimelineView({ labelW: clampLabelW(w0 + (m.clientX - x0)) })
+      else patchTimelineView({ rowStep: stepForHeight(base, Math.max(ROW_H_MIN, Math.min(ROW_H_MAX, h0 + (m.clientY - y0)))) })
+      requestDraw()
+    }
+    const up = (): void => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
+  const gripKey = (e: React.KeyboardEvent, axis: 'x' | 'y'): void => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (!d) return
+    e.preventDefault()
+    if (axis === 'x') patchTimelineView({ labelW: clampLabelW(LABEL_W + d * 8) })
+    else patchTimelineView({ rowStep: clampRowStep(rowStep + d) })
+    requestDraw()
+  }
 
   const geo = (): { sx: number; sy: number; w: number; h: number } => {
     const el = scroller.current
@@ -2640,7 +2704,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           tabIndex={0}
           role="application"
           aria-label={`Timeline, ${model.rowCount} panel rows, ${formatTime(a.duration)}${editable ? '. S splits, Delete removes, Ctrl+D duplicates, Ctrl+A selects all' : ''}`}
-          onScroll={requestDraw}
+          onScroll={onScrolled}
           onWheel={onWheel}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -2652,6 +2716,33 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         >
           <div style={{ width: contentW, height: contentH }} />
         </div>
+        <div
+          className="tl-grip tl-grip-x"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Label column width"
+          aria-valuemin={LABEL_W_MIN}
+          aria-valuemax={LABEL_W_MAX}
+          aria-valuenow={LABEL_W}
+          tabIndex={0}
+          title="Drag to change the label column width (double-click to reset)"
+          style={{ left: LABEL_W - 5 }}
+          onPointerDown={(e) => startGrip(e, 'x')}
+          onDoubleClick={() => patchTimelineView({ labelW: LABEL_W_MIN })}
+          onKeyDown={(e) => gripKey(e, 'x')}
+        />
+        <div
+          className="tl-grip tl-grip-y"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Row height"
+          tabIndex={0}
+          title="Drag to change the row height (double-click to reset)"
+          style={{ top: headerH - 3, width: Math.max(10, LABEL_W - 6) }}
+          onPointerDown={(e) => startGrip(e, 'y')}
+          onDoubleClick={() => patchTimelineView({ rowStep: 0 })}
+          onKeyDown={(e) => gripKey(e, 'y')}
+        />
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}

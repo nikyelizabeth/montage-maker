@@ -9,6 +9,7 @@
 import type { JobSummary } from './jobs'
 import type { FilterPreset, LayerPreset, LayoutPreset, ScanProgress, TextPreset } from './types'
 import type { PerformanceSettings } from './perf'
+import { defaultTimelineView, parseTimelineView, type TimelineViewState } from './timelineView'
 
 export interface UiSelection {
   keys: string[]
@@ -61,6 +62,8 @@ export interface UiState {
   monitor: { db: number; mute: boolean }
   loudness: UiLoudness
   performance: PerformanceSettings | null
+  /** Timeline view state of the open project (zoom, scroll, hidden rows, sizes); view-writable, never in the project. */
+  timelineView: TimelineViewState
 }
 
 export const emptyUi = (): UiState => ({
@@ -73,14 +76,15 @@ export const emptyUi = (): UiState => ({
   jobs: [],
   monitor: { db: 0, mute: false },
   loudness: { running: false, error: null, measured: {} },
-  performance: null
+  performance: null,
+  timelineView: defaultTimelineView()
 })
 
 /** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */
 export type UiMessage = { kind: 'state'; patch: Partial<UiState> }
 
 /** Keys a view may write (the editor validates, applies and publishes the result). */
-export const UI_WRITABLE = ['selection', 'scenes', 'panel'] as const
+export const UI_WRITABLE = ['selection', 'scenes', 'panel', 'timelineView'] as const
 export type UiWritable = (typeof UI_WRITABLE)[number]
 
 export type UiIntent = { kind: 'set'; key: UiWritable; value: unknown } | { kind: 'cmd'; name: string; args?: unknown }
@@ -111,6 +115,10 @@ export function parseSet(key: unknown, value: unknown): { key: UiWritable; value
     return ids ? { key, value: ids } : null
   }
   if (key === 'panel') return isInt(value) ? { key, value } : null
+  if (key === 'timelineView') {
+    const v = parseTimelineView(value)
+    return v ? { key, value: v } : null
+  }
   return null
 }
 

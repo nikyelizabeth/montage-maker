@@ -1,0 +1,99 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { pathKey } from '../src/shared/sceneCollapse'
+import {
+  clampLabelW,
+  defaultTimelineView,
+  LABEL_W_MAX,
+  LABEL_W_MIN,
+  MAX_EXPANDED,
+  MAX_HIDDEN_ROWS,
+  parseTimelineView,
+  pruneOrder,
+  sameTimelineView,
+  stepForHeight
+} from '../src/shared/timelineView'
+import { stepRowHeight } from '../src/shared/timelineLayout'
+import { applyUi, emptyUi, parseUiIntent } from '../src/shared/uiSync'
+
+test('the default view state is valid and round-trips through JSON', () => {
+  const d = defaultTimelineView()
+  assert.deepEqual(parseTimelineView(JSON.parse(JSON.stringify(d))), d)
+  const v = { zoom: 42.5, scrollX: 1200, hiddenRows: [3, 1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] }
+  const p = parseTimelineView(JSON.parse(JSON.stringify(v)))
+  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] })
+  assert.ok(p && sameTimelineView(p, parseTimelineView(p)!))
+})
+
+test('missing fields take defaults; out-of-range or oversized input is refused', () => {
+  assert.deepEqual(parseTimelineView({}), defaultTimelineView())
+  const bads: unknown[] = [
+    null,
+    'x',
+    [],
+    { zoom: 0 },
+    { zoom: -1 },
+    { zoom: 'a' },
+    { zoom: Infinity },
+    { scrollX: -1 },
+    { scrollX: NaN },
+    { hiddenRows: [-1] },
+    { hiddenRows: [1.5] },
+    { hiddenRows: 'x' },
+    { hiddenRows: new Array(MAX_HIDDEN_ROWS + 1).fill(1) },
+    { rowStep: 99 },
+    { rowStep: '1' },
+    { labelW: LABEL_W_MIN - 1 },
+    { labelW: LABEL_W_MAX + 1 },
+    { density: 'huge' },
+    { expanded: [1] },
+    { expanded: ['x'.repeat(201)] },
+    { expanded: new Array(MAX_EXPANDED + 1).fill('a') }
+  ]
+  for (const b of bads) assert.equal(parseTimelineView(b), null, JSON.stringify(b)?.slice(0, 60))
+})
+
+test('label width is clamped to 46..240', () => {
+  assert.equal(clampLabelW(10), LABEL_W_MIN)
+  assert.equal(clampLabelW(1000), LABEL_W_MAX)
+  assert.equal(clampLabelW(100.4), 100)
+  assert.equal(clampLabelW(NaN), LABEL_W_MIN)
+})
+
+test('dragging to a row height gives the step that produces it', () => {
+  for (const [base, target] of [[20, 30], [20, 12], [12, 12], [24, 100]] as const) {
+    const s = stepForHeight(base, target)
+    assert.ok(Math.abs(stepRowHeight(base, s) - target) <= 1, `${base}->${target} step ${s}`)
+  }
+  assert.equal(stepForHeight(0, 10), 0)
+  assert.equal(stepForHeight(10, -3), 0)
+})
+
+test('a view may set timelineView only with a well formed state', () => {
+  const ok = parseUiIntent({ kind: 'set', key: 'timelineView', value: { zoom: 10, labelW: 80 } })
+  assert.equal(ok?.kind, 'set')
+  assert.deepEqual(ok && ok.kind === 'set' ? ok.value : null, { ...defaultTimelineView(), zoom: 10, labelW: 80 })
+  assert.equal(parseUiIntent({ kind: 'set', key: 'timelineView', value: { labelW: 5000 } }), null)
+  assert.equal(parseUiIntent({ kind: 'set', key: 'timelineView', value: 'x' }), null)
+  // The patch a pop-out receives replaces its copy.
+  const s = applyUi(emptyUi(), { kind: 'state', patch: { timelineView: { ...defaultTimelineView(), zoom: 3 } } })
+  assert.equal(s.timelineView.zoom, 3)
+})
+
+test('project view-state keys are short, stable and never contain the path', () => {
+  const p = 'C:\\Users\\someone\\Videos\\holiday.mmproj'
+  assert.equal(pathKey(p), pathKey(p))
+  assert.notEqual(pathKey(p), pathKey(p + '2'))
+  assert.ok(!pathKey(p).includes('holiday'))
+  assert.equal(pathKey(null), '')
+})
+
+test('remembered projects are bounded: the oldest are dropped, a repeat moves to the end', () => {
+  const order = Array.from({ length: 205 }, (_, i) => 'k' + i)
+  const r = pruneOrder(order, 200)
+  assert.equal(r.order.length, 200)
+  assert.deepEqual(r.drop, ['k0', 'k1', 'k2', 'k3', 'k4'])
+  const again = pruneOrder(['a', 'b', 'a', 'c'], 10)
+  assert.deepEqual(again.order, ['b', 'a', 'c'])
+  assert.deepEqual(again.drop, [])
+})

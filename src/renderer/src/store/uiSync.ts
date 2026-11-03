@@ -4,7 +4,9 @@ import { activePreview, onActivePreview } from '../preview/active'
 import { loudnessSnapshot, onLoudness } from '../preview/loudness'
 import { getMonitor, onMonitor, setMonitor } from '../preview/monitor'
 import type { PreviewEngine } from '../preview/engine'
+import type { TimelineViewState } from '../../../shared/timelineView'
 import { getSelection, setSelection, subscribeSelection } from './selection'
+import { applyRemoteTimelineView, bindTimelineProject, getTimelineView, subscribeTimelineView } from './timelineView'
 import * as store from './project'
 
 /**
@@ -50,6 +52,12 @@ export function startUiSync(o: UiSyncOptions): UiSync {
   }
   state.selection = selectionPatch().selection!
   const offSelection = subscribeSelection(() => publish(selectionPatch(), except))
+
+  // Timeline view state follows the open project's path; the editor owns it, a pop-out's changes arrive as intents.
+  bindTimelineProject(store.getState().filePath)
+  state.timelineView = getTimelineView()
+  const offTimelineView = subscribeTimelineView(() => publish({ timelineView: getTimelineView() }, except))
+  const offProjectPath = store.subscribe(() => bindTimelineProject(store.getState().filePath))
 
   // The listening volume and the loudness measurements are the editor's too (it plays the sound).
   state.monitor = getMonitor()
@@ -169,6 +177,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
         if (keys.length !== v.keys.length || anchor !== v.anchor) publish(selectionPatch())
       } else if (intent.key === 'scenes') o.setScenes(intent.value as string[])
       else if (intent.key === 'panel') o.setPanel(intent.value as number)
+      else if (intent.key === 'timelineView') applyRemoteTimelineView(intent.value as TimelineViewState)
     } finally {
       except = undefined
     }
@@ -192,6 +201,8 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     },
     stop: () => {
       offSelection()
+      offTimelineView()
+      offProjectPath()
       offMonitor()
       offLoudness()
       offActive()

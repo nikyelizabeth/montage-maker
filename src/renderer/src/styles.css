@@ -2400,6 +2400,28 @@ input.narrow {
   overflow: auto;
   outline: none;
 }
+.tl-grip {
+  position: absolute;
+  z-index: 2;
+  background: transparent;
+  outline: none;
+}
+.tl-grip-x {
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+}
+.tl-grip-y {
+  left: 0;
+  height: 6px;
+  cursor: row-resize;
+}
+.tl-grip:hover,
+.tl-grip:focus-visible {
+  background: var(--accent);
+  opacity: 0.55;
+}
 .tl-scroll:focus-visible {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
