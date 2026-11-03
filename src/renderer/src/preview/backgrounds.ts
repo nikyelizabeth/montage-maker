@@ -1,8 +1,10 @@
+import { MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
 import {
   bgCoversScene,
   bgFrameAt,
   bgVideoTime,
   coverage,
+  itemsCoverScene,
   pausesWhenCovered,
   sceneBaseColor,
   showsThrough,
@@ -11,6 +13,7 @@ import {
 } from '../../../shared/montage/background'
 import { parseResolution } from '../../../shared/montage/layouts'
 import type { OverlayPreset, Scene } from '../../../shared/montage/model'
+import { shownAlpha } from '../../../shared/montage/panelOpacity'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import { barBlurRadius, sceneFrames } from '../../../shared/montage/resolve'
 import type { Join, Mix } from '../../../shared/montage/transitions'
@@ -20,8 +23,12 @@ import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type Backdrop, typ
 import { VideoPool, type Frame, type ImageCache, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
 
-/** Video elements for backgrounds: the item on screen and the next one (or the other side of a transition). */
-const SLOTS = 2
+/** Most layers a scope stacks (`MAX_BG_LAYERS`). */
+const MAX_LAYERS = MAX_BG_LAYERS
+/** Video elements for backgrounds: per layer, the item on screen and the next one (or the other side of a transition). */
+const SLOTS = 2 * MAX_LAYERS
+/** The items of layer `L` of a resolved scene (layer 0 of a plain background is `bg`). */
+const layerItems = (s: Scene, L: number): BgItem[] => (s.bgLayers ? (s.bgLayers[L]?.items ?? []) : L === 0 ? (s.bg ?? []) : [])
 /** Seconds before panels stop covering the background that its video is parked at the right time again. */
 const PREROLL = 0.5
 
@@ -65,8 +72,8 @@ export class BackgroundPainter {
   private presets = new Map<string, { c: OffscreenCanvas; key: string }>()
   /** Clip id each slot serves during the frame being drawn. */
   private claims: (string | null)[] = []
-  /** Latest item drawn in the scene on screen (its next video is preloaded). */
-  private current: BgItem | null = null
+  /** Latest item of each layer drawn in the scene on screen (its next video is preloaded). */
+  private currents: (BgItem | null)[] = []
 
   constructor(host: BackdropHost, onFrame: () => void) {
     this.host = host
@@ -90,7 +97,7 @@ export class BackgroundPainter {
   usedFiles(): MediaItem[] {
     const out = new Map<string, MediaItem>()
     for (const s of this.project?.arrangement.scenes ?? [])
-      for (const it of s.bg ?? []) {
+      for (const it of s.bgLayers ? s.bgLayers.flatMap((l) => l.items) : (s.bg ?? [])) {
         const m = this.fileOf(it)
         if (m) out.set(m.id, m)
       }
@@ -106,27 +113,30 @@ export class BackgroundPainter {
     const from = [p.arrangement, p.layerMedia]
     if (from.every((v, i) => v === this.runsFrom[i])) return this.runMap
     this.runsFrom = from
-    const list: { it: BgItem; key: string; slot: number }[] = []
-    let run = -1
-    let last = ''
-    for (const s of p.arrangement.scenes)
-      for (const it of s.bg ?? []) {
-        const m = this.fileOf(it)
-        if (!m || m.kind === 'image') continue
-        const key = `bg:${m.id}:${it.u0}`
-        if (key !== last) {
-          run++
-          last = key
-        }
-        list.push({ it, key, slot: run % SLOTS })
-      }
     const map = new Map<BgItem, Run>()
-    let next: BgItem | null = null
-    for (let i = list.length - 1; i >= 0; i--) {
-      const e = list[i]
-      const after = list[i + 1]
-      if (after && after.key !== e.key) next = after.it
-      map.set(e.it, { slot: e.slot, key: e.key, next })
+    // Each layer of a stacked background has its own pair of elements (layer L: slots 2L and 2L+1).
+    for (let L = 0; L < MAX_LAYERS; L++) {
+      const list: { it: BgItem; key: string; slot: number }[] = []
+      let run = -1
+      let last = ''
+      for (const s of p.arrangement.scenes)
+        for (const it of layerItems(s, L)) {
+          const m = this.fileOf(it)
+          if (!m || m.kind === 'image') continue
+          const key = `bg:${L}:${m.id}:${it.u0}`
+          if (key !== last) {
+            run++
+            last = key
+          }
+          list.push({ it, key, slot: 2 * L + (run % 2) })
+        }
+      let next: BgItem | null = null
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i]
+        const after = list[i + 1]
+        if (after && after.key !== e.key) next = after.it
+        map.set(e.it, { slot: e.slot, key: e.key, next })
+      }
     }
     this.runMap = map
     return map
@@ -150,19 +160,21 @@ export class BackgroundPainter {
   /** Starts a frame: no element is serving anything yet. */
   begin(): void {
     this.claims = new Array<string | null>(SLOTS).fill(null)
-    this.current = null
+    this.currents = []
   }
 
-  /** Ends a frame: parks the next background video on a free element, pauses the elements not used. */
+  /** Ends a frame: parks the next background video of each layer on a free element, pauses the elements not used. */
   end(): void {
-    const next = this.current ? this.runs().get(this.current)?.next : null
-    if (next) this.park(next, next.f0)
+    for (const cur of this.currents) {
+      const next = cur ? this.runs().get(cur)?.next : null
+      if (next) this.park(next, next.f0)
+    }
     for (let s = 0; s < SLOTS; s++) if (this.claims[s] === null) this.videos.idle(s)
   }
 
-  /** An element for `clip`, preferably `slot`; null when both serve other pictures this frame. */
+  /** An element for `clip`, preferably `slot`; null when both of its layer's elements serve other pictures this frame. */
   private claim(clip: string, slot: number): number | null {
-    for (const s of [slot, (slot + 1) % SLOTS]) {
+    for (const s of [slot, slot ^ 1]) {
       if (this.claims[s] === null || this.claims[s] === clip) {
         this.claims[s] = clip
         return s
@@ -223,35 +235,61 @@ export class BackgroundPainter {
     const fps = p.render.fps
     const base = sceneBaseColor(scene, p.render.background)
     const items = scene.bg
+    // Stacked or see-through layers (those the export makes a picture of, `planStack`).
+    const stack = scene.bgLayers?.filter((l) => itemsCoverScene(l.items, scene, fps))
     // Exactly when the export makes a background segment (`planBackground`).
-    if (!items?.length || singleColorBackground(scene) || !bgCoversScene(scene, fps)) return { backdrop: base, exact: true }
+    if (scene.bgLayers ? !stack?.length : !items?.length || singleColorBackground(scene) || !bgCoversScene(scene, fps)) return { backdrop: base, exact: true }
     const rule = p.render.effects?.background
     const { f0: S0, f1: S1 } = sceneFrames(scene, fps)
-    if (solo && pausesWhenCovered(scene, rule)) {
+    if (!stack && solo && pausesWhenCovered(scene, rule)) {
       const local = F - S0
       const range = this.coverageOf(scene).find(([a, b]) => local >= a && local < b)
       if (range) {
-        this.current = bgFrameAt(items, F, fps)?.a ?? null
+        this.currents[0] = bgFrameAt(items!, F, fps)?.a ?? null
         const at = S0 + range[1]
         if (at < S1 && (range[1] - local) / fps <= PREROLL) {
-          const fr = bgFrameAt(items, at, fps)
+          const fr = bgFrameAt(items!, at, fps)
           if (fr) for (const it of fr.b ? [fr.a, fr.b] : [fr.a]) this.park(it, at)
         }
         // Panels hide all of it: nothing to draw.
         return { backdrop: base, exact: true }
       }
     }
-    const fr = bgFrameAt(items, F, fps)!
-    const ga = this.canvas(side * 2)
+    const through = showsThrough(scene, rule)
+    if (!stack) {
+      const one = this.drawItems(items!, 0, side, F, frac, playing, base)
+      return { backdrop: { color: base, picture: one.g.canvas, through }, exact: one.exact }
+    }
+    // Layers bottom-up over the base colour: each at its opacity and blend (the export's `stackJob`).
+    const out = this.canvas(MAX_LAYERS * 4 + side)
+    paint(out, this.host.scale(), base, [])
+    let exact = true
+    stack.forEach((l, i) => {
+      const one = this.drawItems(l.items, i, side, F, frac, playing, base)
+      exact = one.exact && exact
+      out.save()
+      out.setTransform(1, 0, 0, 1, 0, 0)
+      out.globalCompositeOperation = COMPOSITE[l.blend]
+      out.globalAlpha = shownAlpha(l.opacity)
+      out.drawImage(one.g.canvas, 0, 0)
+      out.restore()
+    })
+    return { backdrop: { color: base, picture: out.canvas, through }, exact }
+  }
+
+  /** One layer's items at frame `F` on its own canvas (two mixed by a transition); layer `L` has its own video elements. */
+  private drawItems(items: BgItem[], L: number, side: 0 | 1, F: number, frac: number, playing: boolean, base: string): { g: CanvasRenderingContext2D; exact: boolean } {
+    const fr = bgFrameAt(items, F, this.project!.render.fps)!
+    const ga = this.canvas((side * MAX_LAYERS + L) * 2)
     let exact = this.drawItem(ga, fr.a, F, frac, playing, base)
     if (fr.b && fr.mix && fr.join) {
-      const gb = this.canvas(side * 2 + 1)
+      const gb = this.canvas((side * MAX_LAYERS + L) * 2 + 1)
       // The incoming item holds its first picture until its start; the outgoing one plays on.
       exact = this.drawItem(gb, fr.b, F, frac, playing && F >= fr.b.f0, base) && exact
       this.mix(ga, gb, fr.mix, fr.join)
     }
-    if (side === 0) this.current = fr.b ?? fr.a
-    return { backdrop: { color: base, picture: ga.canvas, through: showsThrough(scene, rule) }, exact }
+    if (side === 0) this.currents[L] = fr.b ?? fr.a
+    return { g: ga, exact }
   }
 
   /** One item on its own canvas, as the export's piece: framing, its filters, then its overlay presets. */

@@ -1,6 +1,9 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
-import type { Arrangement, Scene, TextScript } from '../montage/model'
+import { BLEND_MODES, type BackgroundRule } from '../montage/background'
+import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom } from '../montage/bgLayers'
+import type { EffectScopes } from '../montage/effects'
+import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { parseResolution } from '../montage/layouts'
@@ -533,8 +536,117 @@ const defs: OpDef[] = [
       track.gain = after
       return { ...fx(0, 0, 1, 'Changes a track volume'), facts: [`Music volume: ${db1(before)} -> ${db1(after)}`] }
     }
-  }
+  },
+  ...backgroundDefs()
 ]
+
+/** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
+function backgroundDefs(): OpDef[] {
+  const SCOPE = { t: 'str', max: 120 } as const
+  const COLOR = { t: 'str', max: 7, optional: true } as const
+  const OPACITY = { t: 'num', min: 0, max: 1, optional: true } as const
+  const BLEND = { t: 'str', oneOf: BLEND_MODES, optional: true } as const
+  const holder = (p: Project | Draft<Project>, scope: unknown): { effects?: EffectScopes } | undefined =>
+    scope === 'project' ? (p.render as unknown as { effects?: EffectScopes }) : (arr(p).scenes.find((s) => s.id === scope) as { effects?: EffectScopes } | undefined)
+  /** The scope's own layers; a scene that inherits starts from the project's (what it shows now). */
+  const stack = (p: Project | Draft<Project>, scope: unknown): BackgroundRule[] => {
+    const own = holder(p, scope)?.effects?.background
+    if (own && own.mode !== 'inherit') return own.mode === 'override' ? layerList(own) : []
+    return scope === 'project' ? [] : layerList((p.render as unknown as { effects?: EffectScopes }).effects?.background)
+  }
+  const save = (d: Draft<Project>, scope: unknown, list: BackgroundRule[]): void => {
+    const h = holder(d, scope)!
+    h.effects = { ...(h.effects ?? {}), background: fromList(JSON.parse(JSON.stringify(list)) as BackgroundRule[]) }
+  }
+  const hex = (c: unknown): boolean => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+  const where = (p: Project, scope: unknown): string | null => (holder(p, scope) ? null : 'That scene is not there.')
+  const known = (p: Project, id: unknown): boolean => (p.layerMedia ?? []).some((m) => m.id === id)
+  const pct = (o: number | undefined): string => `${Math.round((o ?? 1) * 100)}%`
+  return [
+    {
+      name: 'background.addLayer',
+      destructive: false,
+      description: 'Add a background layer on top of the others in a scope (`scope` is "project" or a scene id): a colour (`color`, #rrggbb) or an extra file already in the project (`source`), with an optional opacity 0-1, blend (normal, screen, multiply, overlay, add) and place (`at`, 0 is the bottom).',
+      target: 'project',
+      params: { scope: SCOPE, color: COLOR, source: { t: 'str', max: 120, optional: true }, opacity: OPACITY, blend: BLEND, at: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        if ((a.color === undefined) === (a.source === undefined)) return 'Give either a colour or a file, one of them.'
+        if (a.color !== undefined && !hex(a.color)) return 'The colour must look like #rrggbb.'
+        if (a.source !== undefined && !known(p, a.source)) return 'That file is not among the project background files.'
+        return stack(p, a.scope).length >= MAX_BG_LAYERS ? `A scope holds at most ${MAX_BG_LAYERS} background layers.` : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const base = a.color !== undefined ? colorLayer(a.color as string) : mediaLayer(a.source as string)
+        const layer = patchLayer(base, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined })
+        const next = addLayerTo(list, layer, a.at as number | undefined)
+        save(d, a.scope, next)
+        return { ...fx(1, 0, 0, 'Adds a background layer'), facts: [`Background layers: ${list.length} -> ${next.length}`] }
+      }
+    },
+    {
+      name: 'background.removeLayer',
+      destructive: true,
+      description: 'Remove a background layer of a scope (`index` 0 is the bottom layer). Removing the last one switches the background off there.',
+      target: 'project',
+      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true } },
+      risk: () => 'review',
+      check: (p, a) => where(p, a.scope) ?? (stack(p, a.scope).length > (a.index as number) ? null : 'That layer is not there.'),
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const next = removeLayerFrom(list, a.index as number)
+        save(d, a.scope, next)
+        return { ...fx(0, 1, 0, 'Removes a background layer'), facts: [`Background layers: ${list.length} -> ${next.length}`] }
+      }
+    },
+    {
+      name: 'background.moveLayer',
+      destructive: false,
+      description: 'Move a background layer of a scope to another place in the stack (`from` and `to` are positions, 0 is the bottom).',
+      target: 'project',
+      params: { scope: SCOPE, from: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, to: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        const n = stack(p, a.scope).length
+        return (a.from as number) < n && (a.to as number) < n ? null : 'That layer is not there.'
+      },
+      apply: (d, a) => {
+        save(d, a.scope, moveLayerIn(stack(d, a.scope), a.from as number, a.to as number))
+        return { ...fx(0, 0, 1, 'Moves a background layer'), facts: [`Background layer ${(a.from as number) + 1} -> place ${(a.to as number) + 1}`] }
+      }
+    },
+    {
+      name: 'background.setLayer',
+      destructive: false,
+      description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), or a single colour (`color`).',
+      target: 'project',
+      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        if (stack(p, a.scope).length <= (a.index as number)) return 'That layer is not there.'
+        if (a.opacity === undefined && a.blend === undefined && a.enabled === undefined && a.color === undefined) return 'Give something to change.'
+        return a.color !== undefined && !hex(a.color) ? 'The colour must look like #rrggbb.' : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const i = a.index as number
+        const before = list[i]
+        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined })
+        if (a.color !== undefined) layer = { ...layer, pick: 'single', options: [{ kind: 'color', color: (a.color as string).toLowerCase() }] }
+        save(d, a.scope, list.map((l, k) => (k === i ? layer : l)))
+        const facts = a.opacity !== undefined ? [`Layer ${i + 1} opacity: ${pct(before.opacity)} -> ${pct(layer.opacity)}`] : undefined
+        return { ...fx(0, 0, 1, 'Changes a background layer'), ...(facts ? { facts } : {}) }
+      }
+    }
+  ]
+}
 
 const IDS = { t: 'strs', max: 500 } as const
 const libCheck = (a: Args, ctx: OpsContext): string | null => {

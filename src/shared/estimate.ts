@@ -129,9 +129,10 @@ export interface BatchWorkload {
    * uses, `fresh` still to make; for the fresh ones `mpf` output megapixel-frames, `srcMpf` pixels
    * decoded from videos and GIFs, `stills` photos, `filterMpf` filter cost (weighted by `lookCost`),
    * `joinMpf` transitions between items, `presetMpf` overlay preset loops still to draw; `padMpf`
-   * background pixels new show-through clip segments decode for their bars (full size, then cropped).
+   * background pixels new show-through clip segments decode for their bars (full size, then cropped);
+   * `stackMpf` pixels of stacked layers read and blended by a new composite piece (output pixels per layer laid).
    */
-  backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number }
+  backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number; stackMpf?: number }
   /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
 }
@@ -273,7 +274,7 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     const bg = w.backgrounds
     if (bg?.fresh) {
       count += bg.fresh
-      cpu += bg.srcMpf * DECODE['unknown'] + bg.stills * R.layerImage + bg.mpf * R.frame + bg.filterMpf * R.filter + bg.joinMpf * (R.join + 2 * R.laneDecode)
+      cpu += bg.srcMpf * DECODE['unknown'] + bg.stills * R.layerImage + bg.mpf * R.frame + bg.filterMpf * R.filter + bg.joinMpf * (R.join + 2 * R.laneDecode) + (bg.stackMpf ?? 0) * (R.frame + R.laneDecode)
       if (hwSeg) gpu += bg.mpf * R.segHw
       else cpu += bg.mpf * R.segX264
     }

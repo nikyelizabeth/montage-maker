@@ -1,6 +1,6 @@
 import type { AudioTrack, Eq, FilterName, Flip, Layout, MediaItem, PanelConfig, RenderSettings, Transition } from '../types'
 import type { EffectScopes, EffectState, FilterStep } from './effects'
-import type { BgItem } from './background'
+import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
 
 /**
@@ -148,6 +148,8 @@ export interface Scene {
   fixed?: boolean
   /** Resolved only (`effectiveArrangement`): the background items of this scene, in time order. */
   bg?: BgItem[]
+  /** Resolved only: every layer of a stacked or see-through background (set only then; `bg` is the lowest drawn layer). */
+  bgLayers?: BgLayer[]
 }
 
 export interface TitleCard {
