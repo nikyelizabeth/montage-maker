@@ -1,12 +1,12 @@
 // HDR input handling (plan: docs/spec/2026-11-01-hdr-plan.md §1-§3). Pure helpers: detection from
 // FFprobe output, the tone-mapping filter chain to SDR BT.709, and cache-key suffixes.
 
-import type { ColorInfo, HdrSettings, Transfer } from '../shared/color'
+import type { ColorInfo, HdrMeta, HdrSettings, Transfer } from '../shared/color'
 
 import { COLOR_VERSION } from '../shared/color'
 
 export { COLOR_VERSION }
-export type { ColorInfo, HdrSettings, Transfer }
+export type { ColorInfo, HdrMeta, HdrSettings, Transfer }
 
 /** Bump when the tone-mapping chain changes, so cached results of the old chain aren't reused. */
 export const TONEMAP_VERSION = 1
@@ -218,14 +218,6 @@ export const hdrKeyPart = (h: HdrSettings): string => `hdr${HDR_OUT_VERSION}:${h
 /** Explicit colour tags for the output's streams (every segment and the final encode carry the same). */
 export function hdrOutTags(h: HdrSettings): string[] {
   return ['-color_primaries', 'bt2020', '-color_trc', trcOf(h.transfer), '-colorspace', 'bt2020nc', '-color_range', 'tv']
-}
-
-/** HDR10 static metadata written into a PQ file (nits; MaxFALL is the frame-average maximum). */
-export interface HdrMeta {
-  maxLum: number
-  minLum: number
-  maxCll: number
-  maxFall: number
 }
 
 /** Metadata for the file: the brightest source's mastering display and MaxCLL, else 1000 nits / 1000 / 400. */

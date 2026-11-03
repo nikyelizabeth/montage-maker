@@ -23,6 +23,16 @@ export const COLOR_VERSION = 1
 export interface HdrSettings {
   transfer: Transfer
   refWhite: number
+  /** Run-time only (never saved): HDR10 static metadata the export derives from its sources. */
+  meta?: HdrMeta
+}
+
+/** HDR10 static metadata written into a PQ file (nits; MaxFALL is the frame-average maximum). */
+export interface HdrMeta {
+  maxLum: number
+  minLum: number
+  maxCll: number
+  maxFall: number
 }
 
 /** BT.2408 reference white. */

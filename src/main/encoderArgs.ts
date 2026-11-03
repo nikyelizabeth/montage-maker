@@ -1,4 +1,6 @@
-import { X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+import { CPU_ENCODER, X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+import type { HdrSettings } from '../shared/color'
+import { hdrKeyPart, hdrMetaFor, hdrOutTags, x265OutParams } from './hdr'
 import {
   AV1_NVENC_CQ,
   H264_AMF_QP,
@@ -8,6 +10,7 @@ import {
   PRORES_PROFILE,
   VP9_CRF,
   X265_CRF,
+  hdrRefusal,
   type ExportFormat
 } from '../shared/exportFormats'
 import { AUDIO_CODECS, audioEncodeArgs, MIX_SOURCE, type AudioQuality } from '../shared/audioQuality'
@@ -90,8 +93,9 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
  * The final encode for an export format. H.264 uses `videoEncodeArgs` unchanged. HEVC and AV1 use
  * NVENC when it was chosen; HEVC otherwise uses x265, ProRes and VP9 always use the CPU.
  */
-export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, injectFailures = true): EncodeArgs {
+export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, injectFailures = true, hdr?: HdrSettings | null): EncodeArgs {
   const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
+  if (hdr) return hdrFormatArgs(f, e, o, hdr, inject)
   const threads = String(o.threads)
   const q = o.quality
   switch (f.video) {
@@ -127,6 +131,50 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
   }
 }
 
+/**
+ * The final encode with HDR export on (10-bit, explicit colour tags). HEVC: libx265 (PQ also writes the HDR10
+ * mastering display and MaxCLL), or NVENC Main10 for HLG; AV1: NVENC for HLG; ProRes: tags on the usual 4:2:2 10-bit.
+ * H.264 and VP9 are refused (see `hdrRefusal`).
+ */
+function hdrFormatArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, h: HdrSettings, inject: (e: EncoderRef, c: string[]) => string[]): EncodeArgs {
+  const refusal = hdrRefusal(f, h)
+  if (refusal) throw new Error(refusal)
+  const threads = String(o.threads)
+  const q = o.quality
+  const tags = hdrOutTags(h)
+  switch (f.video) {
+    case 'hevc':
+      if (e.kind === 'nvenc' && h.transfer === 'hlg') {
+        return {
+          pre: ['-threads', threads],
+          filterSuffix: '',
+          codec: inject(e, ['-c:v', 'hevc_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(HEVC_NVENC_CQ[q]), '-b:v', '0', '-spatial-aq', '1', '-profile:v', 'main10', '-pix_fmt', 'p010le', ...tags])
+        }
+      }
+      return {
+        pre: [],
+        filterSuffix: '',
+        codec: [
+          '-c:v', 'libx265', '-preset', o.preset === 'veryfast' ? 'fast' : 'medium', '-crf', String(X265_CRF[q]), '-pix_fmt', 'yuv420p10le', ...tags,
+          '-x265-params', `log-level=error:pools=${threads}:${x265OutParams(h, h.meta ?? hdrMetaFor([]))}`
+        ]
+      }
+    case 'av1':
+      return {
+        pre: ['-threads', threads],
+        filterSuffix: '',
+        codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'p010le', ...tags])
+      }
+    default:
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', ...tags, '-threads', threads] }
+  }
+}
+
+/** The encoder that will really make an HDR final file: PQ HEVC needs x265 (hardware encoders write no HDR10 data). */
+export function hdrEncoderFor(f: ExportFormat, e: EncoderRef, h: HdrSettings): EncoderRef {
+  return f.video === 'hevc' && h.transfer === 'pq' && e.kind !== 'x264' ? CPU_ENCODER : e
+}
+
 /** Muxer options for a finished file (fast start for MP4/MOV, the usual HEVC tag in MP4/MOV). */
 export function containerArgs(f: ExportFormat): string[] {
   if (f.container === 'mkv' || f.container === 'webm') return []
@@ -153,8 +201,8 @@ export function forcedIdrArgs(codec: string[]): string[] {
 export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1' }
 
 /** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
-export function segmentEncodeArgs(e: EncoderRef, threads: number): EncodeArgs {
-  const args = rawSegmentArgs(e, threads)
+export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null): EncodeArgs {
+  const args = hdr ? hdrSegmentArgs(e, threads, hdr) : rawSegmentArgs(e, threads)
   return { ...args, codec: e.kind === 'x264' ? args.codec : injectFailure(e, args.codec) }
 }
 
@@ -172,8 +220,32 @@ function rawSegmentArgs(e: EncoderRef, threads: number): EncodeArgs {
   return videoEncodeArgs(e, { quality: 'high', preset: 'veryfast', threads }, false)
 }
 
-/** Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU. */
-export function segmentCacheTag(e: EncoderRef): string {
+/**
+ * HDR export's intermediate segments: 10-bit in the output's colour tags, same CRF. CPU: x264 High 10; NVENC: HEVC
+ * Main10 (h264_nvenc has no 10-bit). Quick Sync and AMF make them on the CPU (`hdrSegmentEncoder`).
+ */
+function hdrSegmentArgs(e: EncoderRef, threads: number, h: HdrSettings): EncodeArgs {
+  const tags = hdrOutTags(h)
+  if (e.kind === 'nvenc') {
+    return {
+      pre: ['-threads', String(threads)],
+      filterSuffix: '',
+      codec: ['-c:v', 'hevc_nvenc', '-gpu', String(e.device), '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', String(SEGMENT_NVENC_CQ), '-b:v', '0', '-profile:v', 'main10', '-pix_fmt', 'p010le', ...tags]
+    }
+  }
+  return { pre: [], filterSuffix: '', codec: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p10le', ...tags, '-threads', String(threads)] }
+}
+
+/** Segment encoder for HDR export: Quick Sync and AMF have no 10-bit path here, so they fall back to the CPU. */
+export const hdrSegmentEncoder = (e: EncoderRef): EncoderRef => (e.kind === 'qsv' || e.kind === 'amf' ? CPU_ENCODER : e)
+
+/** Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU (and SDR). HDR export adds its settings. */
+export function segmentCacheTag(e: EncoderRef, hdr?: HdrSettings | null): string {
+  if (hdr) {
+    const { codec } = hdrSegmentArgs(e, 1, hdr)
+    const i = codec.indexOf('-gpu')
+    return [e.kind === 'nvenc' ? 'nvenc' : '', hdrKeyPart(hdr), ...(e.kind === 'nvenc' ? [(i >= 0 ? [...codec.slice(0, i), ...codec.slice(i + 2)] : codec).join(' ')] : [])].filter(Boolean).join('|')
+  }
   if (e.kind === 'x264') return ''
   const { codec } = rawSegmentArgs(e, 1)
   // The device number doesn't change the output format, so it's left out of the key.

@@ -4,6 +4,7 @@ import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './
 import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
+import type { HdrSettings } from './color'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
@@ -306,6 +307,8 @@ export interface RenderSettings {
   quality: OutputQuality
   /** Container and codecs of the exported video; unset is MP4 H.264 + AAC, as before. */
   format?: ExportFormatId
+  /** Opt-in HDR output (HLG or PQ, 10-bit); unset or null is SDR exactly as before. */
+  hdr?: HdrSettings | null
   /** Audio encoding of the export; unset (or not valid for the format) is the format's own default, as before. */
   audioQuality?: AudioQuality | null
   /** Unset: cuts everywhere, as before. */

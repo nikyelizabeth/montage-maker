@@ -48,7 +48,7 @@ import {
   type Volume
 } from '../shared/estimate'
 import { audioSummary } from '../shared/audioQuality'
-import { exportAudio, exportRange, formatEncoderLabel, formatOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
+import { exportAudio, exportRange, formatEncoderLabel, formatOf, hdrOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
 import type { RenderPart } from '../shared/jobs'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
@@ -311,10 +311,10 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const colors = colorMap(sigs.map.keys(), colorOf)
   const records = usable([...stored, ...bench], sampleRef(project))
   const cacheNames = new Set(names)
-  const finalEnc = formatEncoderNow(fmt, plan.encoder, project.render.resolution)
+  const finalEnc = formatEncoderNow(fmt, plan.encoder, project.render.resolution, hdrOf(project.render))
   const produced = new Set<string>()
   for (const r of aheadRenders) {
-    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder, r.project.render.resolution).encoder
+    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder, r.project.render.resolution, hdrOf(r.project.render)).encoder
     for (const b of r.batches) {
       await yieldNow()
       if (signal.aborted) throw new Error('cancelled')
