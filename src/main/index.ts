@@ -270,6 +270,7 @@ import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
 import { MODELS } from '../shared/models'
+import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type ModelsProgress } from '../shared/ai'
 import { checkFolder } from './setupCheck'
@@ -626,6 +627,13 @@ const models = new ModelManager({
   onProgress: (p: ModelsProgress) => {
     if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
   }
+})
+
+/** Index worker (plan E1): the embedding API for E2b/S1. Stopped on lock, decoy and quit; no channel reaches it yet. */
+const embedService = createEmbedService({
+  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  blocked: () => inDecoy() || isLocked(),
+  onEvent: (kind) => logSecurityEvent(kind)
 })
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2018,6 +2026,7 @@ app.whenReady().then(async () => {
   setLockHooks({
     locking: (domains) => {
       models.cancelAll()
+      void embedService.stop()
       broadcast('library:locked', domains)
       closeViews()
     },
@@ -2117,6 +2126,7 @@ function shutDown(): Promise<void> {
     cancelBenchmark()
     sampling?.abort()
     closeTextWorker()
+    await embedService.stop().catch(() => {})
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()

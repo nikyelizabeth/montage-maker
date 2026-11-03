@@ -28,6 +28,17 @@ export const ORT_RUNTIME_ENTRY_FILE = 'ort.wasm.min.mjs'
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
 const ortFile = (name: string, size: number, sha256: string): ModelFile => ({ name, url: ORT_BASE + name, size, sha256 })
 
+/** CLIP ViT-B/32 (int8) image + text towers and the BPE tokenizer data (plan E1). */
+export const CLIP_MODEL_ID = 'clip-vit-b32-q'
+export const CLIP_REPO = 'Xenova/clip-vit-base-patch32'
+export const CLIP_COMMIT = '6b7c523703ae26e39be4b03774966f8571c7f523'
+const clipFile = (name: string, dir: string, size: number, sha256: string): ModelFile => ({
+  name,
+  url: `https://huggingface.co/${CLIP_REPO}/resolve/${CLIP_COMMIT}/${dir}${name}`,
+  size,
+  sha256
+})
+
 /** Entries are added by the tasks that first download the real files (E1, L1a/L1b); pins are copied in from planning/app/pins. */
 export const MODELS: readonly ModelEntry[] = [
   {
@@ -43,6 +54,22 @@ export const MODELS: readonly ModelEntry[] = [
     licence: 'MIT',
     licenceUrl: 'https://github.com/microsoft/onnxruntime/blob/v1.22.0/LICENSE',
     revision: 'onnxruntime-web@1.22.0'
+  },
+  {
+    id: CLIP_MODEL_ID,
+    role: 'embed',
+    // Pinned 2026-11-03 (planning/app/pins/clip-probe.json, clip-tokenizer.json). The two ONNX files equal the Hugging Face
+    // x-linked-etag; vocab.json and merges.txt are not LFS files, so they were cross-checked against the git blob id
+    // of the tree API instead. Both kinds need human review before release.
+    files: [
+      clipFile('vision_model_quantized.onnx', 'onnx/', 89117001, '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'),
+      clipFile('text_model_quantized.onnx', 'onnx/', 64504507, '73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'),
+      clipFile('vocab.json', '', 862328, '5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363'),
+      clipFile('merges.txt', '', 524619, '9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a')
+    ],
+    licence: 'MIT',
+    licenceUrl: `https://huggingface.co/${CLIP_REPO}/blob/${CLIP_COMMIT}/README.md`,
+    revision: CLIP_COMMIT
   }
 ]
 
