@@ -22,18 +22,41 @@ export interface ShareItem {
   kind: ShareKind
   name: string
   members: ShareMember[]
-  /** Always false in P11; encrypted items arrive with P12 and are refused until then. */
+  /** True exactly for kind 'library' (P12); projects stay unencrypted. */
   encrypted: boolean
   created: number
   /** Counts accepted writes of the shared file; an edit session refuses to write if it moved under it. */
   updated: number
+  /** Encrypted items: current key generation (1+); new files use it. 0 for unencrypted items. */
+  gen: number
+  /** Encrypted items: the folder key of each generation wrapped to each holder's public key. */
+  wraps: ShareWrap[]
+}
+
+export interface ShareWrap {
+  profileId: string
+  gen: number
+  /** base64 of the wrap blob (ephemeral public key | iv | ciphertext | tag). */
+  wrap: string
 }
 
 export interface ShareIndex {
   v: 1
   rev: number
   items: ShareItem[]
+  /** Public X25519 keys by visible profile id (base64, 32 bytes); set once, never silently replaced. */
+  keys: Record<string, string>
 }
+
+export const SHARE_MAX_GENS = 64
+export const SHARE_MAX_FILES = 200
+export const SHARED_FILE_MAX_BYTES = 64 * 1024 * 1024
+export const isB64Len = (s: unknown, bytes: number): s is string => {
+  if (typeof s !== 'string' || s.length !== Math.ceil(bytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return false
+  const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0
+  return (s.length / 4) * 3 - pad === bytes
+}
+export const WRAP_BYTES = 32 + 12 + 32 + 16
 
 export type ShareErrorCode =
   | 'invalid'
@@ -68,7 +91,7 @@ export function cleanShareName(s: unknown): string | null {
 
 export const normalizeMode = (m: unknown): ShareMode | null => (m === 'view' || m === 'edit' ? m : null)
 
-export const emptyIndex = (): ShareIndex => ({ v: 1, rev: 0, items: [] })
+export const emptyIndex = (): ShareIndex => ({ v: 1, rev: 0, items: [], keys: {} })
 
 /** Validates one item from disk. Returns null when it is unusable (unknown fields are dropped). */
 export function sanitizeItem(raw: unknown): ShareItem | null {
@@ -78,7 +101,8 @@ export function sanitizeItem(raw: unknown): ShareItem | null {
   if (r.kind !== 'project' && r.kind !== 'library') return null
   const name = cleanShareName(r.name)
   if (!name) return null
-  if (r.encrypted !== false) return null
+  if (r.encrypted !== (r.kind === 'library')) return null
+  const encrypted = r.encrypted === true
   const seen = new Set<string>()
   const members: ShareMember[] = []
   if (Array.isArray(r.members)) {
@@ -94,7 +118,26 @@ export function sanitizeItem(raw: unknown): ShareItem | null {
   }
   const created = typeof r.created === 'number' && Number.isFinite(r.created) ? r.created : 0
   const updated = typeof r.updated === 'number' && Number.isInteger(r.updated) && r.updated >= 0 ? r.updated : 0
-  return { itemId: r.itemId, ownerId: r.ownerId, kind: r.kind, name, members, encrypted: false, created, updated }
+  let gen = 0
+  const wraps: ShareWrap[] = []
+  if (encrypted) {
+    gen = typeof r.gen === 'number' && Number.isInteger(r.gen) && r.gen >= 1 && r.gen <= SHARE_MAX_GENS ? r.gen : 0
+    if (!gen) return null
+    const holders = new Set([r.ownerId, ...members.map((m) => m.profileId)])
+    const have = new Set<string>()
+    if (Array.isArray(r.wraps)) {
+      for (const w of r.wraps) {
+        if (!w || typeof w !== 'object') continue
+        const { profileId, gen: g, wrap } = w as Record<string, unknown>
+        if (!isProfileId(profileId) || !holders.has(profileId)) continue
+        if (typeof g !== 'number' || !Number.isInteger(g) || g < 1 || g > gen) continue
+        if (!isB64Len(wrap, WRAP_BYTES) || have.has(`${profileId}|${g}`)) continue
+        have.add(`${profileId}|${g}`)
+        wraps.push({ profileId, gen: g, wrap })
+      }
+    }
+  }
+  return { itemId: r.itemId, ownerId: r.ownerId, kind: r.kind, name, members, encrypted, created, updated, gen, wraps }
 }
 
 /** Validates a whole index. `dropped` counts items that were unusable. Null when the envelope itself is wrong. */
@@ -115,7 +158,11 @@ export function sanitizeIndex(raw: unknown): { index: ShareIndex; dropped: numbe
     ids.add(s.itemId)
     items.push(s)
   }
-  return { index: { v: 1, rev, items }, dropped }
+  const keys: Record<string, string> = {}
+  if (r.keys && typeof r.keys === 'object' && !Array.isArray(r.keys)) {
+    for (const [id, k] of Object.entries(r.keys as Record<string, unknown>)) if (isProfileId(id) && isB64Len(k, 32)) keys[id] = k
+  }
+  return { index: { v: 1, rev, items, keys }, dropped }
 }
 
 export function memberMode(item: ShareItem, actor: string): ShareMode | null {

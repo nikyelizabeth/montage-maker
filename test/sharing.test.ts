@@ -30,6 +30,8 @@ const item = (over: Partial<ShareItem> = {}): ShareItem => ({
   encrypted: false,
   created: 0,
   updated: 0,
+  gen: 0,
+  wraps: [],
   ...over
 })
 
