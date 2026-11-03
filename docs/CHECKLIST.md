@@ -113,4 +113,4 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [ ] B6-B7
 
 ## After Phase D (planned, not started)
-- [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
+- [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md); build plan [spec/2026-11-02-profiles-plan.md](spec/2026-11-02-profiles-plan.md): P0 spike done)
