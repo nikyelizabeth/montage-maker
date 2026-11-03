@@ -1,14 +1,19 @@
 import type { UiPrefs } from '../../../shared/types'
+import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 interface Props {
   ui: UiPrefs
   onChange: (ui: UiPrefs) => void
   onRestoreWorkspace: () => void
+  background: BackgroundSettings
+  onBackground: (b: BackgroundSettings) => void
+  /** App encryption is on: the queue cannot carry on while locked. */
+  encrypted: boolean
   onClose: () => void
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, onClose }: Props): React.JSX.Element {
+export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onClose }: Props): React.JSX.Element {
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
@@ -68,6 +73,93 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, onClose }:
             Clear list ({ui.recent.length})
           </button>
         </div>
+        <h3>Background work</h3>
+        <p className="hint">
+          What happens while exports, conversions, splits and downloads run and you are not looking. Hiding the app does not lock it. Jobs that use protected files or projects always pause when the app locks; they continue after you unlock.
+        </p>
+        <label className="field">
+          <span>Closing the window while jobs run</span>
+          <select
+            value={bg.closeBehavior}
+            title="Only matters while something is running or waiting. With nothing running, closing the window quits as usual."
+            onChange={(e) => onBackground({ ...bg, closeBehavior: e.target.value as BackgroundSettings['closeBehavior'] })}>
+            <option value="ask">Ask me</option>
+            <option value="background">Keep working in the background (hide to the tray)</option>
+            <option value="quit">Quit and stop the jobs (they resume next time)</option>
+          </select>
+        </label>
+        <div className="field">
+          <span>May keep running while the app is hidden</span>
+          <span>
+            {JOB_KINDS.map((k) => (
+              <label key={k} className="inline" title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}>
+                <input type="checkbox" checked={bg.hiddenTypes[k]} onChange={(e) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: e.target.checked } })} /> {KIND_LABEL[k]}{' '}
+              </label>
+            ))}
+          </span>
+        </div>
+        <label className="field">
+          <span>Show the app again when the work ends</span>
+          <input type="checkbox" checked={bg.restoreWhenDone} onChange={(e) => onBackground({ ...bg, restoreWhenDone: e.target.checked })} title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do." />
+        </label>
+        <label className="field">
+          <span>Keep the computer awake while jobs run</span>
+          <input type="checkbox" checked={bg.keepAwake} onChange={(e) => onBackground({ ...bg, keepAwake: e.target.checked })} title="Stops Windows from going to sleep on its own while something is running. The screen may still turn off." />
+        </label>
+        <label className="field">
+          <span>Queue while the app is locked</span>
+          <select
+            value={bg.queueWhileLocked}
+            disabled={encrypted}
+            title="After you lock the app, the job already running finishes. This decides whether waiting jobs that need no protected files start by themselves."
+            onChange={(e) => onBackground({ ...bg, queueWhileLocked: e.target.value as BackgroundSettings['queueWhileLocked'] })}>
+            <option value="finish-current">Finish the current job only</option>
+            <option value="continue">Carry on with the waiting jobs</option>
+          </select>
+        </label>
+        {encrypted && <p className="hint">With app encryption on, progress cannot be saved while locked, so the queue always waits.</p>}
+        <h3>When a job finishes</h3>
+        <p className="hint">
+          Notifications show no file names while the app is locked or the job is protected. Open folder and Open in Library never run for protected outputs or while locked. Quit and sleep always show a countdown with a Cancel button, and only run after every job has finished successfully.
+        </p>
+        <table className="table small">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Notify</th>
+              <th>Sound</th>
+              <th>Open folder</th>
+              <th>Open Library</th>
+              <th>Then</th>
+            </tr>
+          </thead>
+          <tbody>
+            {JOB_KINDS.map((k) => {
+              const d = bg.done[k]
+              const set = (patch: Partial<typeof d>): void => onBackground({ ...bg, done: { ...bg.done, [k]: { ...d, ...patch } } })
+              return (
+                <tr key={k}>
+                  <td>{KIND_LABEL[k]}</td>
+                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Maker is not in front" /></td>
+                  <td><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} title="A short beep" /></td>
+                  <td><input type="checkbox" checked={d.openFolder} onChange={(e) => set({ openFolder: e.target.checked })} title="Shows the first finished file in its folder" /></td>
+                  <td><input type="checkbox" checked={d.openLibrary} onChange={(e) => set({ openLibrary: e.target.checked })} title="Switches to the Library when the job added files to it" /></td>
+                  <td>
+                    <select value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
+                      <option value="nothing">Nothing</option>
+                      <option value="quit">Quit the app</option>
+                      <option value="sleep">Sleep the computer</option>
+                    </select>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        <label className="field">
+          <span>Countdown before quit or sleep (seconds)</span>
+          <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
+        </label>
         <div className="modal-actions">
           <button onClick={onClose} autoFocus>
             Close

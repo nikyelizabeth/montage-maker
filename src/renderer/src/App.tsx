@@ -54,6 +54,8 @@ import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
 import { BrowserView } from './components/BrowserView'
+import { normalizeBackground } from '../../shared/background'
+import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
 import { QuickView } from './components/QuickView'
@@ -1004,6 +1006,64 @@ export default function App(): React.JSX.Element {
       }
     })()
   }, [security?.closeProject, unlocked, saveProject])
+
+  /** D11: close the project an export came from, after it succeeded. Saves current work first; stays open (and says so) when that fails. */
+  const closeAfterExport = useCallback(async (): Promise<void> => {
+    const s = store.getState()
+    const hasWork = s.dirty || s.project.media.length > 0 || s.project.audio.length > 0
+    if (!projectLockRef.current && hasWork) {
+      if (s.dirty && !s.filePath) {
+        setNotice('The export finished. The project has unsaved work and no file yet, so it was left open.')
+        return
+      }
+      if (s.dirty && !(await saveProject('save'))) {
+        setNotice('The export finished, but the project could not be saved, so it was left open.')
+        return
+      }
+    }
+    projectLoaded.current = true
+    projectLockRef.current = null
+    setProjectLock(null)
+    store.load(store.emptyProject(settingsRef.current!.render), null)
+    setSelectedPanel(0)
+    await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+    setAtHome(true)
+    setNotice('The project was saved and closed because its export finished.')
+  }, [saveProject])
+  const [afterAsk, setAfterAsk] = useState(false)
+  const lockedWithExports = useRef(false)
+  useEffect(() => {
+    if (!unlocked) {
+      if (pendingAfter().length) lockedWithExports.current = true
+      return
+    }
+    for (const id of pendingAfter()) {
+      const j = jobs.find((x) => x.id === id)
+      if (!j) continue
+      if (j.status === 'failed' || j.status === 'cancelled') {
+        forgetAfter(id)
+        continue
+      }
+      if (j.status !== 'done') continue
+      const e = entryOf(id)
+      forgetAfter(id)
+      const st = store.getState()
+      // Only the project the export came from; a different one opened since is left alone.
+      if (!e || projectKey(st.filePath, st.protection?.id ?? null) !== e.project) continue
+      // Finished while locked: always ask after unlocking, never close by itself.
+      if (e.choice === 'ask' || lockedWithExports.current) setAfterAsk(true)
+      else void closeAfterExport()
+    }
+    if (!pendingAfter().length) lockedWithExports.current = false
+  }, [jobs, unlocked, closeAfterExport])
+  useEffect(() => {
+    const a = window.api.background.onShowJobs(() => setView('jobs'))
+    const b = window.api.background.onShowLibrary(() => setView('library'))
+    return () => {
+      a()
+      b()
+    }
+  }, [])
   const openProject = useCallback(
     () =>
       guard('opening another project', async () => {
@@ -1733,10 +1793,33 @@ export default function App(): React.JSX.Element {
             return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
           }}
         />}
+      {afterAsk && (
+        <div className="modal-backdrop">
+          <div className="modal" role="alertdialog" aria-modal="true">
+            <h2>An export has finished</h2>
+            <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
+            <div className="modal-actions row">
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => {
+                  setAfterAsk(false)
+                  void closeAfterExport()
+                }}>
+                Save and close project
+              </button>
+              <button onClick={() => setAfterAsk(false)}>Keep it open</button>
+            </div>
+          </div>
+        </div>
+      )}
       {showPrefs && (
         <PreferencesDialog
           ui={settings.ui}
           onChange={(ui) => patchSettings({ ui })}
+          background={normalizeBackground(settings.background, !!security?.encrypted)}
+          onBackground={(background) => patchSettings({ background })}
+          encrypted={!!security?.encrypted}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
         />

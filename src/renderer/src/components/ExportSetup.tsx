@@ -1,3 +1,5 @@
+import { AfterExportPicker } from './AfterExportPicker'
+import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportEstimatePanel } from './ExportEstimate'
@@ -51,6 +53,8 @@ interface Props {
   target: OutputTarget
   onTarget: (t: OutputTarget) => void
   protectedProject: boolean
+  after: AfterExport
+  onAfter: (v: AfterExport) => void
 }
 
 type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
@@ -542,6 +546,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           openDetails={props.openDetails}
         />
 
+        <AfterExportPicker value={props.after} onChange={props.onAfter} />
         <div className="modal-actions row">
           <button onClick={props.onClose}>Cancel</button>
           <button
