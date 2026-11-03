@@ -4,7 +4,17 @@
  * on the Library item inside its own (possibly encrypted) index, never in a file of its own.
  * Design: docs/spec/2026-11-02-operation-layer-design.md section 2.
  */
-export const ANALYSIS_VERSION = 1
+export const ANALYSIS_VERSION = 2
+/** Size of the grey frames read for quality signals and hashes, and how many are read per file. */
+export const QUALITY_W = 160
+export const QUALITY_H = 120
+export const QUALITY_FRAMES = 6
+/** Variance of the Laplacian below this on a 160x120 frame reads as blurry (est.; tune with real material). */
+export const BLUR_LIMIT = 40
+/** A frame with less contrast than this (standard deviation, 0..255) is flat, not blurry. */
+export const FLAT_STDDEV = 8
+/** Near-duplicate threshold: mean Hamming distance of 64-bit dHashes. */
+export const NEAR_DUPLICATE_BITS = 6
 export const MAX_SCENES = 100
 export const MAX_SPANS = 100
 export const MAX_KEYFRAMES = 12
@@ -52,10 +62,170 @@ export interface MediaAnalysis {
   /** Spans with sound: a stand-in for speech activity (nothing here tells speech from music). */
   activity?: [number, number][]
   silent?: boolean
+  /** Picture quality from a few grey frames (version 2). */
+  quality?: Quality
+  /** 64-bit dHash (16 hex digits) of the sampled frames, for near-duplicate grouping (version 2). */
+  hashes?: string[]
   transcript?: { lang: string; by: string; segments: TranscriptSegment[] }
 }
 
+export type ResolutionClass = 'sd' | 'hd' | 'fhd' | 'uhd'
+export type LengthClass = 'short' | 'medium' | 'long'
+export type ExposureLabel = 'ok' | 'underexposed' | 'overexposed'
+
+export interface Quality {
+  /** Median variance of the Laplacian over the sampled frames (higher is sharper). */
+  blur: number
+  blurry: boolean
+  /** Share of pixels clipped to black / white, 0..1. */
+  clipLow: number
+  clipHigh: number
+  exposure: ExposureLabel
+  res?: ResolutionClass
+  len?: LengthClass
+}
+
 const r1 = (n: number): number => Math.round(n * 10) / 10
+const r2 = (n: number): number => Math.round(n * 100) / 100
+
+/** Variance of the 4-neighbour Laplacian over the interior of a w x h grey frame. */
+export function laplacianVariance(g: Uint8Array, w: number, h: number): number {
+  if (w < 3 || h < 3 || g.length < w * h) return 0
+  let sum = 0
+  let sq = 0
+  let n = 0
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x
+      const v = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i]
+      sum += v
+      sq += v * v
+      n++
+    }
+  const mean = sum / n
+  return sq / n - mean * mean
+}
+
+function stddev(g: Uint8Array): number {
+  let s = 0
+  let q = 0
+  for (const v of g) {
+    s += v
+    q += v * v
+  }
+  const m = s / g.length
+  return Math.sqrt(Math.max(0, q / g.length - m * m))
+}
+
+/** Share of pixels at or below `lo` and at or above `hi`. */
+export function clipping(g: Uint8Array, lo = 8, hi = 247): { low: number; high: number } {
+  if (!g.length) return { low: 0, high: 0 }
+  let l = 0
+  let h = 0
+  for (const v of g) {
+    if (v <= lo) l++
+    else if (v >= hi) h++
+  }
+  return { low: l / g.length, high: h / g.length }
+}
+
+export function resolutionClass(width?: number, height?: number): ResolutionClass | undefined {
+  if (!width || !height) return undefined
+  const long = Math.max(width, height)
+  return long >= 3000 ? 'uhd' : long >= 1800 ? 'fhd' : long >= 1200 ? 'hd' : 'sd'
+}
+
+export const lengthClass = (seconds?: number | null): LengthClass | undefined => (!seconds || seconds <= 0 ? undefined : seconds < 10 ? 'short' : seconds > 300 ? 'long' : 'medium')
+
+/** Splits concatenated grey frames of w x h; a trailing partial frame is ignored. */
+export function splitFrames(buf: Uint8Array, w = QUALITY_W, h = QUALITY_H, max = QUALITY_FRAMES): Uint8Array[] {
+  const size = w * h
+  const out: Uint8Array[] = []
+  for (let o = 0; o + size <= buf.length && out.length < max; o += size) out.push(buf.subarray(o, o + size))
+  return out
+}
+
+/** 64-bit difference hash: the frame shrunk to 9x8 by area averaging, one bit per left>right neighbour pair. */
+export function dHash(g: Uint8Array, w = QUALITY_W, h = QUALITY_H): string {
+  const cw = 9
+  const ch = 8
+  const cells = new Float64Array(cw * ch)
+  for (let cy = 0; cy < ch; cy++)
+    for (let cx = 0; cx < cw; cx++) {
+      const x0 = Math.floor((cx * w) / cw)
+      const x1 = Math.max(x0 + 1, Math.floor(((cx + 1) * w) / cw))
+      const y0 = Math.floor((cy * h) / ch)
+      const y1 = Math.max(y0 + 1, Math.floor(((cy + 1) * h) / ch))
+      let s = 0
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) s += g[y * w + x]
+      cells[cy * cw + cx] = s / ((x1 - x0) * (y1 - y0))
+    }
+  let hex = ''
+  for (let cy = 0; cy < ch; cy++) {
+    let byte = 0
+    for (let cx = 0; cx < 8; cx++) byte = (byte << 1) | (cells[cy * cw + cx] > cells[cy * cw + cx + 1] ? 1 : 0)
+    hex += byte.toString(16).padStart(2, '0')
+  }
+  return hex
+}
+
+const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]
+/** Number of differing bits between two equal-length hex hashes (Infinity when they are not comparable). */
+export function hamming(a: string, b: string): number {
+  if (a.length !== b.length || !/^[0-9a-f]+$/.test(a) || !/^[0-9a-f]+$/.test(b)) return Infinity
+  let d = 0
+  for (let i = 0; i < a.length; i++) d += POP[parseInt(a[i], 16) ^ parseInt(b[i], 16)]
+  return d
+}
+
+/** Mean Hamming distance between two items' hash lists; Infinity unless both have the same number of hashes. */
+export function hashDistance(a: string[], b: string[]): number {
+  if (!a.length || a.length !== b.length) return Infinity
+  let s = 0
+  for (let i = 0; i < a.length; i++) s += hamming(a[i], b[i])
+  return s / a.length
+}
+
+/** Groups of two or more items whose hashes are within `maxBits` of each other (single linkage). Nothing is removed by this. */
+export function groupNearDuplicates(items: { id: string; hashes?: string[] }[], maxBits = NEAR_DUPLICATE_BITS): string[][] {
+  const list = items.filter((i) => i.hashes && i.hashes.length)
+  const parent = list.map((_, i) => i)
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]]
+    return i
+  }
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++) if (hashDistance(list[i].hashes!, list[j].hashes!) <= maxBits) parent[find(j)] = find(i)
+  const groups = new Map<number, string[]>()
+  list.forEach((it, i) => {
+    const r = find(i)
+    groups.set(r, [...(groups.get(r) ?? []), it.id])
+  })
+  return [...groups.values()].filter((g) => g.length > 1)
+}
+
+/** Quality signals and hashes from concatenated QUALITY_W x QUALITY_H grey frames. Null when there is no whole frame. */
+export function qualityOf(buf: Uint8Array, dims: { width?: number; height?: number; duration?: number | null } = {}): { quality: Quality; hashes: string[] } | null {
+  const frames = splitFrames(buf)
+  if (!frames.length) return null
+  const blurs = frames.map((f) => laplacianVariance(f, QUALITY_W, QUALITY_H)).sort((a, b) => a - b)
+  const blur = blurs[Math.floor(blurs.length / 2)]
+  const flat = frames.every((f) => stddev(f) < FLAT_STDDEV)
+  let low = 0
+  let high = 0
+  for (const f of frames) {
+    const c = clipping(f)
+    low += c.low / frames.length
+    high += c.high / frames.length
+  }
+  const exposure: ExposureLabel = low >= 0.6 ? 'underexposed' : high >= 0.4 ? 'overexposed' : 'ok'
+  const res = resolutionClass(dims.width, dims.height)
+  const len = lengthClass(dims.duration)
+  return {
+    quality: { blur: r1(blur), blurry: !flat && blur < BLUR_LIMIT, clipLow: r2(low), clipHigh: r2(high), exposure, ...(res ? { res } : {}), ...(len ? { len } : {}) },
+    hashes: frames.map((f) => dHash(f))
+  }
+}
 
 /** Times of picture changes from `showinfo` lines (pts_time), merged when closer than `gap` seconds. */
 export function parseSceneLog(log: string, gap = 0.5): number[] {
@@ -154,7 +324,21 @@ export interface RawFacts {
   silence?: string
   loudness?: string
   grey?: Uint8Array
+  /** Concatenated QUALITY_W x QUALITY_H grey frames for quality signals and hashes. */
+  frames?: Uint8Array
+  width?: number
+  height?: number
   partial: boolean
+}
+
+const KNOWN_KEYS = new Set(['v', 'at', 'source', 'version', 'partial', 'error', 'skipped', 'scenes', 'keyframes', 'pace', 'brightness', 'loudness', 'silences', 'activity', 'silent', 'quality', 'hashes', 'transcript'])
+
+/** A new analysis of the same file keeps fields this version does not know (written by a newer one); a changed file starts clean. */
+export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalysis): MediaAnalysis {
+  if (!prev || prev.source !== next.source || prev.version !== next.version) return next
+  const extra: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(prev)) if (!KNOWN_KEYS.has(k) && k !== '__proto__') extra[k] = v
+  return { ...extra, ...next } as MediaAnalysis
 }
 
 /** Builds the stored analysis from what FFmpeg printed. */
@@ -169,6 +353,11 @@ export function buildAnalysis(f: RawFacts, base: Pick<MediaAnalysis, 'source' | 
     }
     const b = f.grey ? brightnessOf(f.grey) : null
     if (b) a.brightness = b
+    const q = f.frames ? qualityOf(f.frames, { width: f.width, height: f.height, duration: f.duration }) : null
+    if (q) {
+      a.quality = q.quality
+      a.hashes = q.hashes
+    }
   }
   if (f.loudness !== undefined) {
     const l = parseLoudness(f.loudness)
@@ -187,6 +376,20 @@ export function analysisTerms(a: MediaAnalysis | undefined): string {
   if (!a || a.error) return ''
   const t: string[] = []
   if (a.brightness && a.brightness.label !== 'normal') t.push(a.brightness.label)
+  const q = a.quality
+  if (q) {
+    if (a.hashes?.length) {
+      if (q.blurry) t.push('blurry out of focus')
+      if (q.exposure === 'underexposed') t.push('underexposed')
+      if (q.exposure === 'overexposed') t.push('overexposed')
+    }
+    if (q.res === 'uhd') t.push('4k uhd high resolution')
+    else if (q.res === 'fhd') t.push('full hd 1080p')
+    else if (q.res === 'hd') t.push('hd 720p')
+    else if (q.res === 'sd') t.push('low resolution')
+    if (q.len === 'short') t.push('short clip')
+    else if (q.len === 'long') t.push('long clip')
+  }
   if (a.pace) t.push(a.pace === 'busy' ? 'busy fast cuts' : a.pace === 'calm' ? 'calm slow' : 'moderate')
   if (a.scenes) t.push(a.scenes.length >= 10 ? 'many scenes scene changes' : a.scenes.length ? 'scene changes' : 'single shot')
   if (a.loudness) {

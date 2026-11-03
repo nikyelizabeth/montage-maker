@@ -4,15 +4,28 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { DEFAULT_QUERY, queryAssets, type Asset } from '../src/shared/library'
+import { DEFAULT_QUERY, INDEX_VERSION, migrateIndex, queryAssets, type Asset } from '../src/shared/library'
 import {
   ANALYSIS_VERSION,
+  BLUR_LIMIT,
+  NEAR_DUPLICATE_BITS,
+  QUALITY_FRAMES,
+  QUALITY_H,
+  QUALITY_W,
   analysisTerms,
   brightnessOf,
   buildAnalysis,
   complement,
+  dHash,
+  groupNearDuplicates,
+  hamming,
   keyframesFor,
+  laplacianVariance,
+  lengthClass,
+  mergeAnalysis,
   needsAnalysis,
+  qualityOf,
+  resolutionClass,
   paceOf,
   parseLoudness,
   parseSceneLog,
@@ -76,6 +89,105 @@ test('the Library search finds items by indexed properties', () => {
   assert.deepEqual(queryAssets({ ...view, assets: seen as never }, { ...DEFAULT_QUERY, words: 'dark' }).map((a) => a.id), ['d'])
 })
 
+const W = QUALITY_W
+const H = QUALITY_H
+const frame = (f: (x: number, y: number) => number): Uint8Array => {
+  const g = new Uint8Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = Math.max(0, Math.min(255, Math.round(f(x, y))))
+  return g
+}
+// Deterministic pseudo-noise and a smooth gradient: sharp detail versus a blurred picture.
+const noise = frame((x, y) => ((x * 73856093) ^ (y * 19349663)) % 256)
+const smooth = frame((x, y) => 100 + x / 4 + y / 8)
+const checker = frame((x, y) => 128 + 90 * Math.sin(x / 11) * Math.cos(y / 9))
+
+test('blur, exposure and flat frames', () => {
+  assert.ok(laplacianVariance(noise, W, H) > BLUR_LIMIT)
+  assert.ok(laplacianVariance(smooth, W, H) < BLUR_LIMIT)
+  const sharp = qualityOf(noise, { width: 3840, height: 2160, duration: 4 })!
+  assert.equal(sharp.quality.blurry, false)
+  assert.equal(sharp.quality.res, 'uhd')
+  assert.equal(sharp.quality.len, 'short')
+  const soft = qualityOf(smooth)!
+  assert.equal(soft.quality.blurry, true)
+  assert.equal(soft.quality.exposure, 'ok')
+  // A flat colour is not blurry; an almost black frame is underexposed; a white one overexposed.
+  assert.equal(qualityOf(frame(() => 128))!.quality.blurry, false)
+  assert.equal(qualityOf(frame(() => 2))!.quality.exposure, 'underexposed')
+  assert.equal(qualityOf(frame(() => 254))!.quality.exposure, 'overexposed')
+  assert.equal(qualityOf(new Uint8Array(10)), null)
+  assert.deepEqual([resolutionClass(640, 480), resolutionClass(1280, 720), resolutionClass(1920, 1080), resolutionClass(1080, 1920), resolutionClass()], ['sd', 'hd', 'fhd', 'fhd', undefined])
+  assert.deepEqual([lengthClass(3), lengthClass(60), lengthClass(900), lengthClass(0)], ['short', 'medium', 'long', undefined])
+})
+
+test('dHash and near-duplicate groups', () => {
+  const h = dHash(checker)
+  assert.match(h, /^[0-9a-f]{16}$/)
+  assert.equal(dHash(checker), h)
+  // A slightly brighter copy and a re-compressed (noisy) copy stay close; a different picture does not.
+  const bright = frame((x, y) => checker[y * W + x] + 10)
+  const noisy = frame((x, y) => checker[y * W + x] + (((x * 31 + y * 17) % 7) - 3))
+  assert.ok(hamming(h, dHash(bright)) <= NEAR_DUPLICATE_BITS)
+  assert.ok(hamming(h, dHash(noisy)) <= NEAR_DUPLICATE_BITS)
+  assert.ok(hamming(h, dHash(smooth)) > NEAR_DUPLICATE_BITS)
+  assert.equal(hamming('00', '03'), 2)
+  assert.equal(hamming('0', '00'), Infinity)
+  assert.equal(hamming('zz', 'zz'), Infinity)
+  const groups = groupNearDuplicates([
+    { id: 'a', hashes: [h] },
+    { id: 'b', hashes: [dHash(bright)] },
+    { id: 'c', hashes: [dHash(noisy)] },
+    { id: 'd', hashes: [dHash(smooth)] },
+    { id: 'e' },
+    { id: 'f', hashes: [h, h] }
+  ])
+  assert.deepEqual(groups, [['a', 'b', 'c']])
+})
+
+test('quality terms are searchable and old analyses are re-queued', () => {
+  const base = { source: '10|5', version: 1 }
+  const blurry = buildAnalysis({ duration: 4, hasVideo: true, scenes: '', frames: smooth, width: 1280, height: 720, partial: false }, base)
+  assert.equal(blurry.v, ANALYSIS_VERSION)
+  assert.equal(blurry.hashes?.length, 1)
+  assert.match(analysisTerms(blurry), /blurry/)
+  assert.match(analysisTerms(blurry), /hd 720p/)
+  assert.match(analysisTerms(blurry), /short clip/)
+  const dark = buildAnalysis({ duration: 4, hasVideo: true, scenes: '', frames: frame(() => 1), partial: false }, base)
+  assert.match(analysisTerms(dark), /underexposed/)
+  const view = { assets: [asset({ id: 'x', analysis: blurry }), asset({ id: 'y', analysis: dark })], folders: [], collections: [], recent: [] }
+  assert.deepEqual(queryAssets(view, { ...DEFAULT_QUERY, words: 'blurry' }).map((a) => a.id), ['x'])
+  // Version 1 analyses are stale and get analysed again.
+  assert.equal(needsAnalysis(asset({ analysis: { ...blurry, v: 1 } })), true)
+  assert.equal(needsAnalysis(asset({ analysis: blurry })), false)
+  // No frames (the quality pass failed): the rest still works and no quality words appear.
+  const none = buildAnalysis({ duration: 4, hasVideo: true, scenes: '', partial: false }, base)
+  assert.equal(none.quality, undefined)
+})
+
+test('unknown fields survive an index round trip and a re-analysis', () => {
+  const analysis = { v: 3, at: 'x', source: '10|5', version: 1, future: { a: [1, 2] }, brightness: { mean: 0.5, label: 'normal' } }
+  const raw = { version: INDEX_VERSION, domain: null, folders: [], collections: [], references: [], recent: [], futureTop: 'keep', assets: [{ ...asset({ id: 'u' }), futureField: 7, analysis }] }
+  const { index } = migrateIndex(JSON.parse(JSON.stringify(raw)), null)
+  const again = JSON.parse(JSON.stringify(index))
+  assert.equal(again.futureTop, 'keep')
+  assert.equal(again.assets[0].futureField, 7)
+  assert.deepEqual(again.assets[0].analysis.future, { a: [1, 2] })
+  // Re-analysing the same file keeps the foreign field; a changed file starts clean.
+  const next = buildAnalysis({ duration: 4, hasVideo: true, scenes: '', partial: false }, { source: '10|5', version: 1 })
+  assert.deepEqual((mergeAnalysis(again.assets[0].analysis, next) as unknown as Record<string, unknown>).future, { a: [1, 2] })
+  assert.equal((mergeAnalysis(again.assets[0].analysis, { ...next, source: '11|5' }) as unknown as Record<string, unknown>).future, undefined)
+  assert.equal(mergeAnalysis(JSON.parse('{"source":"10|5","version":1,"__proto__":{"x":1}}'), next).v, ANALYSIS_VERSION)
+})
+
+test('the quality pass arguments are bounded', async () => {
+  const { qualityArgs } = await import('../src/main/library/analyse')
+  const v = qualityArgs('f.mp4', 'video', 60)
+  assert.ok(v.includes('-frames:v') && v[v.indexOf('-frames:v') + 1] === String(QUALITY_FRAMES))
+  assert.ok(v.some((x) => x.startsWith('fps=6/60.000,scale=160:120')))
+  assert.equal(qualityArgs('f.mp4', 'video', 5)[qualityArgs('f.mp4', 'video', 5).indexOf('-frames:v') + 1], '3')
+  assert.ok(!qualityArgs('p.jpg', 'image', 0).some((x) => x.startsWith('fps=')))
+})
+
 test('a real FFmpeg run finds the cut, the silence, the brightness and the loudness', async () => {
   const { analyse } = await import('../src/main/library/analyse')
   const { FFMPEG } = await import('../src/main/ffmpeg')
@@ -94,6 +206,10 @@ test('a real FFmpeg run finds the cut, the silence, the brightness and the loudn
     assert.equal(r.brightness?.label, 'normal')
     assert.ok(r.loudness && r.loudness.lufs !== null && r.loudness.lufs < -3)
     assert.equal(r.silent, false)
+    assert.equal(r.v, ANALYSIS_VERSION)
+    assert.equal(r.hashes?.length, 3) // a 6 s clip is sampled three times
+    assert.equal(r.quality?.len, 'short')
+    assert.equal(r.quality?.blurry, false) // flat colour frames are not "blurry"
     assert.ok(r.activity && r.activity.length >= 1)
   } finally {
     rmSync(dir, { recursive: true, force: true })

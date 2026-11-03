@@ -1,4 +1,4 @@
-import { ANALYSIS_VERSION, currentTranscriber, needsAnalysis, MAX_TRANSCRIPT_SEGMENTS } from '../../shared/mediaIndex'
+import { ANALYSIS_VERSION, currentTranscriber, mergeAnalysis, needsAnalysis, MAX_TRANSCRIPT_SEGMENTS } from '../../shared/mediaIndex'
 import { isProtectedPath, sourceKey, type Asset, type DomainIndex } from '../../shared/library'
 import { keyring } from '../keyring'
 import { StrictModeError } from '../protectedPaths'
@@ -50,7 +50,7 @@ export async function indexAsset(s: LibraryStore, ix: DomainIndex, a: Asset, sig
       if (tr) result.transcript = { lang: tr.lang, by: t.id, segments: tr.segments.slice(0, MAX_TRANSCRIPT_SEGMENTS).map((x) => ({ start: x.start, end: x.end, text: x.text.slice(0, 200) })) }
     }
     if (signal.aborted || !unlocked() || !ix.assets.includes(a)) return 'stopped'
-    a.analysis = result
+    a.analysis = mergeAnalysis(a.analysis, result)
     return 'done'
   } catch (err) {
     if (signal.aborted || !unlocked()) return 'stopped'
