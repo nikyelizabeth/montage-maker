@@ -40,7 +40,7 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
+import { canvasSize, MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
   id: string
@@ -350,7 +350,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const layerById = useMemo(() => new Map((a.layers ?? []).map((l) => [l.id, l])), [a.layers])
   const ovScroll = useRef(0)
   // As many text rows as fit beside the ruler, the scenes and two panel rows (at least one; the band scrolls).
-  const room = Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H)
+  // Never negative: before the first layout `view.h` is 0.
+  const room = Math.max(0, Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
   const ovShown = Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room))
   const ovH = ovShown ? ovShown * TEXT_H + 2 : 0
   const roomRows = room - ovShown
@@ -375,9 +376,37 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
 
   useLayoutEffect(() => {
     const el = scroller.current!
-    const ro = new ResizeObserver(() => setView({ w: el.clientWidth, h: el.clientHeight }))
+    const ro = new ResizeObserver(() => {
+      setView({ w: el.clientWidth, h: el.clientHeight })
+      requestDraw() // even when the size state is unchanged: the backing store may be stale
+    })
     ro.observe(el)
     return () => ro.disconnect()
+  }, [])
+
+  // Redraw when the window comes back (a hidden or minimised window gets no animation frames), when it
+  // gains focus, and when the device pixel ratio changes (monitor change, Windows scaling): none of
+  // them fires a resize.
+  useEffect(() => {
+    const wake = (): void => requestDraw()
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
+    let mq: MediaQueryList | null = null
+    const arm = (): void => {
+      mq?.removeEventListener('change', onDpr)
+      mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+      mq.addEventListener('change', onDpr)
+    }
+    const onDpr = (): void => {
+      arm()
+      requestDraw()
+    }
+    arm()
+    return () => {
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('focus', wake)
+      mq?.removeEventListener('change', onDpr)
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -425,12 +454,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const g = geo()
     if (!el || !g.w || !g.h) return
     const dpr = window.devicePixelRatio || 1
-    if (el.width !== Math.round(g.w * dpr) || el.height !== Math.round(g.h * dpr)) {
-      el.width = Math.round(g.w * dpr)
-      el.height = Math.round(g.h * dpr)
-      el.style.width = `${g.w}px`
-      el.style.height = `${g.h}px`
+    const size = canvasSize(g.w, g.h, dpr)
+    if (el.width !== size.width || el.height !== size.height) {
+      el.width = size.width
+      el.height = size.height
     }
+    // The CSS size is set every frame from the scroller, so it can never lag the backing store.
+    const cssW = `${size.cssW}px`
+    const cssH = `${size.cssH}px`
+    if (el.style.width !== cssW) el.style.width = cssW
+    if (el.style.height !== cssH) el.style.height = cssH
+    // Test hook (harness): counts completed paints, so a check can assert that a draw followed an event.
+    el.dataset.paints = String((Number(el.dataset.paints) || 0) + 1)
     const c = el.getContext('2d')!
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
     const css = getComputedStyle(el)

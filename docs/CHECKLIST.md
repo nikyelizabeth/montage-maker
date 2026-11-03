@@ -80,5 +80,9 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] Media indexing: shots, brightness, loudness, silence, sound activity stored on the item (`Asset.analysis`), phase of the preparation loop, Library search terms, Storage dialog controls, "Analyse again now"
 - [ ] Deferred: numeric search filters, transcript engine (hook only), embeddings/near-duplicates, audit viewer UI, assistant UI
 
+## Timeline, Storyboard and Media plan ([spec/2026-11-02-tsm-plan.md](spec/2026-11-02-tsm-plan.md))
+- [x] A1 Redraw lifecycle + repro harness (detached measurements still to be taken, see HANDOFF)
+- [ ] A2-A5, B1-B7, C1-C7, D1-D5, E1-E6
+
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

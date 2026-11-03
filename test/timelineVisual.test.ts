@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lodFor, planRow, ThumbQueue, tileWidth, MAX_TILES_PER_FRAME, VISUAL_SIZES } from '../src/shared/timelineVisual'
+import { canvasSize, lodFor, planRow, ThumbQueue, tileWidth, MAX_TILES_PER_FRAME, VISUAL_SIZES } from '../src/shared/timelineVisual'
 
 test('level of detail follows the drawn width and the row height', () => {
   const tw = tileWidth(VISUAL_SIZES.medium)
@@ -8,6 +8,18 @@ test('level of detail follows the drawn width and the row height', () => {
   assert.equal(lodFor(tw, 52), 'single')
   assert.equal(lodFor(tw * 3, 52), 'strip')
   assert.equal(lodFor(1000, 24), 'none')
+})
+
+test('canvas backing size follows the CSS size and the device pixel ratio', () => {
+  assert.deepEqual(canvasSize(900, 500, 1), { width: 900, height: 500, cssW: 900, cssH: 500 })
+  assert.deepEqual(canvasSize(901, 333, 1.5), { width: 1352, height: 500, cssW: 901, cssH: 333 })
+  assert.deepEqual(canvasSize(900, 500, 2), { width: 1800, height: 1000, cssW: 900, cssH: 500 })
+  // Not laid out yet, or bad numbers: empty, never a throw; a bad ratio falls back to 1.
+  assert.deepEqual(canvasSize(0, 500, 2), { width: 0, height: 0, cssW: 0, cssH: 500 })
+  assert.equal(canvasSize(NaN, 10, 1).width, 0)
+  assert.equal(canvasSize(100, 50, 0).width, 100)
+  assert.equal(canvasSize(100, 50, NaN).height, 50)
+  assert.equal(canvasSize(0.2, 0.2, 1).width, 1)
 })
 
 function rows(clipsPerRow: number, nRows: number, len = 2): { x0: number; x1: number }[][] {
