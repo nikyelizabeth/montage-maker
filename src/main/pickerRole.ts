@@ -1,10 +1,11 @@
 // The picker process (`--mm-picker`, or a start with a registry present): reads the registry, lets the user choose a
-// listed profile (the full picker window with each profile's own lock screen is plan task P7; until then a plain
-// native list), launches or reaches the profile's process and exits. It never asks for or sends a secret.
-import { app, dialog } from 'electron'
+// listed profile in a plain script-free window (pickerPage.ts), launches or reaches the profile's process and exits.
+// The profile's own process shows its lock screen. The picker never asks for or sends a secret.
+import { app, BrowserWindow, dialog } from 'electron'
 import { spawn } from 'node:child_process'
 import { isAlive, ask } from './ipcLock'
-import { chooseStart, encodeOpenLine, launchProfile, pickerArgs, readPickerPrefs, sendHandoff, type LaunchDeps, type LaunchResult } from './launcher'
+import { chooseStart, encodeOpenLine, launchProfile, pickerArgs, readPickerPrefs, sendHandoff, writePickerPrefs, type LaunchDeps, type LaunchResult } from './launcher'
+import { MAX_SHOWN, parsePickerUrl, pickerHtml, type PickerAction } from './pickerPage'
 import { ProfileRegistry } from './profileRegistry'
 import { DEFAULT_PROCESS_CAP } from './runRegistry'
 import type { VisibleEntry } from '../shared/profiles'
@@ -50,16 +51,44 @@ async function open(env: PickerEnv, e: VisibleEntry): Promise<void> {
   if (msg) await dialog.showMessageBox({ type: 'warning', message: msg, buttons: ['OK'] })
 }
 
+/** The picker window: resolves with the user's choice, or null when it is closed. It holds no script and takes no input. */
+function chooseInWindow(shown: readonly VisibleEntry[], offerAuto: boolean): Promise<PickerAction> {
+  return new Promise((resolve) => {
+    const w = new BrowserWindow({
+      width: 820,
+      height: 480,
+      title: 'Montage Maker',
+      autoHideMenuBar: true,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
+    })
+    let answer: PickerAction = null
+    w.removeMenu()
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    w.webContents.on('will-navigate', (e, url) => {
+      e.preventDefault()
+      const a = parsePickerUrl(url, shown.length)
+      if (!a) return
+      answer = a
+      w.close()
+    })
+    w.on('closed', () => resolve(answer))
+    void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(pickerHtml(shown, { offerAuto })))
+  })
+}
+
 /** Runs the picker role to completion and exits the app. */
 export async function runPicker(env: PickerEnv): Promise<void> {
   try {
     const visible = (await new ProfileRegistry(env.root).peekVisible()).sort((a, b) => b.lastUsed - a.lastUsed)
-    const start = chooseStart(visible, await readPickerPrefs(env.prefsDir))
+    const prefs = await readPickerPrefs(env.prefsDir)
+    const start = chooseStart(visible, prefs)
     if (start.kind === 'auto') await open(env, start.entry)
     else if (visible.length > 0) {
-      const shown = visible.slice(0, 8)
-      const r = await dialog.showMessageBox({ message: 'Who is using Montage Maker?', buttons: [...shown.map((e) => e.displayName), 'Cancel'], cancelId: shown.length, defaultId: 0 })
-      if (r.response < shown.length) await open(env, shown[r.response])
+      const shown = visible.slice(0, MAX_SHOWN)
+      const a = await chooseInWindow(shown, shown.length === 1 && !prefs.hiddenPossible)
+      if (a?.kind === 'auto') await writePickerPrefs(env.prefsDir, { ...prefs, openAutomatically: true }).catch(() => {})
+      if (a?.kind === 'auto') await open(env, shown[0])
+      else if (a?.kind === 'pick') await open(env, shown[a.index])
     }
   } finally {
     app.exit(0)

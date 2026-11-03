@@ -97,7 +97,8 @@ import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
 import { getRole, guardPipeName, lockEnabled, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, receiveHandoff } from './launcher'
-import { runPicker } from './pickerRole'
+import { runPicker, startPickerProcess } from './pickerRole'
+import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
@@ -382,6 +383,28 @@ const runRegistry = createRunRegistry({
   state: () => ({ role: getRole().kind, jobsRunning: jobsRunning() }),
   onClose: () => app.quit()
 })
+// Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
+let lingering = false
+let lingerTimer: NodeJS.Timeout | null = null
+const liveJobs = (): boolean => listJobs().some((j) => j.status === 'running' || j.status === 'queued')
+const runningWork = (): RunningWork => (!liveJobs() ? 'none' : protectedJobsActive() ? 'protected' : 'unprotected')
+async function beginLinger(): Promise<void> {
+  lingering = true
+  void saveLayout() // reads the open windows before they go
+  closeViews()
+  await shutBrowser().catch(() => {})
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy()
+  lingerTimer = setInterval(() => {
+    if (liveJobs()) return
+    endLinger()
+    app.quit()
+  }, 3000)
+}
+function endLinger(): void {
+  lingering = false
+  if (lingerTimer) clearInterval(lingerTimer)
+  lingerTimer = null
+}
 /** Pipe that says "this data folder is in use", keyed by folder id and scope rather than by path spelling. */
 const guardName = (id: string | null): string => `${guardPipeName(id ? { kind: 'profile', folderId: id } : getRole())}-${scope}`
 const syncQuitInstall = async (): Promise<void> => updates.syncQuitInstall((await runRegistry.others()).length > 0)
@@ -728,6 +751,22 @@ function registerIpc(): void {
     if (getRole().kind !== 'legacy') return { ok: false, error: 'Profiles are already set up.' }
     if (!mayProbeRegistry) return { ok: false, error: 'Profiles cannot be set up in a test run.' }
     return migrate({ dataDir: app.getPath('userData'), root: profilesRoot, inUse: async () => (await runRegistry.others()).length > 0 })
+  })
+  // Sign-out (plan 4.1): only a profile process has anything to sign out of.
+  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork() }))
+  handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
+    if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
+    const act = signOutAction(runningWork(), choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    if (act.pauseAndLock) {
+      // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+      return { ok: true, lingering: false }
+    }
+    await beginLinger()
+    startPickerProcess()
+    return { ok: true, lingering: true }
   })
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
@@ -1389,6 +1428,9 @@ function registerIpc(): void {
       const current = (await ensureSettings()) ?? defaultSettings()
       const snap = renderSnapshot(project, current.outputDir, request === undefined || request === null ? undefined : exportRequest(request))
       const estimate = await estimateSnapshot(snap, abort.signal, queueAhead())
+      // Other profiles share this computer's encoder: a neutral note (never who), from the run registry.
+      if (getRole().kind === 'profile' && othersRunningJobs(await runRegistry.others()) > 0)
+        estimate.notes = [...estimate.notes, 'Another profile is exporting right now, so this export may start later or run slower.']
       return abort.signal.aborted ? { token, stale: true } : { token, estimate }
     } catch (err) {
       if (abort.signal.aborted) return { token, stale: true }
@@ -1569,7 +1611,12 @@ app.whenReady().then(async () => {
         pendingProjectArg = open.project
         void sendPendingProject()
       }
-      if (isHidden()) restoreApp()
+      if (lingering) {
+        // Coming back to a signed-out process: the lock screen comes first, so the window shows nothing before the secret.
+        endLinger()
+        if (lockConfigured()) lock()
+        createWindow()
+      } else if (isHidden()) restoreApp()
       else if (win) {
         if (win.isMinimized()) win.restore()
         win.focus()
@@ -1840,6 +1887,10 @@ function shutDown(): Promise<void> {
 }
 
 app.on('window-all-closed', () => {
+  // The picker closes its window before it launches the chosen profile; it ends itself (pickerRole.runPicker).
+  if (getRole().kind === 'picker') return
+  // Signed out with work still running: no window, the process ends when the queue is done (signOut below).
+  if (lingering) return
   void shutDown().finally(() => {
     if (process.platform !== 'darwin') app.quit()
   })

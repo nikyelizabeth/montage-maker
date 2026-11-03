@@ -284,7 +284,10 @@ const api = {
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
     set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
-    setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup')
+    setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup'),
+    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected' }> => ipcRenderer.invoke('profile:signOutInfo'),
+    signOut: (choice: 'keep' | 'pause', acknowledged: boolean): Promise<{ ok: true; lingering: boolean } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('profile:signOut', choice, acknowledged)
   },
 
   security: {

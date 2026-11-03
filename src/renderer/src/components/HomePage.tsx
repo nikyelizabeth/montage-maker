@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -131,13 +131,20 @@ export function ProfileDialog({
   profile,
   hasLock,
   onSave,
-  onClose
+  onClose,
+  onSignOut
 }: {
   profile: Profile
   hasLock: boolean
   onSave: (patch: Partial<Profile>) => Promise<string | null>
   onClose: () => void
+  /** Starts sign-out (after the unsaved-changes question). */
+  onSignOut: () => void
 }): React.JSX.Element {
+  const [canSignOut, setCanSignOut] = useState(false)
+  useEffect(() => {
+    void window.api.profile.signOutInfo().then((i) => setCanSignOut(i.available))
+  }, [])
   const [name, setName] = useState(profile.displayName ?? '')
   const [autoOpen, setAutoOpen] = useState(profile.autoOpen)
   const [error, setError] = useState<string | null>(null)
@@ -182,6 +189,11 @@ export function ProfileDialog({
             Set up profiles…
           </button>
           {setupNote && <p>{setupNote}</p>}
+          {canSignOut && (
+            <button type="button" title="Closes this profile's windows and returns to the profile list" onClick={onSignOut}>
+              Sign out…
+            </button>
+          )}
         </div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>

@@ -74,6 +74,7 @@ import { installTooltips, setTooltipPrefs } from './help/tooltips'
 import { DEFAULT_TOOLTIPS } from '../../shared/help'
 import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
+import { SignOutDialog } from './components/SignOutDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
@@ -205,6 +206,7 @@ export default function App(): React.JSX.Element {
   /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
   const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
+  const [showSignOut, setShowSignOut] = useState(false)
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
@@ -1834,7 +1836,19 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowPrefs(false)}
         />
       )}
-      {showProfile && profile && <ProfileDialog profile={profile} hasLock={hasLock} onSave={saveProfile} onClose={() => setShowProfile(false)} />}
+      {showProfile && profile && (
+        <ProfileDialog
+          profile={profile}
+          hasLock={hasLock}
+          onSave={saveProfile}
+          onClose={() => setShowProfile(false)}
+          onSignOut={() => {
+            setShowProfile(false)
+            guard('to sign out', () => setShowSignOut(true))
+          }}
+        />
+      )}
+      {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
       {showSetup && security && (
         <SetupWizard
           settings={settings}
