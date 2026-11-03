@@ -10,6 +10,7 @@ import { displayTitle } from '../../../shared/titles'
 import type { MediaItem, Project } from '../../../shared/types'
 import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/textPlace'
 import { activePreview } from '../preview/active'
+import { capturePanel } from '../preview/capture'
 import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
 import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
 import { useAdvancedMode } from '../store/editorMode'
@@ -488,6 +489,14 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
                 Monitor <span className="muted small">(panel {panelNo} in this scene)</span>
               </button>
             )}
+            <button
+              title={`Keep just panel ${panelNo} of this scene, as it looks at the playhead and at the full output size, to use as a Library thumbnail (Library > thumbnail > capture). Titles and overlays over it are included; handles and outlines are not.`}
+              onClick={() => {
+                void capturePanel(p, hit.rect, panelNo).then((m) => setNote(m))
+              }}
+            >
+              Use panel as thumbnail <span className="muted small">(panel {panelNo})</span>
+            </button>
             {actions.onAddToPanel && !hit.scene.card && (
               <button
                 title={`Give panel ${panelNo} more files to draw its clips from: project media, files from disk, or (by right-click) Library items. Clips already placed stay unless you rebuild the panel.`}

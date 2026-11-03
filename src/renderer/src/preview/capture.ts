@@ -1,4 +1,6 @@
 import { isProtectedPath } from '../../../shared/library'
+import { activePreview } from './active'
+import { panelCrop } from '../../../shared/montage/panelCrop'
 import type { Project } from '../../../shared/types'
 
 /** A still of the whole composition at the preview playhead, kept so the Library can use it as a thumbnail (spec 25). */
@@ -33,12 +35,7 @@ export async function captureCanvas(
   let src = canvas
   if (region) {
     const [W, H] = project.render.resolution.split('x').map(Number)
-    const k = canvas.width / (W || canvas.width)
-    const kh = canvas.height / (H || canvas.height)
-    const x = Math.max(0, Math.round(region.x * k))
-    const y = Math.max(0, Math.round(region.y * kh))
-    const w = Math.max(1, Math.min(canvas.width - x, Math.round(region.w * k)))
-    const h = Math.max(1, Math.min(canvas.height - y, Math.round(region.h * kh)))
+    const { x, y, w, h } = panelCrop(region, W, H, canvas.width, canvas.height)
     src = document.createElement('canvas')
     src.width = w
     src.height = h
@@ -67,4 +64,18 @@ export function forgetCapture(): void {
 export function holdCapture(png: Uint8Array, sourceProtected: boolean, label: string): void {
   last = { png, sourceProtected, at: Date.now(), label }
   subs.forEach((fn) => fn())
+}
+
+/**
+ * Keeps one panel's part of the composition at the playhead as the held capture ("Use panel as thumbnail"):
+ * the frame is drawn at the project's full output size, then cropped to the panel's rectangle.
+ * Returns a short message for the user.
+ */
+export async function capturePanel(project: Project, rect: { x: number; y: number; w: number; h: number }, panelNo: number): Promise<string> {
+  const e = activePreview()
+  if (!e) return 'The preview isn\'t ready.'
+  const got = await e.withFullFrame((cv) => captureCanvas(cv, project, { ...rect, label: `Panel ${panelNo}` }))
+  const cap = got ? await got : null
+  if (!cap) return 'Nothing to capture.'
+  return `Panel ${panelNo} captured` + (cap.sourceProtected ? ' (protected media: protected items only)' : '') + '. Choose "capture" in the Library thumbnail dialog.'
 }
