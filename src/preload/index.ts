@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { AssistantAskResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
@@ -296,6 +297,14 @@ const api = {
     finish: (): Promise<void> => ipcRenderer.invoke('assistant:finish'),
     cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
     clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
+  },
+  /** Optional online assistant (L7). Every `ask` opens a confirmation in the main process showing the exact text; the key is write-only. */
+  cloud: {
+    status: (): Promise<CloudStatus> => ipcRenderer.invoke('cloud:status'),
+    setEnabled: (on: boolean): Promise<boolean> => ipcRenderer.invoke('cloud:setEnabled', on),
+    saveKey: (config: CloudConfig, key: string): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('cloud:saveKey', config, key),
+    removeKey: (): Promise<void> => ipcRenderer.invoke('cloud:removeKey'),
+    ask: (question: string, digest?: string): Promise<CloudAskResult> => ipcRenderer.invoke('cloud:ask', question, digest)
   },
   /** Downloadable models (AI plan 2.3). Downloading and removing need the owner/administrator capability, checked in main. */
   models: {

@@ -288,6 +288,8 @@ import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../shared/ai'
 import { Assistant } from './ai/assistant'
+import { CloudClient, removeCloudKey, saveCloudKey } from './ai/cloud'
+import { CLOUD_DIALOG_MAX, NEUTRAL_CLOUD_STATUS } from '../shared/assistant/cloud'
 import { MAX_DIGEST_CHARS } from '../shared/assistant/digest'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
@@ -666,6 +668,31 @@ const assistant = new Assistant({
       throw new Error('The assistant could not start. Check that its model is installed.')
     })
   }
+})
+
+/** Optional online assistant (plan L7): off by default, own key, exact text shown and confirmed for every request, never protected text. */
+const cloud = new CloudClient({
+  usable: async () => !inDecoy() && !isLocked() && modelCapabilities().assistant && (await ensureSettings())?.ai?.assistant !== false,
+  enabled: async () => (await ensureSettings())?.ai?.cloud?.enabled === true,
+  allowsProtected: async () => (await ensureSettings())?.ai?.allowProtected === true,
+  consent: async (text, host) => {
+    // The text is shown in full in a main-process dialog the page cannot script; Cancel is the default.
+    // Never truncated: text longer than the dialog shows is not sent at all.
+    if (text.length > CLOUD_DIALOG_MAX) return false
+    const shown = text
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      title: 'Send to the online assistant?',
+      message: `This exact text will be sent to ${host}. No videos, pictures or protected items are included.`,
+      detail: shown,
+      buttons: ['Cancel', 'Send'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    })
+    return r.response === 1
+  },
+  log: (kind) => logSecurityEvent(kind)
 })
 
 async function assistantStatus(): Promise<AssistantStatus> {
@@ -1343,6 +1370,24 @@ function registerIpc(): void {
     if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
     return assistant.repair(findings)
   })
+  // Online assistant (L7). The key never reaches the window; status only says whether one is saved.
+  handle('cloud:status', () => (inDecoy() || isLocked() ? NEUTRAL_CLOUD_STATUS : cloud.status()))
+  handle('cloud:setEnabled', async (_e, on: unknown) => {
+    const s = await ensureSettings()
+    if (!s || inDecoy() || isLocked() || typeof on !== 'boolean') return false
+    settings = { ...s, ai: { ...s.ai, cloud: { enabled: on } } }
+    await saveSettings(settings)
+    return true
+  })
+  handle('cloud:saveKey', async (_e, config: unknown, key: unknown) => {
+    if (inDecoy() || isLocked()) return { ok: false, error: 'The assistant is not available.' }
+    return saveCloudKey(config, key)
+  })
+  handle('cloud:removeKey', async () => {
+    if (inDecoy() || isLocked()) return
+    await removeCloudKey()
+  })
+  handle('cloud:ask', (_e, question: unknown, digest: unknown) => cloud.ask(question, digest))
   handle('assistant:finish', () => assistant.finish())
   handle('assistant:cancel', () => assistant.cancel())
   handle('assistant:clear', () => {
@@ -2234,6 +2279,7 @@ app.whenReady().then(async () => {
     locking: (domains) => {
       models.cancelAll()
       assistant.clear()
+      cloud.cancel()
       void llama.stop()
       void embedService.stop()
       embedder.dropQueries()
