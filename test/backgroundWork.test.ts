@@ -62,3 +62,22 @@ test('tray and notification text never carry names or counts when locked', () =>
   assert.equal(doneText('done', 'render', true).body, 'A job finished.')
   assert.equal(doneText('failed', 'extract', false).body.startsWith('Download failed'), true)
 })
+
+test('cancelled jobs count as trouble and are reported once; mixed hide reasons join', () => {
+  const a = finishedSince(new Map([['a', 'running' as const]]), [j('a', 'cancelled')])
+  assert.equal(a.finished[0].status, 'cancelled')
+  const p = finishedSince(new Map([['a', 'paused' as const]]), [j('a', 'done')])
+  assert.equal(p.finished.length, 1)
+  const s = defaultBackground()
+  s.hiddenTypes.render = false
+  s.hiddenTypes.split = false
+  assert.match(canHide([j('a', 'running'), j('b', 'running', 'split')], s).reason ?? '', /Exports and Split/)
+  assert.equal(doneText('failed', 'render', true).body, 'A job failed.')
+})
+
+test('settings from a hand-edited file are clamped', () => {
+  assert.equal(normalizeBackground({ countdown: 1 }).countdown, 10)
+  assert.equal(normalizeBackground({ countdown: 'x' }).countdown, 60)
+  assert.equal(normalizeBackground({ hiddenTypes: { render: 'no' }, closeBehavior: 7 }).hiddenTypes.render, true)
+  assert.equal(normalizeBackground({ queueWhileLocked: 'continue' }, true).queueWhileLocked, 'finish-current')
+})

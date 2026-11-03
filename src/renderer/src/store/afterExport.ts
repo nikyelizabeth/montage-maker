@@ -22,13 +22,14 @@ export const defaultAfter = (): AfterExport => last
 
 export function rememberExport(jobId: string, choice: AfterExport, project: string): void {
   last = choice === 'ask' || choice === 'close' ? choice : 'keep'
-  if (choice !== 'keep') entries.set(jobId, { choice, project })
+  // An unsaved, unprotected project has no identity to match later, so nothing is ever closed for it.
+  if (choice !== 'keep' && project) entries.set(jobId, { choice, project })
   emit()
 }
 
 export function changeAfter(jobId: string, choice: AfterExport, project: string): void {
   last = choice
-  if (choice === 'keep') entries.delete(jobId)
+  if (choice === 'keep' || !project) entries.delete(jobId)
   else entries.set(jobId, { choice, project })
   emit()
 }

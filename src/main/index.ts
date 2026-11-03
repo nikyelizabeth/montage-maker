@@ -6,6 +6,7 @@ import {
   hideApp,
   initBackground,
   initPower,
+  interruptCountdown,
   isHidden,
   jobsChanged,
   markQuitting,
@@ -467,10 +468,8 @@ function createWindow(): void {
   })
   // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
   // keys or the process alive after it.
-  win.on('close', (e) => {
-    handleClose(e)
-    if (!e.defaultPrevented) void saveLayout()
-  })
+  win.on('close', (e) => handleClose(e))
+  win.on('close', () => void saveLayout())
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
@@ -1470,6 +1469,7 @@ app.whenReady().then(async () => {
     onChange: (state) => {
       broadcast('security:changed', state)
       refreshTray()
+      if (state.locked) interruptCountdown()
       if (state.locked || inDecoy()) {
         settings = null
         sampling?.abort()

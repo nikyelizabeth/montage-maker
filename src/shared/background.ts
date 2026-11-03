@@ -102,7 +102,7 @@ export function canHide(list: Brief[], s: BackgroundSettings): HideCheck {
 export interface Finished {
   id: string
   type: JobSummary['type']
-  status: 'done' | 'failed'
+  status: 'done' | 'failed' | 'cancelled'
 }
 
 /**
@@ -115,7 +115,7 @@ export function finishedSince(prev: Map<string, JobSummary['status']> | null, li
   if (prev) {
     for (const j of list) {
       const was = prev.get(j.id)
-      if (was && (was === 'running' || was === 'queued' || was === 'paused') && (j.status === 'done' || j.status === 'failed')) finished.push({ id: j.id, type: j.type, status: j.status })
+      if (was && (was === 'running' || was === 'queued' || was === 'paused') && (j.status === 'done' || j.status === 'failed' || j.status === 'cancelled')) finished.push({ id: j.id, type: j.type, status: j.status })
     }
   }
   return { finished, next }
@@ -151,7 +151,7 @@ export function trayText(list: Brief[], locked: boolean, decoy: boolean): string
 }
 
 /** Notification texts are fixed strings (never a title or path) unless the details are public. */
-export function doneText(status: 'done' | 'failed', type: JobSummary['type'], neutral: boolean): { title: string; body: string } {
+export function doneText(status: 'done' | 'failed' | 'cancelled', type: JobSummary['type'], neutral: boolean): { title: string; body: string } {
   if (neutral) return { title: 'Montage Maker', body: status === 'done' ? 'A job finished.' : 'A job failed.' }
   const what = { render: 'Export', convert: 'Conversion', split: 'Split / Trim', extract: 'Download' }[kindOf(type)]
   return { title: 'Montage Maker', body: status === 'done' ? `${what} finished.` : `${what} failed. Open the Jobs tab for details.` }

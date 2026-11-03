@@ -1030,7 +1030,7 @@ export default function App(): React.JSX.Element {
     setAtHome(true)
     setNotice('The project was saved and closed because its export finished.')
   }, [saveProject])
-  const [afterAsk, setAfterAsk] = useState(false)
+  const [afterAsk, setAfterAsk] = useState<string | null>(null)
   const lockedWithExports = useRef(false)
   useEffect(() => {
     if (!unlocked) {
@@ -1051,7 +1051,7 @@ export default function App(): React.JSX.Element {
       // Only the project the export came from; a different one opened since is left alone.
       if (!e || projectKey(st.filePath, st.protection?.id ?? null) !== e.project) continue
       // Finished while locked: always ask after unlocking, never close by itself.
-      if (e.choice === 'ask' || lockedWithExports.current) setAfterAsk(true)
+      if (e.choice === 'ask' || lockedWithExports.current) setAfterAsk(e.project)
       else void closeAfterExport()
     }
     if (!pendingAfter().length) lockedWithExports.current = false
@@ -1793,7 +1793,7 @@ export default function App(): React.JSX.Element {
             return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
           }}
         />}
-      {afterAsk && (
+      {afterAsk !== null && (
         <div className="modal-backdrop">
           <div className="modal" role="alertdialog" aria-modal="true">
             <h2>An export has finished</h2>
@@ -1803,12 +1803,15 @@ export default function App(): React.JSX.Element {
                 className="primary"
                 autoFocus
                 onClick={() => {
-                  setAfterAsk(false)
-                  void closeAfterExport()
+                  const st = store.getState()
+                  const same = projectKey(st.filePath, st.protection?.id ?? null) === afterAsk
+                  setAfterAsk(null)
+                  if (same) void closeAfterExport()
+                  else setNotice('A different project is open now, so nothing was closed.')
                 }}>
                 Save and close project
               </button>
-              <button onClick={() => setAfterAsk(false)}>Keep it open</button>
+              <button onClick={() => setAfterAsk(null)}>Keep it open</button>
             </div>
           </div>
         </div>

@@ -148,6 +148,8 @@ export function hideApp(): { ok: boolean; reason?: string; minimized?: boolean }
   const check = canHide(list(), D().settings())
   if (!check.ok) return check
   if (!ensureTray()) {
+    // Minimising can lock the app (lock on minimise) without the protected-jobs question, so with a lock set it is refused.
+    if (D().lockConfigured()) return { ok: false, reason: 'The system tray is not available, so the app was not hidden.' }
     w.minimize()
     return { ok: true, minimized: true, reason: 'The system tray is not available, so the window was minimised instead.' }
   }
@@ -292,13 +294,13 @@ function focused(): boolean {
   return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized() && w.isFocused()
 }
 
-function onFinished(s: JobSummary, status: 'done' | 'failed'): void {
+function onFinished(s: JobSummary, status: 'done' | 'failed' | 'cancelled'): void {
   const kind: JobKind = kindOf(s.type)
   const cfg = D().settings().done[kind]
-  if (status === 'failed') {
+  if (status === 'failed' || status === 'cancelled') {
     stretch.trouble = true
   } else if (cfg.then !== 'nothing') stretch.then = cfg.then
-  if (D().inDecoy()) return
+  if (D().inDecoy() || status === 'cancelled') return
   const neutral = neutralNow(s)
   if (cfg.notify && (hidden || !focused()) && Notification.isSupported()) {
     const t = doneText(status, s.type, neutral)
@@ -440,6 +442,10 @@ function finishCountdown(): void {
 }
 
 /** Waking up or a locked screen never lets an old countdown run. */
+export function interruptCountdown(): void {
+  interrupt()
+}
+
 export function interrupt(): void {
   if (countdown) cancelCountdown(true, 'The countdown was cancelled.')
 }

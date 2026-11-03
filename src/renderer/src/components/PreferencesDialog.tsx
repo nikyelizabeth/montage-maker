@@ -16,7 +16,7 @@ interface Props {
 export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onClose }: Props): React.JSX.Element {
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
         <h2 id="prefs-title">Preferences</h2>
         <label className="field">
           <span>Open the Montage workspace in</span>
