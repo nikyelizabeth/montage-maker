@@ -4765,6 +4765,60 @@ button.lib-place.locked:not(:disabled) {
 .assistant-msg.thinking {
   opacity: 0.7;
 }
+.assistant-change {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  white-space: normal;
+}
+.assistant-change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.assistant-change-status {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.assistant-ops {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-ops li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
+}
+.assistant-ops label {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.risk-badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  border: 1px solid #2f855a;
+}
+.risk-badge.review {
+  border-color: #b7791f;
+}
+.assistant-change-error {
+  color: #fc8181;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.assistant-change-actions {
+  display: flex;
+  gap: 6px;
+}
 .assistant-input {
   display: flex;
   gap: 6px;

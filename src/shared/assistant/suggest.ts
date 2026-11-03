@@ -187,6 +187,12 @@ export function mayAutoApply(plan: Plan, batch: Batch, mode: AssistantMode): boo
   return !batch.ops.some((o) => isDestructiveOp(o.op))
 }
 
+/** The batch with only the operations the person left ticked (order kept). Null when nothing is ticked. */
+export function subsetBatch(batch: Batch, keep: ReadonlySet<string>): Batch | null {
+  const ops = batch.ops.filter((o) => keep.has(o.id))
+  return ops.length === 0 ? null : { ...batch, ops }
+}
+
 // ---- prompt text ---------------------------------------------------------------------------------
 
 const typeOf = (s: Spec): string => {

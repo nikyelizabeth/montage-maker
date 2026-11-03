@@ -6,7 +6,7 @@ import { produce } from 'immer'
 import { Assistant, systemPrompt } from '../src/main/ai/assistant'
 import { createApprovals } from '../src/main/opsApproval'
 import { FENCE_CLOSE, FENCE_OPEN, buildProjectDigest } from '../src/shared/assistant/digest'
-import { MAX_AUTO_OPS, MAX_REPAIRS, VALIDATION_CODES, findingsOf, isDestructiveOp, mayAutoApply, parseSuggestReply, repairMessage, runSuggestLoop, sanitizeFindings, type Wire } from '../src/shared/assistant/suggest'
+import { MAX_AUTO_OPS, MAX_REPAIRS, VALIDATION_CODES, findingsOf, isDestructiveOp, mayAutoApply, parseSuggestReply, repairMessage, runSuggestLoop, sanitizeFindings, subsetBatch, type Wire } from '../src/shared/assistant/suggest'
 import { OPS } from '../src/shared/oplayer/defs'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -90,6 +90,13 @@ test('findings are codes and registry names only; repair text never carries mode
   assert.ok(!msg.includes('Ignore') && !msg.includes('scene.remove') && !msg.includes(FENCE_OPEN))
   assert.match(msg, /operation 1 \(audio\.setGain\): out-of-range/)
   assert.equal(sanitizeFindings('x').length, 0)
+})
+
+test('subsetBatch keeps ticked operations in order and returns null for none', () => {
+  const b: Batch = { v: 1, label: 'x', ops: ['a', 'b', 'c'].map((id) => ({ id, op: 'scene.setLength', args: {} })) }
+  assert.deepEqual(subsetBatch(b, new Set(['c', 'a']))?.ops.map((o) => o.id), ['a', 'c'])
+  assert.equal(subsetBatch(b, new Set()), null)
+  assert.equal(b.ops.length, 3)
 })
 
 test('Edit auto-applies only small, safe, destructive-free, valid plans; Suggest and Ask never', () => {

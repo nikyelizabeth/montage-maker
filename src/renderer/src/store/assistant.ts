@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import type { AssistantMode, AssistantStatus } from '../../../shared/ai'
 import { buildProjectDigest } from '../../../shared/assistant/digest'
-import { mayAutoApply, runSuggestLoop } from '../../../shared/assistant/suggest'
+import { mayAutoApply, runSuggestLoop, subsetBatch } from '../../../shared/assistant/suggest'
 import type { Batch, Plan } from '../../../shared/oplayer/types'
 import { librarySnapshot, onForgetLibrary } from './library'
-import { applyOps, approveOps, previewOps, refreshOpsPolicy, type OpsResult } from './ops'
+import { applyOps, approveOps, previewOps, refreshOpsPolicy, undoLibraryOps, type OpsResult } from './ops'
 import * as store from './project'
 
 /**
@@ -12,10 +12,32 @@ import * as store from './project'
  * (lock, sign-out, decoy), the same moment main ends its side. Ask mode: the model answers; nothing is changed.
  */
 
+export type ProposalStatus = 'pending' | 'applied' | 'rejected' | 'undone' | 'failed'
+
+/** A proposed change shown under an assistant message: what the person ticked and what became of it. */
+export interface ProposalView {
+  proposal: Proposal
+  status: ProposalStatus
+  /** Ids of the operations still ticked. */
+  selected: string[]
+  /** Applied without a click (Edit mode). */
+  auto: boolean
+  error?: string
+}
+
 export interface ChatMessage {
   id: number
   role: 'user' | 'assistant' | 'error'
   text: string
+  change?: ProposalView
+}
+
+/** Edit mode asks once per session (plan D11); forgotten with the conversation on lock/sign-out/decoy. */
+let editConfirmed = false
+export const isEditConfirmed = (): boolean => editConfirmed
+export const confirmEdit = (): void => {
+  editConfirmed = true
+  set({ ...state })
 }
 
 interface State {
@@ -44,7 +66,10 @@ export function clearChat(): void {
   void window.api.assistant.clear().catch(() => {})
   set({ messages: [], busy: false })
 }
-onForgetLibrary(() => set({ messages: [], busy: false }))
+onForgetLibrary(() => {
+  editConfirmed = false
+  set({ messages: [], busy: false })
+})
 
 /** The project digest for this question: protected Library items are left out unless main says the profile allows them. */
 export function currentDigest(status: AssistantStatus | null): string | undefined {
@@ -60,14 +85,25 @@ export function currentDigest(status: AssistantStatus | null): string | undefine
   })
 }
 
-export async function sendQuestion(text: string, status: AssistantStatus | null): Promise<void> {
+export async function sendQuestion(text: string, status: AssistantStatus | null, mode: AssistantMode = 'ask'): Promise<void> {
   const q = text.trim()
   if (!q || state.busy) return
   set({ messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
   let msg: ChatMessage
   try {
-    const r = await window.api.assistant.ask(q, currentDigest(status))
-    msg = r.ok ? { id: nextId++, role: 'assistant', text: r.answer } : { id: nextId++, role: 'error', text: r.message }
+    if (mode === 'ask') {
+      const r = await window.api.assistant.ask(q, currentDigest(status))
+      msg = r.ok ? { id: nextId++, role: 'assistant', text: r.answer } : { id: nextId++, role: 'error', text: r.message }
+    } else {
+      const r = await suggestChanges(q, status, mode)
+      if (!r.ok) msg = { id: nextId++, role: 'error', text: r.message }
+      else {
+        const p = r.proposal
+        const change: ProposalView | undefined = p ? { proposal: p, status: p.autoApplied ? 'applied' : 'pending', selected: p.batch.ops.map((o) => o.id), auto: p.autoApplied } : undefined
+        if (change && p?.applied && !p.applied.ok) change.error = p.applied.error
+        msg = { id: nextId++, role: 'assistant', text: r.answer, change }
+      }
+    }
   } catch {
     msg = { id: nextId++, role: 'error', text: 'The assistant is not available.' }
   }
@@ -122,6 +158,43 @@ export async function applyProposal(p: Proposal): Promise<OpsResult> {
   const token = await approveOps(p.batch, 'assistant')
   if (!token) return { ok: false, code: 'not-approved', plan: p.plan, error: 'This change could not be approved.' }
   return applyOps(p.batch, 'assistant', token)
+}
+
+const patchChange = (id: number, f: (c: ProposalView) => ProposalView): void =>
+  set({ ...state, messages: state.messages.map((m) => (m.id === id && m.change ? { ...m, change: f(m.change) } : m)) })
+
+export function toggleOp(msgId: number, opId: string): void {
+  patchChange(msgId, (c) => (c.status !== 'pending' ? c : { ...c, selected: c.selected.includes(opId) ? c.selected.filter((x) => x !== opId) : [...c.selected, opId] }))
+}
+
+export function rejectChange(msgId: number): void {
+  patchChange(msgId, (c) => (c.status === 'pending' ? { ...c, status: 'rejected' } : c))
+}
+
+/** Applies the ticked operations: the subset is dry-run again here (an unticked op may have been needed by a later one), then approved by main and applied as one undo step. */
+export async function approveChange(msgId: number): Promise<void> {
+  const m = state.messages.find((x) => x.id === msgId)
+  const c = m?.change
+  if (!c || c.status !== 'pending') return
+  const fail = (error: string): void => patchChange(msgId, (x) => ({ ...x, error }))
+  const sub = subsetBatch(c.proposal.batch, new Set(c.selected))
+  if (!sub) return fail('Tick at least one change, or reject all.')
+  await refreshOpsPolicy()
+  const plan = previewOps(sub, 'assistant')
+  if (!plan.ok) return fail('These changes do not work without the ones you unticked, or the project changed meanwhile.')
+  const r = await applyProposal({ ...c.proposal, batch: sub, plan })
+  if (r.ok) patchChange(msgId, (x) => ({ ...x, status: 'applied', error: undefined, proposal: { ...x.proposal, batch: sub, plan, applied: r } }))
+  else fail(r.error)
+}
+
+/** Takes back an applied proposal: project batches with the normal undo, Library batches with their inverse journal. */
+export async function undoChange(msgId: number): Promise<void> {
+  const c = state.messages.find((x) => x.id === msgId)?.change
+  if (!c || c.status !== 'applied') return
+  let ok = true
+  if (c.proposal.plan.target === 'library') ok = await undoLibraryOps()
+  else store.undo()
+  patchChange(msgId, (x) => (ok ? { ...x, status: 'undone', error: undefined } : { ...x, error: 'This could not be undone.' }))
 }
 
 export function stopAnswer(): void {

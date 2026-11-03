@@ -1928,7 +1928,16 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowTutorial(false)}
         />
       )}
-      {showAssistant && assistantStatus && <AssistantPanel status={assistantStatus} onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
+      {showAssistant && assistantStatus && <AssistantPanel
+          status={assistantStatus}
+          mode={settings?.ai?.mode ?? 'ask'}
+          onMode={(mode) => {
+            patchSettings({ ai: { ...settingsRef.current?.ai, mode } })
+            // Main reads the mode from its own copy for each request, so save now, not after the usual delay.
+            window.clearTimeout(saveTimer.current)
+            if (settingsRef.current) void window.api.setSettings(settingsRef.current).catch(() => {})
+          }}
+          onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
       {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
       {showIntro && (
         <SetupIntro
