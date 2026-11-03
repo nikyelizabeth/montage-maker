@@ -1,0 +1,36 @@
+/** Third-party software shipped inside Montage Maker (About / Updates). Keep in step with package.json `dependencies` (test/notices.test.ts checks). */
+export interface Notice {
+  /** npm package name, or a product name for things not installed through npm. */
+  name: string
+  /** Where it is used here. */
+  use: string
+  licence: string
+  /** Where the licence text and (for copyleft code) the source can be obtained. */
+  source: string
+}
+
+export const NOTICES: Notice[] = [
+  { name: 'Electron', use: 'Application shell (includes Chromium and Node.js)', licence: 'MIT; Chromium and Node.js carry their own open-source licences (shown by Electron in its LICENSES.chromium.html)', source: 'https://www.electronjs.org' },
+  { name: 'React and React DOM', use: 'User interface', licence: 'MIT', source: 'https://react.dev' },
+  { name: 'immer', use: 'Project edits and undo', licence: 'MIT', source: 'https://github.com/immerjs/immer' },
+  { name: 'electron-updater', use: 'Checking for, downloading and installing updates', licence: 'MIT', source: 'https://github.com/electron-userland/electron-builder' },
+  { name: 'hash-wasm', use: 'Argon2id password hashing (WebAssembly)', licence: 'MIT', source: 'https://github.com/Daninet/hash-wasm' },
+  { name: 'sharp', use: 'Picture decoding, resizing and thumbnails (bundles libvips and its libraries, mainly LGPL-3.0)', licence: 'Apache-2.0', source: 'https://sharp.pixelplumbing.com' },
+  { name: 'heic-decode', use: 'Reading HEIC photos (bundles libheif)', licence: 'ISC; libheif is LGPL-3.0', source: 'https://github.com/catdad-experiments/heic-decode' },
+  { name: 'ffmpeg-static', use: 'FFmpeg 6.1.1 essentials build by www.gyan.dev, the video and sound engine, run as a separate program', licence: 'GPL-3.0-or-later', source: 'https://ffmpeg.org and https://www.gyan.dev/ffmpeg/builds/ (source code for this build is available there)' },
+  { name: 'ffprobe-static', use: 'ffprobe, reads media details, run as a separate program', licence: 'MIT (the ffprobe program itself is LGPL/GPL, see ffmpeg.org)', source: 'https://github.com/joshwnj/ffprobe-static' }
+]
+
+/** The packages above are matched to package.json names by this map (grouped entries list both). */
+export const NOTICE_PACKAGES: Record<string, string> = {
+  electron: 'Electron',
+  react: 'React and React DOM',
+  'react-dom': 'React and React DOM',
+  immer: 'immer',
+  'electron-updater': 'electron-updater',
+  'hash-wasm': 'hash-wasm',
+  sharp: 'sharp',
+  'heic-decode': 'heic-decode',
+  'ffmpeg-static': 'ffmpeg-static',
+  'ffprobe-static': 'ffprobe-static'
+}

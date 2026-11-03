@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BLOCKER_TEXT, type InstallBlocker, type UpdatesView } from '../../../shared/updates'
+import { NOTICES } from '../../../shared/notices'
 
 interface Props {
   onClose: () => void
@@ -185,6 +186,20 @@ export function UpdatesDialog({ onClose, hasUnsaved }: Props): React.JSX.Element
               <input type="checkbox" checked={v.auto} onChange={(e) => void window.api.updates.setAuto(e.target.checked).then(setV)} />
               Check for updates automatically
             </label>
+            <details data-testid="updates-notices">
+              <summary>Licences and third-party software</summary>
+              <p className="hint">
+                Montage Maker is built on the open-source software below. It runs FFmpeg as a separate program; FFmpeg’s source code and
+                licence text are available from the addresses given.
+              </p>
+              <ul className="hint">
+                {NOTICES.map((n) => (
+                  <li key={n.name}>
+                    <strong>{n.name}</strong>: {n.use}. Licence: {n.licence}. {n.source}
+                  </li>
+                ))}
+              </ul>
+            </details>
             <p className="hint">
               Checks read the public release page on GitHub. Nothing about your projects, Library or keys is sent. Downloads come over HTTPS
               from that release page, and the app checks each file against the checksum (sha512) published with the release; a file that
