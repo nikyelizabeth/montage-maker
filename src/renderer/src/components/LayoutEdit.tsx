@@ -55,6 +55,8 @@ export function useLayoutEdit(p: Project, frame: number) {
   const [sel, setSel] = useState<number | null>(null)
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
   const [note, setNote] = useState<string | null>(null)
+  /** The rectangle of the panel being dragged (live size readout). */
+  const [live, setLive] = useState<PxRect | null>(null)
   const layer = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [W, H] = p.render.resolution.split('x').map(Number)
@@ -69,7 +71,7 @@ export function useLayoutEdit(p: Project, frame: number) {
   }
 
   /** Opens the mode for a scene (or the one at the playhead), or says why it can't. */
-  const start = (id: string | null): boolean => {
+  const start = (id: string | null, cell?: number): boolean => {
     const eng = activePreview()
     if (eng?.getState().playing) eng.pause()
     const at = scenesAt(p.arrangement, fps, nowFrame())
@@ -83,7 +85,7 @@ export function useLayoutEdit(p: Project, frame: number) {
       return false
     }
     setNote(null)
-    setSel(null)
+    setSel(cell !== undefined && cell >= 0 && cell < target.panels.length ? cell : null)
     setSceneId(target.id)
     requestAnimationFrame(() => layer.current?.focus({ preventScroll: true }))
     return true
@@ -104,7 +106,7 @@ export function useLayoutEdit(p: Project, frame: number) {
   useEffect(() => {
     if (!req || req.n === seen.current) return
     seen.current = req.n
-    start(req.sceneId)
+    start(req.sceneId, req.cell)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [req])
 
@@ -155,6 +157,7 @@ export function useLayoutEdit(p: Project, frame: number) {
     const res = dragPanel(d.start, d.i, d.edges, (e.clientX - d.x0) * o.kx, (e.clientY - d.y0) * o.ky, { W, H, snap: !e.altKey, tol: SNAP_PX * o.kx }, n)
     setGuides((g) => (g.x.join() === res.guides.x.join() && g.y.join() === res.guides.y.join() ? g : res.guides))
     const r = res.rect
+    setLive(r)
     if (r.x === d.last.x && r.y === d.last.y && r.w === d.last.w && r.h === d.last.h) return
     d.last = r
     const resize = d.edges.l || d.edges.r || d.edges.t || d.edges.b
@@ -165,6 +168,7 @@ export function useLayoutEdit(p: Project, frame: number) {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
+    setLive(null)
     setGuides({ x: [], y: [] })
     // Dragged back to where it started: no step at all.
     const s = d.start[d.i]
@@ -179,6 +183,7 @@ export function useLayoutEdit(p: Project, frame: number) {
       const d = drag.current
       if (d) {
         drag.current = null
+        setLive(null)
         setGuides({ x: [], y: [] })
         cancelStep(d.key)
       } else finish()
@@ -236,6 +241,11 @@ export function useLayoutEdit(p: Project, frame: number) {
           title={`Panel ${scene.panels[i].index + 1}: drag to move${sel === i ? ', drag an edge or corner to resize' : ' (click to show its resize handles)'}`}
         >
           {(sel === i || n <= NUMBERED) && <span className="layout-box-no">{scene.panels[i].index + 1}</span>}
+          {sel === i && live && drag.current && (
+            <span className="layout-size" aria-hidden>
+              {live.w.toLocaleString()} × {live.h.toLocaleString()}
+            </span>
+          )}
           {sel === i && HANDLES.map((h) => <span key={h.id} className={`layout-handle ${h.id}`} data-edge={h.id} aria-hidden title={`Drag the ${h.label} to resize`} />)}
         </div>
       ))}

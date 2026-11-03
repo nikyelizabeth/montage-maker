@@ -344,6 +344,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           onPoint={panels.onPoint}
           onKey={panels.onKey}
           onDoublePoint={panels.onDoublePoint}
+          onContext={panels.onContext}
           adding={adding}
           onDraw={(a, b) => {
             setAdding(false)

@@ -24,6 +24,8 @@ import { rawRects } from '../../../shared/montage/layoutEdit'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
 import { addPanelToScene } from '../store/panelStructure'
 import { AddPanelButton } from './AddPanelButton'
+import { usePanelMenu } from './PanelMenu'
+import { usePanelUiRequest } from '../store/panelMenu'
 import { useLayoutEdit } from './LayoutEdit'
 import { PanelVisibility } from './PanelVisibility'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
@@ -246,8 +248,12 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const pendingOpen = useRef<{ scene: string; index: number } | null>(null)
   const [openTick, setOpenTick] = useState(0)
   const [drawNote, setDrawNote] = useState<string | null>(null)
-  const openNew = (r: { scene: string; index: number }): void => {
+  /** The right-click menu of a panel (also reachable with Shift+F10 / the menu key). */
+  const panelMenu = usePanelMenu(true)
+  const pendingReplace = useRef(false)
+  const openNew = (r: { scene: string; index: number }, replace = false): void => {
     pendingOpen.current = { scene: r.scene, index: r.index }
+    pendingReplace.current = replace
     setOpenTick((t) => t + 1)
   }
   useEffect(() => {
@@ -259,8 +265,37 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     if (cell < 0) return
     pendingOpen.current = null
     openCell(si, cell)
+    if (pendingReplace.current) setReplacing(true)
+    pendingReplace.current = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p, openTick])
+  // Asks from the panel menu (Preview or Timeline): show the panel's card, with the media list open or not, or add files.
+  const uiReq = usePanelUiRequest()
+  const seenUi = useRef(uiReq?.n ?? 0)
+  useEffect(() => {
+    if (!uiReq || uiReq.n === seenUi.current) return
+    seenUi.current = uiReq.n
+    if (uiReq.kind === 'addFiles') actions.onAddToPanel?.(uiReq.index)
+    else if (uiReq.kind === 'replace' || uiReq.kind === 'card') openNew({ scene: uiReq.scene, index: uiReq.index }, uiReq.kind === 'replace')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uiReq])
+  /** A right-click (or the menu key) on the picture at (fx, fy), 0..1: selects the panel there and opens its menu. */
+  const onContext = (fx: number, fy: number, at: { x: number; y: number }): void => {
+    const a = effectiveArrangement(p)
+    let hit: PanelHit | undefined
+    if (fx < 0) {
+      // The menu key: the selected panel (else the first one at the playhead).
+      const cur = currentCell() ?? (scenesAt(a, fps, F)[0] ? { sceneIndex: scenesAt(a, fps, F)[0].index, cell: 0 } : null)
+      const sc = cur && a.scenes[cur.sceneIndex]
+      const rect = sc && panelRects(sc.layout, W, H, gutter)[cur.cell]
+      if (!cur || !sc || !rect) return
+      hit = hitPanels(a, fps, W, H, gutter, F, rect.x + rect.w / 2, rect.y + rect.h / 2)[0]
+    } else hit = hitPanels(a, fps, W, H, gutter, F, fx * W, fy * H)[0]
+    if (!hit) return
+    openCell(hit.sceneIndex, hit.cell)
+    const clip = hit.clips[Math.max(0, hit.active)]
+    panelMenu.open(at, { sceneId: hit.scene.id, panelId: hit.panel.id, clipKey: clip?.key ?? null, beforeGo: actions.onLeaveFocus })
+  }
 
   /** The scene under the playhead (the engine's clock while playing), or undefined. */
   const sceneNow = (): Project['arrangement']['scenes'][number] | undefined => {
@@ -434,6 +469,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         </div>
       )}
       {layoutEdit.view}
+      {panelMenu.view}
       {drawNote && (
         <div className="preview-badge" role="status" onPointerDown={() => setDrawNote(null)}>
           {drawNote}
@@ -717,5 +753,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active, sceneNow, openNew, drawRects, drawDone, setDrawNote }
+  return { onPoint, onDoublePoint, onContext, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active, sceneNow, openNew, drawRects, drawDone, setDrawNote }
 }

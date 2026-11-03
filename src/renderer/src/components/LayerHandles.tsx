@@ -25,6 +25,8 @@ interface Props {
   onKey: (e: React.KeyboardEvent) => void
   /** A double-click on the picture at (fx, fy) with no text or overlay over that point (framing mode). */
   onDoublePoint?: (fx: number, fy: number) => void
+  /** A right-click at (fx, fy) 0..1 of the picture, or the menu key (-1, -1: the selected panel); `at` is where the menu goes (window pixels). */
+  onContext?: (fx: number, fy: number, at: { x: number; y: number }) => void
   /** "Add text" mode: the next click or drag on the picture makes a text instead of selecting. */
   adding?: boolean
   /** A click (b null) or drag from a to b in add-text mode, points 0..1 of the picture. */
@@ -84,7 +86,7 @@ const PANEL_SNAP_PX = 8
  * first, as they're drawn on top) to select one of them or the clip underneath. Starting a move
  * or resize pauses playback on the current frame. Optional title- and action-safe guides.
  */
-export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, adding = false, onDraw, onAddingEnd, panelDraw, children }: Props): React.JSX.Element | null {
+export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, onContext, adding = false, onDraw, onAddingEnd, panelDraw, children }: Props): React.JSX.Element | null {
   const sel = useLayerSelection()
   const safe = useSafeAreas()
   const root = useRef<HTMLDivElement>(null)
@@ -551,7 +553,17 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
       onPointerCancel={drawEnd}
       onKeyDown={key}
       onDoubleClick={doubleAt}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (adding || panelDraw || editRef.current || !onContext) return
+        // A right-click: the panel under the pointer. The menu key / Shift+F10 (not button 2): the selected panel (-1).
+        const f = e.button === 2 ? fracAt(e.clientX, e.clientY) : { fx: -1, fy: -1 }
+        const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : (() => {
+          const r = root.current?.getBoundingClientRect()
+          return { x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + (r?.height ?? 0) / 2 }
+        })()
+        if (f) onContext(f.fx, f.fy, at)
+      }}
     >
       {safe && (
         <>

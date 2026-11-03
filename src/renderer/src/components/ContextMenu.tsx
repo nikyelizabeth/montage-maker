@@ -64,15 +64,48 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
         e.preventDefault()
       }}
     >
+      <MenuRows items={items} onClose={onClose} depth={0} />
+    </div>
+  )
+}
+
+/** The rows of a menu; an item with `items` is a group that opens inline (indented) when chosen, closed at first. */
+function MenuRows({ items, onClose, depth }: { items: MenuItem[]; onClose: () => void; depth: number }): React.JSX.Element {
+  const [open, setOpen] = useState<number | null>(null)
+  return (
+    <>
       {items.map((it, i) =>
         it.separator ? (
           <div key={i} className="menu-sep" role="separator" />
+        ) : it.items ? (
+          <div key={i} role="none">
+            <button
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={open === i}
+              disabled={it.disabled}
+              title={it.title}
+              style={depth ? { paddingLeft: 12 + depth * 14 } : undefined}
+              onClick={() => setOpen(open === i ? null : i)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' && open !== i) setOpen(i)
+                else if (e.key === 'ArrowLeft' && open === i) setOpen(null)
+                else return
+                e.preventDefault()
+              }}
+            >
+              <span className="menu-label">{it.label}</span>
+              <span className="menu-shortcut">{open === i ? '▾' : '▸'}</span>
+            </button>
+            {open === i && <MenuRows items={it.items} onClose={onClose} depth={depth + 1} />}
+          </div>
         ) : (
           <button
             key={i}
             role="menuitem"
             disabled={it.disabled}
             title={it.title}
+            style={depth ? { paddingLeft: 12 + depth * 14 } : undefined}
             onClick={() => {
               onClose()
               it.onSelect?.()
@@ -83,7 +116,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           </button>
         )
       )}
-    </div>
+    </>
   )
 }
 

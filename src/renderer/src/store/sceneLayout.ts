@@ -58,12 +58,13 @@ export function resetSceneLayout(sceneId: string): boolean {
 // ---- Asking the preview to open layout editing (from the Layout section) ----
 
 /** A request to edit a scene's layout in the preview: a scene id, or null for the scene at the playhead. */
-let request: { sceneId: string | null; n: number } | null = null
+let request: { sceneId: string | null; cell?: number; n: number } | null = null
 let asked = 0
 const listeners = new Set<() => void>()
 
-export function requestLayoutEdit(sceneId: string | null = null): void {
-  request = { sceneId, n: ++asked }
+/** `cell`: the panel (cell position in the scene) that starts out selected, with its resize handles showing. */
+export function requestLayoutEdit(sceneId: string | null = null, cell?: number): void {
+  request = { sceneId, ...(cell !== undefined ? { cell } : {}), n: ++asked }
   for (const l of listeners) l()
 }
 
@@ -73,6 +74,6 @@ const subscribe = (l: () => void): (() => void) => {
 }
 
 /** The latest request (a new object for each one). */
-export function useLayoutEditRequest(): { sceneId: string | null; n: number } | null {
+export function useLayoutEditRequest(): { sceneId: string | null; cell?: number; n: number } | null {
   return useSyncExternalStore(subscribe, () => request)
 }

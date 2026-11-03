@@ -41,6 +41,10 @@ import type { Layer } from '../../../shared/montage/model'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
+import { usePanelMenu } from './PanelMenu'
+import { sceneAt } from '../../../shared/montage/resolve'
+
+const sepItem: MenuItem = { separator: true, label: '' }
 import type { MenuItem } from './Menu'
 import { BG_INTERVAL, BLEND_MODES, layerBlend, layerOpacity, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
 import { layerList, layerName, MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
@@ -362,6 +366,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const matchPlace = usePopoverPlace<HTMLButtonElement, HTMLSpanElement>(matchOpen)
   const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const panelMenu = usePanelMenu(editable)
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -2787,6 +2792,32 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const row = inPanelsHdr(y) ? -1 : rowAt(y)
       const items: MenuItem[] = []
       const add = addPanelState
+      if (row >= 0) {
+        // The panel's own menu (the same as in the Preview) for the scene at the playhead; the montage-wide moves and removal go in its Arrange group.
+        const here = sceneAt(a, playhead.current)?.scene
+        const cell = here?.panels.find((q) => q.index === row)
+        if (here && cell) {
+          const up = moveButtonState(project, row, -1)
+          const down = moveButtonState(project, row, 1)
+          const rem = removeButtonState(project, row)
+          const clip = cell.clips.find((c) => playhead.current - here.start >= c.start && playhead.current - here.start < c.start + c.duration)
+          if (editable && clip) setSelection([refKey({ scene: here.id, panel: cell.id, clip: clip.id })], refKey({ scene: here.id, panel: cell.id, clip: clip.id }))
+          if (
+            panelMenu.open(at, {
+              sceneId: here.id,
+              panelId: cell.id,
+              clipKey: clip ? refKey({ scene: here.id, panel: cell.id, clip: clip.id }) : null,
+              arrange: [
+                sepItem,
+                { label: 'Move panel up (whole montage)', disabled: !editable || !up.enabled, title: up.title, onSelect: () => setPanelNote(movePanelNow(row, -1).message) },
+                { label: 'Move panel down (whole montage)', disabled: !editable || !down.enabled, title: down.title, onSelect: () => setPanelNote(movePanelNow(row, 1).message) },
+                { label: `Remove panel ${row + 1} from the montage…`, disabled: !editable || !rem.enabled, title: rem.title, onSelect: () => setRemoveAsk(row) }
+              ]
+            })
+          )
+            return
+        }
+      }
       items.push({ label: 'Add panel', disabled: !editable || !add.enabled, title: editable ? add.title : 'Editing is done in the main window', onSelect: addPanelFromTimeline })
       if (row >= 0) {
         const rem = removeButtonState(project, row)
@@ -2879,6 +2910,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     })
     if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
     if (editable && b.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => selectMatching('source') })
+    const clipRef = b.ref
+    if (clipRef) {
+      // The panel's menu (Add, Media, Look, Effects, Arrange, Rename, Delete), the same as in the Preview.
+      const cellNo = locate(raw, clipRef)?.panel.index
+      items.push(
+        { separator: true, label: '' },
+        { label: cellNo === undefined ? 'Panel menu…' : `Panel ${cellNo + 1} menu…`, onSelect: () => panelMenu.open(at, { sceneId: clipRef.scene, panelId: clipRef.panel, clipKey: b.key }) }
+      )
+    }
     setMenu({ ...at, items })
   }
 
@@ -3281,6 +3321,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         />
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {panelMenu.view}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
       {removeAsk !== null && (
         <ConfirmDialog
