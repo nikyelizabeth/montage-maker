@@ -1,6 +1,7 @@
 import type { BackgroundState } from '../shared/background'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
-import type { AssistantAskResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
+import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
+import type { AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -287,16 +288,25 @@ const api = {
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
   },
 
-  /** Assistant (AI plan L3, Ask mode). The renderer sends the question and its own project digest; main talks to the model. */
+  /** Assistant (one assistant, many chats). The renderer sends the question and its own project digest; main talks to the model. */
   assistant: {
     status: (): Promise<AssistantStatus> => ipcRenderer.invoke('assistant:status'),
-    ask: (question: string, digest?: string): Promise<AssistantAskResult> => ipcRenderer.invoke('assistant:ask', question, digest),
-    /** Suggest/Edit (L4a): the answer plus an optional batch, to be dry-run by the editor. `repair` sends codes of what failed. */
-    suggest: (question: string, digest?: string): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:suggest', question, digest),
+    /** The answer plus an optional batch, to be dry-run by the editor. `chatId` selects the earlier turns main sends along. `repair` sends codes of what failed. */
+    suggest: (chatId: string | null, question: string, digest?: string): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:suggest', chatId, question, digest),
     repair: (findings: unknown): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:repair', findings),
     finish: (): Promise<void> => ipcRenderer.invoke('assistant:finish'),
     cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
     clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
+  },
+  /** Assistant chats of this profile (stored in main, encrypted when encryption is on). */
+  chats: {
+    list: (query?: string): Promise<ChatSummary[]> => ipcRenderer.invoke('chats:list', query),
+    create: (project?: ChatProject): Promise<string | null> => ipcRenderer.invoke('chats:create', project),
+    open: (id: string): Promise<OpenChat | null> => ipcRenderer.invoke('chats:open', id),
+    rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('chats:rename', id, title),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('chats:remove', id),
+    append: (id: string, ex: ChatExchange): Promise<{ user: number; assistant: number } | null> => ipcRenderer.invoke('chats:append', id, ex),
+    setChange: (id: string, msgId: number, status: ChangeStatus): Promise<void> => ipcRenderer.invoke('chats:setChange', id, msgId, status)
   },
   /** Optional online assistant (L7). Every `ask` opens a confirmation in the main process showing the exact text; the key is write-only. */
   cloud: {

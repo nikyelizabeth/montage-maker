@@ -4713,14 +4713,59 @@ button.lib-place.locked:not(:disabled) {
   border-left: 1px solid var(--border);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35);
 }
-.assistant-modes {
+.assistant-chatbar {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   padding: 8px 12px 0;
 }
-.assistant-modes button.active {
-  background: var(--accent);
-  border-color: var(--accent);
+.assistant-chatbar .assistant-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.assistant-chatlist {
+  margin: 8px 12px 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+}
+.assistant-chatlist ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-chatlist li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 2px;
+}
+.assistant-chatlist li.active {
+  background: rgba(255, 255, 255, 0.07);
+}
+.assistant-chatlist li .open {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+.assistant-chatlist input[type='text'],
+.assistant-chatlist input[type='search'] {
+  width: 100%;
+  box-sizing: border-box;
 }
 .assistant-banner {
   margin: 8px 12px 0;

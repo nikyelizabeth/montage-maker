@@ -5,7 +5,6 @@
  * decided here, not by the model.
  */
 
-import type { AssistantMode } from '../ai'
 import { OPS, opByName } from '../oplayer/defs'
 import { operationSchema, parseBatch } from '../oplayer/plan'
 import type { Batch, Plan, Spec } from '../oplayer/types'
@@ -187,11 +186,11 @@ export async function runSuggestLoop(d: LoopDeps): Promise<LoopResult> {
 export const MAX_AUTO_OPS = 10
 
 /**
- * Edit mode applies a plan without a click only when it is valid, low risk, small, touches no destructive operation
- * and the person has Edit switched on. Everything else is shown for approval. Suggest mode never auto-applies.
+ * A plan is applied without a click only when the person switched on "Apply small, safe changes automatically"
+ * (off by default) AND it is valid, low risk, small and touches no destructive operation. Everything else waits for Approve.
  */
-export function mayAutoApply(plan: Plan, batch: Batch, mode: AssistantMode): boolean {
-  if (mode !== 'edit' || !plan.ok || plan.risk !== 'safe') return false
+export function mayAutoApply(plan: Plan, batch: Batch, autoApply: boolean): boolean {
+  if (autoApply !== true || !plan.ok || plan.risk !== 'safe') return false
   if (batch.ops.length > MAX_AUTO_OPS) return false
   return !batch.ops.some((o) => isDestructiveOp(o.op))
 }

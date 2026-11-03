@@ -288,6 +288,8 @@ import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../shared/ai'
 import { Assistant } from './ai/assistant'
+import { ChatStore, fileIo } from './ai/chatStore'
+import { contextFor, visibleMessages } from '../shared/assistant/chats'
 import { CloudClient, removeCloudKey, saveCloudKey } from './ai/cloud'
 import { CLOUD_DIALOG_MAX, NEUTRAL_CLOUD_STATUS } from '../shared/assistant/cloud'
 import { MAX_DIGEST_CHARS } from '../shared/assistant/digest'
@@ -660,7 +662,7 @@ const llama = new LlamaServer({
   onEvent: (kind) => logSecurityEvent(kind)
 })
 
-/** Assistant (plan L3, Ask mode): one conversation per process, in memory; ended by lock, decoy, "New chat" and quit. */
+/** Assistant (one assistant, many chats): the model thread lives in memory; ended by lock, decoy, "New chat" and quit. Chats are stored by `chats` below. */
 const assistant = new Assistant({
   endpoint: async () => {
     if (inDecoy() || isLocked() || !modelCapabilities().assistant) throw new Error('The assistant is not available.')
@@ -668,6 +670,15 @@ const assistant = new Assistant({
       throw new Error('The assistant could not start. Check that its model is installed.')
     })
   }
+})
+
+/**
+ * Assistant chats: encrypted file in this profile's data folder (see chatStore.ts). Guests and decoy sessions keep them
+ * in memory only; locked means unreadable (reads and writes throw, the handlers answer with a neutral failure).
+ */
+const chatFile = (): string => path.join(app.getPath('userData'), 'assistant-chats.bin')
+const chats = new ChatStore({
+  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKey, encrypted: isEncrypted }))
 })
 
 /** Optional online assistant (plan L7): off by default, own key, exact text shown and confirmed for every request, never protected text. */
@@ -710,6 +721,7 @@ async function assistantStatus(): Promise<AssistantStatus> {
 function stopAiForLock(): void {
   models.cancelAll()
   assistant.clear()
+  chats.reset()
   cloud.cancel()
   void llama.stop()
   void embedService.stop()
@@ -1363,20 +1375,49 @@ function registerIpc(): void {
   handle('ops:auditList', () => auditList())
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
-  handle('assistant:ask', async (_e, question: unknown, digest: unknown) => {
+  // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
+  // (or the person's own "apply small, safe changes automatically" setting does, in the window, for safe plans only).
+  // Earlier turns come from this chat in main's own store, never from the window.
+  handle('assistant:suggest', async (_e, chatId: unknown, question: unknown, digest: unknown) => {
     if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
     const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
-    return assistant.ask(typeof question === 'string' ? question : '', { digest: d })
+    let history: { role: 'user' | 'assistant'; content: string }[] = []
+    try {
+      const chat = chatId ? await chats.get(chatId) : null
+      if (chat) history = contextFor(chat, await aiAllowsProtected())
+    } catch {
+      /* chats locked: answer without earlier turns */
+    }
+    return assistant.suggest(typeof question === 'string' ? question : '', { digest: d, history })
   })
-  // Suggest / Edit (L4a): the model proposes, the editor dry-runs; a rejected batch returns through `repair` with codes only.
-  // The mode is the profile's own setting, read here: the window cannot ask for more than the person switched on.
-  handle('assistant:suggest', async (_e, question: unknown, digest: unknown) => {
-    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
-    const mode = (await ensureSettings())?.ai?.mode
-    if (mode !== 'suggest' && mode !== 'edit') return { ok: false, code: 'unavailable', message: 'Switch the assistant to Suggest or Edit first.' }
-    const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
-    return assistant.suggest(typeof question === 'string' ? question : '', { digest: d }, mode)
-  })
+  // Chats (this profile's data folder; encrypted when encryption is on). Neutral failures while locked or in a decoy.
+  const chatsOk = (): boolean => !inDecoy() && !isLocked() && modelCapabilities().assistant
+  const chatGuard = <T>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
+    if (!chatsOk()) return fallback
+    try {
+      return await fn()
+    } catch {
+      return fallback
+    }
+  }
+  handle('chats:list', (_e, query: unknown) => chatGuard([], () => chats.list(typeof query === 'string' ? query : ''))())
+  handle('chats:create', (_e, project: unknown) => chatGuard<string | null>(null, () => chats.create(project))())
+  handle('chats:open', (_e, id: unknown) =>
+    chatGuard<unknown>(null, async () => {
+      const c = await chats.get(id)
+      return c ? { id: c.id, title: c.title, project: c.project ?? null, messages: visibleMessages(c, await aiAllowsProtected()) } : null
+    })()
+  )
+  handle('chats:rename', (_e, id: unknown, title: unknown) => chatGuard<void>(undefined, () => chats.rename(id, title))())
+  handle('chats:remove', (_e, id: unknown) => chatGuard<void>(undefined, () => chats.remove(id))())
+  handle('chats:append', (_e, id: unknown, ex: unknown) =>
+    chatGuard<unknown>(null, async () => {
+      if (!ex || typeof ex !== 'object') return null
+      const x = ex as Record<string, unknown>
+      return chats.append(id, { user: String(x.user ?? ''), assistant: String(x.assistant ?? ''), change: x.change, project: x.project, prot: await aiAllowsProtected() })
+    })()
+  )
+  handle('chats:setChange', (_e, id: unknown, msgId: unknown, status: unknown) => chatGuard<void>(undefined, () => chats.setChange(id, msgId, status))())
   handle('assistant:repair', async (_e, findings: unknown) => {
     if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
     return assistant.repair(findings)

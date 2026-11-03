@@ -1,32 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AssistantMode, AssistantStatus } from '../../../shared/ai'
+import type { AssistantStatus } from '../../../shared/ai'
 import { opByName } from '../../../shared/oplayer/defs'
 import type { CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
-import { approveChange, clearChat, confirmEdit, isEditConfirmed, rejectChange, sendCloudQuestion, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage } from '../store/assistant'
+import { approveChange, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
 interface Props {
   /** Latest status from main (the App keeps it); null while unknown or locked. */
   status: AssistantStatus | null
-  /** The profile's chosen mode (settings `ai.mode`); the App saves a change at once, because main reads it for each request. */
-  mode: AssistantMode
-  onMode: (m: AssistantMode) => void
+  /** "Apply small, safe changes automatically" (settings `ai.autoApply`, off by default). */
+  autoApply: boolean
+  onAutoApply: (on: boolean) => void
   onStatus: () => void
   onClose: () => void
 }
 
-const MODES: { id: AssistantMode; label: string; title: string }[] = [
-  { id: 'ask', label: 'Ask', title: 'The assistant answers questions. It changes nothing.' },
-  { id: 'suggest', label: 'Suggest', title: 'The assistant proposes changes. Nothing happens until you approve.' },
-  { id: 'edit', label: 'Edit', title: 'Like Suggest, but small low-risk changes are applied for you (you can undo them).' }
-]
+const STATUS_TEXT = { applied: 'Applied', rejected: 'Rejected', undone: 'Undone', failed: 'Failed', pending: '', expired: 'Not applied' } as const
 
-const STATUS_TEXT = { applied: 'Applied', rejected: 'Rejected', undone: 'Undone', failed: 'Failed', pending: '' } as const
+/** A change from an earlier session: what it was and how it ended, without buttons. */
+function StoredCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
+  const c = m.stored
+  if (!c) return null
+  return (
+    <div className="assistant-change" data-testid="assistant-change-stored" data-status={c.status}>
+      <div className="assistant-change-head">
+        <strong>{c.label}</strong>
+        <span className="assistant-change-status">{c.auto && c.status === 'applied' ? 'Applied automatically' : STATUS_TEXT[c.status]}</span>
+      </div>
+      <ul className="assistant-ops">
+        {c.notes.map((n, i) => (
+          <li key={i}>{n}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
   const c = m.change
-  if (!c) return null
+  if (!c) return <StoredCard m={m} />
   const { proposal: p } = c
   const pending = c.status === 'pending'
   const riskOf = (opName: string, args: Record<string, unknown>): 'safe' | 'review' => opByName(opName)?.risk(args) ?? 'review'
@@ -82,14 +95,94 @@ function ChangeCard({ m }: { m: ChatMessage }): React.JSX.Element | null {
   )
 }
 
-/** Assistant dock (AI plan L3, L4b): Ask answers; Suggest and Edit show proposed changes to approve. Everything is decided in main. */
-export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onClose }: Props): React.JSX.Element {
-  const { messages, busy } = useAssistantChat()
-  // A saved Edit choice is not honoured until it was confirmed in this session (D11): until then the panel acts as Suggest.
-  const mode: AssistantMode = savedMode === 'edit' && !isEditConfirmed() ? 'suggest' : savedMode
+const when = (t: number): string => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+/** The chat list: search by title, open, rename, delete (with a confirm). */
+function ChatList({ onPicked }: { onPicked: () => void }): React.JSX.Element {
+  const { chats, activeId, query, busy } = useAssistantChat()
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null)
+  const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  return (
+    <div className="assistant-chatlist" data-testid="assistant-chatlist">
+      <input type="search" value={query} placeholder="Search chats by title" aria-label="Search chats" onChange={(e) => void refreshChats(e.target.value)} />
+      {chats.length === 0 && <p className="assistant-note">{query ? 'No chat has that title.' : 'No saved chats yet. They appear here after your first message.'}</p>}
+      <ul>
+        {chats.map((c) => (
+          <li key={c.id} className={c.id === activeId ? 'active' : ''} data-testid="assistant-chat-item">
+            {renaming?.id === c.id ? (
+              <>
+                <input
+                  type="text"
+                  autoFocus
+                  value={renaming.text}
+                  maxLength={60}
+                  aria-label="Chat title"
+                  onChange={(e) => setRenaming({ id: c.id, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && renaming.text.trim()) {
+                      void renameChat(c.id, renaming.text)
+                      setRenaming(null)
+                    } else if (e.key === 'Escape') setRenaming(null)
+                  }}
+                />
+                <button
+                  disabled={!renaming.text.trim()}
+                  onClick={() => {
+                    void renameChat(c.id, renaming.text)
+                    setRenaming(null)
+                  }}
+                >
+                  Save
+                </button>
+              </>
+            ) : confirmDel === c.id ? (
+              <>
+                <span style={{ flex: 1 }}>Delete “{c.title}”?</span>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    setConfirmDel(null)
+                    void deleteChat(c.id)
+                  }}
+                >
+                  Delete
+                </button>
+                <button onClick={() => setConfirmDel(null)}>Keep</button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="open"
+                  disabled={busy}
+                  title={c.project ? `About: ${c.project.name}` : undefined}
+                  onClick={() => {
+                    void openChat(c.id)
+                    onPicked()
+                  }}
+                >
+                  {c.title} <span className="hint">· {when(c.updated)}</span>
+                </button>
+                <button aria-label={`Rename ${c.title}`} title="Rename" onClick={() => setRenaming({ id: c.id, text: c.title })}>
+                  ✎
+                </button>
+                <button aria-label={`Delete ${c.title}`} title="Delete" onClick={() => setConfirmDel(c.id)}>
+                  🗑
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Assistant dock: one conversation, many chats. The assistant answers and, when asked for a change, shows a change card to approve. Everything is decided in main. */
+export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClose }: Props): React.JSX.Element {
+  const { messages, busy, chats, activeId, activeProject } = useAssistantChat()
   const [text, setText] = useState('')
   const [showModel, setShowModel] = useState(false)
-  const [askEdit, setAskEdit] = useState(false)
+  const [showList, setShowList] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   // Online assistant (L7b): offered only when it is switched on in Preferences and a key is saved.
   const [cloud, setCloud] = useState<CloudStatus | null>(null)
@@ -118,38 +211,47 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
   const submit = (): void => {
     if (!text.trim() || busy || !inputOk) return
     if (useOnline) void sendCloudQuestion(text)
-    else void sendQuestion(text, status, mode)
+    else void sendQuestion(text, status, autoApply)
     setText('')
   }
-  const pick = (id: AssistantMode): void => {
-    if (id === 'edit' && !isEditConfirmed()) {
-      setAskEdit(true)
-      return
-    }
-    setAskEdit(false)
-    onMode(id)
-  }
+  // The saved chats are read when the panel opens (and again after each message, by the store).
+  useEffect(() => {
+    void refreshChats('')
+  }, [])
+  const title = chats.find((c) => c.id === activeId)?.title ?? 'New chat'
+  const other = chatIsAboutOther(activeProject, currentProject())
 
   return (
     <aside className="assistant-panel" role="complementary" aria-label="Assistant" data-testid="assistant-panel">
       <div className="tutorial-head">
         <h2>Assistant</h2>
         <span className="spacer" />
-        {messages.length > 0 && (
-          <button onClick={clearChat} title="Forget this conversation">
-            New chat
-          </button>
-        )}
+        <button onClick={() => { newChat(); setShowList(false) }} disabled={busy} title="Start a new chat (the current one stays in the list)" data-testid="assistant-new-chat">
+          New chat
+        </button>
         <button onClick={onClose} aria-label="Close the assistant">
           ✕
         </button>
       </div>
-      <div className="assistant-modes" role="group" aria-label="Assistant mode">
-        {MODES.map((m) => (
-          <button key={m.id} className={m.id === mode ? 'active' : ''} aria-pressed={m.id === mode} disabled={busy} title={m.title} onClick={() => pick(m.id)}>
-            {m.label}
-          </button>
-        ))}
+      <div className="assistant-chatbar">
+        <span className="assistant-title" title={activeProject ? `About: ${activeProject.name}` : undefined} data-testid="assistant-chat-title">
+          {title}
+          {activeProject && <span className="hint"> · {activeProject.name}</span>}
+        </span>
+        <button aria-expanded={showList} onClick={() => setShowList((v) => !v)} data-testid="assistant-chats-toggle">
+          Chats ▾
+        </button>
+      </div>
+      {showList && <ChatList onPicked={() => setShowList(false)} />}
+      {other && activeProject && (
+        <div className="assistant-banner" role="status" data-testid="assistant-other-project">
+          This chat was about “{activeProject.name}”. The open project is different, so the assistant now sees the open project.
+        </div>
+      )}
+      <div className="assistant-autoapply">
+        <label className="inline" title="Small, low-risk changes are applied for you and can be undone. Removing or merging things always waits for your approval.">
+          <input type="checkbox" checked={autoApply} onChange={(e) => onAutoApply(e.target.checked)} data-testid="assistant-autoapply" /> Apply small, safe changes automatically
+        </label>
       </div>
       {canOnline && (
         <div className="assistant-online" data-testid="assistant-online">
@@ -157,22 +259,6 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
             <input type="checkbox" checked={useOnline} disabled={busy} onChange={(e) => setOnline(e.target.checked)} /> Ask online
           </label>
           {useOnline && <span className="hint"> Answers only; a dialog shows exactly what is sent. No media or protected text.</span>}
-        </div>
-      )}
-      {askEdit && (
-        <div className="assistant-banner" role="alertdialog" aria-label="Switch on Edit mode" data-testid="assistant-edit-confirm">
-          <p>In Edit mode the assistant applies small, low-risk changes by itself. Anything bigger still waits for your approval, and every change can be undone.</p>
-          <button
-            className="primary"
-            onClick={() => {
-              confirmEdit()
-              setAskEdit(false)
-              onMode('edit')
-            }}
-          >
-            Switch on Edit
-          </button>{' '}
-          <button onClick={() => setAskEdit(false)}>Cancel</button>
         </div>
       )}
       {state === 'ready' && status?.allowProtected && (
@@ -193,7 +279,9 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
           </div>
         )}
         {state === 'ready' && messages.length === 0 && (
-          <p className="assistant-note">Ask about your project (“How long is scene 2?”) or about how the app works. {mode === 'ask' ? 'In Ask mode nothing is changed.' : 'Describe a change (“make scene 1 longer”); you review it before it is applied.'}</p>
+          <p className="assistant-note" data-testid="assistant-empty">
+            Ask about your project (“How long is scene 2?”) or about how the app works, or describe a change (“make scene 1 longer”). A change shows up as a card you approve before anything happens. Your chats are kept in the list under Chats.
+          </p>
         )}
         {messages.map((m) => (
           <div key={m.id} className={`assistant-msg ${m.role}`}>
@@ -213,7 +301,7 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
           value={text}
           rows={2}
           maxLength={1000}
-          placeholder={useOnline ? 'Ask online…' : state !== 'ready' ? 'Not available' : mode === 'ask' ? 'Ask a question…' : 'Ask for a change…'}
+          placeholder={useOnline ? 'Ask online…' : state !== 'ready' ? 'Not available' : 'Ask a question or describe a change…'}
           disabled={!inputOk}
           aria-label="Question for the assistant"
           onChange={(e) => setText(e.target.value)}

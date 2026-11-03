@@ -58,8 +58,12 @@ test('capabilities: owner and administrator may, other profiles and the picker m
 
 test('a restricted profile cannot switch the features on', () => {
   const none = capabilitiesFor({ inProfile: true, isAdmin: false })
-  const r = effectiveAi({ assistant: true, allowProtected: true, cloud: { enabled: true }, mode: 'edit' }, 'smart', none)
-  assert.deepEqual(r, { ai: { assistant: false, allowProtected: false, cloud: { enabled: false }, mode: 'ask' }, level: 'basic' })
+  const r = effectiveAi({ assistant: true, allowProtected: true, cloud: { enabled: true }, mode: 'edit', autoApply: true }, 'smart', none)
+  assert.deepEqual(r, { ai: { assistant: false, allowProtected: false, cloud: { enabled: false }, mode: 'ask', autoApply: false }, level: 'basic' })
+  // automatic applying is a new explicit choice: the old Edit mode does not switch it on
+  assert.equal(normalizeAi({ assistant: true, mode: 'edit' })?.autoApply, undefined)
+  assert.equal(normalizeAi({ autoApply: true })?.autoApply, true)
+  assert.equal(normalizeAi({ autoApply: 'yes' }), undefined)
   const all = capabilitiesFor({ inProfile: false, isAdmin: true })
   assert.deepEqual(effectiveAi({ assistant: true, mode: 'edit' }, 'smart', all), { ai: { assistant: true, mode: 'edit' }, level: 'smart' })
   assert.equal(effectiveAi(undefined, 'off', none).level, 'off')

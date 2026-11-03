@@ -53,6 +53,7 @@ export function effectiveAi(ai: AiSettings | undefined, level: IndexLevel | unde
     next.allowProtected = false
     next.cloud = { enabled: false }
     next.mode = 'ask'
+    next.autoApply = false
   }
   return { ai: next, level: level === 'smart' && !caps.aiModels ? 'basic' : level }
 }

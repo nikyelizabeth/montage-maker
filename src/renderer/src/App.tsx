@@ -1931,10 +1931,9 @@ export default function App(): React.JSX.Element {
       )}
       {showAssistant && assistantStatus && <AssistantPanel
           status={assistantStatus}
-          mode={settings?.ai?.mode ?? 'ask'}
-          onMode={(mode) => {
-            patchSettings({ ai: { ...settingsRef.current?.ai, mode } })
-            // Main reads the mode from its own copy for each request, so save now, not after the usual delay.
+          autoApply={settings?.ai?.autoApply === true}
+          onAutoApply={(autoApply) => {
+            patchSettings({ ai: { ...settingsRef.current?.ai, autoApply } })
             window.clearTimeout(saveTimer.current)
             if (settingsRef.current) void window.api.setSettings(settingsRef.current).catch(() => {})
           }}

@@ -9,7 +9,10 @@ export interface AiSettings {
   /** Protected content visible to the assistant (off by default, plan 2.5). */
   allowProtected?: boolean
   cloud?: { enabled: boolean }
+  /** Older versions had Ask / Suggest / Edit; read but no longer used (there is one assistant). */
   mode?: AssistantMode
+  /** "Apply small, safe changes automatically" (off by default). Destructive changes always wait for a click. */
+  autoApply?: boolean
 }
 
 /**
@@ -43,6 +46,8 @@ export function normalizeAi(v: unknown): AiSettings | undefined {
   const cloud = o['cloud']
   if (cloud && typeof cloud === 'object' && typeof (cloud as Record<string, unknown>)['enabled'] === 'boolean') out.cloud = { enabled: (cloud as { enabled: boolean }).enabled }
   if (o['mode'] === 'ask' || o['mode'] === 'suggest' || o['mode'] === 'edit') out.mode = o['mode']
+  // The old Edit mode is NOT carried over: automatic applying is a new, explicit choice (off by default).
+  if (o['autoApply'] === true) out.autoApply = true
   return Object.keys(out).length ? out : undefined
 }
 

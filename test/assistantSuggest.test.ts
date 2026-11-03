@@ -55,19 +55,18 @@ async function fakeServer(): Promise<{ url: string; requests: { body: Record<str
 /** The renderer's loop (store/assistant.ts) wired straight to an Assistant. */
 const loopOver = (a: Assistant, p: Project, q: string, digest?: string) =>
   runSuggestLoop({
-    first: () => a.suggest(q, { digest }, 'suggest'),
+    first: () => a.suggest(q, { digest }),
     repair: (f) => a.repair(f),
     plan: (b) => plan(p, b)
   })
 
 // ---- pure pieces ----
 
-test('mode prompt lists every operation with typed arguments and keeps the data fence rule', () => {
-  const s = systemPrompt('suggest')
+test('the one prompt lists every operation with typed arguments, keeps the data fence rule and has no modes', () => {
+  const s = systemPrompt()
   for (const o of OPS) assert.ok(s.includes(`- ${o.name}(`), o.name)
-  assert.ok(s.includes('SUGGEST mode') && s.includes('<<<DATA'))
-  assert.ok(systemPrompt('edit').includes('EDIT mode'))
-  assert.ok(systemPrompt().includes('ASK mode'))
+  assert.ok(s.includes('<<<DATA') && s.includes('Questions get an answer and no batch'))
+  assert.ok(!/ASK mode|SUGGEST mode|EDIT mode/i.test(s))
 })
 
 test('reply parsing: exact keys, batch checked by parseBatch, label cleaned', () => {
@@ -99,22 +98,22 @@ test('subsetBatch keeps ticked operations in order and returns null for none', (
   assert.equal(b.ops.length, 3)
 })
 
-test('Edit auto-applies only small, safe, destructive-free, valid plans; Suggest and Ask never', () => {
+test('auto-apply only when switched on, and only for small, safe, destructive-free, valid plans', () => {
   const p = project()
   const pl = plan(p, good)
   assert.equal(pl.ok && pl.risk, 'safe')
-  assert.equal(mayAutoApply(pl, good, 'edit'), true)
-  assert.equal(mayAutoApply(pl, good, 'suggest'), false)
-  assert.equal(mayAutoApply(pl, good, 'ask'), false)
+  assert.equal(mayAutoApply(pl, good, true), true)
+  assert.equal(mayAutoApply(pl, good, false), false, 'off by default')
+  assert.equal(mayAutoApply(pl, good, undefined as unknown as boolean), false)
   const many: Batch = { ...good, ops: Array.from({ length: MAX_AUTO_OPS + 1 }, (_, i) => ({ id: `${i}`, op: 'audio.setGain', args: { id: 't1', gain: -3 } })) }
-  assert.equal(mayAutoApply(plan(p, many), many, 'edit'), false)
+  assert.equal(mayAutoApply(plan(p, many), many, true), false)
   const failing = plan(p, { ...good, ops: [{ id: '1', op: 'audio.setGain', args: { id: 'zz', gain: 1 } }] })
-  assert.equal(mayAutoApply(failing, good, 'edit'), false)
+  assert.equal(mayAutoApply(failing, good, true), false)
   for (const n of ['clip.remove', 'scene.remove', 'panel.remove', 'text.remove', 'media.mergeDuplicates', 'library.removeTags']) assert.equal(isDestructiveOp(n), true, n)
   for (const n of ['audio.setGain', 'scene.setLength', 'library.addTags', 'library.moveAssets']) assert.equal(isDestructiveOp(n), false, n)
   // a destructive op always goes to the person, even when its plan is "safe"
   const rm: Batch = { v: 1, label: 'x', ops: [{ id: '1', op: 'text.remove', args: { id: 'x' } }] }
-  assert.equal(mayAutoApply({ ...pl, risk: 'safe' }, rm, 'edit'), false)
+  assert.equal(mayAutoApply({ ...pl, risk: 'safe' }, rm, true), false)
 })
 
 test('every operation declares destructive; the flag matches the known set; unknown names count as destructive', () => {
@@ -199,11 +198,10 @@ test('loop: unreadable replies get the same two chances, then a clean error', as
   }
 })
 
-test('suggest refuses Ask mode, empty questions and a missing thread', async () => {
+test('suggest refuses empty questions and a missing thread', async () => {
   const a = new Assistant({ endpoint: async () => Promise.reject(new Error('Not installed.')) })
-  assert.equal((await a.suggest('hi', {}, 'ask' as never)).ok, false)
-  assert.equal((await a.suggest('  ', {}, 'suggest')).ok, false)
-  const r = await a.suggest('hi', {}, 'suggest')
+  assert.equal((await a.suggest('  ', {})).ok, false)
+  const r = await a.suggest('hi', {})
   assert.deepEqual(r, { ok: false, code: 'unavailable', message: 'Not installed.' })
   assert.equal((await a.repair([])).ok, false)
 })

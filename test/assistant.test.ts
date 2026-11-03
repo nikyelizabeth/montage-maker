@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
-import { Assistant, MAX_ANSWER_CHARS, MAX_HISTORY_TURNS, MAX_QUESTION_CHARS, RATE_MAX, describeTools, parseAskReply, systemPrompt } from '../src/main/ai/assistant'
+import { Assistant, MAX_ANSWER_CHARS, MAX_HISTORY_TURNS, MAX_QUESTION_CHARS, RATE_MAX, askSystemPrompt, describeTools, parseAskReply, systemPrompt } from '../src/main/ai/assistant'
 import { FENCE_CLOSE, FENCE_OPEN, buildProjectDigest, cleanUntrusted } from '../src/shared/assistant/digest'
 import { helpContext, rankHelp } from '../src/shared/assistant/helpRetrieval'
 import { OPS } from '../src/shared/oplayer/defs'
@@ -81,7 +81,8 @@ test('help retrieval: top 3 by keywords, any word counts, fenced', () => {
 test('tool description lists every operation with its argument names', () => {
   const t = describeTools()
   for (const o of OPS) assert.ok(t.includes(`- ${o.name}(`), o.name)
-  assert.ok(systemPrompt().includes('ASK mode'))
+  assert.ok(askSystemPrompt().includes('cannot change the project'))
+  assert.ok(systemPrompt().includes('Questions get an answer and no batch'))
 })
 
 // ---- reply parsing ----

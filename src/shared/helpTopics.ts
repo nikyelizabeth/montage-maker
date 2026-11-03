@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
 
 
 export interface HelpSection {
@@ -765,6 +765,39 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['library', 'protection']
+  },
+  {
+    id: 'assistant',
+    title: 'The assistant and its chats',
+    summary: 'One assistant that answers questions and proposes changes you approve, and how its chats are kept.',
+    keywords: ['assistant', 'chat', 'chats', 'ai', 'ask', 'question', 'change', 'approve', 'undo', 'new chat', 'rename chat', 'delete chat', 'automatically', 'safe changes', 'language model'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'One assistant',
+        text: [
+          'Open the assistant with the Assistant button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). The assistant decides for itself whether to answer or to answer and propose changes.',
+          'It runs on this computer with a language model you download once (Settings → Storage and cache…). It cannot open files or change anything by itself.'
+        ]
+      },
+      {
+        heading: 'Changes',
+        points: [
+          'A proposed change appears in the chat as a card that lists each step with a Low risk or Review badge. Untick steps you do not want, then choose Apply, or Reject. Nothing changes until you apply.',
+          'After applying, the card has Undo, which takes the whole change back in one step.',
+          '"Apply small, safe changes automatically" (off by default) applies small, low-risk changes without asking, with Undo on the card. Removing or merging things always waits for your approval.'
+        ]
+      },
+      {
+        heading: 'Chats',
+        points: [
+          'Chats lists your earlier chats, newest first. Search finds them by title. Each chat gets a title from its first message; rename it with the pencil, delete it with the bin (you are asked first). New chat starts a fresh one; the old one stays in the list.',
+          'A chat remembers which project it was about and says so when you open it with a different project open. The assistant always looks at the project that is open now.',
+          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to the assistant are hidden again when that is switched off.'
+        ]
+      }
+    ],
+    related: ['media-search', 'protection']
   },
   {
     id: 'troubleshooting',
