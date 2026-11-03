@@ -210,7 +210,9 @@ test('manifest validator', () => {
 
 test('shipped manifest is valid and fully pinned (release gate)', () => {
   assert.deepEqual(validateManifest(MODELS), [])
-  assert.deepEqual(unpinnedFiles(MODELS), [])
+  // Assistant files (plan L1a) are pinned by L1b; until then they are the only allowed exceptions. L1b empties this list.
+  const PENDING_PIN = ['llama-b6000-vulkan/llama-b6000-bin-win-vulkan-x64.zip', 'llama-b6000-cpu/llama-b6000-bin-win-cpu-x64.zip', 'qwen3-4b-instruct-2507-q4km/Qwen3-4B-Instruct-2507-Q4_K_M.gguf']
+  assert.deepEqual(unpinnedFiles(MODELS), PENDING_PIN)
 })
 
 test('runtime role: jsdelivr only for the exact package path, same host after redirects', () => {

@@ -280,6 +280,7 @@ import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
 import { CLIP_MODEL_ID, MODELS } from '../shared/models'
+import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
 import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type ModelsProgress } from '../shared/ai'
@@ -638,6 +639,18 @@ const models = new ModelManager({
     if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
   }
 })
+
+/** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
+const llama = new LlamaServer({
+  prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
+    const st = await models.status()
+    return pickVariant((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
+  }),
+  watchdog: (pid) => defaultWatchdog(pid),
+  blocked: () => inDecoy() || isLocked() || !modelCapabilities().aiModels,
+  onEvent: (kind) => logSecurityEvent(kind)
+})
+void llama // no channel reaches it before L2
 
 /** Index worker (plan E1): the embedding API for E2b/S1. Stopped on lock, decoy and quit; no channel reaches it yet. */
 const embedService = createEmbedService({
@@ -2123,6 +2136,7 @@ app.whenReady().then(async () => {
   setLockHooks({
     locking: (domains) => {
       models.cancelAll()
+      void llama.stop()
       void embedService.stop()
       embedder.dropQueries()
       suggester.clear()
@@ -2226,6 +2240,7 @@ function shutDown(): Promise<void> {
     sampling?.abort()
     closeTextWorker()
     await embedService.stop().catch(() => {})
+    await llama.stop().catch(() => {})
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()

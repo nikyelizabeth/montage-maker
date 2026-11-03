@@ -20,7 +20,32 @@ export interface ModelEntry {
   licence: string
   licenceUrl: string
   revision: string
+  /**
+   * `llm-runtime` only: the file names the zip may contain (flat, no folders). Extraction refuses anything else,
+   * so a zip that grows a file after the pin is not unpacked.
+   */
+  extract?: string[]
 }
+
+/** llama.cpp `llama-server` (MIT), plan L1a: a pinned release tag, two Windows builds, extracted to `<models>/llama/<id>/`. */
+export const LLAMA_TAG = 'b6000'
+export const LLAMA_SERVER_EXE = 'llama-server.exe'
+export type LlamaVariant = 'vulkan' | 'cpu'
+export const LLAMA_RUNTIME_IDS: Record<LlamaVariant, string> = { vulkan: `llama-${LLAMA_TAG}-vulkan`, cpu: `llama-${LLAMA_TAG}-cpu` }
+const llamaZip = (v: LlamaVariant): string => `llama-${LLAMA_TAG}-bin-win-${v}-x64.zip`
+/**
+ * Files a llama.cpp Windows zip may contain. UNVERIFIED GUESS from the project's release layout (no network in the
+ * planning run): L1b replaces it with the real file listing when it pins the zips.
+ */
+const LLAMA_COMMON_FILES = ['llama-server.exe', 'llama.dll', 'ggml.dll', 'ggml-base.dll', 'mtmd.dll', 'LICENSE', 'LICENSE-curl']
+const LLAMA_EXTRACT: Record<LlamaVariant, string[]> = {
+  vulkan: [...LLAMA_COMMON_FILES, 'ggml-vulkan.dll', 'ggml-cpu-haswell.dll', 'ggml-cpu-alderlake.dll'],
+  cpu: [...LLAMA_COMMON_FILES, 'ggml-cpu-haswell.dll', 'ggml-cpu-alderlake.dll']
+}
+
+/** Assistant language model (decision D10): Qwen3-4B-Instruct-2507 Q4_K_M, Apache-2.0. */
+export const LLM_MODEL_ID = 'qwen3-4b-instruct-2507-q4km'
+export const LLM_MODEL_FILE = 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf'
 
 /** onnxruntime-web WASM build (plan RT1, replaces N1): downloaded at run time, loaded only in the index utilityProcess. */
 export const ORT_RUNTIME_ID = 'ort-web-1.22.0'
@@ -70,6 +95,29 @@ export const MODELS: readonly ModelEntry[] = [
     licence: 'MIT',
     licenceUrl: `https://huggingface.co/${CLIP_REPO}/blob/${CLIP_COMMIT}/README.md`,
     revision: CLIP_COMMIT
+  },
+  // The three entries below are UNPINNED (size 0, empty hash): the downloader refuses them, the dialog says "not available
+  // in this build yet". L1b downloads them in the pin run (planning/app/pins/), copies size + hash + the real commit
+  // and zip listing in here, and removes them from PENDING_PIN in test/models.test.ts.
+  ...(['vulkan', 'cpu'] as const).map(
+    (v): ModelEntry => ({
+      id: LLAMA_RUNTIME_IDS[v],
+      role: 'llm-runtime',
+      files: [{ name: llamaZip(v), url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${llamaZip(v)}`, size: 0, sha256: '' }],
+      licence: 'MIT',
+      licenceUrl: 'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE',
+      revision: LLAMA_TAG,
+      extract: LLAMA_EXTRACT[v]
+    })
+  ),
+  {
+    id: LLM_MODEL_ID,
+    role: 'llm',
+    // `main` is a placeholder: L1b pins the 40-hex commit (isPinnableUrl refuses anything else in a pin run).
+    files: [{ name: LLM_MODEL_FILE, url: `https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507-GGUF/resolve/main/${LLM_MODEL_FILE}`, size: 0, sha256: '' }],
+    licence: 'Apache-2.0',
+    licenceUrl: 'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE',
+    revision: 'unpinned'
   }
 ]
 
@@ -132,6 +180,10 @@ export function validateManifest(entries: readonly ModelEntry[]): string[] {
     } catch {
       errs.push(`${at}: bad licenceUrl`)
     }
+    if (e?.extract !== undefined) {
+      if (e.role !== 'llm-runtime') errs.push(`${at}: extract list only for llm-runtime`)
+      else if (!Array.isArray(e.extract) || e.extract.length === 0 || !e.extract.every((n) => isSafeFileName(n) || /^LICENSE(-[a-z]+)?$/.test(n))) errs.push(`${at}: bad extract list`)
+    } else if (e?.role === 'llm-runtime') errs.push(`${at}: llm-runtime needs an extract list`)
     if (!Array.isArray(e?.files) || e.files.length === 0) {
       errs.push(`${at}: no files`)
       continue

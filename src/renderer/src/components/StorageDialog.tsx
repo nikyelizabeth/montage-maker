@@ -59,7 +59,7 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
 }
 
-function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearchModel: () => void }): React.JSX.Element {
+function LibraryStorage({ lib, onSearchModel, onAssistantModel }: { lib: LibrarySnapshot; onSearchModel: () => void; onAssistantModel: () => void }): React.JSX.Element {
   const c = { queued: 0, processing: 0, ready: 0, attention: 0 }
   for (const a of lib.assets) c[a.prep]++
   const policy = PREP_POLICIES.find((p) => p.id === lib.prep.policy)
@@ -93,6 +93,9 @@ function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearch
         </button>{' '}
         <button onClick={onSearchModel} title="Search by meaning needs a one-time model download">
           Search model…
+        </button>{' '}
+        <button onClick={onAssistantModel} title="The assistant needs a one-time download of a language model">
+          Assistant model…
         </button>
       </p>
       <p>
@@ -134,7 +137,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   const [busy, setBusy] = useState<StorageKind | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmBackups, setConfirmBackups] = useState(false)
-  const [showModel, setShowModel] = useState(false)
+  const [showModel, setShowModel] = useState<false | 'search' | 'assistant'>(false)
   const lib = useLibrary()
 
   const refresh = useCallback(() => void window.api.storage.info().then(setInfo), [])
@@ -190,8 +193,8 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
             </tbody>
           </table>
         )}
-        {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel(true)} />}
-        {showModel && <ModelDialog onClose={() => setShowModel(false)} />}
+        {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel('search')} onAssistantModel={() => setShowModel('assistant')} />}
+        {showModel && <ModelDialog kind={showModel} onClose={() => setShowModel(false)} />}
         {confirmBackups && (
           <div className="danger-box" role="alertdialog" aria-label="Delete backups">
             Delete all project backups? They are the only copies of projects as they were before this version converted them.
