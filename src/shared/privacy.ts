@@ -74,6 +74,18 @@ export function effectivePrivacy(f: PrivacyFile): PrivacyFile {
   return f.hidden ? { ...hiddenPrivacy(), hidden: true } : f
 }
 
+/**
+ * What the privacy page shows for an option: the stored value, except that "password instead of a PIN" and
+ * "encrypt the app's files" are only really on while the security state matches (a hidden profile whose lock
+ * was turned off still stores them as on; the page shows what is true).
+ */
+export function shownOption(f: PrivacyFile, key: PrivacyKey, state: { lockMode: 'off' | 'pin' | 'password'; encrypted: boolean }): boolean {
+  if (f[key] !== true) return false
+  if (key === 'passwordOnly') return state.lockMode === 'password'
+  if (key === 'encryptAppFiles') return state.encrypted
+  return true
+}
+
 /** The options a hidden profile may never turn off. */
 export const lockedOn = (f: PrivacyFile): boolean => f.hidden
 

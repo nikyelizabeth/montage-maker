@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
-import { PRIVACY_KEYS, PRIVACY_LABELS, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
+import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
 
 type Mode =
   | { k: 'list' }
@@ -264,7 +264,7 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
           <legend>Privacy options{hiddenNow ? ' (a hidden profile keeps all of them on)' : ''}</legend>
           {PRIVACY_KEYS.map((k) => (
             <label key={k} style={{ display: 'block' }} title={PRIVACY_LABELS[k].note}>
-              <input type="checkbox" checked={info?.options[k] === true} disabled={!info || hiddenNow} onChange={(e) => void setOpt(k, e.target.checked)} /> {PRIVACY_LABELS[k].title}
+              <input type="checkbox" checked={!!info && shownOption(info.options, k, info)} disabled={!info || hiddenNow} onChange={(e) => void setOpt(k, e.target.checked)} /> {PRIVACY_LABELS[k].title}
               <span className="hint"> — {PRIVACY_LABELS[k].note}</span>
             </label>
           ))}

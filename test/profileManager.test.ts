@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, writeFile, stat } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile, stat, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { ProfileRegistry } from '../src/main/profileRegistry'
@@ -75,6 +75,9 @@ test('create needs an admin with a lock; the limit hook only blocks creation', a
     if (!r.ok) return
     assert.match(path.basename(r.location), /^[0-9a-f]{16}$/)
     assert.equal(await exists(r.location), true)
+    // The new profile's own profile.json carries the name the admin gave (the first-run wizard prefills it).
+    const pj = JSON.parse(await readFile(path.join(r.location, 'profile.json'), 'utf8')) as { profile: { displayName: string } }
+    assert.equal(pj.profile.displayName, 'Sam')
     // A non-admin cannot create.
     assert.equal((await m.create(r.id, { displayName: 'Kim' }, true)).ok, false)
     assert.equal((await m.create(me, { displayName: '' }, true)).ok, false)

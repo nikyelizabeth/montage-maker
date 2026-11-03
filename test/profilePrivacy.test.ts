@@ -9,7 +9,7 @@ import { readPrivacy, dataPathsOk } from '../src/main/profilePrivacy'
 import { NO_MATCH, signInByName } from '../src/main/usernameSignIn'
 import { launchProfile, profileArgs, encodeHandoff, type HandoffMessage } from '../src/main/launcher'
 import { pickerHtml, userFormHtml, parsePickerUrl } from '../src/main/pickerPage'
-import { canBecomeHidden, changePrivacy, effectivePrivacy, hiddenPrivacy, listedNow, normalizePrivacy, securityRefusal, defaultPrivacy } from '../src/shared/privacy'
+import { canBecomeHidden, changePrivacy, effectivePrivacy, hiddenPrivacy, listedNow, normalizePrivacy, securityRefusal, shownOption, defaultPrivacy } from '../src/shared/privacy'
 
 const CHEAP = { alg: 'argon2id', v: 19, m: 64, t: 1, p: 1 } as const
 const DAY = 86_400_000
@@ -66,6 +66,14 @@ test('privacy options: hidden keeps all on, preconditions, security refusals', (
   assert.equal(securityRefusal({ ...cur, passwordOnly: true }, { kind: 'lock', mode: 'password' }), null)
   assert.ok(securityRefusal({ ...cur, encryptAppFiles: true }, { kind: 'encrypt', on: false }))
   assert.equal(securityRefusal(cur, { kind: 'encrypt', on: false }), null)
+  // The page shows what is true: a hidden profile whose lock is off does not show passwordOnly/encryptAppFiles as on.
+  assert.equal(shownOption(hid, 'passwordOnly', none), false)
+  assert.equal(shownOption(hid, 'encryptAppFiles', none), false)
+  assert.equal(shownOption(hid, 'passwordOnly', { lockMode: 'pin', encrypted: true }), false)
+  assert.equal(shownOption(hid, 'passwordOnly', { lockMode: 'password', encrypted: true }), true)
+  assert.equal(shownOption(hid, 'encryptAppFiles', { lockMode: 'password', encrypted: true }), true)
+  assert.equal(shownOption(hid, 'outputsOutOfNames', none), true)
+  assert.equal(shownOption({ ...defaultPrivacy(), hidden: false }, 'outputsOutOfNames', none), false)
 })
 
 test('hidden preconditions: profile 1 refused, password lock, encryption, data location', () => {

@@ -87,6 +87,8 @@ export class ProfileManager {
     const location = path.join(parent, id)
     try {
       await mkdir(location, { recursive: true })
+      // The new profile's own `profile.json` carries the name the admin gave, so its first-run wizard prefills it.
+      await writeFile(path.join(location, 'profile.json'), JSON.stringify({ version: 1, profile: { displayName: name, autoOpen: false } }, null, 2), 'utf8')
       const entry = await this.d.registry.addVisible({
         id, displayName: name, location,
         avatar: typeof input.avatar === 'string' && input.avatar ? input.avatar : undefined,
