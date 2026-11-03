@@ -100,6 +100,7 @@ import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileA
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
+import { ProfileManager } from './profileManager'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
@@ -767,6 +768,69 @@ function registerIpc(): void {
     await beginLinger()
     startPickerProcess()
     return { ok: true, lingering: true }
+  })
+  // Profile Manager (plan P8): profile role only; admin operations are confirmed with the actor's own credential first.
+  const manager = (): { m: ProfileManager; me: string } | null => {
+    const r = getRole()
+    if (r.kind !== 'profile') return null
+    return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
+  }
+  const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
+    if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
+    return (await verifyAuth(str(auth))) ? null : 'That PIN or password isn’t right.'
+  }
+  const noManager = { ok: false as const, error: 'Profiles are not set up.' }
+  handle('profiles:list', async () => {
+    const x = manager()
+    return x ? { available: true, rows: await x.m.list(x.me), hasLock: getSecurityState().mode !== 'off' } : { available: false, rows: [], hasLock: false }
+  })
+  handle('profiles:create', async (_e, input: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+    return x.m.create(x.me, { displayName: i['displayName'], username: i['username'], avatar: i['avatar'], parent: i['parent'] }, getSecurityState().mode !== 'off')
+  })
+  handle('profiles:rename', async (_e, id: unknown, name: unknown) => {
+    const x = manager()
+    return x ? x.m.rename(x.me, str(id), name) : noManager
+  })
+  handle('profiles:setAvatar', async (_e, id: unknown, avatar: unknown) => {
+    const x = manager()
+    return x ? x.m.setAvatar(x.me, str(id), typeof avatar === 'string' ? avatar : null) : noManager
+  })
+  handle('profiles:setUsername', async (_e, username: unknown) => {
+    const x = manager()
+    return x ? x.m.setUsername(x.me, typeof username === 'string' ? username : null) : noManager
+  })
+  handle('profiles:setAdmin', async (_e, id: unknown, on: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    return x.m.setAdmin(x.me, str(id), on === true)
+  })
+  handle('profiles:remove', async (_e, id: unknown, typed: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, true)
+    if (bad) return { ok: false, error: bad }
+    return x.m.removeOther(x.me, str(id), typed)
+  })
+  handle('profiles:deleteSelf', async (_e, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, false)
+    if (bad) return { ok: false, error: bad }
+    const r = await x.m.deleteSelf(x.me)
+    if (r.ok) {
+      // This profile is gone from the list: shut down as for a sign-out, then the folder is removed by the next start.
+      await shutDown().catch(() => {})
+      startPickerProcess()
+      app.quit()
+    }
+    return r
   })
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
@@ -1735,6 +1799,10 @@ app.whenReady().then(async () => {
   void cleanStaleWork()
   // Work folders of other profiles are removed only when their owner is gone (never a live process's).
   if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
+  // Folders of profiles that removed themselves are deleted once nobody runs them.
+  if (lockEnabled() && getRole().kind !== 'legacy') {
+    void new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: profilesRoot, isLive: (id) => isAlive(guardName(id)) }).sweepPending().catch(() => {})
+  }
   // Temporary decrypted copies left by a crash; strict mode is read from the Library each time.
   await cleanStaleStaging()
   configureAccess({ strict: async () => (await currentLibrary())?.manifest.strict ?? false })

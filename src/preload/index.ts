@@ -2,6 +2,7 @@ import type { BackgroundState } from '../shared/background'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
+import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
@@ -288,6 +289,18 @@ const api = {
     signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected' }> => ipcRenderer.invoke('profile:signOutInfo'),
     signOut: (choice: 'keep' | 'pause', acknowledged: boolean): Promise<{ ok: true; lingering: boolean } | { ok: false; error: string }> =>
       ipcRenderer.invoke('profile:signOut', choice, acknowledged)
+  },
+
+  profiles: {
+    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean }> => ipcRenderer.invoke('profiles:list'),
+    create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
+      ipcRenderer.invoke('profiles:create', input, auth),
+    rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
+    setUsername: (username: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setUsername', username),
+    setAdmin: (id: string, on: boolean, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAdmin', id, on, auth),
+    remove: (id: string, typed: string, auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:remove', id, typed, auth),
+    deleteSelf: (auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteSelf', auth),
+    pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, null)
   },
 
   security: {

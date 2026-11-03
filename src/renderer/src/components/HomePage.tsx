@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -150,7 +151,9 @@ export function ProfileDialog({
   const [error, setError] = useState<string | null>(null)
   const [setupBusy, setSetupBusy] = useState(false)
   const [setupNote, setSetupNote] = useState<string | null>(null)
+  const [showManager, setShowManager] = useState(false)
   const problem = displayNameProblem(name)
+  if (showManager) return <ProfileManagerDialog onClose={() => setShowManager(false)} />
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <form
@@ -189,6 +192,11 @@ export function ProfileDialog({
             Set up profiles…
           </button>
           {setupNote && <p>{setupNote}</p>}
+          {canSignOut && (
+            <button type="button" title="Add, rename or remove profiles on this computer" onClick={() => setShowManager(true)}>
+              Manage profiles…
+            </button>
+          )}
           {canSignOut && (
             <button type="button" title="Closes this profile's windows and returns to the profile list" onClick={onSignOut}>
               Sign out…
