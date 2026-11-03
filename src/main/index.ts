@@ -94,6 +94,7 @@ import {
   type ProxyRequest
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
+import { migrate, pendingMigrationSync, recoverMigration } from './migration'
 import { getRole, guardPipeName, lockEnabled, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, receiveHandoff } from './launcher'
 import { runPicker } from './pickerRole'
@@ -317,7 +318,9 @@ app.setName(APP_TITLE)
 const profilesRoot = profilesRootFor(app.getPath('appData'), DATA_FOLDER)
 // An isolated run without MM_PROFILES_ROOT never looks at the real registry folder.
 const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || !!process.env['MM_PROFILES_ROOT']
-setRole(resolveRole(process.argv, mayProbeRegistry && existsSync(path.join(profilesRoot, 'profiles.bin'))))
+// An unfinished set-up (migration.json not done) is not trusted: this start is a plain legacy start, and recovery runs after ready.
+const migrationPending = mayProbeRegistry && !!pendingMigrationSync(profilesRoot)
+setRole(resolveRole(process.argv, mayProbeRegistry && !migrationPending && existsSync(path.join(profilesRoot, 'profiles.bin'))))
 app.setPath('userData', profileUserDataPath())
 function profileUserDataPath(): string {
   const r = getRole()
@@ -720,6 +723,12 @@ function registerIpc(): void {
   // The display name is shown on the home page before unlock; changing it needs the app unlocked.
   handle('profile:get', () => getProfile(), true)
   handle('profile:set', (_e, patch: unknown) => setProfile(patch))
+  // Stub entry for the lazy adoption (plan section 7): only the legacy role can set profiles up; takes effect at the next start.
+  handle('profile:setup', async () => {
+    if (getRole().kind !== 'legacy') return { ok: false, error: 'Profiles are already set up.' }
+    if (!mayProbeRegistry) return { ok: false, error: 'Profiles cannot be set up in a test run.' }
+    return migrate({ dataDir: app.getPath('userData'), root: profilesRoot, inUse: async () => (await runRegistry.others()).length > 0 })
+  })
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
   handle(
@@ -1569,6 +1578,8 @@ app.whenReady().then(async () => {
     })
     if (!guard) app.exit(0)
   }
+  // An interrupted "Set up profiles" ends in done or rolled-back; this start already runs as a plain legacy start.
+  if (migrationPending) void recoverMigration({ dataDir: app.getPath('userData'), root: profilesRoot }).catch(() => {})
   if (getRole().kind === 'picker') {
     const root = profilesRoot
     await runPicker({

@@ -141,6 +141,8 @@ export function ProfileDialog({
   const [name, setName] = useState(profile.displayName ?? '')
   const [autoOpen, setAutoOpen] = useState(profile.autoOpen)
   const [error, setError] = useState<string | null>(null)
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [setupNote, setSetupNote] = useState<string | null>(null)
   const problem = displayNameProblem(name)
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -165,6 +167,22 @@ export function ProfileDialog({
         </label>
         {hasLock && <p className="hint">Not used while an app lock is set: the home page leads to the unlock screen.</p>}
         {error && <div className="lock-error">{error}</div>}
+        <div className="hint">
+          <button
+            type="button"
+            disabled={setupBusy}
+            title="Lets several people use this computer, each with their own projects. Nothing is moved; a safety copy of the small settings files is made first."
+            onClick={async () => {
+              setSetupBusy(true)
+              const r = await window.api.profile.setup()
+              setSetupBusy(false)
+              setSetupNote(r.ok ? `Profiles are set up. A safety copy is in ${r.backupDir}. Restart Montage Maker to use them.` : r.error)
+            }}
+          >
+            Set up profiles…
+          </button>
+          {setupNote && <p>{setupNote}</p>}
+        </div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
             Cancel

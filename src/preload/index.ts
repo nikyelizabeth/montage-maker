@@ -283,7 +283,8 @@ const api = {
 
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
-    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch)
+    set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
+    setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup')
   },
 
   security: {
