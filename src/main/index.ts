@@ -37,8 +37,9 @@ import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOu
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
-import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
+import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL } from '../shared/updates'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -93,7 +94,9 @@ import {
   type ProxyRequest
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
-import { getRole, lockEnabled, parseRole, setRole, userDataFor } from './profileContext'
+import { getRole, guardPipeName, lockEnabled, parseRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { tryAcquire, isAlive } from './ipcLock'
+import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
@@ -145,6 +148,7 @@ import {
   addSplitJob,
   splitEstimate,
   jobsRunning,
+  setJobGate,
   removeJobs,
   archiveJobs,
   archiveAllFinished,
@@ -339,6 +343,20 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+// Cross-process coordination (plan P3): a run registry of live processes, one updater owner, one heavy job at a time.
+// With a single process nothing here changes what the user sees.
+const scope = runChannel(CHANNEL, process.env['MONTAGE_USER_DATA'])
+const runRegistry = createRunRegistry({
+  dir: process.env['MONTAGE_USER_DATA']
+    ? path.join(process.env['MONTAGE_USER_DATA'], 'run')
+    : path.join(process.env['LOCALAPPDATA'] || app.getPath('appData'), DATA_FOLDER, 'run'),
+  channel: scope,
+  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning() }),
+  onClose: () => app.quit()
+})
+/** Pipe that says "this data folder is in use", keyed by folder id and scope rather than by path spelling. */
+const guardName = (id: string | null): string => `${guardPipeName(id ? { kind: 'profile', folderId: id } : getRole())}-${scope}`
+const syncQuitInstall = async (): Promise<void> => updates.syncQuitInstall((await runRegistry.others()).length > 0)
 // Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
 let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
@@ -346,7 +364,13 @@ const updates = initUpdates({
     if (!isLocked()) broadcast('updates:changed', view)
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
-  beforeInstall: () => flushWindow()
+  beforeInstall: () => flushWindow(),
+  others: async () => {
+    const o = await runRegistry.others()
+    return { count: o.length, jobsRunning: othersRunningJobs(o) }
+  },
+  closeOthers: () => runRegistry.closeOthers(),
+  acquireOwner: () => acquireUpdaterOwner(scope)
 })
 let settings: AppSettings | null = null
 let nextScanId = 1
@@ -1490,7 +1514,9 @@ function registerIpc(): void {
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
-  handle('updates:install', (_e, unsaved: unknown) => (isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false)))
+  handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
+    isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
+  )
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 
@@ -1499,6 +1525,14 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
+  if (lockEnabled()) {
+    const guard = await tryAcquire(guardName(null))
+    if (!guard) app.exit(0)
+  }
+  await runRegistry.join()
+  setJobGate(() => acquireHeavyToken(scope))
+  setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
   onLibraryChange(() => {
@@ -1581,6 +1615,8 @@ app.whenReady().then(async () => {
   })
   await ensureSettings()
   void cleanStaleWork()
+  // Work folders of other profiles are removed only when their owner is gone (never a live process's).
+  if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
   // Temporary decrypted copies left by a crash; strict mode is read from the Library each time.
   await cleanStaleStaging()
   configureAccess({ strict: async () => (await currentLibrary())?.manifest.strict ?? false })
@@ -1742,5 +1778,9 @@ app.on('window-all-closed', () => {
 app.on('before-quit', (e) => {
   if (shutdownDone) return
   e.preventDefault()
-  void shutDown().finally(() => app.quit())
+  // Quitting one process must never run the installer while others are alive.
+  void syncQuitInstall()
+    .catch(() => {})
+    .then(() => shutDown())
+    .finally(() => app.quit())
 })
