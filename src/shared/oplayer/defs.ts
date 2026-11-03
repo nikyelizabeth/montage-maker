@@ -1,7 +1,7 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
-import { setPanelName } from '../montage/panelName'
+import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -251,6 +251,25 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       setScenePanels(arr(d), a.id as string, a.cols && a.rows ? { kind: 'grid', cols: a.cols as number, rows: a.rows as number } : null)
       return fx(0, 0, 1, 'Changes a scene layout')
+    }
+  },
+  {
+    name: 'scene.rename',
+    description: 'Give an inserted scene a name (empty clears it). Display only.',
+    target: 'project',
+    params: { id: ID, name: { t: 'str', max: 200 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be named.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      const s = arr(d).scenes.find((x) => x.id === a.id)!
+      const name = cleanPanelName(a.name)
+      if (name) s.name = name
+      else delete s.name
+      return fx(0, 0, 1, 'Renames a scene')
     }
   },
   {

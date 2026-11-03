@@ -139,6 +139,11 @@ export interface Scene {
    * marker keeps its old name so 1.2 keeps such scenes in place and shows their colour.
    */
   card?: TitleCard
+  /**
+   * A name given by the user (display only; inserted scenes only, because generated scene ids are
+   * positional and not stable across regeneration). Older builds ignore it.
+   */
+  name?: string
   /** The length was set by hand (stretched): a single scene no longer follows its longest lane. */
   fixed?: boolean
   /** Resolved only (`effectiveArrangement`): the background items of this scene, in time order. */
