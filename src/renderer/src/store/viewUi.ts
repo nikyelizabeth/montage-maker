@@ -48,8 +48,8 @@ export class RemotePreview {
       this.st = EMPTY_STATE
     } else {
       const o = this.st
-      if (o.time !== c.time || o.rate !== c.rate || o.dir !== c.dir || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
-        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, rate: c.rate, dir: c.dir, buffering: c.buffering, preparing: c.preparing }
+      if (o.time !== c.time || o.rate !== c.rate || o.dir !== c.dir || o.skipped !== c.skipped || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
+        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, rate: c.rate, dir: c.dir, skipped: c.skipped, buffering: c.buffering, preparing: c.preparing }
         for (const s of this.subs) s(this.st)
       }
     }
@@ -76,6 +76,11 @@ export class RemotePreview {
 
   stop(): void {
     uiCmd('stop')
+  }
+
+  playReverse(): Promise<void> {
+    uiCmd('reverse')
+    return Promise.resolve()
   }
 
   subscribe(cb: (s: PreviewState) => void): () => void {

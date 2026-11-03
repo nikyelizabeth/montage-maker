@@ -28,6 +28,8 @@ export interface UiClock {
   /** Playback speed and direction (absent from older senders: 1 and +1). */
   rate?: number
   dir?: 1 | -1
+  /** Playing backwards with frames dropped (absent from older senders). */
+  skipped?: boolean
   buffering: boolean
   preparing: { ready: number; total: number; failed: number }
   flashing: boolean
@@ -138,6 +140,7 @@ export const COMMANDS: Readonly<Record<string, (args: unknown) => unknown | null
   pause: () => ({}),
   toggle: () => ({}),
   stop: () => ({}),
+  reverse: () => ({}),
   rate: (a) => (isPlayRate(a) ? a : null),
   step: (a) => (typeof a === 'number' && Number.isInteger(a) && Math.abs(a) <= 1000 ? a : null),
   flash: (a) => (typeof a === 'boolean' ? a : null),

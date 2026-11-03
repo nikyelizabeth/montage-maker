@@ -2656,7 +2656,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
-        <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} disabled={!engine || (preview?.duration ?? 0) <= 0} />
+        <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />
         {editable && (
           <>
             <button

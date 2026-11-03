@@ -376,6 +376,12 @@ export class BackgroundPainter {
     this.videos.pauseAll()
   }
 
+  /** Speed and direction of the preview clock (backwards the backdrop videos are seeked, never played). */
+  setTransport(rate: number, dir: 1 | -1): void {
+    this.videos.rate = rate
+    this.videos.dir = dir
+  }
+
   /** Drops every element and drawn preset (protected media locked, or the preview closing). */
   destroy(): void {
     this.videos.destroy()

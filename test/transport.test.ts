@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Clock } from '../src/renderer/src/preview/clock'
-import { atBoundary, clockAt, isPlayRate, nearestRate, PLAY_RATES, rateButtons, rateLabel, stepRate } from '../src/shared/transport'
+import { atBoundary, clockAt, frameAt, isPlayRate, nearestRate, PLAY_RATES, rateButtons, rateLabel, reverseSkipped, stepRate } from '../src/shared/transport'
 import { COMMANDS, extrapolate, parseUiIntent } from '../src/shared/uiSync'
 
 const fakeCtx = (): { ctx: AudioContext; set: (t: number) => void } => {
@@ -107,6 +107,39 @@ test('commands: rate takes only listed values; stop takes none', () => {
   assert.ok(COMMANDS['stop']!(undefined))
   assert.deepEqual(parseUiIntent({ kind: 'cmd', name: 'rate', args: 0.5 }), { kind: 'cmd', name: 'rate', args: 0.5 })
   assert.equal(parseUiIntent({ kind: 'cmd', name: 'rate', args: 7 }), null)
+})
+
+test('reverse: command is accepted; frame helpers; drops are noted only at 1x or slower', () => {
+  assert.ok(COMMANDS['reverse']!(undefined))
+  assert.deepEqual(parseUiIntent({ kind: 'cmd', name: 'reverse' }), { kind: 'cmd', name: 'reverse', args: {} })
+  assert.equal(frameAt(1, 30), 30)
+  assert.equal(frameAt(1 - 1e-9, 30), 30)
+  assert.equal(frameAt(1.0166, 30), 30)
+  assert.equal(reverseSkipped(50, 49, 1), false)
+  assert.equal(reverseSkipped(50, 50, 0.25), false)
+  assert.equal(reverseSkipped(50, 48, 1), true)
+  assert.equal(reverseSkipped(50, 40, 2), false)
+})
+
+test('Clock: reverse runs back from the end, stops at 0, direction change re-anchors', async () => {
+  const f = fakeCtx()
+  const c = new Clock(f.ctx)
+  c.duration = 10
+  c.setDir(-1)
+  await c.play()
+  assert.equal(c.now(), 10)
+  f.set(2)
+  assert.equal(c.now(), 8)
+  c.setRate(2)
+  f.set(3)
+  assert.equal(c.now(), 6)
+  c.setDir(1)
+  f.set(4)
+  assert.equal(c.now(), 8)
+  c.setDir(-1)
+  f.set(100)
+  assert.equal(c.now(), 0)
+  assert.equal(c.atBoundary, true)
 })
 
 test('a view extrapolates the editor clock at its rate and direction, inside [0, duration]', () => {

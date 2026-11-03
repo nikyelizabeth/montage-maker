@@ -171,6 +171,8 @@ export class VideoPool {
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
   /** Playback speed of the preview clock (set by the engine). */
   rate = 1
+  /** Direction of the preview clock. Backwards the elements never play: each is seeked to the frame on screen (one seek in flight, frames dropped when behind). */
+  dir: 1 | -1 = 1
 
   /** `single`: one element per slot, never a preloading second one (the background pool). */
   constructor(onFrame: () => void, opts: { single?: boolean } = {}) {
@@ -280,7 +282,7 @@ export class VideoPool {
     const wrap = (d: number): number => (P > 0 ? d - P * Math.round(d / P) : d)
     const drift = wrap(el.currentTime - want.time)
     // Above MAX_NATIVE_RATE the element does not play: it is paused and seeked to each frame like a scrub.
-    if (playing && !holding && this.rate <= MAX_NATIVE_RATE) {
+    if (playing && !holding && this.dir > 0 && this.rate <= MAX_NATIVE_RATE) {
       if (el.playbackRate !== this.rate) el.playbackRate = this.rate
       if (el.loop !== P > 0) el.loop = P > 0
       if (want.now !== undefined && !el.paused && !el.seeking && cur.target === null) {

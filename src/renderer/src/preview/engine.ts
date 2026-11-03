@@ -25,7 +25,7 @@ import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
-import { isPlayRate } from '../../../shared/transport'
+import { frameAt, isPlayRate, reverseSkipped } from '../../../shared/transport'
 import { reportPlaying } from '../store/playback'
 import { drawScrollBlock, drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
@@ -63,6 +63,8 @@ export interface PreviewState {
   /** Playback speed and direction of the clock (1 and +1 unless the transport changed them). */
   rate?: number
   dir?: 1 | -1
+  /** Playing backwards and frames were dropped because seeking could not keep up ("Reverse (frames skipped)"). */
+  skipped?: boolean
   /** The picture or music is waiting for data (shown as "Buffering…"). */
   buffering: boolean
   /** Proxies for the videos, GIFs and HEIC/TIFF photos the montage uses. */
@@ -116,6 +118,9 @@ export class PreviewEngine {
   private wantPlaying = false
   private stalled = false
   private notReadySince = 0
+  /** Reverse: the frame last shown exactly, and whether frames were dropped since reverse started. */
+  private revFrame = -1
+  private revSkipped = false
   private lastAhead = 0
   private lastEmit = 0
   private listeners = new Set<(s: PreviewState) => void>()
@@ -356,6 +361,8 @@ export class PreviewEngine {
     this.wantPlaying = true
     // Waiting for frames still counts as playing, so background work doesn't take the time it needs.
     reportPlaying(this, true)
+    // Play always runs forwards; Reverse (`playReverse`) is the only way backwards.
+    this.setDir(1)
     if (this.clock.now() >= this.clock.duration - 1e-6) this.clock.seek(0)
     await this.clock.play()
     this.dirty = true
@@ -366,6 +373,8 @@ export class PreviewEngine {
     this.wantPlaying = false
     reportPlaying(this, false)
     this.stalled = false
+    this.revFrame = -1
+    this.revSkipped = false
     this.clock.pause()
     this.videos.pauseAll()
     this.layerVideos.pauseAll()
@@ -384,7 +393,40 @@ export class PreviewEngine {
   stop(): void {
     this.pause()
     this.setRate(1)
+    this.setDir(1)
     this.seek(0)
+  }
+
+  /**
+   * Plays backwards from here (from the end when at 0 or the start), at the current speed, muted. Pressed while playing
+   * backwards it pauses; while playing forwards it turns round without stopping.
+   */
+  async playReverse(): Promise<void> {
+    if (!this.project) return
+    if (this.wantPlaying && this.clock.dir < 0) {
+      this.pause()
+      return
+    }
+    this.setDir(-1)
+    if (this.wantPlaying) return
+    this.wantPlaying = true
+    reportPlaying(this, true)
+    await this.clock.play()
+    this.dirty = true
+    this.emit(true)
+  }
+
+  /** Direction of the clock. Backwards no sound plays (the music's sync is told in the frame loop) and videos are scrubbed, not played. */
+  setDir(d: 1 | -1): void {
+    if (d === this.clock.dir) return
+    this.clock.setDir(d)
+    this.videos.dir = d
+    this.layerVideos.dir = d
+    this.bg.setTransport(this.clock.rate, d)
+    this.revFrame = -1
+    this.revSkipped = false
+    this.dirty = true
+    this.emit(true)
   }
 
   /** Playback speed (one of `PLAY_RATES`; anything else is ignored). Music is silent at any rate other than 1. */
@@ -393,6 +435,9 @@ export class PreviewEngine {
     this.clock.setRate(r)
     this.videos.rate = r
     this.layerVideos.rate = r
+    this.bg.setTransport(r, this.clock.dir)
+    this.revFrame = -1
+    this.revSkipped = false
     this.music.setRateMuted(r !== 1)
     this.dirty = true
     this.emit(true)
@@ -508,6 +553,7 @@ export class PreviewEngine {
       playing: this.wantPlaying,
       rate: this.clock.rate,
       dir: this.clock.dir,
+      skipped: this.revSkipped,
       buffering: this.notReadySince > 0 && now - this.notReadySince > 300
     }
     for (const l of this.listeners) l(this.state)
@@ -530,7 +576,14 @@ export class PreviewEngine {
     // Music only sounds at normal speed; at other rates its elements stay paused (the sync's own path).
     const musicReady = this.music.sync(t, playing && this.clock.rate === 1 && this.clock.dir === 1)
     const now = performance.now()
-    const ready = exact && musicReady
+    // Backwards the clock never waits for a seek: frames the seeks can't keep up with are dropped and said so.
+    const reversing = playing && this.clock.dir < 0
+    if (reversing && exact) {
+      const f = frameAt(t, this.project?.render.fps ?? 30)
+      if (this.revFrame >= 0 && reverseSkipped(this.revFrame, f, this.clock.rate)) this.revSkipped = true
+      this.revFrame = f
+    }
+    const ready = (exact || reversing) && musicReady
     if (!ready) {
       if (!this.notReadySince) this.notReadySince = now
       if (playing && now - this.notReadySince > STALL_MS) {

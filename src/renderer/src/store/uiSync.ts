@@ -95,6 +95,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       playing: s.playing,
       rate: s.rate ?? 1,
       dir: s.dir ?? 1,
+      skipped: !!s.skipped,
       buffering: s.buffering,
       preparing: s.preparing,
       flashing: e.isFlashing,
@@ -114,7 +115,16 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     if (e === engine) return
     offEngine?.()
     engine = e
-    offEngine = e ? e.subscribe(() => sendClock()) : null
+    // A change of play/pause, direction or speed is sent at once (the 100 ms throttle may not swallow the last word of a run).
+    let shape = ''
+    offEngine = e
+      ? e.subscribe((s) => {
+          const now = `${s.playing}|${s.rate ?? 1}|${s.dir ?? 1}`
+          const changed = now !== shape
+          shape = now
+          sendClock(changed)
+        })
+      : null
     if (!e) publish({ clock: null })
   }
   const offActive = onActivePreview(follow)
@@ -141,6 +151,9 @@ export function startUiSync(o: UiSyncOptions): UiSync {
         return
       case 'stop':
         e?.stop()
+        return
+      case 'reverse':
+        void e?.playReverse()
         return
       case 'rate':
         e?.setRate(args as number)

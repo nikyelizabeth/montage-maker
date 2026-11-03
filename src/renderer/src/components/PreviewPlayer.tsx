@@ -306,7 +306,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
       </div>
       </div>
       <div className="transport" role="group" aria-label="Playback" ref={bar}>
-        <TransportBar engine={engine.current} playing={!!s?.playing} rate={s?.rate ?? 1} disabled={!project.media.length} />
+        <TransportBar engine={engine.current} playing={!!s?.playing} rate={s?.rate ?? 1} dir={s?.dir} skipped={s?.skipped} disabled={!project.media.length} />
         <input
           className="scrubber"
           type="range"

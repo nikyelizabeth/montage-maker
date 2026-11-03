@@ -7,12 +7,17 @@ export interface TransportTarget {
   stop(): void
   step(frames: number): void
   setRate(r: number): void
+  playReverse(): void | Promise<void>
 }
 
 interface Props {
   engine: TransportTarget | null
   playing: boolean
   rate: number
+  /** Direction of the clock; with `playing` it says the preview is running backwards. */
+  dir?: 1 | -1
+  /** Playing backwards and frames were dropped. */
+  skipped?: boolean
   /** No media: Play is off. */
   disabled?: boolean
 }
@@ -23,9 +28,10 @@ const NARROW_PX = 560
 /**
  * Play / Pause, Stop, previous and next frame, Slower / Faster / Reset with a speed readout (C3). Shared by the Preview and
  * Timeline toolbars; in a pop-out the target is a remote that sends commands, so both windows act on the same clock.
- * Reverse is not offered (C2: not shipped).
+ * Reverse (T30) plays backwards on proxies, seeking each frame and muting all sound; "frames skipped" shows when seeks fall behind.
  */
-export function TransportBar({ engine, playing, rate, disabled }: Props): React.JSX.Element {
+export function TransportBar({ engine, playing, rate, dir, skipped, disabled }: Props): React.JSX.Element {
+  const reversing = playing && dir === -1
   const ref = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
@@ -40,6 +46,16 @@ export function TransportBar({ engine, playing, rate, disabled }: Props): React.
   const b = rateButtons(rate)
   return (
     <div className={'transport-bar' + (narrow ? ' narrow' : '')} role="group" aria-label="Transport" ref={ref}>
+      <button
+        className={'icon-btn' + (reversing ? ' active' : '')}
+        aria-label="Reverse"
+        aria-pressed={reversing}
+        title={disabled ? 'Add media first' : reversing ? 'Pause reverse playback' : 'Play backwards, muted (preview only)'}
+        disabled={disabled}
+        onClick={() => void engine?.playReverse()}
+      >
+        ◀
+      </button>
       <button
         className="icon-btn"
         aria-label={playing ? 'Pause' : 'Play'}
@@ -81,6 +97,11 @@ export function TransportBar({ engine, playing, rate, disabled }: Props): React.
             {rateLabel(rate)}
           </span>
         </>
+      )}
+      {reversing && (
+        <span className="rate-readout" role="status" aria-label="Reverse playback" title="Backwards playback is silent; seeks could not keep up with every frame">
+          {skipped ? 'Reverse (frames skipped)' : 'Reverse'}
+        </span>
       )}
     </div>
   )

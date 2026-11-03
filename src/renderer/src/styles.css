@@ -2552,7 +2552,12 @@ input.narrow {
 .transport-bar .icon-btn {
   min-width: 32px;
 }
+.transport-bar .icon-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
 .transport-bar .rate-readout {
+  white-space: nowrap;
   min-width: 42px;
   text-align: center;
   font-variant-numeric: tabular-nums;
