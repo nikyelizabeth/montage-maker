@@ -234,9 +234,10 @@ test('server: lock while the model loads kills the child', async () => {
   const { srv, children, setHealthy } = make()
   setHealthy(false)
   const p = srv.start()
+  const settled = assert.rejects(p, (e: unknown) => e instanceof LlamaError && e.code === 'stopped') // handler attached before stop() rejects it
   await new Promise((r) => setTimeout(r, 30))
   await srv.stop()
-  await assert.rejects(p, (e: unknown) => e instanceof LlamaError && e.code === 'stopped')
+  await settled
   assert.equal(children[0]!.killed, 1)
 })
 

@@ -32,20 +32,34 @@ export const LLAMA_TAG = 'b6000'
 export const LLAMA_SERVER_EXE = 'llama-server.exe'
 export type LlamaVariant = 'vulkan' | 'cpu'
 export const LLAMA_RUNTIME_IDS: Record<LlamaVariant, string> = { vulkan: `llama-${LLAMA_TAG}-vulkan`, cpu: `llama-${LLAMA_TAG}-cpu` }
+const LLAMA_PINS: Record<LlamaVariant, { size: number; sha256: string }> = {
+  vulkan: { size: 22983105, sha256: 'ec23abe97f35c2c2a6f59bf1c2202b447809412edbe0369b75958a786f113def' },
+  cpu: { size: 14374025, sha256: 'b32ae2698268562f951c983cac8333607b9d5b546de17fd800a02fbc58b06b6d' }
+}
 const llamaZip = (v: LlamaVariant): string => `llama-${LLAMA_TAG}-bin-win-${v}-x64.zip`
 /**
- * Files a llama.cpp Windows zip may contain. UNVERIFIED GUESS from the project's release layout (no network in the
- * planning run): L1b replaces it with the real file listing when it pins the zips.
+ * The real contents of the pinned b6000 Windows zips (listed from the hash-verified files in L1b). Extraction fails on
+ * any file not named here, so this is the complete list; the Vulkan zip has the CPU files plus `ggml-vulkan.dll`.
  */
-const LLAMA_COMMON_FILES = ['llama-server.exe', 'llama.dll', 'ggml.dll', 'ggml-base.dll', 'mtmd.dll', 'LICENSE', 'LICENSE-curl']
+const LLAMA_CPU_FILES = [
+  'llama-server.exe', 'llama.dll', 'mtmd.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-rpc.dll', 'libcurl-x64.dll', 'libomp140.x86_64.dll',
+  'ggml-cpu-alderlake.dll', 'ggml-cpu-haswell.dll', 'ggml-cpu-icelake.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-sapphirerapids.dll',
+  'ggml-cpu-skylakex.dll', 'ggml-cpu-sse42.dll', 'ggml-cpu-x64.dll',
+  'LICENSE-curl', 'LICENSE-httplib', 'LICENSE-jsonhpp', 'LICENSE-linenoise',
+  'llama-batched-bench.exe', 'llama-bench.exe', 'llama-cli.exe', 'llama-gemma3-cli.exe', 'llama-gguf-split.exe', 'llama-imatrix.exe',
+  'llama-llava-cli.exe', 'llama-minicpmv-cli.exe', 'llama-mtmd-cli.exe', 'llama-perplexity.exe', 'llama-quantize.exe',
+  'llama-qwen2vl-cli.exe', 'llama-run.exe', 'llama-tokenize.exe', 'llama-tts.exe', 'rpc-server.exe'
+]
 const LLAMA_EXTRACT: Record<LlamaVariant, string[]> = {
-  vulkan: [...LLAMA_COMMON_FILES, 'ggml-vulkan.dll', 'ggml-cpu-haswell.dll', 'ggml-cpu-alderlake.dll'],
-  cpu: [...LLAMA_COMMON_FILES, 'ggml-cpu-haswell.dll', 'ggml-cpu-alderlake.dll']
+  vulkan: [...LLAMA_CPU_FILES, 'ggml-vulkan.dll'],
+  cpu: LLAMA_CPU_FILES
 }
 
 /** Assistant language model (decision D10): Qwen3-4B-Instruct-2507 Q4_K_M, Apache-2.0. */
 export const LLM_MODEL_ID = 'qwen3-4b-instruct-2507-q4km'
 export const LLM_MODEL_FILE = 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf'
+export const LLM_REPO = 'unsloth/Qwen3-4B-Instruct-2507-GGUF'
+export const LLM_COMMIT = 'a06e946bb6b655725eafa393f4a9745d460374c9'
 
 /** onnxruntime-web WASM build (plan RT1, replaces N1): downloaded at run time, loaded only in the index utilityProcess. */
 export const ORT_RUNTIME_ID = 'ort-web-1.22.0'
@@ -103,7 +117,8 @@ export const MODELS: readonly ModelEntry[] = [
     (v): ModelEntry => ({
       id: LLAMA_RUNTIME_IDS[v],
       role: 'llm-runtime',
-      files: [{ name: llamaZip(v), url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${llamaZip(v)}`, size: 0, sha256: '' }],
+      // Pinned to the digests GitHub publishes for the release assets (API `digest`), checked 2026-11-03.
+      files: [{ name: llamaZip(v), url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${llamaZip(v)}`, ...LLAMA_PINS[v] }],
       licence: 'MIT',
       licenceUrl: 'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE',
       revision: LLAMA_TAG,
@@ -114,10 +129,12 @@ export const MODELS: readonly ModelEntry[] = [
     id: LLM_MODEL_ID,
     role: 'llm',
     // `main` is a placeholder: L1b pins the 40-hex commit (isPinnableUrl refuses anything else in a pin run).
-    files: [{ name: LLM_MODEL_FILE, url: `https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507-GGUF/resolve/main/${LLM_MODEL_FILE}`, size: 0, sha256: '' }],
+    // Plan deviation (L1b): the Qwen org has no GGUF repo; unsloth's is Apache-2.0, not gated. The hash is Hugging Face's own
+    // LFS sha256 (x-linked-etag) for this commit, not a hash of a downloaded copy.
+    files: [{ name: LLM_MODEL_FILE, url: `https://huggingface.co/${LLM_REPO}/resolve/${LLM_COMMIT}/${LLM_MODEL_FILE}`, size: 2497281120, sha256: '3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597' }],
     licence: 'Apache-2.0',
     licenceUrl: 'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE',
-    revision: 'unpinned'
+    revision: LLM_COMMIT
   }
 ]
 
@@ -125,7 +142,7 @@ export const MAX_MODEL_FILE_BYTES = 8 * 1024 ** 3
 export const MAX_REDIRECTS = 5
 
 const START_HOSTS = new Set(['huggingface.co', 'github.com'])
-const REDIRECT_HOSTS = new Set(['huggingface.co', 'github.com', 'objects.githubusercontent.com'])
+const REDIRECT_HOSTS = new Set(['huggingface.co', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'])
 const RUNTIME_HOST = 'cdn.jsdelivr.net'
 const RUNTIME_PATH = '/npm/onnxruntime-web@1.22.0/dist/'
 

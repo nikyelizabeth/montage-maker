@@ -74,6 +74,8 @@ export interface ModelsProgress {
   id: string
   done: number
   total: number
+  /** Short status such as "Download damaged in transit, retrying (2 of 3)". Cleared by the next progress event. */
+  note?: string
 }
 
 export type ModelsResult = { ok: true } | { ok: false; error: string; cancelled?: boolean }

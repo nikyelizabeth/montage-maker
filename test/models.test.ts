@@ -49,10 +49,45 @@ test('wrong hash and wrong size are refused and clean up', async () => {
   const s = await serve((_q, r) => r.end(BODY))
   const t = await tmp()
   try {
-    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '0'.repeat(64) }), policy: local }), code('hash'))
-    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { size: BODY.length - 1 }), policy: local }), code('size'))
-    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { size: BODY.length + 1 }), policy: local }), code('size'))
+    const fast = { dir: t.dir, policy: local, retryDelayMs: 0, maxAttempts: 1 }
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { sha256: '0'.repeat(64) }) }), code('hash'))
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { size: BODY.length - 1 }) }), code('size'))
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { size: BODY.length + 1 }) }), code('size'))
     assert.deepEqual(await readdir(t.dir), [])
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('a damaged transfer is retried with a fresh .part and then succeeds', async () => {
+  let n = 0
+  const s = await serve((_q, r) => r.end(++n < 3 ? Buffer.alloc(BODY.length, 9) : BODY)) // first two bodies are corrupted
+  const t = await tmp()
+  try {
+    const retries: number[] = []
+    await downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0, onRetry: (a, max) => retries.push(a * 10 + max) })
+    assert.equal(n, 3)
+    assert.deepEqual(retries, [13, 23])
+    assert.deepEqual(await readdir(t.dir), ['m.bin'])
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), true)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('retries are bounded: three damaged attempts fail with a network hint; policy errors are not retried', async () => {
+  let n = 0
+  const s = await serve((_q, r) => (n++, r.end(Buffer.alloc(BODY.length, 9))))
+  const t = await tmp()
+  try {
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0 }), (e: unknown) => e instanceof ModelDownloadError && e.code === 'hash' && /VPN, proxy or antivirus/.test(e.message))
+    assert.equal(n, 3)
+    assert.deepEqual(await readdir(t.dir), [])
+    n = 0
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: () => false, retryDelayMs: 0 }), code('host'))
+    assert.equal(n, 0)
   } finally {
     await s.close()
     await t.done()
@@ -74,7 +109,7 @@ test('huge body without content-length stops at the expected size', async () => 
   })
   const t = await tmp()
   try {
-    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local }), code('size'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0, maxAttempts: 1 }), code('size'))
     assert.ok(sent < 50e6, 'server was cut off early')
     assert.deepEqual(await readdir(t.dir), [])
   } finally {
@@ -140,7 +175,7 @@ test('an entry with an empty hash is refused outside a pin run; pin run returns 
     await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '' }), policy: local }), code('unpinned'))
     await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { size: 0 }), policy: local }), code('unpinned'))
     // Pin mode with a real (non-test) policy refuses non-pinnable URLs.
-    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '', size: 0 }), pinMode: true }), code('pin'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '', size: 0 }), pinMode: true, maxAttempts: 1 }), code('pin'))
     const rec = await downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '', size: 0 }), pinMode: true, policy: local })
     assert.equal(rec?.sha256, SHA)
     assert.equal(rec?.size, BODY.length)
@@ -210,9 +245,7 @@ test('manifest validator', () => {
 
 test('shipped manifest is valid and fully pinned (release gate)', () => {
   assert.deepEqual(validateManifest(MODELS), [])
-  // Assistant files (plan L1a) are pinned by L1b; until then they are the only allowed exceptions. L1b empties this list.
-  const PENDING_PIN = ['llama-b6000-vulkan/llama-b6000-bin-win-vulkan-x64.zip', 'llama-b6000-cpu/llama-b6000-bin-win-cpu-x64.zip', 'qwen3-4b-instruct-2507-q4km/Qwen3-4B-Instruct-2507-Q4_K_M.gguf']
-  assert.deepEqual(unpinnedFiles(MODELS), PENDING_PIN)
+  assert.deepEqual(unpinnedFiles(MODELS), [])
 })
 
 test('runtime role: jsdelivr only for the exact package path, same host after redirects', () => {

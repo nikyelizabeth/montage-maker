@@ -19,7 +19,7 @@ export interface ModelManagerDeps {
   /** Security-log hook: fixed kinds only, no ids or paths. */
   onEvent?: (kind: 'model-download' | 'model-verified' | 'model-removed') => void
   /** Test seams passed on to the downloader. */
-  downloadOpts?: Pick<DownloadOptions, 'policy' | 'freeBytes' | 'idleMs'>
+  downloadOpts?: Pick<DownloadOptions, 'policy' | 'freeBytes' | 'idleMs' | 'retryDelayMs' | 'maxAttempts'>
   freeBytes?: (dir: string) => Promise<number>
 }
 
@@ -112,7 +112,8 @@ export class ModelManager {
         await downloadModel(this.d.root, { ...e, files: [f] }, {
           ...this.d.downloadOpts,
           signal: ac.signal,
-          onProgress: (done) => this.d.onProgress?.({ id: e.id, done: doneBefore + done, total })
+          onProgress: (done) => this.d.onProgress?.({ id: e.id, done: doneBefore + done, total }),
+          onRetry: (attempt, max) => this.d.onProgress?.({ id: e.id, done: 0, total, note: `Download damaged in transit, retrying (attempt ${attempt + 1} of ${max})…` })
         })
         doneBefore += f.size
       }

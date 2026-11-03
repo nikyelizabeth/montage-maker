@@ -119,7 +119,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
             )}
             {busy && (
               <div role="progressbar" aria-valuenow={pct ?? undefined} aria-valuemin={0} aria-valuemax={100} aria-label="Download progress">
-                <div className="hint">{pct === null ? 'Starting…' : `${pct}% (${formatBytes(progress?.done ?? 0)} of ${formatBytes(progress?.total ?? total)})`}</div>
+                <div className="hint">{progress?.note ?? (pct === null ? 'Starting…' : `${pct}% (${formatBytes(progress?.done ?? 0)} of ${formatBytes(progress?.total ?? total)})`)}</div>
                 <progress max={100} value={pct ?? undefined} style={{ width: '100%' }} />
               </div>
             )}

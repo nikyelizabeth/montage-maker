@@ -37,7 +37,16 @@ export interface DownloadOptions {
   freeBytes?: (dir: string) => Promise<number>
   /** Idle timeout per socket read, ms. */
   idleMs?: number
+  /** Attempts per file (default 3). Only damaged/cut-off transfers are retried; policy, HTTP and disk errors fail at once. */
+  maxAttempts?: number
+  /** Pause between attempts, ms (default 2000; tests pass 0). */
+  retryDelayMs?: number
+  /** Called before a retry: "download damaged in transit, retrying". */
+  onRetry?: (attempt: number, max: number, err: ModelDownloadError) => void
 }
+
+export const MAX_DOWNLOAD_ATTEMPTS = 3
+const RETRYABLE = new Set<string>(['network', 'hash', 'size', 'pin'])
 
 export interface PinRecord {
   id: string
@@ -151,6 +160,28 @@ function open_(
  * hash, then renames. Any failure or cancel deletes the `.part`. In pin mode returns a PinRecord, otherwise null.
  */
 export async function downloadModelFile(entryId: string, opts: DownloadOptions): Promise<PinRecord | null> {
+  const max = Math.max(1, opts.maxAttempts ?? MAX_DOWNLOAD_ATTEMPTS)
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadOnce(entryId, opts)
+    } catch (err) {
+      if (!(err instanceof ModelDownloadError) || !RETRYABLE.has(err.code) || opts.signal?.aborted) throw err
+      const code = err.code
+      if (attempt >= max) {
+        throw new ModelDownloadError(
+          code,
+          `${(err as Error).message}. The download was damaged in transit ${max} times. Check for a VPN, proxy or antivirus that scans HTTPS traffic, then try again.`
+        )
+      }
+      opts.onRetry?.(attempt, max, err as ModelDownloadError)
+      if (opts.retryDelayMs !== 0) await new Promise((r) => setTimeout(r, opts.retryDelayMs ?? 2000))
+      if (opts.signal?.aborted) throw new ModelDownloadError('cancelled', 'Cancelled')
+    }
+  }
+}
+
+/** One attempt (fresh `.part` each time: `cleanPartFiles` runs at the start). */
+async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<PinRecord | null> {
   const { dir, file, signal } = opts
   const pin = opts.pinMode === true
   if (!isSafeFileName(file.name)) throw new ModelDownloadError('bad-name', 'Unsafe file name')
