@@ -21,7 +21,7 @@ test('the default view state is valid and round-trips through JSON', () => {
   assert.deepEqual(parseTimelineView(JSON.parse(JSON.stringify(d))), d)
   const v = { zoom: 42.5, scrollX: 1200, hiddenRows: [3, 1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] }
   const p = parseTimelineView(JSON.parse(JSON.stringify(v)))
-  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] })
+  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'], collapsedGroups: [] })
   assert.ok(p && sameTimelineView(p, parseTimelineView(p)!))
 })
 
@@ -51,6 +51,15 @@ test('missing fields take defaults; out-of-range or oversized input is refused',
     { expanded: new Array(MAX_EXPANDED + 1).fill('a') }
   ]
   for (const b of bads) assert.equal(parseTimelineView(b), null, JSON.stringify(b)?.slice(0, 60))
+})
+
+test('collapsedGroups: closed list, de-duplicated, ordered; unknown or oversized input is refused', () => {
+  assert.deepEqual(parseTimelineView({ collapsedGroups: ['text', 'panels', 'text'] })!.collapsedGroups, ['panels', 'text'])
+  assert.equal(parseTimelineView({ collapsedGroups: ['nope'] }), null)
+  assert.equal(parseTimelineView({ collapsedGroups: 'panels' }), null)
+  assert.equal(parseTimelineView({ collapsedGroups: ['panels', 'music', 'text', 'backgrounds', 'overlays', 'panels'] }), null)
+  const a = parseTimelineView({ collapsedGroups: ['panels'] })!
+  assert.ok(!sameTimelineView(a, defaultTimelineView()))
 })
 
 test('label width is clamped to 46..240', () => {

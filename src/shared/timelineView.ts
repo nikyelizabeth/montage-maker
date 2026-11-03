@@ -4,7 +4,7 @@
  * the editor and shared with the detached Timeline window (`UiState.timelineView`). Never stored in the project
  * and never read by export. Everything a pop-out sends is untrusted, so `parseTimelineView` is strict and bounded.
  */
-import { isRowDensity, type RowDensity } from './timelineLayout'
+import { GROUP_ORDER, isRowDensity, type GroupId, type RowDensity } from './timelineLayout'
 
 export const LABEL_W_MIN = 46
 export const LABEL_W_MAX = 240
@@ -36,9 +36,12 @@ export interface TimelineViewState {
   density: RowDensity
   /** Ids of texts whose appearance/block rows are shown. */
   expanded: string[]
+  /** Groups the person folded (view only; never changes export). */
+  collapsedGroups: GroupId[]
 }
 
 export const defaultTimelineView = (): TimelineViewState => ({
+  collapsedGroups: [],
   zoom: null,
   scrollX: 0,
   hiddenRows: [],
@@ -109,6 +112,16 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     }
     d.expanded = [...set]
   }
+  if (o['collapsedGroups'] !== undefined) {
+    const c = o['collapsedGroups']
+    if (!Array.isArray(c) || c.length > GROUP_ORDER.length) return null
+    const set = new Set<GroupId>()
+    for (const id of c) {
+      if (typeof id !== 'string' || !GROUP_ORDER.includes(id as GroupId)) return null
+      set.add(id as GroupId)
+    }
+    d.collapsedGroups = GROUP_ORDER.filter((id) => set.has(id))
+  }
   return d
 }
 
@@ -123,7 +136,9 @@ export function sameTimelineView(a: TimelineViewState, b: TimelineViewState): bo
     a.hiddenRows.length === b.hiddenRows.length &&
     a.hiddenRows.every((r, i) => r === b.hiddenRows[i]) &&
     a.expanded.length === b.expanded.length &&
-    a.expanded.every((r, i) => r === b.expanded[i])
+    a.expanded.every((r, i) => r === b.expanded[i]) &&
+    a.collapsedGroups.length === b.collapsedGroups.length &&
+    a.collapsedGroups.every((r, i) => r === b.collapsedGroups[i])
   )
 }
 

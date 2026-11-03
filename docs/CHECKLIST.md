@@ -87,7 +87,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] A4 Popover placement (`placePopover`) for Select matching, Rows and context menus; double-click on a clip jumps to its start and selects it
 - [x] A5 Stage A verification (in-app checks docked and detached at 900x500, DPR 1.5, DPR 2; dock/undock keeps zoom and horizontal scroll; 3/40/64-panel measurements and hidden-rows continuity not done, see HANDOFF)
 - [x] B1 Pure group layout (`layoutGroups`, `groupAt`) + rows fill free vertical space (`fillRowHeight`); not wired into drawing yet
-- [ ] B2-B7, C1-C7, D1-D5, E1-E6
+- [x] B2 Panels group in the canvas: header ("Panels (N)", arrow), fold to a merged-span summary strip, `collapsedGroups` in the shared view state; not in-app verified (B7)
+- [ ] B3-B7, C1-C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

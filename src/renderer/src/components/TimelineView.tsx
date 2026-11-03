@@ -43,7 +43,7 @@ import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { usePopoverPlace } from './usePopoverPlace'
-import { clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { GROUP_HEADER_H, GROUP_SUMMARY_H, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -67,6 +67,7 @@ interface Props {
   onRegenerateScenes?: (ids: string[]) => void
 }
 
+const NO_ROWS: number[] = []
 const RULER_H = 18
 const SCENE_H = 18
 const MUSIC_H = 22
@@ -350,13 +351,25 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [bgSel, setBgSel] = useState<string | null>(null)
   const bgY = RULER_H + (showScenes ? SCENE_H : 0)
   const bgH = bgOpen ? BG_H : BG_SHUT
-  const headerH = bgY + bgH
+  // Panels group header (arrow, name, count) sits under the backgrounds band; `headerH` is where the rows start.
+  const panelsHdrY = bgY + bgH
+  const headerH = panelsHdrY + GROUP_HEADER_H
+  const panelsOpen = !tv.collapsedGroups.includes('panels')
   // Visible panel rows: collapsed ones are left out; `shownRows[p]` is the panel row drawn at position p.
   const shownRows = useMemo(() => {
     const out: number[] = []
     for (let r = 0; r < model.rowCount; r++) if (!hiddenRows.has(r)) out.push(r)
     return out.length ? out : [0]
   }, [model.rowCount, hiddenRows])
+  // The rows actually laid out: none while the Panels group is folded (a summary strip takes their place).
+  const rowList = panelsOpen ? shownRows : NO_ROWS
+  // Folded summary: when any shown panel has a clip (merged, view only).
+  const panelSpans = useMemo(() => {
+    if (panelsOpen) return []
+    const spans: { from: number; to: number }[] = []
+    for (const r of shownRows) for (const b of model.rows[r] ?? []) if (b.ref !== null) spans.push({ from: b.x0, to: b.x1 })
+    return mergeSpans(spans)
+  }, [panelsOpen, shownRows, model])
   const posOf = useMemo(() => new Map(shownRows.map((r, p) => [r, p])), [shownRows])
   // Rows share the space under the header (the bottom bands keep a fixed minimum); with many rows the readable
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
@@ -388,7 +401,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
   const contentW = Math.floor(LABEL_W + duration * pps + 24)
-  const contentH = headerH + shownRows.length * rowH + bottomH + 2
+  const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -498,8 +511,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const g = geo()
     if (y < headerH || y >= g.h - bottomH) return -1
     const p = Math.floor((y - headerH + g.sy) / rowH)
-    return p >= 0 && p < shownRows.length ? shownRows[p] : -1
+    return p >= 0 && p < rowList.length ? rowList[p] : -1
   }
+  const inPanelsHdr = (y: number): boolean => y >= panelsHdrY && y < headerH
+  const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
+  const togglePanels = (): void =>
+    patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
   const inMusic = (y: number): boolean => {
     const h = geo().h
     return y >= h - bottomH && y < h - bandH - ovH
@@ -512,7 +529,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const r = Math.floor((y - (geo().h - bandH - ovH) - 1 + ovScroll.current) / TEXT_H)
     return r >= 0 && r < ovRows.length ? r : -1
   }
-  const inBg = (y: number): boolean => y >= bgY && y < headerH
+  const inBg = (y: number): boolean => y >= bgY && y < panelsHdrY
   /** Index into `textRows` at `y` in the text band, or -1. */
   const textRowAt = (y: number): number => {
     if (!inTexts(y)) return -1
@@ -565,7 +582,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const rowsTop = headerH
     const rowsBottom = g.h - bottomH
     const firstRow = Math.max(0, Math.floor(g.sy / rowH))
-    const lastRow = Math.min(shownRows.length - 1, Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
+    const lastRow = Math.min(rowList.length - 1,Math.floor((g.sy + rowsBottom - rowsTop) / rowH))
     const keys = getSelection().keys
     const d = drag.current
     const tileBudget = { left: MAX_TILES_PER_FRAME }
@@ -581,7 +598,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.font = '10px system-ui, sans-serif'
     c.textBaseline = 'middle'
     for (let p = firstRow; p <= lastRow; p++) {
-      const r = shownRows[p]
+      const r = rowList[p]
       const y = rowsTop + p * rowH - g.sy
       c.fillStyle = col.bg
       c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
@@ -700,7 +717,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     c.globalAlpha = 1
     // Collapsed scenes: a header over the rows in place of the clips (only those in view are drawn).
-    if (spans.length) {
+    if (spans.length && panelsOpen) {
       const sp = spans
       let lo = 0
       let hi = sp.length
@@ -773,7 +790,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
     c.clip()
     for (let p = firstRow; p <= lastRow; p++) {
-      const r = shownRows[p]
+      const r = rowList[p]
       const y = rowsTop + p * rowH - g.sy
       c.fillText(`P${r + 1}${model.mirrors.has(r) ? ' =' : ''}`, 6, y + rowH / 2)
     }
@@ -836,6 +853,24 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.font = '8px system-ui, sans-serif'
       c.fillText('▸ Bgs', 3, bgY + BG_SHUT / 2)
       c.font = '10px system-ui, sans-serif'
+    }
+    // Panels group header, and its folded summary (merged time spans where any shown panel has a clip).
+    c.fillStyle = col.panel2
+    c.fillRect(0, panelsHdrY, g.w, GROUP_HEADER_H - 1)
+    c.fillStyle = col.text
+    c.font = '10px system-ui, sans-serif'
+    c.textBaseline = 'middle'
+    c.fillText(`${panelsOpen ? '▾' : '▸'} Panels (${model.rowCount})`, 4, panelsHdrY + GROUP_HEADER_H / 2)
+    if (!panelsOpen) {
+      const sy = headerH
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, sy, g.w - LABEL_W, GROUP_SUMMARY_H)
+      c.fillStyle = col.accent
+      for (const s of panelSpans) {
+        if (s.to < t0 || s.from > t1) continue
+        const x0 = Math.max(LABEL_W, X(s.from))
+        c.fillRect(x0, sy + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), GROUP_SUMMARY_H - 4)
+      }
     }
 
     // Music
@@ -1936,6 +1971,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     if (inBg(y)) return bgPointerDown(e, x)
+    if (inPanelsHdr(y)) {
+      togglePanels()
+      return
+    }
+    if (inPanelsSummary(y) && x > LABEL_W) {
+      drag.current = { kind: 'scrub' }
+      el.setPointerCapture(e.pointerId)
+      seek(timeAt(x))
+      return
+    }
     if (showScenes && y < bgY) {
       if (x < LABEL_W) {
         if (editable) setRoll((v) => !v)
@@ -2096,6 +2141,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       ;({ cursor, tip } = ovHover(x, y))
     } else if (inBg(y)) {
       ;({ cursor, tip } = bgHover(x))
+    } else if (inPanelsHdr(y)) {
+      cursor = 'pointer'
+      tip = `Panels: the picture tracks. Click to ${panelsOpen ? 'fold them into a summary' : 'unfold them'} (view only; the export does not change).`
+    } else if (inPanelsSummary(y) && x > LABEL_W) {
+      cursor = 'col-resize'
+      tip = 'Folded panels: the coloured spans show where any panel has a clip. Click to move the playhead.'
     } else if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)

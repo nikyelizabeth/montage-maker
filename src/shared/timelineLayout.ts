@@ -139,6 +139,24 @@ export function groupAt(layout: GroupLayout, y: number): GroupHit | null {
   return null
 }
 
+export interface TimeSpan {
+  from: number
+  to: number
+}
+
+/** Union of time spans (collapsed group summary): sorted, overlapping or touching spans merged; bad input dropped. */
+export function mergeSpans(spans: readonly TimeSpan[], gap = 0): TimeSpan[] {
+  const ok = spans.filter((s) => Number.isFinite(s.from) && Number.isFinite(s.to) && s.to > s.from).sort((a, b) => a.from - b.from)
+  const g = Number.isFinite(gap) ? Math.max(0, gap) : 0
+  const out: TimeSpan[] = []
+  for (const s of ok) {
+    const last = out[out.length - 1]
+    if (last && s.from <= last.to + g) last.to = Math.max(last.to, s.to)
+    else out.push({ from: s.from, to: s.to })
+  }
+  return out
+}
+
 /** Vertical space the panel group may use: what is left under the header after the bottom bands' fixed minimum. */
 export function panelSpace(viewH: number, headerH: number, bandsMinH: number): number {
   return Math.max(0, (Number.isFinite(viewH) ? viewH : 0) - headerH - bandsMinH)

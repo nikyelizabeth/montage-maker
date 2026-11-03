@@ -9,6 +9,7 @@ import {
   fillRowHeight,
   groupAt,
   layoutGroups,
+  mergeSpans,
   panelSpace,
   rowHeight,
   stepRowHeight,
@@ -21,6 +22,34 @@ test('fillRowHeight: 16 panels in a tall window grow past the density maximum', 
   assert.equal(fillRowHeight(16, 650, 'normal'), 40)
   assert.equal(fillRowHeight(16, 500, 'normal'), 31)
   assert.equal(fillRowHeight(1, 650, 'normal'), FILL_MAX.normal)
+})
+
+test('mergeSpans: sorts, merges overlapping and touching spans, drops bad input', () => {
+  assert.deepEqual(mergeSpans([]), [])
+  assert.deepEqual(
+    mergeSpans([
+      { from: 5, to: 7 },
+      { from: 0, to: 2 },
+      { from: 2, to: 3 },
+      { from: 6, to: 6.5 },
+      { from: NaN, to: 9 },
+      { from: 4, to: 4 }
+    ]),
+    [
+      { from: 0, to: 3 },
+      { from: 5, to: 7 }
+    ]
+  )
+  assert.deepEqual(mergeSpans([{ from: 0, to: 1 }, { from: 1.2, to: 2 }], 0.5), [{ from: 0, to: 2 }])
+})
+
+test('Panels header hit test: header, then body, in the stack', () => {
+  const l = layoutGroups([{ id: 'panels', contentH: 96, collapsed: false, count: 4 }], 0, 40)
+  assert.deepEqual(groupAt(l, 40), { id: 'panels', part: 'header' })
+  assert.deepEqual(groupAt(l, 40 + GROUP_HEADER_H), { id: 'panels', part: 'body' })
+  const f = layoutGroups([{ id: 'panels', contentH: 96, collapsed: true, count: 4 }], 0, 40)
+  assert.equal(f.boxes[0].bodyH, GROUP_SUMMARY_H)
+  assert.equal(groupAt(f, 40 + GROUP_HEADER_H + GROUP_SUMMARY_H), null)
 })
 
 test('fillRowHeight: never below rowHeight, minimum wins with many rows', () => {
