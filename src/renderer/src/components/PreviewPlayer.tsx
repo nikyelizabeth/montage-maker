@@ -229,7 +229,10 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const capture = async (save: boolean): Promise<void> => {
     const c = canvas.current
     if (!c) return
-    const got = await captureCanvas(c, project)
+    // At the project's output size, also while playing or at a lower preview resolution; the preview is restored afterwards.
+    const e = engine.current
+    const full = e ? await e.withFullFrame((cv) => captureCanvas(cv, project)) : null
+    const got = full ? await full : await captureCanvas(c, project)
     if (!got) return setNote('Nothing to capture.')
     if (save) {
       const p = await window.api.saveCapture(got.png).catch(() => null)
