@@ -102,3 +102,16 @@ test('cache tags: SDR tags are unchanged; HDR tags differ by encoder, transfer a
   // run-time metadata does not change the tag
   assert.equal(segmentCacheTag(CPU_ENCODER, { ...pq, meta: { maxLum: 1, minLum: 0, maxCll: 1, maxFall: 1 } }), segmentCacheTag(CPU_ENCODER, pq))
 })
+
+test('QA: SDR tags are pinned per encoder, tags differ from HDR, and the HDR10 metadata does not depend on map order', async () => {
+  const qsv2: EncoderRef = { kind: 'qsv', testId: 'qsv:0', device: 0, gpuName: null }
+  assert.equal(segmentCacheTag(CPU_ENCODER, undefined), '')
+  for (const e of [nvenc, qsv2, { ...qsv2, kind: 'amf' as const }]) {
+    assert.ok(segmentCacheTag(e).startsWith(`${e.kind}|`))
+    assert.ok(!segmentCacheTag(e).includes('hdr'))
+  }
+  const { hdrMetaFor } = await import('../src/main/hdr')
+  const a = { transfer: 'pq' as const, wide: true, bits: 10, range: 'tv' as const, maxCll: 500, mastering: { maxLum: 1000, minLum: 0.01 } }
+  const b = { ...a, maxCll: 900, mastering: { maxLum: 4000, minLum: 0.005 } }
+  assert.deepEqual(hdrMetaFor([a, b]), hdrMetaFor([b, a]))
+})

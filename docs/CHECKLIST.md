@@ -71,6 +71,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] A1-A3 HDR input: detection, tone mapping to SDR in segments, backgrounds, overlays, proxies, thumbnails, Split/Trim, Convert
 - [x] B0 Spike: output-signal chains, 10-bit compositing, NVENC metadata (tests)
 - [x] B1 `RenderSettings.hdr` (hidden), format/encoder matrix, refusals, encoder arguments and cache tags
+- [x] B4 UI (Advanced export, presets, preview note, 5 s sample, help); QA pass without blockers; real exports probed (HLG, PQ, SDR unchanged)
 - [x] B2+B3 10-bit segments, joins, scene graph, shaped transitions, overlays/text, backgrounds (real-FFmpeg end-to-end tests)
 
 ## After Phase D (planned, not started)

@@ -211,7 +211,7 @@ export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { 
   const job = sourceJob(p, W, H, F, !!opts.pipeImage)
   // HDR export: a background is made in SDR like today (looks, blurs, overlays, tone-mapped HDR sources) and converted
   // into the output signal once, at the end of the piece.
-  const toHdr = (g: BgJob): BgJob => (opts.hdr ? { ...g, graph: g.graph.replace(/[v]$/, `,${graphicsToOutput(opts.hdr)}[v]`) } : g)
+  const toHdr = (g: BgJob): BgJob => (opts.hdr ? { ...g, graph: g.graph.replace(/\[v\]$/, `,${graphicsToOutput(opts.hdr)}[v]`) } : g)
   const o = opts.overlays
   if (!o) return toHdr(job)
   // Overlay layers are timed in output frames: the piece is laid at its place in the montage, then back to zero.
