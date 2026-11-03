@@ -7,7 +7,7 @@
 
 import type { AssistantMode } from '../ai'
 import { OPS, opByName } from '../oplayer/defs'
-import { parseBatch } from '../oplayer/plan'
+import { operationSchema, parseBatch } from '../oplayer/plan'
 import type { Batch, Plan, Spec } from '../oplayer/types'
 import { cleanUntrusted } from './digest'
 
@@ -82,7 +82,21 @@ export function repairMessage(findings: Finding[]): string {
 
 // ---- the reply -----------------------------------------------------------------------------------
 
-/** The JSON shape the server is made to produce in Suggest and Edit modes. `args` is checked by the app, not the grammar. */
+/**
+ * One closed alternative per operation: its name as the only allowed `op` and its own argument schema as `args`
+ * (generated from the operation registry), so the server's grammar can only produce known operations with known,
+ * in-range arguments. The app still validates everything afterwards.
+ */
+export function opCallSchemas(): Record<string, unknown>[] {
+  return operationSchema().tools.map((t) => ({
+    type: 'object',
+    properties: { id: { type: 'string', maxLength: 20 }, op: { type: 'string', enum: [t.name] }, args: t.input_schema },
+    required: ['id', 'op', 'args'],
+    additionalProperties: false
+  }))
+}
+
+/** The JSON shape the server is made to produce in Suggest and Edit modes (grammar-constrained, per-operation arguments). */
 export const SUGGEST_REPLY_SCHEMA = {
   type: 'object',
   properties: {
@@ -96,12 +110,7 @@ export const SUGGEST_REPLY_SCHEMA = {
           type: 'array',
           minItems: 1,
           maxItems: 20,
-          items: {
-            type: 'object',
-            properties: { id: { type: 'string', maxLength: 20 }, op: { type: 'string', enum: OPS.map((o) => o.name) }, args: { type: 'object' } },
-            required: ['id', 'op', 'args'],
-            additionalProperties: false
-          }
+          items: { anyOf: opCallSchemas() }
         }
       },
       required: ['v', 'label', 'ops'],

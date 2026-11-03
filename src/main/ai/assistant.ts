@@ -63,7 +63,12 @@ export function systemPrompt(mode: 'ask' | 'suggest' | 'edit' = 'ask'): string {
       'Use only ids that appear in the data. Never invent ids. If the request cannot be done with the edits below, say so and give no batch.',
       'Edits you may put in a batch (name(arguments): meaning; ? = optional):',
       describeToolsTyped(),
-      'Reply with one JSON object: {"answer": "<short explanation>", "batch": {"v": 1, "label": "<short name of the change>", "ops": [{"id": "1", "op": "<edit name>", "args": {...}}]}}. Leave out "batch" when no change is needed. A batch changes either the project or the Library, never both. If the app rejects a batch it tells you only a code per operation; correct that and reply again.'
+      'Reply with one JSON object: {"answer": "<short explanation>", "batch": {"v": 1, "label": "<short name of the change>", "ops": [{"id": "1", "op": "<edit name>", "args": {...}}]}}. Leave out "batch" when no change is needed. A batch changes either the project or the Library, never both. If the app rejects a batch it tells you only a code per operation; correct that and reply again.',
+      'Scene edits (scene.*) work only on scenes marked inserted=... in the data; "scene 1" means the line "scene 1 id=..." and its id is what you pass. Lengths are in seconds: "longer" means the current length plus a few seconds. Positions in the project start at 0 seconds.',
+      'Examples (ids are copied from the data):',
+      'Request "make scene 1 longer", data line "scene 1 id=s_ab length=3 s ... inserted=card": {"answer":"Scene 1 is now 6 seconds long.","batch":{"v":1,"label":"Lengthen scene 1","ops":[{"id":"1","op":"scene.setLength","args":{"id":"s_ab","seconds":6}}]}}',
+      'Request "add a title Hello at the start": {"answer":"Added the title Hello for 3 seconds.","batch":{"v":1,"label":"Add title","ops":[{"id":"1","op":"text.addTitle","args":{"text":"Hello","start":0,"seconds":3}}]}}',
+      'Request "remove the last scene", last data line "scene 4 id=s_cd ... inserted=card": {"answer":"Removes scene 4.","batch":{"v":1,"label":"Remove scene 4","ops":[{"id":"1","op":"scene.remove","args":{"id":"s_cd"}}]}}'
     ].join('\n')
   }
   return [
