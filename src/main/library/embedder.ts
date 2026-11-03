@@ -4,7 +4,7 @@ import type { SemanticInfo } from '../../shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../../shared/vocabulary'
 import { FFMPEG } from '../ffmpeg'
 import { EmbedServiceError } from '../index/embedService'
-import { MAX_FRAMES, frameTimes, meanUnit, modelKey, needsEmbedding, zeroShotTags, type VocabVec } from '../index/semantic'
+import { MAX_FRAMES, frameTimes, meanUnit, modelKey, needsEmbedding, orphanVectorIds, zeroShotTags, type VocabVec } from '../index/semantic'
 import { localArgs } from '../protectedPaths'
 import { scheduler } from '../scheduler'
 import { indexGuard } from './commit'
@@ -88,6 +88,7 @@ async function cutFrame(file: string, kind: Asset['kind'], at: number | null, si
 export class Embedder {
   private vocab: { key: string; vecs: VocabVec[] } | null = null
   private readonly d: EmbedderDeps
+  private readonly pruned = new WeakSet<VecSet>()
 
   constructor(deps: EmbedderDeps) {
     this.d = deps
@@ -114,6 +115,19 @@ export class Embedder {
     }
   }
 
+  /**
+   * Drops vector records that belong to nothing (item gone, or no embedding record on the item) once per loaded set,
+   * and rewrites the file. A failed or locked write only leaves the file as it was; the next start prunes again.
+   */
+  private async prune(s: LibraryStore, ix: DomainIndex, set: VecSet): Promise<void> {
+    if (this.pruned.has(set)) return
+    this.pruned.add(set)
+    const orphans = orphanVectorIds(ix.assets, set)
+    if (!orphans.length || s.vectors(ix.domain) !== set) return
+    s.dropVectors(ix.domain, orphans)
+    await s.saveVectors(ix.domain, this.d.keyFor).catch(() => {})
+  }
+
   /** The next analysed item that has no current embedding. Locked areas and (when off) protected ones are skipped. */
   async pick(s: LibraryStore, o: { indexProtected?: boolean } = {}): Promise<{ ix: DomainIndex; a: Asset } | null> {
     const key = this.key()
@@ -122,6 +136,7 @@ export class Embedder {
       if (ix.domain && (o.indexProtected === false || !this.d.isUnlocked(ix.domain))) continue
       const set = await this.vectorsFor(s, ix.domain)
       if (!set) continue
+      await this.prune(s, ix, set)
       for (const a of ix.assets) if (a.prep === 'ready' && needsEmbedding(a, key, set)) return { ix, a }
     }
     return null

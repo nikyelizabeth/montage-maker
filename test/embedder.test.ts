@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { Embedder, frameArgs, type EmbedApi } from '../src/main/library/embedder'
 import { indexGuard } from '../src/main/library/commit'
 import { LibraryStore } from '../src/main/library/store'
-import { VEC_DIM, type QVec } from '../src/main/library/vectors'
-import { frameTimes, meanUnit, modelKey, needsEmbedding, zeroShotTags, type VocabVec } from '../src/main/index/semantic'
+import { VEC_DIM, quantise, type QVec } from '../src/main/library/vectors'
+import { frameTimes, meanUnit, modelKey, needsEmbedding, orphanVectorIds, refineNearDuplicates, usableVectors, zeroShotTags, type VocabVec } from '../src/main/index/semantic'
 import type { Asset, DomainIndex } from '../src/shared/library'
 import { analysisTerms, mergeAnalysis, type MediaAnalysis } from '../src/shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../src/shared/vocabulary'
@@ -208,6 +208,93 @@ test('an unreadable item is recorded once as failed; a missing model or off swit
     assert.equal(await embedder({ enabled: false }).pick(s), null)
     assert.equal(await embedder({ model: false }).pick(s), null)
     assert.equal((await embedder().pick(s))?.a, fresh)
+  })
+})
+
+const qv = (word: string): QVec[] => [quantise(hot(promptFor(word)))]
+
+test('near-duplicate groups are refined by meaning: a different-looking member is split off', () => {
+  const vectors = new Map<string, QVec[]>([
+    ['a', qv('dog')],
+    ['b', qv('dog')],
+    ['c', qv('cat')],
+    ['d', qv('cat')]
+  ])
+  assert.deepEqual(refineNearDuplicates([['a', 'b', 'c', 'd']], vectors), [
+    ['a', 'b'],
+    ['c', 'd']
+  ])
+  // no vector = cannot be confirmed; fewer than two confirmed = no group
+  assert.deepEqual(refineNearDuplicates([['a', 'b', 'zz']], vectors), [['a', 'b']])
+  assert.deepEqual(refineNearDuplicates([['a', 'c']], vectors), [])
+  assert.deepEqual(refineNearDuplicates([['a', 'nope']], vectors), [])
+})
+
+test('stale logic: old-model vectors are not usable, orphans are named', () => {
+  const vectors = new Map<string, QVec[]>([
+    ['old', qv('dog')],
+    ['ok', qv('dog')],
+    ['gone', qv('dog')],
+    ['nosem', qv('dog')]
+  ])
+  const old = asset('old', { analysis: analysis({ semantic: { model: 'other@r0#v1', at: 'x', tags: [] } }) })
+  const ok = asset('ok', { analysis: analysis({ semantic: { model: KEY, at: 'x', tags: [] } }) })
+  const nosem = asset('nosem')
+  assert.equal(usableVectors(old, KEY, vectors), undefined)
+  assert.ok(usableVectors(ok, KEY, vectors))
+  assert.deepEqual(orphanVectorIds([old, ok, nosem], vectors).sort(), ['gone', 'nosem'])
+  assert.equal(needsEmbedding(old, KEY, vectors), true)
+})
+
+test('pick prunes orphan vectors once and rewrites the file; kept items survive', async () => {
+  await withStore(async (s) => {
+    const keep = asset('keep', { analysis: analysis({ semantic: { model: KEY, at: 'x', tags: [] } }) })
+    const ix = index(null, [keep])
+    s.openIndexes = () => [ix]
+    const set = (await s.loadVectors(null, () => null)).vectors
+    set.set('keep', qv('dog'))
+    set.set('orphan', qv('cat'))
+    await s.saveVectors(null)
+    assert.equal(await embedder().pick(s), null)
+    assert.deepEqual([...s.vectors(null)!.keys()], ['keep'])
+    s.vectors(null)!.clear()
+    assert.deepEqual([...(await s.loadVectors(null, () => null)).vectors.keys()], ['keep'])
+  })
+})
+
+test('crash during a vector write: a cut file loads as empty (damaged) and its items are embedded again', async () => {
+  await withStore(async (s) => {
+    const a = asset('x-1')
+    const ix = index(null, [a])
+    s.openIndexes = () => [ix]
+    const e = embedder()
+    assert.equal(await e.embedAsset(s, ix, a, new AbortController().signal), 'done')
+    await e.save(s, [null])
+    const file = path.join(s.root, 'vec-plain.bin')
+    const bytes = await readFile(file)
+    await writeFile(file, bytes.subarray(0, Math.floor(bytes.length / 2))) // what a power cut leaves
+    const back = await s.loadVectors(null, () => null)
+    assert.equal(back.damaged, true)
+    assert.equal(back.vectors.size, 0)
+    // the index still says "embedded" but the vector is gone: the item is picked again
+    assert.equal((await e.pick(s))?.a, a)
+  })
+})
+
+test('lock between embedding and saving writes no vector file', async () => {
+  await withStore(async (s) => {
+    const locked = { v: false }
+    const a = asset('p-2', { storage: { type: 'object', encrypted: true } as Asset['storage'] })
+    const ix = index(domain, [a])
+    s.openIndexes = () => [ix]
+    const e = embedder({ locked })
+    assert.equal(await e.embedAsset(s, ix, a, new AbortController().signal), 'done')
+    locked.v = true
+    await e.save(s, [domain])
+    assert.deepEqual((await readdir(s.root)).filter((f) => f.startsWith('vec-')), [])
+    locked.v = false
+    await e.save(s, [domain])
+    assert.equal((await readdir(s.root)).filter((f) => f.startsWith('vec-')).length, 1)
   })
 })
 
