@@ -41,7 +41,7 @@ export const PANEL_HOLDERS: readonly PanelHolder[] = [
   { id: 'ScenePanel.mirrorOf', kind: 'index', rule: 'a mirror of the removed panel becomes an empty panel; higher numbers shift down' },
   { id: 'TextScript.panel', kind: 'index', rule: 'panel texts of generated scenes: on the removed panel they go, higher numbers shift down' },
   { id: 'Layer.panel', kind: 'index', rule: 'panel overlays of generated scenes: as texts; overlays following a removed clip go too' },
-  { id: 'timelineView.hiddenRows', kind: 'view-state', rule: 'view state of the editor: repaired by the caller with `remapIndexList` (not part of the project)' },
+  { id: 'viewState.hiddenRows', kind: 'view-state', rule: 'view state of the editor: repaired by the caller with `remapIndexList` (not part of the project)' },
   { id: 'UiState.panel', kind: 'view-state', rule: 'selected panel in the editor: repaired by the caller with `remapIndex`' }
 ]
 
