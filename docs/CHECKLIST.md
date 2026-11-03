@@ -105,7 +105,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] D5 (task 22, stage D verification): full tests 819/819, typecheck, build; Outline, select, layout edit seen in the docked app. Not checked: detached window, 200-scene performance, Show in Timeline effect
 - [x] E1 (task 23, media order): pure `shared/mediaOrder.ts` (sort, group, usage, flatten to virtual rows); typecheck, `mediaOrder.test.ts` (13). No UI yet (E2)
 - [x] E2 (task 24, Media tab sort/group UI): sort/group/usage controls in `MediaLibrary`, `UiPrefs.media` persisted; typecheck, `mediaOrder.test.ts` (13). Not in-app verified (E6)
-- [ ] B6-B7, E3-E6
+- [x] E3 (task 25, Library group-by/sort): sort by favourites and recently used, `LibraryPrefs.groupBy` (month, type, folder, favourites, tag), `groupAssets`; typecheck, `library-ops.test.ts` (12). Not in-app verified (E6)
+- [ ] B6-B7, E4-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

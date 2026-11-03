@@ -7,7 +7,7 @@ import type { ExportFormatId } from './exportFormats'
 import type { HdrSettings } from './color'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
-import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
+import type { DomainRecord, LibraryGroupBy, LibrarySort, PrepPolicy } from './library'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
 import type { MediaOrderPrefs } from './mediaOrder'
@@ -503,13 +503,13 @@ export interface LibraryPrefs {
   thumb: number
   sort: LibrarySort
   desc: boolean
-  /** Group by month (date sorts). */
-  group: boolean
+  /** Grouping: by month (date sorts only), type, folder, favourites or tag. */
+  groupBy: LibraryGroupBy
   /** Folders show what's in their subfolders too. */
   deep: boolean
 }
 
-export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = { view: 'grid', thumb: 160, sort: 'imported', desc: true, group: false, deep: true }
+export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = { view: 'grid', thumb: 160, sort: 'imported', desc: true, groupBy: 'none', deep: true }
 
 /** The listening volume's lowest setting; at or below it the preview is silent. */
 export const MONITOR_MIN_DB = -40

@@ -8,6 +8,7 @@ import {
   DEFAULT_QUERY,
   applyOp,
   emptyIndex,
+  groupAssets,
   groupByMonth,
   queryAssets,
   recordUse,
@@ -172,6 +173,27 @@ test('month groups follow the sorted order', () => {
   const list = [asset('a', { importedAt: '2026-04-20T10:00:00Z' }), asset('b', { importedAt: '2026-04-02T10:00:00Z' }), asset('c', { importedAt: '2026-02-10T10:00:00Z' })]
   const g = groupByMonth(list, 'imported')
   assert.deepEqual(g.map((x) => x.items.map((a) => a.id)), [['a', 'b'], ['c']])
+})
+
+test('sort by favourites and recently used; group by type, folder, favourites and tag', () => {
+  const fs = [folder('A', null, null), folder('B', 'A', null)]
+  const list = [
+    asset('v1', { folderId: 'B', tags: ['zoo', 'art'], favorite: true }),
+    asset('i1', { kind: 'image', folderId: 'A' }),
+    asset('s1', { kind: 'audio' }),
+    asset('v2', { tags: ['beach'] })
+  ]
+  const recent = [{ assetId: 'v2', at: '3' }, { assetId: 'i1', at: '2' }]
+  assert.deepEqual(sortAssets(list, 'recent', true, recent).map((a) => a.id).slice(0, 2), ['v2', 'i1'], 'most recent first; never-used after')
+  assert.deepEqual(sortAssets(list, 'recent', false, recent).map((a) => a.id).slice(-2), ['i1', 'v2'])
+  assert.equal(sortAssets(list, 'favorite', true)[0].id, 'v1')
+  const ids = (by: 'type' | 'folder' | 'favorites' | 'tag'): string[][] => groupAssets(list, by, fs).map((g) => g.items.map((a) => a.id))
+  assert.deepEqual(groupAssets(list, 'type', fs).map((g) => g.label), ['Videos', 'Photos', 'Sounds'])
+  assert.deepEqual(ids('type'), [['v1', 'v2'], ['i1'], ['s1']])
+  assert.deepEqual(groupAssets(list, 'folder', fs).map((g) => g.label), ['A', 'A / B', 'Not in a folder'])
+  assert.deepEqual(groupAssets(list, 'favorites', fs).map((g) => g.label), ['Favourites', 'Other items'])
+  assert.deepEqual(groupAssets(list, 'tag', fs).map((g) => g.label), ['art', 'beach', 'Untagged'], 'first tag alphabetically; untagged last')
+  assert.equal(ids('tag').flat().length, list.length, 'every item appears exactly once')
 })
 
 test('a project title wins over the Library title, which wins over the file name', () => {

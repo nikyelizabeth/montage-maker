@@ -6,7 +6,9 @@ import {
   assetTitle,
   captureOf,
   folderPath,
+  groupAssets,
   groupByMonth,
+  LIBRARY_GROUPS,
   queryAssets,
   sourceText,
   usesOf,
@@ -14,6 +16,7 @@ import {
   type AssetView,
   type DuplicateGroup,
   type Folder,
+  type LibraryGroupBy,
   type LibraryOp,
   type LibraryPlace,
   type LibraryQuery,
@@ -87,8 +90,11 @@ const SORT_LABEL: Record<LibrarySort, string> = {
   duration: 'Length',
   dimensions: 'Dimensions',
   size: 'File size',
-  prep: 'Preparation state'
+  prep: 'Preparation state',
+  favorite: 'Favourites',
+  recent: 'Recently used'
 }
+const GROUP_LABEL: Record<LibraryGroupBy, string> = { none: 'No grouping', month: 'Group: month', type: 'Group: type', folder: 'Group: folder', favorites: 'Group: favourites', tag: 'Group: tag' }
 const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
 const DRAG_TYPE = ASSET_DRAG
 
@@ -282,12 +288,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   }
   const entries = useMemo<Entry[]>(() => {
     const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
-    if (!prefs.group || !dateSort || place.type === 'recent') return list.map((a) => ({ type: 'asset', id: a.id, a }))
-    return groupByMonth(list, query.sort).flatMap((g) => [
+    const by = prefs.groupBy
+    if (by === 'none' || (by === 'month' && !dateSort) || place.type === 'recent') return list.map((a) => ({ type: 'asset', id: a.id, a }))
+    const groups = by === 'month' ? groupByMonth(list, query.sort) : groupAssets(list, by, lib.folders)
+    return groups.flatMap((g) => [
       { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
       ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
     ])
-  }, [list, prefs.group, query.sort, place.type])
+  }, [list, prefs.groupBy, query.sort, place.type, lib.folders])
 
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
@@ -1204,10 +1212,13 @@ function Toolbar({
       <button className="icon-btn" aria-label={prefs.desc ? 'Descending' : 'Ascending'} title={prefs.desc ? 'Newest, largest or last first (click to reverse)' : 'Oldest, smallest or first first (click to reverse)'} onClick={() => onPrefs({ ...prefs, desc: !prefs.desc })}>
         {prefs.desc ? '↓' : '↑'}
       </button>
-      <label className="check small" title={dateSort ? 'Group by month of the date being sorted on' : 'Grouping works with the date sorts'}>
-        <input type="checkbox" disabled={!dateSort} checked={prefs.group} onChange={(e) => onPrefs({ ...prefs, group: e.target.checked })} />
-        by month
-      </label>
+      <select aria-label="Group by" title="Split the list into headed groups. Only changes how the list is shown; doesn't change any item. By month needs a date sort." value={prefs.groupBy} onChange={(e) => onPrefs({ ...prefs, groupBy: e.target.value as LibraryGroupBy })}>
+        {LIBRARY_GROUPS.map((g) => (
+          <option key={g} value={g} disabled={g === 'month' && !dateSort}>
+            {GROUP_LABEL[g]}
+          </option>
+        ))}
+      </select>
       <label className="check small" title="Folders also show what is in their subfolders">
         <input type="checkbox" checked={prefs.deep} onChange={(e) => onPrefs({ ...prefs, deep: e.target.checked })} />
         subfolders
