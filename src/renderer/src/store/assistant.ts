@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { AssistantMode, AssistantStatus } from '../../../shared/ai'
 import { buildProjectDigest } from '../../../shared/assistant/digest'
+import { cloudErrorText, cloudTooLarge } from '../../../shared/assistant/cloudUi'
 import { mayAutoApply, runSuggestLoop, subsetBatch } from '../../../shared/assistant/suggest'
 import type { Batch, Plan } from '../../../shared/oplayer/types'
 import { librarySnapshot, onForgetLibrary } from './library'
@@ -108,6 +109,31 @@ export async function sendQuestion(text: string, status: AssistantStatus | null,
     msg = { id: nextId++, role: 'error', text: 'The assistant is not available.' }
   }
   // A lock that happened meanwhile already emptied the list; the late answer is dropped with it.
+  if (!state.busy) return
+  set({ messages: [...state.messages, msg], busy: false })
+}
+
+/**
+ * One question to the optional online assistant (L7b). Text only: the digest is always built WITHOUT protected items,
+ * and main shows the exact outgoing text in a native dialog (Cancel is the default) before anything leaves the PC.
+ */
+export async function sendCloudQuestion(text: string): Promise<void> {
+  const q = text.trim()
+  if (!q || state.busy) return
+  const digest = currentDigest(null)
+  const problem = cloudTooLarge(q, digest)
+  if (problem) {
+    set({ messages: [...state.messages, { id: nextId++, role: 'user', text: q }, { id: nextId++, role: 'error', text: problem }], busy: false })
+    return
+  }
+  set({ messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
+  let msg: ChatMessage
+  try {
+    const r = await window.api.cloud.ask(q, digest)
+    msg = r.ok ? { id: nextId++, role: 'assistant', text: `${r.answer}\n\n(Answered online.)` } : { id: nextId++, role: 'error', text: cloudErrorText(r) }
+  } catch {
+    msg = { id: nextId++, role: 'error', text: 'The online assistant is not available.' }
+  }
   if (!state.busy) return
   set({ messages: [...state.messages, msg], busy: false })
 }

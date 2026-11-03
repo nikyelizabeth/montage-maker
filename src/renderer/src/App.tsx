@@ -1888,6 +1888,7 @@ export default function App(): React.JSX.Element {
           background={normalizeBackground(settings.background, !!security?.encrypted)}
           onBackground={(background) => patchSettings({ background })}
           encrypted={!!security?.encrypted}
+          onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
         />

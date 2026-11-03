@@ -1,3 +1,4 @@
+import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
@@ -10,10 +11,12 @@ interface Props {
   onBackground: (b: BackgroundSettings) => void
   /** App encryption is on: the queue cannot carry on while locked. */
   encrypted: boolean
+  /** The online assistant switch was saved by main; the App mirrors it in its own copy of the settings so a later save does not undo it. */
+  onCloudEnabled: (on: boolean) => void
   onClose: () => void
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onClose }: Props): React.JSX.Element {
+export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, onClose }: Props): React.JSX.Element {
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
@@ -160,6 +163,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <span>Countdown before quit or sleep (seconds)</span>
           <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
         </label>
+        <OnlineAssistantSettings onEnabled={onCloudEnabled} />
         <div className="modal-actions">
           <button onClick={onClose} autoFocus>
             Close

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantMode, AssistantStatus } from '../../../shared/ai'
 import { opByName } from '../../../shared/oplayer/defs'
-import { approveChange, clearChat, confirmEdit, isEditConfirmed, rejectChange, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage } from '../store/assistant'
+import type { CloudStatus } from '../../../shared/assistant/cloud'
+import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
+import { approveChange, clearChat, confirmEdit, isEditConfirmed, rejectChange, sendCloudQuestion, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
 interface Props {
@@ -89,15 +91,34 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
   const [showModel, setShowModel] = useState(false)
   const [askEdit, setAskEdit] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  // Online assistant (L7b): offered only when it is switched on in Preferences and a key is saved.
+  const [cloud, setCloud] = useState<CloudStatus | null>(null)
+  const [online, setOnline] = useState(false)
+  useEffect(() => {
+    const load = (): void => {
+      window.api.cloud.status().then(setCloud).catch(() => setCloud(null))
+    }
+    load()
+    window.addEventListener(CLOUD_CHANGED_EVENT, load)
+    window.addEventListener('focus', load)
+    return () => {
+      window.removeEventListener(CLOUD_CHANGED_EVENT, load)
+      window.removeEventListener('focus', load)
+    }
+  }, [])
+  const canOnline = canAskOnline(cloud)
+  const useOnline = online && canOnline
   useEffect(() => {
     // Statement body on purpose: an expression body would hand scrollIntoView's return value to React as the cleanup.
     endRef.current?.scrollIntoView?.({ block: 'end' })
   }, [messages, busy])
 
   const state = status?.state ?? 'unavailable'
+  const inputOk = useOnline || state === 'ready'
   const submit = (): void => {
-    if (!text.trim() || busy || state !== 'ready') return
-    void sendQuestion(text, status, mode)
+    if (!text.trim() || busy || !inputOk) return
+    if (useOnline) void sendCloudQuestion(text)
+    else void sendQuestion(text, status, mode)
     setText('')
   }
   const pick = (id: AssistantMode): void => {
@@ -130,6 +151,14 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
           </button>
         ))}
       </div>
+      {canOnline && (
+        <div className="assistant-online" data-testid="assistant-online">
+          <label className="inline" title="Send this question to your online provider instead of the local assistant. You see the exact text first and can cancel.">
+            <input type="checkbox" checked={useOnline} disabled={busy} onChange={(e) => setOnline(e.target.checked)} /> Ask online
+          </label>
+          {useOnline && <span className="hint"> Answers only; a dialog shows exactly what is sent. No media or protected text.</span>}
+        </div>
+      )}
       {askEdit && (
         <div className="assistant-banner" role="alertdialog" aria-label="Switch on Edit mode" data-testid="assistant-edit-confirm">
           <p>In Edit mode the assistant applies small, low-risk changes by itself. Anything bigger still waits for your approval, and every change can be undone.</p>
@@ -184,8 +213,8 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
           value={text}
           rows={2}
           maxLength={1000}
-          placeholder={state !== 'ready' ? 'Not available' : mode === 'ask' ? 'Ask a question…' : 'Ask for a change…'}
-          disabled={state !== 'ready'}
+          placeholder={useOnline ? 'Ask online…' : state !== 'ready' ? 'Not available' : mode === 'ask' ? 'Ask a question…' : 'Ask for a change…'}
+          disabled={!inputOk}
           aria-label="Question for the assistant"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -196,9 +225,9 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
           }}
         />
         {busy ? (
-          <button onClick={stopAnswer}>Stop</button>
+          useOnline ? <button disabled>Waiting…</button> : <button onClick={stopAnswer}>Stop</button>
         ) : (
-          <button className="primary" disabled={state !== 'ready' || !text.trim()} onClick={submit}>
+          <button className="primary" disabled={!inputOk || !text.trim()} onClick={submit}>
             Send
           </button>
         )}
