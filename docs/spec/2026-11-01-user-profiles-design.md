@@ -75,3 +75,26 @@ Free edition: probably **one profile** (to decide with Free/Pro). Pro: unlimited
 
 ## Still open
 - Whether shared items count toward the Free edition's limits.
+
+## Status report 2026-11-02 (audit against the owner's requirements 13-18; no build planned here)
+Method: code inspection of `src/main/profile.ts`, `src/shared/profile.ts`, `src/main/index.ts` (data folder, single-instance lock), `keyring.ts`, `decoy.ts`, `recoverykey.ts`, `browser.ts`, `library/*`, `settings.ts`. Profiles remain the last roadmap stage; nothing below is scheduled into the Timeline/Storyboard/Media plan (`2026-11-02-tsm-plan.md`).
+
+| Requirement | Status | Evidence / note |
+|---|---|---|
+| Multiple local profiles, create, switch, delete, default profile, startup picker | **Planned, not implemented** | Only `profile.json` exists: one `Profile {displayName, autoOpen}` (home-page name and "open last project"). No profile list, picker, switch or delete. This design is the plan. |
+| Profile display name, avatar | **Partly** | Display name exists (single). No avatar, no username, no rename-of-other-profile. |
+| Separate settings / Library / projects / jobs / autosaves / caches per profile | **Partly (per data folder, not per profile)** | Everything lives under one `userData` folder (`app.setPath('userData', MONTAGE_USER_DATA or %APPDATA%\\<DATA_FOLDER>)`, `index.ts:303`): settings, vault, jobs, session autosave, caches, browser partition. This is the isolation unit the design relies on (Stable vs Dev vs tests already use different folders). Library root and outputs are single global locations, not per profile. |
+| Separate browser sessions, history, cookies, saved credentials | **Partly** | Persistent partition `persist:browser` and the browser data are inside the data folder (D4), so one data folder = one profile worth of browser state. Needs one data folder per profile (or per-profile partition names) to separate. |
+| Profile-specific encryption, keys, recovery | **Partly** | Keyring/vault, app-file encryption, recovery key and Argon2id live per data folder (`keyring.ts`, `recoverykey.ts`, D10). They become per profile automatically if each profile owns a data folder; the `profiles.bin` slot scheme (hidden profiles) is not built. |
+| Authentication (PIN/password), auto-lock | **Fully for one profile** | App lock with PIN/password, auto-close, recovery exist (D10). Not yet reusable as a profile picker. |
+| Decoy access | **Fully for one profile** | `decoy.ts`. Mapping "decoy" to a decoy profile is a later design choice; the rule stands that decoy credentials never unlock the real data. |
+| Hidden profiles, fixed encrypted slots, random folder names, no name leaks | **Planned, not implemented** | Design sections "Visibility" and "Making hidden profiles hard to detect". Needs new storage (`profiles.bin`). Recents (`settings.ui.recent`) and Windows jump lists would need per-profile and suppressible handling. |
+| Admin: manage profiles, approval, delete self | **Planned, not implemented** | Design section "Admin". |
+| Controlled sharing (projects, Library folders), revocation | **Planned, not implemented** | Design section "Sharing"; keyring already supports several wraps per domain (password + recovery), one wrap per member is the extension. |
+| Process isolation per profile, side-by-side profiles | **Needs architectural change** | Today one process per installation; `requestSingleInstanceLock()` is global (skipped only with `MONTAGE_USER_DATA`, `index.ts:314`). Needs a lock per data folder, a profile id passed at launch, per-process job queues, tray/notification handling for hidden profiles. |
+| Switching with running exports, downloads, open projects, detached windows | **Needs architectural change** | With a process per profile this becomes sign-out semantics (keep running / pause and lock) as designed; no code today. Detached windows already belong to one process (D3). |
+| Migration of existing single-user data in place | **Planned** | Existing folder becomes profile one (admin, "Me") without moving data; Stable/Dev separation preserved by construction. Needs fixture-backed migration tests (requirement 18). |
+| Library per profile without duplicating media | **Needs architectural change (small)** | Library location is one global setting; per-profile roots (`Documents\\Montage Maker Library\\<name>`) and shared folders need the profile id in path resolution and extra key wraps. |
+| Documented threat model | **Partly** | `docs/SECURITY.md` and "Security notes" above state that application-level separation under one Windows login is not OS security; requirement 17 asks for an explicit covered/not-covered list: add it when the profiles stage is built. |
+
+New requirement text vs the existing design: no conflicts. Additions to carry into the profiles stage plan: avatar (optional, stored in the visible slot only, never for hidden profiles), "choose default profile" (design has "open automatically"), explicit covered/not-covered threat list, migration rollback procedure and fixtures. Constraints for earlier stages (including the Timeline/Storyboard/Media plan): view state added there (collapse, sort, sizes) lives in per-data-folder storage keyed by project path, so it follows the profile; Media prefs go in `settings.json`, also per data folder.
