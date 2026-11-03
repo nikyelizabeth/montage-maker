@@ -1407,6 +1407,9 @@ export default function App(): React.JSX.Element {
       <MediaLibrary
         media={media}
         settings={r}
+        arrangement={project.arrangement}
+        orderPrefs={settings.ui.media}
+        onOrderPrefs={(media) => setUi((ui) => ({ ...ui, media }))}
         scan={scan}
         onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
         onChange={(fn) => setMedia('Edit library', fn)}

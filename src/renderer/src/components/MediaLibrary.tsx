@@ -3,7 +3,20 @@ import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/f
 import { formatTime, itemDuration } from '../../../shared/timeline'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
+import type { Arrangement } from '../../../shared/montage/model'
+import {
+  buildUsage,
+  DEFAULT_MEDIA_ORDER,
+  flattenMedia,
+  MEDIA_GROUP_KEYS,
+  MEDIA_SORT_KEYS,
+  type LibInfo,
+  type MediaGroupKey,
+  type MediaOrderPrefs,
+  type MediaSortKey
+} from '../../../shared/mediaOrder'
 import { useSelection } from '../selection'
+import { useLibrary } from '../store/library'
 import { endDrag, startDrag } from '../store/dragPayload'
 import { useLibraryTitles } from '../store/library'
 import { renameMedia } from '../store/titles'
@@ -29,9 +42,37 @@ interface Props {
   onFromLibrary?: () => void
   /** "Add to panel N…" from the right-click menu (fixed layouts). */
   onAddToPanel?: (ids: string[], panel: number) => void
+  /** For "where it is used" and scene/panel grouping. */
+  arrangement?: Arrangement
+  /** Saved sort/group choice; without it the choice lasts for this window only. */
+  orderPrefs?: MediaOrderPrefs
+  onOrderPrefs?: (p: MediaOrderPrefs) => void
 }
 
 type Tab = 'all' | 'shared' | number
+
+const SORT_LABELS: Record<MediaSortKey, string> = {
+  name: 'Name',
+  added: 'Date added (project order)',
+  created: 'Date created',
+  duration: 'Duration',
+  size: 'File size',
+  type: 'Type',
+  resolution: 'Resolution',
+  favorite: 'Favorites first',
+  recent: 'Recently used'
+}
+const GROUP_LABELS: Record<MediaGroupKey, string> = {
+  none: 'No grouping',
+  panel: 'Panel',
+  scene: 'Scene',
+  assignment: 'Assigned / unassigned',
+  type: 'Type',
+  collection: 'Collection',
+  folder: 'Library folder',
+  tag: 'Tag',
+  favorite: 'Favorites'
+}
 
 const CARD_HEIGHT = 176
 
@@ -50,7 +91,7 @@ export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: (
   )
 }
 
-export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink, onFromLibrary, onAddToPanel }: Props): React.JSX.Element {
+export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, onImport, onShuffle, onAssign, onRelink, onFromLibrary, onAddToPanel, arrangement, orderPrefs, onOrderPrefs }: Props): React.JSX.Element {
   const [dragId, setDragId] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null)
   const [dropActive, setDropActive] = useState(false)
@@ -87,7 +128,78 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     )
   }, [media, tab, n, filter])
 
-  const selection = useSelection(visible)
+  // Sort / group (view only: the project's media order is untouched). Prefs are saved by the editor window;
+  // a window without that hook (the pop-out) keeps them for its own lifetime.
+  const [localOrder, setLocalOrder] = useState<MediaOrderPrefs>(DEFAULT_MEDIA_ORDER)
+  const order = orderPrefs ?? localOrder
+  const setOrder = (p: MediaOrderPrefs): void => (onOrderPrefs ? onOrderPrefs(p) : setLocalOrder(p))
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const [showUsage, setShowUsage] = useState(false)
+  const lib = useLibrary()
+  const libLookup = useMemo(() => {
+    const assets = new Map<string, LibInfo>()
+    const folders = new Map<string, string>()
+    const cols = new Map<string, string>()
+    if (lib) {
+      const used = new Map(lib.recent.map((r) => [r.assetId, Date.parse(r.at)]))
+      const colsOf = new Map<string, string[]>()
+      for (const c of lib.collections) {
+        cols.set(c.id, c.name)
+        for (const a of c.assetIds) (colsOf.get(a) ?? colsOf.set(a, []).get(a)!).push(c.id)
+      }
+      for (const f of lib.folders) folders.set(f.id, f.name)
+      for (const a of lib.assets) {
+        const cm = a.captureDate ? Date.parse(a.captureDate) : NaN
+        const um = used.get(a.id)
+        assets.set(a.id, {
+          favorite: a.favorite,
+          tags: a.tags,
+          folderId: a.folderId,
+          createdMs: Number.isFinite(cm) ? cm : a.mtimeMs,
+          collectionIds: colsOf.get(a.id),
+          ...(um !== undefined && Number.isFinite(um) ? { lastUsedMs: um } : {})
+        })
+      }
+    }
+    return { assets, folders, cols }
+  }, [lib])
+  const usage = useMemo(() => buildUsage(arrangement), [arrangement])
+  const rows = useMemo(
+    () =>
+      flattenMedia({
+        items: visible,
+        prefs: order,
+        usage,
+        lib: (id) => libLookup.assets.get(id),
+        folderName: (id) => libLookup.folders.get(id) ?? 'Folder',
+        collectionName: (id) => libLookup.cols.get(id) ?? 'Collection',
+        collapsed: folded
+      }),
+    [visible, order, usage, libLookup, folded]
+  )
+  const byId = useMemo(() => new Map(visible.map((m) => [m.id, m])), [visible])
+  // Selection ranges follow what is on screen (unique items, in row order).
+  const shown = useMemo(() => {
+    const seen = new Set<string>()
+    const out: MediaItem[] = []
+    for (const r of rows) {
+      if (r.kind !== 'item' || seen.has(r.id)) continue
+      seen.add(r.id)
+      const m = byId.get(r.id)
+      if (m) out.push(m)
+    }
+    return out
+  }, [rows, byId])
+  const usageText = (id: string): string | undefined => {
+    if (!showUsage) return undefined
+    const sc = usage.scenes.get(id) ?? []
+    const ps = usage.panels.get(id) ?? []
+    if (!sc.length) return 'Not used in the montage'
+    const names = sc.slice(0, 3).map((s) => `Scene ${(usage.sceneOrder.get(s) ?? 0) + 1}`)
+    return `${names.join(', ')}${sc.length > 3 ? ` +${sc.length - 3}` : ''} · ${ps.map((p) => `P${p + 1}`).join(' ')}`
+  }
+
+  const selection = useSelection(shown)
 
   useEffect(() => {
     if (typeof tab === 'number' && tab >= n) setTab('all')
@@ -205,6 +317,59 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       {media.length > 0 && (
         <>
           <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
+          <div className="library-bar media-order">
+            <div className="row small">
+              <label title="Order of the items shown here. 'Date added' is the project's own order (the one drag-to-reorder changes).">
+                Sort by{' '}
+                <select aria-label="Sort by" value={order.sort} onChange={(e) => setOrder({ ...order, sort: e.target.value as MediaSortKey })}>
+                  {MEDIA_SORT_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {SORT_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="link"
+                aria-label="Sort direction"
+                title={order.desc ? 'Descending: click for ascending' : 'Ascending: click for descending'}
+                onClick={() => setOrder({ ...order, desc: !order.desc })}
+              >
+                {order.desc ? '↓ descending' : '↑ ascending'}
+              </button>
+              <label title="Group the items. An item that fits several groups (e.g. two panels) appears under each. Grouping never changes the project.">
+                Group by{' '}
+                <select
+                  aria-label="Group by"
+                  value={order.group}
+                  onChange={(e) => {
+                    setFolded(new Set())
+                    setOrder({ ...order, group: e.target.value as MediaGroupKey })
+                  }}
+                >
+                  {MEDIA_GROUP_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {GROUP_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="check small" title="Show on each card which scenes and panels use it in the montage">
+                <input type="checkbox" checked={showUsage} onChange={(e) => setShowUsage(e.target.checked)} />
+                Where it is used
+              </label>
+              {order.group !== 'none' && rows.some((r) => r.kind === 'header') && (
+                <>
+                  <button className="link" onClick={() => setFolded(new Set())}>
+                    expand all
+                  </button>
+                  <button className="link" onClick={() => setFolded(new Set(rows.flatMap((r) => (r.kind === 'header' ? [r.key] : []))))}>
+                    collapse all
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
           <div className="library-bar">
             <div className="tabs">
               <button className={tab === 'all' ? 'active' : ''} title="Show every item in the project" onClick={() => setTab('all')}>
@@ -289,21 +454,44 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         </div>
       ) : (
         <VirtualGrid
-          items={visible}
+          items={rows}
           minCardWidth={160}
-          cardHeight={CARD_HEIGHT}
-          getKey={(m) => m.id}
-          renderCard={(item) => (
-            <Card
-              item={item}
-              index={indexOf.get(item.id) ?? 0}
-              selected={selection.has(item.id)}
-              dragging={dragId === item.id}
-              layout={n}
-              duration={itemDuration(item, settings)}
-              h={handlers}
-            />
-          )}
+          cardHeight={showUsage ? CARD_HEIGHT + 20 : CARD_HEIGHT}
+          getKey={(r) => (r.kind === 'header' ? `h:${r.key}` : r.rowKey)}
+          fullRow={(r) => r.kind === 'header'}
+          renderCard={(r) => {
+            if (r.kind === 'header') {
+              return (
+                <button
+                  className="link media-group-head"
+                  title={r.collapsed ? 'Show this group' : 'Fold this group (view only)'}
+                  onClick={() =>
+                    setFolded((s) => {
+                      const next = new Set(s)
+                      if (!next.delete(r.key)) next.add(r.key)
+                      return next
+                    })
+                  }
+                >
+                  {r.collapsed ? '▸' : '▾'} {r.label} <span className="muted">{r.count.toLocaleString()}</span>
+                </button>
+              )
+            }
+            const item = byId.get(r.id)
+            if (!item) return null
+            return (
+              <Card
+                item={item}
+                index={indexOf.get(item.id) ?? 0}
+                selected={selection.has(item.id)}
+                dragging={dragId === item.id}
+                layout={n}
+                duration={itemDuration(item, settings)}
+                usageText={usageText(item.id)}
+                h={handlers}
+              />
+            )
+          }}
         />
       )}
       {menu && (
@@ -333,6 +521,7 @@ interface CardProps {
   dragging: boolean
   layout: number
   duration: number
+  usageText?: string
   h: {
     patch: (id: string, p: Partial<MediaItem>) => void
     rename: (id: string, text: string) => void
@@ -345,7 +534,7 @@ interface CardProps {
   }
 }
 
-const Card = memo(function Card({ item, index, selected, dragging, layout, duration, h }: CardProps) {
+const Card = memo(function Card({ item, index, selected, dragging, layout, duration, usageText, h }: CardProps) {
   useLibraryTitles()
   const shared = !item.panels.some((p) => p < layout)
   return (
@@ -425,6 +614,11 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
             </button>
           )}
         </div>
+        {usageText && (
+          <div className="muted small" title="Scenes and panels whose clips use this item">
+            {usageText}
+          </div>
+        )}
         <select
           value={item.filter}
           aria-label="Filter"

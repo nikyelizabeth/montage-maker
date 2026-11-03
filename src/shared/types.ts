@@ -10,6 +10,7 @@ import type { StageId } from './estimate'
 import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
+import type { MediaOrderPrefs } from './mediaOrder'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -480,6 +481,8 @@ export interface UiPrefs {
   monitor?: { db: number; mute: boolean }
   /** How the Library tab was last shown. */
   library?: LibraryPrefs
+  /** How the project's Media tab is sorted and grouped (view only). */
+  media?: MediaOrderPrefs
   /** Interface scale (1: 100%). */
   zoom?: number
   /** Unset follows Windows' "Animation effects" setting. */
