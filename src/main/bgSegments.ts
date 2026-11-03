@@ -12,6 +12,7 @@ import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
+import { stillImageInput } from '../shared/stillGif'
 import { graphicsToOutput, needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
 import { sdrPrefix } from './segmentGraph'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
@@ -323,7 +324,7 @@ function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boole
     return `${pre}${tail}${stop},trim=end_frame=${p.count},format=yuv420p[v]`
   }
   if (m.kind === 'image') {
-    const inputs = pipeImage ? ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0'] : ['-framerate', String(F), '-i', m.path]
+    const inputs = pipeImage ? ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0'] : stillImageInput(m.path, F)
     return { inputs, graph: finish(framed, null), pipe: pipeImage || undefined }
   }
   const s6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'

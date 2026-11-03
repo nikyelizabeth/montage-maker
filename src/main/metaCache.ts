@@ -15,6 +15,8 @@ export interface MetaEntry {
   orientation: number
   hasAudio: boolean
   hasAlpha: boolean
+  /** GIF frame count (entries from older versions have none and are probed once more). */
+  frames?: number
   /** The file couldn't be read; kept so corrupt files aren't re-probed on every scan. */
   failed?: boolean
   /** Video codec as FFprobe names it (entries from older versions have none). */

@@ -1,0 +1,27 @@
+/** Still (1-frame) GIFs: decided by the number of frames, never by the extension. */
+
+export type ProbedKind = 'image' | 'gif' | 'video' | 'audio'
+
+/** A GIF with one frame is a still picture and is handled like a photo; every other kind stays as it was. */
+export function kindFromFrames<K extends ProbedKind>(kind: K, frames: number | null | undefined): K | 'image' {
+  return kind === 'gif' && frames === 1 ? 'image' : kind
+}
+
+/** A usable length in seconds: finite and above zero, otherwise null (never a zero-length clip or a divide by zero). */
+export function usableDuration(d: number | null | undefined): number | null {
+  return typeof d === 'number' && Number.isFinite(d) && d > 0 ? d : null
+}
+
+/** Natural length for an animated GIF whose frame delays add up to nothing (0 or missing): browsers show these at 10 fps. */
+export const GIF_FALLBACK_FPS = 10
+
+export function gifDuration(duration: number | null | undefined, frames: number | null | undefined): number | null {
+  const d = usableDuration(duration)
+  if (d !== null) return d
+  return typeof frames === 'number' && frames > 1 ? frames / GIF_FALLBACK_FPS : null
+}
+
+/** ffmpeg input for a picture file; a .gif is forced through the still-image reader with the GIF decoder. */
+export function stillImageInput(file: string, fps: number): string[] {
+  return /\.gif$/i.test(file) ? ['-f', 'image2', '-c:v', 'gif', '-framerate', String(fps), '-i', file] : ['-framerate', String(fps), '-i', file]
+}

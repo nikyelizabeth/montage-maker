@@ -9,6 +9,7 @@ import ffprobeStatic from 'ffprobe-static'
 import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
 import { localArgs, localFile } from './protectedPaths'
 import { getRole, workFolderName } from './profileContext'
+import { gifDuration } from '../shared/stillGif'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -130,6 +131,8 @@ function capture(bin: string, args: string[], signal?: AbortSignal): Promise<str
 
 export interface ProbeInfo {
   duration: number | null
+  /** Frame count, read for GIFs only (null otherwise or when unknown). */
+  frames: number | null
   width: number
   height: number
   hasVideo: boolean
@@ -176,6 +179,13 @@ async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo
   if (rotation === 90 || rotation === 270) [width, height] = [height, width]
   let duration: number | null = candidates[0] ?? null
   if (duration === null && video) duration = await packetDuration(file, signal)
+  let frames: number | null = null
+  if (video?.codec_name === 'gif') {
+    // GIFs don't state a frame count: count the packets (cheap, no decoding).
+    const n = Number(video.nb_frames)
+    frames = n > 0 ? n : await packetCount(file, signal)
+    duration = gifDuration(duration, frames)
+  }
   let color: ColorInfo | null = null
   if (video) {
     const stream = video as ProbeStream
@@ -194,6 +204,7 @@ async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo
   return {
     color,
     duration,
+    frames,
     width,
     height,
     hasVideo: !!video,
@@ -248,6 +259,12 @@ export function alphaDecoder(info: Pick<ProbeInfo, 'videoCodec' | 'alpha'>): str
 }
 
 /** GIFs often report no container duration, so sum per-frame delays instead. */
+async function packetCount(file: string, signal?: AbortSignal): Promise<number | null> {
+  const csv = await runCapture(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', file], signal).catch(() => '')
+  const n = Number(csv.trim())
+  return n > 0 ? n : null
+}
+
 async function packetDuration(file: string, signal?: AbortSignal): Promise<number | null> {
   const csv = await runCapture(
     FFPROBE,

@@ -6,6 +6,7 @@ import { imageMeta } from './images'
 import { COLOR_VERSION, hdrField, needsColorProbe } from './hdr'
 import { getMeta, putMeta, type CachedKind, type MetaEntry } from './metaCache'
 import { scheduler } from './scheduler'
+import { kindFromFrames } from '../shared/stillGif'
 import { isProtectedPath } from '../shared/library'
 import {
   AUDIO_EXTS,
@@ -90,7 +91,7 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
   const size = info.size
   const mtime = Math.round(info.mtimeMs)
   const hit = noCache ? null : await getMeta(file, size, mtime)
-  if (hit && !needsColorProbe(hit)) return { meta: hit, cached: true, size, mtime }
+  if (hit && !needsColorProbe(hit) && !(hit.kind === 'gif' && hit.frames === undefined)) return { meta: hit, cached: true, size, mtime }
 
   const meta = await scheduler.run({ lane: 'probe', priority: 'normal', memMB: kind === 'image' ? 20 : 30 }, async (): Promise<MetaEntry> => {
     const base = { size, mtime, kind, duration: null, width: 0, height: 0, orientation: 1, hasAudio: false, hasAlpha: false }
@@ -101,7 +102,12 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
       }
       const p = await probeMedia(file, signal)
       const failed = kind === 'audio' ? !p.hasAudio || !p.duration : !p.hasVideo
-      return { ...base, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined, codec: p.videoCodec ?? undefined, ...(p.color ? { color: p.color } : {}), ...(kind === 'video' || kind === 'gif' ? { colorV: COLOR_VERSION } : {}) }
+      if (!failed && kindFromFrames(kind, p.frames) === 'image') {
+        // A one-frame GIF is a still picture: read like a photo.
+        const m = await imageMeta(file)
+        return { ...base, kind: 'image', width: m.width, height: m.height, orientation: m.orientation, hasAlpha: m.hasAlpha, frames: 1 }
+      }
+      return { ...base, ...(p.frames ? { frames: p.frames } : {}), duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio, failed: failed || undefined, codec: p.videoCodec ?? undefined, ...(p.color ? { color: p.color } : {}), ...(kind === 'video' || kind === 'gif' ? { colorV: COLOR_VERSION } : {}) }
     } catch (err) {
       if (signal.aborted) throw err
       return { ...base, failed: true }
@@ -189,6 +195,7 @@ export async function scanPaths(
             return
           }
           const { meta } = r
+          const kind = meta.kind
           const name = path.basename(file)
           if (kind === 'audio') {
             stats.audio++

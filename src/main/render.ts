@@ -24,6 +24,7 @@ import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
+import { kindFromFrames, stillImageInput } from '../shared/stillGif'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { renderDirs } from './privateRender'
@@ -353,7 +354,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
         .toBuffer()
       input = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0']
     } else if (item.kind === 'image') {
-      input = ['-framerate', String(F), '-i', item.path]
+      input = stillImageInput(item.path, F)
     } else if (item.kind === 'gif') {
       input = [...seek, '-ignore_loop', '0', '-t', sec(playSeconds), '-i', item.path]
     } else {
@@ -2084,8 +2085,9 @@ export async function checkInputs(
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          const k = kind ?? 'video'
+          const k = kindFromFrames(kind ?? 'video', m.frames)
           await putMeta(p, {
+            ...(m.frames ? { frames: m.frames } : {}),
             size,
             mtime,
             kind: k,
