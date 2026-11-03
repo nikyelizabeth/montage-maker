@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Scene } from '../../../shared/montage/model'
-import type { MediaKind } from '../../../shared/types'
+import type { MediaKind, Project } from '../../../shared/types'
 import { Thumb, onProtectedThumbsForgotten } from './Thumb'
+import { SceneShot } from './SceneShot'
 import { StoryboardOutline } from './StoryboardOutline'
 import type { Outline } from '../../../shared/storyboardOutline'
 import { AddPanelButton } from './AddPanelButton'
@@ -54,12 +55,14 @@ interface Props {
   onShowInTimeline?: (scene: Scene) => void
   /** The derived outline; without it the Storyboard only offers tiles. */
   outline?: Outline
+  /** The project, for the mid-scene preview pictures of the scenes (without it the first clip's thumbnail shows). */
+  project?: Project
 }
 
 const fmt = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s * 10) / 10}s`)
 
 /** Scene tiles for jumping around and reordering. Only the tiles near the view exist in the DOM. */
-export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek, onShowInTimeline, outline }: Props): React.JSX.Element {
+export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek, onShowInTimeline, outline, project }: Props): React.JSX.Element {
   const tv = useTimelineView()
   const asOutline = !!outline && tv.sbMode === 'outline'
   const openSet = useMemo(() => new Set(tv.sbOpen), [tv.sbOpen])
@@ -181,7 +184,11 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
           setDrag(null)
         }}
       >
-        <div className="sb-pic">{path ? <Thumb file={path} kind={kinds.get(src!) ?? 'image'} preview /> : <span>{s.card ? '▭' : ''}</span>}</div>
+        <div className="sb-pic">
+          <SceneShot project={project} scene={s}>
+            {path ? <Thumb file={path} kind={kinds.get(src!) ?? 'image'} preview /> : <span>{s.card ? '▭' : ''}</span>}
+          </SceneShot>
+        </div>
         <div className="sb-cap">
           <b>{labels[i]}</b> <span className="muted">{fmt(s.duration)}</span>
         </div>
@@ -270,7 +277,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
         </button>
       </div>
       {asOutline && outline && (
-        <StoryboardOutline outline={outline} scenes={scenes} paths={paths} kinds={kinds} names={names} selected={selected} current={current} open={openSet} onToggle={toggleOpen} onPick={onPick} onPickClip={onPickClip} />
+        <StoryboardOutline project={project} outline={outline} scenes={scenes} paths={paths} kinds={kinds} names={names} selected={selected} current={current} open={openSet} onToggle={toggleOpen} onPick={onPick} onPickClip={onPickClip} />
       )}
       <div className="sb" hidden={asOutline}>
         <div

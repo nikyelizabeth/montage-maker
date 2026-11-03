@@ -110,6 +110,7 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
 import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
@@ -327,6 +328,7 @@ export default function App(): React.JSX.Element {
         unloadProtectedMedia()
         forgetProtectedThumbs()
         forgetCapture()
+        forgetProtectedSceneShots()
         closeThumbnailDialog()
         void refreshLibrary()
       }),

@@ -496,13 +496,27 @@ export class PreviewEngine {
    * goes back as soon as it returns, so the larger frame is never shown. Null if the frame doesn't settle.
    */
   async withFullFrame<T>(take: (canvas: HTMLCanvasElement) => T): Promise<T | null> {
+    return this.withFrameAt(null, take)
+  }
+
+  /** True while the preview plays (picture captures of other times wait for it to pause). */
+  get isPlaying(): boolean {
+    return this.wantPlaying
+  }
+
+  /**
+   * Like `withFullFrame` for another time `at` (null: the playhead). The playhead is put back afterwards;
+   * a playing preview is not touched when `at` is given (null result).
+   */
+  async withFrameAt<T>(at: number | null, take: (canvas: HTMLCanvasElement) => T): Promise<T | null> {
     if (!this.project) return null
+    if (at !== null && this.wantPlaying) return null
     const wasPlaying = this.wantPlaying
     const keep = this.scale
     const t = this.clock.now()
     if (wasPlaying) this.pause()
     if (keep !== 1) this.setScale(1)
-    this.seek(t)
+    this.seek(at ?? t)
     const ok = await this.settled()
     let out: T | null = null
     if (ok) out = take(this.canvas)

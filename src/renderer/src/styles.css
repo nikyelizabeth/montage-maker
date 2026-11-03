@@ -5429,6 +5429,7 @@ button.lib-place.locked:not(:disabled) {
 .sbo-clips { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; box-sizing: border-box; padding: 4px 8px 4px 76px; }
 .sbo-clips .sb-clip { flex: 0 0 72px; }
 .sbo-clips .sb-pic { height: 44px; }
+.sb-pic img.scene-shot, .sbo-pic img.scene-shot { object-fit: contain; background: #000; }
 .tl-toolbar .tl-jump { width: 170px; }
 .tl-zoom { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
 .tl-toolbar .tl-jump { min-width: 90px; width: 140px; flex: 0 1 140px; }

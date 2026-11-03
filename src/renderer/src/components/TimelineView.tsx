@@ -2890,6 +2890,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       </div>
       {storyboard && (
         <Storyboard
+          project={project}
           scenes={a.scenes}
           labels={sceneLabels}
           paths={mediaPaths}
