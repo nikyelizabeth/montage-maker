@@ -3,6 +3,8 @@ import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDur
 import type { Arrangement, Scene, TextScript } from '../montage/model'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
+import { parseResolution } from '../montage/layouts'
+import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -358,6 +360,34 @@ const defs: OpDef[] = [
     apply: (d) => {
       addPanel(d as Project)
       return fx(1, 0, 0, 'Adds 1 panel')
+    }
+  },
+  {
+    name: 'scene.addPanel',
+    destructive: false,
+    description:
+      'Give one scene an extra, empty panel (the scene gets a custom layout; other scenes are unchanged). In a generated scene put `panel.add` before it in the same batch. Optional x, y, w, h (fractions 0..1 of the frame) place it; omit all four for a free place.',
+    target: 'project',
+    params: {
+      id: ID,
+      x: { t: 'num', min: 0, max: 1, optional: true },
+      y: { t: 'num', min: 0, max: 1, optional: true },
+      w: { t: 'num', min: 0.001, max: 1, optional: true },
+      h: { t: 'num', min: 0.001, max: 1, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const given = ['x', 'y', 'w', 'h'].filter((k) => a[k] !== undefined).length
+      if (given !== 0 && given !== 4) return 'Give all of x, y, w and h, or none of them.'
+      if (given && (a.x as number) + (a.w as number) > 1.0001) return 'The panel would go past the right edge.'
+      if (given && (a.y as number) + (a.h as number) > 1.0001) return 'The panel would go past the bottom edge.'
+      return sceneAddRefusal(p, a.id)
+    },
+    apply: (d, a) => {
+      const [W, H] = parseResolution(d.render.resolution)
+      const rect = a.x !== undefined ? { x: Math.round((a.x as number) * W), y: Math.round((a.y as number) * H), w: Math.round((a.w as number) * W), h: Math.round((a.h as number) * H) } : null
+      addScenePanel(d as Project, a.id as string, rect)
+      return fx(1, 0, 1, 'Adds 1 panel to a scene')
     }
   },
   {

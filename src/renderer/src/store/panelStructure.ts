@@ -1,5 +1,7 @@
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
+import type { PxRect } from '../../../shared/montage/layouts'
+import { addScenePanel, previewAddRefusal, sceneAddPanelBatch } from '../../../shared/montage/sceneAddPanel'
 import { applyProjectOps } from './ops'
 import { getTimelineView, patchTimelineView } from './timelineView'
 import * as store from './project'
@@ -20,6 +22,33 @@ export function addPanelNow(): PanelOpResult {
     if (!r.ok) return { ok: false, message: r.error }
   }
   return { ok: true, message: panelOpMessage('add', panelCount(p) + 1) }
+}
+
+export type ScenePanelResult = { ok: true; message: string; scene: string; index: number } | { ok: false; message: string }
+
+/**
+ * Preview "+ Add panel" (rect null: a free place) and "Draw panel" (rect in output pixels) for one scene, as one undo
+ * step: a generated scene also adds the recipe panel (`panel.add`); an inserted scene only gets the panel. Other scenes are untouched.
+ */
+export function addPanelToScene(sceneId: string, rect: PxRect | null): ScenePanelResult {
+  const p = store.getState().project
+  const why = previewAddRefusal(p, sceneId)
+  if (why) return { ok: false, message: why }
+  const batch = sceneAddPanelBatch(p, sceneId, rect)
+  if (store.isViewWindow()) {
+    store.edit(batch.label, (d) => {
+      const generated = !d.arrangement.scenes.find((s) => s.id === sceneId)?.card
+      if (generated) addPanel(d as never)
+      addScenePanel(d as never, sceneId, rect)
+    })
+  } else {
+    const r = applyProjectOps(batch, 'user')
+    if (!r.ok) return { ok: false, message: r.error }
+  }
+  const now = store.getState().project
+  const s = now.arrangement.scenes.find((x) => x.id === sceneId)
+  const made = s?.panels[s.panels.length - 1]
+  return { ok: true, message: `Added panel ${(made?.index ?? 0) + 1} to this scene. Undo takes it back.`, scene: sceneId, index: made?.index ?? 0 }
 }
 
 /** Moves panel `k` one place (dir -1: toward panel 1) as one undo step; hidden rows follow the renumbering. */

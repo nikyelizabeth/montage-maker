@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { layerFrames, layerItem } from '../../../shared/montage/layers'
-import { parseResolution } from '../../../shared/montage/layouts'
+import { drawnRect } from '../../../shared/montage/layoutEdit'
+import { parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import type { Layer, TextScript, TextStyle } from '../../../shared/montage/model'
 import { cueAt, placeTexts, SAFE_AREAS, scriptCues, textScale } from '../../../shared/montage/text'
 import type { Frac } from '../../../shared/montage/textPlace'
@@ -30,6 +31,11 @@ interface Props {
   onDraw?: (a: { fx: number; fy: number }, b: { fx: number; fy: number } | null) => void
   /** Esc in add-text mode. */
   onAddingEnd?: () => void
+  /**
+   * "Draw panel" mode: a drag makes a rectangle (snapped to `rects`, the scene's panels in output pixels) and
+   * hands it to `onDraw`; Esc, or `onEnd`, leaves. A click draws nothing.
+   */
+  panelDraw?: { rects: PxRect[]; onDraw: (r: PxRect) => void; onEnd: () => void }
   /** Drawn under the selected box (selected panels' outlines). */
   children?: React.ReactNode
 }
@@ -68,6 +74,8 @@ let dragIds = 0
 const DOUBLE_MS = 350
 /** A press that moves less than this (CSS pixels) in add-text mode is a click. */
 const DRAW_CLICK_PX = 4
+/** Snap distance of a drawn panel's edges on screen, in CSS pixels (as the layout editor's). */
+const PANEL_SNAP_PX = 8
 
 /**
  * Everything the preview picks from: the selected overlay's or text's box (drag inside to move it,
@@ -76,7 +84,7 @@ const DRAW_CLICK_PX = 4
  * first, as they're drawn on top) to select one of them or the clip underneath. Starting a move
  * or resize pauses playback on the current frame. Optional title- and action-safe guides.
  */
-export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, adding = false, onDraw, onAddingEnd, children }: Props): React.JSX.Element | null {
+export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, adding = false, onDraw, onAddingEnd, panelDraw, children }: Props): React.JSX.Element | null {
   const sel = useLayerSelection()
   const safe = useSafeAreas()
   const root = useRef<HTMLDivElement>(null)
@@ -84,6 +92,7 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
   const pending = useRef<number | null>(null)
   const drawing = useRef<{ x0: number; y0: number; moved: boolean } | null>(null)
   const [band, setBand] = useState<Frac | null>(null)
+  const [bandLabel, setBandLabel] = useState<string | null>(null)
   const [guides, setGuides] = useState<Guide[]>([])
   const [editing, setEditingState] = useState<Editing | null>(null)
   const editRef = useRef<Editing | null>(null)
@@ -266,10 +275,13 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.id, editing?.blockId])
 
+  /** "Draw panel": the rectangle a drag from `a` to `b` makes (output pixels), snapped as the layout editor does (Alt: no snapping). */
+  const panelBox = (a: { fx: number; fy: number }, b: { fx: number; fy: number }, alt: boolean): PxRect =>
+    drawnRect({ x: a.fx * W, y: a.fy * H }, { x: b.fx * W, y: b.fy * H }, panelDraw?.rects ?? [], { W, H, snap: !alt, tol: box.width ? (PANEL_SNAP_PX * W) / box.width : 0 }).rect
   const pick = (e: React.PointerEvent): void => {
     if (e.button !== 0) return
     root.current?.focus({ preventScroll: true })
-    if (adding) {
+    if (adding || panelDraw) {
       e.preventDefault()
       ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
       drawing.current = { x0: e.clientX, y0: e.clientY, moved: false }
@@ -284,15 +296,27 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
     d.moved = true
     const a = fracAt(d.x0, d.y0)
     const b = fracAt(e.clientX, e.clientY)
-    if (a && b) setBand({ x: Math.min(a.fx, b.fx), y: Math.min(a.fy, b.fy), w: Math.abs(a.fx - b.fx), h: Math.abs(a.fy - b.fy) })
+    if (!a || !b) return
+    if (panelDraw) {
+      const r = panelBox(a, b, e.altKey)
+      setBand({ x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H })
+      setBandLabel(`${r.w.toLocaleString()} × ${r.h.toLocaleString()}`)
+    } else setBand({ x: Math.min(a.fx, b.fx), y: Math.min(a.fy, b.fy), w: Math.abs(a.fx - b.fx), h: Math.abs(a.fy - b.fy) })
   }
   const drawEnd = (e: React.PointerEvent): void => {
     const d = drawing.current
     if (!d) return
     drawing.current = null
     setBand(null)
+    setBandLabel(null)
     if (e.type !== 'pointerup') return
     const a = fracAt(d.x0, d.y0)
+    if (panelDraw) {
+      // A click without a drag draws nothing.
+      const b = d.moved ? fracAt(e.clientX, e.clientY) : null
+      if (a && b) panelDraw.onDraw(panelBox(a, b, e.altKey))
+      return
+    }
     if (a) onDraw?.(a, d.moved ? fracAt(e.clientX, e.clientY) : null)
   }
 
@@ -300,6 +324,16 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
     if (adding && e.key === 'Escape') {
       e.preventDefault()
       onAddingEnd?.()
+      return
+    }
+    if (panelDraw && e.key === 'Escape') {
+      e.preventDefault()
+      // Esc during a drag takes that drag back; otherwise it leaves the mode.
+      if (drawing.current) {
+        drawing.current = null
+        setBand(null)
+        setBandLabel(null)
+      } else panelDraw.onEnd()
       return
     }
     const d = drag.current
@@ -492,23 +526,25 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
     }, DOUBLE_MS)
   }
 
-  const item = adding || editing ? undefined : selected?.item
+  const item = adding || panelDraw || editing ? undefined : selected?.item
   const rotation = selected?.kind === 'layer' ? selected.item.rotation : undefined
   // The editor's type follows the drawn text: output pixels scaled to the picture on screen.
   const shown = W > 0 ? box.width / W : 0
   return (
     <div
-      className={`layer-handles ${adding ? 'adding' : ''}`}
+      className={`layer-handles ${adding || panelDraw ? 'adding' : ''}`}
       ref={root}
       style={box}
       tabIndex={0}
       role="application"
       aria-label={
-        adding
+        panelDraw
+          ? 'Draw panel: drag a rectangle on the picture to make a new panel there in this scene. Alt turns snapping off. Esc leaves.'
+          : adding
           ? 'Add text: click for a text box here, or drag to draw its box. Esc leaves.'
           : 'Preview picture. Click a panel to select its clip, or a text or overlay; double-click a panel to frame its clip. Arrow keys move between panels, or nudge a selected text or overlay (Shift: 10 pixels). Enter shows the selection\'s actions or edits a selected text\'s words, Esc closes them, then lets go of a selected text (Esc during a drag puts the box back). With a text selected, Delete removes it and Ctrl+] / Ctrl+[ bring it forward or send it backward (with Shift: to the front or back).'
       }
-      title={adding ? 'Click to add a text here, or drag to draw its box (Esc to cancel)' : undefined}
+      title={panelDraw ? 'Drag to draw the new panel (Alt: no snapping, Esc to cancel)' : adding ? 'Click to add a text here, or drag to draw its box (Esc to cancel)' : undefined}
       onPointerDown={pick}
       onPointerMove={drawMove}
       onPointerUp={drawEnd}
@@ -549,7 +585,11 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
           {!item.locked && <span className="layer-corner" aria-hidden onPointerDown={begin('size')} onPointerMove={moveTo} onPointerUp={end} onPointerCancel={end} />}
         </div>
       )}
-      {band && <div className="draw-band" style={pctBox(band)} aria-hidden />}
+      {band && (
+        <div className={`draw-band ${panelDraw ? 'panel' : ''}`} style={pctBox(band)} aria-hidden>
+          {bandLabel && <span className="draw-band-size">{bandLabel}</span>}
+        </div>
+      )}
       {guides.map((g, i) => (
         <div key={i} className={`snap-guide ${g.axis}`} style={g.axis === 'x' ? { left: `${g.at * 100}%` } : { top: `${g.at * 100}%` }} aria-hidden />
       ))}
