@@ -94,7 +94,8 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] C1 (task 11, clock rate + shared transport state): `Clock.rate/dir`, `Engine.setRate/stop`, `UiClock.rate/dir`, `COMMANDS.rate/stop`, `RemotePreview` extrapolation, music muted off rate 1; typecheck, `transport.test.ts` (7), `uiSync.test.ts`. No UI yet; not in-app verified (C7)
 - [x] C2 (task 12, reverse spike): measured with `planning/app/checks/t29-12-reverse.js`; decision "do not ship reverse"; numbers in the plan
 - [x] C3 (task 13, `TransportBar`): shared component in Preview and Timeline toolbars (docked and detached), `rateLabel`/`rateButtons` in `shared/transport.ts`; typecheck, `transport.test.ts` (8). Not in-app verified (C7)
-- [ ] B6-B7, C3-C7, D1-D5, E1-E6
+- [x] C4 (task 14, panel operations): holder registry, `panelStructure.ts` add/remove with remap, ops `panel.add`/`panel.remove`; typecheck, `panelStructure.test.ts` (8). `panel.restore`/`panel.move` and all UI are later (C5/C6)
+- [ ] B6-B7, C5-C7, D1-D5, E1-E6
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

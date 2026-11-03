@@ -2,6 +2,7 @@ import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
 import { setPanelName } from '../montage/panelName'
+import { addPanel, addRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
@@ -262,6 +263,30 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       setPanelName(d as never, a.panel as number, a.name)
       return fx(0, 0, 1, 'Renames a panel')
+    }
+  },
+  {
+    name: 'panel.add',
+    description: 'Add one panel to the montage layout (at most 64). Existing scenes keep their panels; an unedited arrangement is regenerated.',
+    target: 'project',
+    params: {},
+    risk: () => 'safe',
+    check: (p) => addRefusal(p),
+    apply: (d) => {
+      addPanel(d as Project)
+      return fx(1, 0, 0, 'Adds 1 panel')
+    }
+  },
+  {
+    name: 'panel.remove',
+    description: 'Remove a panel from the montage layout: its clips, texts and overlays go; the panels after it move up one number. Media files are never touched.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'review',
+    check: (p, a) => removeRefusal(p, a.panel as number),
+    apply: (d, a) => {
+      const plan = removePanel(d as Project, a.panel as number)
+      return fx(0, 1 + plan.clips + plan.texts + plan.overlays, plan.mirrors, `Removes 1 panel${plan.clips ? ` and ${plan.clips} clip${plan.clips === 1 ? '' : 's'}` : ''}`)
     }
   },
   {
