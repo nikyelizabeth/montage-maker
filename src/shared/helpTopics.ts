@@ -311,6 +311,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Layers and opacity',
+        text: [
+          'A background can have several layers stacked on each other, like an editor’s layer list: a video with a colour at 40 % over it tints the video, a picture can show through a layer above it. In the Timeline, the Backgrounds group shows one row per layer, the top layer first. Its ⋯ menu adds a colour, a picture or video, or a set as a new layer, expands or collapses the rows, or resets the backgrounds.',
+          'Each layer has an eye (hide it without losing it), a lock (nothing can change, move or delete it until unlocked), a name (Background 1, 2… unless you rename it), an opacity and a blend (normal, screen, multiply, overlay, add). Click a layer to edit it in Properties; drag its label to another row or use Move up / Move down to reorder; Delete asks first. Every change is one Undo step. Fold the group to see one strip of all layers together.',
+          'The Properties Background card has the same layer list with an opacity slider per layer, and below it the colour, file or set of the selected layer. In Quick Mode only the bottom layer is edited.'
+        ]
+      },
+      {
         heading: 'Advanced settings',
         points: [
           'New background: each scene (default), every few seconds, or whenever a panel changes clip. Weights, No repeats in a row, every Nth and chance work as in filter rules.',

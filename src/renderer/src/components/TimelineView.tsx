@@ -42,9 +42,11 @@ import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../stor
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import type { MenuItem } from './Menu'
-import { BG_INTERVAL, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
+import { BG_INTERVAL, BLEND_MODES, layerBlend, layerOpacity, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
+import { layerList, layerName, MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
+import { bgAddMediaLayer, bgLayerOp, bgReset } from '../store/bgLayerEdit'
 import { backgroundBand, bandBlockAt, bandIndexAfter, bgRulePicks, draggableBoundary, moveBoundary, type BandBlock } from '../../../shared/montage/bgBand'
-import { focusBackground, pickBackgroundFiles, setBackground, type BgTarget } from '../store/backgrounds'
+import { focusBackground, pickBackgroundFiles, selectBgLayer, setBackground, useBgLayerSel, type BgTarget } from '../store/backgrounds'
 import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
@@ -89,9 +91,11 @@ const TEXT_COLOR = '#e0a030'
 /** Overlays band (plan §5.2, B10): rows shown before it scrolls, bar colour (rows are `TEXT_H` high). */
 const OV_ROWS = 3
 const OV_COLOR = '#4aa8d8'
-/** Backgrounds band (plan §5.1): height open, and folded to a thin strip of colours. */
+/** Backgrounds group (plan §5.1, F5b): one row per layer, `BG_H` high or `BG_BIG` when its layer is expanded (thumbnails). */
 const BG_H = 18
-const BG_SHUT = 7
+const BG_BIG = 34
+/** `expanded` entry of an expanded background layer (the view state keeps it with the other expanded rows). */
+const bgKey = (k: number): string => `bg:${k}`
 const BG_FILTERS = (Object.keys(FILTER_LABELS) as FilterName[]).filter((f) => f !== 'none')
 const EDGE_PX = 6
 const SNAP_PX = 8
@@ -370,15 +374,37 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // Backgrounds band under the scene strip: resolved items, joins and covered ranges (plan §5.1).
   const bgBand = useMemo(() => backgroundBand(a, project.render, project.panels, media), [a, project.render, project.panels, media])
   const extra = useMemo(() => new Map((project.layerMedia ?? []).map((m) => [m.id, m])), [project.layerMedia])
-  const [bgOpen, setBgOpen] = useState(true)
+  // The Backgrounds group folds with the other groups (shared view state, so a detached Timeline agrees).
+  const bgOpen = !tv.collapsedGroups.includes('backgrounds')
+  /** The montage's layers, bottom first; scenes with a background of their own add rows if they stack more. */
+  const bgList = useMemo(() => layerList(project.render.effects?.background), [project.render.effects?.background])
+  const bgCount = Math.max(1, bgList.length, bgBand.rows.length, ...a.scenes.map((s) => layerList(s.effects?.background).length))
+  /** Layer shown at row `d` from the top (the top layer first, like an editor's layer list). */
+  const bgLayerOfRow = (d: number): number => bgCount - 1 - d
+  const bgRowH = (k: number): number => (tv.expanded.includes(bgKey(k)) ? BG_BIG : BG_H)
+  /** Top of each layer's row (index = layer), relative to the group body. */
+  const bgRowTops = useMemo(() => {
+    const tops: number[] = []
+    let y = 0
+    for (let d = 0; d < bgCount; d++) {
+      const k = bgCount - 1 - d
+      tops[k] = y
+      y += tv.expanded.includes(bgKey(k)) ? BG_BIG : BG_H
+    }
+    return { tops, total: y }
+  }, [bgCount, tv.expanded])
   /** Scene edge drags roll (the next scene gives up or takes the time) instead of rippling; Alt flips it for one drag. */
   const [roll, setRoll] = useState(false)
   /** Selected background item: `scope|unit`. */
   const [bgSel, setBgSel] = useState<string | null>(null)
-  const bgY = RULER_H + (showScenes ? SCENE_H : 0)
-  const bgH = bgOpen ? BG_H : BG_SHUT
-  // Panels group header (arrow, name, count) sits under the backgrounds band; `headerH` is where the rows start.
-  const panelsHdrY = bgY + bgH
+  /** Selected background layer (its label is highlighted; the Properties card shows it). */
+  const bgLayerSel = useBgLayerSel()
+  // Backgrounds group: header, then a row per layer (open) or one summary strip (folded).
+  const bgHdrY = RULER_H + (showScenes ? SCENE_H : 0)
+  const bgY = bgHdrY + GROUP_HEADER_H
+  const bgBodyH = bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
+  // Panels group header (arrow, name, count) sits under the backgrounds group; `headerH` is where the rows start.
+  const panelsHdrY = bgY + bgBodyH
   const headerH = panelsHdrY + GROUP_HEADER_H
   const panelsOpen = !tv.collapsedGroups.includes('panels')
   // Visible panel rows: collapsed ones are left out; `shownRows[p]` is the panel row drawn at position p.
@@ -591,6 +617,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     return r >= 0 && r < ovRows.length ? r : -1
   }
   const inBg = (y: number): boolean => y >= bgY && y < panelsHdrY
+  const inBgHdr = (y: number): boolean => y >= bgHdrY && y < bgY
+  /** The layer whose row holds `y` (open group), or -1. */
+  const bgLayerAt = (y: number): number => {
+    if (!bgOpen || !inBg(y)) return -1
+    for (let k = 0; k < bgCount; k++) if (y >= bgY + bgRowTops.tops[k] && y < bgY + bgRowTops.tops[k] + bgRowH(k)) return k
+    return -1
+  }
+  const toggleBgGroup = (): void =>
+    patchTimelineView({ collapsedGroups: bgOpen ? [...tv.collapsedGroups, 'backgrounds'] : tv.collapsedGroups.filter((g) => g !== 'backgrounds') })
   /** Index into `textRows` at `y` in the text band, or -1. */
   const textRowAt = (y: number): number => {
     if (!inTexts(y)) return -1
@@ -913,11 +948,57 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillRect(0, 0, LABEL_W, headerH)
     c.fillStyle = col.muted
     if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, RULER_H + SCENE_H / 2)
-    if (bgOpen) c.fillText('▾ Bgs', 3, bgY + BG_H / 2)
-    else {
-      c.font = '8px system-ui, sans-serif'
-      c.fillText('▸ Bgs', 3, bgY + BG_SHUT / 2)
-      c.font = '10px system-ui, sans-serif'
+    // Backgrounds group header (arrow, name, count, menu) and, open, a label per layer: eye, lock, name and opacity.
+    c.fillStyle = col.panel2
+    c.fillRect(0, bgHdrY, g.w, GROUP_HEADER_H - 1)
+    c.fillStyle = col.text
+    c.textBaseline = 'middle'
+    c.fillText(`${bgOpen ? '▾' : '▸'} Backgrounds (${bgList.length})`, 4, bgHdrY + GROUP_HEADER_H / 2)
+    if (editable) {
+      c.textAlign = 'right'
+      c.fillText('⋯', g.w - 8, bgHdrY + GROUP_HEADER_H / 2)
+      c.textAlign = 'left'
+    }
+    if (bgOpen) {
+      for (let k = 0; k < bgCount; k++) {
+        const ry = bgY + bgRowTops.tops[k]
+        const rh = bgRowH(k)
+        const rule = bgList[k]
+        const sel = bgLayerSel === k
+        c.fillStyle = sel ? 'rgba(124,92,255,0.25)' : col.panel
+        c.fillRect(0, ry, LABEL_W, rh)
+        if (!rule) {
+          c.fillStyle = col.muted
+          c.fillText('none', 6, ry + Math.min(rh, BG_H) / 2)
+          continue
+        }
+        const mid = ry + Math.min(rh, BG_H) / 2
+        const shown = rule.enabled !== false
+        c.fillStyle = shown ? col.text : col.muted
+        c.fillText(shown ? '◉' : '○', 4, mid)
+        c.globalAlpha = rule.locked ? 1 : 0.3
+        c.fillStyle = col.text
+        c.fillText(rule.locked ? '🔒' : '🔓', 16, mid)
+        c.globalAlpha = 1
+        const op = layerOpacity(rule)
+        const bl = layerBlend(rule)
+        // The opacity (and a blend other than normal) keeps its place at the right; the name gives way to it.
+        const tail = `${op < 1 ? `${Math.round(op * 100)}%` : ''}${bl !== 'normal' ? ` ${bl}` : ''}`.trim()
+        const tailW = tail ? c.measureText(tail).width + 4 : 0
+        c.fillStyle = shown ? col.text : col.muted
+        c.save()
+        c.beginPath()
+        c.rect(30, ry, LABEL_W - 32, rh)
+        c.clip()
+        c.fillText(fitText(c, layerName(rule, k), Math.max(12, LABEL_W - 36 - tailW)), 31, mid)
+        if (tail) {
+          c.fillStyle = col.accent
+          c.textAlign = 'right'
+          c.fillText(tail, LABEL_W - 3, mid)
+          c.textAlign = 'left'
+        }
+        c.restore()
+      }
     }
     // Panels group header, and its folded summary (merged time spans where any shown panel has a clip).
     c.fillStyle = col.panel2
@@ -1093,7 +1174,50 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     col: Record<'bg' | 'muted' | 'text' | 'danger', string>,
     kinds: Record<string, string>
   ): void => {
-    const y = bgY
+    if (bgOpen) {
+      for (let k = 0; k < bgCount; k++) drawBgRow(c, g, X, t0, t1, col, kinds, k, bgY + bgRowTops.tops[k], bgRowH(k))
+      return
+    }
+    // Folded: one strip of the composite, each layer laid over the ones below at its opacity (the montage's own layers).
+    c.save()
+    c.beginPath()
+    c.rect(LABEL_W, bgY, g.w - LABEL_W, GROUP_SUMMARY_H)
+    c.clip()
+    c.fillStyle = col.bg
+    c.fillRect(LABEL_W, bgY, g.w - LABEL_W, GROUP_SUMMARY_H)
+    const fA = Math.floor(t0 * fps)
+    const fB = Math.ceil(t1 * fps) + 1
+    for (let k = 0; k < bgBand.rows.length; k++) {
+      const rule = bgList[k]
+      c.globalAlpha = rule ? (rule.enabled === false ? 0 : layerOpacity(rule)) : 1
+      const blocks = bgBand.rows[k].blocks
+      for (let i = bandIndexAfter(blocks, fA); i < blocks.length && blocks[i].f0 < fB; i++) {
+        const b = blocks[i]
+        const s = b.source
+        if (!s) continue
+        const item = s.kind === 'media' ? extra.get(s.sourceId) : undefined
+        c.fillStyle = s.kind === 'color' ? s.color : item && !item.missing ? kinds[item.kind] ?? col.muted : col.danger
+        const x0 = Math.max(LABEL_W, X(b.f0 / fps))
+        c.fillRect(x0, bgY + 2, Math.max(1, X(b.f1 / fps) - x0 - 1), GROUP_SUMMARY_H - 4)
+      }
+    }
+    c.globalAlpha = 1
+    c.restore()
+  }
+
+  /** One layer's row: see `drawBackgrounds`. `y` is its top, `bgH` its height. */
+  const drawBgRow = (
+    c: CanvasRenderingContext2D,
+    g: { w: number },
+    X: (t: number) => number,
+    t0: number,
+    t1: number,
+    col: Record<'bg' | 'muted' | 'text' | 'danger', string>,
+    kinds: Record<string, string>,
+    layer: number,
+    y: number,
+    bgH: number
+  ): void => {
     const top = y + 2
     const h = bgH - 4
     c.save()
@@ -1103,7 +1227,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.bg
     c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, bgH - 2)
     const hatch = c.createPattern(hatchTile(col.muted), 'repeat')
-    const blocks = bgBand.blocks
+    if (bgList[layer]?.enabled === false) {
+      c.globalAlpha = 0.5
+      c.fillStyle = hatch ?? col.muted
+      c.fillRect(LABEL_W, top, g.w - LABEL_W, h)
+      c.globalAlpha = 1
+    }
+    const blocks = bgBand.rows[layer]?.blocks ?? []
     const fA = Math.floor(t0 * fps)
     const fB = Math.ceil(t1 * fps) + 1
     c.font = '10px system-ui, sans-serif'
@@ -1129,7 +1259,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillRect(x, top, w, h)
         label = item ? `${displayTitle(item)}${item.missing ? ' (missing)' : ''}` : 'Missing file'
         ink = '#000'
-        const img = bgOpen && item && !item.missing ? rowThumb(item.path, requestDraw) : null
+        const img = item && !item.missing ? rowThumb(item.path, requestDraw) : null
         if (img === 'locked') label += ' (locked)'
         else if (img) {
           // One thumbnail at the start; a filmstrip when zoomed in (near zoom) with room for several.
@@ -1158,7 +1288,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.lineWidth = 2
         c.strokeRect(x + 1, top, Math.max(1, w - 2), h)
       }
-      if (bgOpen && label && w > 40) {
+      if (label && w > 40) {
         c.save()
         c.beginPath()
         c.rect(x + 2, y, w - 4, bgH)
@@ -1174,7 +1304,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       if (c1 < fA || c0 > fB) continue
       c.fillRect(X(c0 / fps), top, ((c1 - c0) / fps) * pps, h)
     }
-    for (const j of bgBand.joins) {
+    for (const j of bgBand.rows[layer]?.joins ?? []) {
       if (j.to < fA || j.from > fB) continue
       drawJoin(c, { row: -1, at: j.at / fps, from: j.from / fps, to: j.to / fps, label: '', short: false }, X, y, bgH, '#fff')
     }
@@ -1879,10 +2009,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const s = scope === 'project' ? p.render.effects?.background : p.arrangement.scenes.find((x) => x.id === scope)?.effects?.background
     return s?.mode === 'override' && s.value ? s.value : undefined
   }
-  const bgAt = (x: number): BandBlock | null => bandBlockAt(bgBand.blocks, Math.floor(timeAt(x) * fps + 1e-6))
+  /** The blocks of the layer row at `y` (open group), or the lowest drawn layer's when the group is folded. */
+  const bgBlocksAt = (y: number): BandBlock[] => (bgOpen ? (bgBand.rows[bgLayerAt(y)]?.blocks ?? []) : bgBand.blocks)
+  const bgAt = (x: number, y: number): BandBlock | null => bandBlockAt(bgBlocksAt(y), Math.floor(timeAt(x) * fps + 1e-6))
   /** A block starting within a few pixels of `x` (not at the montage start). */
-  const bgEdgeAt = (x: number): BandBlock | null => {
-    const blocks = bgBand.blocks
+  const bgEdgeAt = (x: number, y: number): BandBlock | null => {
+    const blocks = bgBlocksAt(y)
     const f = timeAt(x) * fps
     const tol = (EDGE_PX / pps) * fps
     for (let i = bandIndexAfter(blocks, f - tol); i < blocks.length && blocks[i].f0 <= f + tol; i++) {
@@ -1911,14 +2043,153 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     el.click()
   }
 
-  const bgPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number): void => {
+  /** The stored layers of a scope, bottom first (a scene that inherits shows the montage's). */
+  const bgStackOf = (scope: string): BackgroundRule[] => {
+    const p = store.getState().project
+    const own = scope === 'project' ? p.render.effects?.background : p.arrangement.scenes.find((x) => x.id === scope)?.effects?.background
+    return scope === 'project' || (own && own.mode !== 'inherit') ? layerList(own) : layerList(p.render.effects?.background)
+  }
+  const [bgAsk, setBgAsk] = useState<{ kind: 'delete'; scope: string; k: number } | { kind: 'reset'; scope: string } | null>(null)
+  const layerCall = (label: string, call: Parameters<typeof bgLayerOp>[1], coalesce?: string): void => {
+    if (!editable) return
+    const err = bgLayerOp(label, call, coalesce)
+    if (err) setPanelNote(err)
+  }
+  const setLayerExpanded = (ks: number[], open: boolean): void => {
+    const keys = new Set(ks.map(bgKey))
+    patchTimelineView({ expanded: open ? [...new Set([...tv.expanded, ...keys])] : tv.expanded.filter((id) => !keys.has(id)) })
+  }
+  const allLayers = (): number[] => Array.from({ length: bgCount }, (_, k) => k)
+  /** The group's dropdown: add layers, expand or collapse them all, reset. */
+  const bgGroupMenu = (at: { x: number; y: number }, scope = 'project'): void => {
+    const list = bgStackOf(scope)
+    const full = list.length >= MAX_BG_LAYERS
+    const why = full ? `A scope holds at most ${MAX_BG_LAYERS} background layers.` : 'Adds a layer on top of the others'
+    const openAll = allLayers().every((k) => tv.expanded.includes(bgKey(k)))
+    setMenu({
+      ...at,
+      items: [
+        { label: 'Add colour layer…', disabled: !editable || full, title: why, onSelect: () => pickColour('#808080', (c) => layerCall('Add background layer', { op: 'background.addLayer', args: { scope, color: c } })) },
+        {
+          label: 'Add picture or video layer…',
+          disabled: !editable || full,
+          title: why,
+          onSelect: () => void pickBackgroundFiles(false).then(({ items }) => setPanelNote(bgAddMediaLayer(scope, items)))
+        },
+        {
+          label: 'Add set of pictures or videos…',
+          disabled: !editable || full,
+          title: `${why}; one of the files is picked per scene`,
+          onSelect: () => void pickBackgroundFiles(true).then(({ items }) => setPanelNote(bgAddMediaLayer(scope, items)))
+        },
+        { separator: true, label: '' },
+        { label: 'Expand all layers', disabled: openAll, title: 'Taller rows with thumbnails (view only)', onSelect: () => setLayerExpanded(allLayers(), true) },
+        { label: 'Collapse all layers', disabled: !tv.expanded.some((id) => id.startsWith('bg:')), onSelect: () => setLayerExpanded(allLayers(), false) },
+        { separator: true, label: '' },
+        { label: 'Reset backgrounds…', disabled: !editable || !(list.length || bgRuleAt(scope)), title: 'Removes every layer: the base colour shows again', onSelect: () => setBgAsk({ kind: 'reset', scope }) }
+      ]
+    })
+  }
+  /** A layer's menu (row label or block): show, lock, opacity, blend, name, order, expand, delete. */
+  const bgLayerMenu = (k: number, scope: string, at: { x: number; y: number }): void => {
+    const list = bgStackOf(scope)
+    const rule = list[k]
+    if (!rule) return bgGroupMenu(at, scope)
+    selectBgLayer(k)
+    const off = !editable || !!rule.locked
+    const locked = 'This layer is locked: unlock it first'
+    const op = layerOpacity(rule)
+    const set = (label: string, args: Record<string, unknown>, coalesce?: string): void => layerCall(label, { op: 'background.setLayer', args: { scope, index: k, ...args } }, coalesce)
+    const opened = tv.expanded.includes(bgKey(k))
+    setMenu({
+      ...at,
+      items: [
+        { label: rule.enabled === false ? 'Show layer' : 'Hide layer', disabled: off, title: off && rule.locked ? locked : 'Hidden layers are kept but not drawn', onSelect: () => set(rule.enabled === false ? 'Show background layer' : 'Hide background layer', { enabled: rule.enabled === false }) },
+        { label: rule.locked ? 'Unlock layer' : 'Lock layer', disabled: !editable, title: 'A locked layer cannot be changed, moved or removed', onSelect: () => set(rule.locked ? 'Unlock background layer' : 'Lock background layer', { locked: !rule.locked }) },
+        { separator: true, label: '' },
+        ...[1, 0.75, 0.5, 0.25].map((v) => ({ label: `${Math.abs(op - v) < 0.005 ? '✓ ' : '   '}Opacity ${Math.round(v * 100)}%`, disabled: off, title: off && rule.locked ? locked : undefined, onSelect: () => set('Background layer opacity', { opacity: v }) })),
+        {
+          label: 'Opacity…',
+          disabled: off,
+          title: off && rule.locked ? locked : 'A percentage from 0 to 100',
+          onSelect: () =>
+            setPrompt({
+              ...at,
+              heading: 'Layer opacity (%)',
+              value: String(Math.round(op * 100)),
+              placeholder: '100',
+              hint: '0 hides it, 100 covers what is under it',
+              onApply: (t) => {
+                const n = Number(t.replace('%', '').trim())
+                if (Number.isFinite(n)) set('Background layer opacity', { opacity: Math.max(0, Math.min(100, n)) / 100 })
+              }
+            })
+        },
+        { separator: true, label: '' },
+        ...BLEND_MODES.map((m) => ({ label: `${layerBlend(rule) === m ? '✓ ' : '   '}Blend: ${m}`, disabled: off, title: off && rule.locked ? locked : 'How the layer mixes with the layers under it', onSelect: () => set('Background layer blend', { blend: m }) })),
+        { separator: true, label: '' },
+        {
+          label: 'Rename layer…',
+          disabled: off,
+          onSelect: () => setPrompt({ ...at, heading: 'Name of the layer', value: rule.name ?? '', placeholder: layerName(undefined, k), hint: 'Empty brings back the automatic name', onApply: (t) => set('Rename background layer', { name: t.trim() || ' ' }) })
+        },
+        { label: 'Move layer up', disabled: off || k >= list.length - 1, onSelect: () => layerCall('Move background layer', { op: 'background.moveLayer', args: { scope, from: k, to: k + 1 } }) },
+        { label: 'Move layer down', disabled: off || k <= 0, onSelect: () => layerCall('Move background layer', { op: 'background.moveLayer', args: { scope, from: k, to: k - 1 } }) },
+        { label: opened ? 'Collapse layer' : 'Expand layer', title: 'A taller row with thumbnails (view only)', onSelect: () => setLayerExpanded([k], !opened) },
+        { label: 'Edit in Properties', onSelect: () => openBackground(bgTargetOf(scope)) },
+        { separator: true, label: '' },
+        { label: 'Delete layer…', disabled: off, title: off && rule.locked ? locked : undefined, onSelect: () => setBgAsk({ kind: 'delete', scope, k }) }
+      ]
+    })
+  }
+  /** A press on a layer's label: eye, lock, or select (and drag to reorder). */
+  const bgLabelDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
+    const k = bgLayerAt(y)
+    const rule = k >= 0 ? bgList[k] : undefined
+    if (!rule) return
+    const call = (label: string, args: Record<string, unknown>): void => layerCall(label, { op: 'background.setLayer', args: { scope: 'project', index: k, ...args } })
+    if (x < 14) return call(rule.enabled === false ? 'Show background layer' : 'Hide background layer', { enabled: rule.enabled === false })
+    if (x < 28) return call(rule.locked ? 'Unlock background layer' : 'Lock background layer', { locked: !rule.locked })
+    selectBgLayer(k)
+    openBackground({ level: 'project' })
+    if (!editable || rule.locked || bgList.length < 2) return
+    // Drag to another row: the layer takes that row's place (one move, one undo step, on release).
+    const el = scroller.current!
+    const y0 = e.clientY
+    let to = k
+    el.setPointerCapture(e.pointerId)
+    const move = (m: PointerEvent): void => {
+      const top = el.getBoundingClientRect().top
+      const t = bgLayerAt(m.clientY - top)
+      if (Math.abs(m.clientY - y0) >= DRAG_PX && t >= 0 && t < bgList.length) {
+        to = t
+        el.style.cursor = 'grabbing'
+      }
+    }
+    const up = (): void => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      el.style.cursor = ''
+      if (to !== k) {
+        layerCall('Move background layer', { op: 'background.moveLayer', args: { scope: 'project', from: k, to } })
+        selectBgLayer(to)
+      }
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
+
+  const bgPointerDown = (e: React.PointerEvent<HTMLDivElement>, x: number, y: number): void => {
     if (x < LABEL_W) {
-      setBgOpen((o) => !o)
+      if (bgOpen) bgLabelDown(e, x, y)
+      else toggleBgGroup()
       return
     }
     const el = scroller.current!
-    const edge = editable ? bgEdgeAt(x) : null
-    const rule = edge ? bgRuleAt(edge.scope) : undefined
+    const edge = editable ? bgEdgeAt(x, y) : null
+    const rule = edge && edge.layer === 0 ? bgRuleAt(edge.scope) : undefined
     clearSelection()
     selectMusic(null)
     if (edge && rule && draggableBoundary(edge, rule)) {
@@ -1927,7 +2198,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       drag.current = { kind: 'bgshift', id: `${++dragIds}`, target: bgTargetOf(edge.scope), unit: edge.unit, at: edge.f0, original: rule, x, moved: false, snapAt: null }
       return
     }
-    const b = bgAt(x)
+    const b = bgAt(x, y)
     if (!b) {
       el.setPointerCapture(e.pointerId)
       drag.current = { kind: 'scrub' }
@@ -1935,22 +2206,34 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     setBgSel(`${b.scope}|${b.unit}`)
+    selectBgLayer(b.layer)
     openBackground(bgTargetOf(b.scope))
   }
 
-  const bgHover = (x: number): { cursor: string; tip: string } => {
-    if (x < LABEL_W) return { cursor: 'pointer', tip: `Backgrounds: what shows behind the panels. Click to ${bgOpen ? 'fold' : 'unfold'} this row.` }
-    const edge = bgEdgeAt(x)
-    if (edge) {
+  const bgHover = (x: number, y: number): { cursor: string; tip: string } => {
+    if (x < LABEL_W) {
+      if (!bgOpen) return { cursor: 'pointer', tip: 'Backgrounds, folded: the strip shows all layers together. Click to unfold the layers.' }
+      const k = bgLayerAt(y)
+      const rule = k >= 0 ? bgList[k] : undefined
+      if (!rule) return { cursor: 'default', tip: 'No background layer: the base colour shows. Add one from the ⋯ menu of the Backgrounds header.' }
+      if (x < 14) return { cursor: 'pointer', tip: rule.enabled === false ? 'Hidden. Click to show this layer.' : 'Click to hide this layer (it is kept, just not drawn).' }
+      if (x < 28) return { cursor: 'pointer', tip: rule.locked ? 'Locked. Click to unlock this layer.' : 'Click to lock this layer against changes.' }
+      return {
+        cursor: editable && !rule.locked && bgList.length > 1 ? 'grab' : 'pointer',
+        tip: [`${layerName(rule, k)} · ${Math.round(layerOpacity(rule) * 100)}% · ${layerBlend(rule)}`, 'Click to edit it in Properties · drag to another row to reorder · right-click for more'].join('\n')
+      }
+    }
+    const edge = bgEdgeAt(x, y)
+    if (edge && edge.layer === 0) {
       const rule = bgRuleAt(edge.scope)
       if (editable && draggableBoundary(edge, rule))
         return { cursor: 'ew-resize', tip: 'Drag to move this change of background (less than half an interval either way; Alt: no snapping). Click to open its settings.' }
       if (edge.unit.startsWith('c:')) return { cursor: 'default', tip: 'This background changes when a panel changes clip: trim or move that clip to move the change.' }
       if (edge.unit === edge.sceneId && edge.f0 === Math.round(a.scenes[edge.scene].start * fps)) return { cursor: 'default', tip: 'A background per scene starts and ends with its scene.' }
     }
-    const b = bgAt(x)
+    const b = bgAt(x, y)
     if (!b) return { cursor: 'col-resize', tip: 'Click or drag to move the playhead' }
-    const rule = bgRuleAt(b.scope)
+    const rule = b.layer === 0 ? bgRuleAt(b.scope) : undefined
     const o = rule?.overrides?.[b.unit]
     const item = b.source?.kind === 'media' ? extra.get(b.source.sourceId) : undefined
     const what = !b.source
@@ -1976,10 +2259,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   /** Right-click in the Backgrounds band: change this item, reshuffle, sound, open the settings. */
-  const bgMenu = (x: number, at: { x: number; y: number }): void => {
-    const b = bgAt(x)
+  const bgMenu = (x: number, y: number, at: { x: number; y: number }): void => {
+    const b = bgAt(x, y)
     if (!b) return
     setBgSel(`${b.scope}|${b.unit}`)
+    if (bgOpen && b.layer > 0) return bgLayerMenu(b.layer, b.scope, at)
+    selectBgLayer(b.layer)
     const target = bgTargetOf(b.scope)
     const rule = bgRuleAt(b.scope)
     const o: BgItemOverride = rule?.overrides?.[b.unit] ?? {}
@@ -2039,6 +2324,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         })
       items.push({ separator: true, label: '' })
     }
+    if (bgOpen && editable) items.push({ label: 'Layer options…', title: 'Opacity, blend, show/hide, lock, order, delete', onSelect: () => bgLayerMenu(b.layer, b.scope, at) })
     items.push({ label: b.scope === 'project' ? 'Edit the montage background' : 'Edit this scene’s background', onSelect: () => openBackground(target) })
     if (b.scope !== 'project') items.push({ label: 'Edit the montage background', onSelect: () => openBackground({ level: 'project' }) })
     else if (editable) items.push({ label: 'Give this scene its own background', onSelect: () => openBackground({ level: 'scene', scene: b.sceneId }) })
@@ -2090,7 +2376,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       seek(timeAt(x))
       return
     }
-    if (inBg(y)) return bgPointerDown(e, x)
+    if (inBg(y)) return bgPointerDown(e, x, y)
+    if (inBgHdr(y)) {
+      if (editable && x > el.clientWidth - 22) bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
+      else toggleBgGroup()
+      return
+    }
     if (inPanelsHdr(y)) {
       if (editable && x > el.clientWidth - 22) addPanelFromTimeline()
       else togglePanels()
@@ -2102,7 +2393,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       seek(timeAt(x))
       return
     }
-    if (showScenes && y < bgY) {
+    if (showScenes && y < bgHdrY) {
       if (x < LABEL_W) {
         if (editable) setRoll((v) => !v)
         return
@@ -2240,7 +2531,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   const joinNear = (x: number, y: number, r: number): JoinMark | null => {
-    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < bgY ? -1 : null
+    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < bgHdrY ? -1 : null
     if (row === null) return null
     let best: JoinMark | null = null
     let dist = 6
@@ -2269,7 +2560,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     } else if (inOverlays(y)) {
       ;({ cursor, tip } = ovHover(x, y))
     } else if (inBg(y)) {
-      ;({ cursor, tip } = bgHover(x))
+      ;({ cursor, tip } = bgHover(x, y))
+    } else if (inBgHdr(y)) {
+      cursor = 'pointer'
+      tip = `Backgrounds: the layers behind the panels, top layer first. Click to ${bgOpen ? 'fold them into one strip' : 'unfold them'} (view only)${editable ? ' · ⋯ adds layers, expands, resets' : ''}.`
     } else if (inPanelsHdr(y)) {
       cursor = 'pointer'
       tip = `Panels: the picture tracks. Click to ${panelsOpen ? 'fold them into a summary' : 'unfold them'} (view only; the export does not change).`
@@ -2290,12 +2584,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             .filter(Boolean)
             .join('\n')
         : 'Click or drag to move the playhead'
-    } else if (showScenes && y < bgY && x < LABEL_W) {
+    } else if (showScenes && y < bgHdrY && x < LABEL_W) {
       cursor = editable ? 'pointer' : 'default'
       tip = editable
         ? `Dragging a scene's end ${roll ? 'rolls: the next scene gets shorter or longer, nothing else moves' : 'ripples: everything after it moves'}. Click to switch to ${roll ? 'ripple' : 'roll'}; hold Alt while dragging for ${roll ? 'ripple' : 'roll'}.`
         : 'Scenes'
-    } else if (showScenes && y < bgY && editable && sceneEdgeAt(x)) {
+    } else if (showScenes && y < bgHdrY && editable && sceneEdgeAt(x)) {
       const s = sceneEdgeAt(x)!
       cursor = stretchLocked(s) ? 'not-allowed' : 'ew-resize'
       tip = stretchLocked(s)
@@ -2508,10 +2802,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       setMenu({ ...at, items })
       return
     }
+    if (inBgHdr(y)) return bgGroupMenu(at)
+    if (inBg(y) && x < LABEL_W) {
+      const k = bgLayerAt(y)
+      return k >= 0 && bgList[k] ? bgLayerMenu(k, 'project', at) : bgGroupMenu(at)
+    }
     if (x < LABEL_W) return
-    if (inBg(y)) return bgMenu(x, at)
+    if (inBg(y)) return bgMenu(x, y, at)
     // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
-    if (showScenes && y >= RULER_H && y < bgY) {
+    if (showScenes && y >= RULER_H && y < bgHdrY) {
       const t = timeAt(x)
       const found = a.scenes.findIndex((s) => t >= s.start && t < s.start + s.duration)
       const idx = found >= 0 ? found : a.scenes.length - 1
@@ -2991,6 +3290,26 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           danger
           onOk={() => setPanelNote(removePanelNow(removeAsk).message)}
           onClose={() => setRemoveAsk(null)}
+        />
+      )}
+      {bgAsk?.kind === 'delete' && (
+        <ConfirmDialog
+          title="Delete this background layer?"
+          body={`“${layerName(bgStackOf(bgAsk.scope)[bgAsk.k], bgAsk.k)}” is removed from the background. Undo brings it back.`}
+          ok="Delete layer"
+          danger
+          onOk={() => layerCall('Delete background layer', { op: 'background.removeLayer', args: { scope: bgAsk.scope, index: bgAsk.k } })}
+          onClose={() => setBgAsk(null)}
+        />
+      )}
+      {bgAsk?.kind === 'reset' && (
+        <ConfirmDialog
+          title="Reset the backgrounds?"
+          body={bgAsk.scope === 'project' ? 'Every background layer of the montage is removed and the base colour shows again. Undo brings them back.' : 'This scene follows the montage background again. Undo brings its own layers back.'}
+          ok="Reset"
+          danger
+          onOk={() => bgReset(bgAsk.scope)}
+          onClose={() => setBgAsk(null)}
         />
       )}
       {/* The colour picker of "Use a colour here…" in the Backgrounds band. */}

@@ -35,7 +35,14 @@ export interface LayerPatch {
   opacity?: number
   blend?: BlendMode
   enabled?: boolean
+  /** A custom name; an empty one goes back to the automatic "Background N". */
+  name?: string
+  locked?: boolean
 }
+
+export const MAX_LAYER_NAME = 40
+/** The shown name of layer `k` (0 is the bottom): its own name, else "Background N". */
+export const layerName = (r: Pick<BackgroundRule, 'name'> | undefined, k: number): string => (r?.name?.trim() ? r.name.trim() : `Background ${k + 1}`)
 
 /** A layer with opacity, blend and enabled set; the default values are removed so old keys stay. */
 export function patchLayer(r: BackgroundRule, p: LayerPatch): BackgroundRule {
@@ -52,6 +59,16 @@ export function patchLayer(r: BackgroundRule, p: LayerPatch): BackgroundRule {
   if (p.enabled !== undefined) {
     if (p.enabled) delete out.enabled
     else out.enabled = false
+  }
+  if (p.locked !== undefined) {
+    if (p.locked) out.locked = true
+    else delete out.locked
+  }
+  if (p.name !== undefined) {
+    // Kept as typed (a space inside a name is typed one key at a time); a blank name is no name.
+    const n = p.name.slice(0, MAX_LAYER_NAME)
+    if (n.trim()) out.name = n
+    else delete out.name
   }
   return out
 }

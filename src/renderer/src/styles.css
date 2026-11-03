@@ -5496,3 +5496,9 @@ button.lib-place.locked:not(:disabled) {
 .lib-folder-pic { display: inline-block; flex: none; width: 22px; height: 22px; margin-right: 6px; border-radius: 3px; overflow: hidden; vertical-align: middle; background: var(--bg, #1a1d24); }
 .lib-folder-pic img, .lib-folder-pic > * { width: 100%; height: 100%; object-fit: cover; display: block; }
 .menu-pic { width: 36px; height: 20px; object-fit: cover; border-radius: 2px; margin-right: 8px; vertical-align: middle; }
+/* Background layer list (Properties > Background): one compact block per layer, the selected one marked. */
+.bg-layer-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.bg-layer { gap: 4px 6px; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; align-items: center; }
+.bg-layer.active { border-color: var(--accent, #7c5cff); background: rgba(124, 92, 255, 0.1); }
+.bg-layer .slider { flex: 1 1 140px; min-width: 120px; }
+.bg-layer-fields { margin-top: 6px; }

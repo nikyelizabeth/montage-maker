@@ -89,6 +89,26 @@ test('checks: bad scope, colour, file, index and the layer limit are refused wit
   assert.equal(stack().length, 8)
 })
 
+test('a layer can be named and locked; a locked layer refuses changes, moves and removal until unlocked', () => {
+  load()
+  const ok = (name: string, args: Record<string, unknown>): boolean => applyProjectOps(op(name, args), 'user').ok
+  assert.equal(ok('background.addLayer', { scope: 'project', color: '#112233' }), true)
+  assert.equal(ok('background.addLayer', { scope: 'project', color: '#445566' }), true)
+  assert.equal(ok('background.setLayer', { scope: 'project', index: 1, name: 'Tint' }), true)
+  assert.equal(stack()[1].name, 'Tint')
+  assert.equal(ok('background.setLayer', { scope: 'project', index: 1, name: ' ' }), true)
+  assert.equal(stack()[1].name, undefined)
+  assert.equal(ok('background.setLayer', { scope: 'project', index: 1, locked: true }), true)
+  assert.equal(stack()[1].locked, true)
+  assert.equal(ok('background.setLayer', { scope: 'project', index: 1, opacity: 0.5 }), false)
+  assert.equal(ok('background.moveLayer', { scope: 'project', from: 1, to: 0 }), false)
+  assert.equal(ok('background.removeLayer', { scope: 'project', index: 1 }), false)
+  assert.equal(stack().length, 2)
+  assert.equal(ok('background.setLayer', { scope: 'project', index: 1, locked: false }), true)
+  assert.equal(stack()[1].locked, undefined)
+  assert.equal(ok('background.removeLayer', { scope: 'project', index: 1 }), true)
+})
+
 test('a scene starts from the project stack it inherits, then owns its own', () => {
   load()
   applyProjectOps(op('background.addLayer', { scope: 'project', color: '#112233' }), 'user')

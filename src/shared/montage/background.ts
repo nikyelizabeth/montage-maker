@@ -72,6 +72,10 @@ export interface BackgroundRule extends Frequency {
   blend?: BlendMode
   /** False: the layer is kept but not drawn (unset = true). */
   enabled?: boolean
+  /** A name the person gave the layer (unset = "Background 1", "Background 2"...). */
+  name?: string
+  /** True: the layer cannot be changed, moved or removed until it is unlocked (unset = false). */
+  locked?: boolean
   /**
    * Layers stacked above this one, bottom first (each a rule of its own with its own opacity and
    * blend; their own `layers` are ignored). The whole list follows this rule's scope mode
@@ -109,6 +113,8 @@ export interface BgItem {
   overlays: OverlayLook[]
   /** Transition from the previous item of the same scene. */
   joinIn?: Transition
+  /** Index of the layer in the scope's stack (set only above layer 0; the timeline's rows use it). */
+  layer?: number
 }
 
 /** Sub-categories of the background rule with their own saved picks. */
@@ -334,6 +340,7 @@ export function backgroundStacks(picker: BgPicker, scenes: Scene[], project: Sco
       const continues =
         rule.pick === 'single' && (rule.unit ?? 'scene') === 'scene' && !out.length && before && before.scope === scope && before.f1 === sp.f0 && sameMedia(before.source, source)
       const it = item(sp.unit, scope, sp.f0, sp.f1, continues ? before.u0 : sp.u0, source, rule, fps)
+      if (k > 0) it.layer = k
       it.look = o?.filter ? realSteps(o.filter) : pickFilter(picker, rule.filter, pickScope, sp.unit)
       it.overlays = pickOverlays(picker, rule.overlay, pickScope, sp.unit)
       const prev = out[out.length - 1]
@@ -587,6 +594,12 @@ export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number,
     if (typeof x.opacity !== 'number' || !isFinite(x.opacity)) delete x.opacity
     else if (x.opacity >= 1) delete x.opacity
     else x.opacity = Math.max(0, x.opacity)
+  }
+  if (x.locked !== undefined && x.locked !== true) delete x.locked
+  if (x.name !== undefined) {
+    const n = typeof x.name === 'string' ? x.name.trim().slice(0, 40) : ''
+    if (n) x.name = n
+    else delete x.name
   }
   if (x.blend !== undefined && (!BLEND_MODES.includes(x.blend) || x.blend === 'normal')) delete x.blend
   if (x.enabled !== undefined && x.enabled !== false) delete x.enabled

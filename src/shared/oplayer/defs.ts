@@ -561,6 +561,7 @@ function backgroundDefs(): OpDef[] {
   const hex = (c: unknown): boolean => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
   const where = (p: Project, scope: unknown): string | null => (holder(p, scope) ? null : 'That scene is not there.')
   const known = (p: Project, id: unknown): boolean => (p.layerMedia ?? []).some((m) => m.id === id)
+  const LOCKED = 'That layer is locked: unlock it first.'
   const pct = (o: number | undefined): string => `${Math.round((o ?? 1) * 100)}%`
   return [
     {
@@ -594,7 +595,7 @@ function backgroundDefs(): OpDef[] {
       target: 'project',
       params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true } },
       risk: () => 'review',
-      check: (p, a) => where(p, a.scope) ?? (stack(p, a.scope).length > (a.index as number) ? null : 'That layer is not there.'),
+      check: (p, a) => where(p, a.scope) ?? (stack(p, a.scope).length <= (a.index as number) ? 'That layer is not there.' : stack(p, a.scope)[a.index as number].locked ? LOCKED : null),
       apply: (d, a) => {
         const list = stack(d, a.scope)
         const next = removeLayerFrom(list, a.index as number)
@@ -612,8 +613,9 @@ function backgroundDefs(): OpDef[] {
       check: (p, a) => {
         const w = where(p, a.scope)
         if (w) return w
-        const n = stack(p, a.scope).length
-        return (a.from as number) < n && (a.to as number) < n ? null : 'That layer is not there.'
+        const list = stack(p, a.scope)
+        if ((a.from as number) >= list.length || (a.to as number) >= list.length) return 'That layer is not there.'
+        return list[a.from as number].locked ? LOCKED : null
       },
       apply: (d, a) => {
         save(d, a.scope, moveLayerIn(stack(d, a.scope), a.from as number, a.to as number))
@@ -623,22 +625,25 @@ function backgroundDefs(): OpDef[] {
     {
       name: 'background.setLayer',
       destructive: false,
-      description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), or a single colour (`color`).',
+      description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), its name (`name`; a blank one brings back the automatic name), a single colour (`color`), or locked (`locked`: a locked layer refuses other changes).',
       target: 'project',
-      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR },
+      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR, name: { t: 'str', max: 40, optional: true }, locked: { t: 'bool', optional: true } },
       risk: () => 'safe',
       check: (p, a) => {
         const w = where(p, a.scope)
         if (w) return w
-        if (stack(p, a.scope).length <= (a.index as number)) return 'That layer is not there.'
-        if (a.opacity === undefined && a.blend === undefined && a.enabled === undefined && a.color === undefined) return 'Give something to change.'
+        const list = stack(p, a.scope)
+        if (list.length <= (a.index as number)) return 'That layer is not there.'
+        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined
+        if (!edits && a.locked === undefined) return 'Give something to change.'
+        if (edits && list[a.index as number].locked && a.locked !== false) return LOCKED
         return a.color !== undefined && !hex(a.color) ? 'The colour must look like #rrggbb.' : null
       },
       apply: (d, a) => {
         const list = stack(d, a.scope)
         const i = a.index as number
         const before = list[i]
-        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined })
+        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined })
         if (a.color !== undefined) layer = { ...layer, pick: 'single', options: [{ kind: 'color', color: (a.color as string).toLowerCase() }] }
         save(d, a.scope, list.map((l, k) => (k === i ? layer : l)))
         const facts = a.opacity !== undefined ? [`Layer ${i + 1} opacity: ${pct(before.opacity)} -> ${pct(layer.opacity)}`] : undefined

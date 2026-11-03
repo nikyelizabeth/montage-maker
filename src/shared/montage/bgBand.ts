@@ -1,5 +1,5 @@
 import type { MediaItem, PanelConfig, RenderSettings } from '../types'
-import { bgJoins, coverage, showsThrough, withOverride, type BackgroundRule, type BgSource } from './background'
+import { bgJoins, coverage, showsThrough, withOverride, type BackgroundRule, type BgItem, type BgSource } from './background'
 import type { Scoped } from './effects'
 import type { Arrangement, Scene } from './model'
 import { sceneFrames } from './resolve'
@@ -23,6 +23,8 @@ export interface BandBlock {
   u0: number
   /** Null: the base colour shows ("none"). */
   source: BgSource | null
+  /** Index of the layer in the scope's stack (0 is the bottom). */
+  layer: number
 }
 
 export interface BandJoin {
@@ -38,6 +40,8 @@ export interface Band {
   joins: BandJoin[]
   /** Output frame ranges where the panels hide the background entirely. */
   covered: [number, number][]
+  /** The same blocks and joins per layer (index = layer, bottom first), for the timeline's layer rows. Layers that draw nothing in a scene (hidden, no frames) have no blocks there. */
+  rows: { blocks: BandBlock[]; joins: BandJoin[] }[]
 }
 
 /** The scope a scene without background items is decided at (its own Off, else the montage). */
@@ -52,22 +56,36 @@ export function backgroundBand(a: Arrangement, render: Pick<RenderSettings, 'fps
   const blocks: BandBlock[] = []
   const joins: BandJoin[] = []
   const covered: [number, number][] = []
+  const rows: Band['rows'] = []
+  const rowAt = (k: number): Band['rows'][number] => {
+    while (rows.length <= k) rows.push({ blocks: [], joins: [] })
+    return rows[k]
+  }
   const project = render.effects?.background as Scoped<BackgroundRule> | undefined
   a.scenes.forEach((s, i) => {
     const { f0: S0, f1: S1 } = sceneFrames(s, fps)
     if (S1 <= S0) return
     const items = s.bg ?? []
     if (!items.length) {
-      blocks.push({ scene: i, sceneId: s.id, unit: s.id, scope: offScope(s), f0: S0, f1: S1, u0: S0, source: null })
+      const none: BandBlock = { scene: i, sceneId: s.id, unit: s.id, scope: offScope(s), f0: S0, f1: S1, u0: S0, source: null, layer: 0 }
+      blocks.push(none)
+      rowAt(0).blocks.push(none)
       return
     }
-    for (const it of items) blocks.push({ scene: i, sceneId: s.id, unit: it.unit, scope: it.scope, f0: it.f0, f1: it.f1, u0: it.u0, source: it.source })
+    const mk = (it: BgItem): BandBlock => ({ scene: i, sceneId: s.id, unit: it.unit, scope: it.scope, f0: it.f0, f1: it.f1, u0: it.u0, source: it.source, layer: it.layer ?? 0 })
+    for (const it of items) blocks.push(mk(it))
     for (const j of bgJoins(items, fps)) joins.push({ at: j.at, from: j.at - j.before, to: j.at + j.after, kind: j.kind })
+    for (const l of s.bgLayers ?? [{ items }]) {
+      if (!l.items.length) continue
+      const r = rowAt(l.items[0].layer ?? 0)
+      for (const it of l.items) r.blocks.push(mk(it))
+      for (const j of bgJoins(l.items, fps)) r.joins.push({ at: j.at, from: j.at - j.before, to: j.at + j.after, kind: j.kind })
+    }
     if (items.some((it) => it.source)) {
       for (const [c0, c1] of coverage(s, { render, panels, media, showThrough: showsThrough(s, project) })) covered.push([S0 + c0, S0 + c1])
     }
   })
-  return { blocks, joins, covered }
+  return { blocks, joins, covered, rows }
 }
 
 /** First block whose end is after frame `f` (blocks are in time order). */
