@@ -93,6 +93,7 @@ import {
   type ProxyRequest
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
+import { getRole, lockEnabled, parseRole, setRole, userDataFor } from './profileContext'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
@@ -304,7 +305,9 @@ import {
 
 // Each build channel has its own data folder; tests can point at a throwaway one instead.
 app.setName(APP_TITLE)
-app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+// The role (legacy / picker / profile) comes from the command line and must be known before userData is set.
+setRole(parseRole(process.argv))
+app.setPath('userData', process.env['MONTAGE_USER_DATA'] || userDataFor(getRole(), app.getPath('appData'), DATA_FOLDER))
 setDataDir(app.getPath('userData'))
 configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
@@ -315,7 +318,8 @@ if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
 }
 if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
 // A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
-const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
+// MM_ENABLE_LOCK=1 turns the lock on for isolated runs too (tests of the lock itself).
+const firstInstance = lockEnabled() ? app.requestSingleInstanceLock() : true
 if (!firstInstance) app.exit(0)
 app.on('second-instance', (_e, argv) => {
   const file = argv.slice(1).find((a) => a.toLowerCase().endsWith('.json'))

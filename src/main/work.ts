@@ -4,10 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { WORK_FOLDER } from './channel'
 import { isRunWorkFolder } from './privateRender'
+import { workFolderName } from './profileContext'
 import { OUTPUT_MARKER } from './scan'
 
-/** All temporary work lives here so scans can skip it and leftovers can be cleaned up. */
-export const workRoot = (): string => path.join(os.tmpdir(), WORK_FOLDER)
+/** All temporary work lives here so scans can skip it and leftovers can be cleaned up. Per role: a profile process gets its own folder. */
+export const workRoot = (): string => path.join(os.tmpdir(), workFolderName(WORK_FOLDER))
 
 export async function makeWorkDir(prefix: string): Promise<string> {
   await mkdir(workRoot(), { recursive: true })

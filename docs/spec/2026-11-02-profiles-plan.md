@@ -37,6 +37,14 @@ Registry of profiles, picker, launcher/handoff between processes, profile manage
 | Updater prefs | `readAppJson('updates')` per data folder | install-wide check state shared (section 6.3); per-profile preference allowed |
 | Command line | project file argument | never carries a secret or a name; folder id only |
 
+### 1a. Audit evidence (P1, 2026-11-02, checked against code)
+- userData: `index.ts` (`setRole(parseRole(process.argv))` then `app.setPath('userData', MONTAGE_USER_DATA || userDataFor(...))`); legacy role = `appData\<DATA_FOLDER>` unchanged (golden test).
+- Single-instance lock: `index.ts` `lockEnabled()` (`profileContext.ts`): on unless `MONTAGE_USER_DATA` is set and `MM_ENABLE_LOCK` is not `1`. Electron keys it by userData, so each role has its own lock.
+- Work / staging / proxies: everything goes through `work.ts` `workRoot()` (extract `extract.ts:1147`, `library/access.ts:109` staging, `library/outputs.ts:42`, `estimate.ts`, `jobs.ts`, `index.ts` setup/storage/scan exclusion). Now `os.tmpdir()/<WORK_FOLDER>[-<folderId>|-picker]`: a sibling folder per role, so legacy cleanup (`cleanStaleWork`, own root only) cannot reach another profile's folder.
+- Odd one out: `ffmpeg.ts` long filter-graph files used `os.tmpdir()/montage-maker-work` (not the channel folder, never cleaned). Legacy keeps that path; profile roles use `montage-maker-work-<folderId>`.
+- Render cache: `storage.ts:17` is under the data folder (already per profile). Library root, outputs, recents, tray, AUMID, updater prefs: unchanged in P1 (later tasks per the table).
+- Cross-profile cleanup: `sweepDeadProfileWork(tmp, base, ownId, isAlive)` removes only other folders whose owner is dead; not wired until P3.
+
 ## 2. Process model
 
 ### 2.1 Roles
