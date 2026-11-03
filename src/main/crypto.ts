@@ -1,52 +1,79 @@
-import { safeStorage } from 'electron'
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+import { ARGON2_DEFAULT, deriveArgon2, deriveScrypt, isAcceptedArgon2, type Argon2Spec } from './kdf'
+import { sealerAvailable, sealText, unsealText } from './platform'
 
 /** File container: MAGIC | iv (12) | tag (16) | ciphertext */
 const MAGIC = Buffer.from('MMENC1')
 const ALGO = 'aes-256-gcm'
-const KDF = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
 
+/**
+ * A data key wrapped by a secret. `kdf` present = Argon2id (D10) with the method and parameters bound in the
+ * AEAD's associated data; absent = the original scrypt form (N=2^15, r=8, p=1, no associated data).
+ */
 export interface WrappedKey {
+  kdf?: Argon2Spec
   salt: string
   iv: string
   tag: string
   data: string
-  /** Ciphertext is additionally sealed with the Windows account (safeStorage). */
+  /** Ciphertext is additionally sealed with the Windows account (DPAPI). */
   sealed: boolean
 }
 
 export const generateDataKey = (): Buffer => randomBytes(32)
 
-const deriveKey = (secret: string, salt: Buffer): Buffer => scryptSync(secret.normalize('NFKC'), salt, 32, KDF)
+export const isLegacyWrap = (w: WrappedKey): boolean => !w.kdf
 
-export function wrapKey(secret: string, dataKey: Buffer, seal: boolean): WrappedKey {
-  const salt = randomBytes(16)
-  const iv = randomBytes(12)
-  const cipher = createCipheriv(ALGO, deriveKey(secret, salt), iv)
+const aadFor = (method: string, k: Argon2Spec): Buffer => Buffer.from(`mm:vault:${method}|${k.alg}|${k.v}|${k.m}|${k.t}|${k.p}`)
+
+function finish(cipher: ReturnType<typeof createCipheriv>, dataKey: Buffer, salt: Buffer, iv: Buffer, seal: boolean, kdf?: Argon2Spec): WrappedKey {
   let data: Buffer = Buffer.concat([cipher.update(dataKey), cipher.final()])
-  const sealed = seal && safeStorage.isEncryptionAvailable()
-  if (sealed) data = safeStorage.encryptString(data.toString('base64'))
-  return {
-    salt: salt.toString('base64'),
-    iv: iv.toString('base64'),
-    tag: cipher.getAuthTag().toString('base64'),
-    data: data.toString('base64'),
-    sealed
-  }
+  const sealed = seal && sealerAvailable()
+  const tag = (cipher as unknown as { getAuthTag: () => Buffer }).getAuthTag().toString('base64')
+  if (sealed) data = sealText(data.toString('base64'))
+  const w = { salt: salt.toString('base64'), iv: iv.toString('base64'), tag, data: data.toString('base64'), sealed }
+  return kdf ? { kdf, ...w } : w
 }
 
-/** Returns the data key, or null if the secret is wrong. */
-export function unwrapKey(secret: string, w: WrappedKey): Buffer | null {
+/** A fresh wrap (new random salt and iv) of `dataKey` under `secret`. */
+export async function wrapKey(secret: string, dataKey: Buffer, seal: boolean, method: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<WrappedKey> {
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const kek = await deriveArgon2(secret, salt, spec)
+  const cipher = createCipheriv(ALGO, kek, iv)
+  cipher.setAAD(aadFor(method, spec))
+  kek.fill(0)
+  return finish(cipher, dataKey, salt, iv, seal, { ...spec })
+}
+
+/** The pre-D10 form. Kept for migration tests and nothing else. */
+export async function wrapKeyLegacy(secret: string, dataKey: Buffer, seal: boolean): Promise<WrappedKey> {
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const kek = await deriveScrypt(secret, salt)
+  return finish(createCipheriv(ALGO, kek, iv), dataKey, salt, iv, seal)
+}
+
+/** Returns the data key, or null if the secret is wrong or the record is invalid. The format follows the `kdf` field, never the outcome. */
+export async function unwrapKey(secret: string, w: WrappedKey, method: string): Promise<Buffer | null> {
   try {
+    if (w.kdf !== undefined && !isAcceptedArgon2(w.kdf)) return null
     let data = Buffer.from(w.data, 'base64')
-    if (w.sealed) data = Buffer.from(safeStorage.decryptString(data), 'base64')
-    const decipher = createDecipheriv(ALGO, deriveKey(secret, Buffer.from(w.salt, 'base64')), Buffer.from(w.iv, 'base64'))
+    if (w.sealed) data = Buffer.from(unsealText(data), 'base64')
+    const salt = Buffer.from(w.salt, 'base64')
+    const kek = w.kdf ? await deriveArgon2(secret, salt, w.kdf) : await deriveScrypt(secret, salt)
+    const decipher = createDecipheriv(ALGO, kek, Buffer.from(w.iv, 'base64'))
+    if (w.kdf) decipher.setAAD(aadFor(method, w.kdf))
     decipher.setAuthTag(Buffer.from(w.tag, 'base64'))
+    kek.fill(0)
     return Buffer.concat([decipher.update(data), decipher.final()])
   } catch {
     return null
   }
 }
+
+/** A purpose-bound subkey of the data key (escrow, security log), so the raw key is never used for them directly. */
+export const subKey = (dataKey: Buffer, purpose: string): Buffer => Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32))
 
 export const isEncryptedBuffer = (buf: Buffer): boolean =>
   buf.length > MAGIC.length + 28 && buf.subarray(0, MAGIC.length).equals(MAGIC)
@@ -76,12 +103,12 @@ export { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
 /** Small JSON blobs sealed with the Windows account, readable without the user's secret. */
 export function sealJson(value: unknown): Buffer {
   const text = JSON.stringify(value)
-  return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : Buffer.from(text, 'utf8')
+  return sealerAvailable() ? sealText(text) : Buffer.from(text, 'utf8')
 }
 
 export function unsealJson<T>(buf: Buffer): T {
   try {
-    return JSON.parse(safeStorage.decryptString(buf)) as T
+    return JSON.parse(unsealText(buf)) as T
   } catch {
     return JSON.parse(buf.toString('utf8')) as T
   }

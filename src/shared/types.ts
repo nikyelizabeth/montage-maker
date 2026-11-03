@@ -368,10 +368,30 @@ export interface SecurityState extends SecurityOptions {
   lockedOut: boolean
   encrypted: boolean
   policy: RetryPolicy
+  /** The PIN/password stopped working after too many wrong tries; the password, master password or recovery key re-enables it. */
+  pinDisabled: boolean
+  /** A PIN would be refused right now because the app was locked longer than the "password after" rule allows. */
+  passwordRequired: boolean
+  passwordAfter: 'always' | 'never' | number
+  projectClose: { mode: 'never' | 'lock' | 'after'; minutes: number }
+  /** Which sections are behind a lock and which are open right now. */
+  sections: Record<SectionName, { on: boolean; open: boolean }>
+  /** Failed unlock attempts since the last real unlock (shown once after unlocking). */
+  alert: { count: number; lastAt: number; lastMethod: string } | null
+  /** The editor should save and close the open project now (an unlock after the auto-close rule came due). */
+  closeProject: boolean
+  /** A decoy session: the window shows a blank workspace and no security detail. */
+  decoy: boolean
+  hasDecoy: { primary: boolean; password: boolean }
+  /** Key derivation of each stored credential: Argon2id or the older scrypt form (upgraded the next time it is used). */
+  kdf: Partial<Record<UnlockMethod, 'argon2id' | 'scrypt'>>
 }
+
+export type SectionName = 'library' | 'jobs'
 
 export interface UnlockResult {
   ok: boolean
+  passwordRequired?: boolean
   attemptsLeft?: number | null
   /** Seconds until another attempt is allowed after too many failures. */
   retryIn?: number

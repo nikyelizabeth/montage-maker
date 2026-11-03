@@ -13,13 +13,24 @@ import type { MediaKind } from './types'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
-export interface KdfParams {
+export interface ScryptParams {
   N: number
   r: number
   p: number
 }
 
-/** A domain key encrypted (AES-256-GCM) under a scrypt-derived key; the cost is stored with it. */
+/** Argon2id settings (memory in KiB, passes, lanes), as written by D10 and later. */
+export interface Argon2Params {
+  alg: 'argon2id'
+  v: 19
+  m: number
+  t: number
+  p: number
+}
+
+export type KdfParams = ScryptParams | Argon2Params
+
+/** A domain key encrypted (AES-256-GCM) under a password-derived key (Argon2id, or scrypt in wraps made before D10); the cost is stored with it. */
 export interface DomainWrap {
   kdf: KdfParams
   salt: string

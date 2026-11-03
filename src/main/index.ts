@@ -4,9 +4,11 @@ import {
   dialog,
   powerMonitor,
   protocol,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
@@ -184,9 +186,22 @@ import {
 } from './library/prepare'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
+  ackCloseProject,
+  clearSecurityLog,
+  closeSection,
+  dismissAlert,
   getDataKey,
+  getSecurityLog,
   getSecurityState,
+  inDecoy,
   initSecurity,
+  logSecurityEvent,
+  markExit,
+  openSection,
+  sectionLocked,
+  setAccess,
+  setDecoy,
+  unlockSettings,
   isEncrypted,
   isLocked,
   lastActivityAt,
@@ -205,6 +220,7 @@ import {
   unlock,
   verifyAuth
 } from './security'
+import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
 import { checkFolder } from './setupCheck'
@@ -251,6 +267,7 @@ import {
   type OpenedProject,
   type Project,
   type RetryPolicy,
+  type SectionName,
   type SecurityOptions,
   type SessionData,
   type StorageInfo,
@@ -261,6 +278,13 @@ import {
 // Each build channel has its own data folder; tests can point at a throwaway one instead.
 app.setName(APP_TITLE)
 app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+setDataDir(app.getPath('userData'))
+setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
+// Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
+if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
+  const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
+  setClock(() => Date.now() + off)
+}
 if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
 // A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
 const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
@@ -619,6 +643,17 @@ function registerIpc(): void {
   handle('security:setPolicy', (_e, auth: string, policy: RetryPolicy, confirm: string) =>
     setPolicy(str(auth), policy, str(confirm))
   )
+  handle('security:unlockSettings', (_e, auth: string) => unlockSettings(str(auth)))
+  handle('security:setAccess', (_e, auth: string, next: AccessSettings) => setAccess(str(auth), next))
+  handle('security:setDecoy', (_e, auth: string, which: 'primary' | 'password', secret: string | null) =>
+    setDecoy(str(auth), which === 'password' ? 'password' : 'primary', secret === null ? null : str(secret))
+  )
+  handle('security:openSection', (_e, name: SectionName, auth: string) => openSection(name === 'jobs' ? 'jobs' : 'library', str(auth)))
+  handle('security:closeSection', (_e, name: SectionName) => closeSection(name === 'jobs' ? 'jobs' : 'library'))
+  handle('security:log', (_e, auth: string) => getSecurityLog(str(auth)))
+  handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
+  handle('security:dismissAlert', () => dismissAlert())
+  handle('security:ackClose', () => ackCloseProject())
   handle('security:setEncrypted', (_e, auth: string, on: boolean) => setEncrypted(str(auth), !!on))
 
   handle('fonts:pick', async () => {
@@ -1355,7 +1390,7 @@ app.whenReady().then(async () => {
     },
     onChange: (state) => {
       broadcast('security:changed', state)
-      if (state.locked) {
+      if (state.locked || inDecoy()) {
         settings = null
         sampling?.abort()
         for (const s of scans.values()) s.abort()
@@ -1436,7 +1471,7 @@ app.whenReady().then(async () => {
   // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
   // unless their auto-lock setting says otherwise.
   const sleeping = (): void => {
-    lock()
+    lock('sleep-lock')
     void lockForSleep()
   }
   powerMonitor.on('lock-screen', sleeping)
@@ -1520,6 +1555,7 @@ let shutdownDone = false
 function shutDown(): Promise<void> {
   shutdown ??= (async () => {
     void saveLayout() // reads the open windows before closeViews() destroys them
+    markExit()
     closeViews()
     await shutBrowser().catch(() => {})
     keyring.lockAll()
