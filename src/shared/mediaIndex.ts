@@ -67,6 +67,18 @@ export interface MediaAnalysis {
   /** 64-bit dHash (16 hex digits) of the sampled frames, for near-duplicate grouping (version 2). */
   hashes?: string[]
   transcript?: { lang: string; by: string; segments: TranscriptSegment[] }
+  /** Tier 2 (model-based) result: automatic tags, kept apart from the user's tags. Its vectors live in the vector sidecar. */
+  semantic?: SemanticInfo
+}
+
+export interface SemanticInfo {
+  /** Model, revision and vocabulary version it was made with; another value means it is stale. */
+  model: string
+  at: string
+  /** Zero-shot tags (never merged into the user's tags; accepting one is `library.addTags`). */
+  tags: string[]
+  /** The item could not be embedded; not retried until the model changes. */
+  failed?: true
 }
 
 export type ResolutionClass = 'sd' | 'hd' | 'fhd' | 'uhd'
@@ -331,13 +343,15 @@ export interface RawFacts {
   partial: boolean
 }
 
-const KNOWN_KEYS = new Set(['v', 'at', 'source', 'version', 'partial', 'error', 'skipped', 'scenes', 'keyframes', 'pace', 'brightness', 'loudness', 'silences', 'activity', 'silent', 'quality', 'hashes', 'transcript'])
+const KNOWN_KEYS = new Set(['v', 'at', 'source', 'version', 'partial', 'error', 'skipped', 'scenes', 'keyframes', 'pace', 'brightness', 'loudness', 'silences', 'activity', 'silent', 'quality', 'hashes', 'transcript', 'semantic'])
 
 /** A new analysis of the same file keeps fields this version does not know (written by a newer one); a changed file starts clean. */
 export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalysis): MediaAnalysis {
   if (!prev || prev.source !== next.source || prev.version !== next.version) return next
   const extra: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(prev)) if (!KNOWN_KEYS.has(k) && k !== '__proto__') extra[k] = v
+  // The model-based result belongs to the file, not to this pass: it stays until the file or the model changes.
+  if (prev.semantic && !next.semantic) extra.semantic = prev.semantic
   return { ...extra, ...next } as MediaAnalysis
 }
 
@@ -401,6 +415,7 @@ export function analysisTerms(a: MediaAnalysis | undefined): string {
       if (a.silences?.length) t.push('pauses')
     }
   }
+  if (a.semantic?.tags.length) t.push(a.semantic.tags.join(' '))
   if (a.transcript) t.push(a.transcript.segments.map((s) => s.text).join(' ').slice(0, 20_000))
   return t.join(' ')
 }

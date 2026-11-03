@@ -226,8 +226,11 @@ import {
   setIndexProtected,
   indexStatus,
   resetAnalysis,
+  setEmbedder,
   stopPreparation
 } from './library/prepare'
+import { Embedder } from './library/embedder'
+import { assetSrc } from './library/service'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -269,7 +272,7 @@ import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
-import { MODELS } from '../shared/models'
+import { CLIP_MODEL_ID, MODELS } from '../shared/models'
 import { createEmbedService } from './index/embedMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type ModelsProgress } from '../shared/ai'
@@ -635,6 +638,18 @@ const embedService = createEmbedService({
   blocked: () => inDecoy() || isLocked(),
   onEvent: (kind) => logSecurityEvent(kind)
 })
+
+/** Model-based indexing phase (plan E2b-1): only at the Smart level, only for a profile that may use the model. */
+setEmbedder(
+  new Embedder({
+    api: embedService,
+    src: assetSrc,
+    isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
+    keyFor: (d) => keyring.keyFor(d, 'area'),
+    model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
+    enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
+  })
+)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown

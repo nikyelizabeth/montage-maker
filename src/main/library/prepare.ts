@@ -10,6 +10,7 @@ import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
 import { StrictModeError } from './access'
 import { indexGuard } from './commit'
+import type { Embedder } from './embedder'
 import { counts, indexAsset, pickIndex } from './indexer'
 import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setIndexWake, setPrepStatusSource } from './service'
 import type { LibraryStore } from './store'
@@ -36,6 +37,12 @@ const first: string[] = []
 setPrepStatusSource(() => ({ policy, paused, indexing, indexProtected }))
 // Code that cannot import this file (cycles) wakes the loop through the service.
 setIndexWake(() => kickPreparation())
+
+let embedder: Embedder | null = null
+/** The model-based phase (AI plan E2b-1). It only runs while `embedder.active`-style switches inside it allow. */
+export function setEmbedder(e: Embedder | null): void {
+  embedder = e
+}
 
 export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean }): void {
   policy = o.policy
@@ -207,7 +214,11 @@ async function loop(): Promise<void> {
   const again = new Set<string>()
   let checked = false
   let indexed = 0
+  const vecDirty = new Set<string | null>()
   const flush = async (): Promise<void> => {
+    // Vectors first: tags in the index never point at vectors that were not written (a gap only costs a re-embed).
+    if (store && vecDirty.size && embedder) await embedder.save(store, vecDirty)
+    vecDirty.clear()
     if (store && dirty.size) await saveChanged(store, [...dirty]).catch(() => {})
     dirty.clear()
     lastSave = Date.now()
@@ -240,13 +251,17 @@ async function loop(): Promise<void> {
         if (!pending.length) {
           // Preparation is caught up: analyse one item (same pauses, lock and abort rules as above).
           const cand = indexing ? pickIndex(s, { indexProtected }) : null
-          if (!cand) break
+          // Analysis first; when every item is analysed, the model-based phase (Smart level) takes the next item.
+          const emb = !cand && indexing && embedder ? await embedder.pick(s, { indexProtected }).catch(() => null) : null
+          if (!cand && !emb) break
           const ac = (abort = new AbortController())
           const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
           try {
-            const r = await indexAsset(s, cand.ix, cand.a, ac.signal)
+            const r = cand ? await indexAsset(s, cand.ix, cand.a, ac.signal) : await embedder!.embedAsset(s, emb!.ix, emb!.a, ac.signal)
+            const at = (cand ?? emb)!.ix.domain
             if (r === 'done') {
-              dirty.add(cand.ix.domain)
+              dirty.add(at)
+              if (emb) vecDirty.add(at)
               indexed++
             } else if (r === 'changed' || ac.signal.aborted) await sleep(500)
             else break

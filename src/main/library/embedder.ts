@@ -1,0 +1,206 @@
+import { spawn } from 'node:child_process'
+import type { Asset, DomainIndex } from '../../shared/library'
+import type { SemanticInfo } from '../../shared/mediaIndex'
+import { VOCABULARY, promptFor } from '../../shared/vocabulary'
+import { FFMPEG } from '../ffmpeg'
+import { EmbedServiceError } from '../index/embedService'
+import { MAX_FRAMES, frameTimes, meanUnit, modelKey, needsEmbedding, zeroShotTags, type VocabVec } from '../index/semantic'
+import { localArgs } from '../protectedPaths'
+import { scheduler } from '../scheduler'
+import { indexGuard } from './commit'
+import type { LibraryStore } from './store'
+import { MAX_VECTORS_PER_ITEM, quantise, type VecSet } from './vectors'
+
+/**
+ * Model-based indexing of one Library item (AI plan E2b-1), the phase after Tier 1 analysis in the preparation loop.
+ * Frames are cut by FFmpeg (protected files through the same local-args route as analysis), embedded by the index
+ * worker, and the result - the item's vectors and its zero-shot tags - is written in ONE `indexGuard.commit`, so it
+ * lands only if the area is still unlocked and the item unchanged, and either both parts land or neither.
+ */
+
+const MAX_FRAME_BYTES = 12_000_000
+const LIMIT_MS = 5 * 60_000
+
+/** The part of the embedding service this phase uses (the real service or a fake in tests). */
+export interface EmbedApi {
+  embedImage(bytes: Uint8Array): Promise<Float32Array>
+  embedText(text: string): Promise<Float32Array>
+}
+
+export interface EmbedderDeps {
+  api: EmbedApi
+  /** Model id + revision of the installed search model, or null when this build has none. */
+  model: () => { id: string; revision: string } | null
+  /** Whether Smart indexing is on for this profile (and allowed). */
+  enabled: () => boolean
+  /** The readable path of an item (decrypting route for protected ones), '' when there is none. */
+  src: (s: LibraryStore, a: Asset) => string
+  /** Whether a protected area is unlocked now. */
+  isUnlocked: (domain: string) => boolean
+  /** The area key, or null when locked. */
+  keyFor: (domain: string) => Buffer | null
+  /** Cuts one JPEG frame; replaced in tests. */
+  frame?: (file: string, kind: Asset['kind'], at: number | null, signal: AbortSignal) => Promise<Uint8Array>
+}
+
+/** FFmpeg arguments for one frame as a JPEG on stdout, shortest side about 448 px (exported for tests). */
+export function frameArgs(file: string, kind: Asset['kind'], at: number | null): string[] {
+  const out = ['-an', '-frames:v', '1', '-vf', "scale='if(gt(iw,ih),-2,448)':'if(gt(iw,ih),448,-2)'", '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1']
+  const seek = kind !== 'image' && at !== null && at > 0 ? ['-ss', at.toFixed(2)] : []
+  return ['-nostdin', '-hide_banner', '-loglevel', 'error', ...seek, '-i', file, ...out]
+}
+
+function runFrame(args: string[], signal: AbortSignal): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('cancelled'))
+    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const chunks: Buffer[] = []
+    let bytes = 0
+    let log = ''
+    proc.stdout.on('data', (c: Buffer) => {
+      bytes += c.length
+      if (bytes <= MAX_FRAME_BYTES) chunks.push(c)
+    })
+    proc.stderr.on('data', (c: Buffer) => {
+      if (log.length < 4000) log += c.toString()
+    })
+    const kill = (): void => void proc.kill('SIGKILL')
+    signal.addEventListener('abort', kill, { once: true })
+    proc.on('error', reject)
+    proc.on('close', (code) => {
+      signal.removeEventListener('abort', kill)
+      if (signal.aborted) reject(new Error('cancelled'))
+      else if (code !== 0 || !bytes || bytes > MAX_FRAME_BYTES) reject(new Error(`ffmpeg could not read a frame (${code})`))
+      else resolve(new Uint8Array(Buffer.concat(chunks)))
+    })
+  })
+}
+
+async function cutFrame(file: string, kind: Asset['kind'], at: number | null, signal: AbortSignal): Promise<Uint8Array> {
+  const local = await localArgs(frameArgs(file, kind, at), signal)
+  try {
+    return await runFrame(local.args, signal)
+  } finally {
+    local.release()
+  }
+}
+
+export class Embedder {
+  private vocab: { key: string; vecs: VocabVec[] } | null = null
+  private readonly d: EmbedderDeps
+
+  constructor(deps: EmbedderDeps) {
+    this.d = deps
+  }
+
+  get active(): boolean {
+    return this.d.enabled() && this.d.model() !== null
+  }
+
+  private key(): string | null {
+    const m = this.d.model()
+    return m ? modelKey(m) : null
+  }
+
+  /** The open vectors of a domain, loading them first. A locked area gives null. */
+  private async vectorsFor(s: LibraryStore, domain: string | null): Promise<VecSet | null> {
+    const open = s.vectors(domain)
+    if (open) return open
+    if (domain && !this.d.isUnlocked(domain)) return null
+    try {
+      return (await s.loadVectors(domain, this.d.keyFor)).vectors
+    } catch {
+      return null // locked while loading
+    }
+  }
+
+  /** The next analysed item that has no current embedding. Locked areas and (when off) protected ones are skipped. */
+  async pick(s: LibraryStore, o: { indexProtected?: boolean } = {}): Promise<{ ix: DomainIndex; a: Asset } | null> {
+    const key = this.key()
+    if (!key || !this.d.enabled()) return null
+    for (const ix of s.openIndexes()) {
+      if (ix.domain && (o.indexProtected === false || !this.d.isUnlocked(ix.domain))) continue
+      const set = await this.vectorsFor(s, ix.domain)
+      if (!set) continue
+      for (const a of ix.assets) if (a.prep === 'ready' && needsEmbedding(a, key, set)) return { ix, a }
+    }
+    return null
+  }
+
+  /** Text vectors of the vocabulary for this model version, made once and kept (a cancel keeps what is done). */
+  private async vocabulary(key: string, signal: AbortSignal): Promise<VocabVec[]> {
+    if (this.vocab?.key !== key) this.vocab = { key, vecs: [] }
+    const v = this.vocab
+    while (v.vecs.length < VOCABULARY.length) {
+      if (signal.aborted) throw new Error('cancelled')
+      const word = VOCABULARY[v.vecs.length]
+      v.vecs.push({ word, vec: await this.d.api.embedText(promptFor(word)) })
+    }
+    return v.vecs
+  }
+
+  /**
+   * Embeds one item and commits vectors + tags together. 'stopped': cancelled, locked, or the model is unavailable
+   * (the loop ends this run); 'changed': the item changed while working (picked again later).
+   */
+  async embedAsset(s: LibraryStore, ix: DomainIndex, a: Asset, signal: AbortSignal): Promise<'done' | 'stopped' | 'changed'> {
+    const key = this.key()
+    const file = this.d.src(s, a)
+    const unlocked = (): boolean => !ix.domain || this.d.isUnlocked(ix.domain)
+    if (!key || !file || !unlocked() || !a.analysis) return 'stopped'
+    const set = await this.vectorsFor(s, ix.domain)
+    if (!set) return 'stopped'
+    const ticket = indexGuard.begin(a.id)
+    const analysis = a.analysis
+    const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
+    const commit = (apply: () => void): boolean => !signal.aborted && indexGuard.commit(ticket, () => unlocked() && ix.assets.includes(a) && s.vectors(ix.domain) === set && a.analysis === analysis, apply)
+    try {
+      const vocab = await this.vocabulary(key, signal)
+      const frames = frameTimes(a.kind, a.duration, analysis.keyframes, MAX_FRAMES)
+      const cut = this.d.frame ?? cutFrame
+      const vecs: Float32Array[] = []
+      await scheduler.run(
+        { lane: 'index', priority: 'background', threads: 1, memMB: 150 },
+        async () => {
+          for (const at of frames) {
+            if (both.aborted) throw new Error('cancelled')
+            try {
+              vecs.push(await this.d.api.embedImage(await cut(file, a.kind, at, both)))
+            } catch (err) {
+              // The model being gone ends the run; one unreadable frame only skips that frame.
+              if (both.aborted || err instanceof EmbedServiceError) throw err
+            }
+          }
+        },
+        both
+      )
+      if (signal.aborted || !unlocked()) return 'stopped'
+      if (!indexGuard.valid(ticket)) return 'changed'
+      const mean = meanUnit(vecs)
+      const at = new Date().toISOString()
+      if (!mean) {
+        // Nothing could be read: recorded once so it is not retried until the model changes.
+        return commit(() => void (a.analysis = { ...analysis, semantic: { model: key, at, tags: [], failed: true } satisfies SemanticInfo })) ? 'done' : 'changed'
+      }
+      const q = [mean, ...vecs].slice(0, MAX_VECTORS_PER_ITEM).map((v) => quantise(v))
+      const semantic: SemanticInfo = { model: key, at, tags: zeroShotTags(mean, vocab) }
+      return commit(() => {
+        set.set(a.id, q)
+        a.analysis = { ...analysis, semantic }
+      })
+        ? 'done'
+        : 'changed'
+    } catch {
+      // Cancelled, locked, or the model is not available: nothing is written; the loop ends this run.
+      return 'stopped'
+    }
+  }
+
+  /** Writes the vector files of these domains (those still open). Called with the index flush; a lock in between skips. */
+  async save(s: LibraryStore, domains: Iterable<string | null>): Promise<void> {
+    for (const d of new Set(domains)) {
+      if (!s.vectors(d)) continue
+      await s.saveVectors(d, this.d.keyFor).catch(() => {})
+    }
+  }
+}
