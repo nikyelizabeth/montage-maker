@@ -22,6 +22,8 @@ export interface MetaEntry {
   /** Video colour description; `colorV` says which version of the detection wrote it (older entries have none and are probed once more). */
   color?: ColorInfo
   colorV?: number
+  /** SHA-256 of the file's content, recorded by the duplicate scan; only for plain files (never for protected paths). */
+  sha256?: string
 }
 
 type Stored = [string, MetaEntry][]
@@ -86,6 +88,21 @@ export async function putMeta(file: string, entry: MetaEntry): Promise<void> {
       entries!.delete(key)
     }
   }
+  dirty = true
+  clearTimeout(flushTimer)
+  flushTimer = setTimeout(() => void flushMeta(), 2000)
+}
+
+/** A content hash recorded for this file, valid while its size and modification time still match. */
+export async function getMetaHash(file: string, size: number, mtime: number): Promise<string | undefined> {
+  return (await getMeta(file, size, mtime))?.sha256
+}
+
+/** Records a content hash on an existing probe entry (does nothing without one, or for protected paths). */
+export async function setMetaHash(file: string, size: number, mtime: number, sha256: string): Promise<void> {
+  const e = await getMeta(file, size, mtime)
+  if (!e) return
+  e.sha256 = sha256
   dirty = true
   clearTimeout(flushTimer)
   flushTimer = setTimeout(() => void flushMeta(), 2000)

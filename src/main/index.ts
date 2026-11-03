@@ -36,12 +36,15 @@ import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrow
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL } from '../shared/updates'
-import { flushMeta, forgetMeta } from './metaCache'
+import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
+import { scanMediaDuplicates } from './mediaDuplicates'
+import { hashFile } from './library/copy'
+import type { DupItem } from '../shared/mediaDuplicates'
 import { findMissing, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
@@ -188,6 +191,7 @@ import {
   startImport,
   findDuplicates,
   findPathDuplicates,
+  libraryHashes,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -938,6 +942,40 @@ function registerIpc(): void {
       if (dupSearch === ac) dupSearch = null
     }
   })
+  // Duplicate entries in the open project's media (same path / Library item / content).
+  let mediaDupScan: AbortController | null = null
+  handle('media:findDuplicates', async (e, raw: unknown) => {
+    mediaDupScan?.abort()
+    const ac = (mediaDupScan = new AbortController())
+    const items: DupItem[] = (Array.isArray(raw) ? raw : []).slice(0, 20000).flatMap((r: Record<string, unknown>) =>
+      typeof r?.id === 'string' && typeof r.path === 'string'
+        ? [{ id: r.id, path: r.path, size: typeof r.size === 'number' ? r.size : undefined, assetId: typeof r.assetId === 'string' ? r.assetId : undefined, protected: isProtectedPath(r.path), missing: r.missing === true }]
+        : []
+    )
+    const lib = await libraryHashes(items.filter((i) => i.protected && i.assetId).map((i) => i.assetId!))
+    try {
+      return await scanMediaDuplicates(
+        items,
+        {
+          stat: async (p) => {
+            const st = await stat(p).catch(() => null)
+            return st?.isFile() ? { size: st.size, mtime: Math.round(st.mtimeMs) } : null
+          },
+          cachedHash: getMetaHash,
+          saveHash: setMetaHash,
+          hash: (p, signal, onBytes) => hashFile(p, signal, onBytes),
+          libraryHash: (id) => lib.get(id)
+        },
+        ac.signal,
+        (done, total) => {
+          if (!e.sender.isDestroyed()) e.sender.send('media:dupProgress', { done, total })
+        }
+      )
+    } finally {
+      if (mediaDupScan === ac) mediaDupScan = null
+    }
+  })
+  handle('media:cancelDuplicates', () => mediaDupScan?.abort(), true)
   handle('library:cancelImport', (_e, id: number) => cancelImport(Number(id)), true)
   handle('library:checkMissing', () => checkLibraryMissing())
   handle('library:relink', async (_e, ids: string[]) => {

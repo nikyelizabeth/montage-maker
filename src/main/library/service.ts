@@ -718,6 +718,19 @@ export async function findDuplicates(scope: string[] | null, signal: AbortSignal
   return signal.aborted ? [] : duplicateGroups(all.map((x) => x.a), scopeSet)
 }
 
+/**
+ * Hashes the Library already recorded for these items (open areas only; a locked area has no open index).
+ * Nothing is read or computed, so protected content is never hashed for project scans.
+ */
+export async function libraryHashes(assetIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const s = await currentLibrary()
+  if (!s) return out
+  const want = new Set(assetIds)
+  for (const ix of s.openIndexes()) for (const a of ix.assets) if (want.has(a.id) && a.sha256 && !a.missing) out.set(a.id, a.sha256)
+  return out
+}
+
 const pathHashes = new Map<string, string>()
 
 /** Forgets fingerprints of project files (kept in memory only; on lock). */

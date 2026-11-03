@@ -345,6 +345,11 @@ const api = {
     findDuplicates: (scope: string[] | null): Promise<DuplicateGroup[]> => ipcRenderer.invoke('library:findDuplicates', scope),
     cancelDuplicates: (): Promise<void> => ipcRenderer.invoke('library:cancelDuplicates'),
     onDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('library:dupProgress', cb),
+    /** Duplicate entries among a project's media (same path, Library item or content); one scan at a time. */
+    findMediaDuplicates: (items: { id: string; path: string; size?: number; assetId?: string; missing?: boolean }[]): Promise<{ ids: string[]; reason: 'path' | 'asset' | 'content' }[]> =>
+      ipcRenderer.invoke('media:findDuplicates', items),
+    cancelMediaDuplicates: (): Promise<void> => ipcRenderer.invoke('media:cancelDuplicates'),
+    onMediaDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('media:dupProgress', cb),
     /** Groups of identical files among these paths (a project's sources). */
     pathDuplicates: (paths: string[]): Promise<string[][]> => ipcRenderer.invoke('library:pathDuplicates', paths),
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
