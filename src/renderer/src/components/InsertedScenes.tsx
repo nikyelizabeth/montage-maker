@@ -47,7 +47,7 @@ export function sceneDraft(p: Project, kind: SceneKind = 'card'): SceneDraft {
 
 const gridLabel = (g: { cols: number; rows: number }): string => (g.cols * g.rows === 1 ? '1 panel' : `${g.cols * g.rows} panels (${g.cols} × ${g.rows})`)
 
-function PanelsSelect({ value, custom, onChange, label }: { value: number; custom?: number; onChange: (grid: number) => void; label: string }): React.JSX.Element {
+export function PanelsSelect({ value, custom, onChange, label }: { value: number; custom?: number; onChange: (grid: number) => void; label: string }): React.JSX.Element {
   return (
     <select aria-label={label} value={custom ? 'custom' : value} title="Panels of this scene's own, in an equal grid; add media to them in the preview or the timeline" onChange={(e) => onChange(Number(e.target.value))}>
       <option value={-1}>No panels</option>
@@ -65,10 +65,10 @@ function PanelsSelect({ value, custom, onChange, label }: { value: number; custo
   )
 }
 
-const gridLayout = (i: number): LayoutRef | undefined => (i >= 0 && SCENE_GRIDS[i] ? { kind: 'grid', ...SCENE_GRIDS[i] } : undefined)
+export const gridLayout = (i: number): LayoutRef | undefined => (i >= 0 && SCENE_GRIDS[i] ? { kind: 'grid', ...SCENE_GRIDS[i] } : undefined)
 
 /** Index into `SCENE_GRIDS` of a scene's layout, -1 for none, or null for any other layout. */
-function gridOf(s: Scene): number | null {
+export function gridOf(s: Scene): number | null {
   if (!s.panels.length) return -1
   const l = s.layout
   if (l.kind !== 'grid') return null

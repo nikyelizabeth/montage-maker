@@ -4,6 +4,10 @@ import type { MediaKind } from '../../../shared/types'
 import { Thumb, onProtectedThumbsForgotten } from './Thumb'
 import { StoryboardOutline } from './StoryboardOutline'
 import type { Outline } from '../../../shared/storyboardOutline'
+import { AddPanelButton } from './AddPanelButton'
+import { gridLayout, gridOf, PanelsSelect } from './InsertedScenes'
+import { panelCount } from '../../../shared/montage/layouts'
+import { setScenePanels } from '../store/scenes'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import {
   clickSelection,
@@ -46,6 +50,8 @@ interface Props {
   onPickClip?: (scene: Scene, panelId: string, clipId: string, at: number) => void
   /** A time typed in the jump box. */
   onSeek?: (t: number) => void
+  /** Scroll the Timeline to a scene (view only). */
+  onShowInTimeline?: (scene: Scene) => void
   /** The derived outline; without it the Storyboard only offers tiles. */
   outline?: Outline
 }
@@ -53,7 +59,7 @@ interface Props {
 const fmt = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s * 10) / 10}s`)
 
 /** Scene tiles for jumping around and reordering. Only the tiles near the view exist in the DOM. */
-export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek, outline }: Props): React.JSX.Element {
+export function Storyboard({ scenes, labels, paths, kinds, names, selected, time, editable, onPick, onMove, onPreview, onPickClip, onSeek, onShowInTimeline, outline }: Props): React.JSX.Element {
   const tv = useTimelineView()
   const asOutline = !!outline && tv.sbMode === 'outline'
   const openSet = useMemo(() => new Set(tv.sbOpen), [tv.sbOpen])
@@ -99,6 +105,17 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
     if (el) el.scrollLeft = scrollToTile(n, TILE, el.clientWidth, scenes.length)
     onPick([scenes[n].id], scenes[n])
   }
+  // Selection made elsewhere (Timeline, Preview): bring that scene's tile into view.
+  const firstSel = selected[0]
+  useEffect(() => {
+    const el = box.current
+    const i = firstSel ? scenes.findIndex((s) => s.id === firstSel) : -1
+    if (!el || i < 0) return
+    const x0 = i * TILE
+    if (x0 < el.scrollLeft || x0 + TILE > el.scrollLeft + el.clientWidth) el.scrollLeft = scrollToTile(i, TILE, el.clientWidth, scenes.length)
+    // Only the selection drives this; the strip may scroll freely afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstSel])
   const textOf = (i: number): string => {
     const s = scenes[i]
     const parts = [labels[i] ?? '', `scene ${i + 1}`]
@@ -228,6 +245,20 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
               Outline
             </button>
           </span>
+        )}
+        {editable && sel?.card && (
+          <PanelsSelect
+            label="Panels of the selected scene"
+            value={gridOf(sel) ?? -1}
+            custom={gridOf(sel) === null ? panelCount(sel.layout) : undefined}
+            onChange={(g) => setScenePanels(sel.id, gridLayout(g) ?? null)}
+          />
+        )}
+        {editable && <AddPanelButton />}
+        {onShowInTimeline && (
+          <button disabled={!sel} title="Scroll the Timeline to the selected scene and move the playhead there" onClick={() => sel && onShowInTimeline(sel)}>
+            Show in Timeline
+          </button>
         )}
         {onPreview && (
           <button disabled={!sel} title="Preview the selected scene: seek to it and play. Nothing is changed." onClick={() => sel && onPreview(sel)}>

@@ -2902,6 +2902,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             seek(t)
             revealTime(t)
           }}
+          onShowInTimeline={(scene) => {
+            seek(scene.start)
+            revealTime(scene.start)
+          }}
           onPreview={(scene) => {
             seek(scene.start)
             revealTime(scene.start)
