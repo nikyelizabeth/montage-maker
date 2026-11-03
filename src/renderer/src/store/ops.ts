@@ -123,7 +123,15 @@ const isLibraryBatch = (raw: unknown): boolean => String((raw as Batch)?.ops?.[0
 export async function undoLibraryOps(): Promise<boolean> {
   const e = libraryUndo.pop()
   if (!e) return false
-  for (const inv of e.inverse) await window.api.library.op(inv).catch(() => {})
+  let failed = false
+  for (const inv of e.inverse) {
+    const r = await window.api.library.op(inv).catch(() => ({ error: 'failed' }))
+    if (r.error) failed = true
+  }
+  if (failed) {
+    void window.api.ops.audit({ source: 'user', outcome: 'refused', code: 'failed', target: 'library', risk: 'safe', ops: [], added: 0, removed: 0, changed: 0 }).catch(() => {})
+    return false
+  }
   void window.api.ops.audit({ source: 'user', outcome: 'undone', code: 'ok', target: 'library', risk: 'safe', ops: [], added: 0, removed: 0, changed: 0 }).catch(() => {})
   return true
 }

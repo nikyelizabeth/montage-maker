@@ -49,6 +49,7 @@ export async function indexAsset(s: LibraryStore, ix: DomainIndex, a: Asset, sig
       const tr = await t.transcribe(file, signal).catch(() => null)
       if (tr) result.transcript = { lang: tr.lang, by: t.id, segments: tr.segments.slice(0, MAX_TRANSCRIPT_SEGMENTS).map((x) => ({ start: x.start, end: x.end, text: x.text.slice(0, 200) })) }
     }
+    if (signal.aborted || !unlocked() || !ix.assets.includes(a)) return 'stopped'
     a.analysis = result
     return 'done'
   } catch (err) {

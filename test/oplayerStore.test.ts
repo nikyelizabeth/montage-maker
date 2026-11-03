@@ -102,3 +102,14 @@ test('an ops intent from a view runs as source view, is stale-checked, and parse
   assert.ok(allRefs)
   void gain
 })
+
+test('mixed project and Library batches are refused in either order and change nothing', async () => {
+  load()
+  const rev = store.getState().revision
+  const a = { v: 1, label: 'x', ops: [{ id: 'a', op: 'library.setFavorite', args: { ids: ['z'], favorite: true } }, { id: 'b', op: 'scene.add', args: { duration: 2, color: '#000000' } }] }
+  const b = { v: 1, label: 'x', ops: [a.ops[1], a.ops[0]] }
+  const { applyOps } = await import('../src/renderer/src/store/ops')
+  assert.equal((await applyOps(a, 'user')).ok, false)
+  assert.equal((await applyOps(b, 'user')).ok, false)
+  assert.equal(store.getState().revision, rev)
+})

@@ -74,5 +74,11 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] B4 UI (Advanced export, presets, preview note, 5 s sample, help); QA pass without blockers; real exports probed (HLG, PQ, SDR unchanged)
 - [x] B2+B3 10-bit segments, joins, scene graph, shaped transitions, overlays/text, backgrounds (real-FFmpeg end-to-end tests)
 
+## Operation layer and media indexing (design: [spec/2026-11-02-operation-layer-design.md](spec/2026-11-02-operation-layer-design.md))
+- [x] Operation layer (pure `shared/oplayer/`): 15 project + 5 Library operations, closed JSON schema, dry run, risk, assistant approval by plan hash, atomic batches
+- [x] Wiring: `store/ops.ts` (one undo step per project batch, Library batches with inverses), `ops` intent for views, content-free audit (`main/opsAudit.ts`)
+- [x] Media indexing: shots, brightness, loudness, silence, sound activity stored on the item (`Asset.analysis`), phase of the preparation loop, Library search terms, Storage dialog controls, "Analyse again now"
+- [ ] Deferred: numeric search filters, transcript engine (hook only), embeddings/near-duplicates, audit viewer UI, assistant UI
+
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
