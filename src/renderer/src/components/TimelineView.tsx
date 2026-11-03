@@ -14,7 +14,7 @@ import { nextMatch, parseJump, sceneIndexAt, searchScenes } from '../../../share
 import { addSceneNextTo, moveScene, removeScene, setStretchFill, startStretch, stretchDrag, stretchFillOf, type StretchStart } from '../store/scenes'
 import { STRETCH_FILLS, stretchLocked } from '../../../shared/montage/stretch'
 import { edgeAt, expandable, itemAt, moveItem, moveText, splitText, trackRows, trimItem, trimText, visibleItems, visibleShows, type TrackEdit, type TrackItem, type TrackRow } from '../../../shared/montage/textTrack'
-import { duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
+import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem, removeText, setText, splitTextAt, useTextItem } from '../store/texts'
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
@@ -28,7 +28,7 @@ import { getTimelineView, patchTimelineView, useTimelineView } from '../store/ti
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
-import { selectLayer, setLayer, useLayerSelection } from '../store/layers'
+import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
 import type { Layer } from '../../../shared/montage/model'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
@@ -43,7 +43,7 @@ import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { usePopoverPlace } from './usePopoverPlace'
-import { GROUP_HEADER_H, GROUP_SUMMARY_H, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -65,6 +65,8 @@ interface Props {
   onSelectScenes?: (ids: string[]) => void
   /** Offered for automatic layouts: new layouts for the selected scenes only. */
   onRegenerateScenes?: (ids: string[]) => void
+  /** "+" on the Music group: opens the Library music picker (the editor's own command). */
+  onAddMusic?: () => void
 }
 
 const NO_ROWS: number[] = []
@@ -275,7 +277,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -375,7 +377,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
   const baseRowH = visual
     ? VISUAL_SIZES[visual]
-    : fillRowHeight(shownRows.length, panelSpace(view.h, headerH, MUSIC_H + 4 + TEXT_H), density)
+    : fillRowHeight(shownRows.length, panelSpace(view.h, headerH, 3 * GROUP_HEADER_H + MUSIC_H + 4 + TEXT_H), density)
   const rowH = stepRowHeight(baseRowH, rowStep)
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
@@ -383,16 +385,23 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const ovScroll = useRef(0)
   // As many text rows as fit beside the ruler, the scenes and two panel rows (at least one; the band scrolls).
   // Never negative: before the first layout `view.h` is 0.
-  const room = Math.max(0, Math.floor((view.h - headerH - MUSIC_H - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
-  const ovShown = Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room))
-  const ovH = ovShown ? ovShown * TEXT_H + 2 : 0
+  // Music, Overlays and Text are groups with a header (arrow, count, "+") each; folded (view only, nothing reaches the
+  // export) they show a one-line summary of the time they occupy instead of their rows.
+  const musicOpen = !tv.collapsedGroups.includes('music')
+  const ovOpen = !tv.collapsedGroups.includes('overlays')
+  const textOpen = !tv.collapsedGroups.includes('text')
+  const musicBodyH = musicOpen ? MUSIC_H : GROUP_SUMMARY_H
+  const room = Math.max(0, Math.floor((view.h - headerH - 3 * GROUP_HEADER_H - musicBodyH - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
+  const ovShown = ovOpen ? Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room)) : 0
+  const ovH = ovOpen ? (ovShown ? ovShown * TEXT_H + 2 : 0) : ovRows.length ? GROUP_SUMMARY_H : 0
   const roomRows = room - ovShown
-  const bandRows = Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows))
-  const bandH = bandRows ? bandRows * TEXT_H + 2 : 0
-  /** Music, the overlays and the text band stay at the bottom while the panel rows scroll. */
-  const bottomH = MUSIC_H + ovH + bandH
+  const bandRows = textOpen ? Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows)) : 0
+  const bandH = textOpen ? (bandRows ? bandRows * TEXT_H + 2 : 0) : textRows.length ? GROUP_SUMMARY_H : 0
+  /** Music, the overlays and the text group stay at the bottom while the panel rows scroll. */
+  const bl = (h: number): ReturnType<typeof bottomLayout> => bottomLayout(h, { music: musicBodyH, overlays: ovH, text: bandH })
+  const bottomH = bl(0).total
   const band = useRef({ rows: 0, shown: 0, bandH: 0, ovRows: 0, ovShown: 0, ovH: 0 })
-  band.current = { rows: textRows.length, shown: bandRows, bandH, ovRows: ovRows.length, ovShown, ovH }
+  band.current = { rows: textOpen ? textRows.length : 0, shown: bandRows, bandH, ovRows: ovOpen ? ovRows.length : 0, ovShown, ovH }
   const musicEnd = music.reduce((n, m) => Math.max(n, m.start + m.clip.duration), 0)
   // A trim must not rescale the timeline under the pointer, so the length holds until the drag ends.
   const holdLength = useRef(0)
@@ -517,16 +526,39 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
   const togglePanels = (): void =>
     patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
-  const inMusic = (y: number): boolean => {
-    const h = geo().h
-    return y >= h - bottomH && y < h - bandH - ovH
+  // Bodies of the bottom groups: music/overlays/text rows only when their group is open (a folded one has a summary strip).
+  const inMusic = (y: number): boolean => musicOpen && y >= bl(geo().h).music && y < bl(geo().h).ovHdr
+  const inTexts = (y: number): boolean => textOpen && bandH > 0 && y >= geo().h - bandH
+  const inOverlays = (y: number): boolean => ovOpen && ovH > 0 && y >= bl(geo().h).ov && y < bl(geo().h).textHdr
+  /** The bottom group whose header (or folded summary) holds `y`, or null. */
+  const bottomGroupAt = (y: number): 'music' | 'overlays' | 'text' | null => {
+    const l = bl(geo().h)
+    if (y >= l.musicHdr && y < l.music) return 'music'
+    if (!musicOpen && y >= l.music && y < l.ovHdr) return 'music'
+    if (y >= l.ovHdr && y < l.ov) return 'overlays'
+    if (!ovOpen && y >= l.ov && y < l.textHdr) return 'overlays'
+    if (y >= l.textHdr && y < l.text) return 'text'
+    if (!textOpen && y >= l.text) return 'text'
+    return null
   }
-  const inTexts = (y: number): boolean => bandH > 0 && y >= geo().h - bandH
-  const inOverlays = (y: number): boolean => ovH > 0 && y >= geo().h - bandH - ovH && y < geo().h - bandH
+  const inBottomHeader = (y: number): boolean => {
+    const l = bl(geo().h)
+    return (y >= l.musicHdr && y < l.music) || (y >= l.ovHdr && y < l.ov) || (y >= l.textHdr && y < l.text)
+  }
+  const toggleGroup = (id: 'music' | 'overlays' | 'text'): void =>
+    patchTimelineView({ collapsedGroups: tv.collapsedGroups.includes(id) ? tv.collapsedGroups.filter((g) => g !== id) : [...tv.collapsedGroups, id] })
+  /** "+" on a group header: the existing flows (a title at the playhead, an overlay file, the music Library picker). */
+  const addToGroup = (id: 'music' | 'overlays' | 'text'): void => {
+    if (!editable) return
+    if (id === 'text') addTitle()
+    else if (id === 'overlays')
+      void window.api.pickFiles('media').then((paths) => (paths.length ? addLayerFiles(paths) : undefined))
+    else onAddMusic?.()
+  }
   /** Index into `ovRows` at `y` in the overlays band, or -1. */
   const ovRowAt = (y: number): number => {
     if (!inOverlays(y)) return -1
-    const r = Math.floor((y - (geo().h - bandH - ovH) - 1 + ovScroll.current) / TEXT_H)
+    const r = Math.floor((y - bl(geo().h).ov - 1 + ovScroll.current) / TEXT_H)
     return r >= 0 && r < ovRows.length ? r : -1
   }
   const inBg = (y: number): boolean => y >= bgY && y < panelsHdrY
@@ -873,8 +905,42 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
     }
 
+    // Bottom groups: headers (arrow, name, count, "+") and, when folded, a summary strip of the time they occupy.
+    const L = bl(g.h)
+    const groupHdr = (y: number, open: boolean, label: string, count: number): void => {
+      c.fillStyle = col.panel2
+      c.fillRect(0, y, g.w, GROUP_HEADER_H - 1)
+      c.fillStyle = col.text
+      c.font = '10px system-ui, sans-serif'
+      c.textBaseline = 'middle'
+      c.fillText(`${open ? '▾' : '▸'} ${label} (${count})`, 4, y + GROUP_HEADER_H / 2)
+      if (editable) {
+        c.textAlign = 'right'
+        c.fillText('+', g.w - 8, y + GROUP_HEADER_H / 2)
+        c.textAlign = 'left'
+      }
+    }
+    const groupSummary = (y: number, h: number, sp: { from: number; to: number }[]): void => {
+      c.fillStyle = col.bg
+      c.fillRect(LABEL_W, y, g.w - LABEL_W, h)
+      c.fillStyle = col.accent
+      for (const s of mergeSpans(sp)) {
+        if (s.to < t0 || s.from > t1) continue
+        const x0 = Math.max(LABEL_W, X(s.from))
+        c.fillRect(x0, y + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), h - 4)
+      }
+    }
+    groupHdr(L.musicHdr, musicOpen, 'Music', music.length)
+    groupHdr(L.ovHdr, ovOpen, 'Overlays', ovRows.length)
+    groupHdr(L.textHdr, textOpen, 'Text', (a.texts ?? []).length)
+    if (!musicOpen) groupSummary(L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
+    if (!ovOpen && ovH) groupSummary(L.ov, ovH, ovRows.flatMap((r) => (r.span ? [{ from: r.span.f0 / fps, to: r.span.f1 / fps }] : [])))
+    if (!textOpen && bandH)
+      groupSummary(L.text, bandH, textRows.flatMap((r) => (r.sub ? [] : r.shows.filter((s) => !s.skipped).map((s) => ({ from: s.f0 / fps, to: s.f1 / fps })))))
+
     // Music
-    const my = g.h - bottomH
+    const my = L.music
+    if (musicOpen) {
     c.fillStyle = col.panel
     c.fillRect(0, my, g.w, MUSIC_H)
     c.fillStyle = col.muted
@@ -955,9 +1021,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
     }
     c.restore()
+    }
 
-    if (ovH) drawOverlays(c, g, X, t0, t1, col)
-    if (bandH) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
+    if (ovH && ovOpen) drawOverlays(c, g, X, t0, t1, col)
+    if (bandH && textOpen) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
 
     // Playhead
     const px = X(playhead.current)
@@ -1229,7 +1296,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     t1: number,
     col: Record<'panel' | 'bg' | 'border' | 'muted' | 'text', string>
   ): void => {
-    const by = g.h - bandH - ovH
+    const by = bl(g.h).ov
     ovScroll.current = Math.max(0, Math.min(ovScroll.current, (ovRows.length - ovShown) * TEXT_H))
     c.save()
     c.fillStyle = col.panel
@@ -1401,7 +1468,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         e.preventDefault()
         textScroll.current = Math.max(0, Math.min((rows - shown) * TEXT_H, textScroll.current + Math.sign(e.deltaY) * TEXT_H))
         drawRef.current()
-      } else if (oh && oRows > oShown && y >= el.clientHeight - h - oh && y < el.clientHeight - h) {
+      } else if (oh && oRows > oShown && y >= el.clientHeight - h - GROUP_HEADER_H - oh && y < el.clientHeight - h - GROUP_HEADER_H) {
         // The overlays band scrolls the same way.
         e.preventDefault()
         ovScroll.current = Math.max(0, Math.min((oRows - oShown) * TEXT_H, ovScroll.current + Math.sign(e.deltaY) * TEXT_H))
@@ -1944,6 +2011,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
+    const bg = bottomGroupAt(y)
+    if (bg) {
+      if (inBottomHeader(y)) {
+        if (editable && x > el.clientWidth - 22) addToGroup(bg)
+        else toggleGroup(bg)
+      } else if (x > LABEL_W) {
+        // A folded group's summary strip: seek, like the Panels summary.
+        drag.current = { kind: 'scrub' }
+        el.setPointerCapture(e.pointerId)
+        seek(timeAt(x))
+      }
+      return
+    }
     if (inTexts(y)) return textPointerDown(e, x, y)
     textFocus.current = false
     if (inOverlays(y)) return ovPointerDown(e, x, y)

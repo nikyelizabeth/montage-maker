@@ -1642,6 +1642,7 @@ export default function App(): React.JSX.Element {
                 selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
                 onSelectScenes={setSelectedScenes}
                 onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
+                onAddMusic={() => uiRun.current('fromLibrary', 'music')}
               />
             }
           />

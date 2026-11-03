@@ -8,7 +8,7 @@ import { BrowserView } from './components/BrowserView'
 import { TimelineView } from './components/TimelineView'
 import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
-import { startViewUi, uiSet, useUi } from './store/viewUi'
+import { startViewUi, uiCmd, uiSet, useUi } from './store/viewUi'
 import './styles.css'
 
 /**
@@ -46,6 +46,7 @@ function TimelineBody(): React.JSX.Element | null {
       scenes={scenes}
       selectedScenes={ui.scenes.filter((id) => scenes.some((s) => s.id === id))}
       onSelectScenes={(ids) => uiSet('scenes', ids)}
+      onAddMusic={() => uiCmd('fromLibrary', 'music', true)}
     />
   )
 }

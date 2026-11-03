@@ -9,6 +9,7 @@ import {
   fillRowHeight,
   groupAt,
   layoutGroups,
+  bottomLayout,
   mergeSpans,
   panelSpace,
   rowHeight,
@@ -41,6 +42,35 @@ test('mergeSpans: sorts, merges overlapping and touching spans, drops bad input'
     ]
   )
   assert.deepEqual(mergeSpans([{ from: 0, to: 1 }, { from: 1.2, to: 2 }], 0.5), [{ from: 0, to: 2 }])
+})
+
+test('bottomLayout: Music, Overlays, Text stack upward from the bottom edge', () => {
+  const l = bottomLayout(400, { music: 22, overlays: 34, text: 50 })
+  assert.equal(l.text, 350)
+  assert.equal(l.textHdr, 350 - GROUP_HEADER_H)
+  assert.equal(l.ov, l.textHdr - 34)
+  assert.equal(l.ovHdr, l.ov - GROUP_HEADER_H)
+  assert.equal(l.music, l.ovHdr - 22)
+  assert.equal(l.total, 3 * GROUP_HEADER_H + 22 + 34 + 50)
+  // Folded (summary strips) or empty groups only shrink their bodies; the headers stay.
+  const f = bottomLayout(400, { music: GROUP_SUMMARY_H, overlays: 0, text: GROUP_SUMMARY_H })
+  assert.equal(f.total, 3 * GROUP_HEADER_H + 2 * GROUP_SUMMARY_H)
+  assert.equal(f.ov, f.textHdr)
+  assert.equal(bottomLayout(NaN, { music: 0, overlays: 0, text: 0 }).total, 3 * GROUP_HEADER_H)
+})
+
+test('group summary spans for music, text and overlays merge overlapping time', () => {
+  assert.deepEqual(
+    mergeSpans([
+      { from: 0, to: 30 },
+      { from: 20, to: 40 },
+      { from: 60, to: 70 }
+    ]),
+    [
+      { from: 0, to: 40 },
+      { from: 60, to: 70 }
+    ]
+  )
 })
 
 test('Panels header hit test: header, then body, in the stack', () => {

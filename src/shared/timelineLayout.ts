@@ -157,6 +157,35 @@ export function mergeSpans(spans: readonly TimeSpan[], gap = 0): TimeSpan[] {
   return out
 }
 
+/** Body heights of the pinned bottom groups (a folded group passes `GROUP_SUMMARY_H`, or 0 when it is empty). */
+export interface BottomBodies {
+  music: number
+  overlays: number
+  text: number
+}
+
+/** y of each bottom group's header and body, laid out upward from the bottom edge `h` (Music, Overlays, Text). */
+export interface BottomLayout {
+  musicHdr: number
+  music: number
+  ovHdr: number
+  ov: number
+  textHdr: number
+  text: number
+  total: number
+}
+
+export function bottomLayout(h: number, b: BottomBodies): BottomLayout {
+  const H = Number.isFinite(h) ? h : 0
+  const text = H - Math.max(0, b.text)
+  const textHdr = text - GROUP_HEADER_H
+  const ov = textHdr - Math.max(0, b.overlays)
+  const ovHdr = ov - GROUP_HEADER_H
+  const music = ovHdr - Math.max(0, b.music)
+  const musicHdr = music - GROUP_HEADER_H
+  return { musicHdr, music, ovHdr, ov, textHdr, text, total: H - musicHdr }
+}
+
 /** Vertical space the panel group may use: what is left under the header after the bottom bands' fixed minimum. */
 export function panelSpace(viewH: number, headerH: number, bandsMinH: number): number {
   return Math.max(0, (Number.isFinite(viewH) ? viewH : 0) - headerH - bandsMinH)

@@ -53,6 +53,22 @@ test('missing fields take defaults; out-of-range or oversized input is refused',
   for (const b of bads) assert.equal(parseTimelineView(b), null, JSON.stringify(b)?.slice(0, 60))
 })
 
+test('collapsing groups is view-only: no export, render or project code reads the timeline view state', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((n) => {
+      const p = join(dir, n)
+      return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []
+    })
+  const files = [...walk('src/main'), ...walk('src/shared/montage'), ...walk('src/shared/oplayer')]
+  assert.ok(files.length > 20)
+  for (const f of files) {
+    const s = readFileSync(f, 'utf8')
+    assert.ok(!/collapsedGroups|timelineView/.test(s), `${f} must not read the timeline view state`)
+  }
+})
+
 test('collapsedGroups: closed list, de-duplicated, ordered; unknown or oversized input is refused', () => {
   assert.deepEqual(parseTimelineView({ collapsedGroups: ['text', 'panels', 'text'] })!.collapsedGroups, ['panels', 'text'])
   assert.equal(parseTimelineView({ collapsedGroups: ['nope'] }), null)
