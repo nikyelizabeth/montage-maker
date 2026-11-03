@@ -1,3 +1,4 @@
+import { HdrSample } from './HdrSample'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
@@ -229,7 +230,10 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const capture = async (save: boolean): Promise<void> => {
     const c = canvas.current
     if (!c) return
-    const got = await captureCanvas(c, project)
+    // At the project's output size, also while playing or at a lower preview resolution; the preview is restored afterwards.
+    const e = engine.current
+    const full = e ? await e.withFullFrame((cv) => captureCanvas(cv, project)) : null
+    const got = full ? await full : await captureCanvas(c, project)
     if (!got) return setNote('Nothing to capture.')
     if (save) {
       const p = await window.api.saveCapture(got.png).catch(() => null)
@@ -426,6 +430,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           Preparing previews ({prep!.ready.toLocaleString()} of {prep!.total.toLocaleString()}). Panels still waiting say so.
         </div>
       )}
+      <HdrSample project={project} time={time} />
       {!!prep?.failed && (
         <div className="preview-note small warn-text">
           {prep.failed.toLocaleString()} file{prep.failed === 1 ? '' : 's'} couldn't be prepared for the preview; those panels show a note instead.

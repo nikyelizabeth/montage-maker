@@ -8,7 +8,7 @@ import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
 import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES } from './encoders'
+import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES, qsvDeviceArgs } from './encoders'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
 /**
@@ -278,11 +278,6 @@ async function encodeTest(dir: string, id: string, pre: string[], enc: string[],
 async function decodeTest(sample: string, pre: string[]): Promise<{ ok: boolean; reason?: string; ms: number }> {
   const r = await ffmpeg([...pre, '-i', sample, '-vf', 'hwdownload,format=nv12', '-f', 'null', '-'])
   return r.code === 0 ? { ok: true, ms: r.ms } : { ok: false, reason: explainFailure(r.stderr, r.timedOut), ms: r.ms }
-}
-
-/** FFmpeg arguments that bind an encoder to its device. Shared by the tests and real jobs. */
-export function qsvDeviceArgs(device: number): string[] {
-  return device >= 0 ? ['-init_hw_device', `qsv=qs:hw_any,child_device_type=d3d11va,child_device=${device}`, '-filter_hw_device', 'qs'] : []
 }
 
 async function runTests(gpus: GpuInfo[], gpuQueryFailed: boolean, fake: Set<string>): Promise<CodecTest[]> {

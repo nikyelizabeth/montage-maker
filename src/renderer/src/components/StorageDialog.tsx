@@ -62,6 +62,8 @@ function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   const c = { queued: 0, processing: 0, ready: 0, attention: 0 }
   for (const a of lib.assets) c[a.prep]++
   const policy = PREP_POLICIES.find((p) => p.id === lib.prep.policy)
+  const eligible = lib.assets.filter((a) => !a.missing && (a.kind === 'image' || (a.duration ?? 0) > 0)).length
+  const analysed = lib.assets.filter((a) => a.analysed).length
   return (
     <div className="storage-library">
       <h3>Library</h3>
@@ -74,6 +76,20 @@ function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
         Background preparation: <strong>{policy?.label}</strong>. {c.ready.toLocaleString()} ready, {(c.queued + c.processing).toLocaleString()} waiting
         {c.attention ? `, ${c.attention.toLocaleString()} need attention` : ''}. Clearing thumbnails or preview copies here puts the items back in the queue; they're made again in
         the background as the preparation setting allows (or when they're needed).
+      </p>
+      <p className="hint">
+        Media analysis: <strong>{lib.prep.indexing ? 'On' : 'Off'}</strong>. {analysed.toLocaleString()} of {eligible.toLocaleString()} items analysed. When on, the app reads each video, photo
+        and sound file once in the background (on this PC only, and only while no export is running) to find where the picture changes, how bright and loud it is, and where it is silent, so
+        you can search the Library for things like “dark” or “silent”. The results are kept with the item and are protected the same way: encrypted for items in protected folders, and gone
+        from view while those are locked.
+      </p>
+      <p>
+        <button onClick={() => void window.api.library.setIndexing(!lib.prep.indexing)} title={lib.prep.indexing ? 'Stops analysing; what is already known stays searchable' : 'Starts analysing items in the background'}>
+          {lib.prep.indexing ? 'Turn analysis off' : 'Turn analysis on'}
+        </button>{' '}
+        <button disabled={!analysed} onClick={() => void window.api.library.clearAnalysis()} title="Forgets everything the analysis found; items are analysed again if analysis is on">
+          Clear analysis
+        </button>
       </p>
     </div>
   )

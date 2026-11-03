@@ -6,6 +6,7 @@
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
 import { app, clipboard, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { logSecurityEvent } from './security'
 import { randomUUID } from 'node:crypto'
 import {
   addBlocked,
@@ -76,7 +77,7 @@ export interface BrowserHooks {
   /** A PIN/password lock exists, so a Browser lock has something to ask for. */
   lockConfigured: () => boolean
   /** Checks the current PIN/password (or master); never changes anything. */
-  verify: (auth: string) => boolean
+  verify: (auth: string) => Promise<boolean>
 }
 
 interface Tab {
@@ -733,11 +734,11 @@ let failures = 0
 let blockedUntil = 0
 
 /** Checks the PIN/password with a growing wait after repeated failures; null when it is right (or no lock exists). */
-function checkAuth(auth: unknown): string | null {
+async function checkAuth(auth: unknown): Promise<string | null> {
   if (!hooks?.lockConfigured()) return null
   const now = Date.now()
   if (now < blockedUntil) return `Wait ${Math.ceil((blockedUntil - now) / 1000)} seconds before trying again.`
-  if (typeof auth !== 'string' || !auth || !hooks.verify(auth)) {
+  if (typeof auth !== 'string' || !auth || !(await hooks.verify(auth))) {
     failures++
     if (failures >= 3) blockedUntil = now + Math.min(60_000, 2 ** (failures - 3) * 2000)
     return 'That PIN or password is not right.'
@@ -748,7 +749,7 @@ function checkAuth(auth: unknown): string | null {
 
 async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: string }> {
   if (!locked) return { ok: true }
-  const err = checkAuth(auth)
+  const err = await checkAuth(auth)
   if (err) return { ok: false, error: err }
   locked = false
   const h = held
@@ -1020,7 +1021,8 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
     }
     case 'pwReveal':
     case 'pwCopy': {
-      const err = checkAuth(p['auth'])
+      const err = await checkAuth(p['auth'])
+      if (!err) logSecurityEvent('reveal', undefined, action === 'pwCopy' ? 'copy' : 'reveal')
       if (err) return { ok: false, error: err }
       const cur = await readStore()
       const login = cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64)) : undefined

@@ -413,7 +413,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'export',
     title: 'Export, estimates and equal parts',
     summary: 'Exporting the montage, what the estimate means, equal parts, where files go and the Jobs tab.',
-    keywords: ['export', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel', 'archive', 'recycle bin', 'delete output files', 'clean up'],
+    keywords: ['export', 'hdr', 'hlg', 'hdr10', 'render', 'save video', 'mp4', 'mov', 'mkv', 'webm', 'format', 'quality', 'resolution', 'fps', 'frame rate', 'estimate', 'parts', 'split', 'destination', 'output', 'jobs', 'pause', 'resume', 'cancel', 'archive', 'recycle bin', 'delete output files', 'clean up', 'hdr', 'hlg', 'hdr10', 'pq', '10-bit', 'bt.2020', 'high dynamic range'],
     view: 'montage',
     tour: 'jobs',
     sections: [
@@ -426,6 +426,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Under Save to, set the folder (Change…), Name, and what happens if the name is taken: add a number, or replace that file.',
           'Optionally tick "Add to the Library". The Result line says what you will end up with.',
           'Press Export (Export N files for parts or panel files). The job runs in the Jobs tab.'
+        ]
+      },
+      {
+        heading: 'HDR export (Advanced)',
+        points: [
+          'Tick "HDR (HLG / HDR10)" in the export dialog to make an HDR file. It is off by default. HLG is the safe choice (no extra data, and it still looks right on ordinary screens); PQ is HDR10.',
+          'Use MP4/MKV HEVC or MOV ProRes (AV1 only as HLG). H.264 and WebM cannot carry HDR here, and the dialog says so.',
+          'HDR clips stay HDR. Standard clips, photos, text and overlays are placed at the Reference white (203 nits by default). HDR clips that have effects or coloured bars are tone-mapped to standard range first.',
+          'The preview stays standard range. "Export an HDR sample (5 s)" under the preview exports five seconds from the playhead with your settings; open it from Jobs. Changing the type or the white re-renders every clip.',
+          'HDR needs an HDR display and player to look right; on other screens an HLG file looks close to normal and a PQ file looks dull.'
         ]
       },
       {

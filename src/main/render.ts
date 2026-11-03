@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
-import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
@@ -16,7 +16,7 @@ import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
-import { COLOR_VERSION, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
+import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
@@ -41,8 +41,10 @@ import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/tra
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
+import { sceneGraph } from './sceneGraph'
 import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
+import type { HdrSettings } from '../shared/color'
 import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
 
 /** Bump when scene composites change. */
@@ -292,7 +294,7 @@ function planScene(
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const { a, b, j } = seg.join!
   const part = `${seg.file.slice(0, -4)}.part.mp4`
-  const e = segmentEncodeArgs(enc, threads)
+  const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const mask = maskInput(j, seg.look.cw, seg.look.ch, s.fps)
   try {
     await runFfmpeg(
@@ -301,7 +303,7 @@ async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, thre
         '-i', a.file,
         '-i', b.file,
         ...mask.args,
-        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps), e.filterSuffix),
+        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps, hdrOf(s)), e.filterSuffix),
         '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000',
         part
       ],
@@ -322,7 +324,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   const F = s.fps
   const { cw, ch } = seg.look
   const part = `${seg.file.slice(0, -4)}.part.mp4`
-  const e = segmentEncodeArgs(enc, threads)
+  const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000', part]
   const item = seg.clip.item
   let input: string[]
@@ -332,10 +334,10 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   if (!item && seg.pad) {
     // A filler in a show-through scene: the background behind the panel.
     input = sliceInput(seg.pad, seg.frames, F)
-    graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=yuv420p[v]`
+    graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=${hdrOf(s) ? HDR_PIX : 'yuv420p'}[v]`
   } else if (!item) {
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
-    graph = '[0:v]format=yuv420p[v]'
+    graph = hdrOf(s) ? `[0:v]format=yuv420p,${graphicsToOutput(hdrOf(s)!)}[v]` : '[0:v]format=yuv420p[v]'
   } else {
     const playSeconds = seg.play / F + 1
     const start = inPoint(seg.clip)
@@ -360,10 +362,10 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const steps = segmentSteps(seg.clip)
     const d = seg.clip.dynamic
     const fx: Fx = (w, h) => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
-    const picture = segmentPicture(seg, F, fx)
+    const picture = segmentPicture(seg, F, fx, hdrOf(s))
     if (seg.pad) {
       // Show-through: centred on its slice of the scene's background instead of padded with a colour.
-      graph = onSliceGraph(picture, sliceGraph(seg.pad, 1, cw, ch, seg.frames, F), F)
+      graph = onSliceGraph(picture, sliceGraph(seg.pad, 1, cw, ch, seg.frames, F), F, hdrOf(s))
       input = [...input, ...sliceInput(seg.pad, seg.frames, F)]
     } else graph = `${picture}[v]`
   }
@@ -387,12 +389,12 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
   const F = s.fps
   const [W, H] = parseResolution(s.resolution)
   const part = `${p.file.slice(0, -4)}.part.mp4`
-  const e = segmentEncodeArgs(enc, threads)
+  const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const m = p.media
   try {
     const pipeImage = !p.join && m?.kind === 'image' && needsImagePipe(m.path, m.orientation)
     const overlays = !p.join && p.item.overlays.length ? await layersPlan(bgOverlayLayers(p, W, H, F), [], project, path.dirname(p.file), signal) : null
-    const job = bgPieceJob(p, W, H, F, { pipeImage, overlays })
+    const job = bgPieceJob(p, W, H, F, { pipeImage, overlays, hdr: hdrOf(s) })
     let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
     if (job.pipe && m) {
       // HEIC/AVIF or EXIF-rotated: decoded upright by the app and piped in (no plaintext copy on disk).
@@ -483,89 +485,6 @@ async function renderAudio(
   return out
 }
 
-/**
- * The filter graph that lays one scene's panel streams out in the frame. The original equal grid
- * with a black background uses the original xstack graph; other layouts, gutters and background
- * colours overlay each panel at its rectangle on a background.
- */
-function sceneGraph(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
-  const g = sceneGraphRaw(sc, laneFiles, s, base)
-  if (!pre) return g
-  return { inputs: g.inputs, graph: g.graph.replace(/\[(s\d+|p\d+|b\d+|o|v)\]/g, `[${pre}$1]`) }
-}
-
-function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
-  const [W, H] = parseResolution(s.resolution)
-  const lanes = sc.timeline.lanes
-  const rects = sc.rects
-  const sources = [...laneFiles.keys()]
-  const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
-  const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
-  const background = sceneBaseColor(sc.scene, s.background)
-  // Whole-picture filters, before overlays and texts are laid over it.
-  const fl = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
-  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
-  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
-  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
-  // A media background: its segment (exactly the scene's frames) is the last input, under the panels.
-  const base0 = sc.bg ? `[${base + sources.length}:v]${restamp},format=yuv420p` : `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p`
-  if (sc.bg) inputs.push('-i', sc.bg.file)
-  if (!lanes.length) {
-    // A title card: only its background (its texts are overlaid with the others).
-    return { inputs, graph: `${base0}[b0];[b0]setsar=1${fl}[v]` }
-  }
-
-  const users = new Map<number, number[]>()
-  lanes.forEach((lane) => {
-    const src = sc.owner.get(lane.panel) ?? lane.panel
-    users.set(src, [...(users.get(src) ?? []), lane.panel])
-  })
-  const parts: string[] = []
-  const labelFor = new Map<number, string>()
-  for (const [src, panels] of users) {
-    const input = `[${inputIndex.get(src)}:v]`
-    if (panels.length === 1) labelFor.set(panels[0], input)
-    else {
-      parts.push(`${input}split=${panels.length}${panels.map((p) => `[s${p}]`).join('')}`)
-      panels.forEach((p) => labelFor.set(p, `[s${p}]`))
-    }
-  }
-  lanes.forEach((lane) => {
-    // Offsets are whole frames, matching the frame-exact lanes.
-    const offset = Math.round(lane.offset * s.fps)
-    // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
-    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}${ffOpacity(lane.opacity)}[p${lane.panel}]`)
-  })
-  const plain = plainStack({
-    mediaBackground: !!sc.bg,
-    plainGrid: isPlainGrid(sc.scene.layout, gutterPx(s, W, H)),
-    background,
-    rects,
-    lanes,
-    panels: sc.scene.panels.length
-  })
-  if (plain) {
-    const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
-    if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
-    else {
-      // xstack's block is padded to the centre, so positions are relative to the top-left cell.
-      const x0 = Math.min(...rects.map((r) => r.x))
-      const y0 = Math.min(...rects.map((r) => r.y))
-      const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
-      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}${fl}[v]`)
-    }
-  } else {
-    parts.push(`${base0}[b0]`)
-    lanes.forEach((lane, i) => {
-      const r = rects[i]
-      const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
-      parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${outLabel}`)
-    })
-    parts.push(`[o]format=yuv420p,setsar=1${fl}[v]`)
-  }
-  return { inputs, graph: parts.join(';') }
-}
-
 function composeArgs(
   sc: ScenePlan,
   laneFiles: Map<number, string>,
@@ -595,7 +514,7 @@ function composeArgs(
   const graph = range?.skip
     ? raw.graph.replace(/\[v\]$/, `[vr];[vr]trim=start_frame=${range.skip},setpts=PTS-STARTPTS[v]`)
     : withOverlays
-      ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes)}`
+      ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes, hdrOf(s))}`
       : raw.graph
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
@@ -604,7 +523,7 @@ function composeArgs(
       : ['-t', sec(duration), '-f', 'null', '-']
     return ['-threads', String(threads), ...inputs, '-filter_complex', graph, '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
   }
-  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads }, true, hdrOf(s))
   if (composite) {
     return [
       ...e.pre,
@@ -659,10 +578,10 @@ function sceneJoinArgs(
     `[Bv]trim=end_frame=${j.after},setpts=PTS-STARTPTS,tpad=start=${j.before}:start_mode=clone,setsar=1[hb];`
   const inputs = [...ga.inputs, ...gb.inputs]
   const mask = maskInput(j, W, H, s.fps)
-  const graph = isShaped(j.kind) ? shapedGraph(j, W, H, `[${inputs.filter((x) => x === '-i').length}:v]`).graph : joinGraph(j, W, H, s.fps)
+  const graph = isShaped(j.kind) ? shapedGraph(j, W, H, `[${inputs.filter((x) => x === '-i').length}:v]`, hdrOf(s)).graph : joinGraph(j, W, H, s.fps, hdrOf(s))
   const mixed = graph.replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
   const fmt = formatOf(s)
-  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads })
+  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads }, true, hdrOf(s))
   const args = [
     ...e.pre,
     ...inputs,
@@ -696,9 +615,10 @@ export function defaultExportName(d = new Date()): string {
  * The final encoder for a format. MP4 H.264 is decided exactly as before; other formats use the job's
  * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1 has no CPU encoder).
  */
-async function formatEncoder(fmt: ExportFormat, planned: EncoderRef, resolution?: string): Promise<EncoderRef> {
+async function formatEncoder(fmt: ExportFormat, planned: EncoderRef, resolution?: string, hdr?: HdrSettings | null): Promise<EncoderRef> {
   if (fmt.id === DEFAULT_FORMAT) return fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution)
-  return fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, await formatTestsReady()), resolution)
+  const e = fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, await formatTestsReady()), resolution)
+  return hdr ? hdrEncoderFor(fmt, e, hdr) : e
 }
 
 /**
@@ -713,15 +633,19 @@ export function fitEncoder(video: VideoCodecId, e: EncoderRef, resolution: strin
 }
 
 /** The clip-segment (H.264) encoder for this montage's size. */
-const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
+const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => {
+  const e = fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
+  return hdrOf(s) ? hdrSegmentEncoder(e) : e
+}
 
 /** The final encoder from the format tests run so far, without waiting for the rest (for estimates). */
-export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef, resolution?: string): { encoder: EncoderRef; error?: string; provisional: boolean } {
+export function formatEncoderNow(fmt: ExportFormat, planned: EncoderRef, resolution?: string, hdr?: HdrSettings | null): { encoder: EncoderRef; error?: string; provisional: boolean } {
   if (fmt.id === DEFAULT_FORMAT) return { encoder: fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution), provisional: false }
   const hw = getHardware()
   const provisional = !!hw.formatsTesting || !hw.formatTests
   try {
-    return { encoder: fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, hw.formatTests ?? []), resolution), provisional }
+    const e = fitEncoder(fmt.video, pickFormatEncoder(fmt, planned, hw.formatTests ?? []), resolution)
+    return { encoder: hdr ? hdrEncoderFor(fmt, e, hdr) : e, provisional }
   } catch (err) {
     return { encoder: codecEncoders(fmt.video).includes('x264') ? CPU_ENCODER : planned, error: (err as Error).message, provisional }
   }
@@ -766,6 +690,8 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     // Only when a background rule changed the scene's colour, so existing keys stay the same.
     ...(sceneBaseColor(sc.scene, s.background) !== validColor(sc.scene.card?.color ?? s.background) ? [['base', sceneBaseColor(sc.scene, s.background)]] : []),
     ...(fmt.id !== DEFAULT_FORMAT ? [['format', fmt.id]] : []),
+    // The final encode of a composite writes the file's HDR10 data (PQ), so it is part of the key.
+    ...(s.hdr?.transfer === 'pq' && s.hdr.meta ? [['hdrmeta', s.hdr.meta]] : []),
     ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : []),
     // Only scenes with a media (or changing) background: colour backgrounds keep their keys.
     ...(sc.bg ? [['bg', sc.bg.key]] : [])
@@ -786,7 +712,7 @@ interface CompositePlan {
 /** The composites a multi-scene montage is joined from, in order, with their cache files. */
 function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderSettings, fmt: ExportFormat, enc: EncoderRef, cache = renderCacheDir()): CompositePlan[] {
   const [W, H] = parseResolution(s.resolution)
-  const tag = segmentCacheTag(enc) || 'x264'
+  const tag = segmentCacheTag(enc, hdrOf(s)) || 'x264'
   const ext = compositeExt(fmt)
   const keys = new Map<ScenePlan, string>()
   const sceneKey = (sc: ScenePlan): string => {
@@ -814,6 +740,18 @@ function compositePlan(arrangement: Arrangement, scenes: ScenePlan[], s: RenderS
     out.push({ file, frames: count, what: `Scene ${sc.index + 1}`, scene: sc, range: ranged ? { skip: head, count } : undefined })
   }
   return out
+}
+
+/**
+ * The project as this export runs it: HDR export (if on) is checked against the format and carries the HDR10
+ * metadata derived from the sources (run-time only, never saved). SDR projects are returned untouched.
+ */
+export function withHdrRun(project: Project, colors: Map<string, ColorInfo>): Project {
+  const h = hdrOf(project.render)
+  if (!h) return project
+  const why = hdrRefusal(formatOf(project.render), h)
+  if (why) throw new Error(why)
+  return { ...project, render: { ...project.render, hdr: { ...h, meta: hdrMetaFor(colors.values()) } } }
 }
 
 /** Frames of the montage that go into the file, or undefined for all of it. */
@@ -919,7 +857,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const cut = cutFor(montageFrames, F, range)
   const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
   const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
-  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc), byId))
+  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
   const have = (file: string): boolean => {
     const name = path.basename(file)
     return ctx.cacheNames.has(name) || ctx.produced.has(name)
@@ -1173,7 +1111,7 @@ export async function sampleBatch(
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
   await mkdir(dirs.cache, { recursive: true })
   // The sample times clips and composition; a media background is left out (the estimate costs it from the plan).
-  const sc = planScene(arrangement, index, project, signatures, colors, segmentCacheTag(segEnc), byId, dirs.cache, false)
+  const sc = planScene(arrangement, index, project, signatures, colors, segmentCacheTag(segEnc, hdrOf(s)), byId, dirs.cache, false)
   if (!sc.lanes.length || sc.frames <= 0) throw new Error('There is nothing to sample: the first scene is empty.')
   const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
 
@@ -1228,7 +1166,7 @@ export async function sampleBatch(
     }
     maxMpf = Math.max(maxMpf, m)
   }
-  const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
+  const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution, hdrOf(s))
   const px = (W * H) / 1e6
   const lanePx = sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6
   const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
@@ -1403,7 +1341,8 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
  * layouts) are each composed into a cached picture-only file, joined without re-encoding, and then
  * given the music.
  */
-export async function renderBatch(project: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
+export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
+  const project = withHdrRun(project0, hooks.colors)
   const s = project.render
   const { signal } = hooks
   const arrangement = batchArrangement(project, b)
@@ -1444,7 +1383,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       cacheNames,
       produced: new Set(),
       plan,
-      finalEncoder: formatEncoderNow(fmt, plan.encoder, s.resolution).encoder,
+      finalEncoder: formatEncoderNow(fmt, plan.encoder, s.resolution, hdrOf(s)).encoder,
       codecOf: codecs
     })
   }
@@ -1504,7 +1443,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
 
   /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
   const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
-    const scenes = planAll(segmentCacheTag(enc))
+    const scenes = planAll(segmentCacheTag(enc, hdrOf(s)))
     const unique = new Map<string, Segment>()
     for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
     // An MP4 with no frames in it is a few hundred bytes; never reuse one.
@@ -1642,7 +1581,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     if (seg && !seg.join) {
       const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
       const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
-      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, '', range, seg.pad, seg.color)}.mp4`)
+      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}.mp4`)
       if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
     }
     blockEncoder(segEnc.testId!, reason)
@@ -1744,7 +1683,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
     const splitSink = (enc: EncoderRef): string[] => {
       const all = split!
       const rel = spanParts.slice(1).map((p) => p.f0 - span!.f0)
-      const codec = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: 1 }, false).codec
+      const codec = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: 1 }, false, hdrOf(s)).codec
       return [
         '-force_key_frames', keyframeExpr(all[all.length - 1].f1 - all[0].f0, all.length, span!.f0 - all[0].f0),
         ...forcedIdrArgs(codec),
@@ -1894,8 +1833,8 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
           // Overlays span scenes, so they are laid over the joined picture (one more encode); a range is cut there too,
           // and equal parts get their key frames there.
           const want = encodeWant(enc)
-          const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! })
-          const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1) : '[0:v]null[v]', cut), e.filterSuffix)
+          const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! }, true, hdrOf(s))
+          const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1, hdrOf(s)) : '[0:v]null[v]', cut), e.filterSuffix)
           const extra = overlays ? overlays.inputs : []
           const withAudio = audioFile && !split
           if (split) await clearPieces()
@@ -1990,7 +1929,7 @@ export async function renderBatch(project: Project, b: number, outFile: string, 
       )
     }
 
-    const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution)
+    const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution, hdrOf(s))
     hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
     t0 = Date.now()
     try {

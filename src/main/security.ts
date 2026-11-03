@@ -1,13 +1,15 @@
-import { app } from 'electron'
-import { scryptSync, timingSafeEqual } from 'node:crypto'
+import { scryptSync, timingSafeEqual, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
+import { copyFile, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
   generateDataKey,
   generateRecoveryKey,
+  isLegacyWrap,
   normalizeAnswers,
   normalizeRecoveryKey,
+  subKey,
   unwrapKey,
   wrapKey,
   type WrappedKey
@@ -16,6 +18,7 @@ import {
   DEFAULT_RETRY_POLICY,
   type LockMode,
   type RetryPolicy,
+  type SectionName,
   type SecurityOptions,
   type SecurityResult,
   type SecurityState,
@@ -23,10 +26,44 @@ import {
   type UnlockResult,
   type WipeScope
 } from '../shared/types'
-import { backupPath, loadVault, saveVault } from './vaultFile'
+import {
+  closeDue,
+  LIMIT_DEFAULT,
+  LIMIT_MAX,
+  MASTER_MIN,
+  normalizePasswordAfter,
+  normalizeProjectClose,
+  passwordDue,
+  passwordProblem,
+  PASSWORD_AFTER_DEFAULT,
+  pinProblem,
+  retryDelayMs,
+  type PasswordAfter,
+  type ProjectClose,
+  PROJECT_CLOSE_DEFAULT
+} from '../shared/securityPolicy'
+import { checkVerifier, makeVerifier, type Verifier } from './kdf'
+import { dataDir, now } from './platform'
+import {
+  addPending,
+  append,
+  cleanEntry,
+  merge,
+  readLogFile,
+  readPendingFile,
+  removeFile,
+  writeLogFile,
+  writePendingFile,
+  type LogEntry,
+  type LogKind,
+  type LogMethod
+} from './securityLog'
+import { backupPath, loadVault, saveVault, saveVaultFresh, saveVaultSync } from './vaultFile'
+
+const VERSION = 3
 
 interface VaultFile {
-  version: 2
+  version: number
   mode: LockMode
   wraps: Partial<Record<UnlockMethod, WrappedKey>>
   questions: string[]
@@ -35,6 +72,16 @@ interface VaultFile {
   failures: number
   lockedOut: boolean
   encrypted: boolean
+  /** Epoch ms before which the PIN/password is refused (survives restart). */
+  blockedUntil: number
+  backup: { failures: number; blockedUntil: number }
+  /** The primary wrap sealed under the data key: a successful master/recovery unlock restores a disabled PIN from it. */
+  pinEscrow?: string
+  access: { passwordAfter: PasswordAfter; lockedAt: number | null; lastPasswordAt: number | null }
+  projectClose: ProjectClose
+  sections: Record<SectionName, boolean>
+  alert: { count: number; lastAt: number; lastMethod: string } | null
+  decoy: { primary?: Verifier; password?: Verifier }
 }
 
 /** Version 1 lock file: a salted scrypt hash of the PIN or password. */
@@ -53,17 +100,22 @@ export interface SecurityHooks {
   beforeLock?: () => void
   /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
   beforeLockRemoved?: () => Promise<void>
+  /** A decoy session starts or ends: the window must start from nothing (its memory may hold the other side's data). */
+  onDecoyChange?: () => void
 }
 
 const FREE_ATTEMPTS = 5
-const BASE_DELAY_MS = 30_000
 const BACKUP_FREE_ATTEMPTS = 3
+const AUTH_FREE_ATTEMPTS = 5
 
-const vaultFile = (): string => path.join(app.getPath('userData'), 'vault.json')
-const legacyFile = (): string => path.join(app.getPath('userData'), 'security.json')
+const vaultFile = (): string => path.join(dataDir(), 'vault.json')
+const legacyFile = (): string => path.join(dataDir(), 'security.json')
+const preFile = (): string => path.join(dataDir(), 'vault.pre-argon2.json')
+const logFile = (): string => path.join(dataDir(), 'security-log.bin')
+const pendingFile = (): string => path.join(dataDir(), 'security-pending.bin')
 
 const emptyVault = (options?: SecurityOptions): VaultFile => ({
-  version: 2,
+  version: VERSION,
   mode: 'off',
   wraps: {},
   questions: [],
@@ -71,7 +123,14 @@ const emptyVault = (options?: SecurityOptions): VaultFile => ({
   policy: { ...DEFAULT_RETRY_POLICY },
   failures: 0,
   lockedOut: false,
-  encrypted: false
+  encrypted: false,
+  blockedUntil: 0,
+  backup: { failures: 0, blockedUntil: 0 },
+  access: { passwordAfter: PASSWORD_AFTER_DEFAULT, lockedAt: null, lastPasswordAt: null },
+  projectClose: { ...PROJECT_CLOSE_DEFAULT },
+  sections: { library: false, jobs: false },
+  alert: null,
+  decoy: {}
 })
 
 let vault: VaultFile = emptyVault()
@@ -80,26 +139,122 @@ let hooks: SecurityHooks | null = null
 let dataKey: Buffer | null = null
 let locked = false
 let needsNewSecret = false
-let blockedUntil = 0
-let backupFailures = 0
-let backupBlockedUntil = 0
-let lastActivity = Date.now()
+/** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
+let decoy = false
+/** Counts locks, so an unlock that was still working when one arrived does not leave the app open. */
+let lockSeq = 0
+let lastActivity = now()
+/** In-session checks (Security page, section locks, Browser reveal) have their own delay and never disable the PIN or wipe. */
+let authFailures = 0
+let authBlockedUntil = 0
+let closeNow = false
+let sessionAlert: VaultFile['alert'] = null
+const sectionOpen = new Set<SectionName>()
+let log: LogEntry[] = []
 /** vault.json and its backup exist but neither can be read: the app stays locked (never "no lock"). */
 let damaged = false
+let damagedMessage = ''
 
 const DAMAGED_MESSAGE =
   'The app lock file (vault.json) is damaged and its backup copy can’t be read, so Montage Maker stays locked. Restore vault.json from a backup of your Montage Maker data folder.'
+const NEWER_MESSAGE =
+  'The app lock file (vault.json) was written by a newer version of Montage Maker, so this version can’t open it and stays locked. Install the newer version again; the file has not been changed.'
 
 const hasLock = (): boolean => vault.mode !== 'off' || (legacy?.mode ?? 'off') !== 'off'
+const hasBackupWay = (): boolean => !!(vault.wraps.master || vault.wraps.recovery || vault.wraps.questions)
+const hasPassword = (): boolean => !!vault.wraps.master
 
-async function persist(): Promise<void> {
+/** Every change to the vault and its counters runs one after another. */
+let chain: Promise<unknown> = Promise.resolve()
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const next = chain.then(fn, fn)
+  chain = next.catch(() => {})
+  return next
+}
+
+async function persist(fresh = false): Promise<void> {
   // A damaged vault is left as it is on disk, for repair; it is never overwritten with a stand-in.
-  if (damaged) throw new Error(DAMAGED_MESSAGE)
-  await saveVault(vaultFile(), JSON.stringify(vault, null, 2))
+  if (damaged) throw new Error(damagedMessage)
+  vault.version = VERSION
+  const text = JSON.stringify(vault, null, 2)
+  await (fresh ? saveVaultFresh(vaultFile(), text) : saveVault(vaultFile(), text))
+}
+
+/** The state windows get. A decoy session is shown as an ordinary unlocked app with nothing of the real settings. */
+function stateOf(): SecurityState {
+  const max = vault.policy.maxAttempts
+  const t = now()
+  const base: SecurityState = {
+    mode: legacy?.mode ?? vault.mode,
+    lockOnMinimize: vault.options.lockOnMinimize,
+    idleMinutes: vault.options.idleMinutes,
+    locked,
+    needsNewSecret,
+    hasMaster: !!vault.wraps.master,
+    hasRecoveryKey: !!vault.wraps.recovery,
+    questions: vault.wraps.questions ? vault.questions : [],
+    attemptsLeft: max > 0 ? Math.max(0, max - vault.failures) : null,
+    lockedOut: vault.lockedOut,
+    encrypted: vault.encrypted,
+    policy: vault.policy,
+    pinDisabled: vault.lockedOut && !vault.wraps.primary,
+    passwordRequired: pinRefused(t),
+    passwordAfter: vault.access.passwordAfter,
+    projectClose: vault.projectClose,
+    sections: {
+      library: { on: vault.sections.library, open: sectionOpen.has('library') },
+      jobs: { on: vault.sections.jobs, open: sectionOpen.has('jobs') }
+    },
+    alert: sessionAlert,
+    closeProject: closeNow,
+    decoy: false,
+    hasDecoy: { primary: !!vault.decoy.primary, password: !!vault.decoy.password },
+    kdf: Object.fromEntries((Object.keys(vault.wraps) as UnlockMethod[]).map((m) => [m, isLegacyWrap(vault.wraps[m]!) ? 'scrypt' : 'argon2id']))
+  }
+  if (!decoy) return base
+  return {
+    mode: base.mode === 'off' ? 'pin' : base.mode,
+    lockOnMinimize: base.lockOnMinimize,
+    idleMinutes: base.idleMinutes,
+    locked: false,
+    needsNewSecret: false,
+    hasMaster: false,
+    hasRecoveryKey: false,
+    questions: [],
+    attemptsLeft: null,
+    lockedOut: false,
+    encrypted: false,
+    policy: { ...DEFAULT_RETRY_POLICY },
+    pinDisabled: false,
+    passwordRequired: false,
+    passwordAfter: 'never',
+    projectClose: { ...PROJECT_CLOSE_DEFAULT },
+    sections: { library: { on: false, open: true }, jobs: { on: false, open: true } },
+    alert: null,
+    closeProject: false,
+    decoy: true,
+    hasDecoy: { primary: false, password: false },
+    kdf: {}
+  }
+}
+
+/** A PIN is refused (not counted) while the password rule is due. */
+function pinRefused(t: number): boolean {
+  return locked && !decoy && vault.mode === 'pin' && hasPassword() && !!vault.wraps.primary && passwordDue(vault.access.passwordAfter, vault.access.lockedAt, t)
 }
 
 function emit(): void {
-  hooks?.onChange(getSecurityState())
+  hooks?.onChange(stateOf())
+}
+
+/** Long jobs get their own copy of the key: locking zeroes the live one, and a half-finished encryption must not continue with zeros. */
+async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undefined): Promise<void> {
+  const copy = Buffer.from(key)
+  try {
+    await fn(copy)
+  } finally {
+    copy.fill(0)
+  }
 }
 
 function forgetKey(): void {
@@ -112,10 +267,33 @@ export function initSecurity(h: SecurityHooks): void {
   const found = loadVault(vaultFile())
   if (found.kind === 'ok') {
     const loaded = found.value as Partial<VaultFile>
-    vault = { ...emptyVault(), ...loaded, policy: { ...DEFAULT_RETRY_POLICY, ...(loaded.policy ?? {}) } }
+    if (typeof loaded.version === 'number' && loaded.version > VERSION) {
+      damaged = true
+      damagedMessage = NEWER_MESSAGE
+      vault = { ...emptyVault(), mode: 'password', encrypted: true }
+    } else {
+      const base = emptyVault()
+      vault = {
+        ...base,
+        ...loaded,
+        policy: { ...DEFAULT_RETRY_POLICY, ...(loaded.policy ?? {}) },
+        backup: { ...base.backup, ...(loaded.backup ?? {}) },
+        access: { ...base.access, ...(loaded.access ?? {}), passwordAfter: normalizePasswordAfter(loaded.access?.passwordAfter) },
+        projectClose: normalizeProjectClose(loaded.projectClose),
+        sections: { ...base.sections, ...(loaded.sections ?? {}) },
+        decoy: { ...(loaded.decoy ?? {}) }
+      }
+      // A vault from before D10 has no lock time: the password clock starts at the first run of this version.
+      if (!loaded.access) vault.access.lockedAt = now()
+      // A delay read from the file never exceeds the longest this version would set (a clock set back must not lock for years).
+      const t = now()
+      if (vault.blockedUntil > t + retryDelayMs(40, 0)) vault.blockedUntil = t + retryDelayMs(40, 0)
+      if (vault.backup.blockedUntil > t + retryDelayMs(40, 0)) vault.backup.blockedUntil = t + retryDelayMs(40, 0)
+    }
   } else if (found.kind === 'damaged') {
     // Unknown lock: treat it as a locked, encrypted vault that no secret opens until the file is repaired.
     damaged = true
+    damagedMessage = DAMAGED_MESSAGE
     vault = { ...emptyVault(), mode: 'password', encrypted: true }
   } else {
     try {
@@ -127,32 +305,24 @@ export function initSecurity(h: SecurityHooks): void {
     }
   }
   locked = hasLock()
-  setInterval(() => {
+  idleTimer = setInterval(() => {
     const idle = vault.options.idleMinutes
-    if (!locked && hasLock() && idle > 0 && Date.now() - lastActivity > idle * 60_000) lock()
+    if (!locked && hasLock() && idle > 0 && now() - lastActivity > idle * 60_000) lock('auto-lock')
   }, 5_000)
+  idleTimer.unref?.()
 }
+
+let idleTimer: ReturnType<typeof setInterval> | null = null
 
 export function getSecurityState(): SecurityState {
-  const max = vault.policy.maxAttempts
-  return {
-    mode: legacy?.mode ?? vault.mode,
-    lockOnMinimize: vault.options.lockOnMinimize,
-    idleMinutes: vault.options.idleMinutes,
-    locked,
-    needsNewSecret,
-    hasMaster: !!vault.wraps.master,
-    hasRecoveryKey: !!vault.wraps.recovery,
-    questions: vault.wraps.questions ? vault.questions : [],
-    attemptsLeft: max > 0 ? Math.max(0, max - vault.failures) : null,
-    lockedOut: vault.lockedOut,
-    encrypted: vault.encrypted,
-    policy: vault.policy
-  }
+  return stateOf()
 }
 
-/** True while locked, or while a new PIN/password must still be chosen after recovery. */
+/** True while locked (also in a decoy session, which holds no real key), or while a new PIN/password must still be chosen after recovery. */
 export const isLocked = (): boolean => locked || needsNewSecret
+
+/** A decoy session is running: real data stays locked, windows show a blank workspace. */
+export const inDecoy = (): boolean => decoy
 
 export const isEncrypted = (): boolean => vault.encrypted
 
@@ -164,28 +334,192 @@ export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsN
 
 export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 
-export function lock(): void {
-  if (!hasLock() || locked) return
+export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
+  if (!hasLock()) return
+  if (locked) {
+    // Leaving a decoy session is a lock: it returns to the lock screen and holds nothing.
+    if (decoy) {
+      decoy = false
+      hooks?.onDecoyChange?.()
+      emit()
+    }
+    return
+  }
+  lockSeq++
+  logEvent(why)
   locked = true
   hooks?.beforeLock?.()
   forgetKey()
+  sectionOpen.clear()
+  closeNow = false
+  sessionAlert = null
+  vault.access.lockedAt = now()
+  void serial(() => persist()).catch(() => {})
   emit()
 }
 
 export function noteActivity(): void {
-  lastActivity = Date.now()
+  lastActivity = now()
 }
 
 export const lastActivityAt = (): number => lastActivity
 
-function succeed(key: Buffer, viaBackup: boolean): void {
-  dataKey = key
-  locked = false
-  needsNewSecret = viaBackup
-  lastActivity = Date.now()
-  blockedUntil = 0
-  backupFailures = 0
+/** The app is quitting while unlocked: the time it stopped counts as the time it was locked. Atomic and synchronous. */
+export function markExit(): void {
+  if (!hasLock() || damaged || locked) return
+  try {
+    vault.access.lockedAt = now()
+    vault.version = VERSION
+    saveVaultSync(vaultFile(), JSON.stringify(vault, null, 2))
+  } catch {
+    // lockedAt stays as it was; a missing or stale value means "password required", the safe side.
+  }
 }
+
+// --- security log -------------------------------------------------------------------------------------------------
+
+/** Records an event. While a real key is held it goes straight into the encrypted log; otherwise to the sealed pending list. */
+export function logSecurityEvent(kind: LogKind, method?: LogMethod, detail?: string): void {
+  if (!hasLock() || damaged || decoy && kind !== 'decoy-used') return
+  logEvent(kind, method, detail)
+}
+
+function logEvent(kind: LogKind, method?: LogMethod, detail?: string): void {
+  const e = cleanEntry({ t: now(), kind, method, detail })
+  if (!e) return
+  if (dataKey && !locked) {
+    log = append(log, e, e.t)
+    // A copy: the live key is zeroed when the app locks, possibly before this write runs.
+    const key = Buffer.from(dataKey)
+    void serial(() => writeLogFile(logFile(), key, log)).finally(() => key.fill(0)).catch(() => {})
+  } else {
+    void serial(async () => writePendingFile(pendingFile(), addPending(await readPendingFile(pendingFile()), e))).catch(() => {})
+  }
+}
+
+/** Pending events (made while locked) join the log at a real unlock. */
+async function loadLog(key: Buffer): Promise<void> {
+  try {
+    const stored = await readLogFile(logFile(), key)
+    const pending = await readPendingFile(pendingFile())
+    log = merge(stored, pending, now())
+    if (pending.length || stored.length !== log.length) await writeLogFile(logFile(), key, log)
+    if (pending.length) await removeFile(pendingFile())
+  } catch {
+    log = []
+  }
+}
+
+export function getSecurityLog(auth: string): Promise<{ ok: boolean; entries?: LogEntry[]; error?: string }> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    return { ok: true, entries: [...log].reverse() }
+  })
+}
+
+export function clearSecurityLog(auth: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    log = []
+    logEvent('log-cleared')
+    return { ok: true }
+  })
+}
+
+export function dismissAlert(): void {
+  sessionAlert = null
+  emit()
+}
+
+export function ackCloseProject(): void {
+  closeNow = false
+  emit()
+}
+
+// --- escrow, migration -------------------------------------------------------------------------------------------
+
+const ESCROW_AAD = Buffer.from('mm:escrow:primary')
+
+function sealEscrow(key: Buffer, w: WrappedKey): string {
+  const k = subKey(key, 'pin-escrow')
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', k, iv)
+  c.setAAD(ESCROW_AAD)
+  const body = Buffer.concat([c.update(Buffer.from(JSON.stringify(w), 'utf8')), c.final()])
+  k.fill(0)
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64')
+}
+
+function openEscrow(key: Buffer, text: string): WrappedKey | null {
+  try {
+    const buf = Buffer.from(text, 'base64')
+    const k = subKey(key, 'pin-escrow')
+    const d = createDecipheriv('aes-256-gcm', k, buf.subarray(0, 12))
+    d.setAAD(ESCROW_AAD)
+    d.setAuthTag(buf.subarray(12, 28))
+    k.fill(0)
+    const w = JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8')) as WrappedKey
+    return w && typeof w.salt === 'string' && typeof w.iv === 'string' && typeof w.tag === 'string' && typeof w.data === 'string' ? w : null
+  } catch {
+    return null
+  }
+}
+
+/** Stores a primary wrap together with its escrow copy. */
+function installPrimary(w: WrappedKey): void {
+  vault.wraps.primary = w
+  if (dataKey) vault.pinEscrow = sealEscrow(dataKey, w)
+}
+
+/** Makes sure the escrow matches the primary wrap (older vaults get one at their first unlock). */
+function ensureEscrow(): boolean {
+  const w = vault.wraps.primary
+  if (!w || !dataKey) return !!vault.pinEscrow
+  const cur = vault.pinEscrow ? openEscrow(dataKey, vault.pinEscrow) : null
+  if (!cur || cur.data !== w.data || cur.salt !== w.salt) vault.pinEscrow = sealEscrow(dataKey, w)
+  return true
+}
+
+/** The vault as it was before the first upgrade, kept (once) until a later unlock proves the new wraps. */
+const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), constants.COPYFILE_EXCL).catch(() => {})
+
+/**
+ * Rewraps one credential with Argon2id when its secret is in hand and the key is open. The new wrap is checked
+ * (opens to the same key, survives serialization) and a copy of the vault from before is kept before the file
+ * changes; if anything fails the old wrap stays and the caller carries on.
+ */
+async function upgradeWrap(method: UnlockMethod, secret: string): Promise<void> {
+  const old = vault.wraps[method]
+  if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
+  try {
+    const seal = (method === 'primary' && vault.mode === 'pin') || method === 'questions'
+    const fresh = await wrapKey(secret, dataKey, seal, method)
+    const copy = JSON.parse(JSON.stringify(fresh)) as WrappedKey
+    const check = await unwrapKey(secret, copy, method)
+    if (!check || !check.equals(dataKey)) return
+    check.fill(0)
+    await keepFileBefore()
+    if (method === 'primary') installPrimary(copy)
+    else vault.wraps[method] = copy
+    try {
+      await persist()
+      logEvent('migrated', method === 'primary' ? (vault.mode === 'pin' ? 'pin' : 'password') : (method as LogMethod))
+    } catch {
+      vault.wraps[method] = old
+      if (method === 'primary') installPrimary(old)
+    }
+  } catch {
+    // The old wrap keeps working; the upgrade is tried again next time.
+  }
+}
+
+// --- unlocking ---------------------------------------------------------------------------------------------------
 
 function legacyMatches(secret: string): boolean {
   if (!legacy) return false
@@ -194,245 +528,545 @@ function legacyMatches(secret: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-async function primaryFailure(): Promise<UnlockResult> {
+const methodOf = (m: UnlockMethod): LogMethod => (m === 'primary' ? (vault.mode === 'password' ? 'password' : 'pin') : m)
+
+/** What the effective limit action is: "master" needs a way back, otherwise it degrades to waiting. */
+const effectiveAction = (): RetryPolicy['action'] => (vault.policy.action === 'master' && !hasBackupWay() ? 'wait' : vault.policy.action)
+
+/** A wrong PIN/password at the lock screen (or a decoy match, which counts the same but is not an alert). */
+async function primaryFailure(method: UnlockMethod, asDecoy = false): Promise<UnlockResult> {
   vault.failures++
-  const { maxAttempts, action, wipeScope } = vault.policy
-  const now = Date.now()
+  if (!asDecoy) {
+    vault.alert = { count: (vault.alert?.count ?? 0) + 1, lastAt: now(), lastMethod: methodOf(method) }
+    logEvent('unlock-failed', methodOf(method))
+  }
+  const { maxAttempts, wipeScope } = vault.policy
+  const action = effectiveAction()
+  const t = now()
+  let disabled = false
 
   if (maxAttempts > 0 && vault.failures >= maxAttempts) {
     if (action === 'wipe') {
       await hooks?.onWipe(wipeScope)
       return { ok: false, error: 'Data erased.' }
     }
-    if (action === 'master') {
+    if (action === 'master' && vault.wraps.primary && vault.pinEscrow) {
+      // The wrap leaves vault.json (and its backup copies) for good; only the escrow, sealed under the key, can bring it back.
+      delete vault.wraps.primary
       vault.lockedOut = true
-      await persist()
-      emit()
-      return { ok: false, lockedOut: true, attemptsLeft: 0 }
+      disabled = true
+      logEvent('pin-disabled', methodOf(method))
+    } else {
+      vault.blockedUntil = t + retryDelayMs(vault.failures, maxAttempts)
     }
-    blockedUntil = now + BASE_DELAY_MS * 2 ** (vault.failures - maxAttempts)
   } else if (maxAttempts === 0 && vault.failures >= FREE_ATTEMPTS) {
-    blockedUntil = now + BASE_DELAY_MS * 2 ** (vault.failures - FREE_ATTEMPTS)
+    vault.blockedUntil = t + retryDelayMs(vault.failures, FREE_ATTEMPTS)
   }
-  await persist()
+  // The older copies go first (they still hold the PIN wrap), and a failed write must not leave the limit bypassable: the disabled state stays in memory.
+  if (disabled) await rm(preFile(), { force: true }).catch(() => {})
+  await persist(disabled).catch(() => {})
   emit()
+  if (disabled) return { ok: false, lockedOut: true, attemptsLeft: 0 }
   const attemptsLeft = maxAttempts > 0 ? Math.max(0, maxAttempts - vault.failures) : null
-  return blockedUntil > now
-    ? { ok: false, attemptsLeft, retryIn: Math.ceil((blockedUntil - now) / 1000) }
+  return vault.blockedUntil > t
+    ? { ok: false, attemptsLeft, retryIn: Math.ceil((vault.blockedUntil - t) / 1000) }
     : { ok: false, attemptsLeft }
 }
 
-export async function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
-  if (!locked) return { ok: true }
-  if (damaged) return { ok: false, error: DAMAGED_MESSAGE }
-  const now = Date.now()
-  const isBackup = method === 'master' || method === 'recovery'
+async function backupFailure(method: UnlockMethod, text: string): Promise<UnlockResult> {
+  vault.backup.failures++
+  vault.alert = { count: (vault.alert?.count ?? 0) + 1, lastAt: now(), lastMethod: method }
+  logEvent('unlock-failed', method as LogMethod)
+  const t = now()
+  if (vault.backup.failures >= BACKUP_FREE_ATTEMPTS) vault.backup.blockedUntil = t + retryDelayMs(vault.backup.failures, BACKUP_FREE_ATTEMPTS)
+  await persist().catch(() => {})
+  const error = method === 'recovery' && !text ? 'That is not a valid recovery key.' : undefined
+  return vault.backup.blockedUntil > t ? { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000), error } : { ok: false, error }
+}
 
-  if (isBackup) {
-    if (now < backupBlockedUntil) return { ok: false, retryIn: Math.ceil((backupBlockedUntil - now) / 1000) }
-    const wrap = vault.wraps[method]
-    const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
-    const key = wrap && text ? unwrapKey(text, wrap) : null
-    if (!key) {
-      backupFailures++
-      if (backupFailures >= BACKUP_FREE_ATTEMPTS) {
-        backupBlockedUntil = now + BASE_DELAY_MS * 2 ** (backupFailures - BACKUP_FREE_ATTEMPTS)
-        return { ok: false, retryIn: Math.ceil((backupBlockedUntil - now) / 1000) }
+/** Common tail of a real unlock. */
+async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string, wasLegacy: boolean): Promise<void> {
+  const t = now()
+  const viaBackup = method === 'master' || method === 'recovery'
+  if (wasLegacy) await keepFileBefore()
+  closeNow = closeDue(vault.projectClose, vault.access.lockedAt, t)
+  dataKey = key
+  locked = false
+  needsNewSecret = method === 'recovery' || method === 'questions'
+  lastActivity = t
+  authFailures = 0
+  authBlockedUntil = 0
+  sectionOpen.clear()
+  // A master or recovery unlock re-enables a PIN/password that was switched off for too many wrong tries.
+  if (viaBackup) {
+    if (!vault.wraps.primary && vault.pinEscrow) {
+      const w = openEscrow(key, vault.pinEscrow)
+      if (w) {
+        vault.wraps.primary = w
+        logEvent('pin-restored')
       }
-      return { ok: false, error: method === 'recovery' && !text ? 'That is not a valid recovery key.' : undefined }
     }
+    if (vault.wraps.primary || !vault.pinEscrow) {
+      vault.lockedOut = false
+      vault.failures = 0
+      vault.blockedUntil = 0
+    }
+    vault.backup = { failures: 0, blockedUntil: 0 }
+    if (method === 'master') vault.access.lastPasswordAt = t
+  } else {
     vault.failures = 0
-    vault.lockedOut = false
-    await persist()
-    succeed(key, true)
-    emit()
-    return { ok: true }
+    vault.blockedUntil = 0
+    if (vault.mode === 'password') vault.access.lastPasswordAt = t
   }
+  sessionAlert = vault.alert
+  vault.alert = null
+  vault.access.lockedAt = null
+  ensureEscrow()
+  await persist().catch(() => {})
+  await loadLog(key)
+  logEvent(method === 'recovery' ? 'recovery-used' : 'unlock', methodOf(method))
+  await upgradeWrap(method, secret)
+  if (!wasLegacy) await rm(preFile(), { force: true }).catch(() => {})
+}
 
-  if (vault.lockedOut) return { ok: false, lockedOut: true, attemptsLeft: 0 }
-  if (now < blockedUntil) return { ok: false, retryIn: Math.ceil((blockedUntil - now) / 1000) }
+export function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
+  return serial(async () => {
+    if (decoy) {
+      decoy = false
+      hooks?.onDecoyChange?.()
+      emit()
+    }
+    if (!locked) return { ok: true }
+    if (damaged) return { ok: false, error: damagedMessage }
+    const seq = lockSeq
+    const t = now()
+    const isBackup = method === 'master' || method === 'recovery'
+    const text0 = method === 'questions' ? normalizeAnswers(Array.isArray(secret) ? secret : [String(secret)]) : String(secret)
 
-  if (method === 'primary' && legacy) {
-    if (!legacyMatches(String(secret))) return primaryFailure()
-    const key = generateDataKey()
-    vault.mode = legacy.mode
-    vault.wraps.primary = wrapKey(String(secret), key, legacy.mode === 'pin')
-    vault.failures = 0
-    legacy = null
-    await persist()
-    await rm(legacyFile(), { force: true })
-    succeed(key, false)
-    emit()
-    return { ok: true }
-  }
+    if (isBackup) {
+      if (t < vault.backup.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000) }
+      const wrap = vault.wraps[method]
+      const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
+      const key = wrap && text ? await unwrapKey(text, wrap, method) : null
+      // A decoy password is checked in the same step so a match costs the same time as a miss.
+      const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
+      if (key && text) {
+        await completeUnlock(key, method, text, !!wrap && isLegacyWrap(wrap))
+        if (seq !== lockSeq) lock()
+        emit()
+        return { ok: true }
+      }
+      if (isDecoy) return startDecoy('password')
+      return backupFailure(method, text ?? '')
+    }
 
-  const wrap = vault.wraps[method]
-  const text = method === 'questions' ? normalizeAnswers(Array.isArray(secret) ? secret : [String(secret)]) : String(secret)
-  const key = wrap ? unwrapKey(text, wrap) : null
-  if (!key) return primaryFailure()
-  vault.failures = 0
-  await persist()
-  succeed(key, method === 'questions')
+    if (vault.lockedOut && !vault.wraps.primary) return { ok: false, lockedOut: true, attemptsLeft: 0 }
+    if (vault.lockedOut) return { ok: false, lockedOut: true, attemptsLeft: 0 }
+    if (t < vault.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.blockedUntil - t) / 1000) }
+    // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
+    if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
+
+    if (method === 'primary' && legacy) {
+      if (!legacyMatches(text0)) return primaryFailure(method)
+      const key = generateDataKey()
+      vault.mode = legacy.mode
+      dataKey = key
+      installPrimary(await wrapKey(text0, key, legacy.mode === 'pin', 'primary'))
+      dataKey = null
+      vault.failures = 0
+      legacy = null
+      await persist()
+      await rm(legacyFile(), { force: true })
+      await completeUnlock(key, method, text0, false)
+      if (seq !== lockSeq) lock()
+      emit()
+      return { ok: true }
+    }
+
+    const wrap = vault.wraps[method]
+    const key = wrap ? await unwrapKey(text0, wrap, method) : null
+    const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
+    if (key) {
+      await completeUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap))
+      if (seq !== lockSeq) lock()
+      emit()
+      return { ok: true }
+    }
+    if (decoyHit) {
+      // A decoy entry counts like a wrong one (no oracle), but is not reported as a failed attempt.
+      const r = await primaryFailure(method, true)
+      if (r.lockedOut || r.retryIn !== undefined || r.error) return r
+      return startDecoy('primary')
+    }
+    return primaryFailure(method)
+  })
+}
+
+async function startDecoy(which: 'primary' | 'password'): Promise<UnlockResult> {
+  void which
+  decoy = true
+  logEvent('decoy-used')
+  hooks?.onDecoyChange?.()
   emit()
   return { ok: true }
 }
 
+// --- checks inside an unlocked session ---------------------------------------------------------------------------
+
+type AuthResult = { ok: true } | { ok: false; retryIn?: number }
+
 /**
- * Settings changes need the current PIN/password or the master password
- * (only the master password when the policy says so).
+ * Settings changes need the current PIN/password or the master password (only the master password when the policy
+ * says so). Wrong tries here have their own growing wait; they never disable the PIN or erase data (only the lock screen does).
  */
-function authorize(auth: string): boolean {
-  if (!hasLock() || !dataKey) return !hasLock()
-  const tryWrap = (m: UnlockMethod): boolean => {
+async function authorize(auth: string): Promise<AuthResult> {
+  if (!hasLock()) return { ok: true }
+  if (!dataKey || decoy) return { ok: false }
+  const t = now()
+  if (t < authBlockedUntil) return { ok: false, retryIn: Math.ceil((authBlockedUntil - t) / 1000) }
+  const tryWrap = async (m: UnlockMethod): Promise<boolean> => {
     const w = vault.wraps[m]
-    const key = w ? unwrapKey(auth, w) : null
-    return !!key && key.equals(dataKey!)
+    const key = w ? await unwrapKey(auth, w, m) : null
+    const ok = !!key && !!dataKey && key.equals(dataKey)
+    key?.fill(0)
+    return ok
   }
-  if (vault.policy.requireMasterForSettings && vault.wraps.master) return tryWrap('master')
-  return tryWrap('primary') || tryWrap('master')
+  let method: UnlockMethod | null = null
+  if (vault.policy.requireMasterForSettings && vault.wraps.master) method = (await tryWrap('master')) ? 'master' : null
+  else if (await tryWrap('primary')) method = 'primary'
+  else if (await tryWrap('master')) method = 'master'
+  if (method) {
+    authFailures = 0
+    authBlockedUntil = 0
+    if (isLegacyWrap(vault.wraps[method]!)) await upgradeWrap(method, auth)
+    return { ok: true }
+  }
+  authFailures++
+  logEvent('settings-unlock-failed')
+  const wait = retryDelayMs(authFailures, AUTH_FREE_ATTEMPTS)
+  authBlockedUntil = wait ? t + wait : 0
+  return wait ? { ok: false, retryIn: Math.ceil(wait / 1000) } : { ok: false }
 }
 
-const denied = (): SecurityResult => ({
+const denied = (a?: { retryIn?: number }): SecurityResult => ({
   ok: false,
-  error:
-    vault.policy.requireMasterForSettings && vault.wraps.master
+  error: a?.retryIn
+    ? `Too many wrong tries. Wait ${a.retryIn} seconds before trying again.`
+    : vault.policy.requireMasterForSettings && vault.wraps.master
       ? 'Enter your master password to change security settings.'
       : 'Enter your current PIN/password (or master password) to confirm.'
 })
 
-export async function setPrimary(auth: string, mode: LockMode, secret: string): Promise<SecurityResult> {
-  if (locked) return { ok: false, error: 'Unlock the app first.' }
-  const resetting = needsNewSecret
-  if (!resetting && !authorize(auth)) return denied()
-  if (mode === 'pin' && !/^\d{4}$/.test(secret)) return { ok: false, error: 'PIN must be exactly 4 digits.' }
-  if (mode === 'password' && secret.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' }
-
-  if (mode === 'off') {
-    if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
-    await hooks?.beforeLockRemoved?.().catch(() => {})
-    if (vault.encrypted && dataKey) await hooks?.decryptAll(dataKey)
-    vault = emptyVault(vault.options)
-    forgetKey()
-  } else {
-    if (!dataKey) dataKey = generateDataKey()
-    vault.mode = mode
-    vault.wraps.primary = wrapKey(secret, dataKey, mode === 'pin')
-  }
-  needsNewSecret = false
-  await persist()
-  emit()
-  return { ok: true }
+/** Checks the current secret for a section lock or a Security page unlock; counted and logged like any other try. */
+export function verifyAuth(auth: string): Promise<boolean> {
+  return serial(async () => {
+    if (locked) return false
+    const a = await authorize(auth)
+    return a.ok
+  })
 }
 
-export async function setMaster(auth: string, value: string | null): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
-  if (!authorize(auth)) return denied()
-  if (value === null) {
-    if (vault.policy.action === 'master' && !vault.wraps.recovery) {
+/** Like verifyAuth, for the Security page (logged as a Security-page unlock). */
+export function unlockSettings(auth: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    const a = await authorize(auth)
+    if (a.ok) logEvent('settings-unlock')
+    return a.ok ? { ok: true } : denied(a)
+  })
+}
+
+// --- credentials -------------------------------------------------------------------------------------------------
+
+/** After a real credential changes, a decoy credential that now equals it is removed (it must never open real data). */
+async function dropCollidingDecoys(primarySecret: string | null, masterSecret: string | null): Promise<boolean> {
+  let dropped = false
+  for (const [k, purpose] of [['primary', 'decoy-primary'], ['password', 'decoy-password']] as const) {
+    const v = vault.decoy[k]
+    if (!v) continue
+    for (const s of [primarySecret, masterSecret]) {
+      if (s && (await checkVerifier(s, purpose, v))) {
+        delete vault.decoy[k]
+        dropped = true
+      }
+    }
+  }
+  return dropped
+}
+
+export function setPrimary(auth: string, mode: LockMode, secret: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (locked) return { ok: false, error: 'Unlock the app first.' }
+    const resetting = needsNewSecret
+    if (!resetting) {
+      const a = await authorize(auth)
+      if (!a.ok) return denied(a)
+    }
+    if (mode === 'pin') {
+      const p = pinProblem(secret)
+      if (p) return { ok: false, error: p }
+    }
+    if (mode === 'password') {
+      const p = passwordProblem(secret)
+      if (p) return { ok: false, error: p }
+    }
+
+    if (mode === 'off') {
+      if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
+      await hooks?.beforeLockRemoved?.().catch(() => {})
+      if (vault.encrypted && dataKey) await withKeyCopy(dataKey, (k) => hooks?.decryptAll(k))
+      vault = emptyVault(vault.options)
+      forgetKey()
+      log = []
+      await Promise.all([removeFile(logFile()), removeFile(pendingFile()), removeFile(preFile())]).catch(() => {})
+    } else {
+      const first = vault.mode === 'off'
+      if (!dataKey) dataKey = generateDataKey()
+      vault.mode = mode
+      installPrimary(await wrapKey(secret, dataKey, mode === 'pin', 'primary'))
+      vault.lockedOut = false
+      vault.failures = 0
+      vault.blockedUntil = 0
+      // A new lock starts with the limit on; it only disables the PIN when a way back exists.
+      if (first) vault.policy = { ...vault.policy, maxAttempts: LIMIT_DEFAULT, action: 'master' }
+      if (await dropCollidingDecoys(secret, null)) logEvent('credential-changed', undefined, 'decoy-removed')
+      logEvent('credential-changed', mode === 'pin' ? 'pin' : 'password')
+    }
+    needsNewSecret = false
+    await persist()
+    emit()
+    return { ok: true }
+  })
+}
+
+export function setMaster(auth: string, value: string | null): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (value === null) {
+      if (vault.policy.action === 'master' && !vault.wraps.recovery && vault.lockedOut) {
+        return { ok: false, error: 'The PIN is switched off. Unlock with the master password first, then remove it.' }
+      }
+      delete vault.wraps.master
+    } else {
+      const p = passwordProblem(value, MASTER_MIN)
+      if (p) return { ok: false, error: p }
+      vault.wraps.master = await wrapKey(value, dataKey!, false, 'master')
+      if (await dropCollidingDecoys(null, value)) logEvent('credential-changed', undefined, 'decoy-removed')
+    }
+    logEvent('credential-changed', 'master')
+    await persist()
+    emit()
+    return { ok: true }
+  })
+}
+
+export function newRecoveryKey(auth: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    const key = generateRecoveryKey()
+    vault.wraps.recovery = await wrapKey(key, dataKey!, false, 'recovery')
+    logEvent('credential-changed', 'recovery')
+    await persist()
+    emit()
+    return { ok: true, key }
+  })
+}
+
+export function removeRecoveryKey(auth: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.policy.action === 'master' && !vault.wraps.master) {
       return { ok: false, error: 'The retry limit needs a master password or recovery key. Change it first.' }
     }
-    delete vault.wraps.master
-  } else {
-    if (value.length < 8) return { ok: false, error: 'Master password must be at least 8 characters.' }
-    vault.wraps.master = wrapKey(value, dataKey!, false)
-  }
-  await persist()
-  emit()
-  return { ok: true }
+    delete vault.wraps.recovery
+    logEvent('credential-changed', 'recovery')
+    await persist()
+    emit()
+    return { ok: true }
+  })
 }
 
-export async function newRecoveryKey(auth: string): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
-  if (!authorize(auth)) return denied()
-  const key = generateRecoveryKey()
-  vault.wraps.recovery = wrapKey(key, dataKey!, false)
-  await persist()
-  emit()
-  return { ok: true, key }
-}
-
-export async function removeRecoveryKey(auth: string): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (!authorize(auth)) return denied()
-  if (vault.policy.action === 'master' && !vault.wraps.master) {
-    return { ok: false, error: 'The retry limit needs a master password or recovery key. Change it first.' }
-  }
-  delete vault.wraps.recovery
-  await persist()
-  emit()
-  return { ok: true }
-}
-
-export async function setQuestions(auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
-  if (!authorize(auth)) return denied()
-  if (prompts === null) {
-    delete vault.wraps.questions
-    vault.questions = []
-  } else {
-    const cleaned = prompts.map((p) => p.trim())
-    if (cleaned.length !== 3 || cleaned.some((p) => !p)) return { ok: false, error: 'Choose 3 questions.' }
-    if (new Set(cleaned).size !== 3) return { ok: false, error: 'Pick 3 different questions.' }
-    if (answers.length !== 3 || answers.some((a) => a.trim().length < 2)) {
-      return { ok: false, error: 'Each answer needs at least 2 characters.' }
+export function setQuestions(auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (prompts === null) {
+      delete vault.wraps.questions
+      vault.questions = []
+    } else {
+      const cleaned = prompts.map((p) => p.trim())
+      if (cleaned.length !== 3 || cleaned.some((p) => !p)) return { ok: false, error: 'Choose 3 questions.' }
+      if (new Set(cleaned).size !== 3) return { ok: false, error: 'Pick 3 different questions.' }
+      if (answers.length !== 3 || answers.some((x) => x.trim().length < 2)) {
+        return { ok: false, error: 'Each answer needs at least 2 characters.' }
+      }
+      vault.questions = cleaned
+      vault.wraps.questions = await wrapKey(normalizeAnswers(answers), dataKey!, true, 'questions')
     }
-    vault.questions = cleaned
-    vault.wraps.questions = wrapKey(normalizeAnswers(answers), dataKey!, true)
-  }
-  await persist()
-  emit()
-  return { ok: true }
+    logEvent('credential-changed', 'questions')
+    await persist()
+    emit()
+    return { ok: true }
+  })
 }
 
-export async function setOptions(opts: SecurityOptions): Promise<void> {
-  if (isLocked()) return
-  vault.options = { lockOnMinimize: !!opts.lockOnMinimize, idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0) }
-  await persist()
+export function setOptions(opts: SecurityOptions): Promise<void> {
+  return serial(async () => {
+    if (isLocked()) return
+    vault.options = { lockOnMinimize: !!opts.lockOnMinimize, idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0) }
+    await persist()
+    emit()
+  })
+}
+
+export function setPolicy(auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    const next: RetryPolicy = {
+      maxAttempts: Math.min(LIMIT_MAX, Math.max(0, Math.floor(Number(policy.maxAttempts) || 0))),
+      action: policy.action,
+      wipeScope: policy.wipeScope,
+      requireMasterForSettings: !!policy.requireMasterForSettings
+    }
+    if (next.action === 'master' && !vault.wraps.master && !vault.wraps.recovery) {
+      return { ok: false, error: 'Set a master password or create a recovery key first.' }
+    }
+    if (next.requireMasterForSettings && !vault.wraps.master) {
+      return { ok: false, error: 'Set a master password first.' }
+    }
+    const wipesSources = next.action === 'wipe' && next.wipeScope === 'everything'
+    const alreadyWiped = vault.policy.action === 'wipe' && vault.policy.wipeScope === 'everything'
+    if (wipesSources && !alreadyWiped && confirm !== 'DELETE') {
+      return { ok: false, error: 'Type DELETE to confirm erasing your original media.' }
+    }
+    vault.policy = next
+    vault.failures = 0
+    logEvent('policy-changed', undefined, 'retry')
+    await persist()
+    emit()
+    return { ok: true }
+  })
+}
+
+export interface AccessSettings {
+  passwordAfter: PasswordAfter
+  projectClose: ProjectClose
+  sections: Record<SectionName, boolean>
+}
+
+/** Password-after-lock, project auto-close and section locks (needs authentication). */
+export function setAccess(auth: string, next: AccessSettings): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    vault.access.passwordAfter = normalizePasswordAfter(next.passwordAfter)
+    vault.projectClose = normalizeProjectClose(next.projectClose)
+    vault.sections = { library: !!next.sections?.library, jobs: !!next.sections?.jobs }
+    for (const s of ['library', 'jobs'] as const) if (!vault.sections[s]) sectionOpen.delete(s)
+    logEvent('policy-changed', undefined, 'access')
+    await persist()
+    emit()
+    return { ok: true }
+  })
+}
+
+/** Optional decoy credentials: stored as check values only; they open nothing and are refused if they equal a real credential. */
+export function setDecoy(auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (secret === null) {
+      delete vault.decoy[which]
+    } else {
+      if (which === 'password' && vault.mode !== 'pin') return { ok: false, error: 'A separate decoy password is for PIN setups. Use the decoy PIN field instead.' }
+      const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(secret) : passwordProblem(secret, which === 'password' ? MASTER_MIN : undefined)
+      if (problem) return { ok: false, error: problem }
+      for (const m of ['primary', 'master'] as const) {
+        const w = vault.wraps[m]
+        const k = w ? await unwrapKey(secret, w, m) : null
+        if (k) {
+          k.fill(0)
+          return { ok: false, error: 'A decoy must be different from your real PIN and passwords.' }
+        }
+      }
+      const other = vault.decoy[which === 'primary' ? 'password' : 'primary']
+      if (other && (await checkVerifier(secret, which === 'primary' ? 'decoy-password' : 'decoy-primary', other))) {
+        return { ok: false, error: 'The two decoy credentials must differ.' }
+      }
+      vault.decoy[which] = await makeVerifier(secret, which === 'primary' ? 'decoy-primary' : 'decoy-password')
+    }
+    logEvent('policy-changed', undefined, 'decoy')
+    await persist()
+    emit()
+    return { ok: true }
+  })
+}
+
+// --- section locks -----------------------------------------------------------------------------------------------
+
+export const sectionLocked = (name: SectionName): boolean => hasLock() && !decoy && vault.sections[name] && !sectionOpen.has(name)
+
+/** Opens a locked section after a PIN/password check (counted, logged). */
+export function openSection(name: SectionName, auth: string): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (!vault.sections[name]) return { ok: true }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    sectionOpen.add(name)
+    logEvent('section-unlocked', undefined, name)
+    emit()
+    return { ok: true }
+  })
+}
+
+export function closeSection(name: SectionName): void {
+  sectionOpen.delete(name)
   emit()
 }
 
-export async function setPolicy(auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
-  if (!authorize(auth)) return denied()
-  const next: RetryPolicy = {
-    maxAttempts: Math.max(0, Math.floor(Number(policy.maxAttempts) || 0)),
-    action: policy.action,
-    wipeScope: policy.wipeScope,
-    requireMasterForSettings: !!policy.requireMasterForSettings
-  }
-  if (next.action === 'master' && !vault.wraps.master && !vault.wraps.recovery) {
-    return { ok: false, error: 'Set a master password or create a recovery key first.' }
-  }
-  if (next.requireMasterForSettings && !vault.wraps.master) {
-    return { ok: false, error: 'Set a master password first.' }
-  }
-  const wipesSources = next.action === 'wipe' && next.wipeScope === 'everything'
-  const alreadyWiped = vault.policy.action === 'wipe' && vault.policy.wipeScope === 'everything'
-  if (wipesSources && !alreadyWiped && confirm !== 'DELETE') {
-    return { ok: false, error: 'Type DELETE to confirm erasing your original media.' }
-  }
-  vault.policy = next
-  vault.failures = 0
-  await persist()
-  emit()
-  return { ok: true }
-}
+// --- encryption, wipe --------------------------------------------------------------------------------------------
 
-export async function setEncrypted(auth: string, on: boolean): Promise<SecurityResult> {
-  if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
-  if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
-  if (!authorize(auth)) return denied()
-  if (on === vault.encrypted) return { ok: true }
-  if (on) await hooks?.encryptAll(dataKey!)
-  else await hooks?.decryptAll(dataKey!)
-  vault.encrypted = on
-  await persist()
-  emit()
-  return { ok: true }
+export function setEncrypted(auth: string, on: boolean): Promise<SecurityResult> {
+  return serial(async () => {
+    if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
+    if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
+    const a = await authorize(auth)
+    if (!a.ok) return denied(a)
+    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (on === vault.encrypted) return { ok: true }
+    await withKeyCopy(dataKey!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
+    vault.encrypted = on
+    logEvent('policy-changed', undefined, 'encryption')
+    await persist()
+    emit()
+    return { ok: true }
+  })
 }
 
 /** Used by the wipe: removes every way to recover the data key. */
@@ -441,16 +1075,36 @@ export async function destroyVault(): Promise<void> {
   vault = emptyVault()
   legacy = null
   damaged = false
+  decoy = false
+  log = []
   await rm(backupPath(vaultFile()), { force: true })
   await rm(vaultFile(), { force: true })
   await rm(legacyFile(), { force: true })
+  await rm(preFile(), { force: true })
+  await rm(logFile(), { force: true })
+  await rm(pendingFile(), { force: true })
 }
 
 /** True when a PIN/password lock exists (what the Browser lock and other section locks are built on). */
 export const lockConfigured = (): boolean => hasLock()
 
-/**
- * Checks the current PIN/password (or master password) without changing anything: the same check settings changes
- * use. Section locks (Browser) call this to reopen; they have no secret of their own (D4 design §5).
- */
-export const verifyAuth = (auth: string): boolean => !locked && authorize(auth)
+/** Test aids: the raw vault object, waiting for queued writes, and a clean slate (a "restart" is reset + initSecurity). */
+export const __vaultForTests = (): VaultFile => vault
+export const __settled = (): Promise<unknown> => chain
+export function __resetForTests(): void {
+  if (idleTimer) clearInterval(idleTimer)
+  forgetKey()
+  vault = emptyVault()
+  legacy = null
+  hooks = null
+  locked = false
+  needsNewSecret = false
+  decoy = false
+  authFailures = 0
+  authBlockedUntil = 0
+  closeNow = false
+  sessionAlert = null
+  sectionOpen.clear()
+  log = []
+  damaged = false
+}

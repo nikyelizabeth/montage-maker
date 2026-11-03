@@ -60,6 +60,11 @@ test('only configured sign-in methods are offered, primary first', () => {
   assert.deepEqual(signInMethods({ ...base, mode: 'off' }), [])
 })
 
+test('a due password rule takes the PIN away', () => {
+  assert.deepEqual(signInMethods({ ...base, hasMaster: true, hasRecoveryKey: true, passwordRequired: true }), ['master', 'recovery'])
+  assert.deepEqual(signInMethods({ ...base, mode: 'password', hasMaster: true, passwordRequired: true }), ['password', 'master'])
+})
+
 test('after a lockout only the master password and recovery key are offered', () => {
   const all = { ...base, hasMaster: true, hasRecoveryKey: true, questions: ['a', 'b', 'c'] }
   assert.deepEqual(signInMethods({ ...all, lockedOut: true }), ['master', 'recovery'])

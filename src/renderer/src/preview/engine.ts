@@ -418,6 +418,29 @@ export class PreviewEngine {
     })
   }
 
+  /**
+   * Runs `take` on the canvas showing the frame at the playhead drawn at the project's full output size
+   * (the same compositor path at 1x, every panel and layer exact), then puts the preview back: scale,
+   * playhead and playing state. `take` must read the canvas synchronously (toBlob, drawImage); the scale
+   * goes back as soon as it returns, so the larger frame is never shown. Null if the frame doesn't settle.
+   */
+  async withFullFrame<T>(take: (canvas: HTMLCanvasElement) => T): Promise<T | null> {
+    if (!this.project) return null
+    const wasPlaying = this.wantPlaying
+    const keep = this.scale
+    const t = this.clock.now()
+    if (wasPlaying) this.pause()
+    if (keep !== 1) this.setScale(1)
+    this.seek(t)
+    const ok = await this.settled()
+    let out: T | null = null
+    if (ok) out = take(this.canvas)
+    if (keep !== 1) this.setScale(keep)
+    this.seek(t)
+    if (wasPlaying) void this.play()
+    return out
+  }
+
   diagnostics(): {
     videoElements: number
     backgroundVideos: number

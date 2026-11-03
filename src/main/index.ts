@@ -1,19 +1,40 @@
 import {
+  arm,
+  backgroundState,
+  confirmLock,
+  handleClose,
+  hideApp,
+  initBackground,
+  initPower,
+  interruptCountdown,
+  isHidden,
+  jobsChanged,
+  markQuitting,
+  refreshTray,
+  restoreApp
+} from './background'
+import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
+import {
   app,
   BrowserWindow,
   dialog,
   powerMonitor,
   protocol,
+  safeStorage,
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import type { JobSummary } from '../shared/jobs'
+import { DECOY_REPLIES } from './decoy'
+import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
+import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -99,6 +120,8 @@ import {
   exportTargets,
   holdQueue,
   initJobs,
+  protectedJobsActive,
+  setLockedQueue,
   jobOutputs,
   onJobDone,
   renderOutputs,
@@ -180,13 +203,28 @@ import {
   releasePlayback,
   setPlaybackActive,
   setPrepPolicy,
+  setIndexing,
+  resetAnalysis,
   stopPreparation
 } from './library/prepare'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
+  ackCloseProject,
+  clearSecurityLog,
+  closeSection,
+  dismissAlert,
   getDataKey,
+  getSecurityLog,
   getSecurityState,
+  inDecoy,
   initSecurity,
+  logSecurityEvent,
+  markExit,
+  openSection,
+  sectionLocked,
+  setAccess,
+  setDecoy,
+  unlockSettings,
   isEncrypted,
   isLocked,
   lastActivityAt,
@@ -205,11 +243,12 @@ import {
   unlock,
   verifyAuth
 } from './security'
+import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
-import { draftFrom, normalizeSetup } from '../shared/setup'
+import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
@@ -251,6 +290,7 @@ import {
   type OpenedProject,
   type Project,
   type RetryPolicy,
+  type SectionName,
   type SecurityOptions,
   type SessionData,
   type StorageInfo,
@@ -261,6 +301,14 @@ import {
 // Each build channel has its own data folder; tests can point at a throwaway one instead.
 app.setName(APP_TITLE)
 app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
+setDataDir(app.getPath('userData'))
+configureAudit(app.getPath('userData'))
+setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
+// Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
+if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
+  const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
+  setClock(() => Date.now() + off)
+}
 if (process.platform === 'win32') app.setAppUserModelId(CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev')
 // A second window of the same channel would write the same jobs and settings; it hands its project to the first instead.
 const firstInstance = process.env['MONTAGE_USER_DATA'] ? true : app.requestSingleInstanceLock()
@@ -271,7 +319,8 @@ app.on('second-instance', (_e, argv) => {
     pendingProjectArg = file
     void sendPendingProject()
   }
-  if (win) {
+  if (isHidden()) restoreApp()
+  else if (win) {
     if (win.isMinimized()) win.restore()
     win.focus()
   }
@@ -282,6 +331,8 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+// Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
+let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
   onChange: (view) => {
     if (!isLocked()) broadcast('updates:changed', view)
@@ -299,13 +350,14 @@ let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWi
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
-const prepPause = (): 'locked' | 'job' | null => (isLocked() ? 'locked' : jobsRunning() ? 'job' : null)
+const prepPause = (): 'locked' | 'job' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : null)
 
 async function ensureSettings(): Promise<AppSettings | null> {
   if (!settings) {
     settings = await loadSettings()
     if (settings) {
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause })
+      bgSettings = normalizeBackground(settings.background, isEncrypted())
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: settings.indexing })
       if (!isLocked()) kickPreparation()
     }
   }
@@ -420,6 +472,7 @@ function createWindow(): void {
   })
   // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
   // keys or the process alive after it.
+  win.on('close', (e) => handleClose(e))
   win.on('close', () => void saveLayout())
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
@@ -440,12 +493,46 @@ type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
   guardedHandle(channel, (e, ...args) => {
+    if (inDecoy()) {
+      if (channel === 'settings:get') return { ...defaultSettings(), setup: { ...initialSetup('existing'), status: 'done' as const } }
+      const reply = DECOY_REPLIES[channel]
+      if (reply) return reply(args)
+    }
     if (!allowWhenLocked && isLocked()) throw new Error('Montage Maker is locked.')
+    // A locked section (Security settings) hides its contents until it is opened with the PIN or password.
+    if (channel.startsWith('library:') && sectionLocked('library')) {
+      if (channel === 'library:snapshot') return null
+      throw new Error('The Library is locked. Enter your PIN or password to open it.')
+    }
+    if (JOBS_HIDDEN.has(channel) && sectionLocked('jobs')) throw new Error('Jobs are locked. Enter your PIN or password to open them.')
     return fn(e, ...args)
   })
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** Job details that stay out of reach while the Jobs section is locked. */
+const JOBS_HIDDEN = new Set(['jobs:outputs', 'jobs:problems', 'jobs:deletePlan', 'jobs:deleteOutputs', 'jobs:archive', 'jobs:archiveAllFinished', 'jobs:clearArchive', 'jobs:changeOutputDir'])
+/** A job with no names, paths or messages: progress and controls only. */
+const neutralJob = (j: JobSummary): JobSummary => ({
+  id: j.id,
+  type: j.type,
+  title: 'Locked job',
+  status: j.status,
+  createdAt: j.createdAt,
+  startedAt: j.startedAt,
+  finishedAt: j.finishedAt,
+  error: j.error ? 'Failed' : undefined,
+  interrupted: j.interrupted,
+  total: j.total,
+  done: j.done,
+  failed: j.failed,
+  skipped: j.skipped,
+  running: j.running,
+  eta: j.eta,
+  outputs: [],
+  lockPaused: j.lockPaused
+})
 
 /** A Library destination as sent by the window (null: not added to the Library). */
 function outputChoice(v: unknown): LibraryOutputChoice | null {
@@ -497,6 +584,8 @@ function registerIpc(): void {
     const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
+    next.background = normalizeBackground(incoming.background, isEncrypted())
+    bgSettings = next.background
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
@@ -576,7 +665,22 @@ function registerIpc(): void {
   handle('profile:set', (_e, patch: unknown) => setProfile(patch))
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
-  handle('security:lock', () => lock(), true)
+  handle(
+    'security:lock',
+    async () => {
+      if (await confirmLock()) lock()
+    },
+    true
+  )
+  // D11 background work: state, hide to the tray (optionally locking), and the one-time "when everything finishes" choice.
+  handle('bg:state', () => ({ ...backgroundState(), tray: true }))
+  handle('bg:hide', async (_e, alsoLock: unknown) => {
+    if (alsoLock === true && lockConfigured() && !(await confirmLock())) return { ok: false, reason: 'Locking was cancelled.' }
+    const r = hideApp()
+    if (r.ok && alsoLock === true) lock()
+    return r
+  })
+  handle('bg:arm', (_e, action: unknown) => arm(action === 'quit' || action === 'sleep' ? action : 'nothing'))
   handle('security:activity', () => noteActivity(), true)
   handle('security:loadRecoveryKeyFile', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -619,6 +723,17 @@ function registerIpc(): void {
   handle('security:setPolicy', (_e, auth: string, policy: RetryPolicy, confirm: string) =>
     setPolicy(str(auth), policy, str(confirm))
   )
+  handle('security:unlockSettings', (_e, auth: string) => unlockSettings(str(auth)))
+  handle('security:setAccess', (_e, auth: string, next: AccessSettings) => setAccess(str(auth), next))
+  handle('security:setDecoy', (_e, auth: string, which: 'primary' | 'password', secret: string | null) =>
+    setDecoy(str(auth), which === 'password' ? 'password' : 'primary', secret === null ? null : str(secret))
+  )
+  handle('security:openSection', (_e, name: SectionName, auth: string) => openSection(name === 'jobs' ? 'jobs' : 'library', str(auth)))
+  handle('security:closeSection', (_e, name: SectionName) => closeSection(name === 'jobs' ? 'jobs' : 'library'))
+  handle('security:log', (_e, auth: string) => getSecurityLog(str(auth)))
+  handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
+  handle('security:dismissAlert', () => dismissAlert())
+  handle('security:ackClose', () => ackCloseProject())
   handle('security:setEncrypted', (_e, auth: string, on: boolean) => setEncrypted(str(auth), !!on))
 
   handle('fonts:pick', async () => {
@@ -759,6 +874,8 @@ function registerIpc(): void {
     libraryDirChanged()
     return res.filePaths[0]
   })
+  handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
+  handle('ops:auditList', () => auditList())
   handle('library:op', async (_e, op: LibraryOp) => {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
@@ -786,6 +903,16 @@ function registerIpc(): void {
     }
     await setPrepPolicy(p)
   })
+  handle('library:setIndexing', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      current.indexing = !!on
+      await saveSettings(current)
+    }
+    setIndexing(!!on)
+  })
+  handle('library:analyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:clearAnalysis', () => resetAnalysis())
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
@@ -1280,7 +1407,7 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
-  handle('jobs:list', () => listJobs())
+  handle('jobs:list', () => (sectionLocked('jobs') ? listJobs().map(neutralJob) : listJobs()))
   handle('jobs:problems', (_e, id: string) => jobProblems(str(id)))
   handle('jobs:outputs', (_e, id: string) => jobOutputs(str(id)))
   handle('jobs:pause', (_e, id: string) => pauseJob(str(id)))
@@ -1347,6 +1474,8 @@ app.whenReady().then(async () => {
     // The key is still held here: every view window goes first, without waiting for any of them.
     // Saved Browser passwords are sealed with the lock's key; resealed with Windows protection only before it is destroyed.
     beforeLockRemoved: unbindStore,
+    // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
+    onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
@@ -1355,7 +1484,9 @@ app.whenReady().then(async () => {
     },
     onChange: (state) => {
       broadcast('security:changed', state)
-      if (state.locked) {
+      refreshTray()
+      if (state.locked) interruptCountdown()
+      if (state.locked || inDecoy()) {
         settings = null
         sampling?.abort()
         for (const s of scans.values()) s.abort()
@@ -1363,6 +1494,7 @@ app.whenReady().then(async () => {
         forgetPerfHistory()
         closeTextWorker()
         stopPreparation()
+        forgetAudit()
         releasePlayback()
         dropWanted()
         forgetPathHashes()
@@ -1382,7 +1514,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: s?.indexing })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
@@ -1423,7 +1555,8 @@ app.whenReady().then(async () => {
   })
   await initJobs(
     (summaries) => {
-      if (!isLocked()) broadcast('jobs:changed', summaries)
+      jobsChanged(summaries)
+      if (!isLocked()) broadcast('jobs:changed', sectionLocked('jobs') ? summaries.map(neutralJob) : summaries)
     },
     () => settings?.taskConcurrency ?? 2
   )
@@ -1436,7 +1569,7 @@ app.whenReady().then(async () => {
   // Locking the computer or sleeping always locks the app when a lock is set, and protected folders
   // unless their auto-lock setting says otherwise.
   const sleeping = (): void => {
-    lock()
+    lock('sleep-lock')
     void lockForSleep()
   }
   powerMonitor.on('lock-screen', sleeping)
@@ -1458,6 +1591,7 @@ app.whenReady().then(async () => {
   // Moves into the unencrypted index that an interruption left half done.
   void finishMoves().catch(() => {})
   protocol.handle('media', async (req) => {
+    if (inDecoy()) return new Response(null, { status: 403 })
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {
       if (isLocked()) return new Response(null, { status: 403 })
@@ -1481,12 +1615,30 @@ app.whenReady().then(async () => {
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
   })
-  onSessionEnd(() => void shutDown())
+  setLockedQueue(() => bgSettings.queueWhileLocked === 'continue')
+  initPower()
+  initBackground({
+    editor: () => win,
+    settings: () => bgSettings,
+    jobs: listJobs,
+    isLocked,
+    inDecoy,
+    sectionLocked: () => sectionLocked('jobs'),
+    lockConfigured,
+    lock: () => lock(),
+    protectedActive: protectedJobsActive,
+    quit: () => app.quit()
+  })
+  onSessionEnd(() => {
+    markQuitting()
+    void shutDown()
+  })
   // A closed or crashed window can't leave playback on or keep background work wanted.
   onWindowGone((id) => {
     releasePlayback(id)
     dropWanted(id)
   })
+  setDecoyGate(inDecoy)
   registerIpc()
   registerReplicaRelay()
   initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
@@ -1518,8 +1670,10 @@ app.whenReady().then(async () => {
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(): Promise<void> {
+  markQuitting()
   shutdown ??= (async () => {
     void saveLayout() // reads the open windows before closeViews() destroys them
+    markExit()
     closeViews()
     await shutBrowser().catch(() => {})
     keyring.lockAll()

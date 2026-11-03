@@ -3,11 +3,12 @@
 
 import { createHash } from 'node:crypto'
 import { lookKey, type FilterStep } from '../shared/montage/effects'
-import { FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
+import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
+import type { HdrSettings } from '../shared/color'
 import { BLACK, clipFit, framedGraph, type Fx, type Look, type SlicePad } from './graphs'
-import { needsConversion, segmentKeyPart, shrinkForTonemap, toSdr, type ColorInfo } from './hdr'
+import { graphicsToOutput, HDR_PIX, needsConversion, segmentKeyPart, shrinkForTonemap, toOutput, toSdr, type ColorInfo } from './hdr'
 
 export const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',hflip,vflip' }
 
@@ -100,8 +101,8 @@ export function sdrPrefix(clip: Clip, look: Look, color: ColorInfo | undefined):
  * filtered to exactly the panel, then mirrored for a flipped clip.
  * `pre` goes first (before the crop): what the dynamic filters need to count output frames.
  */
-export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false): string {
-  const framed = framedGraph(clip, look, fx, original, unpadded).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
+export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false, hdr?: HdrSettings | null): string {
+  const framed = framedGraph(clip, look, fx, original, unpadded, hdr).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
   return `${framed}${FLIPS[clip.flip ?? 'none']}`
 }
 
@@ -109,11 +110,39 @@ export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pr
 export const rangeFilters = (seg: { skip: number; lead: number }): string =>
   (seg.skip ? `,trim=start_frame=${seg.skip},setpts=PTS-STARTPTS` : '') + (seg.lead ? `,tpad=start=${seg.lead}:start_mode=clone` : '')
 
-/** A moving-media segment's whole picture chain (ends in `format=yuv420p`, before any show-through composing). */
+/**
+ * HDR export: whether an HDR clip's segment runs natively in the output signal (10-bit from the first filter to the
+ * file). It does when the clip has no look (the audited 8-bit effects can't run on 10-bit pictures without a hidden
+ * conversion) and its bars are black or blurred; otherwise the clip is tone-mapped to SDR like today, framed and
+ * filtered there, and converted to the output signal at the end of the segment ("SDR-limited"). SDR clips always take
+ * the second route (plan §7.8).
+ */
+export function hdrNative(
+  clip: Clip,
+  look: Look,
+  color: ColorInfo | undefined,
+  hdr: HdrSettings | null | undefined,
+  padded = false
+): boolean {
+  if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return false
+  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16)) return false
+  const coloredBars = clipFit(clip, look) === 'contain' && look.letterbox !== 'blur' && !padded && look.background !== BLACK
+  return !coloredBars
+}
+
+/** Why an HDR clip is limited to SDR in an HDR export (for the export dialog), or null. */
+export function hdrLimit(clip: Clip, look: Look, color: ColorInfo | undefined, hdr: HdrSettings | null | undefined): string | null {
+  if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return null
+  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16)) return 'effects'
+  return hdrNative(clip, look, color, hdr) ? null : 'coloured bars'
+}
+
+/** A moving-media segment's whole picture chain (ends in `format=yuv420p`, or the 10-bit output signal for HDR export, before any show-through composing). */
 export function segmentPicture(
   seg: { clip: Clip; look: Look; play: number; skip: number; lead: number; pad?: SlicePad; color?: ColorInfo },
   fps: number,
-  fx: Fx
+  fx: Fx,
+  hdr?: HdrSettings | null
 ): string {
   const { clip, look } = seg
   const item = clip.item!
@@ -121,6 +150,19 @@ export function segmentPicture(
   const d = clip.dynamic
   // Flashing filters count output frames from the clip's first one: the frame rate is set first, and a still repeats.
   const dyn = d ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${fps}*TB),` : `fps=${fps},`) : ''
+  if (hdr) {
+    const native = hdrNative(clip, look, seg.color, hdr, !!seg.pad)
+    const tail = `setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)}`
+    if (native) {
+      // The clip's own HDR frames: converted to the output's curve only when it differs, then framed in 10-bit.
+      const convert = toOutput(seg.color!, hdr)
+      const shrink = convert === `format=${HDR_PIX}` || clip.crop ? '' : shrinkForTonemap(look.cw, look.ch)
+      return `${frameGraph(clip, look, fx, true, `${shrink}${convert},`, !!seg.pad, hdr)},${tail},format=${HDR_PIX}`
+    }
+    // SDR route: exactly today's 8-bit chain, then one conversion into the output signal.
+    const pre8 = `${sdrPrefix(clip, look, seg.color)}${dyn}`
+    return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre8, !!seg.pad)},${tail},format=yuv420p,${graphicsToOutput(hdr)}`
+  }
   const pre = `${sdrPrefix(clip, look, seg.color)}${dyn}`
   // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
   return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p`

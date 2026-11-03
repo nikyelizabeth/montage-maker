@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
@@ -7,23 +8,29 @@ interface Props {
   /** Only these tabs (setup leaves out retry limits and erasing). */
   tabs?: Tab[]
   note?: string
+  /** The tab to show first (e.g. Activity from the failed-attempts message). */
+  initialTab?: Tab
 }
 
-export type Tab = 'lock' | 'recovery' | 'protection' | 'encryption'
+export type Tab = 'overview' | 'lock' | 'access' | 'recovery' | 'protection' | 'encryption' | 'decoy' | 'activity'
 type Message = { ok: boolean; text: string } | null
 
 const TAB_LABELS: Record<Tab, string> = {
+  overview: 'Overview',
   lock: 'Lock',
+  access: 'Access',
   recovery: 'Recovery',
   protection: 'Protection',
-  encryption: 'Encryption'
+  encryption: 'Encryption',
+  decoy: 'Decoy',
+  activity: 'Activity'
 }
 const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
-const ATTEMPT_CHOICES = [0, 3, 5, 10, 20]
-const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: '4-digit PIN', password: 'Password' }
+const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
+const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
 const ACTION_LABELS: Record<RetryAction, string> = {
   wait: 'Make me wait longer after each wrong try',
-  master: 'Lock permanently until the master password or recovery key is used',
+  master: 'Switch the PIN/password off until the master password or recovery key is used',
   wipe: 'Erase data'
 }
 const SCOPE_LABELS: Record<WipeScope, string> = {
@@ -43,6 +50,10 @@ const PRESET_QUESTIONS = [
 ]
 const CUSTOM = '__custom__'
 const TAB_TIPS: Record<Tab, string> = {
+  overview: 'A summary of how the app is protected, with suggestions',
+  access: 'When the password is asked for again, closing the open project when the app locks, and locking the Library or Jobs',
+  decoy: 'A decoy PIN or password that opens a blank workspace instead of your real work',
+  activity: 'Failed sign-ins and other security events, stored encrypted',
   lock: 'Choose a PIN or password for the app lock, and when the app locks itself',
   recovery: 'Recovery key, master password and security questions for when you forget the PIN or password',
   protection: 'What happens after too many wrong PIN or password attempts',
@@ -50,8 +61,8 @@ const TAB_TIPS: Record<Tab, string> = {
 }
 const MODE_TIPS: Record<LockMode, string> = {
   off: 'No PIN or password. Saving this also removes recovery options, retry limits and app-file encryption',
-  pin: 'Unlock with a 4-digit number. Quick, but easier to guess than a password',
-  password: 'Unlock with a password of at least 4 characters'
+  pin: 'Unlock with a 4 to 8 digit number. Quick, but easier to guess than a password',
+  password: 'Unlock with a password of at least 8 characters'
 }
 const ACTION_TIPS: Record<RetryAction, string> = {
   wait: 'Each further wrong try adds a longer wait before the next is allowed. Nothing is deleted',
@@ -59,8 +70,12 @@ const ACTION_TIPS: Record<RetryAction, string> = {
   wipe: 'Deletes the chosen data after the limit. Normal deletion, not secure erasure, and it cannot be undone'
 }
 
-export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note }: Props): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('lock')
+export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note, initialTab }: Props): React.JSX.Element {
+  const [tab, setTab] = useState<Tab>(initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('overview') && state.mode !== 'off' ? 'overview' : 'lock')
+  // Opening the page asks for the PIN or password first (not in setup, which only offers a few tabs).
+  const gated = tabs.includes('overview')
+  const [open, setOpen] = useState(false)
+  const [gateError, setGateError] = useState<string | null>(null)
   const [auth, setAuth] = useState('')
   const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
@@ -74,6 +89,14 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   }
 
   const ctx: TabProps = { state, auth, run, setMessage, setTab, clearAuth: () => setAuth('') }
+  const unlockPage = async (): Promise<void> => {
+    const res = await window.api.security.unlockSettings(auth)
+    if (res.ok) {
+      setOpen(true)
+      setGateError(null)
+    } else setGateError(res.error ?? 'That is not right.')
+  }
+  const locked = gated && hasLock && !open
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -96,7 +119,35 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
           ))}
         </div>
 
-        {hasLock && (
+        {locked && (
+          <form
+            className="security-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void unlockPage()
+            }}
+          >
+            <p className="muted">Unlock security settings. Enter your {masterOnly ? 'master password' : `${state.mode === 'pin' ? 'PIN' : 'password'} or master password`} to view or change them.</p>
+            <input
+              type="password"
+              autoFocus
+              value={auth}
+              aria-label="PIN or password"
+              onChange={(e) => setAuth(e.target.value)}
+              title="Wrong tries here are counted and slow down; they never erase anything"
+            />
+            <button type="submit" className="primary" disabled={!auth}>
+              Unlock settings
+            </button>
+            {gateError && <div className="lock-error">{gateError}</div>}
+          </form>
+        )}
+        {gated && hasLock && open && (
+          <p className="note" data-security-unlocked="true">
+            Security settings unlocked. <button className="link" onClick={() => { setOpen(false); setAuth('') }}>Lock settings</button>
+          </p>
+        )}
+        {!gated && hasLock && (
           <label className="field auth-field">
             <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
             <input
@@ -113,10 +164,14 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
           </label>
         )}
 
-        {!hasLock && tab !== 'lock' ? (
+        {locked ? null : !hasLock && tab !== 'lock' ? (
           <p className="hint">Set a PIN or password on the Lock tab first.</p>
         ) : (
           <>
+            {tab === 'overview' && <OverviewTab {...ctx} />}
+            {tab === 'access' && <AccessTab {...ctx} />}
+            {tab === 'decoy' && <DecoyTab {...ctx} />}
+            {tab === 'activity' && <ActivityTab {...ctx} />}
             {tab === 'lock' && <LockTab {...ctx} />}
             {tab === 'recovery' && <RecoveryTab {...ctx} />}
             {tab === 'protection' && <ProtectionTab {...ctx} />}
@@ -134,7 +189,7 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   )
 }
 
-interface TabProps {
+export interface TabProps {
   state: SecurityState
   auth: string
   run: (fn: () => Promise<SecurityResult>, success: string) => Promise<SecurityResult>
@@ -149,7 +204,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const [confirm, setConfirm] = useState('')
   const hasLock = state.mode !== 'off'
   const isPin = mode === 'pin'
-  const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 4)
+  const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
 
   const save = async (): Promise<void> => {
     if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
@@ -202,8 +257,8 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
               <input
                 type="password"
                 inputMode={isPin ? 'numeric' : undefined}
-                placeholder={isPin ? '4 digits' : 'at least 4 characters'}
-                title={isPin ? 'Exactly 4 digits; anything else typed is ignored' : 'At least 4 characters'}
+                placeholder={isPin ? '4-8 digits (6 recommended)' : 'at least 8 characters'}
+                title={isPin ? '4 to 8 digits; no repeats like 1111, no runs like 1234. Anything else typed is ignored' : 'At least 8 characters'}
                 value={secret}
                 onChange={(e) => setSecret(isPin ? pinInput(e.target.value) : e.target.value)}
               />

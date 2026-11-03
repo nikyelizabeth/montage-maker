@@ -3,6 +3,8 @@ import { dissolveExpr, fadeInExpr, fadeOutExpr, type Join } from '../shared/mont
 import { isShaped } from '../shared/montage/txmath'
 import type { Clip, Lane } from '../shared/timeline'
 import type { FitMode, Letterbox } from '../shared/types'
+import type { HdrSettings } from '../shared/color'
+import { graphicsToOutput, HDR_PIX } from './hdr'
 import { shapedGraph } from './txgraph'
 
 /**
@@ -60,15 +62,17 @@ export type Fx = (w: number, h: number) => string
  * their old graphs, so their cached segments stay valid.
  */
 /** `unpadded`: contain fit with coloured bars stops at the fitted picture (the caller lays it on its own background). */
-export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, unpadded = false): string {
+export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, unpadded = false, hdr?: HdrSettings | null): string {
+  // HDR export, an HDR clip that runs natively (no looks, black bars): every picture stays 10-bit in the output signal.
+  const pf = hdr ? HDR_PIX : 'yuv420p'
   const { cw, ch } = look
   const fit = clipFit(clip, look)
   if (fit === 'cover') {
     const centred = look.focusX === 0.5 && look.focusY === 0.5
     const crop = centred
       ? `crop=${cw}:${ch}`
-      : `format=yuv420p,crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
-    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=yuv420p${fx(cw, ch)}`
+      : `format=${pf},crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
+    return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=${pf}${fx(cw, ch)}`
   }
   const fitted = `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
   const size = clip.item ? croppedSize(clip.item.width, clip.item.height, clip.crop) : { w: cw, h: ch }
@@ -79,17 +83,17 @@ export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, u
     // Chroma planes are half size, so half the radius blurs colour as far as brightness.
     const blur = `boxblur=${r}:2:${Math.floor(r / 2)}:2`
     const cover = `scale=${cw}:${ch}:force_original_aspect_ratio=increase,crop=${cw}:${ch}`
-    const overlay = `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2',format=yuv420p`
+    const overlay = `[bg][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2'${hdr ? ':format=yuv420p10' : ''},format=${pf}`
     // A still is a single frame, which overlay emits without a duration and fps then drops; one cloned frame keeps it.
     if (original) {
-      return `[0:v]format=yuv420p${fx(cw, ch)},tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover},${blur},setsar=1[bg];[b]${fitted},setsar=1[fg];${overlay}`
+      return `[0:v]format=${pf}${fx(cw, ch)},tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover},${blur},setsar=1[bg];[b]${fitted},setsar=1[fg];${overlay}`
     }
     // The blurred bars are the picture's own, so they get its filters too.
-    return `[0:v]format=yuv420p,tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover}${fx(cw, ch)},${blur},setsar=1[bg];[b]${fitted}${fx(fw, fh)},setsar=1[fg];${overlay}`
+    return `[0:v]format=${pf},tpad=stop=1:stop_mode=clone,split[a][b];[a]${cover}${fx(cw, ch)},${blur},setsar=1[bg];[b]${fitted}${fx(fw, fh)},setsar=1[fg];${overlay}`
   }
   // Filters run before padding so letterbox bars keep their colour (e.g. under invert).
-  if (unpadded) return `[0:v]${fitted},format=yuv420p${fx(fw, fh)}`
-  return `[0:v]${fitted},format=yuv420p${fx(fw, fh)},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
+  if (unpadded) return `[0:v]${fitted},format=${pf}${fx(fw, fh)}`
+  return `[0:v]${fitted},format=${pf}${fx(fw, fh)},pad=${cw}:${ch}:(ow-iw)/2:(oh-ih)/2:color=${ffColor(look.background)}`
 }
 
 /**
@@ -135,8 +139,8 @@ export function sliceGraph(p: SlicePad, input: number, cw: number, ch: number, c
 }
 
 /** A fitted picture (`picture`: a chain from `[0:v]`, unlabelled) centred on its slice, as `pad` would centre it. */
-export function onSliceGraph(picture: string, slice: string, fps: number): string {
-  return `${picture},${grid(fps)}[fg];${slice}[bs];[bs][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2':eof_action=repeat,format=yuv420p[v]`
+export function onSliceGraph(picture: string, slice: string, fps: number, hdr?: HdrSettings | null): string {
+  return `${picture},${grid(fps)}[fg];${slice}[bs];[bs][fg]overlay=x='floor((W-w)/4)*2':y='floor((H-h)/4)*2':eof_action=repeat${hdr ? ':format=yuv420p10' : ''},format=${hdr ? HDR_PIX : 'yuv420p'}[v]`
 }
 
 /**
@@ -144,15 +148,17 @@ export function onSliceGraph(picture: string, slice: string, fps: number): strin
  * weights the preview uses: a dissolve blends them; a fade veils the outgoing one with the colour,
  * then unveils the incoming one.
  */
-export function joinGraph(j: Join, cw: number, ch: number, fps: number): string {
+export function joinGraph(j: Join, cw: number, ch: number, fps: number, hdr?: HdrSettings | null): string {
   const n = j.before + j.after
-  if (isShaped(j.kind)) return shapedGraph(j, cw, ch).graph
-  if (j.kind === 'dissolve') return `[0:v]setsar=1[a];[1:v]setsar=1[b];[a][b]blend=all_expr='${dissolveExpr(n)}',format=yuv420p[v]`
-  const color = `color=c=${ffColor(j.color)}:s=${cw}x${ch}:r=${fps},format=yuv420p,setsar=1`
+  // HDR export: the handles are in the output signal, so the colour a fade goes through is converted from SDR.
+  const pf = hdr ? HDR_PIX : 'yuv420p'
+  if (isShaped(j.kind)) return shapedGraph(j, cw, ch, '[2:v]', hdr).graph
+  if (j.kind === 'dissolve') return `[0:v]setsar=1[a];[1:v]setsar=1[b];[a][b]blend=all_expr='${dissolveExpr(n)}',format=${pf}[v]`
+  const color = `color=c=${ffColor(j.color)}:s=${cw}x${ch}:r=${fps},format=yuv420p${hdr ? `,${graphicsToOutput(hdr)}` : ''},setsar=1`
   return (
     `${color},trim=end_frame=${j.before},setpts=PTS-STARTPTS[ca];${color},trim=end_frame=${j.after},setpts=PTS-STARTPTS[cb];` +
     `[0:v]setsar=1,trim=end_frame=${j.before},setpts=PTS-STARTPTS[a];[a][ca]blend=all_expr='${fadeOutExpr(j.before)}'[x];` +
     `[1:v]setsar=1,trim=start_frame=${j.before},setpts=PTS-STARTPTS[b];[b][cb]blend=all_expr='${fadeInExpr(j.after)}'[y];` +
-    `[x][y]concat=n=2:v=1:a=0,format=yuv420p[v]`
+    `[x][y]concat=n=2:v=1:a=0,format=${pf}[v]`
   )
 }

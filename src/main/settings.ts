@@ -12,6 +12,7 @@ import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
 import { DEFAULT_AUTO_LOCK } from '../shared/library'
 import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
+import { normalizeBackground } from '../shared/background'
 import { cleanTooltips } from '../shared/help'
 import {
   DEFAULT_LIBRARY_PREFS,
@@ -155,10 +156,12 @@ export async function loadSettings(): Promise<AppSettings | null> {
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
+    indexing: typeof saved.indexing === 'boolean' ? saved.indexing : undefined,
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
     protectNewProjects: saved.protectNewProjects === true ? true : undefined,
-    exportCollision: saved.exportCollision === 'replace' ? 'replace' : undefined
+    exportCollision: saved.exportCollision === 'replace' ? 'replace' : undefined,
+    background: normalizeBackground(saved.background, isEncrypted())
   }
   settings.setup = normalizeSetup(saved.setup, draftFrom(settings, DEFAULT_AUTO_LOCK))
   setPerformance(settings.performance)

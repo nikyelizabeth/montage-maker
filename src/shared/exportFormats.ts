@@ -1,4 +1,5 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
+import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
 import type { EffectScopes } from './montage/effects'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
@@ -47,6 +48,28 @@ export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exp
 
 /** The export's audio encoding: the chosen settings when the format's container can hold them, else the format's default. */
 export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>): AudioQuality => cleanAudio(formatOf(s).container, s.audioQuality)
+
+// ---------- HDR ----------
+
+/** The HDR setting of an export (null: SDR). Unset, off and malformed values all read as SDR. */
+export const hdrOf = (s: Pick<RenderSettings, 'hdr'>): HdrSettings | null => cleanHdr(s.hdr)
+
+/**
+ * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and ProRes (HLG, PQ) work;
+ * AV1 only as HLG (its only encoder here is NVENC, which writes no HDR10 metadata); H.264 and VP9 are 8-bit here.
+ */
+export function hdrRefusal(f: ExportFormat, h: HdrSettings): string | null {
+  switch (f.video) {
+    case 'h264':
+      return "H.264 can't carry HDR here. Choose HEVC, AV1 or ProRes."
+    case 'vp9':
+      return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or ProRes."
+    case 'av1':
+      return h.transfer === 'pq' ? 'AV1 on the graphics card can only make HLG HDR (it writes no HDR10 data). Choose HLG, HEVC or ProRes.' : null
+    default:
+      return null
+  }
+}
 
 /** Which encoders can make each video codec. AV1 has no CPU encoder here (too slow to offer). */
 export function codecEncoders(video: VideoCodecId): EncoderKind[] {

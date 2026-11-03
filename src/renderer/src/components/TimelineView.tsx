@@ -23,6 +23,8 @@ import { useActivePreview, usePreviewState } from '../preview/active'
 import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
+import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
+import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
@@ -297,6 +299,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
   const [hiddenRows, setHiddenRows] = useState<ReadonlySet<number>>(() => new Set())
   const [rowStep, setRowStep] = useState(0)
+  /** Collapsed scenes (spec 30): view state per project, outside the project and undo. Time axis unchanged. */
+  const filePath = store.useProjectState().filePath
+  const collapsedIds = useCollapsed(filePath)
+  const spans = useMemo(() => collapsedSpans(a.scenes, liveIds(a.scenes, collapsedIds)), [a.scenes, collapsedIds])
+  const spansRef = useRef(spans)
+  spansRef.current = spans
+  const setSceneCollapsed = (ids: string[], collapse: boolean): void => {
+    toggleCollapsed(filePath, ids, collapse)
+    requestDraw()
+  }
   const [rowsOpen, setRowsOpen] = useState(false)
   const [jumpQ, setJumpQ] = useState('')
   const [jumpFound, setJumpFound] = useState<{ q: string; matches: number[]; at: number } | null>(null)
@@ -579,6 +591,40 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.stroke()
     }
     c.globalAlpha = 1
+    // Collapsed scenes: a header over the rows in place of the clips (only those in view are drawn).
+    if (spans.length) {
+      const sp = spans
+      let lo = 0
+      let hi = sp.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if (sp[mid].to <= t0) lo = mid + 1
+        else hi = mid
+      }
+      const bodyH = Math.min(rowsBottom, rowsTop + shownRows.length * rowH - g.sy) - rowsTop
+      for (let i = lo; i < sp.length && sp[i].from < t1; i++) {
+        const x0 = X(sp[i].from)
+        const w = Math.max(2, (sp[i].to - sp[i].from) * pps - 1)
+        const on = selectedScenes.includes(sp[i].id)
+        c.fillStyle = col.panel
+        c.fillRect(x0, rowsTop, w, bodyH)
+        c.fillStyle = on ? "rgba(124,92,255,0.30)" : col.panel2
+        c.fillRect(x0, rowsTop + 1, w, Math.max(rowH, 18) - 2)
+        c.strokeStyle = on ? col.accent : col.border
+        c.strokeRect(x0 + 0.5, rowsTop + 1.5, w - 1, Math.max(rowH, 18) - 3)
+        if (w > 36) {
+          const sc = a.scenes[sp[i].index]
+          const info = scenes?.[sp[i].index]
+          c.save()
+          c.beginPath()
+          c.rect(Math.max(x0, LABEL_W) + 2, rowsTop, w - 4, Math.max(rowH, 18))
+          c.clip()
+          c.fillStyle = col.text
+          c.fillText("▸ " + collapsedHeader(info?.label ?? "Scene " + (sp[i].index + 1), sc.duration, clipCount(sc)), Math.max(x0, LABEL_W) + 4, rowsTop + Math.max(rowH, 18) / 2)
+          c.restore()
+        }
+      }
+    }
     // Drag feedback
     if (d?.kind === 'move' && d.marker) {
       const y = rowsTop + (posOf.get(d.marker.row) ?? 0) * rowH - g.sy
@@ -661,7 +707,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.clip()
           c.fillStyle = col.text
           const info = scenes?.[i]
-          c.fillText(info ? `${info.label} · ${info.layout}` : `Scene ${i + 1}`, x + 4, y + SCENE_H / 2)
+          c.fillText((collapsedIds.has(s.id) ? '▸ ' : '') + (info ? `${info.label} · ${info.layout}` : `Scene ${i + 1}`), x + 4, y + SCENE_H / 2)
           c.restore()
         }
       }
@@ -1161,6 +1207,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         if (!el || !b || !el.clientWidth) return false
         const x0 = b.x0 * g.pps
         const x1 = b.x1 * g.pps
+        // A collapsed scene is expanded when one of its clips is revealed.
+        const inSpan = spanAt(spansRef.current, b.x0)
+        if (inSpan) toggleCollapsed(store.getState().filePath, [inSpan.id], false)
         const span = el.clientWidth - LABEL_W - 24
         if (x0 < el.scrollLeft || x1 > el.scrollLeft + span) el.scrollLeft = Math.max(0, x1 - x0 > span ? x0 - 12 : (x0 + x1) / 2 - span / 2)
         const rowsH = el.clientHeight - g.headerH - g.bottomH
@@ -1810,6 +1859,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (r < 0) return
     selectMusic(null)
     const t = timeAt(x)
+    const hiddenIn = spanAt(spansRef.current, t)
+    if (hiddenIn) {
+      // A collapsed scene: a click selects the scene and moves the playhead; its clips are not touched.
+      el.setPointerCapture(e.pointerId)
+      clearSelection()
+      if (onSelectScenes) {
+        const add = e.ctrlKey || e.metaKey || e.shiftKey
+        const on = selectedScenes.includes(hiddenIn.id)
+        onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== hiddenIn.id) : [...selectedScenes, hiddenIn.id]) : [hiddenIn.id])
+      }
+      seek(t)
+      drag.current = { kind: 'scrub' }
+      return
+    }
     const b = blockAt(model.rows[r], t)
     el.setPointerCapture(e.pointerId)
     if (b && editable && b.ref) {
@@ -1942,7 +2005,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         .filter(Boolean)
         .join('\n')
     } else if (r >= 0 && x > LABEL_W) {
-      const b = blockAt(model.rows[r], timeAt(x))
+      const hid = spanAt(spansRef.current, timeAt(x))
+      const b = hid ? null : blockAt(model.rows[r], timeAt(x))
       const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
       if (over) {
         tip = `This panel runs past the end of its scene; the rest is cut off${over.hidden ? ` (${over.hidden} more clip${over.hidden === 1 ? '' : 's'} not shown)` : ''}. Remove or trim clips, or move them to another scene.`
@@ -2052,7 +2116,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const next = new Set(d.base)
         for (let rr = Math.min(d.r0, d.r1); rr <= Math.max(d.r0, d.r1); rr++) {
           const row = model.rows[rr]
-          for (let i = firstAfter(row, lo); i < row.length && row[i].x0 < hi; i++) if (row[i].ref) next.add(row[i].key)
+          for (let i = firstAfter(row, lo); i < row.length && row[i].x0 < hi; i++) if (row[i].ref && !spanAt(spansRef.current, row[i].x0)) next.add(row[i].key)
         }
         setSelection(next, getSelection().anchor)
       }
@@ -2123,13 +2187,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (inBg(y)) return bgMenu(x, at)
     // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
     if (showScenes && y >= RULER_H && y < bgY) {
-      if (!editable) return
       const t = timeAt(x)
       const found = a.scenes.findIndex((s) => t >= s.start && t < s.start + s.duration)
       const idx = found >= 0 ? found : a.scenes.length - 1
       const s = a.scenes[idx]
       if (!s) return
+      const isCollapsed = collapsedIds.has(s.id)
+      const collapseItem: MenuItem = { label: isCollapsed ? 'Expand this scene' : 'Collapse this scene', title: 'Shows the scene as one header on the timeline rows; the project is not changed', onSelect: () => setSceneCollapsed([s.id], !isCollapsed) }
+      if (!editable) {
+        setMenu({ ...at, items: [collapseItem] })
+        return
+      }
       const items: MenuItem[] = [
+        collapseItem,
+        { separator: true, label: '' },
         { label: 'Add scene before', onSelect: () => addSceneNextTo(idx, false) },
         { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
       ]
@@ -2145,6 +2216,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     const r = rowAt(y)
+    const hidSpan = r >= 0 && x > LABEL_W ? spanAt(spansRef.current, timeAt(x)) : null
+    if (hidSpan) {
+      setMenu({ ...at, items: [{ label: 'Expand this scene', onSelect: () => setSceneCollapsed([hidSpan.id], false) }] })
+      return
+    }
     const b = r >= 0 ? blockAt(model.rows[r], timeAt(x)) : null
     const item = b?.item
     if (!b || !item) return
@@ -2390,7 +2466,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             title="Panel rows: show or collapse each panel row and change the row height. Only changes this view."
             onClick={() => setRowsOpen((v) => !v)}
           >
-            Rows{hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}
+            Rows{hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}{spans.length ? ` · ${spans.length} collapsed` : ''}
           </button>
           {rowsOpen && (
             <div className="tl-rows-pop" role="group" aria-label="Panel rows">
@@ -2404,6 +2480,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                 </button>
                 <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0))}>
                   Reset
+                </button>
+              </div>
+              <div className="tl-rows-head" role="group" aria-label="Scenes">
+                <span className="muted small">Scenes{spans.length ? ` (${spans.length} collapsed)` : ''}</span>
+                <button
+                  title="Collapse the selected scenes (or all, with none selected) to one header each. Only changes this view."
+                  disabled={a.scenes.length < 2}
+                  onClick={() => setSceneCollapsed(selectedScenes.length ? selectedScenes : a.scenes.map((sc) => sc.id), true)}
+                >
+                  Collapse
+                </button>
+                <button title="Expand every collapsed scene" disabled={!spans.length} onClick={() => setSceneCollapsed(spans.map((sp) => sp.id), false)}>
+                  Expand all
                 </button>
               </div>
               <div className="tl-rows-list">

@@ -58,14 +58,27 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] D4 Isolated Browser workspace, homepage/startup, bookmarks, popup blocking, Browser lock (design `docs/spec/2026-11-02-d4-browser-design.md`; pop-out Browser window finished with D5; deferred: history viewer, per-site permission prompts)
 - [x] D5 Remembered sessions and optional saved passwords (sealed store: DPAPI + app-lock key; isolated-world capture and click-to-fill; management screen with authenticated reveal/copy; remembered sign-ins list; deferred: two-step logins, iframe forms, security-log entries for reveal/copy, in-app check of the lock-bound path)
 - [x] D6 Media on this page sidebar (detection and listing: isolated-world scan plus network-observed media, filters, grouping, selection and the D7 hand-off `setMediaHandler`; deferred: iframes/shadow DOM, auto-refresh on dynamic pages, in-app preview, blob/MSE streams, in-app check of the lock path, see HANDOFF D6)
-- [x] D7 Extraction and Extract & Convert (design `docs/spec/2026-11-02-d7-extraction-design.md`; direct files and HLS through the Browser session, Download selected and Extract & Convert to MP4/GIF/sound, folder and/or Library destination, Jobs entry with pause/resume/cancel/retry, pause on Browser lock; hardening pass done: Enhanced Compatibility mode, failure explanations, HLS byte ranges, orphan staging sweep, working Pause while converting, in-app lock and kill checks; deferred: range selection, DASH, HLS audio renditions, sample conversion, persisted extraction jobs, see HANDOFF D7)
+- [x] D7 Extraction and Extract & Convert (design `docs/spec/2026-11-02-d7-extraction-design.md`; direct files and HLS through the Browser session, Download selected and Extract & Convert to MP4/GIF/sound, folder and/or Library destination, Jobs entry with pause/resume/cancel/retry, pause on Browser lock; hardening pass done: Enhanced Compatibility mode, failure explanations, HLS byte ranges, orphan staging sweep, working Pause while converting, in-app lock and kill checks; later: DASH, separate HLS audio and From/To range added; deferred: persisted extraction jobs and DASH edge cases, see HANDOFF D7)
 - [x] D8 Library destination integration (encrypted folders, metadata, preparation, references, lock/recovery; page provenance stored under the destination's protection; fixed Extract & Convert into encrypted Library folders; deferred: unit tests for delivery/transfer provenance, in-app kill-mid-download and lock-during-conversion checks, see HANDOFF D8). Security pass (D7/D8): address-pinning proxy against DNS rebinding, per-hop cookies, path-token redaction, see HANDOFF)
-- [ ] D9 Custom thumbnails and captures (all built except whole-scene collapse and full-size capture while playing; see HANDOFF "D9 completion"; left unticked)
-- [ ] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock
-- [ ] D11 Background download/export policies, hide/restore, completion actions
-- [ ] D12 About/updates; packaged integration and regression verification
+- [x] D9 Custom thumbnails and captures (the two last gaps closed: whole-scene collapse on the timeline and full-output-size capture while playing; per-panel "Use panel as thumbnail" added later on the preview panel card, not yet on the Panels pane or monitor window; see HANDOFF "D9 gaps closed" and "Use panel as thumbnail" for what was not checked by eye)
+- [x] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock (design `docs/spec/2026-11-02-d10-security-design.md`; Argon2id via hash-wasm with verified lazy migration, persistent attempt limit that really disables the PIN, PIN 4-8 digits, password after 8 h, encrypted security log and failed-attempt alert, Library/Jobs section locks, project auto-close at unlock, decoy session, Security page with unlock gate; deferrals listed in HANDOFF Unresolved issues)
+- [x] D11 Background download/export policies, hide/restore, completion actions (design `docs/spec/2026-11-02-d11-background-design.md`: tray hide/restore, close-while-running choice, per-type hidden permission, keep-awake, queue-while-locked option (encryption off), completion notify/sound/open folder/Library, quit/sleep with countdown, export completion choice keep/close/ask, manual-lock ask; deferred: scoped background authorization ("Keep protected jobs running while locked") and the "keep them running this time" lock choice, see HANDOFF D11)
+- [x] D12 About/updates (licences list, updater re-verified); packaged integration (dev-identity `--dir` package run with isolated data) and regression (696 tests, hazard list); Phase D is complete except the D9 gaps and the D7 leftovers, see HANDOFF
 
 - 1.3.0 released 2026-11-02 (D1, D2, extras, updater); tag `v1.3.0`, branch `stable/1.3`.
+
+## HDR export (plan: `docs/spec/2026-11-01-hdr-plan.md`)
+- [x] A1-A3 HDR input: detection, tone mapping to SDR in segments, backgrounds, overlays, proxies, thumbnails, Split/Trim, Convert
+- [x] B0 Spike: output-signal chains, 10-bit compositing, NVENC metadata (tests)
+- [x] B1 `RenderSettings.hdr` (hidden), format/encoder matrix, refusals, encoder arguments and cache tags
+- [x] B4 UI (Advanced export, presets, preview note, 5 s sample, help); QA pass without blockers; real exports probed (HLG, PQ, SDR unchanged)
+- [x] B2+B3 10-bit segments, joins, scene graph, shaped transitions, overlays/text, backgrounds (real-FFmpeg end-to-end tests)
+
+## Operation layer and media indexing (design: [spec/2026-11-02-operation-layer-design.md](spec/2026-11-02-operation-layer-design.md))
+- [x] Operation layer (pure `shared/oplayer/`): 15 project + 5 Library operations, closed JSON schema, dry run, risk, assistant approval by plan hash, atomic batches
+- [x] Wiring: `store/ops.ts` (one undo step per project batch, Library batches with inverses), `ops` intent for views, content-free audit (`main/opsAudit.ts`)
+- [x] Media indexing: shots, brightness, loudness, silence, sound activity stored on the item (`Asset.analysis`), phase of the preparation loop, Library search terms, Storage dialog controls, "Analyse again now"
+- [ ] Deferred: numeric search filters, transcript engine (hook only), embeddings/near-duplicates, audit viewer UI, assistant UI
 
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))

@@ -1,3 +1,5 @@
+import { AfterExportPicker } from './AfterExportPicker'
+import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportEstimatePanel } from './ExportEstimate'
@@ -20,6 +22,8 @@ import {
   exportFormat,
   formatAvailability,
   formatTestId,
+  hdrOf,
+  hdrRefusal,
   panelFilesProblem,
   qualityDetail,
   type ExportFormat,
@@ -31,6 +35,7 @@ import {
 } from '../../../shared/exportFormats'
 import { QUALITY_LABELS, type EncoderKind, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
+import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
 
 interface Props {
   project: Project
@@ -51,6 +56,8 @@ interface Props {
   target: OutputTarget
   onTarget: (t: OutputTarget) => void
   protectedProject: boolean
+  after: AfterExport
+  onAfter: (v: AfterExport) => void
 }
 
 type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
@@ -169,18 +176,20 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const sizeBlocked = !!limits.sizeProblem && !(limits.cpuCanDo && cpuForSize)
 
   const lib = useLibrary()
-  const blocked = !!problem || !current.ok || sizeBlocked || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
+  const hdr = hdrOf(s)
+  const hdrProblem = hdr ? hdrRefusal(fmt, hdr) : null
+  const blocked = !!problem || !!hdrProblem || !current.ok || sizeBlocked || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
   const audio = exportAudio(s)
   const applyPreset = (p: ExportPreset): void =>
-    onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(p.format).container) })
+    onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(p.format).container), hdr: p.hdr ?? null })
   const savePreset = (): void => {
     const n = (presetName ?? '').trim()
     if (!n) return
-    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps, audio }
+    const next: ExportPreset = { id: crypto.randomUUID(), name: n.slice(0, 80), format: fmt.id, quality, resolution: s.resolution, fps: s.fps, audio, ...(hdr ? { hdr } : {}) }
     onPresets([...presets.filter((p) => p.name !== next.name), next])
     setPresetName(null)
   }
@@ -205,7 +214,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                   : 'Checks the files can be read, then adds this export to the Jobs queue'
   const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
   const matching = presets.find(
-    (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container))
+    (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container)) && JSON.stringify(p.hdr ?? null) === JSON.stringify(hdr)
   )
 
   return (
@@ -356,6 +365,51 @@ export function ExportSetup(props: Props): React.JSX.Element {
               ))}
             </select>
           </label>
+          {!props.quick && (
+            <div className="hdr-export">
+              <label className="check" title="Makes the file HDR (10-bit, BT.2020) instead of standard dynamic range. Off by default; the preview stays SDR.">
+                <input type="checkbox" checked={!!hdr} onChange={(e) => onRender({ hdr: e.target.checked ? { transfer: 'hlg', refWhite: DEFAULT_REF_WHITE } : null })} />
+                HDR (HLG / HDR10)
+              </label>
+              {hdr && (
+                <div className="row">
+                  <select aria-label="HDR type" title="HLG needs no extra data and also looks right on ordinary screens. PQ is HDR10." value={hdr.transfer} onChange={(e) => onRender({ hdr: { ...hdr, transfer: e.target.value as 'hlg' | 'pq' } })}>
+                    <option value="hlg">HLG (recommended)</option>
+                    <option value="pq">PQ (HDR10)</option>
+                  </select>
+                  <label className="field" title="How bright graphics, text and standard-range clips are placed, in nits (203 is the broadcast reference white)">
+                    <span>Reference white (graphics, SDR clips)</span>
+                    <input type="number" min={REF_WHITE_MIN} max={REF_WHITE_MAX} step={1} value={hdr.refWhite} onChange={(e) => onRender({ hdr: { ...hdr, refWhite: Number(e.target.value) || DEFAULT_REF_WHITE } })} />
+                    <span className="muted small">nits</span>
+                  </label>
+                </div>
+              )}
+              {hdrProblem && (
+                <p className="warn-text small" role="alert">
+                  {hdrProblem}
+                </p>
+              )}
+              {hdr && !hdrProblem && (
+                <p className="muted small">
+                  HDR clips are kept as they are; standard clips and graphics are placed at the reference white. HDR clips with effects or coloured bars are tone-mapped to standard range first.
+                  {hdr.transfer === 'pq' && fmt.video === 'hevc' ? ' PQ HEVC is encoded on the CPU (graphics cards don’t write the HDR10 data).' : ''} Changing the type or white re-renders every clip. The preview shows SDR; HDR is in the exported file.
+                </p>
+              )}
+              {hdr && !hdrProblem && (
+                <button
+                  type="button"
+                  title="Sets the export to a single 5-second file from the start of the From/To range, so you can check the HDR look quickly"
+                  onClick={() => {
+                    setScope('range')
+                    setSplit({ ...split, mode: 'single' })
+                    setRange({ start: range.start, end: Math.min(a.duration, range.start + 5) })
+                  }}
+                >
+                  Export an HDR sample (5 s)
+                </button>
+              )}
+            </div>
+          )}
           <h3>Sound</h3>
           <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
         </section>
@@ -542,6 +596,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           openDetails={props.openDetails}
         />
 
+        <AfterExportPicker value={props.after} onChange={props.onAfter} />
         <div className="modal-actions row">
           <button onClick={props.onClose}>Cancel</button>
           <button

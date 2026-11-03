@@ -5,6 +5,7 @@
  * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
  */
 import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { decoyAllows } from './decoy'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
 
 export const registry = new WindowRegistry<BrowserWindow>()
@@ -82,10 +83,17 @@ function senderOf(e: IpcMainInvokeEvent | IpcMainEvent): Sender {
   return { id: e.sender.id, topFrame: !!frame && frame === e.sender.mainFrame, url: frame?.url ?? '' }
 }
 
+let decoyActive: () => boolean = () => false
+/** While a decoy session runs, every channel not in the decoy list is refused here, for every module that registers one. */
+export const setDecoyGate = (fn: () => boolean): void => {
+  decoyActive = fn
+}
+
 /** `ipcMain.handle` that refuses senders the registry doesn't allow for this channel. */
 export function guardedHandle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void {
   ipcMain.handle(channel, (e, ...args) => {
     if (registry.refusal(senderOf(e), channel, 'invoke', devUrl())) throw new Error('This window is not allowed to do that.')
+    if (decoyActive() && !decoyAllows(channel)) throw new Error('Montage Maker is locked.')
     return fn(e, ...args)
   })
 }
@@ -94,6 +102,7 @@ export function guardedHandle(channel: string, fn: (e: IpcMainInvokeEvent, ...ar
 export function guardedOn(channel: string, fn: (e: IpcMainEvent, ...args: unknown[]) => void): () => void {
   const listener = (e: IpcMainEvent, ...args: unknown[]): void => {
     if (registry.refusal(senderOf(e), channel, 'send', devUrl())) return
+    if (decoyActive() && !decoyAllows(channel)) return
     fn(e, ...args)
   }
   ipcMain.on(channel, listener)

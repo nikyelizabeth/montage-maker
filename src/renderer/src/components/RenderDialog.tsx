@@ -1,3 +1,6 @@
+import { AfterExportPicker } from './AfterExportPicker'
+import { changeAfter, defaultAfter, projectKey, rememberExport, type AfterExport } from '../store/afterExport'
+import { BackgroundControls } from './BackgroundControls'
 import { useEffect, useRef, useState } from 'react'
 import { ExportSetup } from './ExportSetup'
 import { shortDuration, timeRange } from './ExportEstimate'
@@ -62,6 +65,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const protectedProject = !!store.getState().protection
   const [target, setTarget] = useState<OutputTarget | null>(null)
   const shownTarget = target ?? defaultTarget(lib, true, protectedProject)
+  const [after, setAfter] = useState<AfterExport>(defaultAfter())
+  const startedFrom = useRef('')
 
   const enqueue = async (skip: string[]): Promise<void> => {
     const drop = new Set(skip)
@@ -75,6 +80,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
     try {
       const { protection, filePath } = store.getState()
       const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath, libraryChoice(shownTarget))
+      startedFrom.current = projectKey(filePath, protection?.id ?? null)
+      rememberExport(id, after, startedFrom.current)
       setPhase({ kind: 'queued', id })
     } catch (err) {
       setPhase({ kind: 'error', message: errorText(err) })
@@ -108,6 +115,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
         target={shownTarget}
         onTarget={setTarget}
         protectedProject={protectedProject}
+        after={after}
+        onAfter={setAfter}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })
@@ -272,6 +281,13 @@ export function RenderDialog(props: Props): React.JSX.Element {
             {job?.status === 'queued' && job.timing?.waiting && (
               <p className="muted small">Starts after the exports ahead of it: {timeRange(job.timing.waiting)}.</p>
             )}
+            <AfterExportPicker
+              value={after}
+              onChange={(v) => {
+                setAfter(v)
+                changeAfter(phase.id, v, startedFrom.current)
+              }}
+            />
             <PerfStrip job={job ?? null} />
             {job?.needsCpu && <p className="warn-text small">Waiting for you: {job.needsCpu}</p>}
             {job?.status === 'paused' && job.error && <p className="warn-text small">{job.error}</p>}
@@ -296,6 +312,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
               <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
                 Run in background
               </button>
+              <BackgroundControls jobs={jobs} compact />
             </div>
           </>
         )}

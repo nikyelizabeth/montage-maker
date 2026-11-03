@@ -1,3 +1,4 @@
+import type { BackgroundState } from '../shared/background'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -25,6 +26,9 @@ import type {
   SecurityOptions,
   SecurityResult,
   SecurityState,
+  SecurityLogEntry,
+  AccessSettingsInput,
+  SectionName,
   SessionData,
   StorageInfo,
   StorageKind,
@@ -244,6 +248,16 @@ const api = {
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
   },
 
+  /** D11: hide to the tray while jobs run, and what happens when everything has finished. */
+  background: {
+    state: (): Promise<BackgroundState & { tray: boolean }> => ipcRenderer.invoke('bg:state'),
+    hide: (alsoLock: boolean): Promise<{ ok: boolean; reason?: string; minimized?: boolean }> => ipcRenderer.invoke('bg:hide', alsoLock),
+    arm: (action: 'nothing' | 'quit' | 'sleep'): Promise<void> => ipcRenderer.invoke('bg:arm', action),
+    onChanged: (cb: (s: BackgroundState) => void): (() => void) => listen('bg:changed', cb),
+    onShowJobs: (cb: () => void): (() => void) => listen('bg:showJobs', cb),
+    onShowLibrary: (cb: () => void): (() => void) => listen('bg:showLibrary', cb)
+  },
+
   split: {
     pick: (): Promise<string | null> => ipcRenderer.invoke('split:pick'),
     chooseDir: (): Promise<string | null> => ipcRenderer.invoke('split:chooseDir'),
@@ -293,6 +307,16 @@ const api = {
       ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
     setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>
       ipcRenderer.invoke('security:setEncrypted', auth, on),
+    unlockSettings: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:unlockSettings', auth),
+    setAccess: (auth: string, next: AccessSettingsInput): Promise<SecurityResult> => ipcRenderer.invoke('security:setAccess', auth, next),
+    setDecoy: (auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setDecoy', auth, which, secret),
+    openSection: (name: SectionName, auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:openSection', name, auth),
+    closeSection: (name: SectionName): Promise<void> => ipcRenderer.invoke('security:closeSection', name),
+    log: (auth: string): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => ipcRenderer.invoke('security:log', auth),
+    clearLog: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:clearLog', auth),
+    dismissAlert: (): Promise<void> => ipcRenderer.invoke('security:dismissAlert'),
+    ackClose: (): Promise<void> => ipcRenderer.invoke('security:ackClose'),
     onChanged: (cb: (s: SecurityState) => void): (() => void) => {
       const listener = (_e: unknown, s: SecurityState): void => cb(s)
       ipcRenderer.on('security:changed', listener)
@@ -312,6 +336,9 @@ const api = {
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
+    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setIndexing', on),
+    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:analyseNow', ids),
+    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:clearAnalysis'),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */
@@ -396,6 +423,12 @@ const api = {
     /** Editor to every monitor. */
     publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /** Operation layer audit trail (editor only; content-free entries). */
+  ops: {
+    audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),
+    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList')
   },
 
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */

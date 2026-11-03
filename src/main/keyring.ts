@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
-import type { DomainKind, DomainRecord, DomainWrap, KdfParams } from '../shared/library'
+import type { DomainKind, DomainRecord, DomainWrap, KdfParams, ScryptParams } from '../shared/library'
+import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2 } from './kdf'
 import { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
 
 export type { DomainKind, DomainRecord, DomainWrap, KdfParams }
@@ -29,7 +30,8 @@ const ID_RE = /^[0-9a-f]{32}$/
 
 /** True for the scrypt costs this app writes (N a power of two within bounds, r = 8, p = 1). */
 export function isAcceptedKdf(p: unknown): p is KdfParams {
-  const k = p as Partial<KdfParams> | null
+  if (isAcceptedArgon2(p)) return true
+  const k = p as Partial<ScryptParams> | null
   if (!k || typeof k !== 'object' || k.r !== 8 || k.p !== 1) return false
   const N = k.N
   return typeof N === 'number' && Number.isInteger(N) && N >= 2 ** ACCEPT_MIN_LOG2 && N <= 2 ** ACCEPT_MAX_LOG2 && (N & (N - 1)) === 0
@@ -38,15 +40,20 @@ export function isAcceptedKdf(p: unknown): p is KdfParams {
 const scrypt = (secret: Buffer, salt: Buffer, p: KdfParams): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     if (!isAcceptedKdf(p)) return reject(new Error('Unsupported password cost in this file.'))
+    if ('alg' in p) return deriveArgon2(secret.toString('utf8'), salt, p).then(resolve, reject)
     scryptCb(secret, salt, KEY_LEN, { N: p.N, r: p.r, p: p.p, maxmem: 256 * p.N * p.r + 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key)))
   })
 
+/** Associated data: the domain, and for Argon2id the parameters too, so they cannot be altered in the file. */
+const aadOf = (domainId: string, p: KdfParams): Buffer =>
+  Buffer.from('alg' in p ? `${domainId}|argon2id|${p.v}|${p.m}|${p.t}|${p.p}` : domainId, 'utf8')
+
 const secretBytes = (s: string): Buffer => Buffer.from(s.normalize('NFKC'), 'utf8')
 
-let calibrated: KdfParams | null = null
+let calibrated: ScryptParams | null = null
 
 /** Picks the scrypt cost that takes about `targetMs` here (bounded to 2^15..2^20, r=8). Measured once per run. */
-export async function calibrateKdf(targetMs = 700): Promise<KdfParams> {
+export async function calibrateKdf(targetMs = 700): Promise<ScryptParams> {
   if (calibrated) return calibrated
   const probe = { N: 2 ** 14, r: 8, p: 1 }
   const t0 = performance.now()
@@ -62,7 +69,7 @@ export async function wrapDomainKey(secret: string, key: Buffer, domainId: strin
   const iv = randomBytes(12)
   const kek = await scrypt(secretBytes(secret), salt, kdf)
   const c = createCipheriv('aes-256-gcm', kek, iv)
-  c.setAAD(Buffer.from(domainId, 'utf8'))
+  c.setAAD(aadOf(domainId, kdf))
   const data = Buffer.concat([c.update(key), c.final()])
   kek.fill(0)
   return { kdf: { ...kdf }, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') }
@@ -74,7 +81,7 @@ export async function unwrapDomainKey(secret: string, w: DomainWrap, domainId: s
   const kek = await scrypt(secretBytes(secret), Buffer.from(w.salt, 'base64'), w.kdf)
   try {
     const d = createDecipheriv('aes-256-gcm', kek, Buffer.from(w.iv, 'base64'))
-    d.setAAD(Buffer.from(domainId, 'utf8'))
+    d.setAAD(aadOf(domainId, w.kdf))
     d.setAuthTag(Buffer.from(w.tag, 'base64'))
     return Buffer.concat([d.update(Buffer.from(w.data, 'base64')), d.final()])
   } catch {
@@ -124,7 +131,7 @@ export class Keyring {
   }
 
   private async kdf(o?: CreateOptions): Promise<KdfParams> {
-    return o?.kdf ?? this.kdfOverride ?? (await calibrateKdf())
+    return o?.kdf ?? this.kdfOverride ?? ARGON2_DEFAULT
   }
 
   /** The app vault's data key stands in for APP_DOMAIN (null while the app is locked or unencrypted). */

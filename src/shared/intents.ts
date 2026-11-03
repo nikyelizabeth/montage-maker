@@ -1,4 +1,6 @@
 import { produceWithPatches, type Draft, type Patch } from 'immer'
+import { parseBatch } from './oplayer/plan'
+import type { Batch } from './oplayer/types'
 import { Replica, type ReplicaMessage } from './replica'
 import type { Project } from './types'
 
@@ -11,6 +13,7 @@ import type { Project } from './types'
  */
 export type Intent =
   | { kind: 'edit'; id: number; baseRev: number; label: string; patches: Patch[]; coalesce?: string }
+  | { kind: 'ops'; id: number; baseRev: number; batch: Batch }
   | { kind: 'undo'; id: number; baseRev: number }
   | { kind: 'redo'; id: number; baseRev: number }
 
@@ -29,6 +32,10 @@ export function parseIntent(raw: unknown): Intent | null {
   const r = raw as Record<string, unknown>
   if (!isInt(r.id) || !isInt(r.baseRev)) return null
   if (r.kind === 'undo' || r.kind === 'redo') return { kind: r.kind, id: r.id, baseRev: r.baseRev }
+  if (r.kind === 'ops') {
+    const b = parseBatch(r.batch)
+    return b.ok ? { kind: 'ops', id: r.id, baseRev: r.baseRev, batch: b.batch } : null
+  }
   if (r.kind !== 'edit') return null
   if (typeof r.label !== 'string' || !r.label || r.label.length > MAX_LABEL) return null
   if (r.coalesce !== undefined && (typeof r.coalesce !== 'string' || !r.coalesce || r.coalesce.length > MAX_LABEL)) return null
@@ -56,6 +63,8 @@ export interface IntentTarget {
   edit(label: string, recipe: (d: Draft<Project>) => void, opts: { coalesce?: string }): void
   undo(): void
   redo(): void
+  /** Runs an operation batch as a view's action (source 'view', never 'assistant'); the editor re-plans it. */
+  ops?(batch: Batch): IntentResult
   applyPatches(d: Draft<Project>, patches: Patch[]): void
 }
 
@@ -65,6 +74,7 @@ export function runIntent(raw: unknown, t: IntentTarget): IntentResult {
   if (!intent) return { ok: false, reason: 'invalid' }
   if (isStale(intent, t.rev())) return { ok: false, reason: 'stale' }
   try {
+    if (intent.kind === 'ops') return t.ops ? t.ops(intent.batch) : { ok: false, reason: 'invalid' }
     if (intent.kind === 'undo') t.undo()
     else if (intent.kind === 'redo') t.redo()
     else {
@@ -137,6 +147,14 @@ export class ViewClient {
     const [, patches] = produceWithPatches(s.project, (d) => void recipe(d))
     if (!patches.length) return false
     this.io.sendIntent({ kind: 'edit', id: this.nextId++, baseRev: this.replica.rev, label, patches, ...(opts.coalesce ? { coalesce: opts.coalesce } : {}) })
+    return true
+  }
+
+  /** Sends an operation batch (stale if the editor moved on since the last snapshot). */
+  ops(batch: Batch): boolean {
+    const s = this.replica.state
+    if (!s || this.waiting) return false
+    this.io.sendIntent({ kind: 'ops', id: this.nextId++, baseRev: this.replica.rev, batch })
     return true
   }
 

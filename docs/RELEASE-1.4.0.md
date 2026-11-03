@@ -45,7 +45,7 @@ Both are **unsigned**, so Windows SmartScreen warns on first launch ("More info"
 - **Download address pinning cannot apply behind a system or PAC proxy**; there the name check and per-hop checks still do. A local program running as you can use the loopback download proxy for public addresses.
 - **Media on this page** scans the top frame only (embedded players in iframes are seen only through network traffic), has no shadow DOM support, and needs "Scan again" on pages that change; `blob:` streams are listed as "cannot be fetched".
 - **Browser:** popup-based sign-ins (OAuth pop-up windows) can't talk back to the page that opened them; use "Open externally". Two-step logins and sign-in forms in iframes are not captured for saving. **Saved-password Reveal and Copy need only a click when you have no app lock** (there is nothing to ask for). Saved-session cookies are stored in the data folder without the app's own encryption; the Browser lock controls access only.
-- **Timeline:** whole scenes can't be collapsed (panel rows only). Capture of a preview frame while playing is at preview resolution, not full size.
+- **Timeline:** a collapsed scene keeps its width on the time axis (its rows show one header); it is not squeezed narrower. Frame capture and scene collapse were not checked by eye in a visible window.
 - **HDR export is not part of this release.** Exports are always SDR.
 - **Not yet checked by eye:** moving the Browser between the editor and its pop-out, pop-outs at other display scalings, collapsed timeline rows while dragging, and the D2 comparison checklist. These happen in normal use of the installed build.
 - Full list: "Unresolved issues" in `docs/HANDOFF.md`.

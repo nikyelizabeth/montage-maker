@@ -23,7 +23,7 @@ import {
 } from './estimate'
 import { CRITICAL_FREE, remainingSeconds, smooth, type BatchWorkload, type ExportEstimate, type Range, type StageId } from '../shared/estimate'
 import { scheduler } from './scheduler'
-import { isEncrypted, isLocked } from './security'
+import { inDecoy, isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, updateWipeIndex, writeAppJson } from './storage'
 import { checkSpace, freeBytes, markOutputDir, workRoot } from './work'
 import { OPS, outputExt, planUnit, stamp, unitBytes, type ConvertSettings, type ConvertSource } from '../shared/convert'
@@ -99,8 +99,22 @@ const KEEP_FINISHED = 50
 /** The Archive keeps more history; the oldest archived records go first beyond this. */
 const KEEP_ARCHIVED = 500
 
+/** D11: with encryption off the queue may carry on while the screen lock is on, if the person chose that (never in a decoy session). */
+let lockedQueue: () => boolean = () => false
+export const setLockedQueue = (fn: () => boolean): void => {
+  lockedQueue = fn
+}
+const lockedNow = (): boolean => isLocked() && !(lockedQueue() && !isEncrypted() && !inDecoy())
+
+/** Unfinished work that needs keys (protected project, protected input or a protected Library destination): a lock will pause it. */
+export function protectedJobsActive(): boolean {
+  const live = (st: JobStatus): boolean => st === 'running' || st === 'queued'
+  if (jobs.some((j) => live(j.status) && (readsProtected(j) || protectedInputs(j).length > 0 || !!j.library?.domain || (j.type === 'render' && !!j.protectedBy)))) return true
+  return external.some((e) => e.list().some((s) => live(s.status) && !!s.library?.domain))
+}
+
 async function save(): Promise<void> {
-  if (!loaded || frozen || isLocked()) return
+  if (!loaded || frozen || lockedNow()) return
   // Older finished jobs beyond the list's limit move to the Archive (dated when they ended, so they sort as old).
   const finished = jobs.filter((j) => (j.status === 'done' || j.status === 'cancelled') && !j.archivedAt)
   const overflow = finished.slice(0, Math.max(0, finished.length - KEEP_FINISHED))
@@ -1177,7 +1191,7 @@ export function holdQueue(on: boolean): boolean {
 
 /** Runs queued jobs one at a time (each job runs its own units in parallel, bounded). */
 async function pump(): Promise<void> {
-  if (running || frozen || held || isLocked()) return
+  if (running || frozen || held || lockedNow()) return
   const job = jobs.find((j) => j.status === 'queued')
   if (!job) return
   const abort = new AbortController()

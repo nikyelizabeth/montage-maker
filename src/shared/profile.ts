@@ -100,9 +100,9 @@ export const SIGN_IN_LABELS: Record<SignInMethod, string> = {
 }
 
 export const SIGN_IN_TIPS: Record<SignInMethod, string> = {
-  pin: 'Your 4-digit app PIN',
+  pin: 'Your app PIN',
   password: 'Your app password',
-  master: 'Your master password. It works even after a lockout. Afterwards you choose a new PIN or password',
+  master: 'Your master password. It works even after a lockout and switches a disabled PIN back on',
   recovery: 'The app recovery key you saved (not a protected-folder or project key). Afterwards you choose a new PIN or password',
   questions: 'Answer your security questions. Wrong answers count against the retry limit. Afterwards you choose a new PIN or password'
 }
@@ -115,9 +115,12 @@ export const unlockMethodOf = (m: SignInMethod): UnlockMethod => (m === 'pin' ||
  * lockout only the master password and recovery key work (questions count as primary attempts).
  * D10 (decoy access, limited PIN attempts) filters this list further.
  */
-export function signInMethods(s: Pick<SecurityState, 'mode' | 'hasMaster' | 'hasRecoveryKey' | 'questions' | 'lockedOut'>): SignInMethod[] {
+export function signInMethods(
+  s: Pick<SecurityState, 'mode' | 'hasMaster' | 'hasRecoveryKey' | 'questions' | 'lockedOut'> & { passwordRequired?: boolean }
+): SignInMethod[] {
   const out: SignInMethod[] = []
-  if (!s.lockedOut && s.mode === 'pin') out.push('pin')
+  // A PIN is not offered while the "password after" rule is due.
+  if (!s.lockedOut && s.mode === 'pin' && !s.passwordRequired) out.push('pin')
   if (!s.lockedOut && s.mode === 'password') out.push('password')
   if (s.hasMaster) out.push('master')
   if (s.hasRecoveryKey) out.push('recovery')

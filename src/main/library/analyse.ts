@@ -1,0 +1,79 @@
+import { spawn } from 'node:child_process'
+import { ANALYSIS_SECONDS, SILENCE_DB, SILENCE_MIN, buildAnalysis, type MediaAnalysis } from '../../shared/mediaIndex'
+import type { Asset } from '../../shared/library'
+import { FFMPEG } from '../ffmpeg'
+import { localArgs } from '../protectedPaths'
+import { scheduler } from '../scheduler'
+
+/**
+ * Local media analysis of one file: FFmpeg reads it once at background priority; its log and a few raw grey
+ * samples are parsed in memory. Nothing is written to disk by this code (Electron-free so it can be tested).
+ */
+
+const MAX_LOG = 4_000_000
+const MAX_GREY = 1_000_000
+const LIMIT_MS = 10 * 60_000
+
+/** FFmpeg arguments for an item (exported for tests). */
+export function analysisArgs(file: string, kind: Asset['kind'], hasAudio: boolean): string[] {
+  const base = ['-nostdin', '-hide_banner', '-loglevel', 'info', '-t', String(ANALYSIS_SECONDS), '-i', file]
+  if (kind === 'image') return ['-nostdin', '-hide_banner', '-i', file, '-frames:v', '1', '-vf', 'scale=16:16,format=gray', '-f', 'rawvideo', 'pipe:1']
+  const sound = ['-map', '0:a:0', '-af', `silencedetect=n=${SILENCE_DB}dB:d=${SILENCE_MIN},ebur128=peak=true:framelog=quiet`, '-f', 'null', '-']
+  if (kind === 'audio') return [...base, ...sound]
+  // Shot changes on a downscaled copy, brightness from small grey samples (two a minute), sound in the same pass.
+  const graph = "[0:v:0]split=2[a][b];[a]scale=320:-2,select='gt(scene,0.35)',showinfo[s];[b]fps=0.5,scale=16:16,format=gray[g]"
+  return [...base, '-filter_complex', graph, '-map', '[s]', '-fps_mode:v', 'passthrough', '-f', 'null', '-', '-map', '[g]', '-f', 'rawvideo', 'pipe:1', ...(hasAudio && kind === 'video' ? sound : [])]
+}
+
+function run(args: string[], signal: AbortSignal): Promise<{ log: string; grey: Uint8Array }> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('cancelled'))
+    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let log = ''
+    const grey: Buffer[] = []
+    let greyBytes = 0
+    proc.stdout.on('data', (c: Buffer) => {
+      if (greyBytes < MAX_GREY) {
+        grey.push(c)
+        greyBytes += c.length
+      }
+    })
+    proc.stderr.on('data', (c: Buffer) => {
+      if (log.length < MAX_LOG) log += c.toString()
+    })
+    const kill = (): void => void proc.kill('SIGKILL')
+    signal.addEventListener('abort', kill, { once: true })
+    proc.on('error', reject)
+    proc.on('close', (code) => {
+      signal.removeEventListener('abort', kill)
+      if (signal.aborted) reject(new Error('cancelled'))
+      else if (code === 0) resolve({ log, grey: new Uint8Array(Buffer.concat(grey)) })
+      else reject(new Error(`ffmpeg exited with code ${code}\n${log.trim().split('\n').slice(-4).join('\n')}`))
+    })
+  })
+}
+
+/** Everything from the scene filter's lines and the closing sound summary share one log; the parsers pick their own lines. */
+export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' | 'hasAudio'>, base: Pick<MediaAnalysis, 'source' | 'version'>, signal: AbortSignal): Promise<MediaAnalysis> {
+  const duration = a.duration ?? 0
+  const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
+  const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both)
+  try {
+    const { log, grey } = await scheduler.run({ lane: 'probe', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
+    const sound = a.kind === 'audio' || (a.kind === 'video' && !!a.hasAudio)
+    return buildAnalysis(
+      {
+        duration,
+        hasVideo: a.kind !== 'audio',
+        ...(a.kind === 'video' || a.kind === 'gif' ? { scenes: log } : {}),
+        ...(sound ? { silence: log, loudness: log } : {}),
+        grey,
+        partial: duration > ANALYSIS_SECONDS
+      },
+      base
+    )
+  } finally {
+    local.release()
+  }
+}
+

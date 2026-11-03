@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { writeAtomic } from './atomic'
 
@@ -53,4 +53,17 @@ export async function saveVault(file: string, text: string): Promise<void> {
   const current = await readFile(file, 'utf8').catch(() => null)
   if (parseVault(current)) await writeAtomic(backupPath(file), current!)
   await writeAtomic(file, text)
+}
+
+/** Replaces the vault and makes the backup copy identical to it: no earlier wraps stay readable beside it (used when a PIN is disabled). */
+export async function saveVaultFresh(file: string, text: string): Promise<void> {
+  await writeAtomic(file, text)
+  await writeAtomic(backupPath(file), text)
+}
+
+/** Synchronous atomic replace for the moment the app quits (no backup rotation). */
+export function saveVaultSync(file: string, text: string): void {
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, text)
+  renameSync(tmp, file)
 }

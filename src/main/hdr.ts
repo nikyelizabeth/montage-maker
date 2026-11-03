@@ -1,12 +1,12 @@
 // HDR input handling (plan: docs/spec/2026-11-01-hdr-plan.md §1-§3). Pure helpers: detection from
 // FFprobe output, the tone-mapping filter chain to SDR BT.709, and cache-key suffixes.
 
-import type { ColorInfo, Transfer } from '../shared/color'
+import type { ColorInfo, HdrMeta, HdrSettings, Transfer } from '../shared/color'
 
 import { COLOR_VERSION } from '../shared/color'
 
 export { COLOR_VERSION }
-export type { ColorInfo, Transfer }
+export type { ColorInfo, HdrMeta, HdrSettings, Transfer }
 
 /** Bump when the tone-mapping chain changes, so cached results of the old chain aren't reused. */
 export const TONEMAP_VERSION = 1
@@ -99,7 +99,7 @@ const UNTAG = 'setparams=color_primaries=unknown:color_trc=unknown:colorspace=un
  * Filter chain that turns a decoded frame of this source into SDR BT.709 4:2:0.
  * Empty for SDR sources: their graphs are unchanged.
  */
-export function toSdr(c: ColorInfo | undefined): string {
+export function toSdr(c: ColorInfo | undefined, npl = 203): string {
   if (!c) return ''
   const rin = c.range
   if (c.transfer === 'sdr') {
@@ -108,7 +108,7 @@ export function toSdr(c: ColorInfo | undefined): string {
   }
   const tin = c.transfer === 'pq' ? 'smpte2084' : 'arib-std-b67'
   return [
-    `zscale=tin=${tin}:pin=2020:min=2020_ncl:rin=${rin}:t=linear:npl=203`,
+    `zscale=tin=${tin}:pin=2020:min=2020_ncl:rin=${rin}:t=linear:npl=${npl}`,
     'format=gbrpf32le',
     'zscale=p=709',
     'tonemap=tonemap=mobius:desat=0',
@@ -158,4 +158,97 @@ export function segmentKeyPart(c: ColorInfo | undefined): string {
 /** Proxy / thumbnail cache key suffix; empty for plain SDR sources. */
 export function previewKeySuffix(c: ColorInfo | undefined): string {
   return needsConversion(c) ? `|tm${TONEMAP_VERSION}` : ''
+}
+
+// ---------- HDR output (plan §4, B0-B3) ----------
+
+/** Bump when the chains that make the HDR output signal change, so cached segments of the old chain aren't reused. */
+export const HDR_OUT_VERSION = 1
+
+/** Pixel format of every picture between filters (and of intermediate segments) when HDR export is on. */
+export const HDR_PIX = 'yuv420p10le'
+
+const trcOf = (t: Transfer): string => (t === 'pq' ? 'smpte2084' : 'arib-std-b67')
+
+/** The output's signal as the colour description of a decoded frame (what `outputToSdr` reads). */
+const outputColor = (h: HdrSettings): ColorInfo => ({ transfer: h.transfer, wide: true, bits: 10, range: 'tv' })
+
+/**
+ * SDR BT.709 (limited-range YUV or RGB: a `color=` source, a still, a text or overlay layer) into the output
+ * signal: BT.2020 with the PQ or HLG curve, 10-bit. SDR white lands at `refWhite` nits (203 nits is about 58 %
+ * PQ and 75 % HLG). One zscale call; `fmt` is the pixel format after it (`yuva444p10le` keeps an alpha plane).
+ */
+export function graphicsToOutput(h: HdrSettings, fmt: string = HDR_PIX): string {
+  return `zscale=tin=709:pin=709:min=709:rin=tv:p=2020:t=${trcOf(h.transfer)}:m=2020_ncl:r=tv:npl=${h.refWhite},format=${fmt}`
+}
+
+/** Peak (nits) HDR10 content may have before it needs a roll-off to go into HLG. */
+const HLG_PEAK = 1000
+
+/**
+ * An HDR source's frames into the output signal. Same transfer in BT.2020 limited range: nothing but the 10-bit
+ * format (an exact pass-through). Otherwise one zscale (HLG and PQ share BT.2408's 203-nit white, so mid-tones
+ * stay put); PQ brighter than 1000 nits going to HLG is rolled off with `mobius` first.
+ */
+export function toOutput(c: ColorInfo, h: HdrSettings): string {
+  if (c.transfer === 'sdr') return graphicsToOutput(h)
+  if (c.transfer === h.transfer && c.wide && c.range === 'tv') return `format=${HDR_PIX}`
+  const tin = trcOf(c.transfer)
+  const src = `tin=${tin}:pin=${c.wide ? '2020' : '709'}:min=${c.wide ? '2020_ncl' : '709'}:rin=${c.range}`
+  const dst = `p=2020:m=2020_ncl:r=tv:t=${trcOf(h.transfer)}:npl=${h.refWhite}`
+  const peak = Math.max(c.maxCll ?? 0, c.mastering?.maxLum ?? 0)
+  if (c.transfer === 'pq' && h.transfer === 'hlg' && peak > HLG_PEAK) {
+    return [
+      `zscale=${src}:t=linear:npl=${HLG_PEAK}`,
+      'format=gbrpf32le',
+      `tonemap=tonemap=mobius:peak=${(peak / HLG_PEAK).toFixed(3)}:desat=0`,
+      `zscale=p=2020:m=2020_ncl:r=tv:t=${trcOf(h.transfer)}:npl=${HLG_PEAK}`,
+      `format=${HDR_PIX}`
+    ].join(',')
+  }
+  return `zscale=${src}:${dst},format=${HDR_PIX}`
+}
+
+/** A frame in the output signal back to SDR BT.709 4:2:0 (untagged): for effects that only exist in SDR. */
+export const outputToSdr = (h: HdrSettings): string => toSdr(outputColor(h), h.refWhite)
+
+/** The cache-tag part when HDR export is on; SDR tags and keys never get it. */
+export const hdrKeyPart = (h: HdrSettings): string => `hdr${HDR_OUT_VERSION}:${h.transfer},${h.refWhite}`
+
+/** Explicit colour tags for the output's streams (every segment and the final encode carry the same). */
+export function hdrOutTags(h: HdrSettings): string[] {
+  return ['-color_primaries', 'bt2020', '-color_trc', trcOf(h.transfer), '-colorspace', 'bt2020nc', '-color_range', 'tv']
+}
+
+/** Metadata for the file: the brightest source's mastering display and MaxCLL, else 1000 nits / 1000 / 400. */
+export function hdrMetaFor(colors: Iterable<ColorInfo>): HdrMeta {
+  let maxLum = 0
+  let minLum = Infinity
+  let maxCll = 0
+  for (const c of colors) {
+    if (c.transfer !== 'pq') continue
+    if (c.mastering) {
+      maxLum = Math.max(maxLum, c.mastering.maxLum)
+      minLum = Math.min(minLum, c.mastering.minLum)
+    }
+    maxCll = Math.max(maxCll, c.maxCll ?? 0)
+  }
+  const lum = maxLum > 0 ? maxLum : 1000
+  return { maxLum: lum, minLum: Number.isFinite(minLum) ? minLum : 0.0001, maxCll: maxCll > 0 ? maxCll : Math.round(lum), maxFall: 400 }
+}
+
+/** `-x265-params` for an HDR output: colour description, and for PQ the HDR10 static metadata. */
+export function x265OutParams(h: HdrSettings, meta: HdrMeta): string {
+  const p = ['colorprim=bt2020', `transfer=${trcOf(h.transfer)}`, 'colormatrix=bt2020nc']
+  if (h.transfer === 'pq') {
+    const d = (n: number): number => Math.round(n * 10000)
+    p.push(
+      'hdr10=1',
+      'hdr10-opt=1',
+      'repeat-headers=1',
+      `master-display=G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)L(${d(meta.maxLum)},${d(meta.minLum)})`,
+      `max-cll=${Math.round(meta.maxCll)},${Math.min(Math.round(meta.maxFall), Math.round(meta.maxCll))}`
+    )
+  }
+  return p.join(':')
 }

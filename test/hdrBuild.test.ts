@@ -14,7 +14,7 @@ import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Proj
 import { bgPieceJob, planBackground, type BgPiece } from '../src/main/bgSegments'
 import { FFMPEG, probeMedia } from '../src/main/ffmpeg'
 import { segmentKey, segmentPicture, sdrPrefix } from '../src/main/segmentGraph'
-import { toSdr, type ColorInfo } from '../src/main/hdr'
+import { graphicsToOutput, toSdr, type ColorInfo } from '../src/main/hdr'
 
 const pq: ColorInfo = { transfer: 'pq', wide: true, bits: 10, range: 'tv' }
 const hlg: ColorInfo = { transfer: 'hlg', wide: true, bits: 10, range: 'tv' }
@@ -149,4 +149,16 @@ test('real clips: an HDR segment lands on the SDR colours and joins an SDR segme
   }
   // Both halves show the same grey (SDR reference vs tone-mapped HLG), within rounding.
   assert.ok(Math.abs(y(lane, 0.1) - y(lane, 0.6)) <= 8, `${y(lane, 0.1)} vs ${y(lane, 0.6)}`)
+})
+
+test('HDR export: non-join background pieces end in the conversion to the output signal', () => {
+  const hdrOut = { transfer: 'hlg' as const, refWhite: 203 }
+  const pieces = bgPieces(new Map()).filter((p) => !p.join)
+  assert.ok(pieces.length > 0)
+  for (const p of pieces) {
+    const sdrJob = bgPieceJob(p, 1920, 1080, 30)
+    const job = bgPieceJob(p, 1920, 1080, 30, { hdr: hdrOut })
+    assert.ok(job.graph.endsWith(`,${graphicsToOutput(hdrOut)}[v]`), job.graph)
+    assert.equal(job.graph.replace(`,${graphicsToOutput(hdrOut)}[v]`, '[v]'), sdrJob.graph)
+  }
 })

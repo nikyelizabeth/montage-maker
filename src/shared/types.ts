@@ -1,8 +1,10 @@
+import type { BackgroundSettings } from './background'
 import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
 import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
+import type { HdrSettings } from './color'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibrarySort, PrepPolicy } from './library'
@@ -305,6 +307,8 @@ export interface RenderSettings {
   quality: OutputQuality
   /** Container and codecs of the exported video; unset is MP4 H.264 + AAC, as before. */
   format?: ExportFormatId
+  /** Opt-in HDR output (HLG or PQ, 10-bit); unset or null is SDR exactly as before. */
+  hdr?: HdrSettings | null
   /** Audio encoding of the export; unset (or not valid for the format) is the format's own default, as before. */
   audioQuality?: AudioQuality | null
   /** Unset: cuts everywhere, as before. */
@@ -368,10 +372,45 @@ export interface SecurityState extends SecurityOptions {
   lockedOut: boolean
   encrypted: boolean
   policy: RetryPolicy
+  /** The PIN/password stopped working after too many wrong tries; the password, master password or recovery key re-enables it. */
+  pinDisabled: boolean
+  /** A PIN would be refused right now because the app was locked longer than the "password after" rule allows. */
+  passwordRequired: boolean
+  passwordAfter: 'always' | 'never' | number
+  projectClose: { mode: 'never' | 'lock' | 'after'; minutes: number }
+  /** Which sections are behind a lock and which are open right now. */
+  sections: Record<SectionName, { on: boolean; open: boolean }>
+  /** Failed unlock attempts since the last real unlock (shown once after unlocking). */
+  alert: { count: number; lastAt: number; lastMethod: string } | null
+  /** The editor should save and close the open project now (an unlock after the auto-close rule came due). */
+  closeProject: boolean
+  /** A decoy session: the window shows a blank workspace and no security detail. */
+  decoy: boolean
+  hasDecoy: { primary: boolean; password: boolean }
+  /** Key derivation of each stored credential: Argon2id or the older scrypt form (upgraded the next time it is used). */
+  kdf: Partial<Record<UnlockMethod, 'argon2id' | 'scrypt'>>
+}
+
+export type SectionName = 'library' | 'jobs'
+
+/** One line of the security log as the settings page shows it (no secrets, names or paths ever). */
+export interface SecurityLogEntry {
+  t: number
+  kind: string
+  method?: string
+  detail?: string
+  n?: number
+}
+
+export interface AccessSettingsInput {
+  passwordAfter: 'always' | 'never' | number
+  projectClose: { mode: 'never' | 'lock' | 'after'; minutes: number }
+  sections: Record<SectionName, boolean>
 }
 
 export interface UnlockResult {
   ok: boolean
+  passwordRequired?: boolean
   attemptsLeft?: number | null
   /** Seconds until another attempt is allowed after too many failures. */
   retryIn?: number
@@ -509,6 +548,8 @@ export interface AppSettings {
   libraryDir?: string
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
+  /** Local media analysis of Library items (shots, loudness, silence); unset means on. */
+  indexing?: boolean
   /** Default folders chosen in setup; unset ones keep the original places (inside the output folder, Documents). */
   folders?: {
     projects?: string
@@ -525,6 +566,8 @@ export interface AppSettings {
   exportCollision?: 'number' | 'replace'
   /** First-run setup progress and choices (never passwords). */
   setup?: SetupState
+  /** D11: background work, hide/restore and completion actions; absent = defaults. */
+  background?: BackgroundSettings
 }
 
 export interface FilterPreset {
@@ -543,6 +586,8 @@ export interface ExportPreset {
   fps: number
   /** Unset in presets saved before audio settings existed: the format's default. */
   audio?: AudioQuality
+  /** HDR output; unset is SDR (presets saved before HDR export). */
+  hdr?: HdrSettings | null
 }
 
 export interface TextPreset {

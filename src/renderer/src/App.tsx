@@ -38,7 +38,8 @@ import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
 import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
-import { SecurityDialog } from './components/SecurityDialog'
+import { SecurityDialog, type Tab as SecurityTab } from './components/SecurityDialog'
+import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
 import { PanelAddDialog, type PanelAddChoice } from './components/PanelAddDialog'
@@ -53,6 +54,8 @@ import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
 import { BrowserView } from './components/BrowserView'
+import { normalizeBackground } from '../../shared/background'
+import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
 import { QuickView } from './components/QuickView'
@@ -184,6 +187,7 @@ export default function App(): React.JSX.Element {
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
+  const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined)
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
   const [showUpdates, setShowUpdates] = useState(false)
@@ -275,10 +279,12 @@ export default function App(): React.JSX.Element {
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
   unlockedRef.current = unlocked
 
+  const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
+  const jobsOpen = security?.sections.jobs.on !== true || security.sections.jobs.open
   useEffect(() => {
     if (unlocked) void refreshLibrary()
     else forgetLibrary()
-  }, [unlocked])
+  }, [unlocked, libraryOpen])
 
   // Protected folders are locking: playback stops and nothing decrypted from them stays loaded.
   useEffect(
@@ -383,7 +389,7 @@ export default function App(): React.JSX.Element {
     if (!unlocked) return
     void window.api.jobs.list().then(setJobs)
     return window.api.jobs.onChanged(setJobs)
-  }, [unlocked])
+  }, [unlocked, jobsOpen])
 
   useEffect(() => {
     if (!doc.ready || !unlocked) return
@@ -967,6 +973,97 @@ export default function App(): React.JSX.Element {
       }),
     [guard]
   )
+  /** The auto-close rule came due while the app was locked: save if there is a file to save to, then return to the home screen. Nothing is deleted. */
+  const closeSecurityRef = useRef(false)
+  useEffect(() => {
+    if (!security?.closeProject || !unlocked || closeSecurityRef.current) return
+    closeSecurityRef.current = true
+    void (async () => {
+      try {
+        const s = store.getState()
+        const hasWork = s.dirty || s.project.media.length > 0 || s.project.audio.length > 0
+        if (!projectLockRef.current && hasWork) {
+          if (s.dirty && !s.filePath) {
+            setNotice('The project has unsaved work and no file yet, so it was left open. Save it, then lock again.')
+            return
+          }
+          if (s.dirty && !(await saveProject('save'))) {
+            setNotice('The project could not be saved, so it was left open.')
+            return
+          }
+        }
+        projectLoaded.current = true
+        projectLockRef.current = null
+        setProjectLock(null)
+        store.load(store.emptyProject(settingsRef.current!.render), null)
+        setSelectedPanel(0)
+        await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+        setAtHome(true)
+        setNotice('The project was closed because the app was locked.')
+      } finally {
+        await window.api.security.ackClose()
+        closeSecurityRef.current = false
+      }
+    })()
+  }, [security?.closeProject, unlocked, saveProject])
+
+  /** D11: close the project an export came from, after it succeeded. Saves current work first; stays open (and says so) when that fails. */
+  const closeAfterExport = useCallback(async (): Promise<void> => {
+    const s = store.getState()
+    const hasWork = s.dirty || s.project.media.length > 0 || s.project.audio.length > 0
+    if (!projectLockRef.current && hasWork) {
+      if (s.dirty && !s.filePath) {
+        setNotice('The export finished. The project has unsaved work and no file yet, so it was left open.')
+        return
+      }
+      if (s.dirty && !(await saveProject('save'))) {
+        setNotice('The export finished, but the project could not be saved, so it was left open.')
+        return
+      }
+    }
+    projectLoaded.current = true
+    projectLockRef.current = null
+    setProjectLock(null)
+    store.load(store.emptyProject(settingsRef.current!.render), null)
+    setSelectedPanel(0)
+    await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+    setAtHome(true)
+    setNotice('The project was saved and closed because its export finished.')
+  }, [saveProject])
+  const [afterAsk, setAfterAsk] = useState<string | null>(null)
+  const lockedWithExports = useRef(false)
+  useEffect(() => {
+    if (!unlocked) {
+      if (pendingAfter().length) lockedWithExports.current = true
+      return
+    }
+    for (const id of pendingAfter()) {
+      const j = jobs.find((x) => x.id === id)
+      if (!j) continue
+      if (j.status === 'failed' || j.status === 'cancelled') {
+        forgetAfter(id)
+        continue
+      }
+      if (j.status !== 'done') continue
+      const e = entryOf(id)
+      forgetAfter(id)
+      const st = store.getState()
+      // Only the project the export came from; a different one opened since is left alone.
+      if (!e || projectKey(st.filePath, st.protection?.id ?? null) !== e.project) continue
+      // Finished while locked: always ask after unlocking, never close by itself.
+      if (e.choice === 'ask' || lockedWithExports.current) setAfterAsk(e.project)
+      else void closeAfterExport()
+    }
+    if (!pendingAfter().length) lockedWithExports.current = false
+  }, [jobs, unlocked, closeAfterExport])
+  useEffect(() => {
+    const a = window.api.background.onShowJobs(() => setView('jobs'))
+    const b = window.api.background.onShowLibrary(() => setView('library'))
+    return () => {
+      a()
+      b()
+    }
+  }, [])
   const openProject = useCallback(
     () =>
       guard('opening another project', async () => {
@@ -1463,7 +1560,8 @@ export default function App(): React.JSX.Element {
           }
         />
       )}
-      {view === 'library' && (
+      {view === 'library' && !libraryOpen && <SectionLock name="library" />}
+      {view === 'library' && libraryOpen && (
         <LibraryView
           prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
           onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
@@ -1494,7 +1592,8 @@ export default function App(): React.JSX.Element {
           <BrowserView />
         ))}
       {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
-      {view === 'jobs' && !detached.includes('jobs') && (
+      {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
+      {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
         <JobsPanel
           jobs={jobs}
           performance={settings.performance}
@@ -1600,6 +1699,24 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       )}
+      {unlocked && security.alert && (
+        <div className="toast" data-notice="failed-attempts" style={{ cursor: 'default' }}>
+          {security.alert.count} failed sign-in {security.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(security.alert.lastAt).toLocaleString()}, {security.alert.lastMethod}).{' '}
+          <button
+            className="link"
+            onClick={() => {
+              setSecurityTab('activity')
+              setShowSecurity(true)
+              void window.api.security.dismissAlert()
+            }}
+          >
+            View activity
+          </button>{' '}
+          <button className="link" onClick={() => void window.api.security.dismissAlert()}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="toast" onClick={() => setNotice(null)}>
           {notice}
@@ -1658,7 +1775,7 @@ export default function App(): React.JSX.Element {
           openDetails={rendering.details}
         />
       )}
-      {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}
+      {showSecurity && <SecurityDialog state={security} initialTab={securityTab} onClose={() => { setShowSecurity(false); setSecurityTab(undefined) }} />}
       {showPerf && (
         <PerformanceDialog
           settings={settings.performance}
@@ -1676,10 +1793,36 @@ export default function App(): React.JSX.Element {
             return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
           }}
         />}
+      {afterAsk !== null && (
+        <div className="modal-backdrop">
+          <div className="modal" role="alertdialog" aria-modal="true">
+            <h2>An export has finished</h2>
+            <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
+            <div className="modal-actions row">
+              <button
+                className="primary"
+                autoFocus
+                onClick={() => {
+                  const st = store.getState()
+                  const same = projectKey(st.filePath, st.protection?.id ?? null) === afterAsk
+                  setAfterAsk(null)
+                  if (same) void closeAfterExport()
+                  else setNotice('A different project is open now, so nothing was closed.')
+                }}>
+                Save and close project
+              </button>
+              <button onClick={() => setAfterAsk(null)}>Keep it open</button>
+            </div>
+          </div>
+        </div>
+      )}
       {showPrefs && (
         <PreferencesDialog
           ui={settings.ui}
           onChange={(ui) => patchSettings({ ui })}
+          background={normalizeBackground(settings.background, !!security?.encrypted)}
+          onBackground={(background) => patchSettings({ background })}
+          encrypted={!!security?.encrypted}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
         />

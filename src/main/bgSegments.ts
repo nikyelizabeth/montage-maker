@@ -10,7 +10,8 @@ import { sceneFrames } from '../shared/montage/resolve'
 import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
-import { needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
+import type { HdrSettings } from '../shared/color'
+import { graphicsToOutput, needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
 import { sdrPrefix } from './segmentGraph'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
 import { maskInput, shapedKey } from './txgraph'
@@ -201,21 +202,24 @@ export interface BgOverlays {
  * time follows `bgSourceTime`: frame k after `lead` shows `start + k / fps`, looped, trimmed (base
  * colour after) or frozen at the source's end.
  */
-export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { pipeImage?: boolean; overlays?: BgOverlays | null } = {}): BgJob {
+export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { pipeImage?: boolean; overlays?: BgOverlays | null; hdr?: HdrSettings | null } = {}): BgJob {
   if (p.join) {
     const { a, b, j } = p.join
     const mask = maskInput(j, W, H, F)
-    return { inputs: ['-i', a.file, '-i', b.file, ...mask.args], graph: joinGraph(j, W, H, F), input: mask.input }
+    return { inputs: ['-i', a.file, '-i', b.file, ...mask.args], graph: joinGraph(j, W, H, F, opts.hdr), input: mask.input }
   }
   const job = sourceJob(p, W, H, F, !!opts.pipeImage)
+  // HDR export: a background is made in SDR like today (looks, blurs, overlays, tone-mapped HDR sources) and converted
+  // into the output signal once, at the end of the piece.
+  const toHdr = (g: BgJob): BgJob => (opts.hdr ? { ...g, graph: g.graph.replace(/\[v\]$/, `,${graphicsToOutput(opts.hdr)}[v]`) } : g)
   const o = opts.overlays
-  if (!o) return job
+  if (!o) return toHdr(job)
   // Overlay layers are timed in output frames: the piece is laid at its place in the montage, then back to zero.
   const base = job.inputs.filter((x) => x === '-i').length
   const graph =
     `${job.graph.replace(/\[v\]$/, '[bgp]')};[bgp]setpts=PTS-STARTPTS+${p.from}/(${F}*TB)[bgq];` +
     `${o.graph('[bgq]', '[bgo]', base)};[bgo]setpts=PTS-STARTPTS,format=yuv420p[v]`
-  return { ...job, inputs: [...job.inputs, ...o.inputs], graph }
+  return toHdr({ ...job, inputs: [...job.inputs, ...o.inputs], graph })
 }
 
 function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boolean): BgJob {
