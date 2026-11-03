@@ -63,7 +63,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [ ] D9 Custom thumbnails and captures (all built except whole-scene collapse and full-size capture while playing; see HANDOFF "D9 completion"; left unticked)
 - [x] D10 Security settings, PIN/password policies, password-after-lock, Argon2id, decoy access, project auto-close, persistent Lock (design `docs/spec/2026-11-02-d10-security-design.md`; Argon2id via hash-wasm with verified lazy migration, persistent attempt limit that really disables the PIN, PIN 4-8 digits, password after 8 h, encrypted security log and failed-attempt alert, Library/Jobs section locks, project auto-close at unlock, decoy session, Security page with unlock gate; deferrals listed in HANDOFF Unresolved issues)
 - [x] D11 Background download/export policies, hide/restore, completion actions (design `docs/spec/2026-11-02-d11-background-design.md`: tray hide/restore, close-while-running choice, per-type hidden permission, keep-awake, queue-while-locked option (encryption off), completion notify/sound/open folder/Library, quit/sleep with countdown, export completion choice keep/close/ask, manual-lock ask; deferred: scoped background authorization ("Keep protected jobs running while locked") and the "keep them running this time" lock choice, see HANDOFF D11)
-- [ ] D12 About/updates; packaged integration and regression verification
+- [x] D12 About/updates (licences list, updater re-verified); packaged integration (dev-identity `--dir` package run with isolated data) and regression (696 tests, hazard list); Phase D is complete except the D9 gaps and the D7 deferrals, see HANDOFF
 
 - 1.3.0 released 2026-11-02 (D1, D2, extras, updater); tag `v1.3.0`, branch `stable/1.3`.
 

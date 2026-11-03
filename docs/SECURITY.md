@@ -83,3 +83,5 @@ The encryption covers what is stored inside the Library and the protected files 
 - **The app's window is trusted.** The protections assume the app's own window code isn't compromised; it can ask the main process to open files and run jobs on any path you could choose yourself.
 - **Settings in the Library file** (which folders are protected and how, strict mode, auto-lock) are checked for validity but are not signed: someone who can edit the Library folder could weaken settings for items added later, though not decrypt what is already encrypted.
 - See [HANDOFF.md](HANDOFF.md) "Unresolved issues" for the per-stage list of untested paths and smaller limitations.
+
+- Updates (D12): builds are unsigned, so the sha512 in a release proves integrity only, not who published it; anyone with write access to the public releases repo could ship code. Code signing is a hard gate before wider distribution.

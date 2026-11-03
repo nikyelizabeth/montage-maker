@@ -9,6 +9,7 @@ export interface Notice {
   source: string
 }
 
+/** Direct dependencies only; electron-updater's own MIT-licensed helpers (js-yaml, semver, lazy-val, builder-util-runtime) are also included. */
 export const NOTICES: Notice[] = [
   { name: 'Electron', use: 'Application shell (includes Chromium and Node.js)', licence: 'MIT; Chromium and Node.js carry their own open-source licences (shown by Electron in its LICENSES.chromium.html)', source: 'https://www.electronjs.org' },
   { name: 'React and React DOM', use: 'User interface', licence: 'MIT', source: 'https://react.dev' },
