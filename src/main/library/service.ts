@@ -156,7 +156,7 @@ export async function resolveAsset(id: string): Promise<string | null> {
   return null
 }
 
-let prepStatus: () => PrepStatus = () => ({ policy: 'balanced', paused: null, indexing: true, indexProtected: true })
+let prepStatus: () => PrepStatus = () => ({ policy: 'balanced', paused: null, indexing: true, indexProtected: true, smart: false })
 export function setPrepStatusSource(fn: () => PrepStatus): void {
   prepStatus = fn
 }

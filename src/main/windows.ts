@@ -24,6 +24,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'bench:progress': 'all',
   // Model download progress: the Storage dialog lives in the editor.
   'models:progress': 'editor',
+  // Automatic sorting (S2): the Library view and its undo bar live in the editor.
+  'library:sorted': 'editor',
   'project:locked': 'all',
   'power:suspend': 'all',
   'power:resume': 'all',

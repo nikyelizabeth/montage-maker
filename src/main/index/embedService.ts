@@ -64,6 +64,8 @@ interface Pending {
 export class EmbedService {
   private worker: WorkerHandle | null = null
   private starting: Promise<WorkerHandle> | null = null
+  /** The current worker has answered `init` (model loaded). */
+  private initialised = false
   private exited: Promise<void> = Promise.resolve()
   private pending = new Map<number, Pending>()
   private nextId = 1
@@ -122,22 +124,32 @@ export class EmbedService {
   /** Starts the worker if it is not running (verifies and hands over the model bytes). Safe to call concurrently. */
   ready(): Promise<WorkerHandle> {
     if (this.d.blocked?.()) return Promise.reject(new EmbedServiceError('unavailable', 'Search is not available'))
-    if (this.worker) return Promise.resolve(this.worker)
+    // A forked worker is only handed out once `init` has finished: a request sent earlier would reach a worker with no model.
+    if (this.worker && this.initialised) return Promise.resolve(this.worker)
     this.starting ??= this.start().finally(() => (this.starting = null))
     return this.starting
   }
 
   private async start(): Promise<WorkerHandle> {
+    // A stop() or lock while this start waits must win: it bumps `generation`, and nothing is forked afterwards.
+    const g = this.generation
+    const cancelled = (): boolean => g !== this.generation || !!this.d.blocked?.()
     await this.exited // a previous worker must be gone before the next one starts
+    if (cancelled()) throw new EmbedServiceError('stopped', 'The search helper stopped')
     const t0 = performance.now()
     const files = await readClipBytes(this.d.root, this.entry)
+    if (cancelled()) throw new EmbedServiceError('stopped', 'The search helper stopped')
     const gen = ++this.generation
     const w = this.d.fork()
     let resolveExit!: () => void
     this.exited = new Promise((r) => (resolveExit = r))
     w.on('message', (m) => this.onReply(gen, m))
+    this.initialised = false
     w.on('exit', () => {
-      if (this.worker === w) this.worker = null
+      if (this.worker === w) {
+        this.worker = null
+        this.initialised = false
+      }
       if (gen === this.generation) this.failAll(new EmbedServiceError('stopped', 'The search helper stopped'))
       this.d.onEvent?.('index-worker-kill')
       resolveExit()
@@ -150,6 +162,7 @@ export class EmbedService {
       await this.stop()
       throw e
     }
+    if (this.worker === w) this.initialised = true
     this.lastColdStartMs = Math.round(performance.now() - t0)
     return w
   }
@@ -174,8 +187,12 @@ export class EmbedService {
   /** Kills the worker (not asked) and waits until the process is gone. Pending requests fail with `stopped`. */
   async stop(): Promise<void> {
     const w = this.worker
-    if (!w) return this.exited
+    if (!w) {
+      this.generation++ // cancels a start that has not forked yet
+      return this.exited
+    }
     this.worker = null
+    this.initialised = false
     this.generation++
     this.failAll(new EmbedServiceError('stopped', 'The search helper stopped'))
     const gone = this.exited

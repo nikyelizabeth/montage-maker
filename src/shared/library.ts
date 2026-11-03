@@ -1277,6 +1277,8 @@ export interface PrepStatus {
   indexing: boolean
   /** Items in protected folders are analysed too (into their own encrypted index, while unlocked). */
   indexProtected: boolean
+  /** Smart indexing (AI plan): the search model reads each item too, for search by meaning and suggestions. */
+  smart: boolean
 }
 
 export interface ImportProgress {

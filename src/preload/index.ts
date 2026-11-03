@@ -375,6 +375,7 @@ const api = {
     setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetEnabled', on),
     /** Analyse protected items too (into their own encrypted index, while unlocked). */
     setIndexProtected: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetProtected', on),
+    setSmart: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetSmart', on),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),

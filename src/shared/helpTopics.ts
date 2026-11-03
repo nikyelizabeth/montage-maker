@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search'
 
 
 export interface HelpSection {
@@ -712,6 +712,59 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'library', 'getting-started']
+  },
+  {
+    id: 'media-search',
+    title: 'Media analysis and search',
+    summary: 'What the Library learns about your media on this computer, how to search by meaning, and how suggestions and smart collections work.',
+    keywords: ['analysis', 'analyse', 'search by meaning', 'semantic', 'similar', 'similar items', 'smart', 'smart collection', 'suggestions', 'suggest', 'sort', 'sort automatically', 'tags', 'model', 'search model', 'ai', 'clip', 'dark', 'blurry', 'duplicates', 'near duplicates'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'Two levels of analysis',
+        text: [
+          'Basic analysis (Settings → Storage and cache…) reads each video, photo and sound file once on this computer, in the background and only while no export is running. It finds where the picture changes, how bright, sharp and loud it is and where it is silent, so you can search for words like "dark", "blurry" or "silent".',
+          'Search by meaning goes further: a small search model looks at each item and lets you search for what is in it ("beach", "snowy mountains", "dog"). Everything runs on this computer; nothing about your media is sent anywhere.'
+        ]
+      },
+      {
+        heading: 'Turning on search by meaning',
+        steps: [
+          'Open Settings → Storage and cache… and choose "Search model…".',
+          'Download the search model (about 166 MB with its helper files). It is a one-time download from a fixed list of addresses, checked against fixed fingerprints before use, and shared by every profile on this PC.',
+          'Tick "Search by meaning (smart analysis, uses the search model)". The Library then reads each item with the model in the background. The first item takes longer while the model warms up.'
+        ],
+        points: [
+          'This is slower than basic analysis and uses more memory while it works. It pauses for exports, conversions and splits, and stops when the app is locked.',
+          'Untick the box or use "Remove model" to stop. Items already read keep their results until you clear the analysis.'
+        ]
+      },
+      {
+        heading: 'Searching',
+        points: [
+          'Type words in the Library search box. Items whose title, file name or tags match come first, as before. Items that match by meaning follow under "Similar items".',
+          'The model is a rough guide, not a guarantee: it reads big, clear subjects and large text in a picture well, and can miss small details or rank unrelated items low but not absent. Judge by the first few results.',
+          'The search words are turned into numbers on this computer; the last few are kept in memory only and forgotten when you lock.'
+        ]
+      },
+      {
+        heading: 'Suggestions, smart collections and automatic sorting',
+        points: [
+          'Suggestions… proposes folders for unfiled items (only folders that already hold at least 3 analysed items) and titles for untitled items. Nothing changes until you accept; accepted batches can be undone from the bar that appears.',
+          'Smart collections are saved searches (words, tags or quality such as Best quality, Dark or Near-duplicates). They list items live and never move or change them.',
+          '"Sort new items into matching folders automatically" (Storage and cache…) files items imported after you switched it on into the folder that matches best, and tells you how many it moved, with Undo.',
+          'Suggestions are rough on purpose: check them before accepting, especially when folders hold very different pictures.'
+        ]
+      },
+      {
+        heading: 'Protected folders',
+        points: [
+          'Items in protected folders are analysed only while their folder is unlocked, and what is learned is stored encrypted in that folder\'s own files. Untick "Also analyse items in protected folders" to skip them.',
+          'A locked folder gives no search results, no suggestions and no counts, and nothing is ever suggested across a protected boundary: an item is only offered folders in its own protected area.'
+        ]
+      }
+    ],
+    related: ['library', 'protection']
   },
   {
     id: 'troubleshooting',

@@ -100,6 +100,11 @@ function LibraryStorage({ lib, onSearchModel }: { lib: LibrarySnapshot; onSearch
           <input type="checkbox" checked={lib.prep.indexProtected} disabled={!lib.prep.indexing} onChange={(e) => void window.api.library.setIndexProtected(e.target.checked)} /> Also analyse items in protected folders
         </label>
       </p>
+      <p>
+        <label title="Needs the search model (Search model…). The model reads each item on this PC to find what it shows; used for search by meaning, suggestions and smart collections.">
+          <input type="checkbox" checked={lib.prep.smart} onChange={(e) => void window.api.library.setSmart(e.target.checked)} /> Search by meaning (smart analysis, uses the search model)
+        </label>
+      </p>
       <SortNew />
     </div>
   )

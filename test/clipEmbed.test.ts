@@ -161,14 +161,24 @@ class FakeWorker implements WorkerHandle {
   killed = 0
   private onMsg: (m: WorkerReply) => void = () => {}
   private onExit: (c: number | null) => void = () => {}
-  readonly opts: { exitDelayMs?: number; silent?: boolean; failInit?: boolean }
-  constructor(opts: { exitDelayMs?: number; silent?: boolean; failInit?: boolean } = {}) {
+  readonly opts: { exitDelayMs?: number; silent?: boolean; failInit?: boolean; holdInit?: boolean }
+  private heldInit: (() => void) | null = null
+  constructor(opts: { exitDelayMs?: number; silent?: boolean; failInit?: boolean; holdInit?: boolean } = {}) {
     this.opts = opts
+  }
+  /** With `holdInit`: answers the held `init` request now. */
+  releaseInit(): void {
+    this.heldInit?.()
+    this.heldInit = null
   }
   postMessage(m: WorkerRequest): void {
     this.msgs.push(m)
     if (this.opts.silent) return
     const base = { id: m.id, rssMb: 120 + this.msgs.length }
+    if (m.op === 'init' && this.opts.holdInit) {
+      this.heldInit = () => this.onMsg({ ...base, ok: true, ms: 1 })
+      return
+    }
     if (m.op === 'init' && this.opts.failInit) return queueMicrotask(() => this.onMsg({ ...base, ok: false, error: 'boom' }))
     queueMicrotask(() => this.onMsg({ ...base, ok: true, ms: 1, ...(m.op === 'image' || m.op === 'text' ? { vector: Float32Array.from([1, 0]) } : {}) }))
   }
@@ -223,6 +233,43 @@ test('service: starts once for concurrent calls, hands over verified bytes, embe
     await svc.embedText('again')
     assert.equal(forks.length, 3)
     await svc.stop()
+  } finally {
+    await s.done()
+  }
+})
+
+test('service: a caller arriving while the model is still loading waits; no request reaches a worker without a model', async () => {
+  const b = bytes()
+  const s = await installed(b)
+  try {
+    const w = new FakeWorker({ holdInit: true })
+    const svc = new EmbedService({ root: s.root, entry: s.entry, fork: () => w })
+    const first = svc.embedText('a')
+    // Wait until the worker is forked and `init` is sent, then a second caller arrives.
+    for (let i = 0; i < 50 && w.msgs.length === 0; i++) await new Promise((r) => setTimeout(r, 5))
+    assert.equal(w.msgs.length, 1)
+    const second = svc.embedText('b')
+    await new Promise((r) => setTimeout(r, 30))
+    assert.deepEqual(w.msgs.map((m) => m.op), ['init'])
+    w.releaseInit()
+    await Promise.all([first, second])
+    assert.deepEqual(w.msgs.map((m) => m.op), ['init', 'text', 'text'])
+    await svc.stop()
+  } finally {
+    await s.done()
+  }
+})
+
+test('service: a stop while the start is still waiting forks nothing', async () => {
+  const b = bytes()
+  const s = await installed(b)
+  try {
+    let forked = 0
+    const svc = new EmbedService({ root: s.root, entry: s.entry, fork: () => (forked++, new FakeWorker()) })
+    const p = svc.embedText('a')
+    await svc.stop()
+    await assert.rejects(p)
+    assert.equal(forked, 0)
   } finally {
     await s.done()
   }

@@ -34,7 +34,8 @@ let abort: AbortController | null = null
 let wake: (() => void) | null = null
 const first: string[] = []
 
-setPrepStatusSource(() => ({ policy, paused, indexing, indexProtected }))
+let smart = false
+setPrepStatusSource(() => ({ policy, paused, indexing, indexProtected, smart }))
 // Code that cannot import this file (cycles) wakes the loop through the service.
 setIndexWake(() => kickPreparation())
 
@@ -50,9 +51,10 @@ export function setSorter(x: typeof sorter): void {
   sorter = x
 }
 
-export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean }): void {
+export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean; smart?: boolean }): void {
   policy = o.policy
   indexing = o.indexing !== false
+  smart = o.smart === true
   indexProtected = o.indexProtected !== false
   pauseReason = o.pauseReason
 }
@@ -65,11 +67,20 @@ export function setIndexProtected(on: boolean): void {
   kickPreparation()
 }
 
+/** Smart indexing switched on or off (the setting itself is saved by the caller): on makes embedding start now. */
+export function setSmart(on: boolean): void {
+  smart = on
+  if (!on) abort?.abort()
+  notify()
+  kickPreparation()
+}
+
 export const prepPolicy = (): PrepPolicy => policy
 
 /** Turns local media analysis on or off. Off stops the item being analysed; what exists stays. */
 export function setIndexing(on: boolean): void {
   indexing = on
+  if (!on) smart = false // analysis off writes 'off' to the settings, which ends Smart too
   if (!on) abort?.abort()
   notify()
   kickPreparation()

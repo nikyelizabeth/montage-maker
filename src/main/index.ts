@@ -226,6 +226,7 @@ import {
   setPrepPolicy,
   setIndexing,
   setIndexProtected,
+  setSmart,
   indexStatus,
   resetAnalysis,
   setEmbedder,
@@ -472,7 +473,7 @@ async function ensureSettings(): Promise<AppSettings | null> {
     settings = await loadSettings()
     if (settings) {
       bgSettings = normalizeBackground(settings.background, isEncrypted())
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing), indexProtected: settings.indexProtected })
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing), indexProtected: settings.indexProtected, smart: settings.indexing === 'smart' })
       if (!isLocked()) kickPreparation()
     }
   }
@@ -1292,6 +1293,18 @@ function registerIpc(): void {
     }
     setIndexing(!!on)
   })
+  // Smart indexing (AI plan): the explicit switch for model-based search. Only a profile that may use the models can turn it on
+  // (`modelCapabilities`); it implies analysis is on. Off falls back to 'basic'.
+  handle('library:indexSetSmart', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    const want = !!on && modelCapabilities().aiModels
+    if (current) {
+      current.indexing = want ? 'smart' : current.indexing === 'off' ? 'off' : 'basic'
+      await saveSettings(current)
+    }
+    if (want) setIndexing(true)
+    setSmart(want)
+  })
   handle('library:indexSetProtected', async (_e, on: boolean) => {
     const current = await ensureSettings()
     if (current) {
@@ -2036,7 +2049,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing), indexProtected: s?.indexProtected })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing), indexProtected: s?.indexProtected, smart: s?.indexing === 'smart' })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
