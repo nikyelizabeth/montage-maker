@@ -706,6 +706,17 @@ async function assistantStatus(): Promise<AssistantStatus> {
   return { state: llmOk ? 'ready' : 'not-installed', allowProtected: await aiAllowsProtected(), canManage: caps.aiModels }
 }
 
+/** Lock, decoy and quit: ends downloads, the conversation, the model server and the index worker. Safe to call repeatedly. */
+function stopAiForLock(): void {
+  models.cancelAll()
+  assistant.clear()
+  cloud.cancel()
+  void llama.stop()
+  void embedService.stop()
+  embedder.dropQueries()
+  suggester.clear()
+}
+
 /** Index worker (plan E1): the embedding API for E2b/S1. Stopped on lock, decoy and quit; no channel reaches it yet. */
 const embedService = createEmbedService({
   root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
@@ -2181,6 +2192,8 @@ app.whenReady().then(async () => {
         stopPreparation()
         forgetAudit()
         opsApprovals.clear()
+        // The lock hook of protected areas does not run when none is unlocked, so a plain app lock must end the AI processes itself.
+        stopAiForLock()
         releasePlayback()
         dropWanted()
         forgetPathHashes()
@@ -2277,13 +2290,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
-      models.cancelAll()
-      assistant.clear()
-      cloud.cancel()
-      void llama.stop()
-      void embedService.stop()
-      embedder.dropQueries()
-      suggester.clear()
+      stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
     },

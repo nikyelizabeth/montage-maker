@@ -89,7 +89,10 @@ export function AssistantPanel({ status, mode: savedMode, onMode, onStatus, onCl
   const [showModel, setShowModel] = useState(false)
   const [askEdit, setAskEdit] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
-  useEffect(() => endRef.current?.scrollIntoView?.({ block: 'end' }), [messages, busy])
+  useEffect(() => {
+    // Statement body on purpose: an expression body would hand scrollIntoView's return value to React as the cleanup.
+    endRef.current?.scrollIntoView?.({ block: 'end' })
+  }, [messages, busy])
 
   const state = status?.state ?? 'unavailable'
   const submit = (): void => {
