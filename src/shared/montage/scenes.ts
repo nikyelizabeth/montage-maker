@@ -96,6 +96,73 @@ export function insertScene(a: Arrangement, before: number, opts: NewScene, fps:
   return scene
 }
 
+/**
+ * Copies an inserted scene right after itself (generated scenes are not identity-safe, so they are
+ * refused). New scene id; clips get new ids (`<id>@<scene>`) so clip-following overlays stay unambiguous;
+ * the scene's texts and overlays are copied to the new scene; panel/overlay links and the app's owner
+ * lock are not carried (the copy is independent and editable). Music and the rest of the montage keep
+ * their places except that what follows moves later. Returns the copy, or null.
+ */
+export function duplicateScene(a: Arrangement, id: string): Scene | null {
+  const i = a.scenes.findIndex((s) => s.id === id && s.card)
+  if (i < 0) return null
+  const src = a.scenes[i]
+  const copy: Scene = clone(src)
+  copy.id = newCardId(a)
+  delete copy.card!.owner
+  if (copy.name) copy.name = `${copy.name} copy`
+  const clipMap = new Map<string, string>()
+  for (const p of copy.panels) {
+    delete p.link
+    for (const c of p.clips) {
+      const nid = `${c.id}@${copy.id}`
+      clipMap.set(c.id, nid)
+      c.id = nid
+    }
+  }
+  const sceneClips = new Set(src.panels.flatMap((p) => p.clips.map((c) => c.id)))
+  // Shift first so the copied clip-relative overlays are not moved.
+  shiftAfter(a, src.start + src.duration, copy.duration)
+  if (a.texts) {
+    const own = a.texts.filter((t) => t.scene === id)
+    const all = a.texts.slice()
+    for (const t of own) all.push({ ...clone(t), id: newTextIdIn(all), scene: copy.id })
+    a.texts = all
+  }
+  if (a.layers) {
+    const all = a.layers.slice()
+    for (const l of a.layers) {
+      const follows = l.target === 'clip' && !!l.clip && sceneClips.has(l.clip) && l.scene === undefined
+      if (l.scene !== id && !follows) continue
+      const c = clone(l)
+      c.id = newLayerIdIn(all)
+      delete c.link
+      if (l.scene === id) c.scene = copy.id
+      if (c.clip && clipMap.has(c.clip)) c.clip = clipMap.get(c.clip)
+      all.push(c)
+    }
+    a.layers = all
+  }
+  a.scenes.splice(i + 1, 0, copy)
+  retimeScenes(a)
+  return copy
+}
+
+/** Deep copy that also works on immer drafts (project data is plain JSON). */
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+
+function newTextIdIn(texts: { id: string }[]): string {
+  let n = texts.length + 1
+  while (texts.some((t) => t.id === `T${n}`)) n++
+  return `T${n}`
+}
+
+function newLayerIdIn(layers: { id: string }[]): string {
+  let n = layers.length + 1
+  while (layers.some((l) => l.id === `L${n}`)) n++
+  return `L${n}`
+}
+
 /** Removes an inserted scene with the texts and overlays that belong to it; what came after moves back. */
 export function removeScene(a: Arrangement, id: string): void {
   const i = a.scenes.findIndex((s) => s.id === id && s.card)

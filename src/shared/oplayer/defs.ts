@@ -3,7 +3,7 @@ import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDur
 import type { Arrangement, Scene, TextScript } from '../montage/model'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
-import { insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
+import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
@@ -251,6 +251,22 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       setScenePanels(arr(d), a.id as string, a.cols && a.rows ? { kind: 'grid', cols: a.cols as number, rows: a.rows as number } : null)
       return fx(0, 0, 1, 'Changes a scene layout')
+    }
+  },
+  {
+    name: 'scene.duplicate',
+    description: 'Copy an inserted scene (with its clips, texts and overlays) right after itself. Generated scenes cannot be copied.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.id)
+      if (!s?.card) return 'Only inserted scenes can be copied.'
+      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+    },
+    apply: (d, a) => {
+      if (!duplicateScene(arr(d), a.id as string)) throw new Error('The scene cannot be copied.')
+      return fx(1, 0, 0, 'Copies a scene')
     }
   },
   {
