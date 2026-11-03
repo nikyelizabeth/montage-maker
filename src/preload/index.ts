@@ -1,5 +1,5 @@
 import type { BackgroundState } from '../shared/background'
-import type { AssistantAskResult, AssistantStatus, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
+import type { AssistantAskResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -290,6 +290,10 @@ const api = {
   assistant: {
     status: (): Promise<AssistantStatus> => ipcRenderer.invoke('assistant:status'),
     ask: (question: string, digest?: string): Promise<AssistantAskResult> => ipcRenderer.invoke('assistant:ask', question, digest),
+    /** Suggest/Edit (L4a): the answer plus an optional batch, to be dry-run by the editor. `repair` sends codes of what failed. */
+    suggest: (question: string, digest?: string): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:suggest', question, digest),
+    repair: (findings: unknown): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:repair', findings),
+    finish: (): Promise<void> => ipcRenderer.invoke('assistant:finish'),
     cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
     clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
   },

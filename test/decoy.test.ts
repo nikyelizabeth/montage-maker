@@ -22,7 +22,7 @@ test('every channel a decoy session can reach is a registered one and the list s
   assert.ok(all.size > 100, `found ${all.size} channels`)
   const allowed = [...all].filter((c) => decoyAllows(c))
   for (const c of [...DECOY_PASS, ...Object.keys(DECOY_REPLIES), 'settings:get']) assert.ok(all.has(c), `${c} is not a registered channel`)
-  assert.ok(allowed.length <= 20, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
+  assert.ok(allowed.length <= 24, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
   // Nothing that touches files, projects, jobs' contents, the Library, the Browser or security settings.
   for (const c of all) {
     if (/^(library:(?!snapshot)|project:|browser:|media:|jobs:(?!list)|export|render|split|convert|shell:|fonts:|text:|workspace:|monitor:|storage:|cover:|security:(?!get|lock|activity))/.test(c)) {
@@ -38,4 +38,6 @@ test('what the decoy gets back is blank', () => {
   assert.equal(DECOY_REPLIES['session:get']!([]), null)
   assert.deepEqual(DECOY_REPLIES['assistant:status']!([]), NEUTRAL_ASSISTANT_STATUS)
   assert.deepEqual(DECOY_REPLIES['assistant:ask']!(['hi', 'digest']), NEUTRAL_ASSISTANT_ASK)
+  assert.deepEqual(DECOY_REPLIES['assistant:suggest']!(['hi', 'digest']), NEUTRAL_ASSISTANT_ASK)
+  assert.deepEqual(DECOY_REPLIES['assistant:repair']!([[]]), NEUTRAL_ASSISTANT_ASK)
 })

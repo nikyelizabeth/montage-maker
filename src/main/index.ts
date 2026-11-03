@@ -1330,6 +1330,20 @@ function registerIpc(): void {
     const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
     return assistant.ask(typeof question === 'string' ? question : '', { digest: d })
   })
+  // Suggest / Edit (L4a): the model proposes, the editor dry-runs; a rejected batch returns through `repair` with codes only.
+  // The mode is the profile's own setting, read here: the window cannot ask for more than the person switched on.
+  handle('assistant:suggest', async (_e, question: unknown, digest: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    const mode = (await ensureSettings())?.ai?.mode
+    if (mode !== 'suggest' && mode !== 'edit') return { ok: false, code: 'unavailable', message: 'Switch the assistant to Suggest or Edit first.' }
+    const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
+    return assistant.suggest(typeof question === 'string' ? question : '', { digest: d }, mode)
+  })
+  handle('assistant:repair', async (_e, findings: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    return assistant.repair(findings)
+  })
+  handle('assistant:finish', () => assistant.finish())
   handle('assistant:cancel', () => assistant.cancel())
   handle('assistant:clear', () => {
     assistant.clear()

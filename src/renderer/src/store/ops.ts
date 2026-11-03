@@ -112,6 +112,12 @@ function audit(source: OpSource, outcome: AuditEntry['outcome'], plan: Plan | nu
     .catch(() => {})
 }
 
+/** Dry run without an audit entry (the assistant's repair loop plans several times; only the apply is audited). */
+export function previewOps(raw: unknown, source: OpSource): Plan {
+  const s = store.getState()
+  return planBatch(s.project, raw, source, opsContext(source), s.revision)
+}
+
 /** Dry run: validates and shows the effect; changes nothing. */
 export function planOps(raw: unknown, source: OpSource = 'user'): Plan {
   const s = store.getState()

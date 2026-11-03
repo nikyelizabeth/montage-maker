@@ -22,6 +22,9 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   // Assistant (AI plan L3): neutral replies; main never starts the server in a decoy session.
   'assistant:status': () => ({ state: 'unavailable', allowProtected: false, canManage: false }),
   'assistant:ask': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:suggest': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:repair': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:finish': () => undefined,
   'assistant:cancel': () => undefined,
   'assistant:clear': () => undefined
 }
