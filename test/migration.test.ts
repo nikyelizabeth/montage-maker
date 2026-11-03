@@ -256,6 +256,40 @@ test('an unreadable state file next to a live registry never rolls back (securit
   }
 })
 
+test('a legacy (no profiles) start writes nothing: probing a missing registry creates no file or folder', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-legacy-'))
+  try {
+    const root = path.join(dir, 'data Profiles')
+    assert.equal(pendingMigrationSync(root), null)
+    assert.deepEqual(new ProfileRegistry(root, { kdf: CHEAP }).peekVisibleSync(), [])
+    assert.equal(existsSync(root), false)
+    assert.deepEqual(await readdir(dir), [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('the registry holds no profile secrets: an admin\'s registry has no vault or key bytes of another profile', async () => {
+  const t = await setup()
+  try {
+    const r = await migrate(t.o)
+    assert.equal(r.ok, true)
+    const reg = new ProfileRegistry(t.root, t.o.registry)
+    await reg.addVisible({ displayName: 'Other', location: path.join(t.dir, 'other'), isAdmin: false } as never)
+    for (const f of await readdir(t.root)) {
+      let bytes: Buffer
+      try {
+        bytes = await readFile(path.join(t.root, f))
+      } catch {
+        continue
+      }
+      for (const marker of ['abc', 'def', 'encrypted-settings-bytes', 'wraps']) assert.equal(bytes.includes(marker), false, `${f} must not contain ${marker}`)
+    }
+  } finally {
+    await t.done()
+  }
+})
+
 test('Stable and Dev use different registry roots and never create files in each other', async () => {
   const appData = await mkdtemp(path.join(os.tmpdir(), 'mm-mig-ch-'))
   try {

@@ -98,7 +98,7 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
-import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
@@ -322,7 +322,14 @@ app.setName(APP_TITLE)
 // A registry on disk (profiles were set up) makes a plain start the picker; without one nothing changes.
 const profilesRoot = profilesRootFor(app.getPath('appData'), DATA_FOLDER)
 // An isolated run without MM_PROFILES_ROOT never looks at the real registry folder.
-const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || !!process.env['MM_PROFILES_ROOT']
+const testProfiles = profilesTestAllowed(process.env, os.tmpdir())
+const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || testProfiles
+// Test-only (temp folders + MM_PROFILES_TEST): every process of the family opens DevTools on its own random local port
+// (written to DevToolsActivePort in its data folder) so the in-app harness can drive the picker and profile processes.
+if (testProfiles) {
+  app.commandLine.appendSwitch('remote-debugging-port', '0')
+  app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+}
 // An unfinished set-up (migration.json not done) is not trusted: this start is a plain legacy start, and recovery runs after ready.
 const migrationPending = mayProbeRegistry && !!pendingMigrationSync(profilesRoot)
 setRole(resolveRole(process.argv, mayProbeRegistry && !migrationPending && existsSync(path.join(profilesRoot, 'profiles.bin'))))
@@ -331,7 +338,7 @@ function profileUserDataPath(): string {
   const r = getRole()
   // Profile and picker processes of an isolated family use MM_PROFILES_ROOT, never the family's single MONTAGE_USER_DATA.
   if (r.kind === 'legacy') return process.env['MONTAGE_USER_DATA'] || userDataFor(r, app.getPath('appData'), DATA_FOLDER)
-  if (!process.env['MM_PROFILES_ROOT'] && process.env['MONTAGE_USER_DATA']) return process.env['MONTAGE_USER_DATA']
+  if (!testProfiles && process.env['MONTAGE_USER_DATA']) return process.env['MONTAGE_USER_DATA']
   if (r.kind === 'profile') {
     // The registry says where the profile's folder is (profile 1 keeps its original folder); an unknown id gets the default place.
     const e = new ProfileRegistry(profilesRoot).peekVisibleSync().find((v) => v.id === r.folderId)

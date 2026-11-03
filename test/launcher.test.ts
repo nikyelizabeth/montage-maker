@@ -9,7 +9,7 @@ import {
   sendHandoff, shouldLinger, writePickerPrefs, type LaunchDeps
 } from '../src/main/launcher'
 import { ProfileRegistry } from '../src/main/profileRegistry'
-import { parseRole, profilesRootFor, resolveRole, userDataFor } from '../src/main/profileContext'
+import { parseRole, profilesRootFor, profilesTestAllowed, resolveRole, userDataFor } from '../src/main/profileContext'
 import type { VisibleEntry } from '../src/shared/profiles'
 
 const ID = '0123456789abcdef'
@@ -28,6 +28,19 @@ test('paths: legacy unchanged, picker and profile under the registry root, overr
   assert.equal(userDataFor({ kind: 'profile', folderId: ID }, 'C:\\A', 'D', 'R:\\root'), path.join('R:\\root', ID))
   assert.equal(profilesRootFor('C:\\A', 'D', { MM_PROFILES_ROOT: 'T:\\x' }), 'T:\\x')
   assert.equal(profilesRootFor('C:\\A', 'D', {}), path.join('C:\\A', 'D Profiles'))
+})
+
+test('test-run profiles: need the flag and both folders strictly under temp; never real data folders', () => {
+  const tmp = path.join(os.tmpdir())
+  const ok = { MM_PROFILES_TEST: '1', MONTAGE_USER_DATA: path.join(tmp, 'mm-p', 'data'), MM_PROFILES_ROOT: path.join(tmp, 'mm-p', 'root') }
+  assert.equal(profilesTestAllowed(ok, tmp), true)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_TEST: undefined }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_TEST: '0' }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MONTAGE_USER_DATA: 'C:\\Users\\x\\AppData\\Roaming\\Montage Maker Stable' }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_ROOT: 'C:\\Users\\x\\AppData\\Roaming\\Montage Maker Stable Profiles' }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_ROOT: path.join(tmp, '..', 'elsewhere') }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_ROOT: tmp }, tmp), false)
+  assert.equal(profilesTestAllowed({ ...ok, MM_PROFILES_ROOT: undefined }, tmp), false)
 })
 
 test('command lines carry only id, handoff name and a project path; nothing else is accepted', () => {

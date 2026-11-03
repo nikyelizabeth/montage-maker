@@ -44,6 +44,21 @@ export function resolveRole(argv: readonly string[], registryPresent: boolean): 
   return r.kind === 'legacy' && registryPresent ? { kind: 'picker' } : r
 }
 
+const isUnder = (child: string, parent: string): boolean => {
+  const rel = path.relative(path.resolve(parent), path.resolve(child))
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+/**
+ * An isolated (MONTAGE_USER_DATA) run may use profiles only with MM_PROFILES_TEST=1 AND both the data folder and the
+ * registry root (MM_PROFILES_ROOT) strictly inside the temp folder. Never true for real data folders.
+ */
+export function profilesTestAllowed(env: NodeJS.ProcessEnv, tmp: string): boolean {
+  const data = env['MONTAGE_USER_DATA']
+  const root = env['MM_PROFILES_ROOT']
+  return env['MM_PROFILES_TEST'] === '1' && !!data && !!root && isUnder(data, tmp) && isUnder(root, tmp)
+}
+
 /** Registry root; isolated runs may point it elsewhere with MM_PROFILES_ROOT (so a test family never meets real profiles). */
 export const profilesRootFor = (appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string =>
   env['MM_PROFILES_ROOT'] || registryRoot(appData, dataFolder)
