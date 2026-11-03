@@ -1,0 +1,181 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { addBookmark, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
+import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
+import { itemFromAddress, kindOfAddress } from '../src/shared/pageMedia'
+
+const base: MenuInput = {
+  locked: false,
+  pageUrl: 'https://example.com/page',
+  linkUrl: '',
+  srcUrl: '',
+  mediaType: 'none',
+  media: null,
+  canBack: true,
+  canForward: false,
+  hasSelection: false,
+  editable: false,
+  canPaste: false
+}
+const ids = (i: Partial<MenuInput>): MenuId[] => buildMenu({ ...base, ...i }).map((e) => e.id)
+const entry = (i: Partial<MenuInput>, id: MenuId) => buildMenu({ ...base, ...i }).find((e) => e.id === id)
+
+test('no target: page items and the standard items only', () => {
+  assert.equal(menuTarget(base), 'none')
+  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'back', 'forward', 'reload', 'copy', 'selectAll'])
+  assert.equal(entry({}, 'back')?.enabled, true)
+  assert.equal(entry({}, 'forward')?.enabled, false)
+  assert.equal(entry({}, 'copy')?.enabled, false)
+})
+
+test('link: open, download, copy, home page and the two bookmark choices', () => {
+  const m = ids({ linkUrl: 'https://example.com/a.html' })
+  assert.equal(menuTarget({ ...base, linkUrl: 'https://example.com/a.html' }), 'link')
+  for (const id of ['link:newtab', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list'] as MenuId[]) assert.ok(m.includes(id), id)
+  assert.ok(!m.includes('page:home'))
+  // A page is not a file: the download item is there but disabled with a reason; a media file enables it.
+  const page = entry({ linkUrl: 'https://example.com/a.html' }, 'link:download')!
+  assert.equal(page.enabled, false)
+  assert.match(entryLabel(page), /Only video, audio and image files/)
+  assert.equal(entry({ linkUrl: 'https://example.com/clip.mp4' }, 'link:download')?.enabled, true)
+})
+
+test('non-web links get no link items', () => {
+  for (const linkUrl of ['javascript:alert(1)', 'mailto:a@b.c', 'file:///C:/x', 'https://u:p@example.com/']) {
+    assert.equal(menuTarget({ ...base, linkUrl }), 'none', linkUrl)
+    assert.ok(!ids({ linkUrl }).some((i) => i.startsWith('link:')), linkUrl)
+  }
+})
+
+test('image, video and audio: the five media items', () => {
+  for (const mediaType of ['image', 'video', 'audio']) {
+    const i = { mediaType, srcUrl: `https://example.com/file.${mediaType === 'image' ? 'png' : mediaType === 'video' ? 'mp4' : 'mp3'}` }
+    assert.equal(menuTarget({ ...base, ...i }), mediaType)
+    const entries = buildMenu({ ...base, ...i })
+    for (const id of ['media:newtab', 'media:download', 'media:library', 'media:convert', 'media:copy'] as MenuId[]) assert.equal(entries.find((e) => e.id === id)?.enabled, true, `${mediaType} ${id}`)
+    assert.equal(entries.find((e) => e.id === 'media:library')?.label, 'Download to Library…')
+  }
+})
+
+test('blob and protected media: the download items are disabled with the sidebar explanation', () => {
+  const blob = { mediaType: 'video', srcUrl: 'blob:https://example.com/abc' }
+  for (const id of ['media:download', 'media:library', 'media:convert'] as MenuId[]) {
+    const e = entry(blob, id)!
+    assert.equal(e.enabled, false)
+    assert.match(e.reason ?? '', /cannot be fetched by address/)
+  }
+  assert.equal(entry(blob, 'media:newtab')?.enabled, false)
+  const drm = { mediaType: 'video', srcUrl: 'https://example.com/v.mp4', media: { certainty: 'unsupported' as const, note: 'Protected by DRM.' } }
+  assert.equal(entry(drm, 'media:download')?.enabled, false)
+  assert.equal(entry(drm, 'media:download')?.reason, 'Protected by DRM.')
+  assert.equal(entry(drm, 'media:newtab')?.enabled, true)
+  assert.equal(entry({ mediaType: 'audio', srcUrl: 'data:audio/mp3;base64,AAAA' }, 'media:download')?.enabled, false)
+})
+
+test('media without an address is not a media target', () => {
+  assert.equal(menuTarget({ ...base, mediaType: 'image', srcUrl: '' }), 'none')
+  assert.equal(menuTarget({ ...base, mediaType: 'canvas', srcUrl: 'https://example.com/x.png' }), 'none')
+})
+
+test('no menu while locked; edit items depend on the click', () => {
+  assert.deepEqual(buildMenu({ ...base, locked: true, linkUrl: 'https://example.com/' }), [])
+  assert.ok(!ids({}).includes('paste'))
+  assert.equal(entry({ editable: true, canPaste: true }, 'paste')?.enabled, true)
+  assert.equal(entry({ hasSelection: true }, 'copy')?.enabled, true)
+  assert.ok(!ids({}).includes('inspect' as MenuId))
+})
+
+test('only the Browser tabs have a native right-click menu (app windows never do)', () => {
+  const dir = path.join(process.cwd(), 'src', 'main')
+  const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readFileSync(path.join(dir, f), 'utf8')))
+  assert.deepEqual(users, ['browser.ts'])
+  const src = readFileSync(path.join(dir, 'browser.ts'), 'utf8')
+  // It is attached in wire(), to a tab's own web contents, and refuses to open while locked.
+  assert.match(src, /wc\.on\('context-menu'/)
+  assert.match(src, /if \(locked \|\| hooks\?\.appLocked\(\)[^\n]*\) return\n  const click/)
+})
+
+test('page bookmark and home items need a web page address', () => {
+  assert.ok(!ids({ pageUrl: '' }).includes('page:bm-bar'))
+  assert.ok(!ids({ pageUrl: 'file:///C:/x.html' }).includes('page:home'))
+})
+
+test('set-home validation is http and https only', () => {
+  for (const ok of ['https://a.com/', 'http://a.com/x']) assert.equal(checkUrl(ok).ok, true, ok)
+  for (const bad of ['javascript:alert(1)', 'file:///C:/x', 'data:text/html,x', 'ftp://a.com', 'media://local/x', '']) assert.equal(checkUrl(bad).ok, false, bad)
+})
+
+test('addresses are judged by extension and built into list entries', () => {
+  assert.equal(kindOfAddress('https://a.com/x.MP4?t=1'), 'video')
+  assert.equal(kindOfAddress('https://a.com/x.jpg'), 'image')
+  assert.equal(kindOfAddress('https://a.com/x.gif'), 'gif')
+  assert.equal(kindOfAddress('https://a.com/x.html'), null)
+  assert.equal(kindOfAddress('blob:https://a.com/x'), null)
+  assert.equal(itemFromAddress('https://a.com/x.png', 'image')?.certainty, 'likely')
+  assert.equal(itemFromAddress('blob:https://a.com/x', 'video')?.certainty, 'unsupported')
+  assert.equal(itemFromAddress('file:///C:/x.png', 'image'), null)
+})
+
+// --- Bookmarks bar ---------------------------------------------------------------------------------------------------
+
+const bm = (id: string, showOnBar: boolean): Bookmark => ({ id, title: id, url: `https://${id}.example.com/`, folder: null, showOnBar })
+
+test('older bookmarks load as not on the bar; the flag is kept', () => {
+  const d = normalizeData({
+    bookmarks: [
+      { id: 'a', title: 'A', url: 'https://a.com/' },
+      { id: 'b', title: 'B', url: 'https://b.com/', showOnBar: true },
+      { id: 'c', title: 'C', url: 'https://c.com/', showOnBar: 'yes' }
+    ]
+  })
+  assert.deepEqual(d.bookmarks.map((b) => b.showOnBar), [false, true, false])
+  assert.equal(barVisible(d.prefs.showBar, d.bookmarks), true)
+  assert.equal(barVisible(true, normalizeData({ bookmarks: [{ id: 'a', title: 'A', url: 'https://a.com/' }] }).bookmarks), false)
+})
+
+test('showBar preference defaults to on and the bar is hidden when empty or switched off', () => {
+  assert.equal(normalizePrefs({}).showBar, true)
+  assert.equal(normalizePrefs({ showBar: false }).showBar, false)
+  assert.equal(barVisible(false, [bm('a', true)]), false)
+  assert.equal(barVisible(true, []), false)
+})
+
+test('adding with a bar choice; the same address only changes its bar setting', () => {
+  let l = addBookmark([], { id: '1', title: 'One', url: 'https://one.com/', showOnBar: true }, [])
+  assert.equal(l[0]?.showOnBar, true)
+  l = addBookmark(l, { id: '2', title: 'One again', url: 'https://one.com/', showOnBar: false }, [])
+  assert.equal(l.length, 1)
+  assert.equal(l[0]?.showOnBar, false)
+  l = addBookmark(l, { id: '3', title: 'Two', url: 'https://two.com/' }, [])
+  assert.equal(l[1]?.showOnBar, false)
+  assert.equal(addBookmark(l, { id: '4', title: 'x', url: 'javascript:1', showOnBar: true }, []).length, 2)
+})
+
+test('bar order is list order; showing puts it last, hiding removes it from the bar', () => {
+  let l = [bm('a', true), bm('b', false), bm('c', true)]
+  assert.deepEqual(barBookmarks(l).map((b) => b.id), ['a', 'c'])
+  l = setOnBar(l, 'b', true)
+  assert.deepEqual(barBookmarks(l).map((b) => b.id), ['a', 'c', 'b'])
+  l = updateBookmark(l, 'a', { showOnBar: false }, [])
+  assert.deepEqual(barBookmarks(l).map((b) => b.id), ['c', 'b'])
+  assert.equal(l.length, 3)
+})
+
+test('dragging reorders bar bookmarks only', () => {
+  const l = [bm('a', true), bm('x', false), bm('b', true), bm('c', true)]
+  assert.deepEqual(barBookmarks(moveOnBar(l, 'c', 'a')).map((b) => b.id), ['c', 'a', 'b'])
+  assert.deepEqual(barBookmarks(moveOnBar(l, 'a', null)).map((b) => b.id), ['b', 'c', 'a'])
+  assert.deepEqual(moveOnBar(l, 'x', 'a'), l)
+  assert.deepEqual(moveOnBar(l, 'a', 'x'), l)
+  assert.equal(moveOnBar(l, 'a', 'a').length, 4)
+})
+
+test('overflow: everything fits, or the chevron takes room and the rest wait', () => {
+  assert.equal(barFit([50, 50, 50], 200, 30), 3)
+  // 4 x (50+4) = 216 > 200: chevron (34) + three (162) = 196 fits; a fourth does not.
+  assert.equal(barFit([50, 50, 50, 50], 200, 30), 3)
+  assert.equal(barFit([300], 100, 30), 0)
+  assert.equal(barFit([], 100, 30), 0)
+})

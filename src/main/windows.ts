@@ -45,6 +45,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'monitor:state': 'editor',
   // The Browser (D4): pages live in the editor window only; a view window never sees tabs or bookmarks.
   'browser:state': 'editor',
+  // A right-click menu choice that needs the Browser panel (a destination or conversion dialog, a message) goes to the same window.
+  'browser:menu': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'

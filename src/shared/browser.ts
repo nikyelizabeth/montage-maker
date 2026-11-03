@@ -39,6 +39,8 @@ export interface BrowserPrefs {
   extractNotice: boolean
   /** Media extraction: 'enhanced' reads stubborn streams and files more patiently and tolerantly; the safety guards never change. */
   extractCompat: 'standard' | 'enhanced'
+  /** View > "Show bookmarks bar". The bar is also hidden while no bookmark is set to show on it. */
+  showBar: boolean
 }
 
 export const defaultPrefs = (): BrowserPrefs => ({
@@ -51,7 +53,8 @@ export const defaultPrefs = (): BrowserPrefs => ({
   protect: false,
   offerPasswords: true,
   extractNotice: false,
-  extractCompat: 'standard'
+  extractCompat: 'standard',
+  showBar: true
 })
 
 export interface Bookmark {
@@ -60,6 +63,8 @@ export interface Bookmark {
   url: string
   /** Folder id, or null for the top level. */
   folder: string | null
+  /** Shown on the bookmarks bar under the address bar (in list order); false: only in the bookmarks list. */
+  showOnBar: boolean
 }
 
 export interface BookmarkFolder {
@@ -181,7 +186,8 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     protect: o['protect'] === true,
     offerPasswords: o['offerPasswords'] !== false,
     extractNotice: o['extractNotice'] === true,
-    extractCompat: o['extractCompat'] === 'enhanced' ? 'enhanced' : 'standard'
+    extractCompat: o['extractCompat'] === 'enhanced' ? 'enhanced' : 'standard',
+    showBar: o['showBar'] !== false
   }
 }
 
@@ -210,15 +216,65 @@ export function findBookmark(list: readonly Bookmark[], url: string): Bookmark |
   return list.find((b) => b.url === url)
 }
 
-export function addBookmark(list: readonly Bookmark[], b: { id: string; title: string; url: string; folder?: string | null }, folders: readonly BookmarkFolder[]): Bookmark[] {
+/** Adds a bookmark (list only unless `showOnBar`). An address that is already bookmarked only has its bar setting changed. */
+export function addBookmark(list: readonly Bookmark[], b: { id: string; title: string; url: string; folder?: string | null; showOnBar?: boolean }, folders: readonly BookmarkFolder[]): Bookmark[] {
   const u = checkUrl(b.url)
-  if (!u.ok || list.length >= MAX_BOOKMARKS || list.some((x) => x.url === u.url)) return [...list]
+  if (!u.ok) return [...list]
+  const dup = list.find((x) => x.url === u.url)
+  if (dup) return b.showOnBar === undefined ? [...list] : setOnBar(list, dup.id, b.showOnBar)
+  if (list.length >= MAX_BOOKMARKS) return [...list]
   const folder = b.folder && folders.some((f) => f.id === b.folder) ? b.folder : null
-  return [...list, { id: b.id, title: cleanTitle(b.title, u.url), url: u.url, folder }]
+  return [...list, { id: b.id, title: cleanTitle(b.title, u.url), url: u.url, folder, showOnBar: b.showOnBar === true }]
 }
 
-/** Changes the title, address and/or folder of one bookmark; an invalid address or unknown folder keeps the old value. */
-export function updateBookmark(list: readonly Bookmark[], id: string, patch: { title?: string; url?: string; folder?: string | null }, folders: readonly BookmarkFolder[]): Bookmark[] {
+/** The bookmarks shown on the bar, in bar order (their order in the list). */
+export const barBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => b.showOnBar)
+
+/** Shows a bookmark on the bar (at its end) or moves it to the list only. */
+export function setOnBar(list: readonly Bookmark[], id: string, on: boolean): Bookmark[] {
+  const b = list.find((x) => x.id === id)
+  if (!b || b.showOnBar === on) return [...list]
+  const next = { ...b, showOnBar: on }
+  return on ? [...list.filter((x) => x.id !== id), next] : list.map((x) => (x.id === id ? next : x))
+}
+
+/** Drag to reorder on the bar: puts `id` just before `beforeId` (or last on the bar when null). Only bar bookmarks move. */
+export function moveOnBar(list: readonly Bookmark[], id: string, beforeId: string | null): Bookmark[] {
+  const moving = list.find((x) => x.id === id)
+  if (!moving || !moving.showOnBar || id === beforeId) return [...list]
+  const rest = list.filter((x) => x.id !== id)
+  if (beforeId === null) {
+    const lastBar = rest.reduce((n, x, i) => (x.showOnBar ? i : n), -1)
+    return [...rest.slice(0, lastBar + 1), moving, ...rest.slice(lastBar + 1)]
+  }
+  const at = rest.findIndex((x) => x.id === beforeId && x.showOnBar)
+  return at < 0 ? [...list] : [...rest.slice(0, at), moving, ...rest.slice(at)]
+}
+
+/**
+ * How many bar bookmarks fit: `widths` are the button widths in bar order, `room` the bar's width, `chevron` the width of
+ * the "more" button, which is only needed (and reserved) when something does not fit. Returns the count shown in the
+ * bar; the rest go in the overflow menu.
+ */
+export function barFit(widths: readonly number[], room: number, chevron: number, gap = 4): number {
+  const total = widths.reduce((s, w) => s + w + gap, 0)
+  if (total <= room) return widths.length
+  let used = chevron + gap
+  let n = 0
+  for (const w of widths) {
+    if (used + w + gap > room) break
+    used += w + gap
+    n++
+  }
+  return n
+}
+
+/** Whether the bar shows at all: switched on in View and at least one bookmark is set to show on it. */
+export const barVisible = (showBar: boolean, list: readonly Bookmark[]): boolean => showBar && list.some((b) => b.showOnBar)
+
+/** Changes the title, address, folder and/or bar setting of one bookmark; an invalid address or unknown folder keeps the old value. */
+export function updateBookmark(list: readonly Bookmark[], id: string, patch: { title?: string; url?: string; folder?: string | null; showOnBar?: boolean }, folders: readonly BookmarkFolder[]): Bookmark[] {
+  if (patch.showOnBar !== undefined) list = setOnBar(list, id, patch.showOnBar)
   return list.map((b) => {
     if (b.id !== id) return b
     const u = patch.url !== undefined ? checkUrl(patch.url) : null
@@ -288,7 +344,8 @@ export function normalizeData(raw: unknown): BrowserData {
     const u = typeof b['url'] === 'string' ? checkUrl(b['url']) : null
     if (!id || ids.has(id) || !u || !u.ok || bookmarks.length >= MAX_BOOKMARKS) continue
     ids.add(id)
-    bookmarks.push({ id, title: cleanTitle(b['title'], u.url), url: u.url, folder: typeof b['folder'] === 'string' && seen.has(b['folder']) ? b['folder'] : null })
+    // Older files have no bar flag: those bookmarks stay in the list only.
+    bookmarks.push({ id, title: cleanTitle(b['title'], u.url), url: u.url, folder: typeof b['folder'] === 'string' && seen.has(b['folder']) ? b['folder'] : null, showOnBar: b['showOnBar'] === true })
   }
   const history: HistoryEntry[] = []
   for (const h of arr(o['history'])) {

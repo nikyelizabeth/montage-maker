@@ -5263,6 +5263,61 @@ button.lib-place.locked:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent-2);
 }
+.browser-bookmarks {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 4px;
+  min-height: 26px;
+  overflow: hidden;
+}
+.bm-row {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.bm-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: none;
+}
+.bm-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bm-fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+}
+.bm-more {
+  flex: none;
+  padding: 2px 8px;
+}
 .browser-popups,
 .browser-note {
   margin: 0 8px 6px;

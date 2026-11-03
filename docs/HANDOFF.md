@@ -3,6 +3,7 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md); security model: [SECURITY.md](SECURITY.md).
 
 ## Where things are
+- **F3 (Browser right-click menu + bookmarks bar)**: menu model `shared/browserMenu.ts` (tests in `test/browserMenu.test.ts`), native menu and actions in `main/browser.ts` (`showMenu`, `chooseMenu`), `browser:menu` event to the panel (`BrowserMediaDialog.tsx` for Download to Library / Extract & Convert / first-use notice), bar in `BookmarksBar.tsx`, `Bookmark.showOnBar` and `prefs.showBar` in `shared/browser.ts` (old files load with every bookmark off the bar). Deviations: no "Inspect" item (page DevTools are disabled in all builds); bar icons are letter chips, not favicons (nothing is fetched); "Edit" on a bar bookmark opens the Bookmarks list in edit mode. The native menu cannot be driven by the in-app check scripts, so its items were checked by unit tests only.
 - 1.5.0 prepared; an automatic release follows. Notes: [RELEASE-1.5.0.md](RELEASE-1.5.0.md).
 - 1.4.1 prepared; an automatic release follows. Notes: [RELEASE-1.4.1.md](RELEASE-1.4.1.md).
 - 1.4.0 prepared; an automatic release follows. Notes: [RELEASE-1.4.0.md](RELEASE-1.4.0.md).

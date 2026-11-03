@@ -12,6 +12,7 @@ import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
 import type { BrowserSnapshot } from '../shared/browser'
+import type { BrowserMenuEvent } from '../shared/browserMenu'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
   AppSettings,
@@ -497,7 +498,8 @@ const api = {
     get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
     do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
     bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
-    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb)
+    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb),
+    onMenu: (cb: (e: BrowserMenuEvent) => void): (() => void) => listen('browser:menu', cb)
   },
 
   /** Pop-out workspace windows (D3.4). Editor only: a pop-out is closed (docked) with its own window. */
