@@ -3,6 +3,7 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md); security model: [SECURITY.md](SECURITY.md).
 
 ## Where things are
+- 1.5.0 prepared; an automatic release follows. Notes: [RELEASE-1.5.0.md](RELEASE-1.5.0.md).
 - 1.4.1 prepared; an automatic release follows. Notes: [RELEASE-1.4.1.md](RELEASE-1.4.1.md).
 - 1.4.0 prepared; an automatic release follows. Notes: [RELEASE-1.4.0.md](RELEASE-1.4.0.md).
 - 1.3.2 prepared; an automatic release follows. Notes: [RELEASE-1.3.2.md](RELEASE-1.3.2.md).
@@ -966,7 +967,7 @@ Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library
 - D2 backgrounds part (plan [spec/2026-11-01-d2-backgrounds-plan.md](spec/2026-11-01-d2-backgrounds-plan.md), approved; comes before §23): B1 model and resolver, B2 export of media backgrounds, B3 show-through, B4 preview background decks, B5 background sound and mixer strip, B6 background UI, B7 free-form scenes, B8 backgrounds band, B9 scene stretching, B10 overlays band done; B11 QA review with no blockers (panel-file background and interval default fixed): the backgrounds part is complete (see Completed, Verification log and Unresolved issues).
 - D2 §23 done; D2 complete (see Completed, Verification log and Unresolved issues).
 - In-app updates (spec §31) done in two parts: checking (part 1) and download / safe install / release publishing (part 2; see Verification log and `docs/RELEASING.md`).
-- **Exact next step:** user profiles, `docs/spec/2026-11-02-profiles-plan.md` (senior-reviewed 2026-11-02; owner decision 2026-11-02 21:59: profiles are built now, after the Timeline/Storyboard/Media work (`docs/spec/2026-11-02-tsm-plan.md`) and its rechecks, then a release, then the AI work), **task P15** (final: full tests/build, `qa-engineer` + `senior-engineer` security pass; P0-P14 done), section 13 of that plan. Design: `docs/spec/2026-11-01-user-profiles-design.md`. Waiting behind profiles: AI assistant (per planning/designs/ai-assistant.md; it uses the operation layer in `src/shared/oplayer/` + `src/renderer/src/store/ops.ts` with source `assistant`), then AI Enhance (Free/Pro licensing is excluded). Open items: D7 leftovers and the by-eye D12 items (see Verification log). Release only on the owner's explicit go-ahead.
+- **Exact next step:** AI work (T36 plan): the AI assistant (per planning/designs/ai-assistant.md). Profiles (`docs/spec/2026-11-02-profiles-plan.md`, P0-P15) and the Timeline/Storyboard/Media work are done and 1.5.0 is prepared; an automatic release follows. Profiles design: `docs/spec/2026-11-01-user-profiles-design.md`. Then: AI assistant (per planning/designs/ai-assistant.md; it uses the operation layer in `src/shared/oplayer/` + `src/renderer/src/store/ops.ts` with source `assistant`), then AI Enhance (Free/Pro licensing is excluded). Open items: D7 leftovers and the by-eye D12 items (see Verification log). Release only on the owner's explicit go-ahead.
 - Former release steps, kept for reference:
 - To release, in the main checkout (`C:\Users\nickh\Projects\montage-maker`, on `master`):
   1. `git merge --no-ff develop -m "Merge develop: Montage Maker 1.2.0 (Library, protection, setup, Tutorial and help)"`
