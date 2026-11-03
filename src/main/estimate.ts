@@ -74,7 +74,7 @@ export function machineFor(plan: Budget): MachineInfo {
 /** Which project and export settings a sample measured: a hash of media ids and settings, nothing readable. */
 export function sampleRef(project: Project): string {
   const s = project.render
-  return short(JSON.stringify([s.format ?? '', s.quality ?? '', s.resolution, s.fps, project.media.map((m) => m.id).sort()]))
+  return short(JSON.stringify([s.format ?? '', s.quality ?? '', s.resolution, s.fps, project.media.map((m) => m.id).sort(), ...(hdrOf(s) ? [hdrOf(s)] : [])]))
 }
 
 /** Samples only describe the project and settings they were measured with. */

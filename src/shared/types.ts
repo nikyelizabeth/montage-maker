@@ -584,6 +584,8 @@ export interface ExportPreset {
   fps: number
   /** Unset in presets saved before audio settings existed: the format's default. */
   audio?: AudioQuality
+  /** HDR output; unset is SDR (presets saved before HDR export). */
+  hdr?: HdrSettings | null
 }
 
 export interface TextPreset {

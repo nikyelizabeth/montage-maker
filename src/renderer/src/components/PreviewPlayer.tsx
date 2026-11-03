@@ -1,3 +1,4 @@
+import { HdrSample } from './HdrSample'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
@@ -429,6 +430,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           Preparing previews ({prep!.ready.toLocaleString()} of {prep!.total.toLocaleString()}). Panels still waiting say so.
         </div>
       )}
+      <HdrSample project={project} time={time} />
       {!!prep?.failed && (
         <div className="preview-note small warn-text">
           {prep.failed.toLocaleString()} file{prep.failed === 1 ? '' : 's'} couldn't be prepared for the preview; those panels show a note instead.
