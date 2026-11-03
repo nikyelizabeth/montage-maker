@@ -1,3 +1,4 @@
+import type { HdrSettings } from '../shared/color'
 import type { Join } from '../shared/montage/transitions'
 import { ffOf, ffZoom, isShaped, maskFrames, readsLuma, readsPixels, TX_PIPELINE, txShape, type Ex, type ShapedKind } from '../shared/montage/txmath'
 
@@ -11,18 +12,21 @@ export const shapedKey = (j: Join): (string | number)[] => (j.params ? ['tx', TX
  * frames on `maskIn` (see `maskInput`); luma masks come from the outgoing picture's own brightness;
  * masks that are the same everywhere are a blend weight.
  */
-export function shapedGraph(j: Join, w: number, h: number, maskIn = '[2:v]'): { graph: string; mask?: Ex } {
+export function shapedGraph(j: Join, w: number, h: number, maskIn = '[2:v]', hdr?: HdrSettings | null): { graph: string; mask?: Ex } {
   const n = j.before + j.after
   const shape = txShape(j.kind as ShapedKind, j.params!)
-  const a = `[0:v]setsar=1,setpts=PTS-STARTPTS,format=yuv444p${ffZoom(shape.zoomA, w, h, n)}`
-  const b = `[1:v]setsar=1,setpts=PTS-STARTPTS,format=yuv444p${ffZoom(shape.zoomB, w, h, n)}[b]`
-  const merge = (m: string): string => `${m}split=3[m0][m1][m2];[m0][m1][m2]mergeplanes=0x001020:yuv444p[m];[a][b][m]maskedmerge,format=yuv420p[v]`
+  // HDR export: the same mix on 10-bit planes (masks are 10-bit grey; luma is limited range 64..940).
+  const [f444, f420, gray, top, luma] = hdr ? ['yuv444p10le', 'yuv420p10le', 'gray10le', 1023, 'clip((p(X,Y)-64)/876,0,1)'] : ['yuv444p', 'yuv420p', 'gray', 255, 'clip((p(X,Y)-16)/219,0,1)']
+  const a = `[0:v]setsar=1,setpts=PTS-STARTPTS,format=${f444}${ffZoom(shape.zoomA, w, h, n)}`
+  const b = `[1:v]setsar=1,setpts=PTS-STARTPTS,format=${f444}${ffZoom(shape.zoomB, w, h, n)}[b]`
+  const merge = (m: string): string => `${m}split=3[m0][m1][m2];[m0][m1][m2]mergeplanes=0x001020:${f444}[m];[a][b][m]maskedmerge,format=${f420}[v]`
   if (readsLuma(shape.mask)) {
-    const m = ffOf(shape.mask, { P: `(N+1)/${n + 1}`, L: 'clip((p(X,Y)-16)/219,0,1)', U: '(X+0.5)/W', V: '(Y+0.5)/H', W: 'W', H: 'H' })
-    return { graph: `${a},split[a][al];${b};[al]extractplanes=y,geq=lum='255*${m}',${merge('')}` }
+    const m = ffOf(shape.mask, { P: `(N+1)/${n + 1}`, L: luma, U: '(X+0.5)/W', V: '(Y+0.5)/H', W: 'W', H: 'H' })
+    return { graph: `${a},split[a][al];${b};[al]extractplanes=y,geq=lum='${top}*${m}',${merge('')}` }
   }
-  if (readsPixels(shape.mask)) return { graph: `${a}[a];${b};${merge(maskIn)}`, mask: shape.mask }
-  return { graph: `${a}[a];${b};[a][b]blend=all_expr='A+(B-A)*${ffOf(shape.mask, { P: `N/${n + 1}` })}',format=yuv420p[v]` }
+  // The mask arrives as 8-bit grey frames; widened to the planes' depth for the merge.
+  if (readsPixels(shape.mask)) return { graph: `${a}[a];${b};${merge(hdr ? `${maskIn}format=${gray},` : maskIn)}`, mask: shape.mask }
+  return { graph: `${a}[a];${b};[a][b]blend=all_expr='A+(B-A)*${ffOf(shape.mask, { P: `N/${n + 1}` })}',format=${f420}[v]` }
 }
 
 // Mask frames depend only on the shape, size and length, so joins sharing a transition style reuse them.

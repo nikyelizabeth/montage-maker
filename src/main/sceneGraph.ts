@@ -1,0 +1,119 @@
+// The filter graph that lays one scene's panel streams out in the frame (pure string building, split out of
+// render.ts so the SDR goldens and HDR tests can load it).
+
+import { sceneBaseColor } from '../shared/montage/background'
+import type { Scene } from '../shared/montage/model'
+import { ffLook } from '../shared/montage/filters'
+import { gutterPx, isPlainGrid, parseResolution, type PxRect } from '../shared/montage/layouts'
+import { alpha8, ffOpacity } from '../shared/montage/panelOpacity'
+import { hdrOf } from '../shared/exportFormats'
+import type { Timeline } from '../shared/timeline'
+import type { RenderSettings } from '../shared/types'
+import { ffColor, plainStack } from './graphs'
+import { graphicsToOutput, HDR_PIX, outputToSdr } from './hdr'
+import { FLIPS } from './segmentGraph'
+
+/** What the scene graph needs of a planned scene. */
+export interface SceneGraphPlan {
+  scene: Scene
+  timeline: Timeline
+  rects: PxRect[]
+  /** Panel -> panel whose stream it shows. */
+  owner: Map<number, number>
+  /** Its background segment (a file the size of the scene), when the background is not a single colour. */
+  bg?: { file: string }
+}
+
+/**
+ * The filter graph that lays one scene's panel streams out in the frame. The original equal grid
+ * with a black background uses the original xstack graph; other layouts, gutters and background
+ * colours overlay each panel at its rectangle on a background.
+ */
+export function sceneGraph(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
+  const g = sceneGraphRaw(sc, laneFiles, s, base)
+  if (!pre) return g
+  return { inputs: g.inputs, graph: g.graph.replace(/\[(s\d+|p\d+|b\d+|o|v)\]/g, `[${pre}$1]`) }
+}
+
+export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
+  const [W, H] = parseResolution(s.resolution)
+  const lanes = sc.timeline.lanes
+  const rects = sc.rects
+  const sources = [...laneFiles.keys()]
+  const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
+  const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
+  const background = sceneBaseColor(sc.scene, s.background)
+  // Whole-picture filters, before overlays and texts are laid over it.
+  // HDR export: pictures stay 10-bit in the output signal. Colour sources are made in SDR and converted; a whole-picture
+  // look (8-bit effects) runs on the picture in SDR (tone-mapped) and goes back to the output signal.
+  const hdr = hdrOf(s)
+  const pf = hdr ? HDR_PIX : 'yuv420p'
+  const gfx = hdr ? `,${graphicsToOutput(hdr)}` : ''
+  const ov = hdr ? ':format=yuv420p10' : ''
+  const look = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
+  const fl = look && hdr ? `,${outputToSdr(hdr)}${look},${graphicsToOutput(hdr)}` : look
+  const opacity = (o: number | undefined): string => {
+    const a = alpha8(o ?? 1)
+    return !hdr || a >= 255 ? ffOpacity(o) : `,format=yuva420p10le,lut=a=${Math.round((a * 1023) / 255)}`
+  }
+  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
+  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
+  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
+  // A media background: its segment (exactly the scene's frames) is the last input, under the panels.
+  const base0 = sc.bg ? `[${base + sources.length}:v]${restamp},format=${pf}` : `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p${gfx}`
+  if (sc.bg) inputs.push('-i', sc.bg.file)
+  if (!lanes.length) {
+    // A title card: only its background (its texts are overlaid with the others).
+    return { inputs, graph: `${base0}[b0];[b0]setsar=1${fl}[v]` }
+  }
+
+  const users = new Map<number, number[]>()
+  lanes.forEach((lane) => {
+    const src = sc.owner.get(lane.panel) ?? lane.panel
+    users.set(src, [...(users.get(src) ?? []), lane.panel])
+  })
+  const parts: string[] = []
+  const labelFor = new Map<number, string>()
+  for (const [src, panels] of users) {
+    const input = `[${inputIndex.get(src)}:v]`
+    if (panels.length === 1) labelFor.set(panels[0], input)
+    else {
+      parts.push(`${input}split=${panels.length}${panels.map((p) => `[s${p}]`).join('')}`)
+      panels.forEach((p) => labelFor.set(p, `[s${p}]`))
+    }
+  }
+  lanes.forEach((lane) => {
+    // Offsets are whole frames, matching the frame-exact lanes.
+    const offset = Math.round(lane.offset * s.fps)
+    // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
+    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}${opacity(lane.opacity)}[p${lane.panel}]`)
+  })
+  const plain = plainStack({
+    mediaBackground: !!sc.bg,
+    plainGrid: isPlainGrid(sc.scene.layout, gutterPx(s, W, H)),
+    background,
+    rects,
+    lanes,
+    panels: sc.scene.panels.length
+  })
+  if (plain) {
+    const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
+    if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
+    else {
+      // xstack's block is padded to the centre, so positions are relative to the top-left cell.
+      const x0 = Math.min(...rects.map((r) => r.x))
+      const y0 = Math.min(...rects.map((r) => r.y))
+      const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
+      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}${fl}[v]`)
+    }
+  } else {
+    parts.push(`${base0}[b0]`)
+    lanes.forEach((lane, i) => {
+      const r = rects[i]
+      const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
+      parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${ov}${outLabel}`)
+    })
+    parts.push(`[o]format=${pf},setsar=1${fl}[v]`)
+  }
+  return { inputs, graph: parts.join(';') }
+}

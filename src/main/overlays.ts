@@ -3,7 +3,8 @@ import { mkdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
-import { needsConversion, shrinkForTonemap, toSdr, type ColorInfo } from './hdr'
+import type { HdrSettings } from '../shared/color'
+import { graphicsToOutput, HDR_PIX, needsConversion, outputToSdr, shrinkForTonemap, toSdr, type ColorInfo } from './hdr'
 import { imageMeta, openImage, sharpInput } from './images'
 import { mediaStat } from './protectedPaths'
 import { isProtectedPath, protectedDisplayName } from '../shared/library'
@@ -31,7 +32,8 @@ export interface OverlayPlan {
   /** Number of inputs in `inputs`. */
   count: number
   /** Graph from `[in]` to `[out]`, with the overlays' inputs numbered from `base`. */
-  graph: (inLabel: string, outLabel: string, base: number) => string
+  /** `hdr`: the picture is in the HDR output signal; the (SDR) layers are converted to it before they are laid over. */
+  graph: (inLabel: string, outLabel: string, base: number, hdr?: HdrSettings | null) => string
 }
 
 const n6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'
@@ -155,7 +157,7 @@ export async function layersPlan(
   return {
     inputs,
     count,
-    graph: (inLabel, outLabel, base) => {
+    graph: (inLabel, outLabel, base, hdr) => {
       const parts: string[] = []
       for (const sh of shared.values()) {
         const outs = sh.users.map((i) => `[ols${i}]`).join('')
@@ -197,7 +199,7 @@ export async function layersPlan(
           // through the layer's own transparency: under × (1 − a) + blend(under, layer) × a.
           parts.push(`${cur}split[olu${g}][olk${g}]`)
           cur = `[olu${g}]`
-          parts.push(`[olk${g}]trim=start_frame=${c.f0}:end_frame=${c.f1},crop=${c.w}:${c.h}:${c.x}:${c.y},format=gbrp[olr${g}]`)
+          parts.push(`[olk${g}]trim=start_frame=${c.f0}:end_frame=${c.f1},crop=${c.w}:${c.h}:${c.x}:${c.y}${hdr ? `,${outputToSdr(hdr)}` : ''},format=gbrp[olr${g}]`)
           parts.push(`${top}split[olc${g}][ola${g}]`, `[ola${g}]alphaextract[olm${g}]`, `[olc${g}]format=gbrp[olg${g}]`)
           if (c.blend === 'add') {
             // Canvas 'lighter': the layer's light weighted by its transparency, added (clipped at white).
@@ -207,10 +209,14 @@ export async function layersPlan(
           }
           top = `[olx${g}]`
         }
-        parts.push(`${cur}${top}overlay=x=${c.x}:y=${c.y}:eof_action=pass:repeatlast=0:enable='${on}'${next}`)
+        if (hdr) {
+          parts.push(`${top}${graphicsToOutput(hdr, 'yuva444p10le')}[olh${g}]`)
+          top = `[olh${g}]`
+        }
+        parts.push(`${cur}${top}overlay=x=${c.x}:y=${c.y}:eof_action=pass:repeatlast=0${hdr ? ':format=yuv420p10' : ''}:enable='${on}'${next}`)
         cur = next
       })
-      parts.push(`[olv]format=yuv420p,setsar=1${outLabel}`)
+      parts.push(`[olv]format=${hdr ? HDR_PIX : 'yuv420p'},setsar=1${outLabel}`)
       return parts.join(';')
     }
   }

@@ -16,7 +16,7 @@ import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { imageMeta, needsImagePipe, openImage } from './images'
 import { mapLimit } from './limits'
-import { COLOR_VERSION, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
+import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
 import { mixAudio } from './mix'
@@ -41,6 +41,7 @@ import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/tra
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
+import { sceneGraph } from './sceneGraph'
 import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { HdrSettings } from '../shared/color'
@@ -302,7 +303,7 @@ async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, thre
         '-i', a.file,
         '-i', b.file,
         ...mask.args,
-        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps), e.filterSuffix),
+        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps, hdrOf(s)), e.filterSuffix),
         '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000',
         part
       ],
@@ -333,10 +334,10 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   if (!item && seg.pad) {
     // A filler in a show-through scene: the background behind the panel.
     input = sliceInput(seg.pad, seg.frames, F)
-    graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=yuv420p[v]`
+    graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=${hdrOf(s) ? HDR_PIX : 'yuv420p'}[v]`
   } else if (!item) {
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
-    graph = '[0:v]format=yuv420p[v]'
+    graph = hdrOf(s) ? `[0:v]format=yuv420p,${graphicsToOutput(hdrOf(s)!)}[v]` : '[0:v]format=yuv420p[v]'
   } else {
     const playSeconds = seg.play / F + 1
     const start = inPoint(seg.clip)
@@ -361,10 +362,10 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const steps = segmentSteps(seg.clip)
     const d = seg.clip.dynamic
     const fx: Fx = (w, h) => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
-    const picture = segmentPicture(seg, F, fx)
+    const picture = segmentPicture(seg, F, fx, hdrOf(s))
     if (seg.pad) {
       // Show-through: centred on its slice of the scene's background instead of padded with a colour.
-      graph = onSliceGraph(picture, sliceGraph(seg.pad, 1, cw, ch, seg.frames, F), F)
+      graph = onSliceGraph(picture, sliceGraph(seg.pad, 1, cw, ch, seg.frames, F), F, hdrOf(s))
       input = [...input, ...sliceInput(seg.pad, seg.frames, F)]
     } else graph = `${picture}[v]`
   }
@@ -393,7 +394,7 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
   try {
     const pipeImage = !p.join && m?.kind === 'image' && needsImagePipe(m.path, m.orientation)
     const overlays = !p.join && p.item.overlays.length ? await layersPlan(bgOverlayLayers(p, W, H, F), [], project, path.dirname(p.file), signal) : null
-    const job = bgPieceJob(p, W, H, F, { pipeImage, overlays })
+    const job = bgPieceJob(p, W, H, F, { pipeImage, overlays, hdr: hdrOf(s) })
     let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
     if (job.pipe && m) {
       // HEIC/AVIF or EXIF-rotated: decoded upright by the app and piped in (no plaintext copy on disk).
@@ -484,89 +485,6 @@ async function renderAudio(
   return out
 }
 
-/**
- * The filter graph that lays one scene's panel streams out in the frame. The original equal grid
- * with a black background uses the original xstack graph; other layouts, gutters and background
- * colours overlay each panel at its rectangle on a background.
- */
-function sceneGraph(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
-  const g = sceneGraphRaw(sc, laneFiles, s, base)
-  if (!pre) return g
-  return { inputs: g.inputs, graph: g.graph.replace(/\[(s\d+|p\d+|b\d+|o|v)\]/g, `[${pre}$1]`) }
-}
-
-function sceneGraphRaw(sc: ScenePlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
-  const [W, H] = parseResolution(s.resolution)
-  const lanes = sc.timeline.lanes
-  const rects = sc.rects
-  const sources = [...laneFiles.keys()]
-  const inputIndex = new Map(sources.map((panel, i) => [panel, base + i]))
-  const inputs = sources.flatMap((panel) => ['-i', laneFiles.get(panel)!])
-  const background = sceneBaseColor(sc.scene, s.background)
-  // Whole-picture filters, before overlays and texts are laid over it.
-  const fl = sc.scene.frameLook?.length ? ffLook(sc.scene.frameLook, W, H) : ''
-  // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
-  // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
-  const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
-  // A media background: its segment (exactly the scene's frames) is the last input, under the panels.
-  const base0 = sc.bg ? `[${base + sources.length}:v]${restamp},format=yuv420p` : `color=c=${ffColor(background)}:s=${W}x${H}:r=${s.fps},format=yuv420p`
-  if (sc.bg) inputs.push('-i', sc.bg.file)
-  if (!lanes.length) {
-    // A title card: only its background (its texts are overlaid with the others).
-    return { inputs, graph: `${base0}[b0];[b0]setsar=1${fl}[v]` }
-  }
-
-  const users = new Map<number, number[]>()
-  lanes.forEach((lane) => {
-    const src = sc.owner.get(lane.panel) ?? lane.panel
-    users.set(src, [...(users.get(src) ?? []), lane.panel])
-  })
-  const parts: string[] = []
-  const labelFor = new Map<number, string>()
-  for (const [src, panels] of users) {
-    const input = `[${inputIndex.get(src)}:v]`
-    if (panels.length === 1) labelFor.set(panels[0], input)
-    else {
-      parts.push(`${input}split=${panels.length}${panels.map((p) => `[s${p}]`).join('')}`)
-      panels.forEach((p) => labelFor.set(p, `[s${p}]`))
-    }
-  }
-  lanes.forEach((lane) => {
-    // Offsets are whole frames, matching the frame-exact lanes.
-    const offset = Math.round(lane.offset * s.fps)
-    // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
-    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}${ffOpacity(lane.opacity)}[p${lane.panel}]`)
-  })
-  const plain = plainStack({
-    mediaBackground: !!sc.bg,
-    plainGrid: isPlainGrid(sc.scene.layout, gutterPx(s, W, H)),
-    background,
-    rects,
-    lanes,
-    panels: sc.scene.panels.length
-  })
-  if (plain) {
-    const padFull = `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black`
-    if (lanes.length === 1) parts.push(`[p0]${padFull}${fl}[v]`)
-    else {
-      // xstack's block is padded to the centre, so positions are relative to the top-left cell.
-      const x0 = Math.min(...rects.map((r) => r.x))
-      const y0 = Math.min(...rects.map((r) => r.y))
-      const layout = lanes.map((_, i) => `${rects[i].x - x0}_${rects[i].y - y0}`).join('|')
-      parts.push(`${lanes.map((l) => `[p${l.panel}]`).join('')}xstack=inputs=${lanes.length}:layout=${layout}:fill=black,${padFull}${fl}[v]`)
-    }
-  } else {
-    parts.push(`${base0}[b0]`)
-    lanes.forEach((lane, i) => {
-      const r = rects[i]
-      const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
-      parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${outLabel}`)
-    })
-    parts.push(`[o]format=yuv420p,setsar=1${fl}[v]`)
-  }
-  return { inputs, graph: parts.join(';') }
-}
-
 function composeArgs(
   sc: ScenePlan,
   laneFiles: Map<number, string>,
@@ -596,7 +514,7 @@ function composeArgs(
   const graph = range?.skip
     ? raw.graph.replace(/\[v\]$/, `[vr];[vr]trim=start_frame=${range.skip},setpts=PTS-STARTPTS[v]`)
     : withOverlays
-      ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes)}`
+      ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes, hdrOf(s))}`
       : raw.graph
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
@@ -660,7 +578,7 @@ function sceneJoinArgs(
     `[Bv]trim=end_frame=${j.after},setpts=PTS-STARTPTS,tpad=start=${j.before}:start_mode=clone,setsar=1[hb];`
   const inputs = [...ga.inputs, ...gb.inputs]
   const mask = maskInput(j, W, H, s.fps)
-  const graph = isShaped(j.kind) ? shapedGraph(j, W, H, `[${inputs.filter((x) => x === '-i').length}:v]`).graph : joinGraph(j, W, H, s.fps)
+  const graph = isShaped(j.kind) ? shapedGraph(j, W, H, `[${inputs.filter((x) => x === '-i').length}:v]`, hdrOf(s)).graph : joinGraph(j, W, H, s.fps, hdrOf(s))
   const mixed = graph.replace('[0:v]', '[ha]').replace('[1:v]', '[hb]')
   const fmt = formatOf(s)
   const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads }, true, hdrOf(s))
@@ -1916,7 +1834,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           // and equal parts get their key frames there.
           const want = encodeWant(enc)
           const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: want.threads! }, true, hdrOf(s))
-          const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1) : '[0:v]null[v]', cut), e.filterSuffix)
+          const graph = withSuffix(withCut(overlays ? overlays.graph('[0:v]', '[v]', 1, hdrOf(s)) : '[0:v]null[v]', cut), e.filterSuffix)
           const extra = overlays ? overlays.inputs : []
           const withAudio = audioFile && !split
           if (split) await clearPieces()
