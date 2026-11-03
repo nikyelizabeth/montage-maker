@@ -1,4 +1,19 @@
 import {
+  arm,
+  backgroundState,
+  confirmLock,
+  handleClose,
+  hideApp,
+  initBackground,
+  initPower,
+  isHidden,
+  jobsChanged,
+  markQuitting,
+  refreshTray,
+  restoreApp
+} from './background'
+import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
+import {
   app,
   BrowserWindow,
   dialog,
@@ -103,6 +118,8 @@ import {
   exportTargets,
   holdQueue,
   initJobs,
+  protectedJobsActive,
+  setLockedQueue,
   jobOutputs,
   onJobDone,
   renderOutputs,
@@ -297,7 +314,8 @@ app.on('second-instance', (_e, argv) => {
     pendingProjectArg = file
     void sendPendingProject()
   }
-  if (win) {
+  if (isHidden()) restoreApp()
+  else if (win) {
     if (win.isMinimized()) win.restore()
     win.focus()
   }
@@ -308,6 +326,8 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let win: BrowserWindow | null = null
+// Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
+let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
   onChange: (view) => {
     if (!isLocked()) broadcast('updates:changed', view)
@@ -331,6 +351,7 @@ async function ensureSettings(): Promise<AppSettings | null> {
   if (!settings) {
     settings = await loadSettings()
     if (settings) {
+      bgSettings = normalizeBackground(settings.background, isEncrypted())
       configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause })
       if (!isLocked()) kickPreparation()
     }
@@ -446,7 +467,10 @@ function createWindow(): void {
   })
   // Every other window (the hidden text renderer, later pop-outs and monitors) goes with the editor, so none keeps
   // keys or the process alive after it.
-  win.on('close', () => void saveLayout())
+  win.on('close', (e) => {
+    handleClose(e)
+    if (!e.defaultPrevented) void saveLayout()
+  })
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
@@ -557,6 +581,8 @@ function registerIpc(): void {
     const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
+    next.background = normalizeBackground(incoming.background, isEncrypted())
+    bgSettings = next.background
     settings = next
     await saveSettings(next)
     await updateWipeIndex({ outputDir: next.outputDir })
@@ -636,7 +662,22 @@ function registerIpc(): void {
   handle('profile:set', (_e, patch: unknown) => setProfile(patch))
   handle('security:get', () => getSecurityState(), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
-  handle('security:lock', () => lock(), true)
+  handle(
+    'security:lock',
+    async () => {
+      if (await confirmLock()) lock()
+    },
+    true
+  )
+  // D11 background work: state, hide to the tray (optionally locking), and the one-time "when everything finishes" choice.
+  handle('bg:state', () => ({ ...backgroundState(), tray: true }))
+  handle('bg:hide', async (_e, alsoLock: unknown) => {
+    if (alsoLock === true && lockConfigured() && !(await confirmLock())) return { ok: false, reason: 'Locking was cancelled.' }
+    const r = hideApp()
+    if (r.ok && alsoLock === true) lock()
+    return r
+  })
+  handle('bg:arm', (_e, action: unknown) => arm(action === 'quit' || action === 'sleep' ? action : 'nothing'))
   handle('security:activity', () => noteActivity(), true)
   handle('security:loadRecoveryKeyFile', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -1428,6 +1469,7 @@ app.whenReady().then(async () => {
     },
     onChange: (state) => {
       broadcast('security:changed', state)
+      refreshTray()
       if (state.locked || inDecoy()) {
         settings = null
         sampling?.abort()
@@ -1496,6 +1538,7 @@ app.whenReady().then(async () => {
   })
   await initJobs(
     (summaries) => {
+      jobsChanged(summaries)
       if (!isLocked()) broadcast('jobs:changed', sectionLocked('jobs') ? summaries.map(neutralJob) : summaries)
     },
     () => settings?.taskConcurrency ?? 2
@@ -1555,7 +1598,24 @@ app.whenReady().then(async () => {
     if (isLocked() && isEncrypted()) return new Response(null, { status: 403 })
     return serveFile(req, filePath)
   })
-  onSessionEnd(() => void shutDown())
+  setLockedQueue(() => bgSettings.queueWhileLocked === 'continue')
+  initPower()
+  initBackground({
+    editor: () => win,
+    settings: () => bgSettings,
+    jobs: listJobs,
+    isLocked,
+    inDecoy,
+    sectionLocked: () => sectionLocked('jobs'),
+    lockConfigured,
+    lock: () => lock(),
+    protectedActive: protectedJobsActive,
+    quit: () => app.quit()
+  })
+  onSessionEnd(() => {
+    markQuitting()
+    void shutDown()
+  })
   // A closed or crashed window can't leave playback on or keep background work wanted.
   onWindowGone((id) => {
     releasePlayback(id)
@@ -1593,6 +1653,7 @@ app.whenReady().then(async () => {
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(): Promise<void> {
+  markQuitting()
   shutdown ??= (async () => {
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()

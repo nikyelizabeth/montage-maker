@@ -1,3 +1,4 @@
+import type { BackgroundState } from '../shared/background'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
@@ -245,6 +246,16 @@ const api = {
     continueOnCpu: (id: string): Promise<void> => ipcRenderer.invoke('jobs:continueOnCpu', id),
     changeOutputDir: (id: string): Promise<string | null> => ipcRenderer.invoke('jobs:changeOutputDir', id),
     onChanged: (cb: (s: JobSummary[]) => void): (() => void) => listen('jobs:changed', cb)
+  },
+
+  /** D11: hide to the tray while jobs run, and what happens when everything has finished. */
+  background: {
+    state: (): Promise<BackgroundState & { tray: boolean }> => ipcRenderer.invoke('bg:state'),
+    hide: (alsoLock: boolean): Promise<{ ok: boolean; reason?: string; minimized?: boolean }> => ipcRenderer.invoke('bg:hide', alsoLock),
+    arm: (action: 'nothing' | 'quit' | 'sleep'): Promise<void> => ipcRenderer.invoke('bg:arm', action),
+    onChanged: (cb: (s: BackgroundState) => void): (() => void) => listen('bg:changed', cb),
+    onShowJobs: (cb: () => void): (() => void) => listen('bg:showJobs', cb),
+    onShowLibrary: (cb: () => void): (() => void) => listen('bg:showLibrary', cb)
   },
 
   split: {

@@ -1,3 +1,4 @@
+import type { BackgroundSettings } from './background'
 import type { ConvertPreset, ConvertSettings } from './convert'
 import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
 import type { EffectScopes } from './montage/effects'
@@ -560,6 +561,8 @@ export interface AppSettings {
   exportCollision?: 'number' | 'replace'
   /** First-run setup progress and choices (never passwords). */
   setup?: SetupState
+  /** D11: background work, hide/restore and completion actions; absent = defaults. */
+  background?: BackgroundSettings
 }
 
 export interface FilterPreset {
