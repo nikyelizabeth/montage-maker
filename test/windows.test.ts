@@ -98,7 +98,12 @@ function mainSources(): { file: string; text: string }[] {
 test('only ipcGuard touches ipcMain, creates windows or sends to a window directly', () => {
   for (const { file, text } of mainSources()) {
     assert.doesNotMatch(text, /\bipcMain\b/, `${file} uses ipcMain; use guardedHandle/guardedOn`)
-    assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    if (file.endsWith('/pickerRole.ts')) {
+      // The picker is the one exception: a script-free window with no preload and no IPC (it never handles a secret).
+      assert.match(text, /javascript: false/)
+      assert.match(text, /sandbox: true/)
+      assert.doesNotMatch(text, /preload/)
+    } else assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
     assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
   }
 })
