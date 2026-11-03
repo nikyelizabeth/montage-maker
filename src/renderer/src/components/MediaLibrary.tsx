@@ -22,7 +22,9 @@ import { useLibraryTitles } from '../store/library'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { ContextMenu } from './ContextMenu'
+import * as projectStore from '../store/project'
 import { FilterBar } from './FilterBar'
+import { MediaDuplicatesDialog } from './MediaDuplicatesDialog'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
@@ -98,6 +100,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const [tab, setTab] = useState<Tab>('all')
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
   const [recursive, setRecursive] = useState(true)
+  const [dupOpen, setDupOpen] = useState(false)
+  const [dupNote, setDupNote] = useState<string | null>(null)
   // Automatic layouts don't use panel assignments, so the panel tabs only appear for fixed layouts.
   const n = settings.autoLayout?.enabled ? 1 : settings.layout
 
@@ -293,6 +297,13 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
             🔀 Randomize
           </button>
           <button
+            disabled={media.length < 2}
+            title={media.length < 2 ? 'Add at least two items to look for duplicates' : 'Find entries that are the same file or have identical content and merge them (your files are kept; can be undone)'}
+            onClick={() => setDupOpen(true)}
+          >
+            Remove duplicates…
+          </button>
+          <button
             disabled={media.length === 0}
             title={
               media.length === 0
@@ -313,6 +324,23 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       </div>
 
       {scan && <ScanStatus scan={scan} onCancel={onCancelScan} />}
+      {dupNote && (
+        <div className="busy row small" role="status">
+          {dupNote}{' '}
+          <button className="link" onClick={() => setDupNote(null)}>
+            dismiss
+          </button>
+        </div>
+      )}
+      {dupOpen && (
+        <MediaDuplicatesDialog
+          media={media}
+          arrangement={arrangement ?? projectStore.getState().project.arrangement}
+          getProject={() => projectStore.getState().project}
+          onNotice={setDupNote}
+          onClose={() => setDupOpen(false)}
+        />
+      )}
 
       {media.length > 0 && (
         <>

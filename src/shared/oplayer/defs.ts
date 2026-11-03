@@ -2,6 +2,7 @@ import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import type { Arrangement, Scene, TextScript } from '../montage/model'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
+import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -334,6 +335,18 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       const scenes = movePanel(d as Project, a.panel as number, a.to as number)
       return fx(0, 0, 1 + scenes, 'Moves a panel')
+    }
+  },
+  {
+    name: 'media.mergeDuplicates',
+    description: 'Merge duplicate entries of the project media list into one: clips of the removed entries use the kept one. Only project entries are removed; no file is deleted.',
+    target: 'project',
+    params: { keep: ID, remove: { t: 'strs', max: 500 } },
+    risk: () => 'review',
+    check: (p, a) => mergeRefusal(p, { keep: a.keep as string, remove: a.remove as string[] }),
+    apply: (d, a) => {
+      const r = mergeMedia(d as Project, { keep: a.keep as string, remove: a.remove as string[] })
+      return fx(0, r.removed, r.clips, `Merges ${r.removed} duplicate item${r.removed === 1 ? '' : 's'} (${r.clips} clip${r.clips === 1 ? '' : 's'} now use the kept one)`)
     }
   },
   {
