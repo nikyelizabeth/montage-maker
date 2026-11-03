@@ -9,6 +9,7 @@
 import type { JobSummary } from './jobs'
 import type { FilterPreset, LayerPreset, LayoutPreset, ScanProgress, TextPreset } from './types'
 import type { PerformanceSettings } from './perf'
+import { clockAt, isPlayRate } from './transport'
 import { defaultTimelineView, parseTimelineView, type TimelineViewState } from './timelineView'
 
 export interface UiSelection {
@@ -24,6 +25,9 @@ export interface UiClock {
   duration: number
   fps: number
   playing: boolean
+  /** Playback speed and direction (absent from older senders: 1 and +1). */
+  rate?: number
+  dir?: 1 | -1
   buffering: boolean
   preparing: { ready: number; total: number; failed: number }
   flashing: boolean
@@ -33,6 +37,10 @@ export interface UiClock {
   /** Peak of each mixer channel a view asked for (`meters`). */
   channels: Record<string, number>
 }
+
+/** The editor's clock `elapsed` seconds after it was sent, at its rate and direction, kept inside `[0, duration]` like `Clock`. */
+export const extrapolate = (c: Pick<UiClock, 'now' | 'duration' | 'rate' | 'dir'>, elapsed: number): number =>
+  clockAt(c.now, c.dir === -1 ? -1 : 1, isPlayRate(c.rate) ? c.rate : 1, elapsed, c.duration)
 
 export interface UiPresets {
   layout: LayoutPreset[]
@@ -129,6 +137,8 @@ export const COMMANDS: Readonly<Record<string, (args: unknown) => unknown | null
   play: () => ({}),
   pause: () => ({}),
   toggle: () => ({}),
+  stop: () => ({}),
+  rate: (a) => (isPlayRate(a) ? a : null),
   step: (a) => (typeof a === 'number' && Number.isInteger(a) && Math.abs(a) <= 1000 ? a : null),
   flash: (a) => (typeof a === 'boolean' ? a : null),
   // Meter peaks cost the editor a read, so a view asks for them (and renews the ask) only while it shows meters.

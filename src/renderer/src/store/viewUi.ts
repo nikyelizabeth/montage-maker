@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { applyUi, emptyUi, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
+import { applyUi, emptyUi, extrapolate, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
 import { setActivePreview } from '../preview/active'
 import type { PreviewEngine, PreviewState } from '../preview/engine'
 import { mirrorLoudness } from '../preview/loudness'
@@ -48,8 +48,8 @@ export class RemotePreview {
       this.st = EMPTY_STATE
     } else {
       const o = this.st
-      if (o.time !== c.time || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
-        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, buffering: c.buffering, preparing: c.preparing }
+      if (o.time !== c.time || o.rate !== c.rate || o.dir !== c.dir || o.duration !== c.duration || o.fps !== c.fps || o.playing !== c.playing || o.buffering !== c.buffering || o.preparing.ready !== c.preparing.ready || o.preparing.total !== c.preparing.total || o.preparing.failed !== c.preparing.failed) {
+        this.st = { time: c.time, duration: c.duration, fps: c.fps, playing: c.playing, rate: c.rate, dir: c.dir, buffering: c.buffering, preparing: c.preparing }
         for (const s of this.subs) s(this.st)
       }
     }
@@ -63,7 +63,19 @@ export class RemotePreview {
   now(): number {
     const c = this.clock
     if (!c) return 0
-    return c.playing ? Math.min(c.duration, c.now + (performance.now() - this.at) / 1000) : c.now
+    return c.playing ? extrapolate(c, (performance.now() - this.at) / 1000) : c.now
+  }
+
+  get rate(): number {
+    return this.clock?.rate ?? 1
+  }
+
+  setRate(r: number): void {
+    uiCmd('rate', r)
+  }
+
+  stop(): void {
+    uiCmd('stop')
   }
 
   subscribe(cb: (s: PreviewState) => void): () => void {

@@ -25,6 +25,7 @@ import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
+import { isPlayRate } from '../../../shared/transport'
 import { reportPlaying } from '../store/playback'
 import { drawScrollBlock, drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
@@ -59,6 +60,9 @@ export interface PreviewState {
   duration: number
   fps: number
   playing: boolean
+  /** Playback speed and direction of the clock (1 and +1 unless the transport changed them). */
+  rate?: number
+  dir?: 1 | -1
   /** The picture or music is waiting for data (shown as "Buffering…"). */
   buffering: boolean
   /** Proxies for the videos, GIFs and HEIC/TIFF photos the montage uses. */
@@ -376,6 +380,28 @@ export class PreviewEngine {
     else void this.play()
   }
 
+  /** Pauses, goes back to the start and to normal speed. */
+  stop(): void {
+    this.pause()
+    this.setRate(1)
+    this.seek(0)
+  }
+
+  /** Playback speed (one of `PLAY_RATES`; anything else is ignored). Music is silent at any rate other than 1. */
+  setRate(r: number): void {
+    if (!isPlayRate(r) || r === this.clock.rate) return
+    this.clock.setRate(r)
+    this.videos.rate = r
+    this.layerVideos.rate = r
+    this.music.setRateMuted(r !== 1)
+    this.dirty = true
+    this.emit(true)
+  }
+
+  get rate(): number {
+    return this.clock.rate
+  }
+
   seek(t: number): void {
     this.clock.seek(t)
     this.images.cancelQueued()
@@ -480,6 +506,8 @@ export class PreviewEngine {
       duration: this.clock.duration,
       fps: this.project?.render.fps ?? 30,
       playing: this.wantPlaying,
+      rate: this.clock.rate,
+      dir: this.clock.dir,
       buffering: this.notReadySince > 0 && now - this.notReadySince > 300
     }
     for (const l of this.listeners) l(this.state)
@@ -494,12 +522,13 @@ export class PreviewEngine {
     const playing = this.clock.isPlaying
     if (!playing && !this.dirty && this.exact && !this.wantPlaying) return
     let t = this.clock.now()
-    if (playing && t >= this.clock.duration) {
+    if (this.clock.atBoundary) {
       this.pause()
-      t = this.clock.duration
+      t = this.clock.now()
     }
     const exact = this.render(t, playing)
-    const musicReady = this.music.sync(t, playing)
+    // Music only sounds at normal speed; at other rates its elements stay paused (the sync's own path).
+    const musicReady = this.music.sync(t, playing && this.clock.rate === 1 && this.clock.dir === 1)
     const now = performance.now()
     const ready = exact && musicReady
     if (!ready) {

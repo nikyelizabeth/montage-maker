@@ -1,3 +1,5 @@
+import { MAX_NATIVE_RATE } from '../../../shared/transport'
+
 /** A drawable frame and its pixel size. */
 export interface Frame {
   source: CanvasImageSource
@@ -167,6 +169,8 @@ export class VideoPool {
   private single: boolean
   private onFrame: () => void
   readonly stats: SyncStats = { max: 0, seeks: 0, samples: 0 }
+  /** Playback speed of the preview clock (set by the engine). */
+  rate = 1
 
   /** `single`: one element per slot, never a preloading second one (the background pool). */
   constructor(onFrame: () => void, opts: { single?: boolean } = {}) {
@@ -275,7 +279,9 @@ export class VideoPool {
     const P = playing ? (want.period ?? 0) : 0
     const wrap = (d: number): number => (P > 0 ? d - P * Math.round(d / P) : d)
     const drift = wrap(el.currentTime - want.time)
-    if (playing && !holding) {
+    // Above MAX_NATIVE_RATE the element does not play: it is paused and seeked to each frame like a scrub.
+    if (playing && !holding && this.rate <= MAX_NATIVE_RATE) {
+      if (el.playbackRate !== this.rate) el.playbackRate = this.rate
       if (el.loop !== P > 0) el.loop = P > 0
       if (want.now !== undefined && !el.paused && !el.seeking && cur.target === null) {
         this.stats.samples++

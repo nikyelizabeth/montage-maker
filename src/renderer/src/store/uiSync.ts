@@ -93,6 +93,8 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       duration: s.duration,
       fps: s.fps,
       playing: s.playing,
+      rate: s.rate ?? 1,
+      dir: s.dir ?? 1,
       buffering: s.buffering,
       preparing: s.preparing,
       flashing: e.isFlashing,
@@ -136,6 +138,12 @@ export function startUiSync(o: UiSyncOptions): UiSync {
         return
       case 'toggle':
         e?.toggle()
+        return
+      case 'stop':
+        e?.stop()
+        return
+      case 'rate':
+        e?.setRate(args as number)
         return
       case 'step':
         e?.step(args as number)
