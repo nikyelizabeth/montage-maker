@@ -1,8 +1,9 @@
-import { argon2, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { argon2id } from 'hash-wasm'
+import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 
 /**
- * Password-to-key derivation for the app lock. New records use Argon2id (Node's crypto.argon2, on the thread
- * pool); records written before D10 have no `kdf` field and are scrypt (N=2^15, r=8, p=1). Parameters read from
+ * Password-to-key derivation for the app lock. New records use Argon2id (hash-wasm, a WebAssembly build of the reference
+ * implementation; Electron's Node has no crypto.argon2); records written before D10 have no `kdf` field and are scrypt (N=2^15, r=8, p=1). Parameters read from
  * a file are validated before any memory is allocated.
  */
 export interface Argon2Spec {
@@ -41,13 +42,16 @@ const queue = { tail: Promise.resolve() as Promise<unknown> }
 export function deriveArgon2(secret: string, salt: Buffer, spec: Argon2Spec, context = Buffer.alloc(0)): Promise<Buffer> {
   if (!isAcceptedArgon2(spec)) return Promise.reject(new Error('Unsupported key derivation settings in this file.'))
   const run = (): Promise<Buffer> =>
-    new Promise((resolve, reject) =>
-      argon2(
-        'argon2id',
-        { message: Buffer.from(secret.normalize('NFKC'), 'utf8'), nonce: salt, parallelism: spec.p, tagLength: 32, memory: spec.m, passes: spec.t, associatedData: context },
-        (err, key) => (err ? reject(err) : resolve(Buffer.from(key)))
-      )
-    )
+    argon2id({
+      password: Buffer.from(secret.normalize('NFKC'), 'utf8'),
+      salt,
+      secret: context.length ? context : undefined,
+      parallelism: spec.p,
+      iterations: spec.t,
+      memorySize: spec.m,
+      hashLength: 32,
+      outputType: 'binary'
+    }).then((k) => Buffer.from(k))
   const next = queue.tail.then(run, run)
   queue.tail = next.catch(() => {})
   return next

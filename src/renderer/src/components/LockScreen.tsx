@@ -14,7 +14,9 @@ interface ScreenProps extends Props {
   onHome: () => void
 }
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓']
+/** PINs are 4-8 digits and the length is never shown: the dots only count what has been typed. */
+const PIN_MAX = 8
 
 type BackupMethod = Exclude<UnlockMethod, 'primary'>
 
@@ -64,6 +66,11 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
         <div className="brand small-brand">Montage Maker</div>
         <ProfileAvatar name={name} size="large" />
         <div className="lock-name">{name}</div>
+        {state.passwordRequired && !state.lockedOut && (
+          <div className="lock-banner" data-notice="password-required">
+            It has been a while since you last signed in with your password, so please enter it now. Your PIN works again afterwards.
+          </div>
+        )}
         {state.lockedOut && (
           <div className="lock-banner">
             Too many wrong attempts. Unlock with your master password or recovery key.
@@ -168,22 +175,23 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
         setValue((v) => v.slice(0, -1))
         return
       }
+      if (key === '✓') {
+        if (value.length >= 4) void submit(value)
+        return
+      }
       if (!/^\d$/.test(key)) return
       setError(null)
-      setValue((v) => (v.length >= 4 ? v : v + key))
+      setValue((v) => (v.length >= PIN_MAX ? v : v + key))
     },
-    [retryIn]
+    [retryIn, value, submit]
   )
-
-  useEffect(() => {
-    if (mode === 'pin' && value.length === 4) void submit(value)
-  }, [mode, value, submit])
 
   useEffect(() => {
     if (mode !== 'pin') return
     const onKey = (e: KeyboardEvent): void => {
       if (/^\d$/.test(e.key)) pressDigit(e.key)
       else if (e.key === 'Backspace') pressDigit('⌫')
+      else if (e.key === 'Enter') pressDigit('✓')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -191,7 +199,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
 
   const left = state.attemptsLeft
   const warning =
-    left !== null && left <= 3
+    left !== null && left <= 2 && left < (state.policy.maxAttempts || 99)
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
 
@@ -201,7 +209,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
       {mode === 'pin' ? (
         <>
           <div className="pin-dots">
-            {[0, 1, 2, 3].map((i) => (
+            {Array.from({ length: Math.max(4, value.length) }, (_, i) => (
               <span key={i} className={i < value.length ? 'filled' : ''} />
             ))}
           </div>
@@ -211,8 +219,8 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
                 <button
                   key={i}
                   disabled={retryIn > 0}
-                  aria-label={k === '⌫' ? 'Delete last digit' : undefined}
-                  title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === '⌫' ? 'Delete the last digit (Backspace)' : undefined}
+                  aria-label={k === '⌫' ? 'Delete last digit' : k === '✓' ? 'Unlock' : undefined}
+                  title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === '⌫' ? 'Delete the last digit (Backspace)' : k === '✓' ? 'Unlock with this PIN (Enter)' : undefined}
                   onClick={() => pressDigit(k)}
                 >
                   {k}
@@ -289,7 +297,7 @@ function RecoveryForm(): React.JSX.Element {
         void submit(key)
       }}
     >
-      <p className="muted lock-ask">Enter your recovery key: paste the key you saved, or load the recovery key file. Afterwards you choose a new PIN or password.</p>
+      <p className="muted lock-ask">Enter your recovery key: paste the key you saved, or load the recovery key file. It also turns a switched-off PIN back on.</p>
       <input
         autoFocus
         className="mono"
@@ -336,7 +344,7 @@ function MasterForm(): React.JSX.Element {
   return (
     <div>
     <p className="muted lock-ask">Enter your master password</p>
-    <p className="hint">Afterwards you choose a new PIN or password.</p>
+    <p className="hint">It also turns a switched-off PIN back on.</p>
     <form
       className="password-row"
       onSubmit={(e) => {
@@ -384,7 +392,7 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
         void submit(answers)
       }}
     >
-      <p className="muted lock-ask">Answer your security questions. Afterwards you choose a new PIN or password.</p>
+      <p className="muted lock-ask">Answer your security questions. It also turns a switched-off PIN back on.</p>
       {prompts.map((p, i) => (
         <label key={i} className="field">
           <span>{p}</span>
@@ -420,7 +428,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
   const isPin = mode === 'pin'
-  const clean = (v: string): string => (isPin ? v.replace(/\D/g, '').slice(0, 4) : v)
+  const clean = (v: string): string => (isPin ? v.replace(/\D/g, '').slice(0, 8) : v)
 
   const save = async (): Promise<void> => {
     if (secret !== confirm) return setError("The two entries don't match.")
@@ -439,7 +447,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             <button
               key={m}
               className={mode === m ? 'active' : ''}
-              title={m === 'pin' ? 'Unlock with a 4-digit number from now on' : 'Unlock with a password of at least 4 characters from now on'}
+              title={m === 'pin' ? 'Unlock with a 4 to 8 digit number from now on' : 'Unlock with a password of at least 8 characters from now on'}
               onClick={() => {
                 setMode(m)
                 setSecret('')
@@ -447,7 +455,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
                 setError(null)
               }}
             >
-              {m === 'pin' ? '4-digit PIN' : 'Password'}
+              {m === 'pin' ? 'PIN' : 'Password'}
             </button>
           ))}
         </div>
@@ -462,7 +470,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             type="password"
             autoFocus
             inputMode={isPin ? 'numeric' : undefined}
-            placeholder={isPin ? 'New PIN (4 digits)' : 'New password (at least 4 characters)'}
+            placeholder={isPin ? 'New PIN (4-8 digits)' : 'New password (at least 8 characters)'}
             aria-label={isPin ? 'New PIN' : 'New password'}
             value={secret}
             onChange={(e) => setSecret(clean(e.target.value))}

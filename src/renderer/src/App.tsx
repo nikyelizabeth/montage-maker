@@ -38,7 +38,8 @@ import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
 import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
-import { SecurityDialog } from './components/SecurityDialog'
+import { SecurityDialog, type Tab as SecurityTab } from './components/SecurityDialog'
+import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
 import { PanelAddDialog, type PanelAddChoice } from './components/PanelAddDialog'
@@ -184,6 +185,7 @@ export default function App(): React.JSX.Element {
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
+  const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined)
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
   const [showUpdates, setShowUpdates] = useState(false)
@@ -275,10 +277,12 @@ export default function App(): React.JSX.Element {
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
   unlockedRef.current = unlocked
 
+  const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
+  const jobsOpen = security?.sections.jobs.on !== true || security.sections.jobs.open
   useEffect(() => {
     if (unlocked) void refreshLibrary()
     else forgetLibrary()
-  }, [unlocked])
+  }, [unlocked, libraryOpen])
 
   // Protected folders are locking: playback stops and nothing decrypted from them stays loaded.
   useEffect(
@@ -383,7 +387,7 @@ export default function App(): React.JSX.Element {
     if (!unlocked) return
     void window.api.jobs.list().then(setJobs)
     return window.api.jobs.onChanged(setJobs)
-  }, [unlocked])
+  }, [unlocked, jobsOpen])
 
   useEffect(() => {
     if (!doc.ready || !unlocked) return
@@ -967,6 +971,39 @@ export default function App(): React.JSX.Element {
       }),
     [guard]
   )
+  /** The auto-close rule came due while the app was locked: save if there is a file to save to, then return to the home screen. Nothing is deleted. */
+  const closeSecurityRef = useRef(false)
+  useEffect(() => {
+    if (!security?.closeProject || !unlocked || closeSecurityRef.current) return
+    closeSecurityRef.current = true
+    void (async () => {
+      try {
+        const s = store.getState()
+        const hasWork = s.dirty || s.project.media.length > 0 || s.project.audio.length > 0
+        if (!projectLockRef.current && hasWork) {
+          if (s.dirty && !s.filePath) {
+            setNotice('The project has unsaved work and no file yet, so it was left open. Save it, then lock again.')
+            return
+          }
+          if (s.dirty && !(await saveProject('save'))) {
+            setNotice('The project could not be saved, so it was left open.')
+            return
+          }
+        }
+        projectLoaded.current = true
+        projectLockRef.current = null
+        setProjectLock(null)
+        store.load(store.emptyProject(settingsRef.current!.render), null)
+        setSelectedPanel(0)
+        await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+        setAtHome(true)
+        setNotice('The project was closed because the app was locked.')
+      } finally {
+        await window.api.security.ackClose()
+        closeSecurityRef.current = false
+      }
+    })()
+  }, [security?.closeProject, unlocked, saveProject])
   const openProject = useCallback(
     () =>
       guard('opening another project', async () => {
@@ -1463,7 +1500,8 @@ export default function App(): React.JSX.Element {
           }
         />
       )}
-      {view === 'library' && (
+      {view === 'library' && !libraryOpen && <SectionLock name="library" />}
+      {view === 'library' && libraryOpen && (
         <LibraryView
           prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
           onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
@@ -1494,7 +1532,8 @@ export default function App(): React.JSX.Element {
           <BrowserView />
         ))}
       {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
-      {view === 'jobs' && !detached.includes('jobs') && (
+      {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
+      {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
         <JobsPanel
           jobs={jobs}
           performance={settings.performance}
@@ -1600,6 +1639,24 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       )}
+      {unlocked && security.alert && (
+        <div className="toast" data-notice="failed-attempts" style={{ cursor: 'default' }}>
+          {security.alert.count} failed sign-in {security.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(security.alert.lastAt).toLocaleString()}, {security.alert.lastMethod}).{' '}
+          <button
+            className="link"
+            onClick={() => {
+              setSecurityTab('activity')
+              setShowSecurity(true)
+              void window.api.security.dismissAlert()
+            }}
+          >
+            View activity
+          </button>{' '}
+          <button className="link" onClick={() => void window.api.security.dismissAlert()}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="toast" onClick={() => setNotice(null)}>
           {notice}
@@ -1658,7 +1715,7 @@ export default function App(): React.JSX.Element {
           openDetails={rendering.details}
         />
       )}
-      {showSecurity && <SecurityDialog state={security} onClose={() => setShowSecurity(false)} />}
+      {showSecurity && <SecurityDialog state={security} initialTab={securityTab} onClose={() => { setShowSecurity(false); setSecurityTab(undefined) }} />}
       {showPerf && (
         <PerformanceDialog
           settings={settings.performance}

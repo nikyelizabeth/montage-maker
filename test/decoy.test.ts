@@ -1,0 +1,38 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { DECOY_PASS, DECOY_REPLIES, decoyAllows } from '../src/main/decoy'
+
+const dir = path.join(import.meta.dirname, '..', 'src', 'main')
+const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : []))
+
+/** Every channel any main-process module registers (through handle, guardedHandle or guardedOn). */
+function registered(): Set<string> {
+  const out = new Set<string>()
+  for (const f of files(dir)) {
+    for (const m of readFileSync(f, 'utf8').matchAll(/\b(?:handle|guardedHandle|guardedOn)\(\s*'([a-zA-Z:.]+)'/g)) out.add(m[1]!)
+  }
+  return out
+}
+
+test('every channel a decoy session can reach is a registered one and the list stays small (default deny for everything else)', () => {
+  const all = registered()
+  assert.ok(all.size > 100, `found ${all.size} channels`)
+  const allowed = [...all].filter((c) => decoyAllows(c))
+  for (const c of [...DECOY_PASS, ...Object.keys(DECOY_REPLIES), 'settings:get']) assert.ok(all.has(c), `${c} is not a registered channel`)
+  assert.ok(allowed.length <= 16, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
+  // Nothing that touches files, projects, jobs' contents, the Library, the Browser or security settings.
+  for (const c of all) {
+    if (/^(library:(?!snapshot)|project:|browser:|media:|jobs:(?!list)|export|render|split|convert|shell:|fonts:|text:|workspace:|monitor:|storage:|cover:|security:(?!get|lock|activity))/.test(c)) {
+      assert.equal(decoyAllows(c), false, `${c} must be refused in a decoy session`)
+    }
+  }
+  assert.equal(decoyAllows('some:newChannel'), false, 'a channel added later is refused until it is listed')
+})
+
+test('what the decoy gets back is blank', () => {
+  assert.equal(DECOY_REPLIES['library:snapshot']!([]), null)
+  assert.deepEqual(DECOY_REPLIES['jobs:list']!([]), [])
+  assert.equal(DECOY_REPLIES['session:get']!([]), null)
+})

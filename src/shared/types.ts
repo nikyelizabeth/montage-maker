@@ -389,6 +389,21 @@ export interface SecurityState extends SecurityOptions {
 
 export type SectionName = 'library' | 'jobs'
 
+/** One line of the security log as the settings page shows it (no secrets, names or paths ever). */
+export interface SecurityLogEntry {
+  t: number
+  kind: string
+  method?: string
+  detail?: string
+  n?: number
+}
+
+export interface AccessSettingsInput {
+  passwordAfter: 'always' | 'never' | number
+  projectClose: { mode: 'never' | 'lock' | 'after'; minutes: number }
+  sections: Record<SectionName, boolean>
+}
+
 export interface UnlockResult {
   ok: boolean
   passwordRequired?: boolean

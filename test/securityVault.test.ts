@@ -1,11 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { argon2Sync } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { argon2id } from '@noble/hashes/argon2'
-import { ARGON2_DEFAULT, checkVerifier, isAcceptedArgon2, makeVerifier } from '../src/main/kdf'
+import { ARGON2_DEFAULT, checkVerifier, deriveArgon2, isAcceptedArgon2, makeVerifier } from '../src/main/kdf'
 import { generateDataKey, isLegacyWrap, unwrapKey, wrapKey, wrapKeyLegacy } from '../src/main/crypto'
 import { setClock, setDataDir, setSealer } from '../src/main/platform'
 import {
@@ -58,21 +57,18 @@ const restart = async (): Promise<void> => {
 const vaultText = (d: string): string => readFileSync(path.join(d, 'vault.json'), 'utf8')
 const NEVER = { passwordAfter: 'never' as const, projectClose: { mode: 'never' as const, minutes: 60 }, sections: { library: false, jobs: false } }
 
-test('argon2id matches the RFC 9106 vector and an independent implementation', () => {
-  const tag = argon2Sync('argon2id', {
-    message: Buffer.alloc(32, 1),
-    nonce: Buffer.alloc(16, 2),
-    secret: Buffer.alloc(8, 3),
-    associatedData: Buffer.alloc(12, 4),
-    parallelism: 4,
-    tagLength: 32,
-    memory: 32,
-    passes: 3
-  })
-  assert.equal(tag.toString('hex'), '0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659')
-  const a = argon2Sync('argon2id', { message: Buffer.from('pw'), nonce: Buffer.alloc(16, 5), parallelism: 1, tagLength: 32, memory: 4096, passes: 2 })
-  const b = argon2id(Buffer.from('pw'), Buffer.alloc(16, 5), { t: 2, m: 4096, p: 1, dkLen: 32 })
-  assert.equal(a.toString('hex'), Buffer.from(b).toString('hex'))
+test('the Argon2id used matches the RFC 9106 reference vector (via an independent implementation) and the reviewed WebAssembly build', async () => {
+  // RFC 9106 section 5.3 test vector, computed by @noble/hashes (independent JavaScript implementation).
+  const ref = argon2id(Buffer.alloc(32, 1), Buffer.alloc(16, 2), { t: 3, m: 32, p: 4, dkLen: 32, key: Buffer.alloc(8, 3), personalization: Buffer.alloc(12, 4) })
+  assert.equal(Buffer.from(ref).toString('hex'), '0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659')
+  // The build the app uses agrees with it, with and without the secret input (used for purpose binding).
+  const salt = Buffer.alloc(16, 5)
+  const spec = { alg: 'argon2id' as const, v: 19 as const, m: 4096, t: 2, p: 1 }
+  const plain = await deriveArgon2('pw', salt, spec)
+  assert.equal(plain.toString('hex'), Buffer.from(argon2id(Buffer.from('pw'), salt, { t: 2, m: 4096, p: 1, dkLen: 32 })).toString('hex'))
+  const keyed = await deriveArgon2('pw', salt, spec, Buffer.from('mm:verifier:x'))
+  assert.equal(keyed.toString('hex'), Buffer.from(argon2id(Buffer.from('pw'), salt, { t: 2, m: 4096, p: 1, dkLen: 32, key: Buffer.from('mm:verifier:x') })).toString('hex'))
+  assert.notEqual(plain.toString('hex'), keyed.toString('hex'))
 })
 
 test('stored Argon2 parameters are bounded before anything is allocated', async () => {
@@ -403,4 +399,19 @@ test('the security log keeps events without secrets, merges failures made while 
   const text = JSON.stringify(r.entries)
   assert.ok(r.entries!.some((e) => e.kind === 'unlock-failed' && (e.n ?? 1) === 2))
   for (const secret of ['000000', '482913', 'long master pw']) assert.equal(text.includes(secret), false)
+})
+
+test('the log keeps earlier events across several lock and unlock cycles', async () => {
+  await setupPin()
+  await setAccess('482913', NEVER)
+  lock()
+  await restart()
+  await unlock('primary', '000000')
+  await unlock('master', 'long master pw')
+  lock()
+  await __settled()
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  const kinds = (await getSecurityLog('482913')).entries!.map((e) => e.kind as string)
+  for (const k of ['unlock-failed', 'lock', 'unlock']) assert.ok(kinds.includes(k), k + ' in ' + kinds.join(','))
+  assert.ok(kinds.filter((k) => k === 'unlock').length >= 2)
 })

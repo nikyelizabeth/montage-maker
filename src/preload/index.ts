@@ -25,6 +25,9 @@ import type {
   SecurityOptions,
   SecurityResult,
   SecurityState,
+  SecurityLogEntry,
+  AccessSettingsInput,
+  SectionName,
   SessionData,
   StorageInfo,
   StorageKind,
@@ -293,6 +296,16 @@ const api = {
       ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
     setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>
       ipcRenderer.invoke('security:setEncrypted', auth, on),
+    unlockSettings: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:unlockSettings', auth),
+    setAccess: (auth: string, next: AccessSettingsInput): Promise<SecurityResult> => ipcRenderer.invoke('security:setAccess', auth, next),
+    setDecoy: (auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> =>
+      ipcRenderer.invoke('security:setDecoy', auth, which, secret),
+    openSection: (name: SectionName, auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:openSection', name, auth),
+    closeSection: (name: SectionName): Promise<void> => ipcRenderer.invoke('security:closeSection', name),
+    log: (auth: string): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => ipcRenderer.invoke('security:log', auth),
+    clearLog: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:clearLog', auth),
+    dismissAlert: (): Promise<void> => ipcRenderer.invoke('security:dismissAlert'),
+    ackClose: (): Promise<void> => ipcRenderer.invoke('security:ackClose'),
     onChanged: (cb: (s: SecurityState) => void): (() => void) => {
       const listener = (_e: unknown, s: SecurityState): void => cb(s)
       ipcRenderer.on('security:changed', listener)

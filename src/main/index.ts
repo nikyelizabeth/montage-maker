@@ -8,6 +8,8 @@ import {
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
+import type { JobSummary } from '../shared/jobs'
+import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
@@ -15,7 +17,7 @@ import { unbindStore } from './passwords'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -225,7 +227,7 @@ import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
-import { draftFrom, normalizeSetup } from '../shared/setup'
+import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
@@ -464,12 +466,38 @@ type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
   guardedHandle(channel, (e, ...args) => {
+    if (inDecoy()) {
+      if (channel === 'settings:get') return { ...defaultSettings(), setup: { ...initialSetup('existing'), status: 'done' as const } }
+      const reply = DECOY_REPLIES[channel]
+      if (reply) return reply(args)
+    }
     if (!allowWhenLocked && isLocked()) throw new Error('Montage Maker is locked.')
+    // A locked section (Security settings) hides its contents until it is opened with the PIN or password.
+    if (channel.startsWith('library:') && sectionLocked('library')) {
+      if (channel === 'library:snapshot') return null
+      throw new Error('The Library is locked. Enter your PIN or password to open it.')
+    }
+    if (JOBS_HIDDEN.has(channel) && sectionLocked('jobs')) throw new Error('Jobs are locked. Enter your PIN or password to open them.')
     return fn(e, ...args)
   })
 }
 
 const str = (v: unknown): string => String(v ?? '')
+
+/** Job details that stay out of reach while the Jobs section is locked. */
+const JOBS_HIDDEN = new Set(['jobs:outputs', 'jobs:problems', 'jobs:deletePlan', 'jobs:deleteOutputs', 'jobs:archive', 'jobs:archiveAllFinished', 'jobs:clearArchive', 'jobs:changeOutputDir'])
+/** A job with no names, paths or messages: progress and controls only. */
+const neutralJob = (j: JobSummary): JobSummary => ({
+  ...j,
+  title: 'Locked job',
+  destRoot: undefined,
+  outputs: [],
+  error: j.error ? 'Failed' : undefined,
+  stages: undefined,
+  warnings: undefined,
+  library: undefined,
+  measured: undefined
+})
 
 /** A Library destination as sent by the window (null: not added to the Library). */
 function outputChoice(v: unknown): LibraryOutputChoice | null {
@@ -1315,7 +1343,7 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, { title: 'Save converted files in…', properties: ['openDirectory', 'createDirectory'] })
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
-  handle('jobs:list', () => listJobs())
+  handle('jobs:list', () => (sectionLocked('jobs') ? listJobs().map(neutralJob) : listJobs()))
   handle('jobs:problems', (_e, id: string) => jobProblems(str(id)))
   handle('jobs:outputs', (_e, id: string) => jobOutputs(str(id)))
   handle('jobs:pause', (_e, id: string) => pauseJob(str(id)))
@@ -1382,6 +1410,8 @@ app.whenReady().then(async () => {
     // The key is still held here: every view window goes first, without waiting for any of them.
     // Saved Browser passwords are sealed with the lock's key; resealed with Windows protection only before it is destroyed.
     beforeLockRemoved: unbindStore,
+    // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
+    onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
@@ -1458,7 +1488,7 @@ app.whenReady().then(async () => {
   })
   await initJobs(
     (summaries) => {
-      if (!isLocked()) broadcast('jobs:changed', summaries)
+      if (!isLocked()) broadcast('jobs:changed', sectionLocked('jobs') ? summaries.map(neutralJob) : summaries)
     },
     () => settings?.taskConcurrency ?? 2
   )
@@ -1493,6 +1523,7 @@ app.whenReady().then(async () => {
   // Moves into the unencrypted index that an interruption left half done.
   void finishMoves().catch(() => {})
   protocol.handle('media', async (req) => {
+    if (inDecoy()) return new Response(null, { status: 403 })
     const filePath = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (isThumbnailPath(filePath) && filePath.endsWith('.enc')) {
       if (isLocked()) return new Response(null, { status: 403 })
@@ -1522,6 +1553,7 @@ app.whenReady().then(async () => {
     releasePlayback(id)
     dropWanted(id)
   })
+  setDecoyGate(inDecoy)
   registerIpc()
   registerReplicaRelay()
   initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
