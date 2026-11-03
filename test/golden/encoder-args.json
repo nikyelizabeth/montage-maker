@@ -1,0 +1,4541 @@
+{
+ "container/mp4-h264": [
+  "-movflags",
+  "+faststart"
+ ],
+ "format/mp4-h264/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "18",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mp4-h264/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "18",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mp4-h264/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mp4-h264/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mp4-h264/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "23",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mp4-h264/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "23",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mp4-h264/null": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-h264/nvenc:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "23",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/nvenc:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "23",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/nvenc:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/nvenc:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/nvenc:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/nvenc:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-h264/nvenc:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-h264/qsv:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22"
+  ]
+ },
+ "format/mp4-h264/qsv:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22"
+  ]
+ },
+ "format/mp4-h264/qsv:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25"
+  ]
+ },
+ "format/mp4-h264/qsv:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25"
+  ]
+ },
+ "format/mp4-h264/qsv:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28"
+  ]
+ },
+ "format/mp4-h264/qsv:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28"
+  ]
+ },
+ "idr/mp4-h264/qsv:0": [
+  "-forced_idr",
+  "1"
+ ],
+ "format/mp4-h264/qsv:-1/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mp4-h264/qsv:-1/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mp4-h264/qsv:-1/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mp4-h264/qsv:-1/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mp4-h264/qsv:-1/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mp4-h264/qsv:-1/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "idr/mp4-h264/qsv:-1": [
+  "-forced_idr",
+  "1"
+ ],
+ "format/mp4-h264/amf:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "20",
+   "-qp_p",
+   "20",
+   "-qp_b",
+   "20",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/amf:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "20",
+   "-qp_p",
+   "20",
+   "-qp_b",
+   "20",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/amf:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "23",
+   "-qp_p",
+   "23",
+   "-qp_b",
+   "23",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/amf:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "23",
+   "-qp_p",
+   "23",
+   "-qp_b",
+   "23",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/amf:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "26",
+   "-qp_p",
+   "26",
+   "-qp_b",
+   "26",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-h264/amf:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "26",
+   "-qp_p",
+   "26",
+   "-qp_b",
+   "26",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-h264/amf:0": [],
+ "container/mp4-hevc": [
+  "-tag:v",
+  "hvc1",
+  "-movflags",
+  "+faststart"
+ ],
+ "format/mp4-hevc/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mp4-hevc/null": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-hevc/nvenc:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-hevc/nvenc:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-hevc/nvenc:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "27",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-hevc/nvenc:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "27",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-hevc/nvenc:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "30",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-hevc/nvenc:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "30",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-hevc/nvenc:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-hevc/qsv:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mp4-hevc/qsv:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-hevc/qsv:-1/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:-1/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:-1/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:-1/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:-1/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/qsv:-1/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mp4-hevc/qsv:-1": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-hevc/amf:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/amf:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/amf:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/amf:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/amf:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mp4-hevc/amf:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mp4-hevc/amf:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "container/mov-prores": [
+  "-movflags",
+  "+faststart"
+ ],
+ "format/mov-prores/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mov-prores/null": [],
+ "format/mov-prores/nvenc:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/nvenc:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/nvenc:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/nvenc:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/nvenc:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/nvenc:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mov-prores/nvenc:0": [],
+ "format/mov-prores/qsv:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mov-prores/qsv:0": [],
+ "format/mov-prores/qsv:-1/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:-1/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:-1/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:-1/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:-1/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/qsv:-1/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mov-prores/qsv:-1": [],
+ "format/mov-prores/amf:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/amf:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "3",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/amf:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/amf:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "2",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/amf:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mov-prores/amf:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "prores_ks",
+   "-profile:v",
+   "1",
+   "-vendor",
+   "apl0",
+   "-pix_fmt",
+   "yuv422p10le",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mov-prores/amf:0": [],
+ "container/mkv-h264": [],
+ "format/mkv-h264/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "18",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mkv-h264/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "18",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mkv-h264/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mkv-h264/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mkv-h264/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "23",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "format/mkv-h264/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "23",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "4"
+  ]
+ },
+ "idr/mkv-h264/null": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-h264/nvenc:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "23",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/nvenc:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "23",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/nvenc:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/nvenc:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/nvenc:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/nvenc:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mkv-h264/nvenc:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-h264/qsv:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22"
+  ]
+ },
+ "format/mkv-h264/qsv:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22"
+  ]
+ },
+ "format/mkv-h264/qsv:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25"
+  ]
+ },
+ "format/mkv-h264/qsv:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25"
+  ]
+ },
+ "format/mkv-h264/qsv:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28"
+  ]
+ },
+ "format/mkv-h264/qsv:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28"
+  ]
+ },
+ "idr/mkv-h264/qsv:0": [
+  "-forced_idr",
+  "1"
+ ],
+ "format/mkv-h264/qsv:-1/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mkv-h264/qsv:-1/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mkv-h264/qsv:-1/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mkv-h264/qsv:-1/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mkv-h264/qsv:-1/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "format/mkv-h264/qsv:-1/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "28",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "idr/mkv-h264/qsv:-1": [
+  "-forced_idr",
+  "1"
+ ],
+ "format/mkv-h264/amf:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "20",
+   "-qp_p",
+   "20",
+   "-qp_b",
+   "20",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/amf:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "20",
+   "-qp_p",
+   "20",
+   "-qp_b",
+   "20",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/amf:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "23",
+   "-qp_p",
+   "23",
+   "-qp_b",
+   "23",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/amf:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "23",
+   "-qp_p",
+   "23",
+   "-qp_b",
+   "23",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/amf:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "26",
+   "-qp_p",
+   "26",
+   "-qp_b",
+   "26",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-h264/amf:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "26",
+   "-qp_p",
+   "26",
+   "-qp_b",
+   "26",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mkv-h264/amf:0": [],
+ "container/mkv-hevc": [],
+ "format/mkv-hevc/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mkv-hevc/null": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-hevc/nvenc:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-hevc/nvenc:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-hevc/nvenc:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "27",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-hevc/nvenc:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "27",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-hevc/nvenc:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "30",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mkv-hevc/nvenc:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "hevc_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "30",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mkv-hevc/nvenc:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-hevc/qsv:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mkv-hevc/qsv:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-hevc/qsv:-1/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:-1/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:-1/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:-1/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:-1/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/qsv:-1/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mkv-hevc/qsv:-1": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mkv-hevc/amf:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/amf:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "20",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/amf:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/amf:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "22",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/amf:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "fast",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "format/mkv-hevc/amf:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx265",
+   "-preset",
+   "medium",
+   "-crf",
+   "25",
+   "-pix_fmt",
+   "yuv420p",
+   "-x265-params",
+   "log-level=error:pools=4"
+  ]
+ },
+ "idr/mkv-hevc/amf:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "container/webm-vp9": [],
+ "format/webm-vp9/null/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/null/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/null/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/null/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/null/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/null/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/webm-vp9/null": [],
+ "format/webm-vp9/nvenc:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/nvenc:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/nvenc:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/nvenc:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/nvenc:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/nvenc:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/webm-vp9/nvenc:0": [],
+ "format/webm-vp9/qsv:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/webm-vp9/qsv:0": [],
+ "format/webm-vp9/qsv:-1/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:-1/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:-1/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:-1/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:-1/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/qsv:-1/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/webm-vp9/qsv:-1": [],
+ "format/webm-vp9/amf:0/high/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/amf:0/high/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "28",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/amf:0/standard/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/amf:0/standard/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "31",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/amf:0/small/veryfast": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/webm-vp9/amf:0/small/medium": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libvpx-vp9",
+   "-crf",
+   "35",
+   "-b:v",
+   "0",
+   "-deadline",
+   "good",
+   "-cpu-used",
+   "4",
+   "-row-mt",
+   "1",
+   "-threads",
+   "4",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/webm-vp9/amf:0": [],
+ "container/mp4-av1": [
+  "-movflags",
+  "+faststart"
+ ],
+ "format/mp4-av1/null/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/null/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/null/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/null/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/null/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/null/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-av1/null": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-av1/nvenc:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/nvenc:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/nvenc:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/nvenc:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/nvenc:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/nvenc:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-av1/nvenc:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-av1/qsv:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-av1/qsv:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-av1/qsv:-1/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:-1/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:-1/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:-1/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:-1/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/qsv:-1/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "-1",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-av1/qsv:-1": [
+  "-forced-idr",
+  "1"
+ ],
+ "format/mp4-av1/amf:0/high/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/amf:0/high/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "28",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/amf:0/standard/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/amf:0/standard/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "31",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/amf:0/small/veryfast": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "format/mp4-av1/amf:0/small/medium": {
+  "pre": [
+   "-threads",
+   "4"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "av1_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "35",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "idr/mp4-av1/amf:0": [
+  "-forced-idr",
+  "1"
+ ],
+ "segment/null": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "veryfast",
+   "-crf",
+   "18",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "3"
+  ]
+ },
+ "segTag/null": "",
+ "video/null": {
+  "pre": [],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "libx264",
+   "-preset",
+   "medium",
+   "-crf",
+   "17",
+   "-pix_fmt",
+   "yuv420p",
+   "-threads",
+   "2"
+  ]
+ },
+ "segment/nvenc:0": {
+  "pre": [
+   "-threads",
+   "3"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p4",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "21",
+   "-b:v",
+   "0",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "segTag/nvenc:0": "nvenc|-c:v h264_nvenc -preset p4 -tune hq -rc vbr -cq 21 -b:v 0 -pix_fmt yuv420p",
+ "video/nvenc:0": {
+  "pre": [
+   "-threads",
+   "2"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_nvenc",
+   "-gpu",
+   "0",
+   "-preset",
+   "p5",
+   "-tune",
+   "hq",
+   "-rc",
+   "vbr",
+   "-cq",
+   "25",
+   "-b:v",
+   "0",
+   "-spatial-aq",
+   "1",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "segment/qsv:0": {
+  "pre": [
+   "-threads",
+   "3",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22"
+  ]
+ },
+ "segTag/qsv:0": "qsv|-c:v h264_qsv -preset medium -global_quality 22",
+ "video/qsv:0": {
+  "pre": [
+   "-threads",
+   "2",
+   "-init_hw_device",
+   "qsv=qs:hw_any,child_device_type=d3d11va,child_device=0",
+   "-filter_hw_device",
+   "qs"
+  ],
+  "filterSuffix": ",format=nv12,hwupload=extra_hw_frames=64",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25"
+  ]
+ },
+ "segment/qsv:-1": {
+  "pre": [
+   "-threads",
+   "3"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "22",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "segTag/qsv:-1": "qsv|-c:v h264_qsv -preset medium -global_quality 22 -pix_fmt nv12",
+ "video/qsv:-1": {
+  "pre": [
+   "-threads",
+   "2"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_qsv",
+   "-preset",
+   "medium",
+   "-global_quality",
+   "25",
+   "-pix_fmt",
+   "nv12"
+  ]
+ },
+ "segment/amf:0": {
+  "pre": [
+   "-threads",
+   "3"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "20",
+   "-qp_p",
+   "20",
+   "-qp_b",
+   "20",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "segTag/amf:0": "amf|-c:v h264_amf -quality balanced -rc cqp -qp_i 20 -qp_p 20 -qp_b 20 -pix_fmt yuv420p",
+ "video/amf:0": {
+  "pre": [
+   "-threads",
+   "2"
+  ],
+  "filterSuffix": "",
+  "codec": [
+   "-c:v",
+   "h264_amf",
+   "-quality",
+   "balanced",
+   "-rc",
+   "cqp",
+   "-qp_i",
+   "23",
+   "-qp_p",
+   "23",
+   "-qp_b",
+   "23",
+   "-pix_fmt",
+   "yuv420p"
+  ]
+ },
+ "suffix": "[0:v]null,format=nv12[v]"
+}

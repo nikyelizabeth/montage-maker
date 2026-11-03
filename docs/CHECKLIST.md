@@ -67,5 +67,9 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 
 - 1.3.0 released 2026-11-02 (D1, D2, extras, updater); tag `v1.3.0`, branch `stable/1.3`.
 
+## HDR export (plan: `docs/spec/2026-11-01-hdr-plan.md`)
+- [x] A1-A3 HDR input: detection, tone mapping to SDR in segments, backgrounds, overlays, proxies, thumbnails, Split/Trim, Convert
+- [x] B0 Spike: output-signal chains, 10-bit compositing, NVENC metadata (tests)
+
 ## After Phase D (planned, not started)
 - [ ] E0 User profiles on one PC (design: [spec/2026-11-01-user-profiles-design.md](spec/2026-11-01-user-profiles-design.md))
