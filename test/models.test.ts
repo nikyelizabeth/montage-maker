@@ -213,6 +213,25 @@ test('shipped manifest is valid and fully pinned (release gate)', () => {
   assert.deepEqual(unpinnedFiles(MODELS), [])
 })
 
+test('runtime role: jsdelivr only for the exact package path, same host after redirects', () => {
+  const ok = (u: string, hop: number, role?: 'embed-runtime'): boolean => isAllowedModelUrl(new URL(u), hop, role)
+  const good = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs'
+  assert.ok(ok(good, 0, 'embed-runtime'))
+  assert.ok(ok('https://cdn.jsdelivr.net/anything', 1, 'embed-runtime'), 'same-host redirect hop')
+  assert.ok(!ok('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/x.mjs', 0, 'embed-runtime'), 'other version')
+  assert.ok(!ok('https://cdn.jsdelivr.net/npm/evil@1.0.0/index.js', 0, 'embed-runtime'))
+  assert.ok(!ok('https://huggingface.co/a/b/resolve/x', 0, 'embed-runtime'), 'runtime role has no other host')
+  assert.ok(!ok('https://objects.githubusercontent.com/x', 1, 'embed-runtime'), 'off-host redirect refused')
+  assert.ok(!ok('https://cdn.jsdelivr.net.evil.com/npm/onnxruntime-web@1.22.0/dist/x', 0, 'embed-runtime'))
+  assert.ok(!ok('http://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/x', 0, 'embed-runtime'))
+  assert.ok(!ok(good, 0), 'jsdelivr is refused for every other role')
+  assert.ok(!ok(good, 1))
+  assert.ok(isPinnableUrl(good, 'embed-runtime'))
+  assert.ok(!isPinnableUrl(good), 'not pinnable without the runtime role')
+  assert.ok(!isPinnableUrl('https://cdn.jsdelivr.net/npm/onnxruntime-web@latest/dist/ort.wasm.min.mjs', 'embed-runtime'))
+  assert.ok(!isPinnableUrl('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/sub/x.mjs', 'embed-runtime'))
+})
+
 test('MM_MODELS_DIR overrides the models root', () => {
   assert.equal(modelsRoot('C:\\data\\models', {}), 'C:\\data\\models')
   assert.equal(modelsRoot('C:\\data\\models', { MM_MODELS_DIR: 'D:\\t' }), 'D:\\t')

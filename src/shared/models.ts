@@ -1,7 +1,7 @@
 // Model manifest (AI plan 2.3): every downloadable model/runtime file is listed here with size and SHA-256.
 // The hash is the trust anchor; the host rules only narrow where a download may come from.
 
-export type ModelRole = 'embed' | 'llm' | 'llm-runtime'
+export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime'
 
 export interface ModelFile {
   /** File name inside the model's folder: no separators, no "..". */
@@ -22,33 +22,62 @@ export interface ModelEntry {
   revision: string
 }
 
+/** onnxruntime-web WASM build (plan RT1, replaces N1): downloaded at run time, loaded only in the index utilityProcess. */
+export const ORT_RUNTIME_ID = 'ort-web-1.22.0'
+export const ORT_RUNTIME_ENTRY_FILE = 'ort.wasm.min.mjs'
+const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
+const ortFile = (name: string, size: number, sha256: string): ModelFile => ({ name, url: ORT_BASE + name, size, sha256 })
+
 /** Entries are added by the tasks that first download the real files (E1, L1a/L1b); pins are copied in from planning/app/pins. */
-export const MODELS: readonly ModelEntry[] = []
+export const MODELS: readonly ModelEntry[] = [
+  {
+    id: ORT_RUNTIME_ID,
+    role: 'embed-runtime',
+    // Pinned 2026-11-03 by the first real download (planning/app/pins/ort-web-1.22.0.json). jsdelivr sends no
+    // own-SHA header to cross-check, so these need human review before release (compare with the npm tarball).
+    files: [
+      ortFile(ORT_RUNTIME_ENTRY_FILE, 48259, '6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265'),
+      ortFile('ort-wasm-simd-threaded.mjs', 20856, '30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8'),
+      ortFile('ort-wasm-simd-threaded.wasm', 11210254, '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4')
+    ],
+    licence: 'MIT',
+    licenceUrl: 'https://github.com/microsoft/onnxruntime/blob/v1.22.0/LICENSE',
+    revision: 'onnxruntime-web@1.22.0'
+  }
+]
 
 export const MAX_MODEL_FILE_BYTES = 8 * 1024 ** 3
 export const MAX_REDIRECTS = 5
 
 const START_HOSTS = new Set(['huggingface.co', 'github.com'])
 const REDIRECT_HOSTS = new Set(['huggingface.co', 'github.com', 'objects.githubusercontent.com'])
+const RUNTIME_HOST = 'cdn.jsdelivr.net'
+const RUNTIME_PATH = '/npm/onnxruntime-web@1.22.0/dist/'
 
-/** Whether a URL may be fetched at hop 0 (the manifest URL) or after a redirect. https only; exact hosts; `*.hf.co` after a redirect. */
-export function isAllowedModelUrl(url: URL, hop: number): boolean {
+/**
+ * Whether a URL may be fetched at hop 0 (the manifest URL) or after a redirect. https only; exact hosts; `*.hf.co`
+ * after a redirect. The `embed-runtime` role (and only it) uses cdn.jsdelivr.net, limited to the exact package path
+ * at hop 0 and to that same host after a redirect; every other role refuses jsdelivr.
+ */
+export function isAllowedModelUrl(url: URL, hop: number, role?: ModelRole): boolean {
   if (url.protocol !== 'https:' || url.username || url.password) return false
   if (url.port && url.port !== '443') return false
   const host = url.hostname.toLowerCase()
+  if (role === 'embed-runtime') return host === RUNTIME_HOST && (hop > 0 || url.pathname.startsWith(RUNTIME_PATH))
   if (hop === 0) return START_HOSTS.has(host)
   return REDIRECT_HOSTS.has(host) || (host.endsWith('.hf.co') && host.length > '.hf.co'.length)
 }
 
-/** Only commit-pinned Hugging Face URLs and GitHub release-tag URLs can be pinned (plan 2.3 rule a). */
-export function isPinnableUrl(raw: string): boolean {
+/** Only commit-pinned Hugging Face URLs, GitHub release-tag URLs and the exact-version jsdelivr runtime path can be pinned (plan 2.3 rule a). */
+export function isPinnableUrl(raw: string, role?: ModelRole): boolean {
   let u: URL
   try {
     u = new URL(raw)
   } catch {
     return false
   }
-  if (!isAllowedModelUrl(u, 0)) return false
+  if (!isAllowedModelUrl(u, 0, role)) return false
+  if (role === 'embed-runtime') return /^\/npm\/onnxruntime-web@1\.22\.0\/dist\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(u.pathname)
   if (u.hostname === 'huggingface.co') return /^\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\/[^/].*$/.test(u.pathname)
   return /^\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/[^/]+$/.test(u.pathname)
 }
@@ -57,7 +86,7 @@ export const isSafeFileName = (n: unknown): n is string =>
   typeof n === 'string' && n.length > 0 && n.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) && !n.includes('..') && !/\.part$/i.test(n)
 
 const SHA = /^[0-9a-f]{64}$/
-const ROLES = new Set<string>(['embed', 'llm', 'llm-runtime'])
+const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime'])
 
 /** Returns a list of problems (empty = valid). Unpinned (empty sha256) entries are valid here; see `unpinnedFiles`. */
 export function validateManifest(entries: readonly ModelEntry[]): string[] {
@@ -90,7 +119,7 @@ export function validateManifest(entries: readonly ModelEntry[]): string[] {
       if (typeof f?.sha256 !== 'string' || (f.sha256 !== '' && !SHA.test(f.sha256))) errs.push(`${fa}: bad sha256`)
       let ok = false
       try {
-        ok = isAllowedModelUrl(new URL(f.url), 0)
+        ok = isAllowedModelUrl(new URL(f.url), 0, e.role)
       } catch {
         /* bad url */
       }

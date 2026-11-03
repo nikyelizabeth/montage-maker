@@ -7,7 +7,7 @@ import { createWriteStream } from 'node:fs'
 import { mkdir, readdir, rm, stat, statfs, writeFile, open } from 'node:fs/promises'
 import path from 'node:path'
 import { renameRetrying } from '../atomic'
-import { MAX_MODEL_FILE_BYTES, MAX_REDIRECTS, isAllowedModelUrl, isPinnableUrl, isSafeFileName, type ModelEntry, type ModelFile } from '../../shared/models'
+import { MAX_MODEL_FILE_BYTES, MAX_REDIRECTS, isAllowedModelUrl, isPinnableUrl, isSafeFileName, type ModelEntry, type ModelFile, type ModelRole } from '../../shared/models'
 
 export type ModelErrorCode =
   | 'unpinned' | 'bad-name' | 'bad-url' | 'host' | 'redirects' | 'http' | 'disk' | 'size' | 'hash'
@@ -29,6 +29,8 @@ export interface DownloadOptions {
   onProgress?: (done: number, total: number) => void
   /** Developer pin run (MM_MODEL_PIN=1): an empty hash/size is allowed and the result is returned as a pin record. */
   pinMode?: boolean
+  /** Role of the entry the file belongs to; selects the host rules (the runtime role uses cdn.jsdelivr.net only). */
+  role?: ModelRole
   /** Test seam: replaces the production host/scheme rules. */
   policy?: (url: URL, hop: number) => boolean
   /** Test seam: free bytes on the target volume. */
@@ -95,7 +97,7 @@ export async function verifyModelFile(dir: string, file: ModelFile): Promise<boo
   }
 }
 
-const strictPolicy = (u: URL, hop: number): boolean => isAllowedModelUrl(u, hop)
+const strictPolicy = (role?: ModelRole) => (u: URL, hop: number): boolean => isAllowedModelUrl(u, hop, role)
 
 /** Opens the request, following redirects manually so every hop is checked. Resolves with the final 200 response. */
 function open_(
@@ -159,7 +161,7 @@ export async function downloadModelFile(entryId: string, opts: DownloadOptions):
   } catch {
     throw new ModelDownloadError('bad-url', 'Bad URL')
   }
-  if (pin && !opts.policy && !isPinnableUrl(file.url)) throw new ModelDownloadError('pin', 'Only commit-pinned Hugging Face or GitHub release URLs can be pinned')
+  if (pin && !opts.policy && !isPinnableUrl(file.url, opts.role)) throw new ModelDownloadError('pin', 'Only commit-pinned Hugging Face or GitHub release URLs can be pinned')
   if (signal?.aborted) throw new ModelDownloadError('cancelled', 'Cancelled')
 
   await mkdir(dir, { recursive: true })
@@ -173,7 +175,7 @@ export async function downloadModelFile(entryId: string, opts: DownloadOptions):
 
   const final = path.join(dir, file.name)
   const part = `${final}.part`
-  const { res, req, linkedEtag } = await open_(url, opts.policy ?? strictPolicy, signal, opts.idleMs ?? 30000)
+  const { res, req, linkedEtag } = await open_(url, opts.policy ?? strictPolicy(opts.role), signal, opts.idleMs ?? 30000)
   const declared = Number(res.headers['content-length'] ?? 0)
   try {
     if (declared && declared > cap) throw new ModelDownloadError('size', 'File is larger than expected')
@@ -240,7 +242,7 @@ export async function downloadModel(
   const dir = path.join(root, entry.id)
   const pins: PinRecord[] = []
   for (const file of entry.files) {
-    const p = await downloadModelFile(entry.id, { ...opts, dir, file })
+    const p = await downloadModelFile(entry.id, { ...opts, role: entry.role, dir, file })
     if (p) pins.push(p)
   }
   return pins
