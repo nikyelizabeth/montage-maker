@@ -336,6 +336,9 @@ const api = {
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
+    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setIndexing', on),
+    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:analyseNow', ids),
+    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:clearAnalysis'),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */
@@ -420,6 +423,12 @@ const api = {
     /** Editor to every monitor. */
     publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /** Operation layer audit trail (editor only; content-free entries). */
+  ops: {
+    audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),
+    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList')
   },
 
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */

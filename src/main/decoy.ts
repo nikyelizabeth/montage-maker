@@ -12,6 +12,11 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'session:set': () => undefined,
   'library:snapshot': () => null,
   'jobs:list': () => [],
+  'ops:audit': () => undefined,
+  'ops:auditList': () => [],
+  'library:setIndexing': () => undefined,
+  'library:analyseNow': () => undefined,
+  'library:clearAnalysis': () => undefined,
   'perf:status': () => null,
   'updates:get': () => null
 }

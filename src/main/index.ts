@@ -30,6 +30,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
+import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
@@ -299,6 +300,7 @@ import {
 app.setName(APP_TITLE)
 app.setPath('userData', process.env['MONTAGE_USER_DATA'] || path.join(app.getPath('appData'), DATA_FOLDER))
 setDataDir(app.getPath('userData'))
+configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
 // Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
 if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
@@ -870,6 +872,8 @@ function registerIpc(): void {
     libraryDirChanged()
     return res.filePaths[0]
   })
+  handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
+  handle('ops:auditList', () => auditList())
   handle('library:op', async (_e, op: LibraryOp) => {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
@@ -1478,6 +1482,7 @@ app.whenReady().then(async () => {
         forgetPerfHistory()
         closeTextWorker()
         stopPreparation()
+        forgetAudit()
         releasePlayback()
         dropWanted()
         forgetPathHashes()
