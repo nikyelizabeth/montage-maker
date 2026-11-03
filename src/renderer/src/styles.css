@@ -952,6 +952,13 @@ button.primary {
 .home-auto {
   justify-content: center;
 }
+.home-plus {
+  background: var(--panel-2);
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+  font-size: 32px;
+  font-weight: 400;
+}
 .lock-name {
   font-size: 18px;
   font-weight: 600;

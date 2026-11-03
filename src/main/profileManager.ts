@@ -9,6 +9,8 @@ import { canBecomeHidden, hiddenPrivacy, type HiddenCheckInput } from '../shared
 import { readPrivacy, writePrivacy } from './profilePrivacy'
 import { checkAdminAction, adminLockRequired, confirmMatches, type AdminAction, type ProfileOp, type ProfileRow } from '../shared/profileAdmin'
 import { canCreateProfile, profileLimit } from '../shared/entitlements'
+import { applyAccountPatch, type AccountSettings } from '../shared/accounts'
+import { readAccountSettings, writeAccountSettings } from './accountSettings'
 
 export const DELETE_MARKER = '.mm-deleted'
 const PENDING = 'pending-delete.json'
@@ -83,11 +85,15 @@ export class ProfileManager {
       if (!p) return fail('Choose a full folder path.')
       parent = p
     }
+    return this.addEntry(name, parent, input)
+  }
+
+  /** The folder, its `profile.json` (so the first-run wizard prefills the name) and the registry entry; undone on failure. Never an administrator. */
+  private async addEntry(name: string, parent: string, input: { username?: unknown; avatar?: unknown }): Promise<OpResult<{ id: string; location: string }>> {
     const id = randomBytes(8).toString('hex')
     const location = path.join(parent, id)
     try {
       await mkdir(location, { recursive: true })
-      // The new profile's own `profile.json` carries the name the admin gave, so its first-run wizard prefills it.
       await writeFile(path.join(location, 'profile.json'), JSON.stringify({ version: 1, profile: { displayName: name, autoOpen: false } }, null, 2), 'utf8')
       const entry = await this.d.registry.addVisible({
         id, displayName: name, location,
@@ -99,6 +105,39 @@ export class ProfileManager {
       await rm(location, { recursive: true, force: true }).catch(() => {})
       return fail(msg(e))
     }
+  }
+
+  // ---- accounts: who may add them, and Guest (shared/accounts.ts) ----
+
+  async accountSettings(): Promise<AccountSettings> {
+    return readAccountSettings(this.d.registry.root)
+  }
+
+  /** Administrators only (the caller confirmed the actor's credential). Hidden profiles are not involved. */
+  async setAccountSettings(actorId: string, patch: unknown): Promise<OpResult<{ settings: AccountSettings }>> {
+    const v = this.verdict('account-settings', actorId, null, await this.view())
+    if (!v.ok) return v
+    try {
+      const next = applyAccountPatch(await readAccountSettings(this.d.registry.root), patch)
+      await writeAccountSettings(this.d.registry.root, next)
+      return { ok: true, settings: next }
+    } catch {
+      return fail('The setting could not be saved.')
+    }
+  }
+
+  /**
+   * "Anyone can create an account": a normal, non-administrator profile in the default place, no approval. Refused unless an
+   * administrator turned the setting on. The profile limit applies; the Guest never counts (it is not in the registry).
+   */
+  async selfSignup(input: { displayName: unknown }): Promise<OpResult<{ id: string; location: string }>> {
+    if (!(await this.accountSettings()).selfSignup) return fail('Only an administrator can add accounts.')
+    const all = await this.view()
+    const limit = canCreateProfile(all.length, (this.d.limit ?? profileLimit)())
+    if (!limit.ok) return fail(limit.reason)
+    const name = cleanDisplayName(input.displayName)
+    if (!name) return fail('Enter a name of 1 to 40 characters.')
+    return this.addEntry(name, this.d.defaultParent, {})
   }
 
   async rename(actorId: string, id: string, displayName: unknown): Promise<OpResult> {

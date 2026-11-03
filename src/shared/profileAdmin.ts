@@ -21,7 +21,7 @@ export interface ProfileRow {
 
 export type ProfileOp<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string }
 
-export type AdminAction = 'create' | 'rename-other' | 'grant' | 'revoke' | 'remove-other' | 'delete-self'
+export type AdminAction = 'create' | 'rename-other' | 'grant' | 'revoke' | 'remove-other' | 'delete-self' | 'account-settings'
 
 export type Verdict = { ok: true } | { ok: false; reason: string }
 
@@ -37,6 +37,8 @@ export function checkAdminAction(action: AdminAction, actor: PeerView, target: P
   switch (action) {
     case 'create':
       return actor.isAdmin ? { ok: true } : no('Only an administrator can add a profile.')
+    case 'account-settings':
+      return actor.isAdmin ? { ok: true } : no('Only an administrator can change who may add accounts or turn the Guest account on.')
     case 'rename-other':
       if (!target || target.id === actor.id) return no('Choose another profile.')
       return actor.isAdmin ? { ok: true } : no('Only an administrator can rename another profile.')

@@ -75,6 +75,7 @@ import { DEFAULT_TOOLTIPS } from '../../shared/help'
 import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
+import { AddAccountDialog } from './components/AddAccountDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
@@ -207,6 +208,15 @@ export default function App(): React.JSX.Element {
   const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
+  // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
+  const [addMode, setAddMode] = useState<string | null>(null)
+  const [guest, setGuest] = useState<boolean | null>(null)
+  const [showAddAccount, setShowAddAccount] = useState(false)
+  const wantAdd = useRef(false)
+  useEffect(() => {
+    void window.api.profiles.accountInfo().then((i) => setAddMode(i.mode))
+    void window.api.profile.signOutInfo().then((i) => setGuest(i.guest))
+  }, [])
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
@@ -498,7 +508,7 @@ export default function App(): React.JSX.Element {
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
   const hasLock = !!security && security.mode !== 'off'
-  const setupWillAsk = !!settings && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  const setupWillAsk = !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !prompted.current
   // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
@@ -536,12 +546,28 @@ export default function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!settings || !unlocked || prompted.current || gate !== null) return
+    if (!settings || !unlocked || prompted.current || gate !== null || guest === null) return
     prompted.current = true
+    // A guest session starts straight away: no setup, no introduction.
+    if (guest) return
     const p = startupPrompt(settings.setup)
     if (p === 'setup') setShowSetup(true)
     else if (p === 'intro') setShowIntro(true)
-  }, [settings, unlocked, gate])
+  }, [settings, unlocked, gate, guest])
+
+  // "Add account" asked for on the Home page, or sent by the picker's administrator route: opens once the app is open (after any unlock).
+  const settingsReady = !!settings
+  useEffect(() => {
+    if (!settingsReady || !unlocked || gate !== null) return
+    if (wantAdd.current) {
+      wantAdd.current = false
+      setShowAddAccount(true)
+      return
+    }
+    void window.api.profile.takeIntent().then((i) => {
+      if (i === 'add-account') setShowAddAccount(true)
+    })
+  }, [settingsReady, unlocked, gate])
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
@@ -1291,7 +1317,14 @@ export default function App(): React.JSX.Element {
   const displayName = profile?.displayName ?? FALLBACK_NAME
   const gateView =
     gate === 'home' ? (
-      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)} onAutoOpen={(on) => void saveProfile({ autoOpen: on })} />
+      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)}
+        onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
+        addMode={addMode}
+        onAddAccount={() => {
+          wantAdd.current = true
+          setAtHome(false)
+        }}
+      />
     ) : gate === 'unlock' ? (
       <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
     ) : gate === 'name' ? (
@@ -1849,6 +1882,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard
           settings={settings}

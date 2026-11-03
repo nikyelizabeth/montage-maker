@@ -99,7 +99,10 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
-import { getRole, guardPipeName, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { guestFolder, spawnGuestWipe, sweepGuests } from './guest'
+import { addAccountMode } from '../shared/accounts'
+import { readAccountSettings } from './accountSettings'
+import { getRole, guardPipeName, isGuestRole, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
@@ -460,6 +463,8 @@ const scans = new Map<number, AbortController>()
 const estimating = new Map<number, AbortController>()
 const measuring = new Map<number, AbortController>()
 let sampling: AbortController | null = null
+/** Set when the picker's "+ Add account" sent an administrator here; the renderer takes it once after unlocking. */
+let pendingIntent: 'add-account' | null = null
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
@@ -872,7 +877,10 @@ function registerIpc(): void {
   handle('models:download', (_e, id: unknown) => models.download(id))
   handle('models:cancel', (_e, id: unknown) => models.cancel(id))
   handle('models:remove', (_e, id: unknown) => models.remove(id))
-  handle('profile:set', (_e, patch: unknown) => setProfile(patch))
+  handle('profile:set', (_e, patch: unknown) => {
+    if (isGuestRole()) throw new Error('A guest session cannot change profile settings.')
+    return setProfile(patch)
+  })
   // Stub entry for the lazy adoption (plan section 7): only the legacy role can set profiles up; takes effect at the next start.
   handle('profile:setup', async () => {
     if (getRole().kind !== 'legacy') return { ok: false, error: 'Profiles are already set up.' }
@@ -880,10 +888,11 @@ function registerIpc(): void {
     return migrate({ dataDir: app.getPath('userData'), root: profilesRoot, inUse: async () => (await runRegistry.others()).length > 0 })
   })
   // Sign-out (plan 4.1): only a profile process has anything to sign out of.
-  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork() }))
+  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork(), guest: isGuestRole() }))
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
-    const act = signOutAction(runningWork(), choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    // A guest never keeps anything running: its jobs end with the session and its folder is wiped (shutDown schedules that).
+    const act = signOutAction(runningWork(), isGuestRole() ? 'pause' : choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
     opsApprovals.clear()
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
@@ -899,7 +908,8 @@ function registerIpc(): void {
   // Profile Manager (plan P8): profile role only; admin operations are confirmed with the actor's own credential first.
   const manager = (): { m: ProfileManager; me: string } | null => {
     const r = getRole()
-    if (r.kind !== 'profile') return null
+    // A guest sees and manages no profiles at all.
+    if (r.kind !== 'profile' || r.guest) return null
     return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
   }
   const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
@@ -910,8 +920,40 @@ function registerIpc(): void {
   handle('profiles:list', async () => {
     const x = manager()
     // A hidden profile's manager shows nothing about other profiles.
-    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true }
-    return x ? { available: true, rows: await x.m.list(x.me), hasLock: getSecurityState().mode !== 'off' } : { available: false, rows: [], hasLock: false }
+    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true, accounts: null }
+    if (!x) return { available: false, rows: [], hasLock: false, accounts: null }
+    const rows = await x.m.list(x.me)
+    // The account settings are for administrators only; other profiles never see them.
+    return { available: true, rows, hasLock: getSecurityState().mode !== 'off', accounts: rows.some((r) => r.isSelf && r.isAdmin) ? await x.m.accountSettings() : null }
+  })
+  // Accounts: what the Home page's "Add account" does for this process, and the admin settings behind it.
+  handle('profiles:accountInfo', async () => {
+    const r = getRole()
+    const x = manager()
+    const settings = await readAccountSettings(profilesRoot)
+    const isAdmin = !!x && new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === x.me && v.isAdmin)
+    const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
+    const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
+    return { mode }
+  }, true)
+  handle('profiles:setAccountSettings', async (_e, patch: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, false)
+    if (bad) return { ok: false, error: bad }
+    return x.m.setAccountSettings(x.me, patch)
+  })
+  handle('profiles:selfSignup', async (_e, name: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    if ((await readPrivacy(app.getPath('userData'))).hidden) return { ok: false as const, error: 'Only an administrator can add accounts.' }
+    return x.m.selfSignup({ displayName: name })
+  })
+  // The picker's "+ Add account" (administrator approval) hands the administrator over with an intent; the renderer takes it once, after unlocking.
+  handle('profile:takeIntent', () => {
+    const i = pendingIntent
+    pendingIntent = null
+    return i
   })
   handle('profiles:create', async (_e, input: unknown, auth: unknown) => {
     const x = manager()
@@ -958,7 +1000,7 @@ function registerIpc(): void {
     await writePickerPrefs(dir, { ...(await readPickerPrefs(dir)), hiddenPossible: true, openAutomatically: false }).catch(() => {})
   }
   handle('profiles:privacyGet', async () => {
-    if (getRole().kind !== 'profile') return { available: false }
+    if (getRole().kind !== 'profile' || isGuestRole()) return { available: false }
     const s = getSecurityState()
     const all = new ProfileRegistry(profilesRoot).peekVisibleSync()
     const me = all.find((p) => p.id === (getRole() as { folderId: string }).folderId)
@@ -1070,12 +1112,14 @@ function registerIpc(): void {
   // setPrimary is allowed during the forced reset after a recovery unlock.
   // Privacy options of the profile (plan P10) can forbid a PIN, no lock, or plain app files.
   const privacyRefusal = async (change: Parameters<typeof securityRefusal>[1]): Promise<{ ok: false; error: string } | null> => {
+    // A guest session has no app lock and no encryption: nothing in it outlives the session, and nobody else can open it.
+    if (isGuestRole()) return { ok: false, error: 'A guest session has no app lock or encryption. Nothing in it is kept.' }
     if (getRole().kind !== 'profile') return null
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
   handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
-  handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
+  handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
   handle('security:saveRecoveryKey', async (_e, key: string) => {
@@ -1960,6 +2004,7 @@ app.whenReady().then(async () => {
     const guard = await tryAcquire(guardName(null), (line, reply) => {
       const open = decodeOpenLine(line)
       if (!open) return reply('ok')
+      if (open.intent) pendingIntent = open.intent
       if (open.project) {
         pendingProjectArg = open.project
         void sendPendingProject()
@@ -1995,6 +2040,7 @@ app.whenReady().then(async () => {
   const handoffName = parseHandoffName(process.argv)
   if (handoffName) {
     void receiveHandoff(handoffName).then((m) => {
+      if (m?.intent) pendingIntent = m.intent
       if (m?.projectPath) {
         pendingProjectArg = m.projectPath
         void sendPendingProject()
@@ -2090,6 +2136,10 @@ app.whenReady().then(async () => {
   // Work folders of other profiles are removed only when their owner is gone (never a live process's).
   if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
   // Folders of profiles that removed themselves are deleted once nobody runs them.
+  if (lockEnabled() && getRole().kind === 'profile') {
+    // Guest folders a crash left behind (this process's own guest folder is alive, so it is never touched).
+    void sweepGuests(profilesRoot, (id) => isAlive(guardName(id))).catch(() => {})
+  }
   if (lockEnabled() && getRole().kind !== 'legacy') {
     void new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: profilesRoot, isLive: (id) => isAlive(guardName(id)) }).sweepPending().catch(() => {})
   }
@@ -2245,10 +2295,27 @@ function shutDown(): Promise<void> {
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()
     await clearStaging().catch(() => {})
+    scheduleGuestWipe()
   })().finally(() => {
     shutdownDone = true
   })
   return shutdown
+}
+
+/**
+ * A guest session leaves nothing behind: a helper process waits for this one to exit, then overwrites and removes the
+ * guest's data folder (Browser data, caches, settings, projects) and its temporary work folder. Runs at sign-out and at quit.
+ */
+let guestWipeScheduled = false
+function scheduleGuestWipe(): void {
+  const r = getRole()
+  if (r.kind !== 'profile' || !r.guest || guestWipeScheduled) return
+  guestWipeScheduled = true
+  try {
+    spawnGuestWipe(process.execPath, r.folderId, process.pid, [guestFolder(profilesRoot, r.folderId), path.join(os.tmpdir(), `${WORK_FOLDER}-${r.folderId}`)])
+  } catch {
+    /* the next start's sweep removes the folder */
+  }
 }
 
 app.on('window-all-closed', () => {

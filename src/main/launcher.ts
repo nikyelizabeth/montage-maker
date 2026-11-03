@@ -27,9 +27,10 @@ export const findProjectArg = (argv: readonly string[]): string | null => argv.s
 // ---- command lines ----
 
 /** Arguments for a profile process. Throws on anything that is not an id, a handoff name or a project path. */
-export function profileArgs(folderId: string, handoff: string | null, projectPath: string | null): string[] {
+export function profileArgs(folderId: string, handoff: string | null, projectPath: string | null, guest = false): string[] {
   if (!isFolderId(folderId)) throw new Error('bad folder id')
   const out = [`--mm-profile=${folderId}`]
+  if (guest) out.push('--mm-guest')
   if (handoff !== null) {
     if (!isHandoffName(handoff)) throw new Error('bad handoff name')
     out.push(`--mm-handoff=${handoff}`)
@@ -63,10 +64,13 @@ export interface HandoffMessage {
   projectPath?: string
   /** Hidden profile only: key material for its slot, so the child can update lastUsed. Zeroed by the sender after use. */
   slotKey?: Buffer
+  /** The picker's "+ Add account" with admin approval: after unlocking, the administrator lands on Add profile. */
+  intent?: 'add-account'
 }
 
 export function encodeHandoff(m: HandoffMessage): string {
   const o: Record<string, string | number> = { v: 1 }
+  if (m.intent !== undefined) o['intent'] = m.intent
   if (m.location !== undefined) o['location'] = m.location
   if (m.projectPath !== undefined) o['projectPath'] = m.projectPath
   if (m.slotKey !== undefined) o['slotKey'] = m.slotKey.toString('base64')
@@ -87,6 +91,10 @@ export function decodeHandoff(line: string): HandoffMessage | null {
     if ('projectPath' in o) {
       if (!isProjectPath(o['projectPath'])) return null
       m.projectPath = o['projectPath']
+    }
+    if ('intent' in o) {
+      if (o['intent'] !== 'add-account') return null
+      m.intent = 'add-account'
     }
     if ('slotKey' in o) {
       if (typeof o['slotKey'] !== 'string' || o['slotKey'].length > 200 || !/^[A-Za-z0-9+/=]+$/.test(o['slotKey'])) return null
@@ -150,13 +158,17 @@ export async function sendHandoff(name: string, msg: HandoffMessage, totalMs = 3
 // ---- reaching a profile that already runs ----
 
 const OPEN_PREFIX = 'open:'
+const OPEN_ADD_PREFIX = 'open-add:'
 
 /** Line sent to the guard pipe of a running profile. Only a project path may travel; the running process shows its own lock screen. */
-export const encodeOpenLine = (projectPath: string | null): string => OPEN_PREFIX + (projectPath !== null && isProjectPath(projectPath) ? projectPath : '')
-export function decodeOpenLine(line: string): { project: string | null } | null {
-  if (!line.startsWith(OPEN_PREFIX)) return null
-  const p = line.slice(OPEN_PREFIX.length)
-  return { project: p === '' ? null : isProjectPath(p) ? p : null }
+export const encodeOpenLine = (projectPath: string | null, intent?: 'add-account'): string =>
+  (intent ? OPEN_ADD_PREFIX : OPEN_PREFIX) + (projectPath !== null && isProjectPath(projectPath) ? projectPath : '')
+export function decodeOpenLine(line: string): { project: string | null; intent?: 'add-account' } | null {
+  const add = line.startsWith(OPEN_ADD_PREFIX)
+  if (!add && !line.startsWith(OPEN_PREFIX)) return null
+  const p = line.slice(add ? OPEN_ADD_PREFIX.length : OPEN_PREFIX.length)
+  const project = p === '' ? null : isProjectPath(p) ? p : null
+  return add ? { project, intent: 'add-account' } : { project }
 }
 
 // ---- launch planning ----
@@ -168,7 +180,7 @@ export interface LaunchDeps {
   liveCount(): Promise<number>
   cap: number
   /** Delivers the open line to the running process; resolves true when acknowledged. */
-  deliverToRunning(id: string, projectPath: string | null): Promise<boolean>
+  deliverToRunning(id: string, projectPath: string | null, intent?: 'add-account'): Promise<boolean>
   /** Starts the profile process with these arguments (detached, no stdio). */
   spawn(args: string[]): void
   /** Sends the handoff message to the new process; true when it acknowledged. */
@@ -179,14 +191,16 @@ export type LaunchResult = 'reached' | 'started' | 'cap' | 'failed'
 
 export async function launchProfile(
   deps: LaunchDeps,
-  entry: { id: string; location?: string },
-  projectPath: string | null
+  entry: { id: string; location?: string; guest?: boolean },
+  projectPath: string | null,
+  intent?: 'add-account'
 ): Promise<LaunchResult> {
-  if (await deps.isRunning(entry.id)) return (await deps.deliverToRunning(entry.id, projectPath)) ? 'reached' : 'failed'
+  if (await deps.isRunning(entry.id)) return (await deps.deliverToRunning(entry.id, projectPath, intent)) ? 'reached' : 'failed'
   if (!canStartProfile(await deps.liveCount(), deps.cap)) return 'cap'
   const handoff = newHandoffName()
-  deps.spawn(profileArgs(entry.id, handoff, null))
+  deps.spawn(profileArgs(entry.id, handoff, null, entry.guest === true))
   const msg: HandoffMessage = {}
+  if (intent) msg.intent = intent
   if (entry.location) msg.location = entry.location
   if (projectPath !== null) msg.projectPath = projectPath
   return (await deps.send(handoff, msg)) ? 'started' : 'failed'

@@ -7,6 +7,7 @@
  */
 import { app, clipboard, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import { logSecurityEvent } from './security'
+import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
 import {
   addBlocked,
@@ -166,7 +167,8 @@ const openUrls = (): string[] => [...tabs.values()].map((t) => t.url).filter((u)
 /** The session tabs use: a persistent partition inside the data folder, or a temporary one that lives in memory. */
 function browserSession(): Session {
   const prefs = data?.prefs ?? defaultPrefs()
-  const ses = electronSession.fromPartition(prefs.rememberSignIns ? 'persist:browser' : 'browser-temp')
+  // A guest's pages always live in memory; the guest's folder is wiped at the end anyway.
+  const ses = electronSession.fromPartition(prefs.rememberSignIns && !isGuestRole() ? 'persist:browser' : 'browser-temp')
   if (!hardened.has(ses)) {
     hardened.add(ses)
     // Every permission request is refused and listed on the tab so the user knows why a feature did nothing.

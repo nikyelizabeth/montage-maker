@@ -5,6 +5,7 @@ import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
+import type { AccountSettings, AddAccountMode } from '../shared/accounts'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
@@ -298,13 +299,17 @@ const api = {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
     set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
     setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup'),
-    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected' }> => ipcRenderer.invoke('profile:signOutInfo'),
+    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected'; guest: boolean }> => ipcRenderer.invoke('profile:signOutInfo'),
+    takeIntent: (): Promise<'add-account' | null> => ipcRenderer.invoke('profile:takeIntent'),
     signOut: (choice: 'keep' | 'pause', acknowledged: boolean): Promise<{ ok: true; lingering: boolean } | { ok: false; error: string }> =>
       ipcRenderer.invoke('profile:signOut', choice, acknowledged)
   },
 
   profiles: {
-    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean }> => ipcRenderer.invoke('profiles:list'),
+    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
+    accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
+    selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
       ipcRenderer.invoke('profiles:create', input, auth),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),

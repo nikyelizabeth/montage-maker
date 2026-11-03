@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
 
 type Mode =
   | { k: 'list' }
   | { k: 'add' }
+  | { k: 'accounts' }
   | { k: 'rename'; row: ProfileRow }
   | { k: 'username' }
   | { k: 'remove'; row: ProfileRow }
@@ -20,8 +22,11 @@ const HIDDEN_NOTE =
   'A hidden profile is not in the list and has no name on disk. It is found only by typing its username and password in the profile picker. This keeps it from a casual look; it does not stop someone who uses this Windows account while it is open, a Windows administrator, or someone who examines the computer closely (the profile’s folder, and the fact that Montage Maker runs, can still be noticed). Different Windows logins are the real separation.'
 
 /** Profile Manager (plan 3.4): add, rename, administrators, remove. Operations that need approval ask for the PIN or password. */
-export function ProfileManagerDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => void; startAdd?: boolean }): React.JSX.Element {
   const [rows, setRows] = useState<ProfileRow[] | null>(null)
+  const [accounts, setAccounts] = useState<AccountSettings | null>(null)
+  const [draft, setDraft] = useState<AccountSettings>(defaultAccountSettings())
+  const startedAdd = useRef(false)
   const [hasLock, setHasLock] = useState(false)
   const [isHidden, setIsHidden] = useState(false)
   const [pv, setPv] = useState<ProfilePrivacyInfo | null>(null)
@@ -41,6 +46,7 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
     const r = await window.api.profiles.list()
     if (!r.available) return onClose()
     setRows(r.rows)
+    setAccounts(r.accounts)
     setHasLock(r.hasLock)
     setIsHidden(r.hidden === true)
     const p = await window.api.profiles.privacyGet()
@@ -51,7 +57,15 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
     void reload()
   }, [reload])
 
+  // Opened from "Add account": go straight to Add a profile (administrators only; others see the list).
+  useEffect(() => {
+    if (!startAdd || startedAdd.current || !rows) return
+    startedAdd.current = true
+    if (rows.find((r) => r.isSelf)?.isAdmin) setMode({ k: 'add' })
+  }, [startAdd, rows])
+
   const go = (m: Mode, n = '', u = ''): void => {
+    if (m.k === 'accounts' && accounts) setDraft(accounts)
     setMode(m)
     setName(n)
     setUsername(u)
@@ -127,6 +141,35 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
           )}
           <p className="hint">On a removable drive the profile is only available while the drive is plugged in. The profile’s encrypted keys are protected by Windows for this Windows account, so a copied folder cannot be opened elsewhere.</p>
         </div>
+        {authField}
+      </>
+    )
+  } else if (mode.k === 'accounts') {
+    submitLabel = 'Save'
+    submit = () => run(async () => window.api.profiles.setAccountSettings(draft, auth), 'Saved. The profile picker shows the change the next time it opens.')
+    body = (
+      <>
+        <h3>New accounts and Guest</h3>
+        <fieldset className="field">
+          <legend>New accounts</legend>
+          <label style={{ display: 'block' }}>
+            <input type="radio" name="acc" checked={!draft.selfSignup} onChange={() => setDraft({ ...draft, selfSignup: false })} /> Only administrators can add accounts
+          </label>
+          <label style={{ display: 'block' }}>
+            <input type="radio" name="acc" checked={draft.selfSignup} onChange={() => setDraft({ ...draft, selfSignup: true })} /> Anyone can create an account from the profile picker or Home page
+          </label>
+          <p className="hint">An account created this way is a normal one, without administrator rights. Hidden profiles are not affected and are never listed.</p>
+        </fieldset>
+        <fieldset className="field">
+          <legend>Guest account</legend>
+          <label style={{ display: 'block' }}>
+            <input type="checkbox" checked={draft.guest} onChange={(e) => setDraft({ ...draft, guest: e.target.checked })} /> Offer a Guest card in the profile picker
+          </label>
+          <p className="hint">
+            A guest opens without a PIN in an empty temporary space: no Library, projects, Browser sessions or settings of anyone else, no app lock, no administrator rights, and no
+            view of other profiles. When the guest signs out or the app closes, everything in that space is deleted. Files a guest saved to a folder outside Montage Maker stay there.
+          </p>
+        </fieldset>
         {authField}
       </>
     )
@@ -431,6 +474,9 @@ export function ProfileManagerDialog({ onClose }: { onClose: () => void }): Reac
                 </button>{' '}
                 <button type="button" onClick={() => go({ k: 'add-hidden' })}>
                   Add a hidden profile…
+                </button>{' '}
+                <button type="button" onClick={() => go({ k: 'accounts' })}>
+                  New accounts and Guest…
                 </button>
               </>
             )}{' '}
