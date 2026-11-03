@@ -104,10 +104,16 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       channels: ids ? e.channelLevels(ids) : (state.clock?.channels ?? {})
     }
   }
+  // A clock update the throttle swallowed (e.g. Stop: pause, rate and seek in a few ms) goes out on the next tick.
+  let pending = false
   const sendClock = (force = false): void => {
     if (!engine || views === 0) return
     const t = performance.now()
-    if (!force && t - lastMeter < METER_MS) return
+    if (!force && t - lastMeter < METER_MS) {
+      pending = true
+      return
+    }
+    pending = false
     lastMeter = t
     publish({ clock: clockOf(engine, true) })
   }
@@ -131,7 +137,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
   follow(activePreview())
   // Meters move without a state change while playing: keep sending while someone asked for them.
   const timer = setInterval(() => {
-    if (engine && views > 0 && wantedIds()) sendClock()
+    if (engine && views > 0 && (pending || wantedIds())) sendClock()
   }, METER_MS)
 
   const exec = (name: string, args: unknown, from: number): void => {

@@ -851,7 +851,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     for (let p = firstRow; p <= lastRow; p++) {
       const r = rowList[p]
       const y = rowsTop + p * rowH - g.sy
-      c.fillText(fitText(c, `${panelLabel(r, project.panels[r]).replace('Panel ', 'P')}${model.mirrors.has(r) ? ' =' : ''}`, LABEL_W - 10), 6, y + rowH / 2)
+      const mark = model.mirrors.has(r) ? ' =' : ''
+      const full = `${panelLabel(r, project.panels[r])}${mark}`
+      // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
+      const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
+      c.fillText(fitText(c, text, LABEL_W - 10), 6, y + rowH / 2)
     }
     c.restore()
 

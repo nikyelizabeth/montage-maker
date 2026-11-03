@@ -4,6 +4,7 @@ import { pathKey } from '../src/shared/sceneCollapse'
 import {
   clampLabelW,
   defaultTimelineView,
+  LABEL_W_DEFAULT,
   LABEL_W_MAX,
   LABEL_W_MIN,
   MAX_EXPANDED,
@@ -96,7 +97,8 @@ test('label width is clamped to 46..240', () => {
   assert.equal(clampLabelW(10), LABEL_W_MIN)
   assert.equal(clampLabelW(1000), LABEL_W_MAX)
   assert.equal(clampLabelW(100.4), 100)
-  assert.equal(clampLabelW(NaN), LABEL_W_MIN)
+  assert.equal(clampLabelW(NaN), LABEL_W_DEFAULT)
+  assert.ok(LABEL_W_DEFAULT >= 76, 'wide enough for "Panel 3" in the default view')
 })
 
 test('dragging to a row height gives the step that produces it', () => {
