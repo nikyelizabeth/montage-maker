@@ -228,7 +228,17 @@ const KIND_TEXT: Record<string, string> = {
   reveal: 'Saved Browser password shown or copied',
   'log-cleared': 'Activity list cleared',
   migrated: 'Sign-in upgraded to Argon2id',
-  dropped: 'Older events not kept'
+  dropped: 'Older events not kept',
+  'model-download': 'AI model download started',
+  'model-verified': 'AI model checked',
+  'model-removed': 'AI model removed',
+  'index-worker-start': 'Media analysis helper started',
+  'index-worker-kill': 'Media analysis helper stopped',
+  'assistant-start': 'Assistant session started',
+  'assistant-end': 'Assistant session ended',
+  'ops-assistant': 'Assistant changes approved',
+  'ops-index': 'Automatic library changes approved',
+  'cloud-consent': 'Online assistant send allowed'
 }
 const METHOD_TEXT: Record<string, string> = { pin: 'PIN', password: 'password', master: 'master password', recovery: 'recovery key', questions: 'security questions' }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Scene } from '../../../shared/montage/model'
-import type { MediaKind } from '../../../shared/types'
+import type { MediaKind, Project } from '../../../shared/types'
+import { SceneShot } from './SceneShot'
 import { clickSelection, sceneSourceId } from '../../../shared/storyboard'
 import {
   OUTLINE_CLIPS_H,
@@ -32,6 +33,7 @@ const NOTE: Record<Exclude<OutlineSection, 'panels'>, string> = {
 const fmt = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s * 10) / 10}s`)
 
 interface Props {
+  project?: Project
   outline: Outline
   scenes: readonly Scene[]
   paths: ReadonlyMap<string, string>
@@ -47,7 +49,7 @@ interface Props {
 }
 
 /** The Storyboard as an outline: a virtualised vertical list of scenes that open into panels and groups. */
-export function StoryboardOutline({ outline, scenes, paths, kinds, names, selected, current, open, onToggle, onPick, onPickClip }: Props): React.JSX.Element {
+export function StoryboardOutline({ project, outline, scenes, paths, kinds, names, selected, current, open, onToggle, onPick, onPickClip }: Props): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState({ top: 0, h: 260 })
   useEffect(() => {
@@ -68,6 +70,7 @@ export function StoryboardOutline({ outline, scenes, paths, kinds, names, select
     if (!o || !scene) continue
     rows.push(
       <SceneRow
+        project={project}
         key={o.id}
         o={o}
         scene={scene}
@@ -101,6 +104,7 @@ export function StoryboardOutline({ outline, scenes, paths, kinds, names, select
 }
 
 interface RowProps {
+  project?: Project
   o: OutlineScene
   scene: Scene
   top: number
@@ -116,7 +120,7 @@ interface RowProps {
   onPickClip?: (scene: Scene, panelId: string, clipId: string, at: number) => void
 }
 
-function SceneRow({ o, scene, top, on, now, open, paths, kinds, names, selected, onToggle, onPick, onPickClip }: RowProps): React.JSX.Element {
+function SceneRow({ project, o, scene, top, on, now, open, paths, kinds, names, selected, onToggle, onPick, onPickClip }: RowProps): React.JSX.Element {
   const isOpen = open.has(o.id)
   const src = sceneSourceId(scene)
   const path = src ? paths.get(src) : undefined
@@ -204,7 +208,11 @@ function SceneRow({ o, scene, top, on, now, open, paths, kinds, names, selected,
         <button className="icon-btn sbo-arrow-btn" aria-label={isOpen ? `Collapse ${o.name}` : `Expand ${o.name}`} title={isOpen ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); onToggle(o.id) }}>
           {isOpen ? '▾' : '▸'}
         </button>
-        <div className="sbo-pic">{path ? <Thumb file={path} kind={(src && kinds.get(src)) || 'image'} /> : <span>{scene.card ? '▭' : ''}</span>}</div>
+        <div className="sbo-pic">
+          <SceneShot project={project} scene={scene}>
+            {path ? <Thumb file={path} kind={(src && kinds.get(src)) || 'image'} /> : <span>{scene.card ? '▭' : ''}</span>}
+          </SceneShot>
+        </div>
         <div className="sbo-title">
           <b>{o.name}</b> <span className="muted">#{o.position + 1} · {fmt(o.duration)} · at {fmt(o.start)}</span>
           <div className="muted small sbo-sum">

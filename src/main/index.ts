@@ -34,6 +34,7 @@ import { registerReplicaRelay } from './replicaRelay'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
+import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
@@ -44,12 +45,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
-import { RELEASES_URL } from '../shared/updates'
+import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
 import type { DupItem } from '../shared/mediaDuplicates'
-import { findMissing, relink, scanPaths } from './scan'
+import { findMissing, findStillGifs, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { frameStrip } from './frameStrip'
@@ -98,14 +99,18 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
-import { getRole, guardPipeName, lockEnabled, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
+import { runDataMigrations } from './dataMigration'
+import { guestFolder, spawnGuestWipe, sweepGuests } from './guest'
+import { addAccountMode } from '../shared/accounts'
+import { readAccountSettings } from './accountSettings'
+import { getRole, guardPipeName, isGuestRole, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
 import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
 import { tryAcquire, isAlive } from './ipcLock'
-import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
+import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
@@ -201,11 +206,14 @@ import {
   relinkAssets,
   renameProjectUse,
   runOp,
+  saveSmart,
+  deleteSmart,
   snapshot as librarySnapshot,
   startImport,
   findDuplicates,
   findPathDuplicates,
   libraryHashes,
+  libraryLoudness,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -222,9 +230,19 @@ import {
   setPlaybackActive,
   setPrepPolicy,
   setIndexing,
+  setIndexProtected,
+  setSmart,
+  indexStatus,
   resetAnalysis,
+  setEmbedder,
+  setSorter,
   stopPreparation
 } from './library/prepare'
+import { Embedder } from './library/embedder'
+import { Suggester } from './library/suggestions'
+import { modelKey } from './index/semantic'
+import { starterSet } from '../shared/smart'
+import { assetSrc } from './library/service'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -264,6 +282,19 @@ import {
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
 import { getProfile, setProfile } from './profile'
+import { ModelManager } from './models/manager'
+import { modelsRoot } from './models/download'
+import { CLIP_MODEL_ID, MODELS } from '../shared/models'
+import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
+import { createEmbedService } from './index/embedMain'
+import { capabilitiesFor } from '../shared/entitlements'
+import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../shared/ai'
+import { Assistant } from './ai/assistant'
+import { ChatStore, fileIo } from './ai/chatStore'
+import { contextFor, visibleMessages } from '../shared/assistant/chats'
+import { CloudClient, removeCloudKey, saveCloudKey } from './ai/cloud'
+import { CLOUD_DIALOG_MAX, NEUTRAL_CLOUD_STATUS } from '../shared/assistant/cloud'
+import { MAX_DIGEST_CHARS } from '../shared/assistant/digest'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
 import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
@@ -386,12 +417,14 @@ let win: BrowserWindow | null = null
 // Cross-process coordination (plan P3): a run registry of live processes, one updater owner, one heavy job at a time.
 // With a single process nothing here changes what the user sees.
 const scope = runChannel(CHANNEL, process.env['MONTAGE_USER_DATA'])
+/** The editor window reports whether its project has unsaved changes (a flag only); other profiles' updates wait for it. */
+let editorUnsaved = false
 const runRegistry = createRunRegistry({
   dir: process.env['MONTAGE_USER_DATA']
     ? path.join(process.env['MONTAGE_USER_DATA'], 'run')
     : path.join(process.env['LOCALAPPDATA'] || app.getPath('appData'), DATA_FOLDER, 'run'),
   channel: scope,
-  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning() }),
+  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning(), unsaved: editorUnsaved }),
   onClose: () => app.quit()
 })
 // Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
@@ -419,6 +452,15 @@ function endLinger(): void {
 /** Pipe that says "this data folder is in use", keyed by folder id and scope rather than by path spelling. */
 const guardName = (id: string | null): string => `${guardPipeName(id ? { kind: 'profile', folderId: id } : getRole())}-${scope}`
 const syncQuitInstall = async (): Promise<void> => updates.syncQuitInstall((await runRegistry.others()).length > 0)
+/**
+ * Before the app closes: install-on-close rechecks every blocker itself (jobs, Library, unsaved work, other profiles).
+ * If anything is active the install is disarmed and the user is told at the next start.
+ */
+const closeGuard = (): Promise<void> =>
+  syncQuitInstall()
+    .catch(() => {})
+    .then(() => updates.guardQuit(editorUnsaved))
+    .then(() => undefined, () => undefined)
 // Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
 let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
@@ -427,9 +469,10 @@ const updates = initUpdates({
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
   beforeInstall: () => flushWindow(),
+  shutDown: () => shutDown(),
   others: async () => {
     const o = await runRegistry.others()
-    return { count: o.length, jobsRunning: othersRunningJobs(o) }
+    return { count: o.length, jobsRunning: othersRunningJobs(o), unsaved: othersUnsaved(o) }
   },
   closeOthers: () => runRegistry.closeOthers(),
   acquireOwner: () => acquireUpdaterOwner(scope)
@@ -440,23 +483,39 @@ const scans = new Map<number, AbortController>()
 const estimating = new Map<number, AbortController>()
 const measuring = new Map<number, AbortController>()
 let sampling: AbortController | null = null
+/** Set when the picker's "+ Add account" sent an administrator here; the renderer takes it once after unlocking. */
+let pendingIntent: 'add-account' | null = null
 let pendingProjectArg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.json')) ?? null
 
 const strip = (exts: string[]): string[] => exts.map((e) => e.slice(1))
 
-const prepPause = (): 'locked' | 'job' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : null)
+/** Speed measurements (benchmark, estimator, sampling) take the machine like a job does: background analysis waits. */
+const measuringSpeed = (): boolean => benchProgress().running || estimating.size > 0 || measuring.size > 0 || sampling !== null
+
+const prepPause = (): 'locked' | 'job' | 'bench' | null => (isLocked() || inDecoy() ? 'locked' : jobsRunning() ? 'job' : measuringSpeed() ? 'bench' : null)
 
 async function ensureSettings(): Promise<AppSettings | null> {
   if (!settings) {
     settings = await loadSettings()
     if (settings) {
       bgSettings = normalizeBackground(settings.background, isEncrypted())
-      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: settings.indexing })
+      configurePreparation({ policy: settings.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(settings.indexing), indexProtected: settings.indexProtected, smart: settings.indexing === 'smart' })
       if (!isLocked()) kickPreparation()
     }
   }
   return settings
 }
+
+/** Whether the assistant may use protected items now: the profile's setting, never locked, never in a decoy. */
+let allowProtectedNow = false
+async function aiAllowsProtected(): Promise<boolean> {
+  allowProtectedNow = !isLocked() && !inDecoy() && (await ensureSettings())?.ai?.allowProtected === true
+  return allowProtectedNow
+}
+const opsApprovals = createApprovals({
+  policyAllowsProtected: () => allowProtectedNow,
+  onRedeem: (source) => logSecurityEvent(source === 'assistant' ? 'ops-assistant' : 'ops-index')
+})
 
 async function sendPendingProject(): Promise<void> {
   if (!pendingProjectArg || isLocked() || !win) return
@@ -582,8 +641,154 @@ function createWindow(): void {
   else win.loadFile(path.join(__dirname, '../renderer/index.html'))
 }
 
+/** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
+function modelCapabilities(): ReturnType<typeof capabilitiesFor> {
+  const r = getRole()
+  if (r.kind !== 'profile') return capabilitiesFor({ inProfile: false, picker: r.kind === 'picker', isAdmin: true })
+  let isAdmin = false
+  try {
+    // A hidden profile is not in the visible list, so it is never an administrator here.
+    isAdmin = new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === r.folderId && v.isAdmin)
+  } catch {
+    /* unreadable registry: no capability */
+  }
+  return capabilitiesFor({ inProfile: true, isAdmin })
+}
+const models = new ModelManager({
+  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  entries: MODELS,
+  caps: modelCapabilities,
+  blocked: () => inDecoy() || isLocked(),
+  onEvent: (kind) => logSecurityEvent(kind),
+  beforeRemove: async () => {
+    await llama.stop().catch(() => {})
+    await embedService.stop().catch(() => {})
+  },
+  onProgress: (p: ModelsProgress) => {
+    if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
+  }
+})
+
+/** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
+const llama = new LlamaServer({
+  prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
+    const st = await models.status()
+    return pickVariant((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
+  }),
+  watchdog: (pid) => defaultWatchdog(pid),
+  blocked: () => inDecoy() || isLocked() || !modelCapabilities().aiModels,
+  onEvent: (kind) => logSecurityEvent(kind)
+})
+
+/** Assistant (one assistant, many chats): the model thread lives in memory; ended by lock, decoy, "New chat" and quit. Chats are stored by `chats` below. */
+const assistant = new Assistant({
+  endpoint: async () => {
+    if (inDecoy() || isLocked() || !modelCapabilities().assistant) throw new Error('The assistant is not available.')
+    return llama.start().catch(() => {
+      throw new Error('The assistant could not start. Check that its model is installed.')
+    })
+  }
+})
+
+/**
+ * Assistant chats: encrypted file in this profile's data folder (see chatStore.ts). Guests and decoy sessions keep them
+ * in memory only; locked means unreadable (reads and writes throw, the handlers answer with a neutral failure).
+ */
+const chatFile = (): string => path.join(app.getPath('userData'), 'assistant-chats.bin')
+const chats = new ChatStore({
+  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKey, encrypted: isEncrypted }))
+})
+
+/** Optional online assistant (plan L7): off by default, own key, exact text shown and confirmed for every request, never protected text. */
+const cloud = new CloudClient({
+  usable: async () => !inDecoy() && !isLocked() && modelCapabilities().assistant && (await ensureSettings())?.ai?.assistant !== false,
+  enabled: async () => (await ensureSettings())?.ai?.cloud?.enabled === true,
+  allowsProtected: async () => (await ensureSettings())?.ai?.allowProtected === true,
+  consent: async (text, host) => {
+    // The text is shown in full in a main-process dialog the page cannot script; Cancel is the default.
+    // Never truncated: text longer than the dialog shows is not sent at all.
+    if (text.length > CLOUD_DIALOG_MAX) return false
+    const shown = text
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      title: 'Send to the online assistant?',
+      message: `This exact text will be sent to ${host}. No videos, pictures or protected items are included.`,
+      detail: shown,
+      buttons: ['Cancel', 'Send'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    })
+    return r.response === 1
+  },
+  log: (kind) => logSecurityEvent(kind)
+})
+
+async function assistantStatus(): Promise<AssistantStatus> {
+  const caps = modelCapabilities()
+  if (inDecoy() || isLocked() || !caps.assistant) return { state: 'unavailable', allowProtected: false, canManage: false }
+  const settings = await ensureSettings()
+  if (settings?.ai?.assistant === false) return { state: 'unavailable', allowProtected: false, canManage: false }
+  const st = await models.status()
+  const has = (id: string): boolean => st.models.some((m) => m.id === id && m.state === 'installed')
+  const llmOk = st.models.some((m) => m.role === 'llm' && m.state === 'installed') && pickVariant(has) !== null
+  return { state: llmOk ? 'ready' : 'not-installed', allowProtected: await aiAllowsProtected(), canManage: caps.aiModels }
+}
+
+/** Lock, decoy and quit: ends downloads, the conversation, the model server and the index worker. Safe to call repeatedly. */
+function stopAiForLock(): void {
+  models.cancelAll()
+  assistant.clear()
+  chats.reset()
+  cloud.cancel()
+  void llama.stop()
+  void embedService.stop()
+  embedder.dropQueries()
+  suggester.clear()
+}
+
+/** Index worker (plan E1): the embedding API for E2b/S1. Stopped on lock, decoy and quit; no channel reaches it yet. */
+const embedService = createEmbedService({
+  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  blocked: () => inDecoy() || isLocked(),
+  onEvent: (kind) => logSecurityEvent(kind)
+})
+
+/** Model-based indexing phase (plan E2b-1): only at the Smart level, only for a profile that may use the model. */
+const embedder = new Embedder({
+  api: embedService,
+  src: assetSrc,
+  isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
+  keyFor: (d) => keyring.keyFor(d, 'area'),
+  model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
+  enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
+})
+setEmbedder(embedder)
+
+/** Folder and title suggestions, automatic sorting and smart collections (plan S2). Works on open areas only. */
+const suggester = new Suggester({
+  key: () => {
+    const m = MODELS.find((x) => x.id === CLIP_MODEL_ID)
+    return m ? modelKey(m) : null
+  },
+  enabled: () => embedder.active && !inDecoy() && !isLocked(),
+  isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
+  runOp: (op) => runOp(op),
+  audit: (entry) => recordAudit(entry),
+  sortSince: () => (inDecoy() || isLocked() ? null : (settings?.sortNewSince ?? null)),
+  rank: (s, text) => embedder.search(s, text)
+})
+setSorter({
+  note: (id) => suggester.noteNew(id),
+  flush: async (s) => {
+    const n = await suggester.autoSort(s)
+    if (n) broadcast('library:sorted', n)
+    return n
+  }
+})
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Handler = (e: IpcMainInvokeEvent, ...args: any[]) => unknown
+type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
 function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
   guardedHandle(channel, (e, ...args) => {
@@ -675,7 +880,8 @@ function registerIpc(): void {
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
-    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation }
+    // The indexing level and "index protected items" are likewise only changed through their own channels.
+    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected, sortNewSince: settings?.sortNewSince }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     next.background = normalizeBackground(incoming.background, isEncrypted())
@@ -756,7 +962,15 @@ function registerIpc(): void {
 
   // The display name is shown on the home page before unlock; changing it needs the app unlocked.
   handle('profile:get', () => getProfile(), true)
-  handle('profile:set', (_e, patch: unknown) => setProfile(patch))
+  // Models (AI plan 2.3/2.4): the folder is machine-wide; downloading and removing need the owner/administrator capability.
+  handle('models:status', () => models.status())
+  handle('models:download', (_e, id: unknown) => models.download(id))
+  handle('models:cancel', (_e, id: unknown) => models.cancel(id))
+  handle('models:remove', (_e, id: unknown) => models.remove(id))
+  handle('profile:set', (_e, patch: unknown) => {
+    if (isGuestRole()) throw new Error('A guest session cannot change profile settings.')
+    return setProfile(patch)
+  })
   // Stub entry for the lazy adoption (plan section 7): only the legacy role can set profiles up; takes effect at the next start.
   handle('profile:setup', async () => {
     if (getRole().kind !== 'legacy') return { ok: false, error: 'Profiles are already set up.' }
@@ -764,10 +978,12 @@ function registerIpc(): void {
     return migrate({ dataDir: app.getPath('userData'), root: profilesRoot, inUse: async () => (await runRegistry.others()).length > 0 })
   })
   // Sign-out (plan 4.1): only a profile process has anything to sign out of.
-  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork() }))
+  handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork(), guest: isGuestRole() }))
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
-    const act = signOutAction(runningWork(), choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    // A guest never keeps anything running: its jobs end with the session and its folder is wiped (shutDown schedules that).
+    const act = signOutAction(runningWork(), isGuestRole() ? 'pause' : choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
+    opsApprovals.clear()
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
       await shutDown().catch(() => {})
@@ -782,7 +998,8 @@ function registerIpc(): void {
   // Profile Manager (plan P8): profile role only; admin operations are confirmed with the actor's own credential first.
   const manager = (): { m: ProfileManager; me: string } | null => {
     const r = getRole()
-    if (r.kind !== 'profile') return null
+    // A guest sees and manages no profiles at all.
+    if (r.kind !== 'profile' || r.guest) return null
     return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
   }
   const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
@@ -793,8 +1010,40 @@ function registerIpc(): void {
   handle('profiles:list', async () => {
     const x = manager()
     // A hidden profile's manager shows nothing about other profiles.
-    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true }
-    return x ? { available: true, rows: await x.m.list(x.me), hasLock: getSecurityState().mode !== 'off' } : { available: false, rows: [], hasLock: false }
+    if (x && (await readPrivacy(app.getPath('userData'))).hidden) return { available: true, rows: [], hasLock: getSecurityState().mode !== 'off', hidden: true, accounts: null }
+    if (!x) return { available: false, rows: [], hasLock: false, accounts: null }
+    const rows = await x.m.list(x.me)
+    // The account settings are for administrators only; other profiles never see them.
+    return { available: true, rows, hasLock: getSecurityState().mode !== 'off', accounts: rows.some((r) => r.isSelf && r.isAdmin) ? await x.m.accountSettings() : null }
+  })
+  // Accounts: what the Home page's "Add account" does for this process, and the admin settings behind it.
+  handle('profiles:accountInfo', async () => {
+    const r = getRole()
+    const x = manager()
+    const settings = await readAccountSettings(profilesRoot)
+    const isAdmin = !!x && new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === x.me && v.isAdmin)
+    const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
+    const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
+    return { mode }
+  }, true)
+  handle('profiles:setAccountSettings', async (_e, patch: unknown, auth: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    const bad = await confirmed(auth, false)
+    if (bad) return { ok: false, error: bad }
+    return x.m.setAccountSettings(x.me, patch)
+  })
+  handle('profiles:selfSignup', async (_e, name: unknown) => {
+    const x = manager()
+    if (!x) return noManager
+    if ((await readPrivacy(app.getPath('userData'))).hidden) return { ok: false as const, error: 'Only an administrator can add accounts.' }
+    return x.m.selfSignup({ displayName: name })
+  })
+  // The picker's "+ Add account" (administrator approval) hands the administrator over with an intent; the renderer takes it once, after unlocking.
+  handle('profile:takeIntent', () => {
+    const i = pendingIntent
+    pendingIntent = null
+    return i
   })
   handle('profiles:create', async (_e, input: unknown, auth: unknown) => {
     const x = manager()
@@ -841,7 +1090,7 @@ function registerIpc(): void {
     await writePickerPrefs(dir, { ...(await readPickerPrefs(dir)), hiddenPossible: true, openAutomatically: false }).catch(() => {})
   }
   handle('profiles:privacyGet', async () => {
-    if (getRole().kind !== 'profile') return { available: false }
+    if (getRole().kind !== 'profile' || isGuestRole()) return { available: false }
     const s = getSecurityState()
     const all = new ProfileRegistry(profilesRoot).peekVisibleSync()
     const me = all.find((p) => p.id === (getRole() as { folderId: string }).folderId)
@@ -953,12 +1202,14 @@ function registerIpc(): void {
   // setPrimary is allowed during the forced reset after a recovery unlock.
   // Privacy options of the profile (plan P10) can forbid a PIN, no lock, or plain app files.
   const privacyRefusal = async (change: Parameters<typeof securityRefusal>[1]): Promise<{ ok: false; error: string } | null> => {
+    // A guest session has no app lock and no encryption: nothing in it outlives the session, and nobody else can open it.
+    if (isGuestRole()) return { ok: false, error: 'A guest session has no app lock or encryption. Nothing in it is kept.' }
     if (getRole().kind !== 'profile') return null
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
   handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
-  handle('security:setMaster', (_e, auth: string, value: string | null) => setMaster(str(auth), value === null ? null : str(value)))
+  handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
   handle('security:saveRecoveryKey', async (_e, key: string) => {
@@ -1110,6 +1361,7 @@ function registerIpc(): void {
     return res.filePath
   })
   handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
+  handle('media:findStillGifs', (_e, paths: string[]) => findStillGifs(Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []))
   handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Find missing files in…', properties: ['openDirectory'] })
     if (res.canceled || !res.filePaths[0]) return null
@@ -1140,6 +1392,99 @@ function registerIpc(): void {
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
+  handle('assistant:status', () => assistantStatus())
+  // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
+  // (or the person's own "apply small, safe changes automatically" setting does, in the window, for safe plans only).
+  // Earlier turns come from this chat in main's own store, never from the window.
+  handle('assistant:suggest', async (_e, chatId: unknown, question: unknown, digest: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    const d = typeof digest === 'string' ? digest.slice(0, MAX_DIGEST_CHARS * 2) : undefined
+    let history: { role: 'user' | 'assistant'; content: string }[] = []
+    try {
+      const chat = chatId ? await chats.get(chatId) : null
+      if (chat) history = contextFor(chat, await aiAllowsProtected())
+    } catch {
+      /* chats locked: answer without earlier turns */
+    }
+    return assistant.suggest(typeof question === 'string' ? question : '', { digest: d, history })
+  })
+  // Guided creation: the model returns the style JSON only; the window picks the material and builds the batches.
+  handle('assistant:guidedStyle', async (_e, request: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    return assistant.guidedStyle(typeof request === 'string' ? request : '')
+  })
+  // Pre-export check: loudness numbers of the given Library items (never the analysis itself). Neutral while locked or in a decoy.
+  handle('library:loudness', async (_e, ids: unknown) => {
+    if (inDecoy() || isLocked() || !Array.isArray(ids)) return {}
+    return libraryLoudness(ids.filter((i): i is string => typeof i === 'string').slice(0, 500))
+  })
+  // Chats (this profile's data folder; encrypted when encryption is on). Neutral failures while locked or in a decoy.
+  const chatsOk = (): boolean => !inDecoy() && !isLocked() && modelCapabilities().assistant
+  const chatGuard = <T>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
+    if (!chatsOk()) return fallback
+    try {
+      return await fn()
+    } catch {
+      return fallback
+    }
+  }
+  handle('chats:list', (_e, query: unknown) => chatGuard([], () => chats.list(typeof query === 'string' ? query : ''))())
+  handle('chats:create', (_e, project: unknown) => chatGuard<string | null>(null, () => chats.create(project))())
+  handle('chats:open', (_e, id: unknown) =>
+    chatGuard<unknown>(null, async () => {
+      const c = await chats.get(id)
+      return c ? { id: c.id, title: c.title, project: c.project ?? null, messages: visibleMessages(c, await aiAllowsProtected()) } : null
+    })()
+  )
+  handle('chats:rename', (_e, id: unknown, title: unknown) => chatGuard<void>(undefined, () => chats.rename(id, title))())
+  handle('chats:remove', (_e, id: unknown) => chatGuard<void>(undefined, () => chats.remove(id))())
+  handle('chats:append', (_e, id: unknown, ex: unknown) =>
+    chatGuard<unknown>(null, async () => {
+      if (!ex || typeof ex !== 'object') return null
+      const x = ex as Record<string, unknown>
+      return chats.append(id, { user: String(x.user ?? ''), assistant: String(x.assistant ?? ''), change: x.change, project: x.project, prot: await aiAllowsProtected() })
+    })()
+  )
+  handle('chats:setChange', (_e, id: unknown, msgId: unknown, status: unknown) => chatGuard<void>(undefined, () => chats.setChange(id, msgId, status))())
+  handle('assistant:repair', async (_e, findings: unknown) => {
+    if ((await assistantStatus()).state !== 'ready') return { ok: false, code: 'unavailable', message: 'The assistant is not available.' }
+    return assistant.repair(findings)
+  })
+  // Online assistant (L7). The key never reaches the window; status only says whether one is saved.
+  handle('cloud:status', () => (inDecoy() || isLocked() ? NEUTRAL_CLOUD_STATUS : cloud.status()))
+  handle('cloud:setEnabled', async (_e, on: unknown) => {
+    const s = await ensureSettings()
+    if (!s || inDecoy() || isLocked() || typeof on !== 'boolean') return false
+    settings = { ...s, ai: { ...s.ai, cloud: { enabled: on } } }
+    await saveSettings(settings)
+    return true
+  })
+  handle('cloud:saveKey', async (_e, config: unknown, key: unknown) => {
+    if (inDecoy() || isLocked()) return { ok: false, error: 'The assistant is not available.' }
+    return saveCloudKey(config, key)
+  })
+  handle('cloud:removeKey', async () => {
+    if (inDecoy() || isLocked()) return
+    await removeCloudKey()
+  })
+  handle('cloud:ask', (_e, question: unknown, digest: unknown) => cloud.ask(question, digest))
+  handle('assistant:finish', () => assistant.finish())
+  handle('assistant:cancel', () => assistant.cancel())
+  handle('assistant:clear', () => {
+    assistant.clear()
+  })
+  // Approval of assistant/index batches is decided here, not in the window (AI plan O1): single use, bound, expiring.
+  handle('ops:approve', async (_e, binding: unknown, confirmed?: unknown) => {
+    if (!binding || typeof binding !== 'object') return null
+    await aiAllowsProtected()
+    // A destructive batch is minted only with the person's explicit confirmation (enforced inside `mint`).
+    return opsApprovals.mint(binding as ApprovalBinding, confirmed === true)
+  })
+  handle('ops:redeem', async (_e, token: unknown, binding: unknown) => {
+    await aiAllowsProtected()
+    return !!binding && typeof binding === 'object' && opsApprovals.redeem(token, binding as ApprovalBinding)
+  })
   handle('library:op', async (_e, op: LibraryOp) => {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
@@ -1167,18 +1512,84 @@ function registerIpc(): void {
     }
     await setPrepPolicy(p)
   })
-  handle('library:setIndexing', async (_e, on: boolean) => {
+  // Index channels are all named `library:index*`, so the Library section lock (prefix `library:`) covers them and a
+  // decoy session refuses them (default deny).
+  handle('library:indexSetEnabled', async (_e, on: boolean) => {
     const current = await ensureSettings()
     if (current) {
-      current.indexing = !!on
+      // Turning analysis on keeps 'smart' if that was the level; the level itself is chosen where model search is enabled.
+      current.indexing = !on ? 'off' : current.indexing === 'smart' ? 'smart' : 'basic'
       await saveSettings(current)
     }
     setIndexing(!!on)
   })
-  handle('library:analyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:clearAnalysis', () => resetAnalysis())
+  // Smart indexing (AI plan): the explicit switch for model-based search. Only a profile that may use the models can turn it on
+  // (`modelCapabilities`); it implies analysis is on. Off falls back to 'basic'.
+  handle('library:indexSetSmart', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    const want = !!on && modelCapabilities().aiModels
+    if (current) {
+      current.indexing = want ? 'smart' : current.indexing === 'off' ? 'off' : 'basic'
+      await saveSettings(current)
+    }
+    if (want) setIndexing(true)
+    setSmart(want)
+  })
+  handle('library:indexSetProtected', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      current.indexProtected = !!on
+      await saveSettings(current)
+    }
+    setIndexProtected(!!on)
+  })
+  handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
+  handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
+  handle('library:indexClear', () => resetAnalysis())
   handle('library:prepareNow', (_e, ids: string[]) => prepareNow((Array.isArray(ids) ? ids : []).map(str)))
-  handle('library:prioritize', (_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
+  // Search by meaning (AI plan S1): ranked item ids for the search words; empty when the model or Smart indexing is off.
+  handle('library:similar', async (_e, text: string) => {
+    const s = await currentLibrary()
+    return s ? embedder.search(s, str(text)) : []
+  })
+  // Suggestions, smart collections and "Sort new items automatically" (AI plan S2). Nothing is applied without accept.
+  handle('library:suggestList', async () => {
+    const s = await currentLibrary()
+    return s ? suggester.list(s) : { folders: [], titles: [] }
+  })
+  handle('library:suggestAccept', async (_e, req: unknown) => {
+    const s = await currentLibrary()
+    if (!s) return { moved: 0, titled: 0, error: 'There is no Library yet.' }
+    const r = req && typeof req === 'object' ? (req as Record<string, unknown>) : {}
+    return suggester.accept(s, { moves: Array.isArray(r.moves) ? (r.moves as never) : [], titles: Array.isArray(r.titles) ? (r.titles as never) : [] })
+  })
+  handle('library:suggestUndo', async () => {
+    const s = await currentLibrary()
+    return s ? suggester.undo(s) : { restored: 0, error: 'Nothing to undo.' }
+  })
+  handle('library:suggestUndoLabel', () => suggester.undoLabel)
+  handle('library:sortNewGet', () => !!settings?.sortNewSince)
+  handle('library:sortNewSet', async (_e, on: boolean) => {
+    const current = await ensureSettings()
+    if (current) {
+      // Only items that arrive after this moment are ever sorted; switching it off and on again starts afresh.
+      current.sortNewSince = on ? new Date().toISOString() : undefined
+      await saveSettings(current)
+    }
+    return !!on
+  })
+  handle('library:smartSave', (_e, def: unknown) => saveSmart(def))
+  handle('library:smartDelete', (_e, id: string) => deleteSmart(str(id)))
+  handle('library:smartMembers', async (_e, id: string) => {
+    const s = await currentLibrary()
+    const def = s ? suggester.smartOf(s).find((c) => c.id === str(id)) : undefined
+    return s && def ? suggester.members(s, def) : []
+  })
+  handle('library:smartStarters', async () => {
+    const s = await currentLibrary()
+    return s ? starterSet(suggester.autoTagCounts(s), suggester.smartOf(s)) : []
+  })
+  handle('library:prioritize',(_e, ids: string[]) => prioritize((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:playing', (e, on: boolean) => setPlaybackActive(!!on, e.sender.id))
   let dupSearch: AbortController | null = null
   handle('library:findDuplicates', async (e, scope: string[] | null) => {
@@ -1394,6 +1805,10 @@ function registerIpc(): void {
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
     if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
+    if (!file && !plain) {
+      file = testSaveAsPath(process.env, app.isPackaged)
+      if (file === ':cancel') return null
+    }
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
       const named = typeof opts.name === 'string' && !projectNameProblem(opts.name) ? `${opts.name.trim()}.montage.json` : 'My Montage.montage.json'
@@ -1745,10 +2160,26 @@ function registerIpc(): void {
 
   handle('updates:get', () => updates.load())
   handle('updates:check', () => updates.check())
-  handle('updates:setAuto', (_e, on: unknown) => updates.setAuto(on === true))
+  handle('updates:setSettings', (_e, patch: unknown) => updates.setSettings((patch && typeof patch === 'object' ? patch : {}) as Record<string, never>))
+  handle('updates:snooze', () => updates.snooze())
+  handle('updates:whatsNew', () => (isLocked() ? null : updates.whatsNew()))
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
+  handle('updates:installWhenClosed', (_e, on: unknown) => updates.installWhenClosed(on === true))
+  handle('updates:reportUnsaved', (_e, unsaved: unknown) => void (editorUnsaved = unsaved === true))
+  /** After a save for the update: the file is there and reads back (protected projects through their key) with the same contents count. */
+  handle('updates:verifySaved', async (_e, file: unknown, media: unknown, audio: unknown) => {
+    try {
+      const f = str(file)
+      if (!isProjectFileName(f) || !existsSync(f)) return false
+      const read = await readProject(f)
+      const p = normalizeProject(read.value as Partial<Project>)
+      return p.media.length === media && p.audio.length === audio
+    } catch {
+      return false
+    }
+  })
   handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
     isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
   )
@@ -1766,6 +2197,7 @@ app.whenReady().then(async () => {
     const guard = await tryAcquire(guardName(null), (line, reply) => {
       const open = decodeOpenLine(line)
       if (!open) return reply('ok')
+      if (open.intent) pendingIntent = open.intent
       if (open.project) {
         pendingProjectArg = open.project
         void sendPendingProject()
@@ -1801,6 +2233,7 @@ app.whenReady().then(async () => {
   const handoffName = parseHandoffName(process.argv)
   if (handoffName) {
     void receiveHandoff(handoffName).then((m) => {
+      if (m?.intent) pendingIntent = m.intent
       if (m?.projectPath) {
         pendingProjectArg = m.projectPath
         void sendPendingProject()
@@ -1808,6 +2241,14 @@ app.whenReady().then(async () => {
     })
   }
   await runRegistry.join()
+  // Data-format upgrades after an update: backed up first, verified, restored on failure (requirements 2026-11-03 §7).
+  const dataMigration = await runDataMigrations({ dir: app.getPath('userData') })
+  if (dataMigration.status === 'newer') {
+    dialog.showErrorBox('Montage Maker', dataMigration.message)
+    app.exit(0)
+    return
+  }
+  if (dataMigration.status === 'failed') dialog.showErrorBox('Montage Maker could not update its data', dataMigration.message)
   setJobGate(() => acquireHeavyToken(scope))
   setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
@@ -1848,6 +2289,9 @@ app.whenReady().then(async () => {
         closeTextWorker()
         stopPreparation()
         forgetAudit()
+        opsApprovals.clear()
+        // The lock hook of protected areas does not run when none is unlocked, so a plain app lock must end the AI processes itself.
+        stopAiForLock()
         releasePlayback()
         dropWanted()
         forgetPathHashes()
@@ -1867,7 +2311,7 @@ app.whenReady().then(async () => {
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
           void loadBenchmarkHint()
-          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: s?.indexing })
+          configurePreparation({ policy: s?.preparation ?? 'balanced', pauseReason: prepPause, indexing: indexingEnabled(s?.indexing), indexProtected: s?.indexProtected, smart: s?.indexing === 'smart' })
           // With encryption on, preview copies and sound outlines last one session.
           if (isEncrypted()) await forgetSteps(['proxy', 'wave']).catch(() => {})
           kickPreparation()
@@ -1895,6 +2339,10 @@ app.whenReady().then(async () => {
   // Work folders of other profiles are removed only when their owner is gone (never a live process's).
   if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
   // Folders of profiles that removed themselves are deleted once nobody runs them.
+  if (lockEnabled() && getRole().kind === 'profile') {
+    // Guest folders a crash left behind (this process's own guest folder is alive, so it is never touched).
+    void sweepGuests(profilesRoot, (id) => isAlive(guardName(id))).catch(() => {})
+  }
   if (lockEnabled() && getRole().kind !== 'legacy') {
     void new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: profilesRoot, isLive: (id) => isAlive(guardName(id)) }).sweepPending().catch(() => {})
   }
@@ -1940,6 +2388,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
+      stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
     },
@@ -2039,14 +2488,34 @@ function shutDown(): Promise<void> {
     cancelBenchmark()
     sampling?.abort()
     closeTextWorker()
+    stopAiForLock() // downloads, online request, conversation and chats too (Z1)
+    await embedService.stop().catch(() => {})
+    await llama.stop().catch(() => {})
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()
     await clearStaging().catch(() => {})
+    scheduleGuestWipe()
   })().finally(() => {
     shutdownDone = true
   })
   return shutdown
+}
+
+/**
+ * A guest session leaves nothing behind: a helper process waits for this one to exit, then overwrites and removes the
+ * guest's data folder (Browser data, caches, settings, projects) and its temporary work folder. Runs at sign-out and at quit.
+ */
+let guestWipeScheduled = false
+function scheduleGuestWipe(): void {
+  const r = getRole()
+  if (r.kind !== 'profile' || !r.guest || guestWipeScheduled) return
+  guestWipeScheduled = true
+  try {
+    spawnGuestWipe(process.execPath, r.folderId, process.pid, [guestFolder(profilesRoot, r.folderId), path.join(os.tmpdir(), `${WORK_FOLDER}-${r.folderId}`)])
+  } catch {
+    /* the next start's sweep removes the folder */
+  }
 }
 
 app.on('window-all-closed', () => {
@@ -2054,9 +2523,12 @@ app.on('window-all-closed', () => {
   if (getRole().kind === 'picker') return
   // Signed out with work still running: no window, the process ends when the queue is done (signOut below).
   if (lingering) return
-  void shutDown().finally(() => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  // The guard runs first: shutDown() stops jobs, which must not make an armed install-on-close look safe.
+  void closeGuard()
+    .then(() => shutDown())
+    .finally(() => {
+      if (process.platform !== 'darwin') app.quit()
+    })
 })
 
 // A quit that didn't come from closing the window waits for the same clean-up.
@@ -2064,8 +2536,7 @@ app.on('before-quit', (e) => {
   if (shutdownDone) return
   e.preventDefault()
   // Quitting one process must never run the installer while others are alive.
-  void syncQuitInstall()
-    .catch(() => {})
+  void closeGuard()
     .then(() => shutDown())
     .finally(() => app.quit())
 })

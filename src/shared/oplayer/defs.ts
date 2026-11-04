@@ -1,8 +1,13 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
-import type { Arrangement, Scene, TextScript } from '../montage/model'
+import { BLEND_MODES, type BackgroundRule } from '../montage/background'
+import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom } from '../montage/bgLayers'
+import type { EffectScopes } from '../montage/effects'
+import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
+import { parseResolution } from '../montage/layouts'
+import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -12,8 +17,19 @@ import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
 const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
 const MANY = 20
+const MANY_MOVES = 10
 const SEC = { t: 'num', min: 0, max: 86_400 } as const
 const ID = { t: 'str', max: 120 } as const
+
+/** A relative ("by") argument: the person's "five seconds longer" is resolved here against the project, never by the model. */
+const DELTA = (n: number) => ({ t: 'num', min: -n, max: n, optional: true }) as const
+const clampTo = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
+/** Exactly one of an absolute and a relative argument must be given. */
+const exactlyOne = (a: Args, abs: string, rel: string): string | null => ((a[abs] === undefined) === (a[rel] === undefined) ? `Give either ${abs} or ${rel}, one of them.` : null)
+const sec1 = (n: number): string => `${n.toFixed(1)} s`
+const db1 = (n: number): string => `${Math.round(n * 10) / 10} dB`
+/** Resolves an absolute-or-relative value against the current one, clamped to the range. */
+const resolve = (a: Args, abs: string, rel: string, cur: number, lo: number, hi: number): number => clampTo(a[abs] !== undefined ? (a[abs] as number) : cur + (a[rel] as number), lo, hi)
 
 const arr = (d: Draft<Project> | Project): Arrangement => d.arrangement as unknown as Arrangement
 const fx = (added: number, removed: number, changed: number, note: string): Effect => ({ added, removed, changed, note })
@@ -43,6 +59,7 @@ function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit
 const defs: OpDef[] = [
   {
     name: 'clip.add',
+    destructive: false,
     description: 'Put a Library item into a panel of a scene as a new clip.',
     target: 'project',
     params: { scene: ID, panel: ID, asset: ID, seconds: { t: 'num', min: 0.04, max: 86_400 }, before: { t: 'str', max: 120, optional: true } },
@@ -68,6 +85,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.remove',
+    destructive: true,
     description: 'Take clips off the timeline (the Library keeps the items).',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 } },
@@ -81,22 +99,38 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.trim',
-    description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length.',
+    destructive: false,
+    description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length (`duration` to a value, or `durationBy` to add/remove seconds).',
     target: 'project',
-    params: { ref: { t: 'ref' }, startDelta: { t: 'num', min: -3600, max: 3600, optional: true }, duration: { t: 'num', min: 0.04, max: 86_400, optional: true } },
+    params: {
+      ref: { t: 'ref' },
+      startDelta: { t: 'num', min: -3600, max: 3600, optional: true },
+      duration: { t: 'num', min: 0.04, max: 86_400, optional: true },
+      durationBy: DELTA(86_400)
+    },
     risk: () => 'safe',
-    check: (p, a) => (a.startDelta === undefined && a.duration === undefined ? 'Give a start change or a length.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
+    check: (p, a) => {
+      if (a.duration !== undefined && a.durationBy !== undefined) return 'Give either duration or durationBy, one of them.'
+      if (a.startDelta === undefined && a.duration === undefined && a.durationBy === undefined) return 'Give a start change or a length.'
+      return clipsCheck(p, [a.ref as ClipRef], 'edit')
+    },
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
       const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const facts: string[] = []
       if (a.startDelta !== undefined) trimClipStart(l.clip, a.startDelta as number, d.render.fps, item as never)
-      if (a.duration !== undefined) setClipDuration(l.clip, a.duration as number, d.render.fps)
+      if (a.duration !== undefined || a.durationBy !== undefined) {
+        const before = l.clip.duration
+        setClipDuration(l.clip, resolve(a, 'duration', 'durationBy', before, 0.04, 86_400), d.render.fps)
+        if (l.clip.duration !== before) facts.push(`Clip length: ${sec1(before)} -> ${sec1(l.clip.duration)}`)
+      }
       settleEdits(arr(d), d.render.fps)
-      return fx(0, 0, 1, 'Trims 1 clip')
+      return { ...fx(0, 0, 1, 'Trims 1 clip'), ...(facts.length ? { facts } : {}) }
     }
   },
   {
     name: 'clip.move',
+    destructive: false,
     description: 'Move clips to a place in the same or another panel (before the clip given, or at the end).',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 }, scene: ID, panel: ID, before: { t: 'str', max: 120, optional: true } },
@@ -116,6 +150,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.split',
+    destructive: false,
     description: 'Split a clip in two at a time (seconds into its panel lane).',
     target: 'project',
     params: { ref: { t: 'ref' }, at: SEC },
@@ -132,6 +167,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.duplicate',
+    destructive: false,
     description: 'Copy clips right after themselves.',
     target: 'project',
     params: { refs: { t: 'refs', max: 200 } },
@@ -145,32 +181,37 @@ const defs: OpDef[] = [
   },
   {
     name: 'clip.set',
+    destructive: false,
     description: 'Change a clip: mirror, volume (dB), its own title, filter or the transition into it.',
     target: 'project',
     params: {
       ref: { t: 'ref' },
       flip: { t: 'str', oneOf: ['none', 'h', 'v', 'hv'], optional: true },
       gain: { t: 'num', min: -60, max: 24, optional: true },
+      gainBy: DELTA(84),
       title: { t: 'str', max: 200, optional: true },
       filter: { t: 'str', oneOf: FILTERS, optional: true },
       transition: { t: 'obj', of: { kind: { t: 'str', oneOf: TRANSITIONS }, duration: { t: 'num', min: 0, max: 10 } }, optional: true }
     },
     risk: () => 'safe',
-    check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+    check: (p, a) => (a.gain !== undefined && a.gainBy !== undefined ? 'Give either gain or gainBy, one of them.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
+      const gainNow = l.clip.gain ?? 0
+      const gain = a.gain !== undefined || a.gainBy !== undefined ? resolve(a, 'gain', 'gainBy', gainNow, -60, 24) : undefined
       setClipFields(l.clip, {
         ...(a.flip !== undefined ? { flip: a.flip as never } : {}),
-        ...(a.gain !== undefined ? { gain: a.gain as number } : {}),
+        ...(gain !== undefined ? { gain } : {}),
         ...(a.title !== undefined ? { title: a.title as string } : {}),
         ...(a.filter !== undefined ? { filter: a.filter as never } : {}),
         ...(a.transition !== undefined ? { transition: a.transition as never } : {})
       })
-      return fx(0, 0, 1, 'Changes 1 clip')
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(gain !== undefined && gain !== gainNow ? { facts: [`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`] } : {}) }
     }
   },
   {
     name: 'scene.add',
+    destructive: false,
     description: 'Insert a title-card or empty scene before scene number `before` (omit: at the end).',
     target: 'project',
     params: {
@@ -191,6 +232,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.remove',
+    destructive: true,
     description: 'Remove an inserted (title card / empty) scene with its texts and overlays.',
     target: 'project',
     params: { id: ID },
@@ -207,22 +249,27 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.setLength',
-    description: 'Change the length of an inserted scene.',
+    destructive: false,
+    description: 'Change the length of an inserted scene: `seconds` sets it to a value, `by` adds (positive) or removes (negative) seconds. For "N seconds longer" use `by`; never work out the new length yourself.',
     target: 'project',
-    params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600 } },
+    params: { id: ID, seconds: { t: 'num', min: 0.04, max: 3600, optional: true }, by: DELTA(3600) },
     risk: () => 'safe',
     check: (p, a) => {
       const s = sceneOf(p, a.id)
       if (!s?.card) return 'Only inserted scenes have a set length.'
-      return ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null
+      return exactlyOne(a, 'seconds', 'by') ?? (ownerLocks(s, 'edit') ? 'That scene is kept fixed by the app.' : null)
     },
     apply: (d, a) => {
-      setSceneLength(arr(d), a.id as string, a.seconds as number, d.render.fps)
-      return fx(0, 0, 1, 'Changes a scene length')
+      const A = arr(d)
+      const s = A.scenes.find((x) => x.id === a.id)!
+      const before = s.duration
+      setSceneLength(A, a.id as string, resolve(a, 'seconds', 'by', before, 0.04, 3600), d.render.fps)
+      return { ...fx(0, 0, 1, 'Changes a scene length'), facts: [`Scene ${A.scenes.indexOf(s) + 1}: ${sec1(before)} -> ${sec1(s.duration)}`] }
     }
   },
   {
     name: 'scene.move',
+    destructive: false,
     description: 'Move an inserted scene to position `to` (0 is first).',
     target: 'project',
     params: { id: ID, to: { t: 'num', min: 0, max: 10_000, int: true } },
@@ -240,6 +287,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.setLayout',
+    destructive: false,
     description: 'Give an inserted scene a grid of panels (cols x rows); 0 x 0 is none.',
     target: 'project',
     params: { id: ID, cols: { t: 'num', min: 0, max: 8, int: true }, rows: { t: 'num', min: 0, max: 8, int: true } },
@@ -256,6 +304,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.duplicate',
+    destructive: false,
     description: 'Copy an inserted scene (with its clips, texts and overlays) right after itself. Generated scenes cannot be copied.',
     target: 'project',
     params: { id: ID },
@@ -272,6 +321,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'scene.rename',
+    destructive: false,
     description: 'Give an inserted scene a name (empty clears it). Display only.',
     target: 'project',
     params: { id: ID, name: { t: 'str', max: 200 } },
@@ -291,6 +341,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.rename',
+    destructive: false,
     description: 'Give a panel a name (empty clears it). Display only.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true }, name: { t: 'str', max: 200 } },
@@ -303,6 +354,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.add',
+    destructive: false,
     description: 'Add one panel to the montage layout (at most 64). Existing scenes keep their panels; an unedited arrangement is regenerated.',
     target: 'project',
     params: {},
@@ -314,7 +366,37 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'scene.addPanel',
+    destructive: false,
+    description:
+      'Give one scene an extra, empty panel (the scene gets a custom layout; other scenes are unchanged). In a generated scene put `panel.add` before it in the same batch. Optional x, y, w, h (fractions 0..1 of the frame) place it; omit all four for a free place.',
+    target: 'project',
+    params: {
+      id: ID,
+      x: { t: 'num', min: 0, max: 1, optional: true },
+      y: { t: 'num', min: 0, max: 1, optional: true },
+      w: { t: 'num', min: 0.001, max: 1, optional: true },
+      h: { t: 'num', min: 0.001, max: 1, optional: true },
+      keepCurrent: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const given = ['x', 'y', 'w', 'h'].filter((k) => a[k] !== undefined).length
+      if (given !== 0 && given !== 4) return 'Give all of x, y, w and h, or none of them.'
+      if (given && (a.x as number) + (a.w as number) > 1.0001) return 'The panel would go past the right edge.'
+      if (given && (a.y as number) + (a.h as number) > 1.0001) return 'The panel would go past the bottom edge.'
+      return sceneAddRefusal(p, a.id)
+    },
+    apply: (d, a) => {
+      const [W, H] = parseResolution(d.render.resolution)
+      const rect = a.x !== undefined ? { x: Math.round((a.x as number) * W), y: Math.round((a.y as number) * H), w: Math.round((a.w as number) * W), h: Math.round((a.h as number) * H) } : null
+      addScenePanel(d as Project, a.id as string, rect, a.keepCurrent === true)
+      return fx(1, 0, 1, 'Adds 1 panel to a scene')
+    }
+  },
+  {
     name: 'panel.remove',
+    destructive: true,
     description: 'Remove a panel from the montage layout: its clips, texts and overlays go; the panels after it move up one number. Media files are never touched.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true } },
@@ -327,6 +409,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'panel.move',
+    destructive: false,
     description: 'Give a panel another number: its settings, media, clips, texts and overlays go with it and the panels in between shift by one. Nothing is deleted.',
     target: 'project',
     params: { panel: { t: 'num', min: 0, max: 63, int: true }, to: { t: 'num', min: 0, max: 63, int: true } },
@@ -339,6 +422,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'media.mergeDuplicates',
+    destructive: true,
     description: 'Merge duplicate entries of the project media list into one: clips of the removed entries use the kept one. Only project entries are removed; no file is deleted.',
     target: 'project',
     params: { keep: ID, remove: { t: 'strs', max: 500 } },
@@ -351,6 +435,7 @@ const defs: OpDef[] = [
   },
   {
     name: 'text.addTitle',
+    destructive: false,
     description: 'Add a title over the whole picture.',
     target: 'project',
     params: { text: { t: 'str', max: 2000 }, start: SEC, seconds: { t: 'num', min: 0.1, max: 3600 } },
@@ -377,26 +462,48 @@ const defs: OpDef[] = [
   },
   {
     name: 'text.update',
-    description: 'Change a text: its words (first block), start, length or name.',
+    destructive: false,
+    description: 'Change a text: its words (first block), start, length or name. `start`/`seconds` set values; `startBy`/`secondsBy` move or lengthen by that many seconds (use these for "later", "longer").',
     target: 'project',
-    params: { id: ID, text: { t: 'str', max: 2000, optional: true }, start: { ...SEC, optional: true }, seconds: { t: 'num', min: 0.1, max: 3600, optional: true }, name: { t: 'str', max: 120, optional: true } },
+    params: {
+      id: ID,
+      text: { t: 'str', max: 2000, optional: true },
+      start: { ...SEC, optional: true },
+      startBy: DELTA(86_400),
+      seconds: { t: 'num', min: 0.1, max: 3600, optional: true },
+      secondsBy: DELTA(3600),
+      name: { t: 'str', max: 120, optional: true }
+    },
     risk: () => 'safe',
     check: (p, a) => {
       const t = arr(p).texts?.find((x) => x.id === a.id)
       if (!t) return 'That text is not there.'
+      if (a.start !== undefined && a.startBy !== undefined) return 'Give either start or startBy, one of them.'
+      if (a.seconds !== undefined && a.secondsBy !== undefined) return 'Give either seconds or secondsBy, one of them.'
       return t.locked ? 'That text is locked.' : null
     },
     apply: (d, a) => {
       const t = arr(d).texts!.find((x) => x.id === a.id)!
+      const facts: string[] = []
       if (a.text !== undefined && t.blocks[0]) t.blocks[0].text = a.text as string
-      if (a.start !== undefined) t.start = a.start as number
-      if (a.seconds !== undefined) t.span = a.seconds as number
+      if (a.start !== undefined || a.startBy !== undefined) {
+        const before = t.start
+        t.start = resolve(a, 'start', 'startBy', before, 0, 86_400)
+        if (t.start !== before) facts.push(`Text start: ${sec1(before)} -> ${sec1(t.start)}`)
+      }
+      if (a.seconds !== undefined || a.secondsBy !== undefined) {
+        const before = t.span ?? 0
+        const after = resolve(a, 'seconds', 'secondsBy', before, 0.1, 3600)
+        t.span = after
+        if (after !== before) facts.push(`Text length: ${sec1(before)} -> ${sec1(after)}`)
+      }
       if (a.name !== undefined) t.name = a.name as string
-      return fx(0, 0, 1, 'Changes 1 text')
+      return { ...fx(0, 0, 1, 'Changes 1 text'), ...(facts.length ? { facts } : {}) }
     }
   },
   {
     name: 'text.remove',
+    destructive: true,
     description: 'Remove a text.',
     target: 'project',
     params: { id: ID },
@@ -416,17 +523,135 @@ const defs: OpDef[] = [
   },
   {
     name: 'audio.setGain',
-    description: 'Set the volume (dB) of a music/audio track.',
+    destructive: false,
+    description: 'Set the volume (dB) of a music/audio track: `gain` sets it, `gainBy` raises (positive) or lowers (negative) it by that many dB.',
     target: 'project',
-    params: { id: ID, gain: { t: 'num', min: -60, max: 24 } },
+    params: { id: ID, gain: { t: 'num', min: -60, max: 24, optional: true }, gainBy: DELTA(84) },
     risk: () => 'safe',
-    check: (p, a) => (p.audio.some((t) => t.id === a.id) ? null : 'That track is not there.'),
+    check: (p, a) => (p.audio.some((t) => t.id === a.id) ? exactlyOne(a, 'gain', 'gainBy') : 'That track is not there.'),
     apply: (d, a) => {
-      d.audio.find((t) => t.id === a.id)!.gain = a.gain as number
-      return fx(0, 0, 1, 'Changes a track volume')
+      const track = d.audio.find((t) => t.id === a.id)!
+      const before = track.gain ?? 0
+      const after = resolve(a, 'gain', 'gainBy', before, -60, 24)
+      track.gain = after
+      return { ...fx(0, 0, 1, 'Changes a track volume'), facts: [`Music volume: ${db1(before)} -> ${db1(after)}`] }
     }
-  }
+  },
+  ...backgroundDefs()
 ]
+
+/** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
+function backgroundDefs(): OpDef[] {
+  const SCOPE = { t: 'str', max: 120 } as const
+  const COLOR = { t: 'str', max: 7, optional: true } as const
+  const OPACITY = { t: 'num', min: 0, max: 1, optional: true } as const
+  const BLEND = { t: 'str', oneOf: BLEND_MODES, optional: true } as const
+  const holder = (p: Project | Draft<Project>, scope: unknown): { effects?: EffectScopes } | undefined =>
+    scope === 'project' ? (p.render as unknown as { effects?: EffectScopes }) : (arr(p).scenes.find((s) => s.id === scope) as { effects?: EffectScopes } | undefined)
+  /** The scope's own layers; a scene that inherits starts from the project's (what it shows now). */
+  const stack = (p: Project | Draft<Project>, scope: unknown): BackgroundRule[] => {
+    const own = holder(p, scope)?.effects?.background
+    if (own && own.mode !== 'inherit') return own.mode === 'override' ? layerList(own) : []
+    return scope === 'project' ? [] : layerList((p.render as unknown as { effects?: EffectScopes }).effects?.background)
+  }
+  const save = (d: Draft<Project>, scope: unknown, list: BackgroundRule[]): void => {
+    const h = holder(d, scope)!
+    h.effects = { ...(h.effects ?? {}), background: fromList(JSON.parse(JSON.stringify(list)) as BackgroundRule[]) }
+  }
+  const hex = (c: unknown): boolean => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
+  const where = (p: Project, scope: unknown): string | null => (holder(p, scope) ? null : 'That scene is not there.')
+  const known = (p: Project, id: unknown): boolean => (p.layerMedia ?? []).some((m) => m.id === id)
+  const LOCKED = 'That layer is locked: unlock it first.'
+  const pct = (o: number | undefined): string => `${Math.round((o ?? 1) * 100)}%`
+  return [
+    {
+      name: 'background.addLayer',
+      destructive: false,
+      description: 'Add a background layer on top of the others in a scope (`scope` is "project" or a scene id): a colour (`color`, #rrggbb) or an extra file already in the project (`source`), with an optional opacity 0-1, blend (normal, screen, multiply, overlay, add) and place (`at`, 0 is the bottom).',
+      target: 'project',
+      params: { scope: SCOPE, color: COLOR, source: { t: 'str', max: 120, optional: true }, opacity: OPACITY, blend: BLEND, at: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        if ((a.color === undefined) === (a.source === undefined)) return 'Give either a colour or a file, one of them.'
+        if (a.color !== undefined && !hex(a.color)) return 'The colour must look like #rrggbb.'
+        if (a.source !== undefined && !known(p, a.source)) return 'That file is not among the project background files.'
+        return stack(p, a.scope).length >= MAX_BG_LAYERS ? `A scope holds at most ${MAX_BG_LAYERS} background layers.` : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const base = a.color !== undefined ? colorLayer(a.color as string) : mediaLayer(a.source as string)
+        const layer = patchLayer(base, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined })
+        const next = addLayerTo(list, layer, a.at as number | undefined)
+        save(d, a.scope, next)
+        return { ...fx(1, 0, 0, 'Adds a background layer'), facts: [`Background layers: ${list.length} -> ${next.length}`] }
+      }
+    },
+    {
+      name: 'background.removeLayer',
+      destructive: true,
+      description: 'Remove a background layer of a scope (`index` 0 is the bottom layer). Removing the last one switches the background off there.',
+      target: 'project',
+      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true } },
+      risk: () => 'review',
+      check: (p, a) => where(p, a.scope) ?? (stack(p, a.scope).length <= (a.index as number) ? 'That layer is not there.' : stack(p, a.scope)[a.index as number].locked ? LOCKED : null),
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const next = removeLayerFrom(list, a.index as number)
+        save(d, a.scope, next)
+        return { ...fx(0, 1, 0, 'Removes a background layer'), facts: [`Background layers: ${list.length} -> ${next.length}`] }
+      }
+    },
+    {
+      name: 'background.moveLayer',
+      destructive: false,
+      description: 'Move a background layer of a scope to another place in the stack (`from` and `to` are positions, 0 is the bottom).',
+      target: 'project',
+      params: { scope: SCOPE, from: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, to: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        const list = stack(p, a.scope)
+        if ((a.from as number) >= list.length || (a.to as number) >= list.length) return 'That layer is not there.'
+        return list[a.from as number].locked ? LOCKED : null
+      },
+      apply: (d, a) => {
+        save(d, a.scope, moveLayerIn(stack(d, a.scope), a.from as number, a.to as number))
+        return { ...fx(0, 0, 1, 'Moves a background layer'), facts: [`Background layer ${(a.from as number) + 1} -> place ${(a.to as number) + 1}`] }
+      }
+    },
+    {
+      name: 'background.setLayer',
+      destructive: false,
+      description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), its name (`name`; a blank one brings back the automatic name), a single colour (`color`), or locked (`locked`: a locked layer refuses other changes).',
+      target: 'project',
+      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR, name: { t: 'str', max: 40, optional: true }, locked: { t: 'bool', optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        const list = stack(p, a.scope)
+        if (list.length <= (a.index as number)) return 'That layer is not there.'
+        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined
+        if (!edits && a.locked === undefined) return 'Give something to change.'
+        if (edits && list[a.index as number].locked && a.locked !== false) return LOCKED
+        return a.color !== undefined && !hex(a.color) ? 'The colour must look like #rrggbb.' : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const i = a.index as number
+        const before = list[i]
+        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined })
+        if (a.color !== undefined) layer = { ...layer, pick: 'single', options: [{ kind: 'color', color: (a.color as string).toLowerCase() }] }
+        save(d, a.scope, list.map((l, k) => (k === i ? layer : l)))
+        const facts = a.opacity !== undefined ? [`Layer ${i + 1} opacity: ${pct(before.opacity)} -> ${pct(layer.opacity)}`] : undefined
+        return { ...fx(0, 0, 1, 'Changes a background layer'), ...(facts ? { facts } : {}) }
+      }
+    }
+  ]
+}
 
 const IDS = { t: 'strs', max: 500 } as const
 const libCheck = (a: Args, ctx: OpsContext): string | null => {
@@ -438,6 +663,11 @@ const libCheck = (a: Args, ctx: OpsContext): string | null => {
   return null
 }
 const idsOf = (a: Args): string[] => a.ids as string[]
+function folderCheck(id: string | undefined, ctx: OpsContext): string | null {
+  if (!id) return null
+  if (!ctx.folderExists(id)) return 'That folder is not there.'
+  return ctx.folderProtected(id) && !ctx.allowProtected ? 'That folder is protected and this action may not use it.' : null
+}
 type Facts = NonNullable<ReturnType<OpsContext['lib']>>
 function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, string[]][] {
   const m = new Map<string, [T, string[]]>()
@@ -455,6 +685,7 @@ function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, st
 const libDefs: OpDef[] = [
   {
     name: 'library.setTitle',
+    destructive: false,
     description: 'Set the display title of Library items (the file is not renamed).',
     target: 'library',
     params: { ids: IDS, title: { t: 'str', max: 200 } },
@@ -465,6 +696,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.addTags',
+    destructive: false,
     description: 'Add tags to Library items.',
     target: 'library',
     params: { ids: IDS, tags: { t: 'strs', max: 20 } },
@@ -478,6 +710,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.removeTags',
+    destructive: true,
     description: 'Take tags off Library items.',
     target: 'library',
     params: { ids: IDS, tags: { t: 'strs', max: 20 } },
@@ -491,6 +724,7 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.setFavorite',
+    destructive: false,
     description: 'Mark Library items as favourites or not.',
     target: 'library',
     params: { ids: IDS, favorite: { t: 'bool' } },
@@ -501,13 +735,54 @@ const libDefs: OpDef[] = [
   },
   {
     name: 'library.moveAssets',
+    destructive: false,
     description: 'File Library items into a folder (omit folderId: top level).',
     target: 'library',
     params: { ids: IDS, folderId: { t: 'str', max: 120, optional: true } },
-    risk: (a) => bigger(idsOf(a).length),
-    libCheck: (a, ctx) => (a.folderId && !ctx.folderExists(a.folderId as string) ? 'That folder is not there.' : libCheck(a, ctx)),
+    // Moving is the Library change that is hardest to notice afterwards, so it asks for review earlier, by distinct items.
+    risk: (a) => (new Set(idsOf(a)).size > MANY_MOVES ? 'review' : 'safe'),
+    libCheck: (a, ctx) => folderCheck(a.folderId as string | undefined, ctx) ?? libCheck(a, ctx),
     toLibrary: (a) => ({ op: 'moveAssets', ids: idsOf(a), folderId: (a.folderId as string) ?? null }),
     inverse: (a, ctx) => group(idsOf(a), ctx, (f) => f.folderId).map(([folderId, ids]) => ({ op: 'moveAssets' as const, ids, folderId }))
+  },
+  {
+    name: 'library.createFolder',
+    destructive: false,
+    description: 'Create an empty Library folder (omit parent: top level).',
+    target: 'library',
+    params: { name: { t: 'str', max: 120 }, parent: { t: 'str', max: 120, optional: true } },
+    risk: () => 'safe',
+    libCheck: (a, ctx) => folderCheck(a.parent as string | undefined, ctx),
+    toLibrary: (a) => ({ op: 'createFolder', name: a.name as string, parent: (a.parent as string) ?? null }),
+    inverse: () => [],
+    undoCreated: (id) => ({ op: 'deleteFolder', id })
+  },
+  {
+    name: 'library.createCollection',
+    destructive: false,
+    description: 'Create a collection holding the given Library items.',
+    target: 'library',
+    params: { name: { t: 'str', max: 120 }, ids: IDS },
+    risk: (a) => bigger(new Set(idsOf(a)).size),
+    libCheck,
+    toLibrary: (a) => ({ op: 'createCollection', name: a.name as string, assetIds: [...new Set(idsOf(a))] }),
+    inverse: () => [],
+    undoCreated: (id) => ({ op: 'deleteCollection', id })
+  },
+  {
+    name: 'library.addToCollection',
+    destructive: false,
+    description: 'Add Library items to an existing collection.',
+    target: 'library',
+    params: { collectionId: { t: 'str', max: 120 }, ids: IDS },
+    risk: (a) => bigger(new Set(idsOf(a)).size),
+    libCheck: (a, ctx) => (ctx.collection(a.collectionId as string) ? libCheck(a, ctx) : 'That collection is not there.'),
+    toLibrary: (a) => ({ op: 'addToCollection', id: a.collectionId as string, assetIds: [...new Set(idsOf(a))] }),
+    inverse: (a, ctx) => {
+      const have = new Set(ctx.collection(a.collectionId as string) ?? [])
+      const fresh = [...new Set(idsOf(a))].filter((i) => !have.has(i))
+      return fresh.length ? [{ op: 'removeFromCollection' as const, id: a.collectionId as string, assetIds: fresh }] : []
+    }
   }
 ]
 

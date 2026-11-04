@@ -7,7 +7,7 @@ export const OPS_VERSION = 1
 export const MAX_BATCH_OPS = 50
 export const MAX_BATCH_BYTES = 64 * 1024
 
-export type OpSource = 'user' | 'view' | 'assistant'
+export type OpSource = 'user' | 'view' | 'assistant' | 'index'
 export type Risk = 'safe' | 'review'
 
 /** One argument: the single table the validator and the JSON schema both come from. */
@@ -28,6 +28,8 @@ export interface Effect {
   changed: number
   /** Plain-language line; never contains titles or paths of items. */
   note: string
+  /** Exact before -> after facts computed in code ("Scene 1: 3.0 s -> 8.0 s"); the assistant's reply text is built from these. */
+  facts?: string[]
 }
 
 export interface LibFacts {
@@ -47,12 +49,18 @@ export interface OpsContext {
   mediaItem(assetId: string): MediaItem | null
   lib(assetId: string): LibFacts | null
   folderExists(id: string): boolean
+  /** The folder is protected (or inside a protected area): unusable as a target unless protected items may be used. */
+  folderProtected(id: string): boolean
+  /** Ids of the items in a collection (null: not there or locked). */
+  collection(id: string): string[] | null
 }
 
 export interface OpDef {
   name: string
   description: string
   target: 'project' | 'library'
+  /** Removes or merges things: needs a click in every mode, and main refuses it without a confirmed approval. Every op must declare it. */
+  destructive: boolean
   params: Record<string, Spec>
   risk(args: Args): Risk
   /** Project operations: error text (plain) or null. Runs against the draft left by earlier operations. */
@@ -61,6 +69,8 @@ export interface OpDef {
   /** Library operations: the real operation, and what undoes it (computed against the current view). */
   toLibrary?(args: Args): LibraryOp
   inverse?(args: Args, ctx: OpsContext): LibraryOp[]
+  /** Operations that create something: what undoes it, once the new id is known. */
+  undoCreated?(created: string): LibraryOp
   libCheck?(args: Args, ctx: OpsContext): string | null
 }
 

@@ -55,6 +55,9 @@ export async function refreshLibrary(): Promise<void> {
 /** The Library as last read (null while locked or before the first read); for code outside React. */
 export const librarySnapshot = (): LibrarySnapshot | null => snap
 
+/** Changes whenever the Library is forgotten (a lock); approvals bind it. */
+export const libraryGeneration = (): number => generation
+
 const forgetters = new Set<() => void>()
 /** Called when the Library is forgotten (a lock): session state that names Library items must go too. */
 export function onForgetLibrary(fn: () => void): void {

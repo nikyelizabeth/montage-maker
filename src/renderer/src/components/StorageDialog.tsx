@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PREP_POLICIES, type LibrarySnapshot } from '../../../shared/library'
 import type { StorageInfo, StorageKind } from '../../../shared/types'
 import { useLibrary } from '../store/library'
+import { ModelDialog } from './ModelDialog'
 
 interface Props {
   onClose: () => void
@@ -58,7 +59,7 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
 }
 
-function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
+function LibraryStorage({ lib, onSearchModel, onAssistantModel }: { lib: LibrarySnapshot; onSearchModel: () => void; onAssistantModel: () => void }): React.JSX.Element {
   const c = { queued: 0, processing: 0, ready: 0, attention: 0 }
   for (const a of lib.assets) c[a.prep]++
   const policy = PREP_POLICIES.find((p) => p.id === lib.prep.policy)
@@ -89,9 +90,44 @@ function LibraryStorage({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
         </button>{' '}
         <button disabled={!analysed} onClick={() => void window.api.library.clearAnalysis()} title="Forgets everything the analysis found; items are analysed again if analysis is on">
           Clear analysis
+        </button>{' '}
+        <button onClick={onSearchModel} title="Search by meaning needs a one-time model download">
+          Search model…
+        </button>{' '}
+        <button onClick={onAssistantModel} title="The assistant needs a one-time download of a language model">
+          Assistant model…
         </button>
       </p>
+      <p>
+        <label title="Items in protected folders are analysed only while their folder is unlocked, and the result stays in that folder’s own encrypted index. Turn off to skip them.">
+          <input type="checkbox" checked={lib.prep.indexProtected} disabled={!lib.prep.indexing} onChange={(e) => void window.api.library.setIndexProtected(e.target.checked)} /> Also analyse items in protected folders
+        </label>
+      </p>
+      <p>
+        <label title="Needs the search model (Search model…). The model reads each item on this PC to find what it shows; used for search by meaning, suggestions and smart collections.">
+          <input type="checkbox" checked={lib.prep.smart} onChange={(e) => void window.api.library.setSmart(e.target.checked)} /> Search by meaning (smart analysis, uses the search model)
+        </label>
+      </p>
+      <SortNew />
     </div>
+  )
+}
+
+/** "Sort new items automatically" (AI plan S2): off by default; only items imported after it is switched on are ever moved. */
+function SortNew(): React.JSX.Element {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    window.api.library
+      .sortNewGet()
+      .then((v) => setOn(!!v))
+      .catch(() => {})
+  }, [])
+  return (
+    <p>
+      <label title="When the search model has looked at a new item and one of your folders matches it very closely (same protection area only), the item is filed there. It is announced with an Undo. Items already in the Library are never moved by this.">
+        <input type="checkbox" checked={on} onChange={(e) => void window.api.library.sortNewSet(e.target.checked).then((v) => setOn(v))} /> Sort new items into matching folders automatically
+      </label>
+    </p>
   )
 }
 
@@ -101,6 +137,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   const [busy, setBusy] = useState<StorageKind | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmBackups, setConfirmBackups] = useState(false)
+  const [showModel, setShowModel] = useState<false | 'search' | 'assistant'>(false)
   const lib = useLibrary()
 
   const refresh = useCallback(() => void window.api.storage.info().then(setInfo), [])
@@ -156,7 +193,8 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
             </tbody>
           </table>
         )}
-        {lib?.exists && <LibraryStorage lib={lib} />}
+        {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel('search')} onAssistantModel={() => setShowModel('assistant')} />}
+        {showModel && <ModelDialog kind={showModel} onClose={() => setShowModel(false)} />}
         {confirmBackups && (
           <div className="danger-box" role="alertdialog" aria-label="Delete backups">
             Delete all project backups? They are the only copies of projects as they were before this version converted them.

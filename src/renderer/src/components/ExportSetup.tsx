@@ -2,6 +2,7 @@ import { AfterExportPicker } from './AfterExportPicker'
 import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
+import { ExportChecks } from './ExportChecks'
 import { ExportEstimatePanel } from './ExportEstimate'
 import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
@@ -221,6 +222,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
       <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
         <h2 id="export-title">Export video</h2>
+
+        <ExportChecks project={project} onRender={onRender} />
 
         <section>
           <div className="row export-presets">

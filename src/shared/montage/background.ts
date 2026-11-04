@@ -1,7 +1,8 @@
 import { CUT, type FitMode, type Letterbox, type MediaItem, type PanelConfig, type Project, type Transition } from '../types'
 import type { EffectScopes, FilterRule, FilterStep, Frequency, OverlayRule, Scoped, TransitionRule } from './effects'
 import { gutterPx, panelRects, parseResolution } from './layouts'
-import type { Arrangement, OverlayLook, Scene } from './model'
+import type { Arrangement, BlendMode, OverlayLook, Scene } from './model'
+import { alpha8 } from './panelOpacity'
 import { clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from './resolve'
 import { joinAt, mixAt, planJoins, transitionSpan, type Join, type Mix } from './transitions'
 
@@ -65,6 +66,29 @@ export interface BackgroundRule extends Frequency {
   /** Unset = true: the preview stops decoding the background while panels cover it entirely. */
   pauseCovered?: boolean
   overrides?: Record<string, BgItemOverride>
+  /** Layer opacity 0..1 over what lies under it (unset = 1). */
+  opacity?: number
+  /** How the layer mixes with what lies under it (unset = normal). */
+  blend?: BlendMode
+  /** False: the layer is kept but not drawn (unset = true). */
+  enabled?: boolean
+  /** A name the person gave the layer (unset = "Background 1", "Background 2"...). */
+  name?: string
+  /** True: the layer cannot be changed, moved or removed until it is unlocked (unset = false). */
+  locked?: boolean
+  /**
+   * Layers stacked above this one, bottom first (each a rule of its own with its own opacity and
+   * blend; their own `layers` are ignored). The whole list follows this rule's scope mode
+   * (Inherit / Override / Off), so a project without layers is exactly as before.
+   */
+  layers?: BackgroundRule[]
+}
+
+/** One layer of a scene's stacked background: its items and how it is laid over the layers below. */
+export interface BgLayer {
+  items: BgItem[]
+  opacity: number
+  blend: BlendMode
 }
 
 /** One background item inside one scene: output frames [f0, f1). */
@@ -89,6 +113,8 @@ export interface BgItem {
   overlays: OverlayLook[]
   /** Transition from the previous item of the same scene. */
   joinIn?: Transition
+  /** Index of the layer in the scope's stack (set only above layer 0; the timeline's rows use it). */
+  layer?: number
 }
 
 /** Sub-categories of the background rule with their own saved picks. */
@@ -236,38 +262,90 @@ function validSource(s: BgSource | undefined): BgSource | null {
  * of their own show their card colour; scenes whose rule is off get no items (the base colour).
  */
 export function backgroundTimeline(picker: BgPicker, scenes: Scene[], project: Scoped<BackgroundRule>, fps: number): BgItem[][] {
+  return backgroundStacks(picker, scenes, project, fps).map((s) => s.items)
+}
+
+/** What a scene's background shows: the items of its (first drawn) layer, and every layer when they are laid over each other. */
+export interface BgStack {
+  items: BgItem[]
+  /** Only when the layers need compositing: several, or one that is see-through or blended. */
+  layers?: BgLayer[]
+}
+
+/** Most layers one scope may stack (keeps exports and the preview bounded). */
+export const MAX_BG_LAYERS = 8
+export const BLEND_MODES: readonly BlendMode[] = ['normal', 'screen', 'multiply', 'overlay', 'add']
+/** Opacity of a layer rule (unset or junk = 1). */
+export const layerOpacity = (r: Pick<BackgroundRule, 'opacity'>): number => (typeof r.opacity === 'number' && isFinite(r.opacity) ? Math.max(0, Math.min(1, r.opacity)) : 1)
+export const layerBlend = (r: Pick<BackgroundRule, 'blend'>): BlendMode => (r.blend && BLEND_MODES.includes(r.blend) ? r.blend : 'normal')
+
+/** The drawn layers of a rule, bottom first, with their index in the full list (the rule itself is index 0). */
+export function drawnLayers(rule: BackgroundRule): { rule: BackgroundRule; k: number }[] {
+  const all = [rule, ...(Array.isArray(rule.layers) ? rule.layers : [])]
+  return all
+    .slice(0, MAX_BG_LAYERS)
+    .map((r, k) => ({ rule: r, k }))
+    .filter(({ rule: r }) => r && typeof r === 'object' && r.enabled !== false && Array.isArray(r.options))
+}
+
+/** Scope key of a layer's picks: layer 0 keeps the scope id (saved picks and old keys stay). */
+export const layerScope = (scope: string, k: number): string => (k === 0 ? scope : `${scope}~${k}`)
+
+/** Like `backgroundTimeline`, keeping the layers of scenes that stack several (or a see-through one). */
+export function backgroundStacks(picker: BgPicker, scenes: Scene[], project: Scoped<BackgroundRule>, fps: number): BgStack[] {
   const hashes = new Map<BackgroundRule, Partial<BackgroundRule>>()
-  let last: BgItem | null = null
+  let last: (BgItem | null)[] = []
   return scenes.map((scene) => {
-    const items = sceneItems(scene, last)
-    last = items.length ? items[items.length - 1] : null
-    return items
+    const made = sceneStack(scene, last)
+    last = made.last
+    return made.stack
   })
 
-  function sceneItems(scene: Scene, before: BgItem | null): BgItem[] {
+  function sceneStack(scene: Scene, before: (BgItem | null)[]): { stack: BgStack; last: (BgItem | null)[] } {
+    const none = { stack: { items: [] }, last: [] }
     const d = deciding(project, scene)
     const { f0: S0, f1: S1 } = sceneFrames(scene, fps)
     if (d === 'card') {
-      return S1 > S0 ? [item(scene.id, scene.id, S0, S1, S0, { kind: 'color', color: cardColor(scene.card!.color) })] : []
+      const items = S1 > S0 ? [item(scene.id, scene.id, S0, S1, S0, { kind: 'color', color: cardColor(scene.card!.color) })] : []
+      return { stack: { items }, last: [items[items.length - 1] ?? null] }
     }
     const rule = d.rule
-    if (!rule || !Array.isArray(rule.options)) return []
+    if (!rule || !Array.isArray(rule.options)) return none
+    const layers = drawnLayers(rule)
+    const next: (BgItem | null)[] = []
+    const built = layers.map(({ rule: r, k }) => {
+      const items = layerItems(scene, r, d.scope, k, before[k] ?? null)
+      next[k] = items.length ? items[items.length - 1] : null
+      return { r, items }
+    })
+    // A layer with no frames, or at opacity 0, draws nothing.
+    const drawn = built.filter((b) => b.items.length && alpha8(layerOpacity(b.r)) > 0)
+    const items = drawn[0]?.items ?? []
+    // One plain layer is today's background; anything else is composited.
+    const plain = drawn.length === 1 && layerOpacity(drawn[0].r) >= 1 && layerBlend(drawn[0].r) === 'normal'
+    if (!drawn.length || plain) return { stack: { items }, last: next }
+    return { stack: { items, layers: drawn.map((b) => ({ items: b.items, opacity: layerOpacity(b.r), blend: layerBlend(b.r) })) }, last: next }
+  }
+
+  function layerItems(scene: Scene, rule: BackgroundRule, scope: string, k: number, before: BgItem | null): BgItem[] {
+    const pickScope = layerScope(scope, k)
     let hash = hashes.get(rule)
     if (!hash) hashes.set(rule, (hash = bgPickFields(rule)))
     const out: BgItem[] = []
-    for (const sp of spansOf(rule, d.scope, scene, fps)) {
-      const pick = picker.pick(rule, key('background', d.scope), sp.unit, d.scope, hash)
+    for (const sp of spansOf(rule, scope, scene, fps)) {
+      const pick = picker.pick(rule, key('background', pickScope), sp.unit, pickScope, hash)
       const o = rule.overrides?.[sp.unit]
       const source = o?.skip ? null : validSource(o?.source) ?? (pick >= 0 ? validSource(rule.options[pick]) : null)
       // One video for a whole scope (a single source per scene) keeps playing across the cut, as with intervals.
       const continues =
-        rule.pick === 'single' && (rule.unit ?? 'scene') === 'scene' && !out.length && before && before.scope === d.scope && before.f1 === sp.f0 && sameMedia(before.source, source)
-      const it = item(sp.unit, d.scope, sp.f0, sp.f1, continues ? before.u0 : sp.u0, source, rule, fps)
-      it.look = o?.filter ? realSteps(o.filter) : pickFilter(picker, rule.filter, d.scope, sp.unit)
-      it.overlays = pickOverlays(picker, rule.overlay, d.scope, sp.unit)
+        rule.pick === 'single' && (rule.unit ?? 'scene') === 'scene' && !out.length && before && before.scope === scope && before.f1 === sp.f0 && sameMedia(before.source, source)
+      const it = item(sp.unit, scope, sp.f0, sp.f1, continues ? before.u0 : sp.u0, source, rule, fps)
+      if (k > 0) it.layer = k
+      it.look = o?.filter ? realSteps(o.filter) : pickFilter(picker, rule.filter, pickScope, sp.unit)
+      it.overlays = pickOverlays(picker, rule.overlay, pickScope, sp.unit)
       const prev = out[out.length - 1]
       if (rule.transition && prev && prev.unit !== sp.unit) {
-        const tp = picker.pick(rule.transition, key('background.transition', d.scope), sp.unit, d.scope)
+        const tp = picker.pick(rule.transition, key('background.transition', pickScope), sp.unit, pickScope)
         const t = tp >= 0 ? (rule.transition.options[tp] ?? CUT) : CUT
         if (t.kind !== 'cut') it.joinIn = t
       }
@@ -333,6 +411,8 @@ export function sceneBaseColor(scene: Scene, base: string | undefined): string {
   const fallback = scene.card ? cardColor(scene.card.color) : b
   if (!scene.bg) return fallback
   if (!scene.bg.length) return b
+  // Stacked or see-through layers are a picture of their own; the colour is only what pads it.
+  if (scene.bgLayers) return fallback
   const colours = new Set(scene.bg.map((i) => (i.source === null ? b : i.source.kind === 'color' ? i.source.color : 'media')))
   const only = colours.size === 1 ? [...colours][0] : null
   return only && only !== 'media' ? only : fallback
@@ -340,7 +420,7 @@ export function sceneBaseColor(scene: Scene, base: string | undefined): string {
 
 /** Whether a scene's background is a single colour (export keeps the `color=` input and old keys). */
 export const singleColorBackground = (scene: Scene): boolean =>
-  !scene.bg || scene.bg.every((i) => i.source === null || i.source.kind === 'color') && new Set(scene.bg.map((i) => (i.source?.kind === 'color' ? i.source.color : ''))).size <= 1
+  !scene.bg || (!scene.bgLayers && scene.bg.every((i) => i.source === null || i.source.kind === 'color') && new Set(scene.bg.map((i) => (i.source?.kind === 'color' ? i.source.color : ''))).size <= 1)
 
 /**
  * Whether a resolved scene's gaps and letterbox bars show its background (the deciding rule's
@@ -368,8 +448,10 @@ export function pausesWhenCovered(scene: Scene, project: Scoped<BackgroundRule> 
 }
 
 /** Whether a scene's items cover exactly its frames, end to end (otherwise the export keeps the colour). */
-export function bgCoversScene(scene: Scene, fps: number): boolean {
-  const items = scene.bg
+export const bgCoversScene = (scene: Scene, fps: number): boolean => itemsCoverScene(scene.bg, scene, fps)
+
+/** Whether a list of items (one layer's) covers the scene's frames, end to end. */
+export function itemsCoverScene(items: BgItem[] | undefined, scene: Scene, fps: number): boolean {
   if (!items?.length) return false
   const { f0: S0, f1: S1 } = sceneFrames(scene, fps)
   return S1 > S0 && items[0].f0 === S0 && items[items.length - 1].f1 === S1 && items.every((it, i) => i === 0 || it.f0 === items[i - 1].f1)
@@ -428,7 +510,9 @@ export function bgVideoTime(it: Pick<BgItem, 'inPoint' | 'end' | 'f0'>, F: numbe
 function backgroundRules(p: Pick<Project, 'render' | 'arrangement'>): BackgroundRule[] {
   const out: BackgroundRule[] = []
   const add = (s: Scoped<BackgroundRule> | undefined): void => {
-    if (s?.value) out.push(s.value)
+    if (!s?.value) return
+    out.push(s.value)
+    if (Array.isArray(s.value.layers)) out.push(...s.value.layers.filter((l) => l && typeof l === 'object'))
   }
   add(p.render.effects?.background)
   for (const s of p.arrangement.scenes) add(s.effects?.background)
@@ -496,9 +580,29 @@ export function extraMediaPaths(p: Pick<Project, 'render' | 'arrangement' | 'lay
  * picks stay), an interval of at least one frame, and overrides of units that still exist.
  * Returns null when the rule is unusable.
  */
-export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number, base: string | undefined): BackgroundRule | null {
+export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number, base: string | undefined, nested = false): BackgroundRule | null {
   if (!r || typeof r !== 'object') return null
   const x = { ...(r as BackgroundRule) }
+  // Stacked layers: each repaired as a rule of its own (without layers of their own); junk is dropped.
+  if (nested) delete x.layers
+  else if (Array.isArray(x.layers)) {
+    const fixed = x.layers.map((l) => normalizeBackgroundRule(l, a, fps, base, true)).filter((l): l is BackgroundRule => !!l)
+    if (fixed.length) x.layers = fixed
+    else delete x.layers
+  } else delete x.layers
+  if (x.opacity !== undefined) {
+    if (typeof x.opacity !== 'number' || !isFinite(x.opacity)) delete x.opacity
+    else if (x.opacity >= 1) delete x.opacity
+    else x.opacity = Math.max(0, x.opacity)
+  }
+  if (x.locked !== undefined && x.locked !== true) delete x.locked
+  if (x.name !== undefined) {
+    const n = typeof x.name === 'string' ? x.name.trim().slice(0, 40) : ''
+    if (n) x.name = n
+    else delete x.name
+  }
+  if (x.blend !== undefined && (!BLEND_MODES.includes(x.blend) || x.blend === 'normal')) delete x.blend
+  if (x.enabled !== undefined && x.enabled !== false) delete x.enabled
   if (!['single', 'random', 'cycle'].includes(x.pick)) x.pick = 'single'
   const baseColor = validHex(base) ? base.toLowerCase() : '#000000'
   x.options = (Array.isArray(x.options) ? x.options : []).map((o): BgSource =>

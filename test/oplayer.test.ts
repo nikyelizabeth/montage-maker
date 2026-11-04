@@ -4,7 +4,7 @@ import { produce } from 'immer'
 import { allRefs } from '../src/shared/montage/edit'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { NOT_OPERATIONS, OPS, opByName } from '../src/shared/oplayer/defs'
-import { applyProjectBatch, batchPatches, needsApproval, operationSchema, parseBatch, planBatch, planHash } from '../src/shared/oplayer/plan'
+import { applyProjectBatch, batchPatches, mayUseProtected, needsApproval, operationSchema, parseBatch, planBatch, planHash } from '../src/shared/oplayer/plan'
 import type { Batch, LibFacts, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
@@ -25,7 +25,9 @@ const ctx = (allowProtected = true): OpsContext => ({
   allowProtected,
   mediaItem: (id) => (facts.has(id) ? { ...item(9), id: `new-${id}`, assetId: id } : null),
   lib: (id) => facts.get(id) ?? null,
-  folderExists: (id) => id === 'f1'
+  folderExists: (id) => id === 'f1' || id === 'fp',
+  folderProtected: (id) => id === 'fp',
+  collection: (id) => (id === 'c1' ? ['a9'] : null)
 })
 const batch = (...ops: [string, Record<string, unknown>][]): Batch => ({ v: 1, label: 'test', ops: ops.map(([op, args], i) => ({ id: `o${i}`, op, args })) })
 
@@ -79,6 +81,51 @@ test('approval and protected rules by source', () => {
   assert.equal(planBatch(p, add, 'view', ctx(false)).ok, false)
   assert.equal(planBatch(p, batch(['library.setTitle', { ids: ['gone'], title: 'x' }]), 'user', ctx()).ok, false)
   assert.equal(planBatch(p, batch(['library.moveAssets', { ids: ['a9'], folderId: 'zz' }]), 'user', ctx()).ok, false)
+  // The index needs approval like the assistant; protected items: the assistant only with the profile setting.
+  assert.equal(needsApproval('index'), true)
+  assert.equal(needsApproval('view'), false)
+  assert.equal(mayUseProtected('user'), true)
+  assert.equal(mayUseProtected('assistant'), false)
+  assert.equal(mayUseProtected('assistant', true), true)
+  assert.equal(mayUseProtected('index', true), false)
+  assert.equal(mayUseProtected('view', true), false)
+})
+
+test('library create operations: validation, protected targets, inverses', () => {
+  const p = project()
+  const mk = batch(['library.createFolder', { name: 'Trip', parent: 'f1' }])
+  assert.equal(planBatch(p, mk, 'user', ctx()).ok, true)
+  assert.equal(planBatch(p, batch(['library.createFolder', { name: 'Trip', parent: 'nope' }]), 'user', ctx()).ok, false)
+  // A protected parent is closed to anyone who may not use protected items.
+  const inProtected = batch(['library.createFolder', { name: 'Trip', parent: 'fp' }])
+  assert.equal(planBatch(p, inProtected, 'user', ctx(true)).ok, true)
+  assert.equal(planBatch(p, inProtected, 'assistant', ctx(false)).ok, false)
+  assert.equal(planBatch(p, batch(['library.moveAssets', { ids: ['a9'], folderId: 'fp' }]), 'assistant', ctx(false)).ok, false)
+  assert.equal(opByName('library.createFolder')!.undoCreated!('n1').op, 'deleteFolder')
+  const coll = batch(['library.createCollection', { name: 'Best', ids: ['a9', 'a9'] }])
+  assert.equal(planBatch(p, coll, 'user', ctx()).ok, true)
+  assert.deepEqual(opByName('library.createCollection')!.toLibrary!(coll.ops[0]!.args), { op: 'createCollection', name: 'Best', assetIds: ['a9'] })
+  assert.equal(opByName('library.createCollection')!.undoCreated!('c9').op, 'deleteCollection')
+  assert.equal(planBatch(p, batch(['library.createCollection', { name: 'Best', ids: ['p1'] }]), 'assistant', ctx(false)).ok, false)
+  const add = batch(['library.addToCollection', { collectionId: 'c1', ids: ['a9', 'p1'] }])
+  assert.equal(planBatch(p, add, 'user', ctx()).ok, true)
+  assert.equal(planBatch(p, batch(['library.addToCollection', { collectionId: 'zz', ids: ['a9'] }]), 'user', ctx()).ok, false)
+  // Only what was not already in the collection is taken out again.
+  assert.deepEqual(opByName('library.addToCollection')!.inverse!(add.ops[0]!.args, ctx()), [{ op: 'removeFromCollection', id: 'c1', assetIds: ['p1'] }])
+  assert.deepEqual(opByName('library.addToCollection')!.inverse!({ collectionId: 'c1', ids: ['a9'] }, ctx()), [])
+})
+
+test('moveAssets asks for review by distinct item count (more than 10); other library edits at more than 20', () => {
+  const p = project()
+  const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => `a${i}`)
+  const c = ctx()
+  const many = { ...c, lib: (id: string): LibFacts | null => ({ id, tags: [], favorite: false, folderId: null, protected: false }) }
+  const risk = (op: string, args: Record<string, unknown>): string => planBatch(p, batch([op, args]), 'user', many).risk
+  assert.equal(risk('library.moveAssets', { ids: ids(10) }), 'safe')
+  assert.equal(risk('library.moveAssets', { ids: ids(11) }), 'review')
+  assert.equal(risk('library.moveAssets', { ids: Array(30).fill('a1') }), 'safe')
+  assert.equal(risk('library.addTags', { ids: ids(15), tags: ['x'] }), 'safe')
+  assert.equal(risk('library.addTags', { ids: ids(21), tags: ['x'] }), 'review')
 })
 
 test('clip.add uses the Library item; protected items need permission; removal is review risk', () => {

@@ -1,0 +1,226 @@
+import { useRef, useState } from 'react'
+import type { EffectCategory } from '../../../shared/montage/effects'
+import { describeDelete, planPanelDelete } from '../../../shared/montage/panelDelete'
+import type { OverlayPresetKind } from '../../../shared/montage/model'
+import { OPACITY_PRESETS, panelMenuState, type PanelMenuState } from '../../../shared/montage/panelMenu'
+import { PANEL_NAME_MAX } from '../../../shared/montage/panelName'
+import { OVERLAY_PRESETS } from '../../../shared/montage/overlayPresets'
+import type { FitMode } from '../../../shared/types'
+import { addPreset } from '../store/layers'
+import { removeSelected } from '../store/clipEdits'
+import { renamePanel } from '../store/panelNames'
+import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
+import { addTextInPanel, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
+import { getState } from '../store/project'
+import { editPanel } from '../store/renderEdits'
+import { requestLayoutEdit, resetSceneLayout } from '../store/sceneLayout'
+import { setSelection } from '../store/selection'
+import { ContextMenu, TitlePrompt } from './ContextMenu'
+import type { MenuItem } from './Menu'
+import { openSection } from './PreviewPanels'
+
+const sep: MenuItem = { separator: true, label: '' }
+const EFFECT_NAMES: Partial<Record<EffectCategory, string>> = { filter: 'filter', transition: 'transition between clips', overlay: 'overlay preset', background: 'background', frame: 'whole-picture filter' }
+const FITS: { value: FitMode; label: string; title: string }[] = [
+  { value: 'contain', label: 'Fit (whole picture, bars)', title: 'Show the whole picture inside the panel; bars fill the rest' },
+  { value: 'cover', label: 'Fill (crop to the panel)', title: 'Fill the panel; the edges of the picture are cropped' },
+  { value: 'adaptive', label: 'Adaptive', title: 'Fit or fill depending on how close the shapes are' }
+]
+
+export interface PanelTarget {
+  sceneId: string
+  panelId: string
+  /** The clip this panel shows at the playhead (its selection key), for Clear media and the Effects scope. */
+  clipKey?: string | null
+  /** Items placed in the Arrange group (the Timeline's move up / down). */
+  arrange?: MenuItem[]
+  /** Leaves focus mode before a settings section opens. */
+  beforeGo?: () => void
+}
+
+/**
+ * The right-click menu of a panel, shared by the Preview and the Timeline: one list, grouped (Add, Media, Look,
+ * Effects, Arrange, Name, Delete). Every item calls an existing store action or op, so each is one undo step and
+ * the assistant sees the result; what doesn't apply is disabled with the reason as its tooltip.
+ */
+export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boolean, ask: { rename: () => void; remove: () => void }): MenuItem[] {
+  const no = st.index + 1
+  const p = getState().project
+  const why = (s: string | null): string | undefined => s ?? undefined
+  const fit = p.panels[st.index]?.fit ?? null
+  const go = (section: string): void => {
+    t.beforeGo?.()
+    if (!openSection(section)) return
+  }
+  const selectClip = (): void => {
+    if (t.clipKey) setSelection([t.clipKey], t.clipKey)
+  }
+  const mediaOff = !editable || !!st.media
+  return [
+    { label: st.label, disabled: true, title: st.inserted ? 'A panel of an inserted scene' : undefined },
+    sep,
+    {
+      label: 'Add',
+      items: [
+        {
+          label: 'Filter / effect…',
+          disabled: !editable,
+          title: editable ? `Open Effects at the Panel scope for ${st.label}` : 'Editing is done in the main window',
+          onSelect: () => {
+            selectClip()
+            requestPanelUi('effects', st.sceneId, st.index, st.panelId)
+            go('effects')
+          }
+        },
+        {
+          label: 'Overlay',
+          disabled: !editable,
+          title: why(editable ? null : 'Editing is done in the main window'),
+          items: (Object.keys(OVERLAY_PRESETS) as OverlayPresetKind[]).map((kind) => ({
+            label: OVERLAY_PRESETS[kind].label,
+            title: OVERLAY_PRESETS[kind].help,
+            onSelect: () => addPreset({ kind }, undefined, undefined, { scene: st.sceneId, panel: st.index })
+          }))
+        },
+        { label: 'Text', disabled: !editable, title: `A text inside ${st.label}, in the middle of it, from the playhead`, onSelect: () => void addTextInPanel(st.sceneId, st.index) }
+      ]
+    },
+    {
+      label: 'Media',
+      items: [
+        { label: 'Change media…', disabled: mediaOff, title: why(st.media), onSelect: () => requestPanelUi('replace', st.sceneId, st.index, st.panelId) },
+        {
+          label: 'Assign from Library / files…',
+          disabled: mediaOff || st.inserted,
+          title: st.inserted ? 'An inserted scene has no panel media to assign' : why(st.media),
+          onSelect: () => requestPanelUi('addFiles', st.sceneId, st.index, st.panelId)
+        },
+        {
+          label: 'Clear media (remove the clip here)',
+          disabled: mediaOff || !t.clipKey,
+          title: why(st.media) ?? (t.clipKey ? 'Removes the clip this panel shows at the playhead; the others stay' : 'This panel shows no clip at the playhead'),
+          onSelect: () => {
+            selectClip()
+            removeSelected()
+          }
+        }
+      ]
+    },
+    {
+      label: `Look · opacity ${Math.round(st.opacity * 100)}%`,
+      items: [
+        ...OPACITY_PRESETS.map((pct) => ({
+          label: `${Math.round(st.opacity * 100) === pct ? '✓ ' : '   '}${pct}%${pct === 0 ? ' (hide)' : ''}`,
+          disabled: !editable,
+          onSelect: () => setPanelOpacity(st.sceneId, st.panelId, pct / 100, { label: pct === 0 ? `Hide panel ${no}` : `Panel ${no} opacity ${pct}%` })
+        })),
+        { label: 'Custom…', title: 'Open the panel’s card with the opacity slider', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
+        sep,
+        ...FITS.map((f) => ({
+          label: `${(fit ?? p.render.fitMode) === f.value ? '✓ ' : '   '}${f.label}`,
+          disabled: !editable,
+          title: `${f.title} (panel ${no} in every scene)`,
+          onSelect: () => editPanel(st.index, { fit: f.value })
+        }))
+      ]
+    },
+    {
+      label: st.effects.length ? `Effects on this panel (${st.effects.length})` : 'Effects on this panel (none)',
+      items: [
+        ...st.effects.map((c) => ({ label: `Remove ${EFFECT_NAMES[c] ?? c}`, disabled: !editable, onSelect: () => resetPanelEffects(st.sceneId, st.panelId, c, no) })),
+        { label: 'Reset effects', disabled: !editable || !st.effects.length, title: st.effects.length ? 'Remove every effect this panel sets in this scene' : 'This panel sets no effects of its own here', onSelect: () => resetPanelEffects(st.sceneId, st.panelId, undefined, no) }
+      ]
+    },
+    sep,
+    {
+      label: 'Arrange',
+      items: [
+        {
+          label: 'Resize / move in the Preview',
+          disabled: !!st.resize,
+          title: st.resize ?? (st.layout === 'generated' ? 'Drag it or its edges; the scene’s layout becomes a custom one (Reset layout goes back)' : 'Drag it or its edges and corners'),
+          onSelect: () => requestLayoutEdit(st.sceneId, getState().project.arrangement.scenes.find((s) => s.id === st.sceneId)?.panels.findIndex((q) => q.id === st.panelId))
+        },
+        {
+          label: 'Reset to layout',
+          disabled: !editable || st.layout !== 'edited',
+          title: st.layout === 'edited' ? 'Put every panel of this scene back as its layout has them' : 'The layout of this scene hasn’t been changed',
+          onSelect: () => resetSceneLayout(st.sceneId)
+        },
+        ...(t.arrange ?? [])
+      ]
+    },
+    { label: 'Rename…', disabled: !editable, title: why(st.rename), onSelect: ask.rename },
+    sep,
+    { label: `Delete panel ${no}…`, disabled: !editable || !!st.delete, title: why(st.delete), onSelect: ask.remove }
+  ]
+}
+
+/** Opens panel menus: `open(point, target)`; render `view` once. Right-click selects the panel first (the caller does that). */
+export function usePanelMenu(editable: boolean): { open: (at: { x: number; y: number }, t: PanelTarget) => boolean; view: React.JSX.Element | null } {
+  const [menu, setMenu] = useState<{ x: number; y: number; t: PanelTarget } | null>(null)
+  const [rename, setRename] = useState<{ x: number; y: number; t: PanelTarget } | null>(null)
+  const [confirm, setConfirm] = useState<{ x: number; y: number; t: PanelTarget } | null>(null)
+  const last = useRef<{ x: number; y: number; t: PanelTarget } | null>(null)
+
+  const state = (t: PanelTarget): PanelMenuState | null => panelMenuState(getState().project, t.sceneId, t.panelId, editable)
+  const open = (at: { x: number; y: number }, t: PanelTarget): boolean => {
+    if (!state(t)) return false
+    last.current = { ...at, t }
+    setMenu(last.current)
+    return true
+  }
+
+  let view: React.JSX.Element | null = null
+  const st = menu ? state(menu.t) : null
+  if (menu && st) {
+    const here = menu
+    view = (
+      <ContextMenu
+        x={menu.x}
+        y={menu.y}
+        items={buildPanelMenu(st, menu.t, editable, { rename: () => setRename(here), remove: () => setConfirm(here) })}
+        onClose={() => setMenu(null)}
+      />
+    )
+  } else if (rename && state(rename.t)) {
+    const s = state(rename.t)!
+    view = (
+      <TitlePrompt
+        x={rename.x}
+        y={rename.y}
+        heading={`Name for panel ${s.index + 1}`}
+        value={s.name}
+        placeholder=""
+        hint={`Up to ${PANEL_NAME_MAX} characters. Shown in the Timeline, Panels, the Library and the assistant.`}
+        onApply={(text) => renamePanel(s.index, text)}
+        onClose={() => setRename(null)}
+      />
+    )
+  } else if (confirm && state(confirm.t)) {
+    const s = state(confirm.t)!
+    const plan = planPanelDelete(getState().project.arrangement as never, s.sceneId, s.panelId, 'scene')
+    view = (
+      <div className="panel-menu-confirm" role="alertdialog" aria-label={`Delete panel ${s.index + 1}`} onKeyDown={(e) => e.key === 'Escape' && setConfirm(null)}
+        style={{ left: Math.max(8, Math.min(confirm.x, window.innerWidth - 320)), top: Math.max(8, Math.min(confirm.y, window.innerHeight - 220)) }}>
+        {plan && describeDelete(plan, s.index + 1).map((line, i) => <p key={i} className="small">{line}</p>)}
+        <div className="row">
+          <button
+            className="danger"
+            autoFocus
+            onClick={() => {
+              deleteScenePanel(s.sceneId, s.panelId, 'scene', s.index + 1)
+              setConfirm(null)
+            }}
+          >
+            Delete panel {s.index + 1}
+          </button>
+          <button onClick={() => setConfirm(null)} onKeyDown={(e) => e.key === 'Escape' && setConfirm(null)}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    )
+  }
+  return { open, view }
+}

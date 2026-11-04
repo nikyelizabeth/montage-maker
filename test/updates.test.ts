@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
-import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, installBlockers, notesText, prereleaseTag, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
+import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, compareVersions, defaultSettings, installBlockers, isSnoozed, nextDelayMs, notesSummary, notesText, prereleaseTag, resolveSettings, retryAfterMs, SNOOZE_MS, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
 
 // Spec §31 part 1: channels, version filtering, state mapping, and the checker with a mocked updater.
 
@@ -63,10 +63,73 @@ test('notes are plain text and prefs are cleaned', () => {
   assert.deepEqual(cleanPrefs({ auto: false, lastCheck: 5 }), { auto: false, lastCheck: 5 })
 })
 
-test('automatic check is due at start and daily', () => {
+test('automatic check is due when the saved next-check time has passed', () => {
   assert.equal(checkDue(undefined, 1000), true)
-  assert.equal(checkDue(1000, 1000 + 3600_000), false)
-  assert.equal(checkDue(1000, 1000 + 25 * 3600_000), true)
+  assert.equal(checkDue(1000 + 30 * 60_000, 1000 + 29 * 60_000), false)
+  assert.equal(checkDue(1000 + 30 * 60_000, 1000 + 30 * 60_000), true)
+  // A clock moved far back does not stall checks for days.
+  assert.equal(checkDue(1000 + 30 * 24 * 3600_000, 1000), true)
+})
+
+test('settings: defaults, and old preference files migrate unchanged', () => {
+  assert.deepEqual(defaultSettings('stable'), { auto: true, intervalMin: 30, autoDownload: false, autoSave: false, installOnClose: false, notify: true, whatsNew: true })
+  assert.equal(defaultSettings('dev').auto, false)
+  // The file written by 1.5.0 held only `auto` and `lastCheck`.
+  const old = cleanPrefs({ auto: false, lastCheck: 5 })
+  assert.deepEqual(resolveSettings('stable', old), { ...defaultSettings('stable'), auto: false })
+  assert.equal(resolveSettings('stable', cleanPrefs({})).intervalMin, 30)
+  // Invalid values are dropped.
+  assert.deepEqual(cleanPrefs({ intervalMin: 7, autoDownload: 'yes', notify: false }), { notify: false })
+  assert.equal(cleanPrefs({ intervalMin: 60 }).intervalMin, 60)
+})
+
+test('backoff: doubles up to 6 hours, resets by interval, honours rate-limit headers', () => {
+  const min = 60_000
+  assert.equal(nextDelayMs(30, 0), 30 * min)
+  assert.equal(nextDelayMs(30, 1), 60 * min)
+  assert.equal(nextDelayMs(30, 2), 120 * min)
+  assert.equal(nextDelayMs(30, 3), 240 * min)
+  assert.equal(nextDelayMs(30, 4), 360 * min)
+  assert.equal(nextDelayMs(30, 40), 360 * min)
+  assert.equal(nextDelayMs(30, 1, 5 * 3600_000), 5 * 3600_000)
+  assert.equal(nextDelayMs(30, 1, 99 * 3600_000), 360 * min)
+  assert.equal(retryAfterMs({ headers: { 'retry-after': '120' } }, 0), 120_000)
+  assert.equal(retryAfterMs({ headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1000' } }, 400_000), 600_000)
+  assert.equal(retryAfterMs({ headers: { 'x-ratelimit-remaining': '5', 'x-ratelimit-reset': '1000' } }, 0), 0)
+  assert.equal(retryAfterMs(new Error('x'), 0), 0)
+})
+
+test('stable-only filtering: prerelease, draft, unstable names, older and equal versions are never offered', () => {
+  const offer = (info: Record<string, unknown>, current = '1.2.0') => statusFromResult('latest', { isUpdateAvailable: true, updateInfo: info }, current).state
+  assert.equal(offer({ version: '1.3.0' }), 'available')
+  for (const v of ['1.3.0-alpha.1', '1.3.0-beta.2', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0-dev.4', '1.3.0-nightly']) assert.equal(offer({ version: v }), 'upToDate', v)
+  assert.equal(offer({ version: '1.3.0', prerelease: true }), 'upToDate')
+  assert.equal(offer({ version: '1.3.0', draft: true }), 'upToDate')
+  assert.equal(offer({ version: '1.3.0', releaseName: 'Montage Maker 1.3.0 Beta' }), 'upToDate')
+  assert.equal(offer({ version: '1.3.0', releaseName: 'Montage Maker 1.3.0' }), 'available')
+  // Older or equal, even if the updater claims an update.
+  assert.equal(offer({ version: '1.2.0' }), 'upToDate')
+  assert.equal(offer({ version: '1.1.9' }), 'upToDate')
+  assert.equal(offer({ version: '1.10.0' }, '1.9.0'), 'available')
+  // The development build's preview channel still gets its own releases.
+  const p = statusFromResult('preview', { isUpdateAvailable: true, updateInfo: { version: '1.6.0-preview.2' } }, '1.6.0-preview.1')
+  assert.equal(p.state, 'available')
+  assert.ok(compareVersions('1.2.0', '1.2.0-rc.1') > 0)
+  assert.ok(compareVersions('1.2.1', '1.2.0') > 0)
+})
+
+test('snooze: hides the notice for that version for 24 hours only', () => {
+  const p = { snoozeVersion: '1.3.0', snoozeUntil: 1_000_000 + SNOOZE_MS }
+  assert.equal(isSnoozed(p, '1.3.0', 1_000_000), true)
+  assert.equal(isSnoozed(p, '1.3.1', 1_000_000), false)
+  assert.equal(isSnoozed(p, '1.3.0', 1_000_000 + SNOOZE_MS), false)
+  assert.equal(isSnoozed({}, '1.3.0', 1), false)
+})
+
+test('notes summary keeps the first lines and cuts long text', () => {
+  assert.equal(notesSummary('One\nTwo'), 'One\nTwo')
+  assert.equal(notesSummary('a\nb\nc\nd\ne\nf').split('\n').length, 5)
+  assert.ok(notesSummary('word '.repeat(200)).length <= 290)
 })
 
 type Mock = Pick<UpdaterLike, 'checkForUpdates'> & Partial<UpdaterLike>
@@ -126,21 +189,21 @@ test('checker: auto defaults, preference, and no checking while locked', async (
   let calls = 0
   const u: Mock = { checkForUpdates: async () => (calls++, { isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }) }
   const dev = make(u, {}, 'dev')
-  assert.equal(dev.c.view().auto, false)
+  assert.equal(dev.c.view().settings.auto, false)
   await dev.c.autoTick()
   assert.equal(calls, 0)
 
   const st = make(u, {})
-  assert.equal(st.c.view().auto, true)
+  assert.equal(st.c.view().settings.auto, true)
   await st.c.autoTick()
   assert.equal(calls, 1)
-  st.tick(3600_000)
+  st.tick(29 * 60_000)
   await st.c.autoTick()
   assert.equal(calls, 1)
-  st.tick(24 * 3600_000)
+  st.tick(60_000) // 30 minutes after the first check
   await st.c.autoTick()
   assert.equal(calls, 2)
-  await st.c.setAuto(false)
+  await st.c.setSettings({ auto: false })
   assert.equal(st.store()?.auto, false)
   st.tick(48 * 3600_000)
   await st.c.autoTick()
@@ -281,14 +344,105 @@ test('install: a job that starts during the autosave stops the restart', async (
   assert.ok(!t.calls.includes('install'))
 })
 
-test('install on quit is off by default, per run, and applies only once downloaded', async () => {
+test('checker: failures back off, success resets, a manual check does not bypass dedupe', async () => {
+  let calls = 0
+  let fail = true
+  let gate: () => void = () => undefined
+  const t = make(
+    {
+      checkForUpdates: async () => {
+        calls++
+        await new Promise<void>((r) => (gate = r))
+        if (fail) throw new Error('net::ERR_INTERNET_DISCONNECTED')
+        return { isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }
+      }
+    },
+    {}
+  )
+  // Timer, menu and another window all ask at once: one request.
+  const a = t.c.autoTick()
+  await new Promise((r) => setTimeout(r, 5))
+  const b = t.c.check()
+  const c = t.c.check()
+  gate()
+  await Promise.all([a, b, c])
+  assert.equal(calls, 1)
+  const wait = async (): Promise<void> => {
+    const p = t.c.autoTick()
+    await new Promise((r) => setTimeout(r, 5))
+    gate()
+    await p
+  }
+  // 1st failure: next check in 60 min; ticks before that do nothing.
+  t.tick(59 * 60_000)
+  await t.c.autoTick()
+  assert.equal(calls, 1)
+  t.tick(60_000)
+  await wait()
+  assert.equal(calls, 2)
+  // 2nd failure: next in 120 min.
+  t.tick(119 * 60_000)
+  await t.c.autoTick()
+  assert.equal(calls, 2)
+  fail = false
+  t.tick(60_000)
+  await wait()
+  assert.equal(calls, 3)
+  // Success resets to the plain interval; the last check is recorded.
+  assert.equal(t.c.view().lastCheck, t.store()?.lastCheck)
+  t.tick(30 * 60_000)
+  await wait()
+  assert.equal(calls, 4)
+})
+
+test('checker: shared next-check time keeps a second profile from checking again', async () => {
+  let calls = 0
+  const u: Mock = { checkForUpdates: async () => (calls++, { isUpdateAvailable: false, updateInfo: { version: '1.2.0' } }) }
+  const shared: UpdatePrefs = { nextCheckAt: 1_000_000 + 10 * 60_000 }
+  const other = make(u, shared)
+  await other.c.autoTick()
+  assert.equal(calls, 0)
+  other.tick(10 * 60_000)
+  await other.c.autoTick()
+  assert.equal(calls, 1)
+})
+
+test('checker: snooze, settings changes and automatic download', async () => {
   const t = make({ checkForUpdates: async () => AVAILABLE }, {})
-  assert.equal(t.c.view().installOnQuit, false)
   await t.c.check()
-  assert.equal(t.c.setInstallOnQuit(true).installOnQuit, true)
+  assert.equal(t.c.view().snoozed, false)
+  const v = await t.c.snooze()
+  assert.equal(v.snoozed, true)
+  assert.equal(t.store()?.snoozeVersion, '1.3.0')
+  t.tick(SNOOZE_MS + 1)
+  assert.equal(t.c.view().snoozed, false)
+  // Only known settings are accepted; bookkeeping fields cannot be set from outside.
+  await t.c.setSettings({ intervalMin: 60, notify: false, ...({ nextCheckAt: 5, intervalMin2: 1 } as object) })
+  assert.equal(t.c.view().settings.intervalMin, 60)
+  assert.equal(t.c.view().settings.notify, false)
+  assert.notEqual(t.store()?.nextCheckAt, 5)
+
+  const auto = downloadable()
+  await auto.c.setSettings({ autoDownload: true })
+  await auto.c.autoTick()
+  await new Promise((r) => setTimeout(r, 5))
+  assert.deepEqual(auto.calls, ['download'])
+  assert.equal(auto.c.view().status.state, 'downloaded')
+  // Off by default: no background download.
+  const manual = downloadable()
+  await manual.c.autoTick()
+  assert.deepEqual(manual.calls, [])
+})
+
+test('install on quit is off by default, is saved, and applies only once downloaded', async () => {
+  const t = make({ checkForUpdates: async () => AVAILABLE }, {})
+  assert.equal(t.c.view().settings.installOnClose, false)
+  await t.c.check()
+  assert.equal((await t.c.setInstallOnQuit(true)).settings.installOnClose, true)
+  assert.equal(t.store()?.installOnClose, true)
   assert.equal(t.full.autoInstallOnAppQuit, false) // nothing downloaded yet, so nothing can install
   await t.c.download()
   assert.equal(t.full.autoInstallOnAppQuit, true)
-  t.c.setInstallOnQuit(false)
+  await t.c.setInstallOnQuit(false)
   assert.equal(t.full.autoInstallOnAppQuit, false)
 })

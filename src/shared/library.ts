@@ -11,6 +11,7 @@ import { COLOR_VERSION, type ColorInfo } from './color'
 import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
+import type { SmartCollection } from './smart'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -167,6 +168,19 @@ export function stepsNeeded(policy: PrepPolicy, a: Asset): PrepStep[] {
   // Videos prepared before colours were detected read their details once more (no full re-prepare).
   const colorStale = (a.kind === 'video' || a.kind === 'gif') && a.colorV !== COLOR_VERSION
   return want.filter((s) => !p.steps.includes(s) || (s === 'meta' && colorStale))
+}
+
+/**
+ * Fields that describe the old copy of an item and must not travel to a copy in another area (protect, unprotect,
+ * move, copy). `analysis` is one of them: a protected item's analysis exists only in its own encrypted index and a
+ * plain item's never carries over from one, so a transfer starts the new item with none and it is analysed again
+ * (IDX plan 11.1.2).
+ */
+export const DERIVED_ON_TRANSFER = ['prepared', 'analysis', 'prepError', 'hashSource', 'missing', 'keepDuplicate', 'moving', 'plainCopy'] as const
+
+export function dropDerived<T extends Asset>(a: T): T {
+  for (const k of DERIVED_ON_TRANSFER) delete a[k]
+  return a
 }
 
 /**
@@ -371,6 +385,8 @@ export interface DomainIndex {
   collections: Collection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
+  /** Saved smart-collection definitions (AI plan S2). Only the root area's index holds them; members are never stored. */
+  smartCollections?: SmartCollection[]
   /**
    * Entries found with a domain id or object name the app never writes (a damaged or tampered file).
    * They are kept here as they were, so nothing is lost, but nothing uses them.
@@ -1239,6 +1255,8 @@ export interface LibrarySnapshot {
   folders: Folder[]
   assets: AssetView[]
   collections: Collection[]
+  /** Saved smart-collection definitions (from the root area; empty while that area is locked). */
+  smartCollections: SmartCollection[]
   references: ProjectRef[]
   recent: { assetId: string; at: string }[]
   locked: LibraryView['locked']
@@ -1254,9 +1272,13 @@ export interface LibrarySnapshot {
 export interface PrepStatus {
   policy: PrepPolicy
   /** Why background preparation is waiting, if it is. */
-  paused: 'job' | 'playing' | null
+  paused: 'job' | 'bench' | 'playing' | null
   /** Local media analysis is on. */
   indexing: boolean
+  /** Items in protected folders are analysed too (into their own encrypted index, while unlocked). */
+  indexProtected: boolean
+  /** Smart indexing (AI plan): the search model reads each item too, for search by meaning and suggestions. */
+  smart: boolean
 }
 
 export interface ImportProgress {
@@ -1287,6 +1309,8 @@ export type LibraryPlace =
   | { type: 'unfiled' }
   | { type: 'folder'; id: string; deep: boolean }
   | { type: 'collection'; id: string }
+  /** A saved smart collection; its members are worked out by the main process and filtered by the window. */
+  | { type: 'smart'; id: string }
 
 export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'recent'
 

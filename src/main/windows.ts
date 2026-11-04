@@ -22,6 +22,10 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'jobs:changed': 'all',
   'perf:changed': 'all',
   'bench:progress': 'all',
+  // Model download progress: the Storage dialog lives in the editor.
+  'models:progress': 'editor',
+  // Automatic sorting (S2): the Library view and its undo bar live in the editor.
+  'library:sorted': 'editor',
   'project:locked': 'all',
   'power:suspend': 'all',
   'power:resume': 'all',
@@ -41,6 +45,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'monitor:state': 'editor',
   // The Browser (D4): pages live in the editor window only; a view window never sees tabs or bookmarks.
   'browser:state': 'editor',
+  // A right-click menu choice that needs the Browser panel (a destination or conversion dialog, a message) goes to the same window.
+  'browser:menu': 'editor',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'

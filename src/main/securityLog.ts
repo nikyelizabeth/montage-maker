@@ -13,6 +13,8 @@ export type LogKind =
   | 'unlock' | 'unlock-failed' | 'lock' | 'auto-lock' | 'sleep-lock' | 'settings-unlock' | 'settings-unlock-failed'
   | 'pin-disabled' | 'pin-restored' | 'credential-changed' | 'policy-changed' | 'recovery-used' | 'decoy-used'
   | 'area-locked' | 'area-unlocked' | 'section-unlocked' | 'reveal' | 'log-cleared' | 'migrated' | 'dropped'
+  | 'model-download' | 'model-verified' | 'model-removed' | 'index-worker-start' | 'index-worker-kill'
+  | 'assistant-start' | 'assistant-end' | 'ops-assistant' | 'ops-index' | 'cloud-consent'
 
 export type LogMethod = 'pin' | 'password' | 'master' | 'recovery' | 'questions'
 
@@ -34,8 +36,16 @@ const PROTECTED: LogKind[] = ['decoy-used', 'pin-disabled', 'recovery-used', 'mi
 const KINDS = new Set<string>([
   'unlock', 'unlock-failed', 'lock', 'auto-lock', 'sleep-lock', 'settings-unlock', 'settings-unlock-failed', 'pin-disabled', 'pin-restored',
   'credential-changed', 'policy-changed', 'recovery-used', 'decoy-used', 'area-locked', 'area-unlocked', 'section-unlocked', 'reveal', 'log-cleared',
-  'migrated', 'dropped'
+  'migrated', 'dropped', 'model-download', 'model-verified', 'model-removed', 'index-worker-start', 'index-worker-kill',
+  'assistant-start', 'assistant-end', 'ops-assistant', 'ops-index', 'cloud-consent'
 ])
+
+/** AI events can repeat fast (an index worker restarting, many batches): identical ones within the window fold into one counted entry. */
+export const RATE_LIMITED: readonly LogKind[] = [
+  'model-download', 'model-verified', 'model-removed', 'index-worker-start', 'index-worker-kill',
+  'assistant-start', 'assistant-end', 'ops-assistant', 'ops-index', 'cloud-consent'
+]
+export const RATE_WINDOW_MS = 60_000
 const METHODS = new Set<string>(['pin', 'password', 'master', 'recovery', 'questions'])
 
 /** Only vocabulary survives: unknown kinds are dropped, details are reduced to lowercase words. */
@@ -57,6 +67,10 @@ export function prune(list: LogEntry[], now: number): LogEntry[] {
 }
 
 export function append(list: LogEntry[], e: LogEntry, now: number): LogEntry[] {
+  const last = list[list.length - 1]
+  if (last && RATE_LIMITED.includes(e.kind) && sameEvent(last, e) && e.t - last.t >= 0 && e.t - last.t < RATE_WINDOW_MS) {
+    return prune([...list.slice(0, -1), { ...last, t: e.t, n: (last.n ?? 1) + (e.n ?? 1) }], now)
+  }
   return prune([...list, e], now)
 }
 
@@ -67,7 +81,7 @@ export function append(list: LogEntry[], e: LogEntry, now: number): LogEntry[] {
 export function addPending(list: LogEntry[], e: LogEntry): LogEntry[] {
   const last = list[list.length - 1]
   let out = list
-  if (last && sameEvent(last, e) && (e.kind === 'unlock-failed' || e.kind === 'settings-unlock-failed')) {
+  if (last && sameEvent(last, e) && (e.kind === 'unlock-failed' || e.kind === 'settings-unlock-failed' || RATE_LIMITED.includes(e.kind))) {
     out = [...list.slice(0, -1), { ...last, t: e.t, n: (last.n ?? 1) + (e.n ?? 1) }]
   } else out = [...list, e]
   if (out.length <= PENDING_MAX) return out

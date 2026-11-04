@@ -4,7 +4,8 @@
 import { readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
-export type Role = { kind: 'legacy' } | { kind: 'picker' } | { kind: 'profile'; folderId: string }
+/** `guest`: a temporary session in `<root>\guest\<id>` (guest.ts); it only ever narrows what the process may do. */
+export type Role = { kind: 'legacy' } | { kind: 'picker' } | { kind: 'profile'; folderId: string; guest?: boolean }
 
 const ID_RE = /^[0-9a-f]{16}$/
 
@@ -13,13 +14,16 @@ export const isFolderId = (s: string): boolean => ID_RE.test(s)
 /** Role from the command line. A malformed profile flag is ignored (legacy), never trusted. */
 export function parseRole(argv: readonly string[]): Role {
   let picker = false
+  const guest = argv.includes('--mm-guest')
   for (const a of argv) {
     if (a === '--mm-picker') picker = true
     const m = /^--mm-profile=(.*)$/.exec(a)
-    if (m && isFolderId(m[1])) return { kind: 'profile', folderId: m[1] }
+    if (m && isFolderId(m[1])) return guest ? { kind: 'profile', folderId: m[1], guest: true } : { kind: 'profile', folderId: m[1] }
   }
   return picker ? { kind: 'picker' } : { kind: 'legacy' }
 }
+
+export const isGuestRole = (r: Role = role): boolean => r.kind === 'profile' && r.guest === true
 
 let role: Role = { kind: 'legacy' }
 export const setRole = (r: Role): void => {
@@ -63,11 +67,22 @@ export function profilesTestAllowed(env: NodeJS.ProcessEnv, tmp: string): boolea
 export const profilesRootFor = (appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string =>
   env['MM_PROFILES_ROOT'] || registryRoot(appData, dataFolder)
 
+/**
+ * Machine-wide models folder, shared by all profiles (public model files, no user data): `%APPDATA%\<data folder> Models`,
+ * a sibling of the registry root, never inside a profile. Isolated runs (MONTAGE_USER_DATA) use a `models` folder inside
+ * that throwaway folder, so a test never reaches the real one. `MM_MODELS_DIR` overrides everything (see `modelsRoot`).
+ */
+export function modelsDefaultRoot(appData: string, dataFolder: string, env: NodeJS.ProcessEnv = process.env): string {
+  const iso = env['MONTAGE_USER_DATA']
+  return iso ? path.join(iso, 'models') : path.join(appData, `${dataFolder} Models`)
+}
+
 /** userData for a role; legacy keeps today's folder exactly. `root` overrides the registry root (tests, MM_PROFILES_ROOT). */
 export function userDataFor(r: Role, appData: string, dataFolder: string, root?: string): string {
   if (r.kind === 'legacy') return path.join(appData, dataFolder)
   root ??= registryRoot(appData, dataFolder)
-  return r.kind === 'picker' ? pickerUserData(root) : profileUserData(root, r.folderId)
+  if (r.kind === 'picker') return pickerUserData(root)
+  return r.guest ? path.join(root, 'guest', r.folderId) : profileUserData(root, r.folderId)
 }
 
 /** Temp work folder name: legacy = the channel's name unchanged; others get their own sibling folder. */

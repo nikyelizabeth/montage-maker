@@ -115,12 +115,14 @@ export function addShape(type: ShapeType): void {
 }
 
 /** Adds an animated preset over the whole frame, from the playhead (5 s), with its suggested blend. */
-export function addPreset(preset: OverlayPreset, look?: LayerPreset['look'], name?: string): void {
+export function addPreset(preset: OverlayPreset, look?: LayerPreset['look'], name?: string, to?: { scene: string; panel: number }): void {
   let id = ''
   editLayers(`Add ${OVERLAY_PRESETS[preset.kind].label} overlay`, (layers, p) => {
     id = newLayerId(layers)
     const blend = look?.blend ?? OVERLAY_PRESETS[preset.kind].blend
-    const layer: Layer = { id, name: name ?? OVERLAY_PRESETS[preset.kind].label, preset, target: 'frame', ...timing(p, null), x: 0, y: 0, w: 1, h: 1 }
+    // `to`: over one panel of one scene (the box is 0..1 of that panel), else over the whole frame.
+    const where = to ? { target: 'panel' as const, scene: to.scene, panel: to.panel } : { target: 'frame' as const }
+    const layer: Layer = { id, name: name ?? OVERLAY_PRESETS[preset.kind].label, preset, ...where, ...timing(p, null), x: 0, y: 0, w: 1, h: 1 }
     if (look) Object.assign(layer, { x: look.x, y: look.y, w: look.w, h: look.h, rotation: look.rotation, opacity: look.opacity, fadeIn: look.fadeIn, fadeOut: look.fadeOut })
     if (blend !== 'normal') layer.blend = blend
     for (const k of Object.keys(layer) as (keyof Layer)[]) if (layer[k] === undefined) delete layer[k]

@@ -34,6 +34,7 @@ import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../stor
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
+import { SmartSection, SuggestionsDialog } from './SmartPanel'
 import { CollectionAddDialog, EncryptLibraryDialog, LeaveEncryptedDialog, SaveCopiesDialog, TransferDialog } from './LibraryTransfer'
 import { Menu, type MenuItem } from './Menu'
 import { ContextMenu } from './ContextMenu'
@@ -104,7 +105,7 @@ type NewProtectedParent = { id: string; name: string; protectedAlready: boolean 
 type ProtectDlg = { type: 'setup' } | { type: AreaAction; area: ProtectedArea; name?: string } | { type: 'newFolder'; parent: NewProtectedParent }
 const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type)
+const placeKey = (p: LibraryPlace): string => (p.type === 'folder' ? `folder:${p.id}` : p.type === 'collection' ? `collection:${p.id}` : p.type === 'smart' ? `smart:${p.id}` : p.type)
 
 /** "Where": inside the Library, or the original file's location. */
 const whereOf = (a: AssetView): string =>
@@ -264,13 +265,71 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   useEffect(() => {
     if (place.type === 'folder' && !lib.folders.some((f) => f.id === place.id)) setPlace({ type: 'all' })
     if (place.type === 'collection' && !lib.collections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
+    if (place.type === 'smart' && !lib.smartCollections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
   })
 
+  // A smart collection's members are worked out by the main process (it holds the analysis and vectors); only ids come back.
+  const smartId = place.type === 'smart' ? place.id : null
+  const [smartIds, setSmartIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    setSmartIds(null)
+    if (!smartId) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .smartMembers(smartId)
+        .then((ids) => !stale && setSmartIds(new Set(Array.isArray(ids) ? ids : [])))
+        .catch(() => !stale && setSmartIds(new Set()))
+    }, 150)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [smartId, lib.assets, lib.protection.areas])
+
   const pickerAccept = picker?.accept
-  const list = useMemo(() => {
-    const found = queryAssets(lib, query)
+  const exact = useMemo(() => {
+    let found = queryAssets(lib, query)
+    if (smartId) found = found.filter((a) => smartIds?.has(a.id))
     return pickerAccept ? found.filter(pickerAccept) : found
-  }, [lib, query, pickerAccept])
+  }, [lib, query, pickerAccept, smartId, smartIds])
+
+  // Suggestions panel and the Undo bar for an accepted batch or an automatic sort (AI plan S2).
+  const [sugOpen, setSugOpen] = useState(false)
+  const [undoBar, setUndoBar] = useState<string | null>(null)
+  useEffect(() => window.api.library.onSorted((n) => setUndoBar(`Sorted ${n} new item${n === 1 ? '' : 's'}.`)), [])
+  const undoSuggestions = async (): Promise<void> => {
+    setUndoBar(null)
+    const r = await window.api.library.suggestUndo().catch((e: unknown) => ({ restored: 0, error: e instanceof Error ? e.message : String(e) }))
+    onNotice(r.error ? r.error : `Undone: ${r.restored} change${r.restored === 1 ? '' : 's'} restored.`)
+  }
+
+  // Search by meaning (AI plan S1): ids ranked by the main process for the same words; shown after the word matches.
+  const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
+  const words = query.words.trim()
+  useEffect(() => {
+    if (words.length < 2) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .similar(words)
+        .then((ids) => !stale && setMeaning({ words, ids: Array.isArray(ids) ? ids : [] }))
+        .catch(() => !stale && setMeaning({ words, ids: [] }))
+    }, 350)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [words, lib.protection.areas])
+  const similar = useMemo(() => {
+    if (meaning.words !== words || !meaning.ids.length) return []
+    const rank = new Map(meaning.ids.map((id, i) => [id, i]))
+    const have = new Set(exact.map((a) => a.id))
+    const found = queryAssets(lib, { ...query, words: '' }).filter((a) => rank.has(a.id) && !have.has(a.id))
+    const ok = pickerAccept ? found.filter(pickerAccept) : found
+    return ok.sort((x, y) => rank.get(x.id)! - rank.get(y.id)!)
+  }, [meaning, words, exact, lib, query, pickerAccept])
+  const list = useMemo(() => (similar.length ? [...exact, ...similar] : exact), [exact, similar])
   const selection = useSelection(list)
 
   // What's on screen first: preparation does the top of the current list before the rest.
@@ -290,13 +349,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const entries = useMemo<Entry[]>(() => {
     const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
     const by = prefs.groupBy
-    if (by === 'none' || (by === 'month' && !dateSort) || place.type === 'recent') return list.map((a) => ({ type: 'asset', id: a.id, a }))
-    const groups = by === 'month' ? groupByMonth(list, query.sort) : groupAssets(list, by, lib.folders)
-    return groups.flatMap((g) => [
-      { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
-      ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
-    ])
-  }, [list, prefs.groupBy, query.sort, place.type, lib.folders])
+    let main: Entry[]
+    if (by === 'none' || (by === 'month' && !dateSort) || place.type === 'recent') main = exact.map((a) => ({ type: 'asset', id: a.id, a }))
+    else {
+      const groups = by === 'month' ? groupByMonth(exact, query.sort) : groupAssets(exact, by, lib.folders)
+      main = groups.flatMap((g) => [
+        { type: 'head' as const, id: `head:${g.label}`, label: g.label, count: g.items.length },
+        ...g.items.map((a) => ({ type: 'asset' as const, id: a.id, a }))
+      ])
+    }
+    if (!similar.length) return main
+    return [...main, { type: 'head' as const, id: 'head:similar', label: 'Similar items', count: similar.length }, ...similar.map((a) => ({ type: 'asset' as const, id: a.id, a }))]
+  }, [exact, similar, prefs.groupBy, query.sort, place.type, lib.folders])
 
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
@@ -570,6 +634,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         lib={lib}
         place={place}
         onPlace={setPlace}
+        onNotice={onNotice}
         op={op}
         protection={
           picker ? null : (
@@ -617,6 +682,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                   ))}
                 </select>
               )}
+              <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
+                Suggestions…
+              </button>
               <label className="check small" title="Also import files inside subfolders">
                 <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
                 include subfolders
@@ -624,6 +692,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             </div>
           )}
         </div>
+        {undoBar && !picker && (
+          <div className="notice-bar row" role="status">
+            <span>{undoBar}</span>
+            <button className="link" onClick={() => void undoSuggestions()} title="Put the items back where they were">
+              Undo
+            </button>
+            <button className="link" onClick={() => setUndoBar(null)} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
         <ImportStatus running={running} last={picker ? null : last} onRetry={(paths) => setImportAsk({ paths, recursive: false })} />
         {!picker && <InterruptedImport lib={lib} onNotice={onNotice} />}
         <Toolbar lib={lib} query={query} setQuery={setQuery} prefs={prefs} onPrefs={onPrefs} tags={tags} />
@@ -866,6 +945,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           }}
         />
       )}
+      {sugOpen && (
+        <SuggestionsDialog
+          lib={lib}
+          onClose={() => setSugOpen(false)}
+          onDone={(msg) => {
+            setSugOpen(false)
+            setUndoBar(msg.split('.')[0] + '.')
+            onNotice(msg)
+          }}
+        />
+      )}
       {modeDlg === 'encrypt' && <EncryptLibraryDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
       {modeDlg === 'leave' && <LeaveEncryptedDialog onNotice={onNotice} onClose={() => setModeDlg(null)} />}
     </div>
@@ -888,6 +978,8 @@ function placeTitle(lib: LibrarySnapshot, p: LibraryPlace): string {
       return folderPath(lib.folders, p.id).map((f) => f.name).join(' / ') || 'Folder'
     case 'collection':
       return lib.collections.find((c) => c.id === p.id)?.name ?? 'Collection'
+    case 'smart':
+      return lib.smartCollections.find((c) => c.id === p.id)?.name ?? 'Smart collection'
   }
 }
 
@@ -898,11 +990,13 @@ function Sidebar({
   op,
   protection,
   onArea,
-  onNewProtected
+  onNewProtected,
+  onNotice
 }: {
   lib: LibrarySnapshot
   place: LibraryPlace
   onPlace: (p: LibraryPlace) => void
+  onNotice: (msg: string) => void
   op: (o: LibraryOp) => Promise<boolean>
   protection: React.ReactNode
   onArea?: (type: AreaAction, domain: string, name?: string) => void
@@ -1137,6 +1231,7 @@ function Sidebar({
           />
         </div>
       ))}
+      <SmartSection lib={lib} askText={askText} onNotice={onNotice} renderItem={(id, label, tip) => item({ type: 'smart', id }, label, null, undefined, tip)} />
     </nav>
   )
 }
@@ -1648,9 +1743,11 @@ function PrepLine({ lib, onShowAttention }: { lib: LibrarySnapshot; onShowAttent
         ? 'Everything is prepared.'
         : paused === 'job'
           ? `Waiting while a job runs: ${left.toLocaleString()} to prepare.`
-          : paused === 'playing'
-            ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
-            : `Preparing in the background: ${left.toLocaleString()} left.`
+          : paused === 'bench'
+            ? `Waiting while speed is measured: ${left.toLocaleString()} to prepare.`
+            : paused === 'playing'
+              ? `Waiting while the preview plays: ${left.toLocaleString()} to prepare.`
+              : `Preparing in the background: ${left.toLocaleString()} left.`
   return (
     <div className="lib-prep muted small row" aria-live="off">
       <label className="row" title={PREP_POLICIES.find((p) => p.id === policy)?.help}>

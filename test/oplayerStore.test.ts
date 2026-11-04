@@ -1,16 +1,36 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createApprovals, type ApprovalBinding } from '../src/main/opsApproval'
 import { ViewClient, parseIntent, type Intent, type IntentResult } from '../src/shared/intents'
+import type { LibraryOp } from '../src/shared/library'
 import { allRefs } from '../src/shared/montage/edit'
 import type { ReplicaMessage } from '../src/shared/replica'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem } from '../src/shared/types'
 
 const audits: unknown[] = []
-;(globalThis as unknown as { window: unknown }).window = { api: { ops: { audit: async (e: unknown) => void audits.push(e) }, library: {} } }
+const approvals = createApprovals()
+const libOps: LibraryOp[] = []
+;(globalThis as unknown as { window: unknown }).window = {
+  api: {
+    ops: {
+      audit: async (e: unknown) => void audits.push(e),
+      policy: async () => ({ allowProtected: false }),
+      approve: async (b: ApprovalBinding, confirmed?: boolean) => approvals.mint(b, confirmed),
+      redeem: async (t: string, b: ApprovalBinding) => approvals.redeem(t, b)
+    },
+    library: {
+      op: async (o: LibraryOp) => {
+        libOps.push(o)
+        return { created: o.op === 'createFolder' ? 'newf' : undefined }
+      }
+    }
+  }
+}
 
 const store = await import('../src/renderer/src/store/project')
 const { applyIntent } = await import('../src/renderer/src/store/intents')
-const { applyProjectOps, planOps } = await import('../src/renderer/src/store/ops')
+const { applyProjectOps, approveOps, planOps, redeemApproval, applyOps, undoLibraryOps } = await import('../src/renderer/src/store/ops')
+const lib = await import('../src/renderer/src/store/library')
 const { startReplication } = await import('../src/renderer/src/store/replication')
 
 const items = (n: number): MediaItem[] =>
@@ -49,21 +69,79 @@ test('dry run leaves the store alone; a failing batch applies nothing; the audit
   assert.ok(!JSON.stringify(audits).includes('Secret'))
 })
 
-test('the assistant cannot apply without the approval of exactly this plan, and only once', () => {
+test('the assistant cannot apply without a main-redeemed approval of exactly this plan, and only once', async () => {
   load()
   const plan = planOps(addScene, 'assistant')
   assert.equal(plan.needsApproval, true)
   assert.equal(applyProjectOps(addScene, 'assistant').ok, false)
-  assert.equal(applyProjectOps(addScene, 'assistant', 'wrong').ok, false)
-  assert.equal(applyProjectOps(addScene, 'assistant', plan.hash).ok, true)
-  assert.equal(applyProjectOps(addScene, 'assistant', plan.hash).ok, false)
+  // A plain hash, a made-up proof or no token is not an approval.
+  assert.equal(applyProjectOps(addScene, 'assistant', { hash: plan.hash }).ok, false)
+  assert.equal(await redeemApproval(addScene, 'assistant', 'wrong'), null)
+  const token = await approveOps(addScene, 'assistant')
+  assert.ok(token)
+  const r = await applyOps(addScene, 'assistant', token!)
+  assert.equal(r.ok, true)
+  // Replay: the token is spent.
+  assert.equal((await applyOps(addScene, 'assistant', token!)).ok, false)
 })
 
-test('an approval is void when the project changed since the plan', () => {
+test('an approval is void when the project changed since the plan, or the parameters differ', async () => {
   load()
-  const plan = planOps(addScene, 'assistant')
+  const token = await approveOps(addScene, 'assistant')
   store.edit('x', (d) => void (d.render.photoDuration = 7))
-  assert.equal(applyProjectOps(addScene, 'assistant', plan.hash).ok, false)
+  assert.equal((await applyOps(addScene, 'assistant', token!)).ok, false)
+  const t2 = await approveOps(addScene, 'assistant')
+  const other = { ...addScene, ops: [{ ...addScene.ops[0], args: { before: 0, duration: 9, color: '#000000' } }] }
+  assert.equal((await applyOps(other, 'assistant', t2!)).ok, false)
+})
+
+test('approvals are only minted for the assistant and the index; the person and views never need one', async () => {
+  load()
+  assert.equal(await approveOps(addScene, 'user'), null)
+  assert.equal(await approveOps(addScene, 'view'), null)
+  assert.ok(await approveOps(addScene, 'index'))
+})
+
+test('main refuses a destructive batch unless the approval carries the explicit confirmation', async () => {
+  load()
+  assert.equal(applyProjectOps(addScene, 'user').ok, true)
+  const sc = store.getState().project.arrangement.scenes
+  assert.ok(sc.length > 1)
+  const rm = { v: 1, label: 'Remove scene', ops: [{ id: 'a', op: 'scene.remove', args: { id: sc[0].id } }] }
+  assert.equal(await approveOps(rm, 'assistant'), null, 'no confirm flag: refused in main')
+  assert.equal(await approveOps(rm, 'assistant', false), null)
+  // A renderer that skips the UI and calls the bridge directly gets the same answer.
+  const api = (globalThis as unknown as { window: { api: { ops: { approve: (b: unknown, c?: boolean) => Promise<string | null> } } } }).window.api.ops
+  const plan = planOps(rm, 'assistant')
+  assert.ok(plan.ok)
+  const binding = { source: 'assistant', hash: plan.hash, ids: [], generation: 0, usesProtected: false, ops: ['scene.remove'] }
+  assert.equal(await api.approve(binding), null)
+  const token = await approveOps(rm, 'assistant', true)
+  assert.ok(token)
+  assert.equal((await applyOps(rm, 'assistant', token!)).ok, true)
+  // a token minted for a safe batch cannot carry a destructive one
+  load()
+  const safeTok = await approveOps(addScene, 'assistant')
+  assert.equal((await applyOps(rm, 'assistant', safeTok!)).ok, false)
+})
+
+test('a lock (forgetting the Library) drops the Library undo journal and voids open approvals', async () => {
+  load()
+  const batch = { v: 1, label: 'Make folder', ops: [{ id: 'a', op: 'library.createFolder', args: { name: 'New' } }] }
+  assert.equal((await applyOps(batch, 'user')).ok, true)
+  assert.deepEqual(libOps.at(-1), { op: 'createFolder', name: 'New', parent: null })
+  const tok = await approveOps(batch, 'assistant')
+  lib.forgetLibrary()
+  assert.equal(await undoLibraryOps(), false)
+  assert.equal((await applyOps(batch, 'assistant', tok!)).ok, false)
+})
+
+test('undoing a created folder deletes the folder with the id main returned', async () => {
+  load()
+  const batch = { v: 1, label: 'Make folder', ops: [{ id: 'a', op: 'library.createFolder', args: { name: 'New' } }] }
+  assert.equal((await applyOps(batch, 'user')).ok, true)
+  assert.equal(await undoLibraryOps(), true)
+  assert.deepEqual(libOps.at(-1), { op: 'deleteFolder', id: 'newf' })
 })
 
 test('an ops intent from a view runs as source view, is stale-checked, and parseIntent enforces the caps', () => {

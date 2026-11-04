@@ -1,0 +1,273 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import type { AddressInfo } from 'node:net'
+import { ModelDownloadError, cleanPartFiles, downloadModelFile, modelsRoot, verifyModelFile } from '../src/main/models/download'
+import { MODELS, isAllowedModelUrl, isPinnableUrl, unpinnedFiles, validateManifest, type ModelEntry } from '../src/shared/models'
+
+const BODY = Buffer.alloc(200_000, 7)
+const SHA = createHash('sha256').update(BODY).digest('hex')
+const local = (): boolean => true // test seam: plain http on 127.0.0.1
+
+async function serve(handler: http.RequestListener): Promise<{ base: string; close: () => Promise<void> }> {
+  const srv = http.createServer(handler)
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  return { base, close: () => new Promise((r) => (srv.closeAllConnections(), srv.close(() => r()))) }
+}
+async function tmp(): Promise<{ dir: string; done: () => Promise<void> }> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-models-'))
+  return { dir, done: () => rm(dir, { recursive: true, force: true }) }
+}
+const file = (base: string, over: object = {}): { name: string; url: string; size: number; sha256: string } => ({
+  name: 'm.bin', url: `${base}/m.bin`, size: BODY.length, sha256: SHA, ...over
+})
+const code = (c: string) => (e: unknown): boolean => e instanceof ModelDownloadError && e.code === c
+
+test('downloads, verifies and installs; no .part left', async () => {
+  const s = await serve((_q, r) => (r.setHeader('content-length', BODY.length), r.end(BODY)))
+  const t = await tmp()
+  try {
+    let last = 0
+    await downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, onProgress: (d) => (last = d) })
+    assert.equal(last, BODY.length)
+    assert.deepEqual(await readdir(t.dir), ['m.bin'])
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), true)
+    await writeFile(path.join(t.dir, 'm.bin'), 'tampered')
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), false)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('wrong hash and wrong size are refused and clean up', async () => {
+  const s = await serve((_q, r) => r.end(BODY))
+  const t = await tmp()
+  try {
+    const fast = { dir: t.dir, policy: local, retryDelayMs: 0, maxAttempts: 1 }
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { sha256: '0'.repeat(64) }) }), code('hash'))
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { size: BODY.length - 1 }) }), code('size'))
+    await assert.rejects(downloadModelFile('m', { ...fast, file: file(s.base, { size: BODY.length + 1 }) }), code('size'))
+    assert.deepEqual(await readdir(t.dir), [])
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('a damaged transfer is retried with a fresh .part and then succeeds', async () => {
+  let n = 0
+  const s = await serve((_q, r) => r.end(++n < 3 ? Buffer.alloc(BODY.length, 9) : BODY)) // first two bodies are corrupted
+  const t = await tmp()
+  try {
+    const retries: number[] = []
+    await downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0, onRetry: (a, max) => retries.push(a * 10 + max) })
+    assert.equal(n, 3)
+    assert.deepEqual(retries, [13, 23])
+    assert.deepEqual(await readdir(t.dir), ['m.bin'])
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), true)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('retries are bounded: three damaged attempts fail with a network hint; policy errors are not retried', async () => {
+  let n = 0
+  const s = await serve((_q, r) => (n++, r.end(Buffer.alloc(BODY.length, 9))))
+  const t = await tmp()
+  try {
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0 }), (e: unknown) => e instanceof ModelDownloadError && e.code === 'hash' && /VPN, proxy or antivirus/.test(e.message))
+    assert.equal(n, 3)
+    assert.deepEqual(await readdir(t.dir), [])
+    n = 0
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: () => false, retryDelayMs: 0 }), code('host'))
+    assert.equal(n, 0)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('huge body without content-length stops at the expected size', async () => {
+  let sent = 0
+  const s = await serve((_q, r) => {
+    const tick = (): void => {
+      if (r.destroyed || sent > 50e6) {
+        r.end()
+        return
+      }
+      sent += 1e6
+      r.write(Buffer.alloc(1e6, 1), tick)
+    }
+    tick()
+  })
+  const t = await tmp()
+  try {
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0, maxAttempts: 1 }), code('size'))
+    assert.ok(sent < 50e6, 'server was cut off early')
+    assert.deepEqual(await readdir(t.dir), [])
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('redirect to another host is refused; redirect loops are cut', async () => {
+  const s = await serve((q, r) => {
+    r.statusCode = 302
+    r.setHeader('location', q.url === '/loop' ? '/loop' : 'http://evil.example/m.bin')
+    r.end()
+  })
+  const t = await tmp()
+  const hostOnly = (u: URL): boolean => u.hostname === '127.0.0.1'
+  try {
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: hostOnly }), code('host'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { url: `${s.base}/loop` }), policy: hostOnly }), code('redirects'))
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('cancel mid-download deletes the .part', async () => {
+  const s = await serve((_q, r) => {
+    r.write(Buffer.alloc(1000))
+    // never finishes
+  })
+  const t = await tmp()
+  try {
+    const ac = new AbortController()
+    const p = downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, signal: ac.signal, onProgress: () => ac.abort() })
+    await assert.rejects(p, code('cancelled'))
+    assert.deepEqual(await readdir(t.dir), [])
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('stale .part files are removed at start; http errors and low disk refuse', async () => {
+  const s = await serve((_q, r) => ((r.statusCode = 404), r.end()))
+  const t = await tmp()
+  try {
+    await writeFile(path.join(t.dir, 'old.bin.part'), 'x')
+    await writeFile(path.join(t.dir, 'keep.bin'), 'x')
+    await cleanPartFiles(t.dir)
+    assert.deepEqual(await readdir(t.dir), ['keep.bin'])
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local }), code('http'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, freeBytes: async () => BODY.length }), code('disk'))
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('an entry with an empty hash is refused outside a pin run; pin run returns the record', async () => {
+  const s = await serve((_q, r) => r.end(BODY))
+  const t = await tmp()
+  try {
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '' }), policy: local }), code('unpinned'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { size: 0 }), policy: local }), code('unpinned'))
+    // Pin mode with a real (non-test) policy refuses non-pinnable URLs.
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '', size: 0 }), pinMode: true, maxAttempts: 1 }), code('pin'))
+    const rec = await downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '', size: 0 }), pinMode: true, policy: local })
+    assert.equal(rec?.sha256, SHA)
+    assert.equal(rec?.size, BODY.length)
+    assert.equal((await readFile(path.join(t.dir, 'm.bin'))).length, BODY.length)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('unsafe file names and bad URLs are refused', async () => {
+  const t = await tmp()
+  try {
+    for (const name of ['../x', 'a/b', 'a\\b', '', '.hidden', 'x.part', 'a..b'])
+      await assert.rejects(downloadModelFile('m', { dir: t.dir, file: { name, url: 'https://huggingface.co/a', size: 1, sha256: SHA } }), code('bad-name'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: { name: 'a.bin', url: 'nonsense', size: 1, sha256: SHA } }), code('bad-url'))
+    await assert.rejects(downloadModelFile('m', { dir: t.dir, file: { name: 'a.bin', url: 'http://huggingface.co/a', size: 1, sha256: SHA } }), code('host'))
+  } finally {
+    await t.done()
+  }
+})
+
+test('host rules', () => {
+  const ok = (u: string, hop: number): boolean => isAllowedModelUrl(new URL(u), hop)
+  assert.ok(ok('https://huggingface.co/a/b/resolve/x', 0))
+  assert.ok(ok('https://github.com/a/b/releases/download/t/f', 0))
+  assert.ok(!ok('https://cdn-lfs.hf.co/x', 0), 'redirect hosts are not valid starting points')
+  assert.ok(ok('https://cdn-lfs.hf.co/x', 1))
+  assert.ok(ok('https://objects.githubusercontent.com/x', 2))
+  assert.ok(!ok('https://hf.co/x', 1))
+  assert.ok(!ok('https://evilhf.co/x', 1))
+  assert.ok(!ok('https://huggingface.co.evil.com/x', 0))
+  assert.ok(!ok('http://huggingface.co/x', 0))
+  assert.ok(!ok('https://user:pw@huggingface.co/x', 0))
+  assert.ok(!ok('https://huggingface.co:8443/x', 0))
+  assert.ok(!ok('https://example.com/x', 1))
+})
+
+test('pinnable URLs: commit-pinned HF and release-tag GitHub only', () => {
+  const c = 'a'.repeat(40)
+  assert.ok(isPinnableUrl(`https://huggingface.co/o/r/resolve/${c}/onnx/model.onnx`))
+  assert.ok(!isPinnableUrl('https://huggingface.co/o/r/resolve/main/model.onnx'))
+  assert.ok(!isPinnableUrl(`https://huggingface.co/o/r/resolve/${'a'.repeat(39)}/m`))
+  assert.ok(isPinnableUrl('https://github.com/o/r/releases/download/b1234/f.zip'))
+  assert.ok(!isPinnableUrl('https://github.com/o/r/releases/latest/download/f.zip'))
+  assert.ok(!isPinnableUrl('https://example.com/o/r/releases/download/t/f'))
+})
+
+test('manifest validator', () => {
+  const good: ModelEntry = {
+    id: 'clip-b32', role: 'embed', licence: 'MIT', licenceUrl: 'https://huggingface.co/o/r/blob/main/LICENSE', revision: 'a'.repeat(40),
+    files: [{ name: 'model.onnx', url: `https://huggingface.co/o/r/resolve/${'a'.repeat(40)}/model.onnx`, size: 100, sha256: SHA }]
+  }
+  assert.deepEqual(validateManifest([good]), [])
+  const bad = (m: Partial<ModelEntry> & { files?: object[] }): string[] => validateManifest([{ ...good, ...m } as ModelEntry])
+  assert.ok(bad({ id: 'Bad Id' }).length)
+  assert.ok(bad({ role: 'x' as never }).length)
+  assert.ok(bad({ files: [] }).length)
+  assert.ok(bad({ files: [{ ...good.files[0], name: '../x' }] }).length)
+  assert.ok(bad({ files: [{ ...good.files[0], url: 'https://example.com/m' }] }).length)
+  assert.ok(bad({ files: [{ ...good.files[0], sha256: 'abc' }] }).length)
+  assert.ok(bad({ files: [{ ...good.files[0], size: -1 }] }).length)
+  assert.ok(bad({ files: [good.files[0], { ...good.files[0], name: 'MODEL.onnx' }] }).length, 'duplicate names, case-insensitive')
+  assert.ok(validateManifest([good, good]).length, 'duplicate id')
+  assert.deepEqual(unpinnedFiles([{ ...good, files: [{ ...good.files[0], sha256: '' }] }]), ['clip-b32/model.onnx'])
+})
+
+test('shipped manifest is valid and fully pinned (release gate)', () => {
+  assert.deepEqual(validateManifest(MODELS), [])
+  assert.deepEqual(unpinnedFiles(MODELS), [])
+})
+
+test('runtime role: jsdelivr only for the exact package path, same host after redirects', () => {
+  const ok = (u: string, hop: number, role?: 'embed-runtime'): boolean => isAllowedModelUrl(new URL(u), hop, role)
+  const good = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs'
+  assert.ok(ok(good, 0, 'embed-runtime'))
+  assert.ok(ok('https://cdn.jsdelivr.net/anything', 1, 'embed-runtime'), 'same-host redirect hop')
+  assert.ok(!ok('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/x.mjs', 0, 'embed-runtime'), 'other version')
+  assert.ok(!ok('https://cdn.jsdelivr.net/npm/evil@1.0.0/index.js', 0, 'embed-runtime'))
+  assert.ok(!ok('https://huggingface.co/a/b/resolve/x', 0, 'embed-runtime'), 'runtime role has no other host')
+  assert.ok(!ok('https://objects.githubusercontent.com/x', 1, 'embed-runtime'), 'off-host redirect refused')
+  assert.ok(!ok('https://cdn.jsdelivr.net.evil.com/npm/onnxruntime-web@1.22.0/dist/x', 0, 'embed-runtime'))
+  assert.ok(!ok('http://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/x', 0, 'embed-runtime'))
+  assert.ok(!ok(good, 0), 'jsdelivr is refused for every other role')
+  assert.ok(!ok(good, 1))
+  assert.ok(isPinnableUrl(good, 'embed-runtime'))
+  assert.ok(!isPinnableUrl(good), 'not pinnable without the runtime role')
+  assert.ok(!isPinnableUrl('https://cdn.jsdelivr.net/npm/onnxruntime-web@latest/dist/ort.wasm.min.mjs', 'embed-runtime'))
+  assert.ok(!isPinnableUrl('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/sub/x.mjs', 'embed-runtime'))
+})
+
+test('MM_MODELS_DIR overrides the models root', () => {
+  assert.equal(modelsRoot('C:\\data\\models', {}), 'C:\\data\\models')
+  assert.equal(modelsRoot('C:\\data\\models', { MM_MODELS_DIR: 'D:\\t' }), 'D:\\t')
+})

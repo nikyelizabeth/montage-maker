@@ -18,10 +18,14 @@ interface HomeProps {
   autoOpen: boolean
   onOpen: () => void
   onAutoOpen: (on: boolean) => void
+  /** What "Add account" does here (null/'none' hides it: a guest session, or nothing to add to). */
+  addMode?: string | null
+  /** Continues to the app (after the unlock, when there is a lock) and then opens the Add account dialog. */
+  onAddAccount?: () => void
 }
 
 /** Shown at start (and from the unlock screen's "Switch user / home"): the app's title and the user tile(s). */
-export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen }: HomeProps): React.JSX.Element {
+export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount }: HomeProps): React.JSX.Element {
   return (
     <div className="lock-screen home-page">
       <div className="home-box">
@@ -43,6 +47,17 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen }: HomePr
               <span className="muted small">{hasLock ? '🔒 Locked' : 'Open'}</span>
             </button>
           </li>
+          {addMode && addMode !== 'none' && onAddAccount && (
+            <li>
+              <button className="home-tile home-add" data-tile="add-account" title="Add another account on this computer" onClick={onAddAccount}>
+                <span className="profile-avatar large home-plus" aria-hidden="true">
+                  +
+                </span>
+                <span className="home-name">Add account</span>
+                <span className="muted small">{addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'New profile'}</span>
+              </button>
+            </li>
+          )}
         </ul>
         {hasLock ? (
           <p className="muted small">Your PIN or password is asked next.</p>
@@ -143,8 +158,12 @@ export function ProfileDialog({
   onSignOut: () => void
 }): React.JSX.Element {
   const [canSignOut, setCanSignOut] = useState(false)
+  const [isGuest, setIsGuest] = useState(false)
   useEffect(() => {
-    void window.api.profile.signOutInfo().then((i) => setCanSignOut(i.available))
+    void window.api.profile.signOutInfo().then((i) => {
+      setCanSignOut(i.available)
+      setIsGuest(i.guest)
+    })
   }, [])
   const [name, setName] = useState(profile.displayName ?? '')
   const [autoOpen, setAutoOpen] = useState(profile.autoOpen)
@@ -154,6 +173,25 @@ export function ProfileDialog({
   const [showManager, setShowManager] = useState(false)
   const problem = displayNameProblem(name)
   if (showManager) return <ProfileManagerDialog onClose={() => setShowManager(false)} />
+  if (isGuest) {
+    // A guest cannot change profile settings or reach other profiles; it can only end the session.
+    return (
+      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+          <h2 id="profile-title">Guest</h2>
+          <p>You are using a guest session. Nothing in it is kept: signing out or closing Montage Maker deletes it.</p>
+          <div className="modal-actions">
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" className="primary" onClick={onSignOut}>
+              Sign out…
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <form

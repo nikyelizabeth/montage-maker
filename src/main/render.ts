@@ -24,6 +24,7 @@ import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
+import { kindFromFrames, stillImageInput } from '../shared/stillGif'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { renderDirs } from './privateRender'
@@ -42,7 +43,7 @@ import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/monta
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
 import { sceneGraph } from './sceneGraph'
-import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgPiece, type BgPlan } from './bgSegments'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, stackLayers, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { HdrSettings } from '../shared/color'
 import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
@@ -353,7 +354,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
         .toBuffer()
       input = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0']
     } else if (item.kind === 'image') {
-      input = ['-framerate', String(F), '-i', item.path]
+      input = stillImageInput(item.path, F)
     } else if (item.kind === 'gif') {
       input = [...seek, '-ignore_loop', '0', '-t', sec(playSeconds), '-i', item.path]
     } else {
@@ -392,8 +393,8 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const m = p.media
   try {
-    const pipeImage = !p.join && m?.kind === 'image' && needsImagePipe(m.path, m.orientation)
-    const overlays = !p.join && p.item.overlays.length ? await layersPlan(bgOverlayLayers(p, W, H, F), [], project, path.dirname(p.file), signal) : null
+    const pipeImage = !p.join && !p.comp && m?.kind === 'image' && needsImagePipe(m.path, m.orientation)
+    const overlays = !p.join && !p.comp && p.item.overlays.length ? await layersPlan(bgOverlayLayers(p, W, H, F), [], project, path.dirname(p.file), signal) : null
     const job = bgPieceJob(p, W, H, F, { pipeImage, overlays, hdr: hdrOf(s) })
     let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
     if (job.pipe && m) {
@@ -418,7 +419,7 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
     await rm(part, { force: true }).catch(() => {})
     if (signal.aborted) throw new Error('cancelled')
     const name = m ? path.basename(m.path) : 'a colour'
-    const what = p.join ? "Couldn't make a background transition" : enc.kind === 'x264' ? `Couldn't prepare the background ${name}` : `Couldn't prepare the background ${name} with ${encoderLabel(enc)}`
+    const what = p.comp ? "Couldn't lay the background layers over each other" : p.join ? "Couldn't make a background transition" : enc.kind === 'x264' ? `Couldn't prepare the background ${name}` : `Couldn't prepare the background ${name} with ${encoderLabel(enc)}`
     throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message, background: true })
   }
 }
@@ -900,7 +901,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   // Background segments: pieces neither cached nor made by an earlier output (handles of new transitions included).
   const bgPlans = new Map<string, BgPlan>()
   for (const sc of scenes) if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
-  const backgrounds = { segments: 0, fresh: 0, mpf: 0, srcMpf: 0, stills: 0, filterMpf: 0, joinMpf: 0, presetMpf: 0, padMpf: 0 }
+  const backgrounds = { segments: 0, fresh: 0, mpf: 0, srcMpf: 0, stills: 0, filterMpf: 0, joinMpf: 0, presetMpf: 0, padMpf: 0, stackMpf: 0 }
   for (const pl of bgPlans.values()) backgrounds.segments += pl.pieces.length
   backgrounds.padMpf = padMpf
   const bgFresh = bgPiecesToMake([...bgPlans.values()].filter((pl) => !have(pl.file)), (p) => have(p.file))
@@ -909,6 +910,11 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     const out = (W * H * p.count) / 1e6
     backgrounds.fresh++
     backgrounds.mpf += out
+    if (p.comp) {
+      // Each stacked layer is one more full-size picture read and blended.
+      backgrounds.stackMpf += out * p.comp.layers.length
+      continue
+    }
     if (p.join) {
       backgrounds.joinMpf += out
       continue
@@ -1328,7 +1334,7 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
     const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
     work += ((laneSeconds * pixelsPerSecond * 0.12) / 8 / Math.max(1, scene.panels.length)) * 2
     // A media background: one full-size segment of the scene (twice when joined from pieces).
-    if (scene.bg?.length && !singleColorBackground(scene)) work += ((scene.duration * pixelsPerSecond * 0.12) / 8) * (scene.bg.length > 1 ? 2 : 1)
+    if (scene.bg?.length && !singleColorBackground(scene)) work += ((scene.duration * pixelsPerSecond * 0.12) / 8) * (scene.bg.length > 1 ? 2 : 1) * (scene.bgLayers?.length ?? 1)
   }
   // Scene composites are kept in the cache too.
   if (arrangement.scenes.length > 1) work += output
@@ -1509,8 +1515,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           signal
         )
       // Handles before the transitions mixed from them.
-      await encodeAll(bgTodo.filter((p) => !p.join))
+      await encodeAll(bgTodo.filter((p) => !p.join && !p.comp))
       await encodeAll(bgTodo.filter((p) => p.join))
+      // Stacked layers: each layer's pieces are joined into its file, then laid over each other.
+      const stacks = bgTodo.filter((p) => p.comp)
+      if (stacks.length) {
+        for (const pl of stackLayers(stacks.map((p) => ({ key: p.key, file: p.file, frames: p.count, pieces: [p] })))) await joinBackground(pl)
+        await encodeAll(stacks)
+      }
     }
     const padded = new Set(todo.filter((g) => g.pad).map((g) => g.pad!.file))
     for (const sc of scenes) if (sc.bg && padded.has(sc.bg.file)) await joinBackground(sc.bg)
@@ -1561,8 +1573,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     const plans: BgPlan[] = []
     for (const sc of scenes) if (sc.bg && !(await cachedFile(sc.bg.file)) && !plans.some((p) => p.key === sc.bg!.key)) plans.push(sc.bg)
     const ready = new Set<string>()
-    for (const pl of plans)
-      for (const p of pl.pieces) for (const x of p.join ? [p, p.join.a, p.join.b] : [p]) if (!ready.has(x.key) && (await cachedFile(x.file))) ready.add(x.key)
+    const look = async (pl: BgPlan): Promise<void> => {
+      for (const p of pl.pieces) {
+        for (const x of p.join ? [p, p.join.a, p.join.b] : [p]) if (!ready.has(x.key) && (await cachedFile(x.file))) ready.add(x.key)
+        // Stacked layers: their pieces are needed while the composite isn't cached.
+        if (p.comp && !ready.has(p.key)) for (const l of p.comp.layers) await look(l.plan)
+      }
+    }
+    for (const pl of plans) await look(pl)
     return bgPiecesToMake(plans, (p) => ready.has(p.key))
   }
 
@@ -2067,8 +2085,9 @@ export async function checkInputs(
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          const k = kind ?? 'video'
+          const k = kindFromFrames(kind ?? 'video', m.frames)
           await putMeta(p, {
+            ...(m.frames ? { frames: m.frames } : {}),
             size,
             mtime,
             kind: k,

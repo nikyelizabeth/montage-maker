@@ -1,6 +1,6 @@
 import { CUT, type FilterName, type RenderSettings, type Transition } from '../types'
 import type { DynamicLook } from './filters'
-import { backgroundTimeline, type BackgroundRule, type BgSubCategory } from './background'
+import { backgroundStacks, type BackgroundRule, type BgSubCategory } from './background'
 import { hashString } from './ids'
 import type { Arrangement, ClipInstance, OverlayLook, Scene, ScenePanel } from './model'
 
@@ -466,13 +466,13 @@ export function resolveEffects(
       transition = resolveTransition(picker, chain, 'sceneTransition', scene.id, 'scenes')
     }
     const frameLook = resolveFrameLook(picker, fx.frame, scene)
-    const { frameLook: _f, bg: _b, ...rest } = scene
+    const { frameLook: _f, bg: _b, bgLayers: _bl, ...rest } = scene
     return { ...rest, panels, transition, ...(frameLook.length ? { frameLook } : {}) }
   })
   // Backgrounds walk the whole montage after the clips (clip units need their resolved transitions).
-  const bg = backgroundTimeline(picker, scenes, fx.background, fps)
+  const bg = backgroundStacks(picker, scenes, fx.background, fps)
   // Scenes on the base colour carry no items; inserted scenes always say what they show (their own rule may be off).
-  const withBg = scenes.map((scene, i): Scene => (bg[i].length || scene.card ? { ...scene, bg: bg[i] } : scene))
+  const withBg = scenes.map((scene, i): Scene => (bg[i].items.length || scene.card ? { ...scene, bg: bg[i].items, ...(bg[i].layers ? { bgLayers: bg[i].layers } : {}) } : scene))
   return { arrangement: { ...a, scenes: withBg }, made: picker.made, stale: [...picker.stale] }
 }
 
@@ -602,7 +602,8 @@ const rulePicks = (r: { pick: string; every?: number; chance?: number } | undefi
 const picks = (s: Scoped<FilterRule | TransitionRule | OverlayRule> | undefined): boolean => rulePicks(s?.mode === 'override' ? s.value : undefined)
 const bgPicks = (s: Scoped<BackgroundRule> | undefined): boolean => {
   const r = s?.mode === 'override' ? s.value : undefined
-  return !!r && (rulePicks(r) || rulePicks(r.filter) || rulePicks(r.transition) || rulePicks(r.overlay))
+  const one = (x: BackgroundRule): boolean => rulePicks(x) || rulePicks(x.filter) || rulePicks(x.transition) || rulePicks(x.overlay)
+  return !!r && (one(r) || (Array.isArray(r.layers) && r.layers.some((l) => !!l && one(l))))
 }
 const scopePicks = (e: EffectScopes | undefined): boolean =>
   !!e && (picks(e.filter) || picks(e.transition) || picks(e.sceneTransition) || picks(e.frame) || picks(e.overlay) || bgPicks(e.background))

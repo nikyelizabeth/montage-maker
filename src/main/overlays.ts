@@ -57,7 +57,15 @@ export async function probeOverlayFiles(paths: string[]): Promise<{ items: Media
         items.push({ ...base, kind, naturalDuration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, alpha })
       } else {
         const p = await probeMedia(file)
-        if (!p.hasVideo || !p.duration) throw new Error('no picture')
+        if (!p.hasVideo) throw new Error('no picture')
+        if (kind === 'gif' && p.frames === 1) {
+          // A one-frame GIF is a still: kept as a picture, with its transparency.
+          const m = await imageMeta(file)
+          const alpha = m.hasAlpha && !(await sharp(await sharpInput(file), { failOn: 'none' }).stats()).isOpaque
+          items.push({ ...base, kind: 'image', naturalDuration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, alpha })
+          continue
+        }
+        if (!p.duration) throw new Error('no picture')
         let alpha = p.alpha
         // GIFs always decode with an alpha channel; only some use it.
         if (kind === 'gif') alpha = !(await sharp(await sharpInput(file), { failOn: 'none', animated: true, limitInputPixels: false }).stats()).isOpaque

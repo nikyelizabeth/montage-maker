@@ -17,7 +17,7 @@ function project(media: MediaItem[]): Project {
   return { version: 4, ...r, arrangement: { ...a, edited: true } } as Project
 }
 
-const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false }
+const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false, folderProtected: () => false, collection: () => null }
 const op = (keep: string, remove: string[]): Batch => ({ v: 1, label: 't', ops: [{ id: 'o1', op: 'media.mergeDuplicates', args: { keep, remove } }] })
 const timeline = (p: Project): string => JSON.stringify(p.arrangement.scenes.map((s) => ({ id: s.id, start: s.start, d: s.duration, p: s.panels.map((x) => x.clips.map((c) => [c.id, c.start, c.duration])) })))
 const sources = (p: Project): string[] => p.arrangement.scenes.flatMap((s) => s.panels.flatMap((x) => x.clips.map((c) => c.sourceId ?? '')))

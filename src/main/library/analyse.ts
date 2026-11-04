@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { ANALYSIS_SECONDS, SILENCE_DB, SILENCE_MIN, buildAnalysis, type MediaAnalysis } from '../../shared/mediaIndex'
+import { ANALYSIS_SECONDS, QUALITY_FRAMES, QUALITY_H, QUALITY_W, SILENCE_DB, SILENCE_MIN, buildAnalysis, type MediaAnalysis } from '../../shared/mediaIndex'
 import type { Asset } from '../../shared/library'
 import { FFMPEG } from '../ffmpeg'
 import { localArgs } from '../protectedPaths'
@@ -23,6 +23,15 @@ export function analysisArgs(file: string, kind: Asset['kind'], hasAudio: boolea
   // Shot changes on a downscaled copy, brightness from small grey samples (two a minute), sound in the same pass.
   const graph = "[0:v:0]split=2[a][b];[a]scale=320:-2,select='gt(scene,0.35)',showinfo[s];[b]fps=0.5,scale=16:16,format=gray[g]"
   return [...base, '-filter_complex', graph, '-map', '[s]', '-fps_mode:v', 'passthrough', '-f', 'null', '-', '-map', '[g]', '-f', 'rawvideo', 'pipe:1', ...(hasAudio && kind === 'video' ? sound : [])]
+}
+
+/** FFmpeg arguments for the quality pass: up to QUALITY_FRAMES evenly spaced grey frames of QUALITY_W x QUALITY_H (exported for tests). */
+export function qualityArgs(file: string, kind: Asset['kind'], duration: number): string[] {
+  const size = `scale=${QUALITY_W}:${QUALITY_H}:flags=area,format=gray`
+  if (kind === 'image' || !(duration > 0)) return ['-nostdin', '-hide_banner', '-loglevel', 'error', '-i', file, '-frames:v', '1', '-vf', size, '-f', 'rawvideo', 'pipe:1']
+  const span = Math.min(duration, ANALYSIS_SECONDS)
+  const n = span >= 12 ? QUALITY_FRAMES : 3
+  return ['-nostdin', '-hide_banner', '-loglevel', 'error', '-t', String(ANALYSIS_SECONDS), '-i', file, '-an', '-vf', `fps=${n}/${span.toFixed(3)},${size}`, '-frames:v', String(n), '-f', 'rawvideo', 'pipe:1']
 }
 
 function run(args: string[], signal: AbortSignal): Promise<{ log: string; grey: Uint8Array }> {
@@ -54,12 +63,24 @@ function run(args: string[], signal: AbortSignal): Promise<{ log: string; grey: 
 }
 
 /** Everything from the scene filter's lines and the closing sound summary share one log; the parsers pick their own lines. */
-export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' | 'hasAudio'>, base: Pick<MediaAnalysis, 'source' | 'version'>, signal: AbortSignal): Promise<MediaAnalysis> {
+export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' | 'hasAudio'> & Partial<Pick<Asset, 'width' | 'height'>>, base: Pick<MediaAnalysis, 'source' | 'version'>, signal: AbortSignal): Promise<MediaAnalysis> {
   const duration = a.duration ?? 0
   const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
   const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both)
   try {
-    const { log, grey } = await scheduler.run({ lane: 'probe', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
+    const { log, grey } = await scheduler.run({ lane: 'index', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
+    // Quality pass (blur, exposure, hashes). Its failure only leaves those fields out; a cancel still stops everything.
+    let frames: Uint8Array | undefined
+    if (a.kind !== 'audio') {
+      const q = await localArgs(qualityArgs(file, a.kind, duration), both)
+      try {
+        frames = (await scheduler.run({ lane: 'index', priority: 'background', threads: 1, memMB: 100 }, () => run(q.args, both), both)).grey
+      } catch (err) {
+        if (both.aborted) throw err
+      } finally {
+        q.release()
+      }
+    }
     const sound = a.kind === 'audio' || (a.kind === 'video' && !!a.hasAudio)
     return buildAnalysis(
       {
@@ -68,6 +89,9 @@ export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' |
         ...(a.kind === 'video' || a.kind === 'gif' ? { scenes: log } : {}),
         ...(sound ? { silence: log, loudness: log } : {}),
         grey,
+        ...(frames ? { frames } : {}),
+        ...(a.width ? { width: a.width } : {}),
+        ...(a.height ? { height: a.height } : {}),
         partial: duration > ANALYSIS_SECONDS
       },
       base

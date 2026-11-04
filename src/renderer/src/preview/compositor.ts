@@ -1,5 +1,5 @@
 import type { FilterStep } from '../../../shared/montage/effects'
-import type { BlendMode } from '../../../shared/montage/model'
+import { COMPOSITE } from '../../../shared/montage/blendOps'
 import { strengthOf } from '../../../shared/montage/filters'
 import type { PxRect } from '../../../shared/montage/layouts'
 import { shownAlpha } from '../../../shared/montage/panelOpacity'
@@ -26,8 +26,7 @@ const CSS_FILTERS: Record<FilterName, (s: number) => string> = {
   chromatic: () => ''
 }
 
-/** Canvas composite operations matching the export's blends ('lighter' adds light weighted by alpha). */
-export const COMPOSITE: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', screen: 'screen', multiply: 'multiply', add: 'lighter', overlay: 'overlay' }
+export { COMPOSITE }
 
 export const cssFilter =(steps: FilterStep[]): string =>
   steps

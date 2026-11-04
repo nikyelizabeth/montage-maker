@@ -110,7 +110,9 @@ test('setup can turn tooltips off or change their delay, and offers the Tutorial
 
 test('the Tutorial has every topic the spec lists, with valid links and tours, and search finds them', () => {
   const ids = HELP_TOPICS.map((t) => t.id)
-  assert.equal(new Set(ids).size, 17)
+  assert.equal(new Set(ids).size, 19)
+  assert.equal(searchHelp('new chat rename delete chats')[0]?.id, 'assistant')
+  assert.equal(searchHelp('search by meaning')[0]?.id, 'media-search')
   assert.equal(searchHelp('background video')[0]?.id, 'backgrounds')
   assert.equal(searchHelp('outro')[0]?.id, 'scenes')
   const tours = new Set(TOURS.map((t) => t.id))

@@ -20,7 +20,15 @@ import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } fr
 import { useFraming } from './Framing'
 import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
 import { openPanelMonitor } from '../store/monitors'
+import { rawRects } from '../../../shared/montage/layoutEdit'
+import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
+import { addPanelToScene } from '../store/panelStructure'
+import { AddPanelButton } from './AddPanelButton'
+import { usePanelMenu } from './PanelMenu'
+import { usePanelUiRequest } from '../store/panelMenu'
 import { useLayoutEdit } from './LayoutEdit'
+import { usePanelDirect } from './PanelDirect'
+import { showDirectHandles } from '../../../shared/montage/panelDirect'
 import { PanelVisibility } from './PanelVisibility'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -56,6 +64,12 @@ export interface PanelActions {
   mediaProblem?: (m: MediaItem) => string | null
   /** Leaves focus mode before opening a settings section. */
   onLeaveFocus?: () => void
+  /** Turns on "Draw panel" (drag a rectangle on the picture) and whether it is on. */
+  onDrawPanel?: () => void
+  /** Playback is running (the panel handles hide). */
+  playing?: boolean
+  /** "Draw panel" is on (the panel handles hide). */
+  drawing?: boolean
 }
 
 const SAME_SPOT = 0.006
@@ -236,6 +250,82 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     choose({ frame: F, fx: (rect.x + rect.w / 2) / W, fy: (rect.y + rect.h / 2) / H, picks, at: 0, hits: [hit] }, 0)
   }
 
+  // A panel just added to a scene (button or drawing): its card opens once the project has it, so media can be chosen or dropped.
+  const pendingOpen = useRef<{ scene: string; index: number } | null>(null)
+  const [openTick, setOpenTick] = useState(0)
+  const [drawNote, setDrawNote] = useState<string | null>(null)
+  /** The right-click menu of a panel (also reachable with Shift+F10 / the menu key). */
+  const panelMenu = usePanelMenu(true)
+  const pendingReplace = useRef(false)
+  const openNew = (r: { scene: string; index: number }, replace = false): void => {
+    pendingOpen.current = { scene: r.scene, index: r.index }
+    pendingReplace.current = replace
+    setOpenTick((t) => t + 1)
+  }
+  useEffect(() => {
+    const w = pendingOpen.current
+    if (!w) return
+    const a = effectiveArrangement(p)
+    const si = a.scenes.findIndex((s) => s.id === w.scene)
+    const cell = si < 0 ? -1 : a.scenes[si].panels.findIndex((q) => q.index === w.index)
+    if (cell < 0) return
+    pendingOpen.current = null
+    openCell(si, cell)
+    if (pendingReplace.current) setReplacing(true)
+    pendingReplace.current = false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p, openTick])
+  // Asks from the panel menu (Preview or Timeline): show the panel's card, with the media list open or not, or add files.
+  const uiReq = usePanelUiRequest()
+  const seenUi = useRef(uiReq?.n ?? 0)
+  useEffect(() => {
+    if (!uiReq || uiReq.n === seenUi.current) return
+    seenUi.current = uiReq.n
+    if (uiReq.kind === 'addFiles') actions.onAddToPanel?.(uiReq.index)
+    else if (uiReq.kind === 'replace' || uiReq.kind === 'card') openNew({ scene: uiReq.scene, index: uiReq.index }, uiReq.kind === 'replace')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uiReq])
+  /** A right-click (or the menu key) on the picture at (fx, fy), 0..1: selects the panel there and opens its menu. */
+  const onContext = (fx: number, fy: number, at: { x: number; y: number }): void => {
+    const a = effectiveArrangement(p)
+    let hit: PanelHit | undefined
+    if (fx < 0) {
+      // The menu key: the selected panel (else the first one at the playhead).
+      const cur = currentCell() ?? (scenesAt(a, fps, F)[0] ? { sceneIndex: scenesAt(a, fps, F)[0].index, cell: 0 } : null)
+      const sc = cur && a.scenes[cur.sceneIndex]
+      const rect = sc && panelRects(sc.layout, W, H, gutter)[cur.cell]
+      if (!cur || !sc || !rect) return
+      hit = hitPanels(a, fps, W, H, gutter, F, rect.x + rect.w / 2, rect.y + rect.h / 2)[0]
+    } else hit = hitPanels(a, fps, W, H, gutter, F, fx * W, fy * H)[0]
+    if (!hit) return
+    openCell(hit.sceneIndex, hit.cell)
+    const clip = hit.clips[Math.max(0, hit.active)]
+    panelMenu.open(at, { sceneId: hit.scene.id, panelId: hit.panel.id, clipKey: clip?.key ?? null, beforeGo: actions.onLeaveFocus })
+  }
+
+  /** The scene under the playhead (the engine's clock while playing), or undefined. */
+  const sceneNow = (): Project['arrangement']['scenes'][number] | undefined => {
+    const eng = activePreview()
+    const f = eng ? Math.floor(eng.now() * fps + 1e-6) : F
+    const at = scenesAt(p.arrangement, fps, f)[0]
+    return at ? p.arrangement.scenes[at.index] : undefined
+  }
+  /** The panels of the scene at the playhead (output pixels, no gap): what a drawn panel snaps to. */
+  const drawRects = (): PxRect[] => {
+    const s = sceneNow()
+    return s ? rawRects(s.layout, W, H).slice(0, s.panels.length) : []
+  }
+  /** A panel drawn on the picture: added to the scene at the playhead (one undo step), then selected with its card open. Returns a line to show, or null. */
+  const drawDone = (rect: PxRect): string | null => {
+    const s = sceneNow()
+    if (!s) return 'There is no scene at the playhead.'
+    const r = addPanelToScene(s.id, rect)
+    if (!r.ok) return r.message
+    setCard(null)
+    openNew(r)
+    return `${r.message} ${rect.w.toLocaleString()} × ${rect.h.toLocaleString()}.`
+  }
+
   const onKey = (e: React.KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft']
@@ -265,6 +355,19 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     !!pick &&
     card.hits.every((h) => p.arrangement.scenes.some((s) => s.id === h.scene.id)) &&
     (pick.kind === 'cover' ? layerSel === pick.cover.id : pick.clip < 0 ? !sel.keys.size : sel.keys.has(pick.hit.clips[pick.clip]?.key ?? ''))
+
+  // The selected panel gets its resize handles right away (paused, no other mode on).
+  const selPanel = cardLive && pick!.kind === 'clip' ? { sceneId: pick!.hit.scene.id, cell: pick!.hit.cell } : null
+  const direct = usePanelDirect(
+    p,
+    selPanel,
+    showDirectHandles({
+      pick: selPanel ? 'clip' : cardLive ? 'cover' : null,
+      playing: !!actions.playing,
+      busy: !!actions.drawing || framing.active || layoutEdit.active,
+      sceneShowing: !!selPanel && scenesAt(p.arrangement, fps, F).some((s) => p.arrangement.scenes[s.index]?.id === selPanel.sceneId)
+    })
+  )
 
   /**
    * The items a drag carries, as project items: Library items become new project items (or the
@@ -385,6 +488,13 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         </div>
       )}
       {layoutEdit.view}
+      {direct.view}
+      {panelMenu.view}
+      {drawNote && (
+        <div className="preview-badge" role="status" onPointerDown={() => setDrawNote(null)}>
+          {drawNote}
+        </div>
+      )}
       {layoutEdit.note && !layoutEdit.active && (
         <div className="preview-badge" role="status" onPointerDown={() => layoutEdit.clearNote()}>
           {layoutEdit.note}
@@ -507,6 +617,19 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
                 }}
               >
                 Add files to panel {panelNo}…
+              </button>
+            )}
+            <AddPanelButton scene={hit.scene.id} compact onAdded={openNew} />
+            {actions.onDrawPanel && (
+              <button
+                disabled={!!previewAddRefusal(p, hit.scene.id)}
+                title={previewAddRefusal(p, hit.scene.id) ?? 'Drag a rectangle on the picture to make a new panel there, in this scene only (Esc leaves)'}
+                onClick={() => {
+                  setCard(null)
+                  actions.onDrawPanel?.()
+                }}
+              >
+                Draw panel
               </button>
             )}
             <button title="The layout of this scene: how many panels and where they sit, spacing and framing." onClick={() => go('layout')}>
@@ -650,5 +773,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onDoublePoint, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active }
+  return { onPoint, onDoublePoint, onContext, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active, direct: { bodyAt: direct.bodyAt, bodyDown: direct.bodyDown }, sceneNow, openNew, drawRects, drawDone, setDrawNote }
 }

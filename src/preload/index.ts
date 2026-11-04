@@ -1,13 +1,18 @@
 import type { BackgroundState } from '../shared/background'
+import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
+import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
+import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
+import type { AccountSettings, AddAccountMode } from '../shared/accounts'
 import type { Intent, IntentResult } from '../shared/intents'
 import type { ReplicaMessage } from '../shared/replica'
 import type { UiIntent, UiMessage } from '../shared/uiSync'
 import type { BrowserSnapshot } from '../shared/browser'
+import type { BrowserMenuEvent } from '../shared/browserMenu'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type {
   AppSettings,
@@ -42,6 +47,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
+import type { SmartCollection } from '../shared/smart'
 import type {
   AutoLock,
   CollectResult,
@@ -60,7 +66,7 @@ import type {
   TransferResult
 } from '../shared/library'
 import type { ConvertSettings } from '../shared/convert'
-import type { InstallResult, UpdatesView } from '../shared/updates'
+import type { InstallResult, UpdateSettings, UpdatesView, WhatsNew } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
 import type { Loudness } from '../shared/montage/audio'
 import type { DeletePlan, DeleteResult } from '../shared/jobCleanup'
@@ -124,6 +130,7 @@ const api = {
   embedCover: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<void> => ipcRenderer.invoke('cover:embed', file, image, sourceProtected),
   saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   findMissing: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findMissing', paths),
+  findStillGifs: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findStillGifs', paths),
   relink: (items: { id: string; path: string; size?: number }[]): Promise<RelinkMatch[] | null> =>
     ipcRenderer.invoke('media:relink', items),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
@@ -191,11 +198,16 @@ const api = {
   updates: {
     get: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:get'),
     check: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:check'),
-    setAuto: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setAuto', on),
+    setSettings: (patch: Partial<UpdateSettings>): Promise<UpdatesView> => ipcRenderer.invoke('updates:setSettings', patch),
+    snooze: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:snooze'),
+    whatsNew: (): Promise<WhatsNew | null> => ipcRenderer.invoke('updates:whatsNew'),
     download: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:download'),
     cancelDownload: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:cancelDownload'),
     setInstallOnQuit: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setInstallOnQuit', on),
-    install: (unsavedWork: boolean): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork),
+    install: (unsavedWork: boolean, confirmOthers = false): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork, confirmOthers),
+    installWhenClosed: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:installWhenClosed', on),
+    reportUnsaved: (unsaved: boolean): Promise<void> => ipcRenderer.invoke('updates:reportUnsaved', unsaved),
+    verifySaved: (file: string, media: number, audio: number): Promise<boolean> => ipcRenderer.invoke('updates:verifySaved', file, media, audio),
     openReleases: (): Promise<void> => ipcRenderer.invoke('updates:openReleases'),
     onChanged: (cb: (v: UpdatesView) => void): (() => void) => listen('updates:changed', cb)
   },
@@ -283,17 +295,62 @@ const api = {
     onBenchmarkProgress: (cb: (p: BenchProgress) => void): (() => void) => listen('bench:progress', cb)
   },
 
+  /** Assistant (one assistant, many chats). The renderer sends the question and its own project digest; main talks to the model. */
+  assistant: {
+    status: (): Promise<AssistantStatus> => ipcRenderer.invoke('assistant:status'),
+    /** The answer plus an optional batch, to be dry-run by the editor. `chatId` selects the earlier turns main sends along. `repair` sends codes of what failed. */
+    suggest: (chatId: string | null, question: string, digest?: string): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:suggest', chatId, question, digest),
+    repair: (findings: unknown): Promise<AssistantSuggestResult> => ipcRenderer.invoke('assistant:repair', findings),
+    /** Guided creation: the model's style JSON for a request (sanitized in main); the window builds the plan. */
+    guidedStyle: (request: string): Promise<AssistantGuidedResult> => ipcRenderer.invoke('assistant:guidedStyle', request),
+    /** Loudness numbers (LUFS, peak) of Library items for the pre-export check; open areas only. */
+    loudness: (ids: string[]): Promise<Record<string, { lufs: number | null; peak: number | null; silent?: boolean }>> => ipcRenderer.invoke('library:loudness', ids),
+    finish: (): Promise<void> => ipcRenderer.invoke('assistant:finish'),
+    cancel: (): Promise<void> => ipcRenderer.invoke('assistant:cancel'),
+    clear: (): Promise<void> => ipcRenderer.invoke('assistant:clear')
+  },
+  /** Assistant chats of this profile (stored in main, encrypted when encryption is on). */
+  chats: {
+    list: (query?: string): Promise<ChatSummary[]> => ipcRenderer.invoke('chats:list', query),
+    create: (project?: ChatProject): Promise<string | null> => ipcRenderer.invoke('chats:create', project),
+    open: (id: string): Promise<OpenChat | null> => ipcRenderer.invoke('chats:open', id),
+    rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('chats:rename', id, title),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('chats:remove', id),
+    append: (id: string, ex: ChatExchange): Promise<{ user: number; assistant: number } | null> => ipcRenderer.invoke('chats:append', id, ex),
+    setChange: (id: string, msgId: number, status: ChangeStatus): Promise<void> => ipcRenderer.invoke('chats:setChange', id, msgId, status)
+  },
+  /** Optional online assistant (L7). Every `ask` opens a confirmation in the main process showing the exact text; the key is write-only. */
+  cloud: {
+    status: (): Promise<CloudStatus> => ipcRenderer.invoke('cloud:status'),
+    setEnabled: (on: boolean): Promise<boolean> => ipcRenderer.invoke('cloud:setEnabled', on),
+    saveKey: (config: CloudConfig, key: string): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('cloud:saveKey', config, key),
+    removeKey: (): Promise<void> => ipcRenderer.invoke('cloud:removeKey'),
+    ask: (question: string, digest?: string): Promise<CloudAskResult> => ipcRenderer.invoke('cloud:ask', question, digest)
+  },
+  /** Downloadable models (AI plan 2.3). Downloading and removing need the owner/administrator capability, checked in main. */
+  models: {
+    status: (): Promise<ModelsStatus> => ipcRenderer.invoke('models:status'),
+    download: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:download', id),
+    cancel: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:cancel', id),
+    remove: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:remove', id),
+    onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb)
+  },
+
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
     set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
     setup: (): Promise<{ ok: true; id: string; backupDir: string } | { ok: false; error: string }> => ipcRenderer.invoke('profile:setup'),
-    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected' }> => ipcRenderer.invoke('profile:signOutInfo'),
+    signOutInfo: (): Promise<{ available: boolean; work: 'none' | 'unprotected' | 'protected'; guest: boolean }> => ipcRenderer.invoke('profile:signOutInfo'),
+    takeIntent: (): Promise<'add-account' | null> => ipcRenderer.invoke('profile:takeIntent'),
     signOut: (choice: 'keep' | 'pause', acknowledged: boolean): Promise<{ ok: true; lingering: boolean } | { ok: false; error: string }> =>
       ipcRenderer.invoke('profile:signOut', choice, acknowledged)
   },
 
   profiles: {
-    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean }> => ipcRenderer.invoke('profiles:list'),
+    list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
+    accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
+    selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
       ipcRenderer.invoke('profiles:create', input, auth),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
@@ -361,9 +418,27 @@ const api = {
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
-    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setIndexing', on),
-    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:analyseNow', ids),
-    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:clearAnalysis'),
+    setIndexing: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetEnabled', on),
+    /** Analyse protected items too (into their own encrypted index, while unlocked). */
+    setIndexProtected: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetProtected', on),
+    setSmart: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetSmart', on),
+    indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
+    analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
+    clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
+    /** Item ids ranked by meaning for the search words (empty when search by meaning is not available). */
+    similar: (text: string): Promise<string[]> => ipcRenderer.invoke('library:similar', text),
+    /** Folder and title suggestions for the open areas (computed now, never stored). */
+    suggestList: (): Promise<{ folders: { folderId: string; folderName: string; ids: string[] }[]; titles: { id: string; title: string }[] }> => ipcRenderer.invoke('library:suggestList'),
+    /** Applies the accepted rows (checked again in the main process); one undo step. */
+    suggestAccept: (req: { moves: { folderId: string; ids: string[] }[]; titles: { id: string; title: string }[] }): Promise<{ moved: number; titled: number; error?: string }> => ipcRenderer.invoke('library:suggestAccept', req),
+    suggestUndo: (): Promise<{ restored: number; error?: string }> => ipcRenderer.invoke('library:suggestUndo'),
+    sortNewGet: (): Promise<boolean> => ipcRenderer.invoke('library:sortNewGet'),
+    sortNewSet: (on: boolean): Promise<boolean> => ipcRenderer.invoke('library:sortNewSet', on),
+    onSorted: (cb: (count: number) => void): (() => void) => listen('library:sorted', cb),
+    smartSave: (def: { id?: string; name: string; text?: string; tags?: string[]; quality?: string }): Promise<{ list: SmartCollection[]; error?: string }> => ipcRenderer.invoke('library:smartSave', def),
+    smartDelete: (id: string): Promise<SmartCollection[]> => ipcRenderer.invoke('library:smartDelete', id),
+    smartMembers: (id: string): Promise<string[]> => ipcRenderer.invoke('library:smartMembers', id),
+    smartStarters: (): Promise<Omit<SmartCollection, 'id' | 'createdAt'>[]> => ipcRenderer.invoke('library:smartStarters'),
     prioritize: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prioritize', ids),
     setPlaying: (on: boolean): Promise<void> => ipcRenderer.invoke('library:playing', on),
     /** Exact duplicates among accessible items; `scope` limits results to groups touching those ids. */
@@ -429,7 +504,8 @@ const api = {
     get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
     do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
     bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
-    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb)
+    onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb),
+    onMenu: (cb: (e: BrowserMenuEvent) => void): (() => void) => listen('browser:menu', cb)
   },
 
   /** Pop-out workspace windows (D3.4). Editor only: a pop-out is closed (docked) with its own window. */
@@ -458,7 +534,12 @@ const api = {
   /** Operation layer audit trail (editor only; content-free entries). */
   ops: {
     audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),
-    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList')
+    auditList: (): Promise<unknown[]> => ipcRenderer.invoke('ops:auditList'),
+    /** Main's decision on whether the assistant may use protected items (profile setting `ai.allowProtected`). */
+    policy: (): Promise<{ allowProtected: boolean }> => ipcRenderer.invoke('ops:policy'),
+    /** Single-use approval token for exactly one plan (null: refused). Redeemed once by `redeem`. */
+    approve: (binding: unknown, confirmed?: boolean): Promise<string | null> => ipcRenderer.invoke('ops:approve', binding, confirmed === true),
+    redeem: (token: string, binding: unknown): Promise<boolean> => ipcRenderer.invoke('ops:redeem', token, binding)
   },
 
   /** Project replication to view windows (D3.3). The main process only relays; the editor is the authority. */

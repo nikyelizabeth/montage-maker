@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sceneBaseColor, showsThrough, type BackgroundRule } from '../src/shared/montage/background'
+import { BLEND_MODES, layerBlend, layerOpacity, sceneBaseColor, showsThrough, type BackgroundRule } from '../src/shared/montage/background'
+import { normalizeProject } from '../src/shared/montage/migrate'
+import { alpha8, shownAlpha } from '../src/shared/montage/panelOpacity'
+import { COMPOSITE } from '../src/shared/montage/blendOps'
 import { resolveEffects, type Scoped } from '../src/shared/montage/effects'
 import { generateArrangement } from '../src/shared/montage/generate'
 import type { Arrangement, Scene } from '../src/shared/montage/model'
 import { insertCard } from '../src/shared/montage/text'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
-import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, type BgContext, type BgPlan } from '../src/main/bgSegments'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, FF_BLEND, planBackground, slicePadAt, stackJob, type BgContext, type BgPlan } from '../src/main/bgSegments'
 import { framedGraph, onSliceGraph, sliceGraph, sliceInput } from '../src/main/graphs'
 
 const FPS = 30
@@ -262,4 +265,164 @@ test('show-through: clip segments take their bars from their slice of the scene 
   // Blurred bars are untouched by `unpadded` (blur wins over show-through).
   const blur = { ...look, letterbox: 'blur' as const }
   assert.equal(framedGraph(clip, blur, () => '', false, true), framedGraph(clip, blur, () => '', false))
+})
+
+// ---- stacked layers (planStack / stackJob) ----
+
+const redLayer = (more: Partial<BackgroundRule> = {}): BackgroundRule => ({ pick: 'single', options: [{ kind: 'color', color: '#aa2222' }], ...more })
+const ctxFor = (p: Project, s: Scene): BgContext => ({
+  W,
+  H,
+  fps: FPS,
+  base: sceneBaseColor(s, p.render.background),
+  media: new Map((p.layerMedia ?? []).map((m) => [m.id, m])),
+  signatures: new Map([[photo.path, '100|1']]),
+  colors: new Map(),
+  tag: '',
+  cache: 'C:/cache'
+})
+/** The first scene of a project with the given background rule, as the export plans it. */
+const sceneOf = (rule: BackgroundRule): { p: Project; s: Scene } => {
+  const p = withBg(scenes(), rule)
+  return { p, s: resolved(p).scenes[0] }
+}
+const planWith = (p: Project, s: Scene, bgLayers: Scene['bgLayers']): BgPlan | undefined => planBackground({ ...s, bgLayers }, ctxFor(p, s))
+
+test('planStack: a lone opaque normal layer is the old single background (same key); anything else is a composite', () => {
+  const { p, s } = sceneOf(single('p1'))
+  const old = planBackground(s, ctxFor(p, s))!
+  assert.ok(s.bg && !s.bgLayers)
+  const lone = planWith(p, s, [{ items: s.bg!, opacity: 1, blend: 'normal' }])!
+  assert.equal(lone.key, old.key)
+  assert.equal(lone.pieces[0].comp, undefined)
+  // Opacity that rounds to 255/255 is still opaque.
+  assert.equal(planWith(p, s, [{ items: s.bg!, opacity: 0.9999, blend: 'normal' }])!.key, old.key)
+  for (const l of [{ opacity: 0.5, blend: 'normal' as const }, { opacity: 1, blend: 'screen' as const }]) {
+    const pl: BgPlan = planWith(p, s, [{ items: s.bg!, ...l }])!
+    assert.notEqual(pl.key, old.key)
+    assert.equal(pl.pieces.length, 1)
+    assert.equal(pl.pieces[0].comp?.layers.length, 1)
+  }
+})
+
+test('planStack: layers that do not cover the scene are left out; none left means no segment', () => {
+  const { p, s } = sceneOf(single('p1'))
+  const old = planBackground(s, ctxFor(p, s))!
+  const good = { items: s.bg!, opacity: 1, blend: 'normal' as const }
+  // An empty (uncovered) layer on top or at the bottom is ignored: what is left is the lone opaque layer.
+  assert.equal(planWith(p, s, [good, { items: [], opacity: 1, blend: 'normal' }])!.key, old.key)
+  assert.equal(planWith(p, s, [{ items: [], opacity: 1, blend: 'normal' }, good])!.key, old.key)
+  assert.equal(planWith(p, s, [{ items: [], opacity: 1, blend: 'normal' }]), undefined)
+  // A rule switched off never reaches the planner.
+  const off = sceneOf(single('p1', { layers: [redLayer({ enabled: false })] }))
+  assert.ok(!off.s.bgLayers)
+})
+
+test('planStack: eight layers stack, a ninth is not drawn, and each layer is its own plan', () => {
+  const layer = (i: number): BackgroundRule => redLayer({ opacity: 0.5, options: [{ kind: 'color', color: `#1${i}0000` }] })
+  const eight = sceneOf(single('p1', { layers: Array.from({ length: 7 }, (_, i) => layer(i)) }))
+  assert.equal(eight.s.bgLayers?.length, 8)
+  const pl = planBackground(eight.s, ctxFor(eight.p, eight.s))!
+  assert.equal(pl.pieces.length, 1)
+  assert.equal(pl.pieces[0].comp?.layers.length, 8)
+  assert.equal(new Set(pl.pieces[0].comp!.layers.map((l) => l.plan.key)).size, 8)
+  const nine = sceneOf(single('p1', { layers: Array.from({ length: 8 }, (_, i) => layer(i)) }))
+  assert.equal(nine.s.bgLayers?.length, 8)
+})
+
+test('stackJob: an opaque normal bottom layer is the starting picture; a translucent or blended one starts from the base colour', () => {
+  const { p, s } = sceneOf(single('p1', { layers: [redLayer({ opacity: 0.5 })] }))
+  const comp = planBackground(s, ctxFor(p, s))!.pieces[0]
+  const [bottom, top] = comp.comp!.layers
+  const solid = stackJob(comp, [{ ...bottom, opacity: 1, blend: 'normal' }, { ...top, opacity: 0.5, blend: 'normal' }], W, H, FPS)
+  assert.deepEqual(solid.inputs, ['-i', bottom.plan.file, '-i', top.plan.file])
+  assert.equal(solid.graph.match(/blend=/g)?.length, 1)
+  assert.match(solid.graph, /\[c1\]trim=end_frame=\d+,fps=30,format=yuv420p\[v\]$/)
+  const soft = stackJob(comp, [{ ...bottom, opacity: 0.5, blend: 'normal' }, { ...top, opacity: 0.5, blend: 'normal' }], W, H, FPS)
+  assert.deepEqual(soft.inputs.slice(0, 2), ['-f', 'lavfi'])
+  assert.match(soft.inputs[3], new RegExp(`^color=c=.*:s=${W}x${H}:r=${FPS}$`))
+  assert.equal(soft.graph.match(/blend=/g)?.length, 2)
+  const blended = stackJob(comp, [{ ...bottom, opacity: 1, blend: 'multiply' }], W, H, FPS)
+  assert.equal(blended.inputs[0], '-f')
+  assert.match(blended.graph, /\[c0\]\[t0\]blend=all_mode=multiply:all_opacity=1\.000000/)
+})
+
+test('bgPiecesToMake orders layer pieces, then transitions, then the composite', () => {
+  const rule: BackgroundRule = {
+    pick: 'cycle',
+    options: [{ kind: 'color', color: '#ff0000' }, { kind: 'media', sourceId: 'v1' }],
+    unit: 'interval',
+    interval: 2,
+    transition: { pick: 'single', options: [{ kind: 'dissolve', duration: 0.5 }] }
+  }
+  // Layer 0 has a transition inside it; a see-through red layer lies over it.
+  const { p, s } = sceneOf(rule)
+  const red = sceneOf(redLayer()).s.bg!
+  const plan = planWith(p, s, [{ items: s.bg!, opacity: 1, blend: 'normal' }, { items: red, opacity: 0.5, blend: 'normal' }])!
+  const comp = plan.pieces[0]
+  assert.ok(comp.comp)
+  const todo = bgPiecesToMake([plan], () => false)
+  const rank = (x: (typeof todo)[number]): number => (x.comp ? 2 : x.join ? 1 : 0)
+  assert.equal(todo[todo.length - 1], comp)
+  assert.deepEqual(todo.map(rank), [...todo.map(rank)].sort((a, b) => a - b))
+  assert.ok(todo.some((x) => x.join) && todo.filter((x) => rank(x) === 0).length >= 3, JSON.stringify(todo.map(rank)) + ' ' + comp.comp!.layers.map((l) => l.plan.pieces.length))
+  assert.equal(new Set(todo.map((x) => x.key)).size, todo.length)
+  assert.deepEqual(bgPiecesToMake([plan], (x) => x.key === comp.key), [])
+})
+
+test('preview and export agree: blend modes map one to one, and the 8-bit alpha is the same number', () => {
+  assert.deepEqual(Object.keys(COMPOSITE).sort(), [...BLEND_MODES].sort())
+  assert.deepEqual(Object.keys(FF_BLEND).sort(), [...BLEND_MODES].sort())
+  const expected: Record<string, [string, string]> = {
+    normal: ['source-over', 'normal'],
+    screen: ['screen', 'screen'],
+    multiply: ['multiply', 'multiply'],
+    overlay: ['overlay', 'overlay'],
+    add: ['lighter', 'addition']
+  }
+  for (const m of BLEND_MODES) assert.deepEqual([COMPOSITE[m], FF_BLEND[m]], expected[m], m)
+  for (const o of [0, 0.004, 0.1, 0.25, 0.4, 0.5, 0.666, 0.999, 1, -1, 2, 0.5 + 1 / 512]) {
+    assert.equal(alpha8(o) / 255, shownAlpha(o))
+    assert.ok(alpha8(o) >= 0 && alpha8(o) <= 255 && Number.isInteger(alpha8(o)))
+  }
+})
+
+test('files from before layers, and hand-edited ones, load into a drawable background', () => {
+  const base = scenes()
+  const oldFile = { version: 4, media: base.media, audio: [], render: { ...base.render, effects: { background: { mode: 'override', value: single('p1') } } }, panels: base.panels, seed: 1 }
+  const fixed = normalizeProject(JSON.parse(JSON.stringify(oldFile)) as Parameters<typeof normalizeProject>[0])
+  const v = fixed.render.effects?.background?.value
+  assert.deepEqual(v, single('p1'))
+  assert.equal(v?.layers, undefined)
+  // Hand-edited: unknown blend, opacity NaN / 2 / negative, in the rule and in its layers.
+  const edited = {
+    ...oldFile,
+    render: {
+      ...oldFile.render,
+      effects: {
+        background: {
+          mode: 'override',
+          value: {
+            ...single('p1'),
+            blend: 'dissolve',
+            opacity: Number.NaN,
+            layers: [redLayer({ opacity: 2, blend: 'screen' }), redLayer({ opacity: -0.5 }), redLayer({ opacity: 'x' as unknown as number, blend: 42 as unknown as 'screen' }), 'junk']
+          }
+        }
+      }
+    }
+  }
+  const e = normalizeProject(JSON.parse(JSON.stringify(edited)) as Parameters<typeof normalizeProject>[0])
+  const rule = e.render.effects!.background!.value!
+  assert.equal(rule.blend, undefined)
+  assert.equal(rule.opacity, undefined)
+  assert.equal(rule.layers?.length, 3)
+  assert.deepEqual(rule.layers!.map((l) => [layerOpacity(l), layerBlend(l)]), [[1, 'screen'], [0, 'normal'], [1, 'normal']])
+  // The result plans and builds without NaN anywhere.
+  const withMedia = { ...e, layerMedia: [photo] }
+  const s = resolved(withMedia).scenes[0]
+  const plan = planBackground(s, ctxFor(withMedia, s))
+  assert.ok(plan)
+  const job = bgPieceJob(plan.pieces[0], W, H, FPS)
+  assert.ok(!/NaN|undefined/.test(job.graph + job.inputs.join(' ')))
 })

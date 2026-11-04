@@ -113,10 +113,13 @@ export function planHash(batch: Batch, revision: number): string {
 const RANK: Record<Risk, number> = { safe: 0, review: 1 }
 
 /** A person's own actions and view windows need no approval; the assistant always does. */
-export const needsApproval = (source: OpSource): boolean => source === 'assistant'
+export const needsApproval = (source: OpSource): boolean => source === 'assistant' || source === 'index'
 
-/** Protected items are usable only for the person's own actions in the editor. */
-export const mayUseProtected = (source: OpSource): boolean => source === 'user'
+/**
+ * Protected items are usable for the person's own actions in the editor, and for the assistant only when the
+ * profile's `ai.allowProtected` is on (`aiAllowsProtected`, supplied by main; false by default). Views and the index never.
+ */
+export const mayUseProtected = (source: OpSource, aiAllowsProtected = false): boolean => source === 'user' || (source === 'assistant' && aiAllowsProtected)
 
 /**
  * Validates a batch and previews its effect without changing anything. Project operations are checked

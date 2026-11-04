@@ -10,7 +10,7 @@ import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, MAX_PANELS, type MediaItem, type Project } from '../src/shared/types'
 
-const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false }
+const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false, folderProtected: () => false, collection: () => null }
 const item = (i: number, panels: number[]): MediaItem => ({ id: `m${i}`, path: `C:/lib/${i}.jpg`, name: `${i}`, kind: 'image', naturalDuration: null, width: 1000, height: 800, durationOverride: 2, filter: 'inherit', panels })
 
 function project(layout = 4): Project {

@@ -24,6 +24,10 @@ interface Props {
   onMode: (m: EditorMode) => void
   tutorialOpen: boolean
   onTutorial: () => void
+  /** Assistant button: shown only when the profile may use the assistant (AI plan L3). */
+  assistantShown?: boolean
+  assistantOpen?: boolean
+  onAssistant?: () => void
   jobs: JobSummary[]
   projectName: string
   filePath: string | null
@@ -376,6 +380,11 @@ export function TopBar(p: Props): React.JSX.Element {
           onClick={p.onTutorial}
         >
           <span aria-hidden>?</span> Tutorial
+        </button>
+      )}
+      {p.assistantShown && (
+        <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" data-fixed aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
+          Assistant
         </button>
       )}
       {show('settings') && (

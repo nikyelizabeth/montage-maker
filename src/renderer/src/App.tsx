@@ -5,9 +5,11 @@ import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
+import { renderDefaults } from '../../shared/montage/renderDefaults'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
+import { asStillImageItem } from '../../shared/stillGif'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -63,9 +65,14 @@ import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { UpdatesDialog } from './components/UpdatesDialog'
+import { UpdateNotice } from './components/UpdateNotice'
+import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
+import { AssistantPanel } from './components/AssistantPanel'
+import { clearChat } from './store/assistant'
+import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
@@ -75,6 +82,7 @@ import { DEFAULT_TOOLTIPS } from '../../shared/help'
 import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
+import { AddAccountDialog } from './components/AddAccountDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
@@ -106,6 +114,7 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
 import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
@@ -182,6 +191,8 @@ export default function App(): React.JSX.Element {
   /** A file made by a newer version (or needing unknown features): it can't be saved over, only under a new name. */
   const [readOnly, setReadOnly] = useState<{ file: string; reason: string } | null>(null)
   const readOnlyRef = useRef(readOnly)
+  const saveErrorRef = useRef<string | null>(null)
+  const [installing, setInstalling] = useState(false)
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
@@ -200,6 +211,14 @@ export default function App(): React.JSX.Element {
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
+  const [showAssistant, setShowAssistant] = useState(false)
+  const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
+  const refreshAssistant = useCallback(() => {
+    void window.api.assistant
+      .status()
+      .then(setAssistantStatus)
+      .catch(() => setAssistantStatus(null))
+  }, [])
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -207,6 +226,15 @@ export default function App(): React.JSX.Element {
   const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
+  // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
+  const [addMode, setAddMode] = useState<string | null>(null)
+  const [guest, setGuest] = useState<boolean | null>(null)
+  const [showAddAccount, setShowAddAccount] = useState(false)
+  const wantAdd = useRef(false)
+  useEffect(() => {
+    void window.api.profiles.accountInfo().then((i) => setAddMode(i.mode))
+    void window.api.profile.signOutInfo().then((i) => setGuest(i.guest))
+  }, [])
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
@@ -288,19 +316,29 @@ export default function App(): React.JSX.Element {
     else forgetLibrary()
   }, [unlocked, libraryOpen])
 
+  // The assistant button and panel state follow the lock: asked again whenever the app (un)locks.
+  useEffect(() => {
+    if (unlocked) refreshAssistant()
+    else setAssistantStatus(null)
+  }, [unlocked, refreshAssistant])
+
   // Protected folders are locking: playback stops and nothing decrypted from them stays loaded.
   useEffect(
     () =>
       window.api.library.onLocked(() => {
+        // Answers may quote protected titles: the conversation ends with the lock, as main's does.
+        clearChat()
+        refreshAssistant()
         stopHoverPreviews()
         activePreview()?.forgetProtected()
         unloadProtectedMedia()
         forgetProtectedThumbs()
         forgetCapture()
+        forgetProtectedSceneShots()
         closeThumbnailDialog()
         void refreshLibrary()
       }),
-    []
+    [refreshAssistant]
   )
 
   /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
@@ -356,10 +394,13 @@ export default function App(): React.JSX.Element {
       })
       return changed ? next : list
     }
+    // Items saved as animated GIFs before single-frame GIFs became stills: turned into pictures now.
+    const gifs = m.filter((x) => x.kind === 'gif' && !missing.has(x.path)).map((x) => x.path)
+    const stills = new Set(gifs.length ? await window.api.findStillGifs(gifs).catch(() => []) : [])
     store.edit(
       'Check for missing files',
       (d) => {
-        d.media = castDraft(mark(store.getState().project.media))
+        d.media = castDraft(mark(store.getState().project.media).map((x) => (x.kind === 'gif' && stills.has(x.path) ? asStillImageItem(x) : x)))
         d.audio = castDraft(mark(store.getState().project.audio))
       },
       { record: false, silent: true }
@@ -498,7 +539,7 @@ export default function App(): React.JSX.Element {
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
   const hasLock = !!security && security.mode !== 'off'
-  const setupWillAsk = !!settings && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  const setupWillAsk = !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !prompted.current
   // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
@@ -536,12 +577,28 @@ export default function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!settings || !unlocked || prompted.current || gate !== null) return
+    if (!settings || !unlocked || prompted.current || gate !== null || guest === null) return
     prompted.current = true
+    // A guest session starts straight away: no setup, no introduction.
+    if (guest) return
     const p = startupPrompt(settings.setup)
     if (p === 'setup') setShowSetup(true)
     else if (p === 'intro') setShowIntro(true)
-  }, [settings, unlocked, gate])
+  }, [settings, unlocked, gate, guest])
+
+  // "Add account" asked for on the Home page, or sent by the picker's administrator route: opens once the app is open (after any unlock).
+  const settingsReady = !!settings
+  useEffect(() => {
+    if (!settingsReady || !unlocked || gate !== null) return
+    if (wantAdd.current) {
+      wantAdd.current = false
+      setShowAddAccount(true)
+      return
+    }
+    void window.api.profile.takeIntent().then((i) => {
+      if (i === 'add-account') setShowAddAccount(true)
+    })
+  }, [settingsReady, unlocked, gate])
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
@@ -599,7 +656,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const s = settingsRef.current
     if (!doc.ready || !s || s.render === project.render) return
-    patchSettings({ render: project.render })
+    patchSettings({ render: renderDefaults(project.render) })
   }, [project.render, doc.ready, patchSettings])
 
   const updateRender = editRender
@@ -894,7 +951,11 @@ export default function App(): React.JSX.Element {
   /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
   const saveProject = useCallback(
     async (how: 'save' | 'saveAs' | 'plain'): Promise<boolean> => {
-      if (projectLockRef.current) return false
+      saveErrorRef.current = null
+      if (projectLockRef.current) {
+        saveErrorRef.current = 'This project is locked. Unlock it first.'
+        return false
+      }
       const s = store.getState()
       setSaving(true)
       try {
@@ -909,6 +970,7 @@ export default function App(): React.JSX.Element {
         setNotice(how === 'plain' ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
         return true
       } catch (err) {
+        saveErrorRef.current = (err as Error).message
         setNotice(`Couldn't save: ${(err as Error).message}`)
         return false
       } finally {
@@ -918,6 +980,38 @@ export default function App(): React.JSX.Element {
     [addRecent]
   )
 
+  /** The "Save Project & Update" save: the same saveProject, with the reason for a failure (none = cancelled). */
+  const saveForUpdate = useCallback(
+    async (how: 'save' | 'saveAs'): Promise<SaveOutcome> => {
+      const ok = await saveProject(how)
+      const s = store.getState()
+      if (ok && s.filePath) return { ok: true, file: s.filePath }
+      return { ok: false, ...(saveErrorRef.current ? { message: saveErrorRef.current } : {}) }
+    },
+    [saveProject]
+  )
+  const projectInfo = useCallback((): ProjectInfo => {
+    const s = store.getState()
+    return {
+      unsaved: s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0)),
+      filePath: s.filePath,
+      readOnly: !!s.filePath && readOnlyRef.current?.file === s.filePath,
+      media: s.project.media.length,
+      audio: s.project.audio.length
+    }
+  }, [])
+  // Other profiles' updates wait for this window's unsaved work: tell the main process whenever the flag changes.
+  useEffect(() => {
+    let last: boolean | null = null
+    const report = (): void => {
+      const u = projectInfo().unsaved
+      if (u === last) return
+      last = u
+      void window.api.updates.reportUnsaved(u).catch(() => {})
+    }
+    report()
+    return store.subscribe(report)
+  }, [projectInfo])
   /**
    * Renames the project. A saved project is saved to its file, which is then renamed in its folder
    * (recent list, autosave and export settings follow); an unsaved one just gets the name to suggest
@@ -1291,7 +1385,14 @@ export default function App(): React.JSX.Element {
   const displayName = profile?.displayName ?? FALLBACK_NAME
   const gateView =
     gate === 'home' ? (
-      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)} onAutoOpen={(on) => void saveProfile({ autoOpen: on })} />
+      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)}
+        onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
+        addMode={addMode}
+        onAddAccount={() => {
+          wantAdd.current = true
+          setAtHome(false)
+        }}
+      />
     ) : gate === 'unlock' ? (
       <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
     ) : gate === 'name' ? (
@@ -1374,6 +1475,7 @@ export default function App(): React.JSX.Element {
     { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
     { separator: true, label: '' },
     { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) },
+    { label: 'Check for updates', title: 'Ask the release page whether a newer version is published, and show the result', onSelect: () => { void window.api.updates.check(); setShowUpdates(true) } },
     { label: 'About and updates…', title: 'Version, build and channel, and checking for updates', onSelect: () => setShowUpdates(true) }
   ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
@@ -1502,6 +1604,9 @@ export default function App(): React.JSX.Element {
         mode={mode}
         onMode={setMode}
         tutorialOpen={showTutorial}
+        assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
+        assistantOpen={showAssistant}
+        onAssistant={() => setShowAssistant((v) => !v)}
         onTutorial={() => setShowTutorial(!showTutorial)}
         jobs={jobs}
         projectName={projectName}
@@ -1795,13 +1900,18 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
-      {showUpdates && <UpdatesDialog
-          onClose={() => setShowUpdates(false)}
-          hasUnsaved={() => {
-            const s = store.getState()
-            return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+      {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} unlocked={unlocked} />}
+      {showUpdates && !installing && <UpdatesDialog onClose={() => setShowUpdates(false)} onInstall={() => setInstalling(true)} />}
+      {installing && (
+        <InstallUpdateFlow
+          info={projectInfo}
+          save={saveForUpdate}
+          onClose={() => {
+            setInstalling(false)
+            setShowUpdates(false)
           }}
-        />}
+        />
+      )}
       {afterAsk !== null && (
         <div className="modal-backdrop">
           <div className="modal" role="alertdialog" aria-modal="true">
@@ -1832,6 +1942,7 @@ export default function App(): React.JSX.Element {
           background={normalizeBackground(settings.background, !!security?.encrypted)}
           onBackground={(background) => patchSettings({ background })}
           encrypted={!!security?.encrypted}
+          onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
         />
@@ -1849,6 +1960,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard
           settings={settings}
@@ -1871,6 +1983,15 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowTutorial(false)}
         />
       )}
+      {showAssistant && assistantStatus && <AssistantPanel
+          status={assistantStatus}
+          autoApply={settings?.ai?.autoApply === true}
+          onAutoApply={(autoApply) => {
+            patchSettings({ ai: { ...settingsRef.current?.ai, autoApply } })
+            window.clearTimeout(saveTimer.current)
+            if (settingsRef.current) void window.api.setSettings(settingsRef.current).catch(() => {})
+          }}
+          onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
       {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
       {showIntro && (
         <SetupIntro

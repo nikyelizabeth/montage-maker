@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
 
 
 export interface HelpSection {
@@ -308,6 +308,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         text: [
           'In Advanced Mode, the Scene scope gives one scene its own background (Override), none (Off), or the montage’s (Inherit). A set that runs over several scenes continues where it left off.',
           'Single backgrounds lists each background the rule picked: skip one, give it its own colour, file or filter, or move the start of an every-few-seconds background a little.'
+        ]
+      },
+      {
+        heading: 'Layers and opacity',
+        text: [
+          'A background can have several layers stacked on each other, like an editor’s layer list: a video with a colour at 40 % over it tints the video, a picture can show through a layer above it. In the Timeline, the Backgrounds group shows one row per layer, the top layer first. Its ⋯ menu adds a colour, a picture or video, or a set as a new layer, expands or collapses the rows, or resets the backgrounds.',
+          'Each layer has an eye (hide it without losing it), a lock (nothing can change, move or delete it until unlocked), a name (Background 1, 2… unless you rename it), an opacity and a blend (normal, screen, multiply, overlay, add). Click a layer to edit it in Properties; drag its label to another row or use Move up / Move down to reorder; Delete asks first. Every change is one Undo step. Fold the group to see one strip of all layers together.',
+          'The Properties Background card has the same layer list with an opacity slider per layer, and below it the colour, file or set of the selected layer. In Quick Mode only the bottom layer is edited.'
         ]
       },
       {
@@ -712,6 +720,92 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'library', 'getting-started']
+  },
+  {
+    id: 'media-search',
+    title: 'Media analysis and search',
+    summary: 'What the Library learns about your media on this computer, how to search by meaning, and how suggestions and smart collections work.',
+    keywords: ['analysis', 'analyse', 'search by meaning', 'semantic', 'similar', 'similar items', 'smart', 'smart collection', 'suggestions', 'suggest', 'sort', 'sort automatically', 'tags', 'model', 'search model', 'ai', 'clip', 'dark', 'blurry', 'duplicates', 'near duplicates'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'Two levels of analysis',
+        text: [
+          'Basic analysis (Settings → Storage and cache…) reads each video, photo and sound file once on this computer, in the background and only while no export is running. It finds where the picture changes, how bright, sharp and loud it is and where it is silent, so you can search for words like "dark", "blurry" or "silent".',
+          'Search by meaning goes further: a small search model looks at each item and lets you search for what is in it ("beach", "snowy mountains", "dog"). Everything runs on this computer; nothing about your media is sent anywhere.'
+        ]
+      },
+      {
+        heading: 'Turning on search by meaning',
+        steps: [
+          'Open Settings → Storage and cache… and choose "Search model…".',
+          'Download the search model (about 166 MB with its helper files). It is a one-time download from a fixed list of addresses, checked against fixed fingerprints before use, and shared by every profile on this PC.',
+          'Tick "Search by meaning (smart analysis, uses the search model)". The Library then reads each item with the model in the background. The first item takes longer while the model warms up.'
+        ],
+        points: [
+          'This is slower than basic analysis and uses more memory while it works. It pauses for exports, conversions and splits, and stops when the app is locked.',
+          'Untick the box or use "Remove model" to stop. Items already read keep their results until you clear the analysis.'
+        ]
+      },
+      {
+        heading: 'Searching',
+        points: [
+          'Type words in the Library search box. Items whose title, file name or tags match come first, as before. Items that match by meaning follow under "Similar items".',
+          'The model is a rough guide, not a guarantee: it reads big, clear subjects and large text in a picture well, and can miss small details or rank unrelated items low but not absent. Judge by the first few results.',
+          'The search words are turned into numbers on this computer; the last few are kept in memory only and forgotten when you lock.'
+        ]
+      },
+      {
+        heading: 'Suggestions, smart collections and automatic sorting',
+        points: [
+          'Suggestions… proposes folders for unfiled items (only folders that already hold at least 3 analysed items) and titles for untitled items. Nothing changes until you accept; accepted batches can be undone from the bar that appears.',
+          'Smart collections are saved searches (words, tags or quality such as Best quality, Dark or Near-duplicates). They list items live and never move or change them.',
+          '"Sort new items into matching folders automatically" (Storage and cache…) files items imported after you switched it on into the folder that matches best, and tells you how many it moved, with Undo.',
+          'Suggestions are rough on purpose: check them before accepting, especially when folders hold very different pictures.'
+        ]
+      },
+      {
+        heading: 'Protected folders',
+        points: [
+          'Items in protected folders are analysed only while their folder is unlocked, and what is learned is stored encrypted in that folder\'s own files. Untick "Also analyse items in protected folders" to skip them.',
+          'A locked folder gives no search results, no suggestions and no counts, and nothing is ever suggested across a protected boundary: an item is only offered folders in its own protected area.'
+        ]
+      }
+    ],
+    related: ['library', 'protection']
+  },
+  {
+    id: 'assistant',
+    title: 'The assistant and its chats',
+    summary: 'One assistant that answers questions and proposes changes you approve, and how its chats are kept.',
+    keywords: ['assistant', 'chat', 'chats', 'ai', 'ask', 'question', 'change', 'approve', 'undo', 'new chat', 'rename chat', 'delete chat', 'automatically', 'safe changes', 'language model'],
+    view: 'montage',
+    sections: [
+      {
+        heading: 'One assistant',
+        text: [
+          'Open the assistant with the Assistant button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). The assistant decides for itself whether to answer or to answer and propose changes.',
+          'It runs on this computer with a language model you download once (Settings → Storage and cache…). It cannot open files or change anything by itself.'
+        ]
+      },
+      {
+        heading: 'Changes',
+        points: [
+          'A proposed change appears in the chat as a card that lists each step with a Low risk or Review badge. Untick steps you do not want, then choose Apply, or Reject. Nothing changes until you apply.',
+          'After applying, the card has Undo, which takes the whole change back in one step.',
+          '"Apply small, safe changes automatically" (off by default) applies small, low-risk changes without asking, with Undo on the card. Removing or merging things always waits for your approval.'
+        ]
+      },
+      {
+        heading: 'Chats',
+        points: [
+          'Chats lists your earlier chats, newest first. Search finds them by title. Each chat gets a title from its first message; rename it with the pencil, delete it with the bin (you are asked first). New chat starts a fresh one; the old one stays in the list.',
+          'A chat remembers which project it was about and says so when you open it with a different project open. The assistant always looks at the project that is open now.',
+          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to the assistant are hidden again when that is switched off.'
+        ]
+      }
+    ],
+    related: ['media-search', 'protection']
   },
   {
     id: 'troubleshooting',

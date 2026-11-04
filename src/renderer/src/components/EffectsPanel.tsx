@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePanelUiRequest } from '../store/panelMenu'
 import { onFocusBackground } from '../store/backgrounds'
 import {
   effectiveAt,
@@ -168,7 +169,18 @@ function reshuffleButton(scope: ReshuffleScope, label: string, p: Project): Reac
 export function EffectsPanel({ project: p, compact, saved, onSaved }: { project: Project; compact?: boolean; saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const [level, setLevel] = useState<Level>('project')
   // The timeline's Backgrounds band opens the card of an item's scope here.
-  const [focus, setFocus] = useState<{ scene: string } | null>(null)
+  const [focus, setFocus] = useState<{ scene: string; panel?: string } | null>(null)
+  // A panel's right-click menu ("Filter / effect…") opens this panel's scope.
+  const panelReq = usePanelUiRequest()
+  // The section may open because of the request itself, so a request from the last few seconds counts on mount.
+  const seenReq = useRef(0)
+  useEffect(() => {
+    if (!panelReq || panelReq.n === seenReq.current) return
+    seenReq.current = panelReq.n
+    if (panelReq.kind !== 'effects' || compact || Date.now() - panelReq.at > 3000) return
+    setLevel('panel')
+    setFocus({ scene: panelReq.scene, panel: panelReq.panel })
+  }, [panelReq, compact])
   useEffect(
     () =>
       onFocusBackground((t) => {
@@ -233,16 +245,18 @@ function SceneScopes({
   level: 'scene' | 'panel'
   saved: FilterPreset[]
   onSaved: (list: FilterPreset[]) => void
-  focus?: { scene: string } | null
+  focus?: { scene: string; panel?: string } | null
 }): React.JSX.Element {
   const a = p.arrangement
   const preview = usePreviewState()
   const selection = useSelection()
   const [pickedScene, setPickedScene] = useState<string | null>(focus?.scene ?? null)
+  const [pickedPanel, setPickedPanel] = useState<string | null>(focus?.panel ?? null)
   useEffect(() => {
-    if (focus) setPickedScene(focus.scene)
+    if (!focus) return
+    setPickedScene(focus.scene)
+    if (focus.panel) setPickedPanel(focus.panel)
   }, [focus])
-  const [pickedPanel, setPickedPanel] = useState<string | null>(null)
   const anchor = (selection.anchor ?? [...selection.keys][0] ?? '').split('/')
   // Follows the selected clip, else the playhead, until a scene is chosen here.
   const scene =

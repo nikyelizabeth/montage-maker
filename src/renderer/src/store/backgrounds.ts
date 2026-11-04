@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { castDraft, current } from 'immer'
 import { addExtraMedia, cardFallbackColor, type BackgroundRule } from '../../../shared/montage/background'
 import { putScope, type EffectScopes, type Scoped } from '../../../shared/montage/effects'
@@ -60,6 +61,25 @@ export function onFocusBackground(fn: (t: BgTarget) => void): () => void {
     fn(t)
   }
   return () => focusSubs.delete(fn)
+}
+
+/** The background layer the Timeline and the Properties card both show as selected (0 is the bottom one). */
+let layerSel = 0
+const layerSubs = new Set<() => void>()
+export function selectBgLayer(k: number): void {
+  const n = Math.max(0, Math.floor(k))
+  if (n === layerSel) return
+  layerSel = n
+  layerSubs.forEach((f) => f())
+}
+export function useBgLayerSel(): number {
+  return useSyncExternalStore(
+    (f) => {
+      layerSubs.add(f)
+      return () => void layerSubs.delete(f)
+    },
+    () => layerSel
+  )
 }
 
 /** Probes files picked for backgrounds (pictures, GIFs, videos). Returns readable items and files that failed. */

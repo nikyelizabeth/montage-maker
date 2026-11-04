@@ -4,6 +4,7 @@ import { KEEP_PROTECTED_WARNING, signOutOffer, type RunningWork, type SignOutCho
 /** Sign out of this profile (plan 4.1): with work running, keep it going without a window, or pause it and lock. */
 export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const [work, setWork] = useState<RunningWork | null>(null)
+  const [guest, setGuest] = useState(false)
   const [choice, setChoice] = useState<SignOutChoice>('pause')
   const [warned, setWarned] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -12,11 +13,12 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
     void window.api.profile.signOutInfo().then((i) => {
       if (!i.available) return onClose()
       setWork(i.work)
+      setGuest(i.guest)
       setChoice(signOutOffer(i.work).defaultChoice)
     })
   }, [onClose])
   const offer = work ? signOutOffer(work) : null
-  const needsWarning = !!offer?.warnKeep && choice === 'keep'
+  const needsWarning = !guest && !!offer?.warnKeep && choice === 'keep'
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
       <form
@@ -28,7 +30,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
           e.preventDefault()
           if (!work || busy || (needsWarning && !warned)) return
           setBusy(true)
-          const r = await window.api.profile.signOut(offer!.ask ? choice : 'pause', warned)
+          const r = await window.api.profile.signOut(offer!.ask && !guest ? choice : 'pause', warned)
           if (!r.ok) {
             setBusy(false)
             setError(r.error)
@@ -38,6 +40,14 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
         <h2 id="signout-title">Sign out</h2>
         {!work ? (
           <p className="muted">Checking…</p>
+        ) : guest ? (
+          <>
+            <p>
+              Signing out ends the guest session. Everything in it is deleted for good: projects, Library copies, settings and Browser data.
+              {work !== 'none' ? ' Jobs that are still running will be cancelled.' : ''}
+            </p>
+            <p className="hint">Files you saved to a folder outside Montage Maker (for example Videos or a USB drive) stay where they are.</p>
+          </>
         ) : !offer!.ask ? (
           <p>Your work is saved. The window closes and you return to the profile list.</p>
         ) : (
@@ -67,7 +77,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
             Cancel
           </button>
           <button type="submit" className="primary" disabled={!work || busy || (needsWarning && !warned)} autoFocus>
-            Sign out
+            {guest ? 'Delete everything and sign out' : 'Sign out'}
           </button>
         </div>
       </form>

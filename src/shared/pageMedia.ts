@@ -234,6 +234,45 @@ const EXT_KIND: Record<string, MediaKind> = {
   mp3: 'audio', m4a: 'audio', aac: 'audio', ogg: 'audio', oga: 'audio', opus: 'audio', wav: 'audio', flac: 'audio',
   m3u8: 'stream', mpd: 'stream', gif: 'gif'
 }
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif', 'bmp'])
+
+/** What a plain address points to, judged by its file extension only (used for links, where nothing was fetched); null: not media. */
+export function kindOfAddress(raw: string): MediaKind | null {
+  const url = cleanMediaUrl(raw)
+  if (!url || url.startsWith('blob:')) return null
+  let ext = ''
+  try {
+    ext = (new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? '').toLowerCase()
+  } catch {
+    return null
+  }
+  return EXT_KIND[ext] ?? (IMAGE_EXT.has(ext) ? 'image' : null)
+}
+
+/** A list entry for one address picked in a right-click menu (it is not in the page's scanned list). Null for non-web addresses. */
+export function itemFromAddress(raw: string, kind: MediaKind): MediaItem | null {
+  const url = cleanMediaUrl(raw)
+  if (!url) return null
+  const blob = url.startsWith('blob:')
+  return {
+    id: mediaId(url),
+    kind,
+    url,
+    title: fileNameOf(url),
+    source: 'page',
+    certainty: blob ? 'unsupported' : 'likely',
+    note: blob ? 'A stream the page builds itself (blob). It cannot be fetched by address.' : '',
+    width: null,
+    height: null,
+    duration: null,
+    size: null,
+    mime: '',
+    thumb: '',
+    group: groupKey(url),
+    small: false
+  }
+}
+
 /** Pieces of a stream: listed streams are the media, not each piece. */
 const SEGMENT = /\.(ts|m4s|cmfv|cmfa|vtt|srt)(?:[?#]|$)/i
 

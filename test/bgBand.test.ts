@@ -137,3 +137,15 @@ test('reshuffling background items picks again for those items only', () => {
     assert.ok(r.made.every((m) => m.unit === target && m.scope.startsWith('background')), JSON.stringify(r.made))
   }
 })
+
+test('band rows: one row per drawn layer; a hidden lower layer leaves its row empty and the upper one keeps its own row', () => {
+  const base: BackgroundRule = { pick: 'single', options: [{ kind: 'color', color: '#112233' }], layers: [{ pick: 'single', options: [{ kind: 'color', color: '#445566' }], opacity: 0.4 }] }
+  const two = band(withBg(scenes(8), base))
+  assert.equal(two.rows.length, 2)
+  assert.equal(two.rows[0].blocks.length, two.rows[1].blocks.length)
+  assert.ok(two.rows[1].blocks.every((x) => x.layer === 1))
+  assert.ok(two.rows[0].blocks.every((x) => x.layer === 0))
+  const hidden = band(withBg(scenes(8), { ...base, enabled: false }))
+  assert.equal(hidden.rows[0]?.blocks.length ?? 0, 0)
+  assert.ok(hidden.rows[1].blocks.length > 0)
+})

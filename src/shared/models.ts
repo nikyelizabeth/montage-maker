@@ -1,0 +1,230 @@
+// Model manifest (AI plan 2.3): every downloadable model/runtime file is listed here with size and SHA-256.
+// The hash is the trust anchor; the host rules only narrow where a download may come from.
+
+export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime'
+
+export interface ModelFile {
+  /** File name inside the model's folder: no separators, no "..". */
+  name: string
+  /** https URL on huggingface.co (40-hex commit) or github.com (release tag). */
+  url: string
+  size: number
+  /** 64 lower-case hex, or '' while unpinned (refused outside a MM_MODEL_PIN=1 developer run). */
+  sha256: string
+}
+
+export interface ModelEntry {
+  id: string
+  role: ModelRole
+  files: ModelFile[]
+  licence: string
+  licenceUrl: string
+  revision: string
+  /**
+   * `llm-runtime` only: the file names the zip may contain (flat, no folders). Extraction refuses anything else,
+   * so a zip that grows a file after the pin is not unpacked.
+   */
+  extract?: string[]
+}
+
+/** llama.cpp `llama-server` (MIT), plan L1a: a pinned release tag, two Windows builds, extracted to `<models>/llama/<id>/`. */
+export const LLAMA_TAG = 'b6000'
+export const LLAMA_SERVER_EXE = 'llama-server.exe'
+export type LlamaVariant = 'vulkan' | 'cpu'
+export const LLAMA_RUNTIME_IDS: Record<LlamaVariant, string> = { vulkan: `llama-${LLAMA_TAG}-vulkan`, cpu: `llama-${LLAMA_TAG}-cpu` }
+const LLAMA_PINS: Record<LlamaVariant, { size: number; sha256: string }> = {
+  vulkan: { size: 22983105, sha256: 'ec23abe97f35c2c2a6f59bf1c2202b447809412edbe0369b75958a786f113def' },
+  cpu: { size: 14374025, sha256: 'b32ae2698268562f951c983cac8333607b9d5b546de17fd800a02fbc58b06b6d' }
+}
+const llamaZip = (v: LlamaVariant): string => `llama-${LLAMA_TAG}-bin-win-${v}-x64.zip`
+/**
+ * The real contents of the pinned b6000 Windows zips (listed from the hash-verified files in L1b). Extraction fails on
+ * any file not named here, so this is the complete list; the Vulkan zip has the CPU files plus `ggml-vulkan.dll`.
+ */
+const LLAMA_CPU_FILES = [
+  'llama-server.exe', 'llama.dll', 'mtmd.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-rpc.dll', 'libcurl-x64.dll', 'libomp140.x86_64.dll',
+  'ggml-cpu-alderlake.dll', 'ggml-cpu-haswell.dll', 'ggml-cpu-icelake.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-sapphirerapids.dll',
+  'ggml-cpu-skylakex.dll', 'ggml-cpu-sse42.dll', 'ggml-cpu-x64.dll',
+  'LICENSE-curl', 'LICENSE-httplib', 'LICENSE-jsonhpp', 'LICENSE-linenoise',
+  'llama-batched-bench.exe', 'llama-bench.exe', 'llama-cli.exe', 'llama-gemma3-cli.exe', 'llama-gguf-split.exe', 'llama-imatrix.exe',
+  'llama-llava-cli.exe', 'llama-minicpmv-cli.exe', 'llama-mtmd-cli.exe', 'llama-perplexity.exe', 'llama-quantize.exe',
+  'llama-qwen2vl-cli.exe', 'llama-run.exe', 'llama-tokenize.exe', 'llama-tts.exe', 'rpc-server.exe'
+]
+const LLAMA_EXTRACT: Record<LlamaVariant, string[]> = {
+  vulkan: [...LLAMA_CPU_FILES, 'ggml-vulkan.dll'],
+  cpu: LLAMA_CPU_FILES
+}
+
+/** Assistant language model (decision D10): Qwen3-4B-Instruct-2507 Q4_K_M, Apache-2.0. */
+export const LLM_MODEL_ID = 'qwen3-4b-instruct-2507-q4km'
+export const LLM_MODEL_FILE = 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf'
+export const LLM_REPO = 'unsloth/Qwen3-4B-Instruct-2507-GGUF'
+export const LLM_COMMIT = 'a06e946bb6b655725eafa393f4a9745d460374c9'
+
+/** onnxruntime-web WASM build (plan RT1, replaces N1): downloaded at run time, loaded only in the index utilityProcess. */
+export const ORT_RUNTIME_ID = 'ort-web-1.22.0'
+export const ORT_RUNTIME_ENTRY_FILE = 'ort.wasm.min.mjs'
+const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
+const ortFile = (name: string, size: number, sha256: string): ModelFile => ({ name, url: ORT_BASE + name, size, sha256 })
+
+/** CLIP ViT-B/32 (int8) image + text towers and the BPE tokenizer data (plan E1). */
+export const CLIP_MODEL_ID = 'clip-vit-b32-q'
+export const CLIP_REPO = 'Xenova/clip-vit-base-patch32'
+export const CLIP_COMMIT = '6b7c523703ae26e39be4b03774966f8571c7f523'
+const clipFile = (name: string, dir: string, size: number, sha256: string): ModelFile => ({
+  name,
+  url: `https://huggingface.co/${CLIP_REPO}/resolve/${CLIP_COMMIT}/${dir}${name}`,
+  size,
+  sha256
+})
+
+/** Entries are added by the tasks that first download the real files (E1, L1a/L1b); pins are copied in from planning/app/pins. */
+export const MODELS: readonly ModelEntry[] = [
+  {
+    id: ORT_RUNTIME_ID,
+    role: 'embed-runtime',
+    // Pinned 2026-11-03 by the first real download (planning/app/pins/ort-web-1.22.0.json). jsdelivr sends no
+    // own-SHA header to cross-check, so these need human review before release (compare with the npm tarball).
+    files: [
+      ortFile(ORT_RUNTIME_ENTRY_FILE, 48259, '6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265'),
+      ortFile('ort-wasm-simd-threaded.mjs', 20856, '30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8'),
+      ortFile('ort-wasm-simd-threaded.wasm', 11210254, '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4')
+    ],
+    licence: 'MIT',
+    licenceUrl: 'https://github.com/microsoft/onnxruntime/blob/v1.22.0/LICENSE',
+    revision: 'onnxruntime-web@1.22.0'
+  },
+  {
+    id: CLIP_MODEL_ID,
+    role: 'embed',
+    // Pinned 2026-11-03 (planning/app/pins/clip-probe.json, clip-tokenizer.json). The two ONNX files equal the Hugging Face
+    // x-linked-etag; vocab.json and merges.txt are not LFS files, so they were cross-checked against the git blob id
+    // of the tree API instead. Both kinds need human review before release.
+    files: [
+      clipFile('vision_model_quantized.onnx', 'onnx/', 89117001, '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'),
+      clipFile('text_model_quantized.onnx', 'onnx/', 64504507, '73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'),
+      clipFile('vocab.json', '', 862328, '5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363'),
+      clipFile('merges.txt', '', 524619, '9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a')
+    ],
+    licence: 'MIT',
+    licenceUrl: `https://huggingface.co/${CLIP_REPO}/blob/${CLIP_COMMIT}/README.md`,
+    revision: CLIP_COMMIT
+  },
+  // The three entries below are UNPINNED (size 0, empty hash): the downloader refuses them, the dialog says "not available
+  // in this build yet". L1b downloads them in the pin run (planning/app/pins/), copies size + hash + the real commit
+  // and zip listing in here, and removes them from PENDING_PIN in test/models.test.ts.
+  ...(['vulkan', 'cpu'] as const).map(
+    (v): ModelEntry => ({
+      id: LLAMA_RUNTIME_IDS[v],
+      role: 'llm-runtime',
+      // Pinned to the digests GitHub publishes for the release assets (API `digest`), checked 2026-11-03.
+      files: [{ name: llamaZip(v), url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${llamaZip(v)}`, ...LLAMA_PINS[v] }],
+      licence: 'MIT',
+      licenceUrl: 'https://github.com/ggml-org/llama.cpp/blob/master/LICENSE',
+      revision: LLAMA_TAG,
+      extract: LLAMA_EXTRACT[v]
+    })
+  ),
+  {
+    id: LLM_MODEL_ID,
+    role: 'llm',
+    // `main` is a placeholder: L1b pins the 40-hex commit (isPinnableUrl refuses anything else in a pin run).
+    // Plan deviation (L1b): the Qwen org has no GGUF repo; unsloth's is Apache-2.0, not gated. The hash is Hugging Face's own
+    // LFS sha256 (x-linked-etag) for this commit, not a hash of a downloaded copy.
+    files: [{ name: LLM_MODEL_FILE, url: `https://huggingface.co/${LLM_REPO}/resolve/${LLM_COMMIT}/${LLM_MODEL_FILE}`, size: 2497281120, sha256: '3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597' }],
+    licence: 'Apache-2.0',
+    licenceUrl: 'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE',
+    revision: LLM_COMMIT
+  }
+]
+
+export const MAX_MODEL_FILE_BYTES = 8 * 1024 ** 3
+export const MAX_REDIRECTS = 5
+
+const START_HOSTS = new Set(['huggingface.co', 'github.com'])
+const REDIRECT_HOSTS = new Set(['huggingface.co', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'])
+const RUNTIME_HOST = 'cdn.jsdelivr.net'
+const RUNTIME_PATH = '/npm/onnxruntime-web@1.22.0/dist/'
+
+/**
+ * Whether a URL may be fetched at hop 0 (the manifest URL) or after a redirect. https only; exact hosts; `*.hf.co`
+ * after a redirect. The `embed-runtime` role (and only it) uses cdn.jsdelivr.net, limited to the exact package path
+ * at hop 0 and to that same host after a redirect; every other role refuses jsdelivr.
+ */
+export function isAllowedModelUrl(url: URL, hop: number, role?: ModelRole): boolean {
+  if (url.protocol !== 'https:' || url.username || url.password) return false
+  if (url.port && url.port !== '443') return false
+  const host = url.hostname.toLowerCase()
+  if (role === 'embed-runtime') return host === RUNTIME_HOST && (hop > 0 || url.pathname.startsWith(RUNTIME_PATH))
+  if (hop === 0) return START_HOSTS.has(host)
+  return REDIRECT_HOSTS.has(host) || (host.endsWith('.hf.co') && host.length > '.hf.co'.length)
+}
+
+/** Only commit-pinned Hugging Face URLs, GitHub release-tag URLs and the exact-version jsdelivr runtime path can be pinned (plan 2.3 rule a). */
+export function isPinnableUrl(raw: string, role?: ModelRole): boolean {
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return false
+  }
+  if (!isAllowedModelUrl(u, 0, role)) return false
+  if (role === 'embed-runtime') return /^\/npm\/onnxruntime-web@1\.22\.0\/dist\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(u.pathname)
+  if (u.hostname === 'huggingface.co') return /^\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\/[^/].*$/.test(u.pathname)
+  return /^\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/[^/]+$/.test(u.pathname)
+}
+
+export const isSafeFileName = (n: unknown): n is string =>
+  typeof n === 'string' && n.length > 0 && n.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) && !n.includes('..') && !/\.part$/i.test(n)
+
+const SHA = /^[0-9a-f]{64}$/
+const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime'])
+
+/** Returns a list of problems (empty = valid). Unpinned (empty sha256) entries are valid here; see `unpinnedFiles`. */
+export function validateManifest(entries: readonly ModelEntry[]): string[] {
+  const errs: string[] = []
+  const ids = new Set<string>()
+  for (const e of entries) {
+    const at = `model "${String(e?.id)}"`
+    if (typeof e?.id !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(e.id)) errs.push(`${at}: bad id`)
+    else if (ids.has(e.id)) errs.push(`${at}: duplicate id`)
+    else ids.add(e.id)
+    if (!ROLES.has(e?.role)) errs.push(`${at}: bad role`)
+    if (typeof e?.licence !== 'string' || !e.licence) errs.push(`${at}: missing licence`)
+    if (typeof e?.revision !== 'string' || !e.revision) errs.push(`${at}: missing revision`)
+    try {
+      if (new URL(e.licenceUrl).protocol !== 'https:') errs.push(`${at}: licenceUrl must be https`)
+    } catch {
+      errs.push(`${at}: bad licenceUrl`)
+    }
+    if (e?.extract !== undefined) {
+      if (e.role !== 'llm-runtime') errs.push(`${at}: extract list only for llm-runtime`)
+      else if (!Array.isArray(e.extract) || e.extract.length === 0 || !e.extract.every((n) => isSafeFileName(n) || /^LICENSE(-[a-z]+)?$/.test(n))) errs.push(`${at}: bad extract list`)
+    } else if (e?.role === 'llm-runtime') errs.push(`${at}: llm-runtime needs an extract list`)
+    if (!Array.isArray(e?.files) || e.files.length === 0) {
+      errs.push(`${at}: no files`)
+      continue
+    }
+    const names = new Set<string>()
+    for (const f of e.files) {
+      const fa = `${at} file "${String(f?.name)}"`
+      if (!isSafeFileName(f?.name)) errs.push(`${fa}: unsafe name`)
+      else if (names.has(f.name.toLowerCase())) errs.push(`${fa}: duplicate name`)
+      else names.add(f.name.toLowerCase())
+      if (!Number.isInteger(f?.size) || f.size < 0 || f.size > MAX_MODEL_FILE_BYTES) errs.push(`${fa}: bad size`)
+      if (typeof f?.sha256 !== 'string' || (f.sha256 !== '' && !SHA.test(f.sha256))) errs.push(`${fa}: bad sha256`)
+      let ok = false
+      try {
+        ok = isAllowedModelUrl(new URL(f.url), 0, e.role)
+      } catch {
+        /* bad url */
+      }
+      if (!ok) errs.push(`${fa}: url not on an allowed host or not https`)
+    }
+  }
+  return errs
+}
+
+/** Files with no pinned hash. Release prep asserts this is empty for the shipped MODELS. */
+export const unpinnedFiles = (entries: readonly ModelEntry[]): string[] =>
+  entries.flatMap((e) => e.files.filter((f) => !f.sha256 || !f.size).map((f) => `${e.id}/${f.name}`))

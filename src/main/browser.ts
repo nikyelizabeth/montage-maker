@@ -5,12 +5,16 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, clipboard, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { app, clipboard, Menu, session as electronSession, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
+import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuId } from '../shared/browserMenu'
 import { logSecurityEvent } from './security'
+import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
 import {
   addBlocked,
   addBookmark,
+  bookmarkMessage,
+  bookmarkOutcome,
   addFolder,
   addHistory,
   checkHomepage,
@@ -23,6 +27,7 @@ import {
   LOCKED_STATE,
   MAX_TABS,
   mayNavigate,
+  moveOnBar,
   normalizeData,
   normalizePrefs,
   removeBookmark,
@@ -56,7 +61,10 @@ import {
 import {
   addNetwork,
   classifyResponse,
+  cleanMediaUrl,
   contentTypeFromHeaders,
+  itemFromAddress,
+  kindOfAddress,
   mergeMedia,
   parseScan,
   SCAN_SCRIPT,
@@ -65,6 +73,7 @@ import {
   type MediaSelection
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
+import { testHooksOn } from '../shared/testHooks'
 import { guardedHandle, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -166,7 +175,8 @@ const openUrls = (): string[] => [...tabs.values()].map((t) => t.url).filter((u)
 /** The session tabs use: a persistent partition inside the data folder, or a temporary one that lives in memory. */
 function browserSession(): Session {
   const prefs = data?.prefs ?? defaultPrefs()
-  const ses = electronSession.fromPartition(prefs.rememberSignIns ? 'persist:browser' : 'browser-temp')
+  // A guest's pages always live in memory; the guest's folder is wiped at the end anyway.
+  const ses = electronSession.fromPartition(prefs.rememberSignIns && !isGuestRole() ? 'persist:browser' : 'browser-temp')
   if (!hardened.has(ses)) {
     hardened.add(ses)
     // Every permission request is refused and listed on the tab so the user knows why a feature did nothing.
@@ -369,6 +379,8 @@ function wire(tab: Tab): void {
     if (!mayNavigate(e.url)) e.preventDefault()
   })
   wc.on('devtools-opened', () => wc.closeDevTools())
+  // The right-click menu exists for the Browser's pages only (this handler is on their web contents, nothing else's).
+  wc.on('context-menu', (_e, params) => showMenu(tab, params))
   // What counts as the user asking for a window: a mouse button or key pressed in this page just now.
   wc.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' || input.type === 'mouseDown') tab.lastGesture = Date.now()
@@ -671,6 +683,163 @@ export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'con
   return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode, options }
 }
 
+// --- Right-click menu (F3) -------------------------------------------------------------------------------------------
+// The menu model is `shared/browserMenu.ts`. Everything the click carries (addresses, the clicked media type) comes from
+// Electron's own context-menu event for this tab, is checked again when an item is chosen, and the menu never opens (or
+// acts) while the Browser or the app is locked. Downloads use the same extraction jobs as the sidebar (D7).
+
+interface MenuClick {
+  pageUrl: string
+  linkUrl: string
+  linkText: string
+  srcUrl: string
+  mediaType: string
+}
+
+function sendMenu(ev: BrowserMenuEvent): void {
+  const host = hooks?.editor()
+  if (host && !host.isDestroyed()) sendTo(host.webContents.id, 'browser:menu', ev)
+}
+
+function showMenu(tab: Tab, params: Electron.ContextMenuParams): void {
+  const wc = tab.view.webContents
+  const host = hooks?.editor()
+  if (locked || hooks?.appLocked() || !data || !tabs.has(tab.id) || !host || host.isDestroyed() || wc.isDestroyed() || tab.error) return
+  const click: MenuClick = { pageUrl: wc.getURL(), linkUrl: params.linkURL, linkText: params.linkText, srcUrl: params.srcURL, mediaType: params.mediaType }
+  const src = cleanMediaUrl(click.srcUrl)
+  const known = src ? mediaList(tab).find((m) => m.url === src) : undefined
+  const entries = buildMenu({
+    locked: false,
+    pageUrl: click.pageUrl,
+    linkUrl: click.linkUrl,
+    srcUrl: click.srcUrl,
+    mediaType: click.mediaType,
+    media: known ? { certainty: known.certainty, note: known.note } : null,
+    canBack: wc.navigationHistory.canGoBack(),
+    canForward: wc.navigationHistory.canGoForward(),
+    hasSelection: params.editFlags.canCopy,
+    editable: params.isEditable,
+    canPaste: params.editFlags.canPaste
+  })
+  if (!entries.length) return
+  const template: MenuItemConstructorOptions[] = []
+  for (const e of entries) {
+    if (e.sepBefore) template.push({ type: 'separator' })
+    template.push({ label: entryLabel(e), enabled: e.enabled, click: () => void chooseMenu(tab, e.id, click) })
+  }
+  Menu.buildFromTemplate(template).popup({ window: host })
+}
+
+/** The list entry for the clicked media: the page's own, or a new one for the clicked address (null when it cannot be fetched). */
+function menuItemFor(tab: Tab, click: MenuClick, link: boolean): MediaItem | null {
+  const url = cleanMediaUrl(link ? click.linkUrl : click.srcUrl)
+  if (!url || url.startsWith('blob:')) return null
+  const found = mediaList(tab).find((m) => m.url === url)
+  if (found) return found.certainty === 'unsupported' ? null : found
+  const ext = kindOfAddress(url)
+  const mt = link ? ext : menuMediaKind(click.mediaType)
+  const kind = !mt ? null : mt === 'image' ? (ext === 'gif' ? 'gif' : 'image') : ext === 'stream' ? 'stream' : mt
+  const item = kind ? itemFromAddress(url, kind) : null
+  if (!item) return null
+  tab.media.net = addNetwork(tab.media.net, item)
+  mediaChanged(tab)
+  return item
+}
+
+async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void> {
+  const wc = tab.view.webContents
+  if (locked || hooks?.appLocked() || !data || !tabs.has(tab.id) || wc.isDestroyed()) return
+  const d = data
+  const say = (text: string): void => sendMenu({ type: 'message', text })
+  const link = checkUrl(click.linkUrl)
+  const page = checkUrl(click.pageUrl)
+  const src = checkUrl(click.srcUrl)
+  const bookmark = (url: string, title: string, onBar: boolean): void => {
+    const next = addBookmark(d.bookmarks, { id: randomUUID(), title, url, showOnBar: onBar }, d.folders)
+    const outcome = bookmarkOutcome(d.bookmarks, next, url)
+    d.bookmarks = next
+    if (outcome === 'added' || outcome === 'bar-changed') {
+      touch()
+      push()
+    }
+    say(bookmarkMessage(outcome, onBar))
+  }
+  const media = (mode: 'download' | 'library' | 'convert', fromLink: boolean): void => {
+    const item = menuItemFor(tab, click, fromLink)
+    if (!item) return say('That media cannot be fetched by address, so it cannot be downloaded.')
+    if (mode === 'download' && d.prefs.extractNotice) {
+      const sel = pickedMedia(tab.id, [item.id], 'download')
+      if (!sel || !mediaHandler) return say(sel ? 'Extraction is not available.' : 'That media cannot be fetched by address, so it cannot be downloaded.')
+      void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
+      return
+    }
+    sendMenu({ type: 'media', mode, tabId: tab.id, itemId: item.id, title: item.title, needsNotice: !d.prefs.extractNotice })
+  }
+  switch (id) {
+    case 'back':
+      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+      break
+    case 'forward':
+      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+      break
+    case 'reload':
+      if (tab.url) wc.reload()
+      break
+    case 'copy':
+      wc.copy()
+      break
+    case 'paste':
+      wc.paste()
+      break
+    case 'selectAll':
+      wc.selectAll()
+      break
+    case 'link:newtab':
+      if (link.ok && !openTab(link.url)) say(`Up to ${MAX_TABS} tabs can be open.`)
+      break
+    case 'link:copy':
+      if (link.ok) clipboard.writeText(link.url)
+      break
+    case 'link:download':
+      if (link.ok) media('download', true)
+      break
+    case 'link:home':
+    case 'page:home': {
+      const r = id === 'link:home' ? link : page
+      if (r.ok) {
+        d.prefs.homepage = r.url
+        touch()
+        push()
+        say('Home page set.')
+      }
+      break
+    }
+    case 'link:bm-bar':
+    case 'link:bm-list':
+      if (link.ok) bookmark(link.url, click.linkText || link.url, id === 'link:bm-bar')
+      break
+    case 'page:bm-bar':
+    case 'page:bm-list':
+      if (page.ok) bookmark(page.url, tab.title || page.url, id === 'page:bm-bar')
+      break
+    case 'media:newtab':
+      if (src.ok && !openTab(src.url)) say(`Up to ${MAX_TABS} tabs can be open.`)
+      break
+    case 'media:copy':
+      if (src.ok) clipboard.writeText(src.url)
+      break
+    case 'media:download':
+      media('download', false)
+      break
+    case 'media:library':
+      media('library', false)
+      break
+    case 'media:convert':
+      media('convert', false)
+      break
+  }
+}
+
 // --- Start, lock, unlock ---------------------------------------------------------------------------------------------
 
 async function start(): Promise<void> {
@@ -781,6 +950,21 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   const d = await load()
   switch (action) {
+    // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
+    case 'testMenu': {
+      if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
+      const tab = tabFor(p['tabId']) ?? (active == null ? undefined : tabs.get(active))
+      if (!tab) return { ok: false, error: 'No tab.' }
+      const click: MenuClick = {
+        pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
+        linkUrl: str(p['linkUrl']),
+        linkText: str(p['linkText'], 200),
+        srcUrl: str(p['srcUrl']),
+        mediaType: str(p['mediaType'], 20)
+      }
+      await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
+      return { ok: true }
+    }
     case 'open': {
       const typed = str(p['text'])
       const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
@@ -903,7 +1087,7 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       return { ok: true }
     }
     case 'bookmarkAdd': {
-      d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title: str(p['title'], 200), url: str(p['url']), folder: p['folder'] == null ? null : str(p['folder'], 64) }, d.folders)
+      d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title: str(p['title'], 200), url: str(p['url']), folder: p['folder'] == null ? null : str(p['folder'], 64), ...(typeof p['showOnBar'] === 'boolean' ? { showOnBar: p['showOnBar'] } : {}) }, d.folders)
       touch()
       push()
       return { ok: true }
@@ -916,7 +1100,8 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
         {
           ...('title' in patch ? { title: str(patch['title'], 200) } : {}),
           ...('url' in patch ? { url: str(patch['url']) } : {}),
-          ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {})
+          ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {}),
+          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {})
         },
         d.folders
       )
@@ -924,6 +1109,12 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       push()
       return { ok: true }
     }
+    // Drag to reorder on the bookmarks bar: `before` is the bookmark it is dropped in front of (null: at the end).
+    case 'bookmarkMove':
+      d.bookmarks = moveOnBar(d.bookmarks, str(p['id'], 64), p['before'] == null ? null : str(p['before'], 64))
+      touch()
+      push()
+      return { ok: true }
     case 'bookmarkRemove':
       d.bookmarks = removeBookmark(d.bookmarks, str(p['id'], 64))
       touch()

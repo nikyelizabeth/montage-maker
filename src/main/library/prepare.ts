@@ -9,8 +9,10 @@ import { prepareProxy, waveform } from '../proxies'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
 import { StrictModeError } from './access'
+import { indexGuard } from './commit'
+import type { Embedder } from './embedder'
 import { counts, indexAsset, pickIndex } from './indexer'
-import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setPrepStatusSource } from './service'
+import { assetPath, assetSrc, currentLibrary, notify, saveChanged, setIndexWake, setPrepStatusSource } from './service'
 import type { LibraryStore } from './store'
 
 /**
@@ -23,7 +25,8 @@ import type { LibraryStore } from './store'
 
 let policy: PrepPolicy = 'balanced'
 let indexing = true
-let pauseReason: () => 'locked' | 'job' | null = () => null
+let indexProtected = true
+let pauseReason: () => 'locked' | 'job' | 'bench' | null = () => null
 const playbackBy = new PlaybackOwners()
 let paused: PrepStatus['paused'] = null
 let running = false
@@ -31,12 +34,45 @@ let abort: AbortController | null = null
 let wake: (() => void) | null = null
 const first: string[] = []
 
-setPrepStatusSource(() => ({ policy, paused, indexing }))
+let smart = false
+setPrepStatusSource(() => ({ policy, paused, indexing, indexProtected, smart }))
+// Code that cannot import this file (cycles) wakes the loop through the service.
+setIndexWake(() => kickPreparation())
 
-export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | null; indexing?: boolean }): void {
+let embedder: Embedder | null = null
+/** The model-based phase (AI plan E2b-1). It only runs while `embedder.active`-style switches inside it allow. */
+export function setEmbedder(e: Embedder | null): void {
+  embedder = e
+}
+
+/** "Sort new items automatically" (AI plan S2): told about each item the model phase finishes, and asked once the loop is caught up. */
+let sorter: { note: (id: string) => void; flush: (s: LibraryStore) => Promise<unknown> } | null = null
+export function setSorter(x: typeof sorter): void {
+  sorter = x
+}
+
+export function configurePreparation(o: { policy: PrepPolicy; pauseReason: () => 'locked' | 'job' | 'bench' | null; indexing?: boolean; indexProtected?: boolean; smart?: boolean }): void {
   policy = o.policy
   indexing = o.indexing !== false
+  smart = o.smart === true
+  indexProtected = o.indexProtected !== false
   pauseReason = o.pauseReason
+}
+
+/** "Index protected items" changed: turning it on makes the waiting protected items eligible now. */
+export function setIndexProtected(on: boolean): void {
+  indexProtected = on
+  if (!on) abort?.abort()
+  notify()
+  kickPreparation()
+}
+
+/** Smart indexing switched on or off (the setting itself is saved by the caller): on makes embedding start now. */
+export function setSmart(on: boolean): void {
+  smart = on
+  if (!on) abort?.abort()
+  notify()
+  kickPreparation()
 }
 
 export const prepPolicy = (): PrepPolicy => policy
@@ -44,15 +80,20 @@ export const prepPolicy = (): PrepPolicy => policy
 /** Turns local media analysis on or off. Off stops the item being analysed; what exists stays. */
 export function setIndexing(on: boolean): void {
   indexing = on
+  if (!on) smart = false // analysis off writes 'off' to the settings, which ends Smart too
   if (!on) abort?.abort()
   notify()
   kickPreparation()
 }
 
-/** Analysis counts for the status text. */
-export async function indexStatus(): Promise<{ enabled: boolean; done: number; waiting: number }> {
-  const s = await currentLibrary()
-  return { enabled: indexing, ...(s ? counts(s.openIndexes()) : { done: 0, waiting: 0 }) }
+/**
+ * Analysis counts for the status text. Nothing about a protected area is counted while it is locked, and everything
+ * is hidden while the Library section is locked (`hidden`).
+ */
+export async function indexStatus(hidden = false): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> {
+  const s = hidden ? null : await currentLibrary()
+  const c = s ? counts(s.openIndexes(), { indexProtected, unlocked: (d) => keyring.isUnlocked(d, 'area') }) : { done: 0, waiting: 0 }
+  return { enabled: indexing, indexProtected, ...c }
 }
 
 /** Forgets the analysis of these items (all when no ids) so they are analysed again; or just removes it when off. */
@@ -61,6 +102,9 @@ export async function resetAnalysis(ids?: string[]): Promise<void> {
   if (!s) return
   const want = ids ? new Set(ids) : null
   const changed: (string | null)[] = []
+  // Analysis running on these items must not write its (now unwanted) result back.
+  if (want) indexGuard.invalidate(want)
+  else indexGuard.invalidate()
   for (const ix of s.openIndexes())
     for (const a of ix.assets)
       if (a.analysis && (!want || want.has(a.id))) {
@@ -132,6 +176,7 @@ function settlePlayback(): void {
 
 /** Stops the current item (it is queued again) without changing anything else; on lock or folder change. */
 export function stopPreparation(): void {
+  indexGuard.invalidate()
   abort?.abort()
   first.length = 0
 }
@@ -186,7 +231,11 @@ async function loop(): Promise<void> {
   const again = new Set<string>()
   let checked = false
   let indexed = 0
+  const vecDirty = new Set<string | null>()
   const flush = async (): Promise<void> => {
+    // Vectors first: tags in the index never point at vectors that were not written (a gap only costs a re-embed).
+    if (store && vecDirty.size && embedder) await embedder.save(store, vecDirty)
+    vecDirty.clear()
     if (store && dirty.size) await saveChanged(store, [...dirty]).catch(() => {})
     dirty.clear()
     lastSave = Date.now()
@@ -218,15 +267,26 @@ async function loop(): Promise<void> {
         pending = s.openIndexes().flatMap((ix) => ix.assets.filter((a) => a.prep === 'queued').map((a) => ({ ix, a })))
         if (!pending.length) {
           // Preparation is caught up: analyse one item (same pauses, lock and abort rules as above).
-          const cand = indexing ? pickIndex(s) : null
-          if (!cand) break
+          const cand = indexing ? pickIndex(s, { indexProtected }) : null
+          // Analysis first; when every item is analysed, the model-based phase (Smart level) takes the next item.
+          const emb = !cand && indexing && embedder ? await embedder.pick(s, { indexProtected }).catch(() => null) : null
+          if (!cand && !emb) {
+            await sorter?.flush(s).catch(() => {})
+            break
+          }
           const ac = (abort = new AbortController())
           const watch = setInterval(() => pauseReason() && ac.abort(), 1000)
           try {
-            if ((await indexAsset(s, cand.ix, cand.a, ac.signal)) === 'done') {
-              dirty.add(cand.ix.domain)
+            const r = cand ? await indexAsset(s, cand.ix, cand.a, ac.signal) : await embedder!.embedAsset(s, emb!.ix, emb!.a, ac.signal)
+            const at = (cand ?? emb)!.ix.domain
+            if (r === 'done') {
+              dirty.add(at)
+              if (emb) {
+                vecDirty.add(at)
+                sorter?.note(emb.a.id)
+              }
               indexed++
-            } else if (ac.signal.aborted) await sleep(500)
+            } else if (r === 'changed' || ac.signal.aborted) await sleep(500)
             else break
           } finally {
             clearInterval(watch)

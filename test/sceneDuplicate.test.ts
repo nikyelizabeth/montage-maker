@@ -10,7 +10,7 @@ import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 
 const item = (i: number): MediaItem => ({ id: `m${i}`, path: `C:/lib/${i}.jpg`, name: `${i}`, kind: 'image', naturalDuration: null, width: 1000, height: 800, durationOverride: 2, filter: 'inherit', panels: [], assetId: `a${i}` })
-const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false }
+const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false, folderProtected: () => false, collection: () => null }
 const dup = (id: string): Batch => ({ v: 1, label: 't', ops: [{ id: 'o0', op: 'scene.duplicate', args: { id } }] })
 const A = (p: Project): Arrangement => p.arrangement as unknown as Arrangement
 

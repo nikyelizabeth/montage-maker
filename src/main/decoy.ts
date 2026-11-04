@@ -13,7 +13,22 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'library:snapshot': () => null,
   'jobs:list': () => [],
   'perf:status': () => null,
-  'updates:get': () => null
+  'updates:get': () => null,
+  'updates:reportUnsaved': () => undefined,
+  // Models (AI plan 2.5): a decoy session sees no models and cannot start anything.
+  'models:status': () => ({ available: false, canManage: false, models: [], freeBytes: null }),
+  'models:download': () => ({ ok: false, error: 'Models are not available.' }),
+  'models:cancel': () => ({ ok: false, error: 'Models are not available.' }),
+  'models:remove': () => ({ ok: false, error: 'Models are not available.' }),
+  // Assistant (AI plan L3): neutral replies; main never starts the server in a decoy session.
+  'assistant:status': () => ({ state: 'unavailable', allowProtected: false, canManage: false }),
+  // The chats:* channels are not listed: a decoy session is refused them (default deny), and the panel is unavailable anyway.
+  'assistant:suggest': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:repair': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:guidedStyle': () => ({ ok: false, code: 'unavailable', message: 'The assistant is not available.' }),
+  'assistant:finish': () => undefined,
+  'assistant:cancel': () => undefined,
+  'assistant:clear': () => undefined
 }
 
 export const decoyAllows = (channel: string): boolean => DECOY_PASS.has(channel) || channel === 'settings:get' || channel in DECOY_REPLIES

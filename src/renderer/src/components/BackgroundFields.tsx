@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { BG_INTERVAL, withOverride, type BackgroundRule, type BgEnd, type BgFit, type BgItem, type BgItemOverride, type BgSource, type BgUnit } from '../../../shared/montage/background'
+import { useMemo, useState } from 'react'
+import { BG_INTERVAL, BLEND_MODES, layerBlend, layerOpacity, withOverride, type BackgroundRule, type BgEnd, type BgFit, type BgItem, type BgItemOverride, type BgSource, type BgUnit } from '../../../shared/montage/background'
 import { effectiveArrangement, effectiveAt, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Scene } from '../../../shared/montage/model'
 import { insertedLabel } from '../../../shared/montage/scenes'
@@ -7,7 +7,9 @@ import { isProtectedPath, protectedId } from '../../../shared/library'
 import { formatTime } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
 import { FILTER_LABELS, type FilterName, type FilterPreset, type MediaItem, type Project } from '../../../shared/types'
-import { pickBackgroundFiles, setBackground, type BgTarget } from '../store/backgrounds'
+import { layerName, MAX_BG_LAYERS, MAX_LAYER_NAME } from '../../../shared/montage/bgLayers'
+import { bgAddMediaLayer, bgLayerOp } from '../store/bgLayerEdit'
+import { pickBackgroundFiles, selectBgLayer, setBackground, useBgLayerSel, type BgTarget } from '../store/backgrounds'
 import { useLibrary } from '../store/library'
 import { FilterRuleFields, Frequency, freshTransition, ScopeCard, TransitionRuleFields, Weight } from './EffectRules'
 import { OverlayRuleFields } from './OverlayRuleFields'
@@ -127,21 +129,24 @@ export function BackgroundCard({ project: p, level, scene, compact, saved, onSav
           setBackground(target, label, v, c ? { coalesce } : {})
         }}
       >
-        {(rule, set) => (
-          <BackgroundRuleFields
-            project={p}
-            rule={rule}
-            set={set}
-            compact={compact}
-            saved={saved}
-            onSaved={onSaved}
-            scopeId={target.level === 'project' ? 'project' : target.scene}
-            onFiles={async (multi, build) => {
-              const { items } = await pickBackgroundFiles(multi)
-              if (items.length) setBackground(target, label, (ids) => ({ mode: 'override', value: build(ids) }), { media: items })
-            }}
-          />
-        )}
+        {(rule, set) => {
+          const scopeId = target.level === 'project' ? 'project' : target.scene
+          return (
+            <BackgroundLayers
+              project={p}
+              rule={rule}
+              set={set}
+              compact={compact}
+              saved={saved}
+              onSaved={onSaved}
+              scopeId={scopeId}
+              onFiles={async (multi, build) => {
+                const { items } = await pickBackgroundFiles(multi)
+                if (items.length) setBackground(target, label, (ids) => ({ mode: 'override', value: build(ids) }), { media: items })
+              }}
+            />
+          )
+        }}
       </ScopeCard>
       {card && <p className="hint small">A title card shows its own colour unless it gets a background here; the montage background doesn’t reach it.</p>}
       {inheriting && <p className="hint small">Without a montage background this scene shows its own colour ({scene?.card?.color ?? '#000000'}).</p>}
@@ -160,6 +165,111 @@ interface FieldsProps {
   scopeId: string
   /** Picks files; `build` makes the new rule from their ids (they join the extra media in the same undo step). */
   onFiles: (multi: boolean, build: (ids: string[]) => BackgroundRule) => void
+}
+
+const stripLayers = (r: BackgroundRule): BackgroundRule => {
+  const { layers: _l, ...rest } = r
+  return rest
+}
+
+/**
+ * The layer list of a scope (top layer first: eye, lock, name, opacity, blend, order, delete) and the rule editor of
+ * the selected layer. Every list change goes through the `background.*` operations (one undo step each); the
+ * selected layer's own fields edit that layer inside the scope's rule. Quick mode (`compact`) edits the base layer only.
+ */
+function BackgroundLayers(props: FieldsProps): React.JSX.Element {
+  const { rule, set, scopeId } = props
+  const sel = useBgLayerSel()
+  const [note, setNote] = useState<string | null>(null)
+  const all = [stripLayers(rule), ...(rule.layers ?? []).map(stripLayers)]
+  const k = Math.min(sel, all.length - 1)
+  const layer = all[k]
+  if (props.compact) return <BackgroundRuleFields {...props} />
+  const run = (label: string, call: Parameters<typeof bgLayerOp>[1], coalesce?: string): void => {
+    const err = bgLayerOp(label, call, coalesce)
+    if (err) setNote(err)
+  }
+  const full = all.length >= MAX_BG_LAYERS
+  const setField = (i: number, label: string, args: Record<string, unknown>, coalesce?: string): void => run(label, { op: 'background.setLayer', args: { scope: scopeId, index: i, ...args } }, coalesce)
+  // The selected layer's rule fields: layer 0 is the scope's rule itself (its layers stay), the others live in `layers`.
+  const fieldsSet = (r: BackgroundRule, c?: boolean): void => set(k === 0 ? { ...r, ...(rule.layers ? { layers: rule.layers } : {}) } : { ...rule, layers: (rule.layers ?? []).map((l, i) => (i === k - 1 ? stripLayers(r) : l)) }, c)
+  return (
+    <div className="bg-layers">
+      <div className="row wrap">
+        <strong className="small">Layers ({all.length})</strong>
+        <button type="button" disabled={full} title={full ? `At most ${MAX_BG_LAYERS} layers` : 'A colour layer on top of the others'} onClick={() => { run('Add background layer', { op: 'background.addLayer', args: { scope: scopeId, color: '#808080', opacity: 0.5 } }); selectBgLayer(all.length) }}>
+          Add colour layer
+        </button>
+        <button
+          type="button"
+          disabled={full}
+          title={full ? `At most ${MAX_BG_LAYERS} layers` : 'A picture, GIF or video on top of the others'}
+          onClick={() => void pickBackgroundFiles(false).then(({ items }) => { const err = bgAddMediaLayer(scopeId, items, 0.5); if (err) setNote(err); else if (items.length) selectBgLayer(all.length) })}
+        >
+          Add picture or video…
+        </button>
+      </div>
+      {note && <p className="warning small">{note}</p>}
+      <ul className="bg-layer-list" aria-label="Background layers, top first">
+        {all
+          .map((l, i) => ({ l, i }))
+          .reverse()
+          .map(({ l, i }) => {
+            const op = Math.round(layerOpacity(l) * 100)
+            const off = !!l.locked
+            return (
+              <li key={i} className={`row wrap bg-layer${i === k ? ' active' : ''}`} aria-current={i === k}>
+                <label title="Show or hide this layer (it is kept, just not drawn)" className="small">
+                  <input type="checkbox" aria-label={`${layerName(l, i)}: shown`} checked={l.enabled !== false} disabled={off} onChange={(e) => setField(i, e.target.checked ? 'Show background layer' : 'Hide background layer', { enabled: e.target.checked })} />
+                </label>
+                <label title="A locked layer cannot be changed, moved or removed" className="small">
+                  <input type="checkbox" aria-label={`${layerName(l, i)}: locked`} checked={off} onChange={(e) => setField(i, e.target.checked ? 'Lock background layer' : 'Unlock background layer', { locked: e.target.checked })} /> 🔒
+                </label>
+                <button type="button" className={i === k ? 'active' : ''} aria-pressed={i === k} title="Edit this layer below" onClick={() => selectBgLayer(i)}>
+                  {layerName(l, i)}
+                </button>
+                <label className="field slider" title="How much of what lies under this layer shows through it">
+                  <span>Opacity</span>
+                  <input type="range" min={0} max={100} value={op} disabled={off} aria-label={`${layerName(l, i)}: opacity`} onChange={(e) => setField(i, 'Background layer opacity', { opacity: Number(e.target.value) / 100 }, `bglayer-op:${scopeId}:${i}`)} />
+                  <output>{op}%</output>
+                </label>
+                <select aria-label={`${layerName(l, i)}: blend`} value={layerBlend(l)} disabled={off} title="How the layer mixes with the layers under it" onChange={(e) => setField(i, 'Background layer blend', { blend: e.target.value })}>
+                  {BLEND_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" disabled={off || i >= all.length - 1} title="Move up (nearer the panels)" aria-label={`Move ${layerName(l, i)} up`} onClick={() => { run('Move background layer', { op: 'background.moveLayer', args: { scope: scopeId, from: i, to: i + 1 } }); if (i === k) selectBgLayer(i + 1) }}>
+                  ↑
+                </button>
+                <button type="button" disabled={off || i <= 0} title="Move down" aria-label={`Move ${layerName(l, i)} down`} onClick={() => { run('Move background layer', { op: 'background.moveLayer', args: { scope: scopeId, from: i, to: i - 1 } }); if (i === k) selectBgLayer(i - 1) }}>
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  disabled={off || all.length < 2}
+                  title={all.length < 2 ? 'The last layer is removed by choosing None above' : 'Delete this layer'}
+                  onClick={() => {
+                    if (window.confirm(`Delete “${layerName(l, i)}”? Undo brings it back.`)) run('Delete background layer', { op: 'background.removeLayer', args: { scope: scopeId, index: i } })
+                  }}
+                >
+                  Delete
+                </button>
+              </li>
+            )
+          })}
+      </ul>
+      <fieldset className="bg-layer-fields" disabled={!!layer.locked}>
+        <legend className="small">{layerName(layer, k)}</legend>
+        <label className="field">
+          <span>Name</span>
+          <input type="text" maxLength={MAX_LAYER_NAME} value={layer.name ?? ''} placeholder={layerName(undefined, k)} aria-label="Layer name" onChange={(e) => setField(k, 'Rename background layer', { name: e.target.value || ' ' }, `bglayer-name:${scopeId}:${k}`)} />
+        </label>
+        <BackgroundRuleFields {...props} rule={layer} set={fieldsSet} />
+      </fieldset>
+    </div>
+  )
 }
 
 function BackgroundRuleFields({ project: p, rule, set, compact, saved, onSaved, scopeId, onFiles }: FieldsProps): React.JSX.Element {

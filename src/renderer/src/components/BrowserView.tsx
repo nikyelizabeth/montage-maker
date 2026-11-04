@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
-import { DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
+import { BookmarksBar } from './BookmarksBar'
+import { ContextMenu } from './ContextMenu'
+import type { MenuItem } from './Menu'
+import { BrowserMediaDialog } from './BrowserMediaDialog'
+import type { BrowserMenuEvent } from '../../../shared/browserMenu'
+import { barVisible, DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media'
 type Reply = { ok: boolean; error?: string }
@@ -52,14 +57,25 @@ function Unlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }):
   )
 }
 
-function Bookmarks({ snap, act, onOpen }: { snap: BrowserSnapshot; act: (a: string, p?: Record<string, unknown>) => Promise<Reply>; onOpen: (url: string) => void }): React.JSX.Element {
+function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; act: (a: string, p?: Record<string, unknown>) => Promise<Reply>; onOpen: (url: string) => void; startEdit: string | null }): React.JSX.Element {
   const data = snap.data!
   const [list, setList] = useState<Bookmark[]>(data.bookmarks)
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<string | null>(null)
   const [draft, setDraft] = useState({ title: '', url: '' })
   const [folder, setFolder] = useState('')
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   useEffect(() => setList(data.bookmarks), [data.bookmarks])
+  // "Edit…" on the bookmarks bar opens this list with that bookmark in edit mode.
+  const latest = useRef(data.bookmarks)
+  latest.current = data.bookmarks
+  useEffect(() => {
+    const b = startEdit ? latest.current.find((x) => x.id === startEdit) : undefined
+    if (b) {
+      setEdit(b.id)
+      setDraft({ title: b.title, url: b.url })
+    }
+  }, [startEdit])
   const shown = useMemo(() => searchBookmarks(list, data.folders, q), [list, data.folders, q])
   const folderName = (id: string | null): string => data.folders.find((f) => f.id === id)?.name ?? 'No folder'
   const groups: (string | null)[] = [null, ...data.folders.map((f) => f.id)]
@@ -131,8 +147,25 @@ function Bookmarks({ snap, act, onOpen }: { snap: BrowserSnapshot; act: (a: stri
                   </div>
                 </div>
               ) : (
-                <div key={b.id} className="browser-bm">
-                  <button className="link" title={`${b.url}\n${folderName(b.folder)}`} onClick={() => onOpen(b.url)}>
+                <div
+                  key={b.id}
+                  className="browser-bm"
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      items: [
+                        { label: 'Open', onSelect: () => onOpen(b.url) },
+                        b.showOnBar
+                          ? { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) }
+                          : { label: 'Show on bookmarks bar', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: true } }) }
+                      ]
+                    })
+                  }}
+                >
+                  <button className="link" title={`${b.url}\n${folderName(b.folder)}${b.showOnBar ? '\nOn the bookmarks bar' : ''}`} onClick={() => onOpen(b.url)}>
+                    {b.showOnBar ? '▤ ' : ''}
                     {b.title}
                   </button>
                   <button
@@ -153,6 +186,11 @@ function Bookmarks({ snap, act, onOpen }: { snap: BrowserSnapshot; act: (a: stri
           </section>
         )
       })}
+      <label className="check">
+        <input type="checkbox" checked={data.prefs.showBar} onChange={(e) => void act('prefs', { prefs: { showBar: e.target.checked } })} /> Show bookmarks bar
+      </label>
+      <p className="muted small">Right-click a bookmark to show it on the bar (▤) or keep it in this list only.</p>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </aside>
   )
 }
@@ -367,6 +405,9 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       </label>
       <h4>Popups</h4>
       <label className="check">
+        <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
+      </label>
+      <label className="check">
         <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
       </label>
       <p className="muted small">Windows a page opens without a click or key press are blocked, and a link you click opens as a new tab here. This is not an ad blocker and does not make a site safe.</p>
@@ -454,6 +495,8 @@ export function BrowserView(): React.JSX.Element {
   const [text, setText] = useState('')
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
+  const [mediaEv, setMediaEv] = useState<Extract<BrowserMenuEvent, { type: 'media' }> | null>(null)
+  const [editBm, setEditBm] = useState<string | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
 
@@ -461,9 +504,15 @@ export function BrowserView(): React.JSX.Element {
     let live = true
     void window.api.browser.get().then((s) => live && setSnap(s))
     const off = window.api.browser.onState((s) => setSnap(s))
+    // Choices from the page's right-click menu that need this panel: a message, or the media dialog.
+    const offMenu = window.api.browser.onMenu((e) => {
+      if (e.type === 'message') setNote(e.text)
+      else setMediaEv(e)
+    })
     return () => {
       live = false
       off()
+      offMenu()
     }
   }, [])
 
@@ -605,6 +654,19 @@ export function BrowserView(): React.JSX.Element {
           </button>
         )}
       </div>
+      {barVisible(data.prefs.showBar, data.bookmarks) && (
+        <BookmarksBar
+          bookmarks={data.bookmarks}
+          act={act}
+          onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))}
+          onNewTab={(url) => void act('open', { text: url })}
+          onEdit={(id) => {
+            setEditBm(id)
+            setPanel('bookmarks')
+          }}
+        />
+      )}
+      {mediaEv && <BrowserMediaDialog ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
       {blocked.length > 0 && tab && (
         <div className="browser-popups" role="status">
           <strong>
@@ -680,7 +742,7 @@ export function BrowserView(): React.JSX.Element {
           {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
           {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
         </div>
-        {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
+        {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
         {panel === 'media' && <PageMedia tab={tab} act={act} />}
         {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
       </div>

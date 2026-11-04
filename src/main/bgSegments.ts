@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { bgCoversScene, bgJoins, singleColorBackground, type BgItem } from '../shared/montage/background'
+import { bgCoversScene, bgJoins, itemsCoverScene, singleColorBackground, type BgItem, type BgLayer } from '../shared/montage/background'
 import { lookKey } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE } from '../shared/montage/filters'
-import type { Layer, Scene } from '../shared/montage/model'
+import type { BlendMode, Layer, Scene } from '../shared/montage/model'
+import { alpha8 } from '../shared/montage/panelOpacity'
 import type { PlacedLayer } from '../shared/montage/layers'
 import { OVERLAY_PRESETS } from '../shared/montage/overlayPresets'
 import { sceneFrames } from '../shared/montage/resolve'
@@ -11,6 +12,7 @@ import type { Join } from '../shared/montage/transitions'
 import type { Clip } from '../shared/timeline'
 import type { MediaItem } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
+import { stillImageInput } from '../shared/stillGif'
 import { graphicsToOutput, needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
 import { sdrPrefix } from './segmentGraph'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
@@ -46,6 +48,8 @@ export interface BgPiece {
   sdrIn?: ColorInfo
   /** A transition between two items: mixes two handle pieces (encoded first) instead of reading a source. */
   join?: { a: BgPiece; b: BgPiece; j: Join }
+  /** Stacked layers: laid over each other from the plans of the layers (made first), bottom first. */
+  comp?: { layers: { plan: BgPlan; opacity: number; blend: BlendMode }[] }
 }
 
 /** A scene's background segment: its pieces in order (joined without re-encoding when more than one). */
@@ -112,9 +116,35 @@ function piece(it: BgItem, from: number, count: number, ctx: BgContext): BgPiece
  * composite keeps its `color=` input and its old key) or the items don't cover the scene.
  */
 export function planBackground(scene: Scene, ctx: BgContext): BgPlan | undefined {
-  const items = scene.bg
+  if (scene.bgLayers?.length) return planStack(scene, scene.bgLayers, ctx)
   // The preview draws a picture under exactly the same conditions (`preview/backgrounds.ts`).
-  if (!items?.length || singleColorBackground(scene) || !bgCoversScene(scene, ctx.fps)) return undefined
+  if (!scene.bg?.length || singleColorBackground(scene) || !bgCoversScene(scene, ctx.fps)) return undefined
+  return planItems(scene.bg, scene, ctx)
+}
+
+/**
+ * Stacked or see-through layers: each layer is a background segment of its own (colour layers
+ * too), and one more piece lays them bottom-up over the base colour with their opacity and blend
+ * (FFmpeg's `blend` filter in RGB, `all_opacity` the 8-bit alpha the panels use). A lone layer at
+ * opacity 1 never gets here, so single backgrounds keep their keys.
+ */
+function planStack(scene: Scene, layers: BgLayer[], ctx: BgContext): BgPlan | undefined {
+  const subs = layers
+    .filter((l) => itemsCoverScene(l.items, scene, ctx.fps))
+    .map((l) => ({ plan: planItems(l.items, scene, ctx), opacity: l.opacity, blend: l.blend }))
+    .filter((l): l is { plan: BgPlan; opacity: number; blend: BlendMode } => !!l.plan)
+  if (!subs.length) return undefined
+  if (subs.length === 1 && alpha8(subs[0].opacity) === 255 && subs[0].blend === 'normal') return subs[0].plan
+  const { f0: S0, f1: S1 } = sceneFrames(scene, ctx.fps)
+  const frames = S1 - S0
+  const key = hash(['bgstack', BG_VERSION, ctx.W, ctx.H, ctx.fps, BG_CRF, ctx.tag, frames, ctx.base, ...subs.map((l) => [l.plan.key, alpha8(l.opacity), l.blend])])
+  const file = path.join(ctx.cache, `bg_${key}.mp4`)
+  const first = layers[0].items[0]
+  const comp: BgPiece = { key, file, item: first, media: null, color: ctx.base, from: S0, count: frames, lead: 0, start: 0, comp: { layers: subs } }
+  return { key, file, frames, pieces: [comp] }
+}
+
+function planItems(items: BgItem[], scene: Scene, ctx: BgContext): BgPlan | undefined {
   const { f0: S0, f1: S1 } = sceneFrames(scene, ctx.fps)
   const joins = bgJoins(items, ctx.fps)
   const into = new Map(joins.map((j) => [j.index, j]))
@@ -153,12 +183,24 @@ export function slicePadAt(bg: BgPlan, rect: { x: number; y: number }, flip: str
 export function bgPiecesToMake(plans: BgPlan[], isCached: (p: BgPiece) => boolean): BgPiece[] {
   const seen = new Map<string, BgPiece>()
   for (const plan of plans) for (const p of plan.pieces) if (!seen.has(p.key)) seen.set(p.key, p)
+  // Stacked layers: the pieces of each layer's plan come first (a composite is laid over finished layers).
+  const addPlan = (pl: BgPlan): void => {
+    for (const p of pl.pieces) {
+      if (!seen.has(p.key)) seen.set(p.key, p)
+      if (p.comp && !isCached(p)) for (const l of p.comp.layers) addPlan(l.plan)
+    }
+  }
+  for (const plan of plans) addPlan(plan)
   for (const p of [...seen.values()]) {
     if (!p.join || isCached(p)) continue
     for (const h of [p.join.a, p.join.b]) if (!seen.has(h.key)) seen.set(h.key, h)
   }
-  return [...seen.values()].filter((p) => !isCached(p)).sort((x, y) => Number(!!x.join) - Number(!!y.join))
+  const rank = (p: BgPiece): number => (p.comp ? 2 : p.join ? 1 : 0)
+  return [...seen.values()].filter((p) => !isCached(p)).sort((x, y) => rank(x) - rank(y))
 }
+
+/** Every layer plan a composite piece lays together (their joined files must exist before it is encoded). */
+export const stackLayers = (plans: BgPlan[]): BgPlan[] => plans.flatMap((pl) => pl.pieces.flatMap((p) => p.comp?.layers.map((l) => l.plan) ?? []))
 
 /** Overlay presets of a piece as whole-frame layers on the montage's clock (laid over by `layersPlan`). */
 export function bgOverlayLayers(p: BgPiece, W: number, H: number, fps: number): PlacedLayer[] {
@@ -203,6 +245,7 @@ export interface BgOverlays {
  * colour after) or frozen at the source's end.
  */
 export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { pipeImage?: boolean; overlays?: BgOverlays | null; hdr?: HdrSettings | null } = {}): BgJob {
+  if (p.comp) return stackJob(p, p.comp.layers, W, H, F)
   if (p.join) {
     const { a, b, j } = p.join
     const mask = maskInput(j, W, H, F)
@@ -220,6 +263,32 @@ export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { 
     `${job.graph.replace(/\[v\]$/, '[bgp]')};[bgp]setpts=PTS-STARTPTS+${p.from}/(${F}*TB)[bgq];` +
     `${o.graph('[bgq]', '[bgo]', base)};[bgo]setpts=PTS-STARTPTS,format=yuv420p[v]`
   return toHdr({ ...job, inputs: [...job.inputs, ...o.inputs], graph })
+}
+
+export const FF_BLEND: Record<BlendMode, string> = { normal: 'normal', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'addition' }
+
+/**
+ * Layers laid bottom-up over the base colour, in RGB: each step is `blend` with the layer's mode
+ * and an `all_opacity` of its 8-bit alpha, i.e. `(a·blended + (255 − a)·under) / 255` as the panels
+ * (`blendChannel`). A bottom layer that is opaque and normal is the starting picture itself.
+ * Layers are made first (already in the output signal, so HDR exports blend in that space).
+ */
+export function stackJob(p: BgPiece, layers: { plan: BgPlan; opacity: number; blend: BlendMode }[], W: number, H: number, F: number): BgJob {
+  const solid = alpha8(layers[0].opacity) === 255 && layers[0].blend === 'normal'
+  const inputs = solid ? [] : ['-f', 'lavfi', '-i', `color=c=${ffColor(p.color)}:s=${W}x${H}:r=${F}`]
+  for (const l of layers) inputs.push('-i', l.plan.file)
+  const over = solid ? layers.slice(1) : layers
+  const rgb = (i: number, tag: string): string => `[${i}:v]format=gbrp,setsar=1,setpts=PTS-STARTPTS[${tag}]`
+  const parts = [rgb(0, 'c0')]
+  over.forEach((l, i) => {
+    parts.push(rgb(i + 1, `t${i}`))
+    // FFmpeg's `normal` mixes its first input over the second by the opacity; the other modes mix the
+    // first input with the blended picture, so the picture under the layer goes first there.
+    const [x, y] = l.blend === 'normal' ? [`[t${i}]`, `[c${i}]`] : [`[c${i}]`, `[t${i}]`]
+    parts.push(`${x}${y}blend=all_mode=${FF_BLEND[l.blend]}:all_opacity=${(alpha8(l.opacity) / 255).toFixed(6)}:shortest=1[c${i + 1}]`)
+  })
+  parts.push(`[c${over.length}]trim=end_frame=${p.count},fps=${F},format=yuv420p[v]`)
+  return { inputs, graph: parts.join(';') }
 }
 
 function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boolean): BgJob {
@@ -255,7 +324,7 @@ function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boole
     return `${pre}${tail}${stop},trim=end_frame=${p.count},format=yuv420p[v]`
   }
   if (m.kind === 'image') {
-    const inputs = pipeImage ? ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0'] : ['-framerate', String(F), '-i', m.path]
+    const inputs = pipeImage ? ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0'] : stillImageInput(m.path, F)
     return { inputs, graph: finish(framed, null), pipe: pipeImage || undefined }
   }
   const s6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'
