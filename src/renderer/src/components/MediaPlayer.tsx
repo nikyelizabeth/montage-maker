@@ -36,6 +36,9 @@ import {
   trackMenuReason,
   stepSpeed,
   stepZoom,
+  NORMALIZE_TARGET_LUFS,
+  gainText,
+  normalizeGain,
   type FitMode,
   type PlayerItem,
   type PlayerProbe,
@@ -47,6 +50,7 @@ import {
 import { actionRefusal, markRange, rangeText, type PlayerActionId, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
 import { registerCommands } from '../store/commands'
 import { mediaUrl } from '../util'
+import { NormalizeGraph } from './playerNormalize'
 
 interface Props {
   items: PlayerItem[]
@@ -78,6 +82,7 @@ const MENU: { id: PlayerActionId | 'properties'; label: string; tip: string }[] 
 ]
 
 const VOLUME_KEY = 'mm-player-volume'
+const NORMALIZE_KEY = 'mm-player-normalize'
 
 function storedVolume(): { volume: number; muted: boolean } {
   try {
@@ -137,6 +142,15 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const dragFrom = useRef<number | null>(null)
   const jumpRef = useRef<(n: number) => void>(() => {})
   const [{ volume, muted }, setVol] = useState(storedVolume)
+  const [normalize, setNormalize] = useState(() => {
+    try {
+      return localStorage.getItem(NORMALIZE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const [norm, setNorm] = useState<{ phase: 'idle' | 'measuring' | 'ready' | 'na'; db: number; text: string }>({ phase: 'idle', db: 0, text: '' })
+  const graph = useRef<NormalizeGraph | null>(null)
   const [fit, setFit] = useState<FitMode>('fit')
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -369,6 +383,50 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     if (media.current) media.current.playbackRate = rate
   }, [rate, src])
 
+  // Volume normalization (MP-3). The Web Audio chain exists only for the playing item and while normalizing has been on; it is
+  // closed (releasing the audio output) when the item changes and when the player closes.
+  useEffect(
+    () => () => {
+      graph.current?.close()
+      graph.current = null
+    },
+    [item?.path, alt]
+  )
+  useEffect(() => {
+    try {
+      localStorage.setItem(NORMALIZE_KEY, normalize ? '1' : '0')
+    } catch {
+      /* not remembered */
+    }
+    if (!item || !timed) return setNorm({ phase: 'idle', db: 0, text: '' })
+    if (!normalize) {
+      graph.current?.set(false, 0) // the original sound again, exactly
+      return setNorm({ phase: 'idle', db: 0, text: '' })
+    }
+    if (isProtectedPath(item.path)) return setNorm({ phase: 'na', db: 0, text: 'Not for protected items' })
+    let dead = false
+    setNorm({ phase: 'measuring', db: 0, text: 'Measuring…' })
+    void window.api.player.loudness(item.path).then((r) => {
+      if (dead) return
+      if (!r.ok) return setNorm({ phase: 'na', db: 0, text: r.message })
+      const db = r.lufs === null ? 0 : normalizeGain(r.lufs, NORMALIZE_TARGET_LUFS, r.peak)
+      const g = graph.current ?? (graph.current = new NormalizeGraph())
+      for (const e of [media.current, audioEl.current]) if (e) g.attach(e)
+      g.set(true, db)
+      setNorm({ phase: 'ready', db, text: r.lufs === null ? 'Silent' : gainText(db) })
+    })
+    return () => {
+      dead = true
+      void window.api.player.loudnessCancel()
+    }
+  }, [normalize, item?.path, alt, timed]) // eslint-disable-line react-hooks/exhaustive-deps
+  // An extracted audio track appears after the first measure: route it through the same chain.
+  useEffect(() => {
+    const g = graph.current
+    if (!g || !audioUrl || !audioEl.current) return
+    g.attach(audioEl.current)
+  }, [audioUrl])
+
   useEffect(() => {
     const on = (): void => setFull(document.fullscreenElement === stage.current)
     document.addEventListener('fullscreenchange', on)
@@ -597,6 +655,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         const next = cycleSubtitle(subtitleOptions(tracks), subSel)
         if (next === null) return setNote({ ok: false, text: 'The subtitles in this file are picture-based and cannot be shown.' })
         void subRef.current(next)
+      },
+      normalize: () => {
+        if (!timed) return setNote({ ok: false, text: 'Volume normalization is for videos and sounds.' })
+        setNormalize((n) => !n)
       },
       repeatAll: () => setRepeatAll((r) => !r),
       shuffle: () => setShuffle((s) => !s),
@@ -988,6 +1050,16 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               )}
               <button title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
               <input type="range" className="player-volume" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
+              <button
+                title="Normalize volume (Shift+N): even out loud and quiet files toward −16 LUFS with a limiter so peaks never clip. Playback only: the file and exports are not changed. Off by default."
+                aria-label="Normalize volume"
+                aria-pressed={normalize}
+                className={normalize ? 'active' : ''}
+                onClick={actions.normalize}
+              >
+                Norm
+              </button>
+              {normalize && norm.text && <span className="muted" data-testid="norm-readout" data-phase={norm.phase} title={norm.text}>{norm.text.length > 24 ? 'Unavailable' : norm.text}</span>}
               <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={loop ? 'active' : ''} onClick={actions.loop}>🔁</button>
             </>
           )}

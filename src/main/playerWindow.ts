@@ -27,6 +27,7 @@ import {
   type PlayerTracks
 } from '../shared/player'
 import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActions'
+import { parseLoudness } from '../shared/mediaIndex'
 import { clampBounds } from '../shared/workspace'
 import { windowBackground } from './appearanceState'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
@@ -191,6 +192,8 @@ const trackJobs = new Map<string, Promise<unknown>>()
 const trackAborts = new Set<AbortController>()
 
 const stopTrackWork = (): void => {
+  cancelLoudness()
+  loudnessCache.clear()
   for (const ac of trackAborts) ac.abort()
   trackAborts.clear()
   trackJobs.clear()
@@ -304,6 +307,53 @@ export async function playerSubtitle(rawFile: unknown, rawId: unknown, fromEdito
   } catch {
     return { ok: false, message: 'Those subtitles could not be read. The video keeps playing.' }
   }
+}
+
+// ---- Volume normalization (MP-3) ----
+// Loudness of the first minute of the first audio stream, measured once per file with ffmpeg's ebur128 at background priority.
+// Measuring only the first 60 s (rather than waiting for an export to finish) keeps the cost small and bounded, so it never has
+// to be deferred. Plain files only: a protected item is never decoded outside the protected viewer, so it is not measured and
+// nothing about it is cached. The cache lives in memory for the session and is dropped on lock or when the window closes.
+
+export type LoudnessResult = { ok: true; lufs: number | null; peak: number | null } | { ok: false; message: string }
+const MEASURE_SECONDS = 60
+const loudnessCache = new Map<string, { lufs: number | null; peak: number | null }>()
+let loudnessAbort: AbortController | null = null
+
+/** Cancels a measurement in progress (the item changed or the player closed). */
+export function cancelLoudness(): void {
+  loudnessAbort?.abort()
+  loudnessAbort = null
+}
+
+export async function playerLoudness(rawFile: unknown, fromEditor = false): Promise<LoudnessResult> {
+  if (typeof rawFile === 'string' && (isProtectedPath(rawFile) || rawFile.endsWith('.mmenc')))
+    return { ok: false, message: 'Volume normalization is not available for protected items.' }
+  const f = await trackFile(rawFile, fromEditor)
+  if (!f) return { ok: false, message: 'This item cannot be measured.' }
+  const key = `${f.file}|${f.st.size}|${Math.round(f.st.mtimeMs)}`
+  const hit = loudnessCache.get(key)
+  if (hit) return { ok: true, ...hit }
+  cancelLoudness()
+  const ac = new AbortController()
+  loudnessAbort = ac
+  let log = ''
+  try {
+    await scheduler.run({ lane: 'work', priority: 'background', threads: 1, memMB: 150 }, () =>
+      runFfmpeg(['-t', String(MEASURE_SECONDS), '-i', f.file, '-map', '0:a:0', '-vn', '-sn', '-dn', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], {
+        signal: ac.signal,
+        onStderr: (t) => {
+          log = t
+        }
+      }), ac.signal)
+  } catch {
+    return { ok: false, message: ac.signal.aborted ? 'Cancelled.' : 'The sound could not be measured. It plays unchanged.' }
+  } finally {
+    if (loudnessAbort === ac) loudnessAbort = null
+  }
+  const r = parseLoudness(log)
+  loudnessCache.set(key, r)
+  return { ok: true, ...r }
 }
 
 /**

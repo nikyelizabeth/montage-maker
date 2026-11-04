@@ -581,6 +581,25 @@ export function describeMediaError(code: number | undefined, kind: PlayerKind, p
   return 'Playback was interrupted.'
 }
 
+/** Volume normalization (MP-3): the loudness the player aims for, the gain limits and the peak ceiling, in dB. */
+export const NORMALIZE_TARGET_LUFS = -16
+export const NORMALIZE_MAX_DB = 12
+export const NORMALIZE_PEAK_CEILING_DB = -1
+
+/**
+ * The gain (dB, one decimal) that moves a file measured at `measuredLufs` to `targetLufs`, kept within -12..+12 dB and never
+ * more than lifts the loudest measured peak (`peakDb`, dBFS, when known) to the -1 dB ceiling. 0 when the measure is unusable.
+ */
+export function normalizeGain(measuredLufs: number | null, targetLufs: number = NORMALIZE_TARGET_LUFS, peakDb: number | null = null): number {
+  if (measuredLufs === null || !Number.isFinite(measuredLufs) || !Number.isFinite(targetLufs)) return 0
+  let g = clamp(targetLufs - measuredLufs, -NORMALIZE_MAX_DB, NORMALIZE_MAX_DB)
+  if (peakDb !== null && Number.isFinite(peakDb) && g > 0) g = Math.min(g, Math.max(0, NORMALIZE_PEAK_CEILING_DB - peakDb))
+  return Math.round(g * 10) / 10 + 0
+}
+
+/** The gain as the word shown next to the toggle. */
+export const gainText = (db: number): string => `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)} dB`
+
 /** Commands the player answers to while it is open (their ids and keys are declared in `commands.ts`). */
 export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.playPause', 'player.stop', 'player.next', 'player.previous', 'player.seekBack', 'player.seekForward', 'player.stepBack', 'player.stepForward',
@@ -589,7 +608,7 @@ export const PLAYER_COMMAND_IDS: readonly string[] = [
   // Queue (MP-3).
   'player.repeatAll', 'player.shuffle', 'player.queue',
   // Tracks (MP-3).
-  'player.audioTrack', 'player.subtitles',
+  'player.audioTrack', 'player.subtitles', 'player.normalize',
   // Editing actions (MP-2), run by the editor through its usual operations.
   'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
   'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'

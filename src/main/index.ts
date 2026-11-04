@@ -37,7 +37,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
-import { enqueueInPlayerWindow, initPlayerWindow, openPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -993,7 +993,9 @@ function registerIpc(): void {
   // Audio / subtitle tracks (MP-3): plain files only; the detached window may ask only about its own queue.
   handle('player:tracks', (e, file: unknown) => playerTracks(file, e.sender.id === registry.editorId()))
   handle('player:audioTrack', (e, file: unknown, index: unknown) => playerAudioTrack(file, index, e.sender.id === registry.editorId()))
-  handle('player:subtitle', (e, file: unknown, id: unknown) => playerSubtitle(file, id, e.sender.id === registry.editorId()))
+  handle('player:loudness', (e, file: unknown) => playerLoudness(file, e.sender.id === registry.editorId()))
+  handle('player:loudnessCancel', () => cancelLoudness())
+  handle('player:subtitle',(e, file: unknown, id: unknown) => playerSubtitle(file, id, e.sender.id === registry.editorId()))
   handle('player:enqueue', (_e, items: unknown, where: unknown) => enqueueInPlayerWindow(items, where))
   handle('player:sync', (_e, q: unknown) => syncPlayerQueue(q))
   // Editing actions (MP-2): the detached player asks, the editor window runs them and answers.
