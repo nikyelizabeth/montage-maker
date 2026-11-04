@@ -29,6 +29,10 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Security | Lock now | `security.lockNow` | `lockNow` (Ctrl+L) |
 | Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
 | Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |
+| Media | Import files…, Import folder… | `media.importFiles`, `media.importFolder` | `App.importPaths(pickFiles / pickFolder)`, the same call as MediaLibrary's Add buttons (adds to this project's media) |
+| Media | Open Library | `workspace.library` | `setView` (also under View) |
+| Security | Sign out… | `security.signOut` | `guard('to sign out', setShowSignOut)`, the same path as the Profile dialog's button; main re-checks |
+| Help | Keyboard shortcuts | `help.shortcuts` | `ShortcutsDialog`, a read-only list from `shortcutGroups` (static registry only) |
 | Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
 | Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |
 | Window | Reset workspace | `window.reset` | `workspace.reset` |
@@ -49,15 +53,15 @@ H6 menus: Edit = Undo/Redo (labels from `undoLabel`/`redoLabel`), Duplicate, Rem
 | Clip: Clip properties, Replace media, Duration, Speed, Transitions, Effects, Audio | They open Properties sections / drop-replace flows with no App-level handler | later |
 | Playback: Loop, Preview quality | No loop in the engine; scale is a PreviewPlayer-local select | not planned |
 | View: Fullscreen checked | The fullscreen flag is held by `Header` (`window:state`), not App | later |
-| Media menu (import, search, sort, group, duplicates, relink, collections, info, analysis) | Handlers inside `MediaLibrary` / `RelinkDialog` | H7 |
-| AI menu: New chat, Chats, Smart Search, Model Manager, Local AI, Online assistant, privacy, AI jobs | Opened from inside `AssistantPanel`; no App-level handler yet | H7 |
+| Media menu: search, sort, group, duplicates, relink, collections, info, analysis | Handlers inside `MediaLibrary` / `RelinkDialog` (need selected ids or panel-local state); H7 added only Import files/folder and Open Library | not planned |
+| AI menu: New chat, Chats, Smart Search, Model Manager, Local AI, Online assistant, privacy, AI jobs | Opened from inside `AssistantPanel`; no App-level handler (H7 keeps Assistant only) | not planned |
 | Edit: Select matching | No such handler | not planned |
 | Edit: Cut / Copy / Paste | No clip clipboard exists (confirmed in the inventory) | not planned |
 | File: Import files / folder, Project properties, Close project | Import lives in `MediaLibrary`; no "no project" state in `doc` | H7 / omitted |
 | File: Exit | Windows/Linux: window close; macOS app menu (H4b) | H4b |
 | View: Show/Hide regions, Storyboard, Workspace presets, Toolbar… | Regions toggles, presets and the toolbar do not exist yet | W3 / H8 |
 | Window: Arrange, Reset positions, presets, Startup/Detached preferences, Bring to front, Close pop-outs | Placement and presets are stage W | W2 / W3 |
-| Security: Switch user / Sign out, Manage profiles, Authentication, Recovery, Privacy, Activity log, Advanced | Sign-out and profile management open from `ProfileDialog` / `SecurityDialog`; no App-level handler per item | H7 |
-| Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | H7 |
-| Help: Getting started, Keyboard shortcuts, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists; the shortcuts list is generated from the registry in H7 | H7 |
+| Security: Manage profiles, Authentication, Privacy, Activity log, Advanced | Open from inside `ProfileDialog` / `SecurityDialog`; no App-level handler per item (Sign out added in H7) | not planned |
+| Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | not planned |
+| Help: Getting started, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists | not planned |
 | AI Enhance, AI Upscaling, Cloud providers | Not built | not planned |

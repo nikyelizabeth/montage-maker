@@ -7,9 +7,9 @@
  * (docs/spec/2026-11-03-ui-command-map.md) as "omitted: reason". Visibility/enabled state is a convenience: every handler
  * ends in a path that main re-checks (ipcLock, guardedHandle, capabilities).
  */
-import { acceleratorId, parseAccelerator } from './accelerator'
+import { acceleratorId, formatAccelerator, parseAccelerator, type AccPlatform } from './accelerator'
 
-export type CommandCategory = 'File' | 'Edit' | 'View' | 'Playback' | 'Timeline' | 'AI' | 'Tools' | 'Security' | 'Window' | 'Help'
+export type CommandCategory = 'File' | 'Edit' | 'View' | 'Playback' | 'Timeline' | 'Media' | 'AI' | 'Tools' | 'Security' | 'Window' | 'Help'
 
 /** Closed list of context requirements, evaluated by `commandState`. */
 export type NeedKey =
@@ -75,6 +75,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('security.lockNow', 'Lock now', 'Security', 'App.lockNow', 'Lock the app', { shortcut: 'Mod+L', needs: ['unlocked'] }),
   def('security.open', 'Security…', 'Security', 'App.setShowSecurity', 'Lock, recovery, retry limit and encryption', { needs: ['unlocked'] }),
   def('profile.open', 'Profile…', 'Security', 'App.setShowProfile', 'Your name on the home page, and whether the app opens without it', { needs: ['unlocked'] }),
+  def('security.signOut', 'Sign out…', 'Security', 'App.guard(setShowSignOut)', 'Leave this profile and return to the profile list', { needs: ['unlocked'] }),
   // Edit
   def('edit.undo', 'Undo', 'Edit', 'store.undo', 'Undo the last change', { shortcut: 'Mod+Z', needs: ['unlocked'] }),
   def('edit.redo', 'Redo', 'Edit', 'store.redo', 'Redo the change that was undone', { shortcut: 'Mod+Y', also: ['Mod+Shift+Z'], needs: ['unlocked'] }),
@@ -101,11 +102,15 @@ export const COMMANDS: readonly CommandDef[] = [
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),
   def('storage.open', 'Storage and cache…', 'Tools', 'App.setShowStorage', 'Disk space used by caches and backups', { needs: ['unlocked'] }),
+  // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
+  def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable'] }),
+  def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable'] }),
   // AI
   def('ai.openAssistant', 'Assistant', 'AI', 'App.setShowAssistant', 'Open or close the assistant', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
   def('help.tutorial', 'Tutorial', 'Help', 'App.setShowTutorial', 'Open the tutorial', { shortcut: 'F1', needs: ['unlocked'] }),
-  def('help.setup', 'Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
+  def('help.shortcuts', 'Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
+  def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.about', 'About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
   def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'] }),
@@ -213,6 +218,30 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
   const checked = ctx.checked?.[c.id]
   if (checked !== undefined) out.checked = checked
   return out
+}
+
+export interface ShortcutRow {
+  id: string
+  label: string
+  /** Formatted for the platform, e.g. ["Ctrl+Y", "Ctrl+Shift+Z"]. */
+  keys: string[]
+}
+
+/** Help > Keyboard shortcuts: every command that has an accelerator, grouped by category, from the static table only. */
+export function shortcutGroups(platform: AccPlatform, list: readonly CommandDef[] = COMMANDS): { category: CommandCategory; rows: ShortcutRow[] }[] {
+  const groups = new Map<CommandCategory, ShortcutRow[]>()
+  for (const c of list) {
+    const keys: string[] = []
+    for (const text of [c.shortcut, ...(c.also ?? [])]) {
+      const acc = text === undefined ? null : parseAccelerator(text)
+      if (acc) keys.push(formatAccelerator(acc, platform))
+    }
+    if (!keys.length) continue
+    const rows = groups.get(c.category) ?? []
+    rows.push({ id: c.id, label: c.label, keys })
+    groups.set(c.category, rows)
+  }
+  return [...groups].map(([category, rows]) => ({ category, rows }))
 }
 
 /** Problems in the static table (empty when sound): duplicate ids, bad accelerators, global accelerator collisions. */

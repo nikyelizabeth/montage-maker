@@ -94,6 +94,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('playback.normal')
     ]
   },
+  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library')] },
   { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
   {
     id: 'tools',
@@ -115,6 +116,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('security.lockNow'),
       c('security.open'),
       c('profile.open'),
+      c('security.signOut'),
       SEP,
       c('project.unlock'),
       c('project.lock'),
@@ -133,7 +135,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'help',
     label: 'Help',
-    items: [c('help.tutorial'), c('help.setup'), SEP, c('help.checkUpdates'), c('help.about')]
+    items: [c('help.tutorial'), c('help.shortcuts'), c('help.setup'), SEP, c('help.checkUpdates'), c('help.about')]
   }
 ]
 

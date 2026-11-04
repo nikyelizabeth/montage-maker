@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { COMMANDS, commandById, commandState, isCommandId, validateCommands, type CommandContext } from '../src/shared/commands'
+import { COMMANDS, commandById, commandState, isCommandId, shortcutGroups, validateCommands, type CommandContext } from '../src/shared/commands'
 import { MENU_MODEL, menuCommandIds, unresolvedMenuIds } from '../src/shared/menuModel'
 import { registerCommand, runCommand, clearCommands, hasBinding } from '../src/renderer/src/store/commands'
 
@@ -55,6 +55,28 @@ test('H6 menus: selection-dependent rows are disabled without a selection; other
   assert.equal(commandState(dup, { ...base, workspace: 'library', clipSelected: true }).visible, false)
   assert.equal(commandState(commandById('timeline.split')!, base).enabled, true)
   for (const id of ['playback.stop', 'timeline.zoomIn', 'preview.playPause']) assert.equal(commandState(commandById(id)!, { ...base, workspace: 'jobs' }).visible, false, id)
+})
+
+test('H7 menus: Media, Security sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
+  const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
+  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library'])
+  assert.ok(menu('security').includes('security.signOut'))
+  assert.ok(menu('help').includes('help.shortcuts'))
+  assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)
+  assert.equal(state('media.importFiles', { workspace: 'library' }).enabled, true)
+  assert.equal(state('security.signOut', { locked: true }).visible, false)
+  assert.equal(state('ai.openAssistant', { capabilities: { assistant: false, aiModels: false } }).visible, false)
+})
+
+test('shortcut list is generated from the registry, formatted per platform, with no duplicates', () => {
+  const win = shortcutGroups('win32')
+  const rows = win.flatMap((g) => g.rows)
+  assert.equal(new Set(rows.map((r) => r.id)).size, rows.length)
+  assert.deepEqual(rows.find((r) => r.id === 'edit.redo')?.keys, ['Ctrl+Y', 'Ctrl+Shift+Z'])
+  assert.ok(rows.some((r) => r.id === 'help.tutorial' && r.keys[0] === 'F1'))
+  assert.ok(!rows.some((r) => r.id === 'file.cover'))
+  const mac = shortcutGroups('darwin').flatMap((g) => g.rows)
+  assert.notDeepEqual(mac.find((r) => r.id === 'file.save')?.keys, rows.find((r) => r.id === 'file.save')?.keys)
 })
 
 test('the command map document lists every command id', () => {

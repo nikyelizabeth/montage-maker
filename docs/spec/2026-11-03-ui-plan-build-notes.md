@@ -2,6 +2,10 @@
 
 Companion to `2026-11-03-ui-plan.md` (kept separate so the reviewed plan stays as approved).
 
+## H7 (task 14)
+- **Scope is what has an App-level handler.** AI/Tools/Window/most Security/Help rows were bound in H2b. H7 adds the Media menu (Import files/folder = `importPaths` with the pickers, plus Open Library), `security.signOut` and `help.shortcuts`. New `Media` command category. Everything else the plan lists for these menus lives inside components (needs selected ids or panel-local state) or has no destination: omitted and listed in the command map; AI Enhance/Upscaling stay unbuilt.
+- **Keyboard shortcuts list** = `shortcutGroups(platform)` over the static `COMMANDS` (no dynamic data), shown by `ShortcutsDialog`.
+
 ## H6 (task 13)
 - **Local commands are now menu rows.** H2a kept `timeline.*`/`preview.*` as help-only ids; H6 has `TimelineView` and `PreviewPlayer` register handlers while mounted (`registerCommands`), so the row appears only while the panel is on screen (no dead rows). The H2a test "menus contain only non-local commands" became "local commands in menus apply only in Montage"; "a menu id appears once" became "once within one menu" (Split/Duplicate/Remove are in both Edit/Trim and Clip).
 - **Shared edit path.** `TimelineView.editKey(k, ctrl)` is the former key chain (text, music, clip split/remove/duplicate/select all); the key handler and the menu both call it.
