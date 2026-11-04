@@ -1,0 +1,143 @@
+/**
+ * Header layout (UI plan 2.3, H5). Pure: given the window width and what is shown, decide what fits on which row.
+ * Replaces the measure-after-every-render logic of the old TopBar. Item widths come from the static table below
+ * (CSS px at zoom 1) plus the two measured values the caller passes (project name, contextual tools).
+ *
+ *   row 1  brand, menus (full bar, or one compact "Menu" button when they cannot fit), project name + status, Lock
+ *   row 2  workspace tabs, contextual tools, then Undo/Redo, Quick|Advanced, estimate, Export, Assistant
+ *   row 3  only when the contextual tools do not fit beside the tabs: they move there instead of hiding
+ *
+ * Never more than 3 rows. What cannot fit even then goes into the "More" menu (`overflow`), last resort.
+ */
+import type { EditorMode } from './types'
+
+export type HeaderWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type RightItem = 'undo' | 'mode' | 'estimate' | 'export' | 'assistant'
+
+/** Static widths in CSS px at zoom 1 (labels as drawn by Header.tsx). */
+export const HEADER_WIDTHS = {
+  padding: 24,
+  gap: 8,
+  brand: 128,
+  devBadge: 36,
+  menuButton: 54,
+  compactMenu: 64,
+  nameMin: 90,
+  lock: 76,
+  tabs: 504,
+  divider: 17,
+  more: 40,
+  right: { undo: 64, mode: 152, estimate: 150, export: 72, assistant: 88 } as Record<RightItem, number>
+} as const
+
+/** The order the right cluster gives way, first to go first. Undo/Redo and Export are essential and never move. */
+export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['estimate', 'assistant', 'mode']
+
+export interface ToolWidth {
+  id: string
+  width: number
+}
+
+export interface HeaderLayoutInput {
+  width: number
+  workspace: HeaderWorkspace
+  mode: EditorMode
+  /** Number of top-level menus drawn (after hiding empty ones). */
+  menus: number
+  dev: boolean
+  assistant: boolean
+  /** Measured width of the project name button + status text (0 = use the minimum). */
+  nameWidth: number
+  /** Room the OS caption buttons take at the right of row 1 (0 when the window has the native frame). */
+  reserveRight: number
+  /** Contextual tool buttons in toolbar order with their measured widths (H8 fills this; empty until then). */
+  tools: readonly ToolWidth[]
+}
+
+export interface HeaderLayout {
+  rows: 2 | 3
+  menu: 'full' | 'compact'
+  showName: boolean
+  /** Right-cluster items that are drawn on row 2. */
+  right: RightItem[]
+  /** Right-cluster items moved into the More menu. */
+  rightOverflow: RightItem[]
+  /** Contextual tools drawn, and on which row. */
+  tools: string[]
+  toolsRow: 2 | 3
+  /** Tools that do not fit even on row 3. */
+  toolsOverflow: string[]
+}
+
+/** Which right-cluster items exist for this workspace (before fitting). */
+export function rightItems(workspace: HeaderWorkspace, assistant: boolean): RightItem[] {
+  const out: RightItem[] = ['undo']
+  if (workspace === 'montage') out.push('mode')
+  if (workspace === 'montage' || workspace === 'split') out.push('estimate')
+  if (workspace === 'montage') out.push('export')
+  if (assistant) out.push('assistant')
+  return out
+}
+
+const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
+
+export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
+  const W = HEADER_WIDTHS
+  const width = Math.max(0, inp.width)
+  const inner = width - W.padding
+
+  // ---- row 1
+  const brand = W.brand + (inp.dev ? W.devBadge : 0)
+  const name = Math.max(W.nameMin, inp.nameWidth)
+  const fullMenus = inp.menus * W.menuButton
+  const row1 = (menus: number, withName: boolean): number =>
+    brand + W.gap + menus + W.gap + W.lock + (withName ? W.gap + name : 0) + inp.reserveRight
+  let menu: 'full' | 'compact' = 'full'
+  let showName = true
+  if (row1(fullMenus, true) > inner) showName = false
+  if (row1(fullMenus, false) > inner) menu = 'compact'
+  if (menu === 'compact' && row1(W.compactMenu, true) <= inner) showName = true
+
+  // ---- row 2
+  const exists = rightItems(inp.workspace, inp.assistant)
+  const right = [...exists]
+  const rightOverflow: RightItem[] = []
+  const rightWidth = (): number => sum(right.map((k) => W.right[k] + W.gap)) + (rightOverflow.length ? W.more + W.gap : 0)
+  const fixed = (): number => W.tabs + W.gap + rightWidth()
+  for (const k of RIGHT_HIDE_ORDER) {
+    if (fixed() <= inner) break
+    const i = right.indexOf(k)
+    if (i >= 0) {
+      right.splice(i, 1)
+      rightOverflow.push(k)
+    }
+  }
+
+  // ---- contextual tools: beside the tabs if they all fit, else on row 3, else the rest into More
+  const toolW = (t: ToolWidth): number => t.width + W.gap
+  const room2 = inner - fixed() - W.divider
+  const total = sum(inp.tools.map(toolW))
+  let rows: 2 | 3 = 2
+  let toolsRow: 2 | 3 = 2
+  let tools = inp.tools.map((t) => t.id)
+  const toolsOverflow: string[] = []
+  if (inp.tools.length && total > room2) {
+    rows = 3
+    toolsRow = 3
+    if (total <= inner) tools = inp.tools.map((t) => t.id)
+    else {
+      // Leave room for the More button, then keep tools in order while they fit.
+      const budget = inner - W.more
+      let used = 0
+      const keep: string[] = []
+      for (const t of inp.tools) {
+        if (toolsOverflow.length === 0 && used + toolW(t) <= budget) {
+          used += toolW(t)
+          keep.push(t.id)
+        } else toolsOverflow.push(t.id)
+      }
+      tools = keep
+    }
+  }
+  return { rows, menu, showName, right, rightOverflow, tools, toolsRow, toolsOverflow }
+}

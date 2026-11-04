@@ -115,19 +115,39 @@ h3:first-child {
   min-width: 0;
 }
 
-.topbar {
+.header {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  flex-direction: column;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
   min-width: 0;
   white-space: nowrap;
 }
-.topbar > * {
+.header-row1,
+.header-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-width: 0;
+}
+.header-row1 { height: 28px; }
+.header-row2 { height: 28px; border-top: 1px solid var(--border); }
+.header-row1 > *,
+.header-row2 > * {
   flex-shrink: 0;
 }
+.header-spacer { flex: 1 1 0; min-width: 0; }
+.header-divider { width: 1px; height: 16px; background: var(--border); }
+.header-tools { display: flex; align-items: center; gap: 8px; }
+.header-tools:empty { display: none; }
+.header .brand { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.header .brand .icon { color: var(--accent-2); }
+.header .lock-btn, .header .exit-fullscreen, .header .tutorial-btn { display: inline-flex; align-items: center; gap: 4px; }
+.header-row1 button:not(.menubar-btn), .header-row2 button { padding-top: 2px; padding-bottom: 2px; }
+.header .icon-btn { display: inline-flex; align-items: center; }
+.header .view-tabs { margin: 0; }
+.header .view-tabs button { padding: 2px 12px; }
 .topbar-spacer {
   flex: 1 1 0;
   min-width: 0;
@@ -5339,7 +5359,7 @@ button.lib-place.locked:not(:disabled) {
  * The bars are the drag region, every interactive element is no-drag, and the right edge is kept clear of the native
  * caption buttons with env(titlebar-area-*) (zero when there is no overlay). Heights match the overlay (CHROME_H, STRIP_H).
  */
-html[data-chrome='integrated'] .topbar,
+html[data-chrome='integrated'] .header-row1,
 html[data-chrome='integrated'] .view-head {
   -webkit-app-region: drag;
   box-sizing: border-box;
@@ -5347,9 +5367,8 @@ html[data-chrome='integrated'] .view-head {
   padding-bottom: 0;
   padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
 }
-html[data-chrome='integrated'] .topbar { height: 49px; }
 html[data-chrome='integrated'] .view-head { height: 32px; }
-html[data-chrome='integrated'] .topbar :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [data-fixed], [data-ov]:not(.brand)),
+html[data-chrome='integrated'] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
 html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   -webkit-app-region: no-drag;
 }

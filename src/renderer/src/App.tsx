@@ -58,11 +58,12 @@ import { TimelineView } from './components/TimelineView'
 import { BrowserView } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
-import { TopBar, type View } from './components/TopBar'
+import { Header, type View } from './components/Header'
 import type { MenuItem } from './components/Menu'
 import { registerCommands } from './store/commands'
 import { useShortcuts } from './useShortcuts'
-import { APP_COMMAND_IDS, LEGACY_MENUS, resolveMenu, type AppCommand } from './store/menuItems'
+import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
+import { MENU_MODEL } from '../../shared/menuModel'
 import { commandById, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
@@ -1457,9 +1458,7 @@ export default function App(): React.JSX.Element {
     workspace: view,
     capabilities: { assistant: true, aiModels: true }
   }
-  const projectItems: MenuItem[] = resolveMenu(LEGACY_MENUS.project, { ctx: cmdCtx, dynamic: { recent: recentItems } })
-  const settingsItems: MenuItem[] = resolveMenu(LEGACY_MENUS.settings, { ctx: cmdCtx })
-  const viewItems: MenuItem[] = resolveMenu(LEGACY_MENUS.view, { ctx: cmdCtx })
+  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems } }) }))
 
   const ctx: MontageCtx = {
     project,
@@ -1555,16 +1554,14 @@ export default function App(): React.JSX.Element {
 
   const content = (
     <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
-      <TopBar
+      <Header
         view={view}
         onView={setView}
         mode={mode}
         onMode={setMode}
-        tutorialOpen={showTutorial}
         assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
         assistantOpen={showAssistant}
         onAssistant={() => setShowAssistant((v) => !v)}
-        onTutorial={() => setShowTutorial(!showTutorial)}
         jobs={jobs}
         projectName={projectName}
         filePath={doc.filePath}
@@ -1577,14 +1574,10 @@ export default function App(): React.JSX.Element {
         redoLabel={doc.redoLabel}
         onUndo={store.undo}
         onRedo={store.redo}
-        projectItems={projectItems}
-        settingsItems={settingsItems}
-        viewItems={viewItems}
+        menus={headerMenus}
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
-        mixerOpen={mixerOpen}
-        onMixer={() => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen))}
         exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}

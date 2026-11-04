@@ -9,8 +9,8 @@ export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'worker'
 /** `MM_CHROME`: `native` forces the OS frame, `integrated` forces the in-window title bar. Anything else = automatic. */
 export type ChromeMode = 'native' | 'integrated' | 'auto'
 
-/** Height (DIP at zoom 1) of the editor header, which is also the title bar. H5 lowers it to the 28 px menu row. */
-export const CHROME_H = 49
+/** Height (DIP at zoom 1) of the editor title bar: header row 1 (brand and menus). Row 2 sits below the caption buttons. */
+export const CHROME_H = 28
 /** Height of the slim title strip of pop-out and Browser windows (their `.view-head`). */
 export const STRIP_H = 32
 

@@ -2,6 +2,15 @@
 
 Companion to `2026-11-03-ui-plan.md` (kept separate so the reviewed plan stays as approved).
 
+## H5 (task 12)
+- **`CHROME_H` 49 -> 28.** Row 1 is the title bar and the caption buttons sit in it; row 2 is below them. Measured: header 57 px at 1440 wide (row 1 28, row 2 28, 1 px border), the plan's budget was 56. Before (H1 measure): the old single bar was 49 px, so the two rows cost 8 px more but carry the menus.
+- **Tab row is 28 px, not 26** (buttons need it); total 57.
+- **No profile chip in row 1** and no contextual toolbar yet: the chip would need a profile-name source that is safe for decoy/hidden profiles (S1), the toolbar is H8. `headerLayout` already takes the tool widths (row 3 / More rules tested); `.header-tools` is an empty slot.
+- **Menus**: the bar renders the whole `MENU_MODEL` (File Edit View AI Tools Security Window Help). Trim/Timeline/Clip/Playback/Media menus and the workspace-dependent hiding arrive with H6/H7. Below the width where menus + name + Lock do not fit, the bar becomes one compact "Menu" button (submenus); Alt/F10 access is then not available (windows are >= 1100 px wide, so this is for small zoom-ins only).
+- **Right cluster overflow** (estimate, Assistant, Quick/Advanced, in that order) goes into the "More" menu; Undo/Redo and Export never move. `data-testid="assistant-btn"` is absent while Assistant is in More.
+- **`TopBar.tsx` is an empty stub** (`export {}`): the unattended run could not run `git rm`/`git mv`. Delete the file by hand.
+- The estimate chip is always drawn in full (`short` is gone); the old shortened form is not needed now that it can move into More.
+
 ## P1 (task 1)
 - **Centre away, caps binding (15 item 4).** The item says surplus width goes "to the bottom row". Width cannot move to a row that already spans the whole width, so in `layoutTracks` the width the 40 % caps cannot take stays with the (empty) centre placeholder, which is then a `strip`. The bottom grows only when row 1 is entirely away (thin strip row). Revisit when P2 adds the Preview pop-out and the centre-away case can be seen.
 - **Short top row.** When row 1 is under 120 px a side rail becomes a horizontal strip of 160 px in its column (`STRIP_WIDTH`) rather than a 24 px vertical rail.
