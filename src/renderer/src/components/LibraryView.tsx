@@ -1400,6 +1400,7 @@ function Toolbar({
 }): React.JSX.Element {
   const set = (patch: Partial<LibraryQuery>): void => setQuery((q) => ({ ...q, ...patch }))
   const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
+  const [more, setMore] = useState(false)
   return (
     <div className="lib-toolbar" role="toolbar" aria-label="Search, filter, sort and view">
       <div className="lib-toolbar-row" aria-label="Search and filters" role="group">
@@ -1445,8 +1446,16 @@ function Toolbar({
       <label className="check small" title="Show only items marked as favourites (★). Filters this view only.">
         <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
       </label>
+      <button
+        className="lib-toolbar-toggle small"
+        aria-expanded={more}
+        title="Show or hide sort, group and view options (shown at small window heights)"
+        onClick={() => setMore((v) => !v)}
+      >
+        View ▾
+      </button>
       </div>
-      <div className="lib-toolbar-row" aria-label="Sort, group and view" role="group">
+      <div className={`lib-toolbar-row lib-toolbar-more${more ? ' open' : ''}`} aria-label="Sort, group and view" role="group">
       <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => { const sort = e.target.value as LibrarySort; onPrefs({ ...prefs, sort, desc: defaultLibraryDesc(sort) }) }}>
         {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
           <option key={s} value={s}>

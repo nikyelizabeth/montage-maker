@@ -5015,6 +5015,40 @@ button.lib-place.locked:not(:disabled) {
 .lib-toolbar input[type='range'] {
   width: 90px;
 }
+.lib-toolbar-toggle {
+  display: none;
+}
+/* Short windows: one toolbar row; sort/group/view sit behind "View ▾" so media cards stay visible. */
+@media (max-height: 800px) {
+  .lib-toolbar {
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .lib-toolbar-row {
+    gap: 4px 6px;
+  }
+  .lib-toolbar input[type='search'] {
+    width: 140px;
+    flex: none;
+  }
+  .lib-toolbar select,
+  .lib-toolbar button,
+  .lib-toolbar input[type='search'] {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+  .lib-toolbar-toggle {
+    display: inline-flex;
+    flex: none;
+  }
+  .lib-toolbar-more:not(.open) {
+    display: none;
+  }
+  .lib-banner {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
 .library-ws .library-bar {
   display: flex;
   align-items: center;
