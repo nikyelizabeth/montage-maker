@@ -17,6 +17,7 @@ import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
+import { parseStartup } from '../shared/windowState'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -77,7 +78,16 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
-    ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {})
+    ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
+    ...(saved?.window && typeof saved.window === 'object'
+      ? {
+          window: {
+            startup: parseStartup(saved.window.startup),
+            ...(typeof saved.window.autoPlace === 'boolean' ? { autoPlace: saved.window.autoPlace } : {}),
+            ...(typeof saved.window.restoreHidden === 'boolean' ? { restoreHidden: saved.window.restoreHidden } : {})
+          }
+        }
+      : {})
   }
 }
 

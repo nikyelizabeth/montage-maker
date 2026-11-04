@@ -3,6 +3,7 @@ import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
+import type { StartupMode } from '../../../shared/windowState'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 interface Props {
@@ -69,7 +70,21 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
-        <h3>Window and workspace: Toolbar</h3>
+        <h3>Window and workspace</h3>
+        <label className="field">
+          <span>When Montage Maker starts</span>
+          <select
+            data-testid="startup-pref"
+            value={ui.window?.startup ?? 'last'}
+            title="How the main window opens. Takes effect the next time the app starts."
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
+            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
+            <option value="fullscreen">Always fullscreen</option>
+            <option value="maximized">Always maximized</option>
+            <option value="windowed">Always windowed</option>
+          </select>
+        </label>
+        <p className="hint">The very first start on a new profile is fullscreen. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
         <div className="field">
           <span>Montage toolbar</span>
           <span data-testid="toolbar-prefs">

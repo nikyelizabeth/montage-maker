@@ -5,8 +5,20 @@
  * they load and their rights come from the registry, never from the `?view=` in the URL.
  */
 import { app, BrowserWindow, screen } from 'electron'
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { writeAtomic } from './atomic'
+import {
+  normalBoundsOf,
+  parseStartup,
+  parseWindowState,
+  serializeWindowState,
+  startupPlan,
+  type DisplayInfo,
+  type StartupMode,
+  type StartupPlan,
+  type WindowState
+} from '../shared/windowState'
 import {
   clampBounds,
   DEFAULT_SIZE,
@@ -213,6 +225,86 @@ export function browserWindowPlace(w: BrowserWindow): { bounds: Rect; maximized:
   if (w.isDestroyed()) return null
   const maximized = w.isMaximized()
   return { bounds: maximized ? w.getNormalBounds() : w.getBounds(), maximized }
+}
+
+// ---- The editor window's own state (`window-state.json`, plan section 5) -------------------------------------------------
+
+const stateFile = (): string => path.join(app.getPath('userData'), 'window-state.json')
+let winState: WindowState = { version: 1, firstRunDone: false }
+let normal: Rect | undefined
+let writes: Promise<void> = Promise.resolve()
+
+const displays = (): DisplayInfo[] => {
+  const primary = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea, size: { w: d.size.width, h: d.size.height }, scale: d.scaleFactor, primary: d.id === primary }))
+}
+
+/** Startup option from the plain `settings.json` (an encrypted one is unreadable before unlock: then "last"). */
+function peekStartup(): StartupMode {
+  try {
+    const raw = JSON.parse(readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8').replace(/^﻿/, '')) as { ui?: { window?: { startup?: unknown } } }
+    return parseStartup(raw.ui?.window?.startup)
+  } catch {
+    return 'last'
+  }
+}
+
+/**
+ * How the editor window opens (read synchronously: the window is created before anything else loads). Reading is allowed in
+ * every session, decoy included, so a decoy does not open differently from the owner's profile; only writing is gated.
+ */
+export function editorStartup(loaded?: StartupMode): StartupPlan {
+  let hadState = false
+  let text = ''
+  try {
+    text = readFileSync(stateFile(), 'utf8')
+    hadState = true
+  } catch {
+    /* none yet */
+  }
+  winState = parseWindowState(text)
+  const dir = app.getPath('userData')
+  const hasSettings = existsSync(path.join(dir, 'settings.json')) || existsSync(path.join(dir, 'settings.enc'))
+  const plan = startupPlan(winState, loaded ?? peekStartup(), displays(), !hadState && !hasSettings)
+  normal = plan.bounds
+  return plan
+}
+
+function persistState(): void {
+  if (!file || !mayWrite(session(true))) return
+  const text = serializeWindowState(winState)
+  writes = writes.then(() => writeAtomic(stateFile(), text)).catch(() => {})
+}
+
+/** Records where the editor is: on moved/resized, fullscreen and maximize changes and close; move/resize debounced as a fallback. */
+export function trackEditor(w: BrowserWindow): void {
+  const snapshot = (): void => {
+    if (w.isDestroyed() || w.isMinimized()) return
+    const maximized = w.isMaximized()
+    const fullscreen = w.isFullScreen()
+    const bounds = w.getBounds()
+    normal = normalBoundsOf(normal, bounds, maximized, fullscreen, false, w.getNormalBounds())
+    const d = screen.getDisplayMatching(bounds)
+    winState = { version: 1, firstRunDone: true, main: { bounds, normalBounds: normal, maximized, fullscreen, displayId: d.id, display: { w: d.size.width, h: d.size.height, scale: d.scaleFactor } } }
+  }
+  const now = (): void => {
+    snapshot()
+    persistState()
+  }
+  let timer: NodeJS.Timeout | null = null
+  const later = (): void => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(now, 250)
+  }
+  w.on('move', later)
+  w.on('resize', later)
+  for (const ev of ['moved', 'resized', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) w.on(ev as 'maximize', now)
+  w.on('close', () => {
+    if (timer) clearTimeout(timer)
+    now()
+  })
+  // The first-run flag is written once the window is up (the opening mode is already in effect).
+  w.webContents.once('did-finish-load', now)
 }
 
 /** Closing a workspace window docks the panel back: the editor holds all state, so nothing is lost. */

@@ -498,6 +498,8 @@ export interface UiPrefs {
   maxMonitors?: number
   /** Contextual toolbar: optional tools the user switched off (unset: the defaults of the mode). */
   toolbar?: { hidden: string[] }
+  /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
+  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
 }
 
 export interface LibraryPrefs {

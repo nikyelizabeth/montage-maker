@@ -41,7 +41,7 @@ import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
-import { detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
+import { editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
@@ -622,11 +622,13 @@ function refreshAppMenu(): void {
 }
 
 function createWindow(): void {
+  // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
+  const plan = editorStartup(settings?.ui.window?.startup)
   win = createAppWindow('editor', {
-    width: 1440,
-    height: 900,
+    ...plan.bounds,
     minWidth: 1100,
     minHeight: 700,
+    ...(plan.fullscreen ? { fullscreen: true } : {}),
     backgroundColor: WINDOW_BACKGROUND,
     title: APP_TITLE,
     autoHideMenuBar: true,
@@ -640,6 +642,8 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  if (plan.maximize && !plan.fullscreen) win.maximize()
+  trackEditor(win)
   // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
   win.on('enter-full-screen', tellWindowState)
   win.on('leave-full-screen', tellWindowState)
@@ -2517,7 +2521,7 @@ app.whenReady().then(async () => {
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
     }
   })
-  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
