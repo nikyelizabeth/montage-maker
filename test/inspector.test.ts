@@ -118,9 +118,9 @@ test('preservation (UI-8): every export control is reachable in the Export step 
   // The controls and the render settings keys they write are the ones they always were.
   for (const key of ['resolution', 'fps', 'quality', 'batchCount', 'shuffleEachRender']) assert.match(settings, new RegExp(`onChange\\(\\{ ${key}\\b|onChange\\(\\{ ${key}:|\\{ ${key} \\}\\)`), `SettingsPanel writes ${key}`)
   // Quick step 5 holds Size/FPS/Quality (defs.output) and Several videos (defs.batch); the dialog holds the rest of the advanced controls.
-  assert.match(quick, /section: 'output'/)
+  assert.match(readFileSync('src/shared/quickMode.ts', 'utf8'), /section: 'output'/)
   assert.match(quick, /defs\.batch\.body/)
-  assert.doesNotMatch(quick.slice(quick.indexOf('id="quickAdvanced"'), quick.indexOf("defs.output,")), /defs\.batch/)
+  assert.doesNotMatch(quick.slice(quick.indexOf("'quickAdvanced',"), quick.indexOf('{section(defs.output)}')), /defs\.batch/)
   assert.match(dialog, /<BatchFields settings=\{s\}/)
   for (const k of ['resolution', 'fps', 'quality', 'hdr', 'audioQuality']) assert.match(dialog, new RegExp(`onRender\\(\\{ ${k}\\b`), `dialog writes ${k}`)
   // The Inspector keeps only a summary and a link; the full sections still exist for Quick and old pop-out windows.
