@@ -1416,6 +1416,7 @@ export default function App(): React.JSX.Element {
     { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },
     { label: 'Open…', shortcut: 'Ctrl+O', onSelect: openProject },
     { label: 'Open recent', items: recentItems },
+    { label: 'New Browser window', title: 'Open another Browser window (Ctrl+N when the Browser has focus). Tabs can be moved between windows.', onSelect: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     { separator: true, label: '' },
     { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
     { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },

@@ -63,7 +63,8 @@ test('the main process wires owners and the lock path', () => {
   assert.match(src, /setWanted\(e\.sender\.id,/)
   assert.match(src, /onWindowGone\(\(id\) => \{\s*releasePlayback\(id\)\s*dropWanted\(id\)/)
   // Views are destroyed while the key is still held: before the app lock drops it, before project and area keys go.
-  assert.match(src, /beforeLock: \(\) => \{\s*closeViews\(\)/)
+  // (G7: the extra Browser windows are remembered first, then every view window is destroyed without waiting for any of them.)
+  assert.match(src, /beforeLock: \(\) => \{\s*freezeBrowserWindows\(\)[^\n]*\s*closeViews\(\)/)
   assert.match(src, /forgetTextWorker\(\)\s*closeViews\(\)\s*keyring\.lock\(ids\)/)
   assert.match(src, /broadcast\('library:locked', domains\)\s*closeViews\(\)/)
   assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)

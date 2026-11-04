@@ -38,6 +38,8 @@ interface Hooks {
   isDecoy?: () => boolean
   /** The Browser's host window changed (its pop-out opened or closed). */
   browserMoved?: () => void
+  /** The windows are about to close (quit, sign-out): the extra Browser windows note where they are. */
+  closing?: () => void
 }
 
 let hooks: Hooks | null = null
@@ -164,6 +166,54 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
   return true
 }
 
+const BROWSER_SIZE = { width: 1100, height: 760 } as const
+const extraBrowser = new Set<BrowserWindow>()
+
+/**
+ * An extra Browser window (G7): a Browser-only renderer like the Browser pop-out, registered as a `workspace` window so it
+ * gets the same few rights (its pages live in `main/browser.ts`). Not part of the pop-out layout: `browser.json` remembers
+ * these. `near` is where a torn-off tab was dropped (the window opens around that point).
+ */
+export function openBrowserWindow(o: { bounds?: Rect | null; maximized?: boolean; near?: { x: number; y: number } | null; onChanged?: () => void; onClosed: () => void }): BrowserWindow | null {
+  if (!hooks || hooks.isLocked()) return null
+  const step = extraBrowser.size * 28
+  const ed = hooks.editor()
+  const edBounds = ed && !ed.isDestroyed() ? ed.getBounds() : null
+  const display = edBounds ? screen.getDisplayMatching(edBounds).workArea : (areas()[0]?.workArea ?? { x: 0, y: 0, ...BROWSER_SIZE })
+  const wanted: Rect = o.bounds ?? (o.near ? { x: Math.round(o.near.x - 120), y: Math.round(o.near.y - 16), ...BROWSER_SIZE } : { x: display.x + 90 + step, y: display.y + 70 + step, ...BROWSER_SIZE })
+  const bounds = clampBounds(wanted, areas())
+  const w = createAppWindow('workspace', {
+    ...bounds,
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
+    backgroundColor: '#0f1115',
+    title: 'Browser · Montage Maker',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
+  })
+  extraBrowser.add(w)
+  w.on('page-title-updated', (e) => e.preventDefault())
+  w.on('move', () => o.onChanged?.())
+  w.on('resize', () => o.onChanged?.())
+  w.on('closed', () => {
+    extraBrowser.delete(w)
+    o.onClosed()
+  })
+  if (o.maximized) w.maximize()
+  const q = 'view=browser&bw=1'
+  const dev = process.env['ELECTRON_RENDERER_URL']
+  if (dev) void w.loadURL(`${dev.replace(/\/$/, '')}/?${q}`)
+  else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { search: q })
+  return w
+}
+
+/** Where an extra Browser window is, for the remembered layout. */
+export function browserWindowPlace(w: BrowserWindow): { bounds: Rect; maximized: boolean } | null {
+  if (w.isDestroyed()) return null
+  const maximized = w.isMaximized()
+  return { bounds: maximized ? w.getNormalBounds() : w.getBounds(), maximized }
+}
+
 /** Closing a workspace window docks the panel back: the editor holds all state, so nothing is lost. */
 export function dock(key: unknown): boolean {
   if (!parseKey(key) || typeof key !== 'string') return false
@@ -200,6 +250,7 @@ export async function projectLoaded(projectOpen: boolean): Promise<void> {
 
 /** On a clean exit (before the windows are closed): writes `windows.json` unless locked or in a decoy session. */
 export async function saveLayout(): Promise<void> {
+  hooks?.closing?.() // every path that closes the windows passes here first: the extra Browser windows are remembered now
   if (!hooks || !file || layoutSaved || !mayWrite(session(true))) return
   layoutSaved = true // the first call of a run sees the windows; later ones (after they closed) must not overwrite it
   const list = open.windows()

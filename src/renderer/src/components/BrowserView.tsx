@@ -4,7 +4,7 @@ import { PageMedia } from './PageMedia'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
-import type { MenuItem } from './Menu'
+import { Menu, type MenuItem } from './Menu'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
@@ -497,6 +497,7 @@ export function BrowserView(): React.JSX.Element {
   const [note, setNote] = useState('')
   const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
   const [editBm, setEditBm] = useState<string | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
 
@@ -562,11 +563,67 @@ export function BrowserView(): React.JSX.Element {
   const bookmarked = !!tab && data.bookmarks.some((b) => b.url === tab.url)
   const site = tab ? siteOf(tab.url) : null
   const blocked = tab?.blocked ?? []
+  const others = state.windows.filter((w) => w.id !== state.windowId)
+  const moveItems = (id: number): MenuItem[] => [
+    { label: 'Move to new window', onSelect: () => void act('moveTab', { id, to: 'new' }) },
+    { label: 'Move to window', disabled: !others.length, items: others.map((w) => ({ label: w.label, onSelect: () => void act('moveTab', { id, to: w.id }) })) }
+  ]
+  const windowItems: MenuItem[] = [
+    { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
+    { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
+  ]
+  const MIME = 'application/x-mm-browser-tab'
   return (
-    <div className="browser-view">
-      <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
+    <div
+      className="browser-view"
+      onKeyDown={(e) => {
+        // Ctrl+N while the Browser has focus opens a new Browser window instead of the editor's "New project".
+        if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+          e.preventDefault()
+          e.stopPropagation()
+          void act('newWindow', {})
+        }
+      }}
+    >
+      <div
+        className="browser-tabs"
+        role="tablist"
+        aria-label="Browser tabs"
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes(MIME)) {
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'move'
+          }
+        }}
+        onDrop={(e) => {
+          // A tab dragged here from another Browser window joins this one.
+          const id = Number(e.dataTransfer.getData(MIME))
+          if (!Number.isFinite(id) || !id || state.tabs.some((t) => t.id === id)) return
+          e.preventDefault()
+          void act('moveTab', { id, to: 'here' })
+        }}
+      >
         {state.tabs.map((t) => (
-          <div key={t.id} className={`browser-tab${t.id === state.active ? ' active' : ''}`} role="tab" aria-selected={t.id === state.active}>
+          <div
+            key={t.id}
+            className={`browser-tab${t.id === state.active ? ' active' : ''}`}
+            role="tab"
+            aria-selected={t.id === state.active}
+            draggable
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setTabMenu({ x: e.clientX, y: e.clientY, items: [...moveItems(t.id), { separator: true, label: '' }, ...windowItems, { separator: true, label: '' }, { label: 'Close tab', onSelect: () => void act('close', { id: t.id }) }] })
+            }}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(MIME, String(t.id))
+              e.dataTransfer.setData('text/plain', t.title || t.url)
+              e.dataTransfer.effectAllowed = 'move'
+            }}
+            onDragEnd={(e) => {
+              // Let go over nothing that takes it (not another window's tab strip): the tab tears off into a window of its own.
+              if (e.dataTransfer.dropEffect === 'none' && (e.screenX !== 0 || e.screenY !== 0)) void act('moveTab', { id: t.id, to: 'new', x: e.screenX, y: e.screenY })
+            }}
+          >
             <button className="browser-tab-title" title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
               {t.loading ? '… ' : ''}
               {t.title || (t.url ? siteOf(t.url) : '') || 'New tab'}
@@ -579,7 +636,11 @@ export function BrowserView(): React.JSX.Element {
         <button className="icon-btn" aria-label="New tab" title="Open a new blank tab" onClick={() => void act('open', {})}>
           +
         </button>
+        <button className="icon-btn" aria-label="New window" title="Open a new Browser window (Ctrl+N)" onClick={() => void act('newWindow', {})}>
+          + window
+        </button>
       </div>
+      {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
       <div className="browser-bar">
         <button disabled={!tab?.canBack} title="Back" aria-label="Back" onClick={() => void act('back', { id: tab?.id })}>
           ◀
@@ -643,6 +704,7 @@ export function BrowserView(): React.JSX.Element {
         <button className={panel === 'settings' ? 'active' : ''} title="Homepage, popups, history and sign-in settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
           Settings
         </button>
+        <Menu label="Windows" title="New Browser window, merge windows" items={windowItems} />
         {!window.location.search.includes('view=') && (
           <button title="Show the Browser in a window of its own (for a second monitor)" onClick={() => void window.api.workspace.popOut('browser')}>
             Pop out

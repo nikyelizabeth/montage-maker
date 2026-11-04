@@ -36,7 +36,7 @@ import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
-import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
+import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
@@ -905,6 +905,7 @@ function registerIpc(): void {
   handle('workspace:state', () => detachedPanels())
   handle('workspace:projectLoaded', (_e, open: unknown) => {
     closeMonitors() // the panels of the previous project are gone
+    wakeBrowser() // extra Browser windows from the last run (only the first load of a run does anything)
     return projectLoaded(open === true)
   })
   // Panel monitors (D3.5): editor-only; a monitor can't open or close windows.
@@ -2274,6 +2275,7 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
+      freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
       void flushBrowser().finally(forgetBrowser)
@@ -2452,14 +2454,14 @@ app.whenReady().then(async () => {
   setDecoyGate(inDecoy)
   registerIpc()
   registerReplicaRelay()
-  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth })
   initExtract({
     downloadsDir: async () => {
       const cur = (await ensureSettings()) ?? defaultSettings()
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
     }
   })
-  initWorkspaceWindows({ browserMoved: rehostBrowser, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.

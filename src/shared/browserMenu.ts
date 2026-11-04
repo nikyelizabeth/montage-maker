@@ -39,6 +39,8 @@ export interface MenuEntry {
 
 export type MenuId =
   | 'link:newtab'
+  | 'link:newwindow'
+  | 'page:tabwindow'
   | 'link:download'
   | 'link:copy'
   | 'link:home'
@@ -111,6 +113,7 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
     const file = kindOfAddress(i.linkUrl) !== null
     add([
       item('link:newtab', 'Open link in new tab'),
+      item('link:newwindow', 'Open link in new window'),
       item('link:download', 'Download linked file', file, file ? undefined : 'Only video, audio and image files can be downloaded here.'),
       item('link:copy', 'Copy link address'),
       item('link:home', 'Set link as home page'),
@@ -121,7 +124,7 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
   if (!linkOk && checkUrl(i.pageUrl).ok) {
     add([item('page:home', 'Set this page as home page'), item('page:bm-bar', 'Bookmark this page: show on bookmarks bar'), item('page:bm-list', 'Bookmark this page: bookmarks list only')])
   }
-  const std: MenuEntry[] = [item('back', 'Back', i.canBack), item('forward', 'Forward', i.canForward), item('reload', 'Reload')]
+  const std: MenuEntry[] = [item('back', 'Back', i.canBack), item('forward', 'Forward', i.canForward), item('reload', 'Reload'), item('page:tabwindow', 'Move this tab to new window')]
   add(std)
   add([item('copy', 'Copy', i.hasSelection), ...(i.editable ? [item('paste', 'Paste', i.canPaste)] : []), item('selectAll', 'Select all')])
   return out

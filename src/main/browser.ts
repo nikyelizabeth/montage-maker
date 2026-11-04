@@ -41,8 +41,28 @@ import {
   type BrowserPrefs,
   type BrowserSnapshot,
   type BrowserState,
+  type SavedBrowserWindow,
   type TabView
 } from '../shared/browser'
+import {
+  activateTab,
+  activeOf,
+  addTab,
+  addWindow,
+  initialWindows,
+  MAIN_WINDOW,
+  mayRememberWindows,
+  mergeAll,
+  moveTab as moveTabModel,
+  newWindowRefusal,
+  nextWindowId,
+  removeTab,
+  restorableWindows,
+  tabRefusal,
+  windowOf,
+  windowRefusal,
+  type Windows
+} from '../shared/browserWindows'
 import {
   deleteLogin,
   editLogin,
@@ -74,13 +94,16 @@ import {
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
 import { testHooksOn } from '../shared/testHooks'
-import { guardedHandle, sendTo } from './ipcGuard'
+import { guardedHandle, registry, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
+import { browserWindowPlace, openBrowserWindow } from './workspaceWindows'
 
 export interface BrowserHooks {
-  /** The window that shows the Browser: its pop-out when detached, else the editor. */
+  /** The window that shows the main Browser: its pop-out when detached, else the editor. */
   editor: () => BrowserWindow | null
+  /** "Remember pop-outs" in the preferences: extra Browser windows come back at the next start only when it is on. */
+  rememberWindows: () => boolean
   /** The app is locked (nothing here may run or be read). */
   appLocked: () => boolean
   /** A PIN/password lock exists, so a Browser lock has something to ask for. */
@@ -124,11 +147,25 @@ let locked = false
 let started = false
 let nextId = 1
 const tabs = new Map<number, Tab>()
-let active: number | null = null
+/** Which tabs sit in which Browser window (G7; rules in `shared/browserWindows.ts`). Window 1 is the main Browser. */
+let wins: Windows = initialWindows()
+let winCounter = 1
+/** The extra Browser windows (Browser-only renderers); the main one is whatever `hooks.editor()` says. */
+const extraHosts = new Map<number, BrowserWindow>()
+/** Where each window's page goes and whether it is on screen (reported by that window's renderer). */
+const geometry = new Map<number, { rect: { x: number; y: number; width: number; height: number }; shown: boolean }>()
+interface Held {
+  urls: string[]
+  active: number
+  extra: SavedBrowserWindow[]
+}
 /** Addresses kept (in memory only) while the Browser lock is on, so unlocking can reopen them. */
-let held: { urls: string[]; active: number } | null = null
-let rect = { x: 0, y: 0, width: 0, height: 0 }
-let shown = false
+let held: Held | null = null
+/** The extra windows as they were when the app began to lock or quit (their windows are destroyed before the file is written). */
+let frozen: { list: SavedBrowserWindow[]; at: number } | null = null
+/** A freeze counts for a few seconds only (a closing that was cancelled must not leave a stale list behind). */
+const FREEZE_MS = 15_000
+const frozenWindows = (): SavedBrowserWindow[] | null => (frozen && Date.now() - frozen.at < FREEZE_MS ? frozen.list : null)
 let dirty = false
 let saveTimer: NodeJS.Timeout | null = null
 const hardened = new WeakSet<Session>()
@@ -157,18 +194,53 @@ function touch(): void {
 }
 
 /** Writes pending changes now (also called just before the app locks, while the key is still held). */
-export function flushBrowser(): Promise<void> {
+export function flushBrowser(force = false): Promise<void> {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = null
+  // A locked Browser has no tabs to describe: writing now would wipe the saved session and windows (lockBrowser wrote them before closing).
+  if (locked) {
+    dirty = false
+    return Promise.resolve()
+  }
+  if (force && data) dirty = true
   if (!dirty || !data) return Promise.resolve()
   dirty = false
-  const snapshot = { ...data, session: openUrls() }
+  const snapshot = { ...data, session: openUrls(), windows: mayRememberWindows({ guest: isGuestRole() }) ? (frozenWindows() ?? extraWindows(true)) : [] }
   return writeAppJson('browser', snapshot).catch(() => {
     dirty = true
   })
 }
 
-const openUrls = (): string[] => [...tabs.values()].map((t) => t.url).filter((u) => !!u && mayNavigate(u))
+/** The app is about to lock or quit and will destroy the windows first: remember the extra ones as they are now. */
+export function freezeBrowserWindows(): void {
+  if (locked || !started || !data) return
+  // The first freeze of a quit wins: a later one (after the windows were already destroyed) would only see nothing.
+  if (frozenWindows()) return
+  frozen = { list: extraWindows(true), at: Date.now() }
+  dirty = true
+}
+
+const tabsOf = (winId: number): Tab[] => (wins.find((w) => w.id === winId)?.tabs ?? []).flatMap((id) => tabs.get(id) ?? [])
+const openUrls = (): string[] => tabsOf(MAIN_WINDOW).map((t) => t.url).filter((u) => !!u && mayNavigate(u))
+
+/** The extra windows for the file (`persist`: web addresses only) or for the lock (every tab, blank ones too). */
+function extraWindows(persist: boolean): SavedBrowserWindow[] {
+  const out: SavedBrowserWindow[] = []
+  for (const w of wins) {
+    if (w.id === MAIN_WINDOW) continue
+    const list = tabsOf(w.id).filter((t) => !persist || (!!t.url && mayNavigate(t.url)))
+    const host = extraHosts.get(w.id)
+    const place = host ? browserWindowPlace(host) : null
+    out.push({ urls: list.map((t) => t.url), active: Math.max(0, list.findIndex((t) => t.id === activeOf(wins, w.id))), bounds: place?.bounds ?? null, maximized: place?.maximized ?? false })
+  }
+  return out
+}
+
+/** What is open now, in the shape the lock and the session switch use to bring it back. */
+function captureHeld(): Held {
+  const list = tabsOf(MAIN_WINDOW)
+  return { urls: list.map((t) => t.url), active: Math.max(0, list.findIndex((t) => t.id === activeOf(wins, MAIN_WINDOW))), extra: extraWindows(false) }
+}
 
 // --- Sessions --------------------------------------------------------------------------------------------------------
 
@@ -257,35 +329,64 @@ function viewOf(t: Tab): TabView {
   }
 }
 
-function snapshot(): BrowserSnapshot {
+/** The window that shows a Browser window (the main one is the editor or its pop-out). */
+const hostOf = (winId: number): BrowserWindow | null => {
+  const w = winId === MAIN_WINDOW ? hooks?.editor() : extraHosts.get(winId)
+  return w && !w.isDestroyed() ? w : null
+}
+const winIdOf = (tabId: number): number => windowOf(wins, tabId)?.id ?? MAIN_WINDOW
+/** Which Browser window a message came from: the main host, an extra window, or none (the editor while the Browser is popped out). */
+function windowOfSender(senderId: number): number | null {
+  const main = hostOf(MAIN_WINDOW)
+  if (main && main.webContents.id === senderId) return MAIN_WINDOW
+  for (const [id, w] of extraHosts) if (!w.isDestroyed() && w.webContents.id === senderId) return id
+  return null
+}
+const isActiveTab = (tabId: number): boolean => activeOf(wins, winIdOf(tabId)) === tabId
+
+function snapshot(winId: number): BrowserSnapshot {
   const can = !!hooks?.lockConfigured()
   if (locked || !data) return { state: LOCKED_STATE(can), data: null }
-  const { session: _s, history, ...rest } = data
-  return { state: { locked: false, canProtect: can, tabs: [...tabs.values()].map(viewOf), active }, data: { ...rest, historyCount: history.length } }
+  const { session: _s, history, windows: _w, ...rest } = data
+  const list = tabsOf(winId)
+  const windows = wins.map((w, i) => {
+    const t = tabs.get(activeOf(wins, w.id) ?? -1)
+    const shown = (t?.title || (t?.url ? siteOf(t.url) : '') || '').slice(0, 32)
+    return { id: w.id, label: `Window ${i + 1}${w.id === MAIN_WINDOW ? ' (main)' : ''}${shown ? `: ${shown}` : ''}`, tabs: w.tabs.length }
+  })
+  return { state: { locked: false, canProtect: can, tabs: list.map(viewOf), active: activeOf(wins, winId), windowId: winId, windows }, data: { ...rest, historyCount: history.length } }
 }
 
 function push(): void {
   if (hooks?.appLocked()) return
-  const snap = snapshot()
-  // A locked Browser reveals nothing, not even that tabs exist.
-  const host = hooks?.editor()
-  if (host && !host.isDestroyed()) sendTo(host.webContents.id, 'browser:state', snap)
+  // A locked Browser reveals nothing, not even that tabs exist. Each window gets its own tabs.
+  for (const w of wins) {
+    const host = hostOf(w.id)
+    if (!host) continue
+    sendTo(host.webContents.id, 'browser:state', snapshot(w.id))
+    if (w.id !== MAIN_WINDOW) {
+      const t = tabs.get(activeOf(wins, w.id) ?? -1)
+      host.setTitle(`${t?.title || 'Browser'} · Montage Maker`.slice(0, 120))
+    }
+  }
 }
 
-/** Places the active page over the area the renderer reported; every other tab and a locked Browser are hidden. */
+/** Places each window's active page over the area that window's renderer reported; every other tab and a locked Browser are hidden. */
 function layout(): void {
-  const win = hooks?.editor()
-  const zoom = win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1
   for (const t of tabs.values()) {
-    const live = shown && !locked && t.id === active && !!t.url && t.error === null
-    if (live) t.view.setBounds({ x: Math.round(rect.x * zoom), y: Math.round(rect.y * zoom), width: Math.max(0, Math.round(rect.width * zoom)), height: Math.max(0, Math.round(rect.height * zoom)) })
+    const winId = winIdOf(t.id)
+    const win = hostOf(winId)
+    const g = geometry.get(winId)
+    const zoom = win ? win.webContents.getZoomFactor() : 1
+    const live = !!win && !!g?.shown && !locked && isActiveTab(t.id) && !!t.url && t.error === null
+    if (live && g) t.view.setBounds({ x: Math.round(g.rect.x * zoom), y: Math.round(g.rect.y * zoom), width: Math.max(0, Math.round(g.rect.width * zoom)), height: Math.max(0, Math.round(g.rect.height * zoom)) })
     t.view.setVisible(live)
   }
 }
 
-function openTab(url: string, activate = true): Tab | null {
-  const win = hooks?.editor()
-  if (!win || win.isDestroyed() || locked || tabs.size >= MAX_TABS) return null
+function openTab(url: string, activate = true, winId = MAIN_WINDOW): Tab | null {
+  const win = hostOf(winId)
+  if (!win || locked || tabRefusal(wins, winId)) return null
   const view = new WebContentsView({
     webPreferences: {
       // No preload and no node: a web page gets none of the app's API (D3 plan §1). The session is not the app's default
@@ -301,10 +402,10 @@ function openTab(url: string, activate = true): Tab | null {
   })
   const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
   tabs.set(tab.id, tab)
+  wins = addTab(wins, winId, tab.id, activate)
   win.contentView.addChildView(view)
   view.setVisible(false)
   wire(tab)
-  if (activate) active = tab.id
   if (url) navigate(tab, url)
   layout()
   touch()
@@ -329,7 +430,7 @@ function wire(tab: Tab): void {
   wc.on('did-stop-loading', () => {
     tab.loading = false
     sync()
-    if (mediaOpen && tab.id === active) void scanMedia(tab)
+    if (mediaWins.has(winIdOf(tab.id)) && isActiveTab(tab.id)) void scanMedia(tab)
   })
   wc.on('did-navigate', () => {
     tab.logins = []
@@ -382,7 +483,13 @@ function wire(tab: Tab): void {
   // The right-click menu exists for the Browser's pages only (this handler is on their web contents, nothing else's).
   wc.on('context-menu', (_e, params) => showMenu(tab, params))
   // What counts as the user asking for a window: a mouse button or key pressed in this page just now.
-  wc.on('before-input-event', (_e, input) => {
+  wc.on('before-input-event', (e, input) => {
+    // Ctrl+N inside a page opens a new Browser window (the editor's Ctrl+N is "New project", which a page never reaches).
+    if (input.type === 'keyDown' && input.control && !input.alt && !input.shift && !input.meta && input.key.toLowerCase() === 'n') {
+      e.preventDefault()
+      newWindow('')
+      return
+    }
     if (input.type === 'keyDown' || input.type === 'mouseDown') tab.lastGesture = Date.now()
     // Enter or a click may submit a sign-in form: read what is typed before the page can navigate away.
     if ((input.type === 'keyDown' && input.key === 'Enter') || input.type === 'mouseDown') {
@@ -407,7 +514,7 @@ function wire(tab: Tab): void {
       target: d.url,
       sinceGestureMs: Date.now() - tab.lastGesture
     })
-    if (decision === 'open') openTab(d.url)
+    if (decision === 'open') openTab(d.url, true, winIdOf(tab.id))
     else if (mayNavigate(d.url)) {
       tab.blocked = addBlocked(tab.blocked, d.url, siteOf(opener) ?? '', tab.nextBlocked++)
       push()
@@ -432,39 +539,165 @@ function navigate(tab: Tab, url: string): void {
 function closeTab(id: number): void {
   const tab = tabs.get(id)
   if (!tab) return
+  const winId = winIdOf(id)
   tabs.delete(id)
-  const win = hooks?.editor()
+  const gone = removeTab(wins, id)
+  wins = gone.windows
   try {
-    if (win && !win.isDestroyed()) win.contentView.removeChildView(tab.view)
+    hostOf(winId)?.contentView.removeChildView(tab.view)
   } catch {
     // already detached
   }
   if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close({ waitForBeforeUnload: false })
-  if (active === id) active = [...tabs.keys()].pop() ?? null
+  // A window whose last tab went closes with it (the main Browser stays and shows its empty state).
+  for (const c of gone.closed) dropWindow(c)
   layout()
+  // (Closing everything at once — lock, quit — must not mark the now-empty Browser as the state to save.)
+  if (!bulkClose) touch()
+  push()
+}
+let bulkClose = false
+
+/** Moves a page from one window's view tree to another's; the page itself (history, state, id) is untouched. */
+function reparent(tab: Tab, fromId: number, toId: number): void {
+  if (fromId === toId) return
+  try {
+    hostOf(fromId)?.contentView.removeChildView(tab.view)
+  } catch {
+    // already detached
+  }
+  hostOf(toId)?.contentView.addChildView(tab.view)
+  tab.view.setVisible(false)
+}
+
+/** Makes an extra window's host and bookkeeping, or says why not. `near` is where a torn-off tab was dropped. */
+function createWindow(place?: { bounds?: SavedBrowserWindow['bounds']; maximized?: boolean; near?: { x: number; y: number } | null }): { id: number } | { error: string } {
+  const why = windowRefusal(wins)
+  if (why) return { error: why }
+  if (locked || hooks?.appLocked()) return { error: 'The Browser is locked.' }
+  const id = nextWindowId(wins, winCounter)
+  winCounter = id + 1
+  const host = openBrowserWindow({ ...place, onChanged: touch, onClosed: () => windowClosed(id) })
+  if (!host) return { error: 'The new window could not be opened.' }
+  extraHosts.set(id, host)
+  geometry.set(id, { rect: { x: 0, y: 0, width: 0, height: 0 }, shown: false })
+  wins = addWindow(wins, id)
+  touch()
+  return { id }
+}
+
+/** Takes an extra window out of the books and destroys it (its tabs have already left it, or are closed by the caller). */
+function dropWindow(id: number): void {
+  const host = extraHosts.get(id)
+  extraHosts.delete(id)
+  geometry.delete(id)
+  mediaWins.delete(id)
+  wins = wins.filter((w) => w.id !== id)
+  if (host && !host.isDestroyed()) host.destroy()
+}
+
+/** The user (or the lock) closed an extra window: the pages in it close with it, like any browser. */
+function windowClosed(id: number): void {
+  if (!extraHosts.has(id) && !wins.some((w) => w.id === id)) return
+  extraHosts.delete(id)
+  for (const t of tabsOf(id)) closeTab(t.id)
+  geometry.delete(id)
+  mediaWins.delete(id)
+  wins = wins.filter((w) => w.id !== id)
   touch()
   push()
 }
 
+/** Opens an extra window with a tab (an address, or blank). Reports why it could not. */
+function newWindow(url: string, spec?: { near?: { x: number; y: number } | null }): { ok: boolean; error?: string } {
+  const why = newWindowRefusal(wins)
+  if (why) return { ok: false, error: why }
+  const made = createWindow(spec?.near ? { near: spec.near } : {})
+  if ('error' in made) return { ok: false, error: made.error }
+  if (!openTab(url, true, made.id)) {
+    dropWindow(made.id)
+    return { ok: false, error: 'The new window could not be opened.' }
+  }
+  return { ok: true }
+}
+
 /**
- * The Browser moved between the editor and its pop-out window (or back): pages are closed and reopened in the new host
- * by reloading their addresses (a page cannot move between windows).
+ * Moves a tab to another window or to a new one. The page keeps its id and its history (it is the same page, attached to
+ * the other window). The tab becomes the active one of the window it lands in.
+ */
+function moveTabTo(tabId: number, to: number | 'new', near?: { x: number; y: number } | null): { ok: boolean; error?: string } {
+  const tab = tabs.get(tabId)
+  if (!tab || locked) return { ok: false, error: 'That tab is not open.' }
+  const from = windowOf(wins, tabId)
+  if (!from) return { ok: false, error: 'That tab is not open.' }
+  let target: number
+  if (to === 'new') {
+    if (from.tabs.length === 1 && from.id !== MAIN_WINDOW) return { ok: true } // already alone in a window of its own
+    const made = createWindow(near ? { near } : {})
+    if ('error' in made) return { ok: false, error: made.error }
+    target = made.id
+  } else target = to
+  if (!hostOf(target)) {
+    if (to === 'new') dropWindow(target)
+    return { ok: false, error: 'That Browser window is not available.' }
+  }
+  const moved = moveTabModel(wins, tabId, target, target)
+  if (!moved.ok) {
+    if (to === 'new') dropWindow(target)
+    return { ok: false, error: moved.error }
+  }
+  wins = moved.windows
+  reparent(tab, from.id, moved.to)
+  for (const c of moved.closed) dropWindow(c)
+  layout()
+  touch()
+  push()
+  if (mediaWins.has(moved.to)) void scanMedia(tab)
+  return { ok: true }
+}
+
+/** Brings every other window's tabs into one window; emptied windows close. */
+function mergeInto(winId: number): { ok: boolean; error?: string } {
+  if (locked) return { ok: false, error: 'The Browser is locked.' }
+  if (!hostOf(winId)) return { ok: false, error: 'That Browser window is not available.' }
+  const m = mergeAll(wins, winId)
+  const before = wins
+  wins = m.windows
+  for (const id of m.moved) {
+    const tab = tabs.get(id)
+    const was = windowOf(before, id)
+    if (tab && was) reparent(tab, was.id, winId)
+  }
+  for (const c of m.closed) dropWindow(c)
+  layout()
+  touch()
+  push()
+  return m.left > 0 ? { ok: false, error: `${m.left} tab${m.left === 1 ? '' : 's'} did not fit: up to ${MAX_TABS} tabs fit in one window. They stay in their own windows.` } : { ok: true }
+}
+
+/**
+ * The Browser moved between the editor and its pop-out window (or back): the main window's pages are closed and reopened
+ * in the new host by reloading their addresses (a page cannot move between windows of different kinds). Extra windows
+ * are not affected.
  */
 export function rehostBrowser(): void {
   if (locked || !started) return
-  const urls = [...tabs.values()].map((t) => t.url)
-  const idx = Math.max(0, [...tabs.keys()].indexOf(active ?? -1))
-  closeBrowserViews()
-  held = { urls, active: idx }
+  const h = captureHeld()
+  for (const t of tabsOf(MAIN_WINDOW)) closeTab(t.id)
+  held = { urls: h.urls, active: h.active, extra: [] }
   reopen = true
 }
 let reopen = false
 
 /** Destroys every page now (lock, shutdown): nothing keeps playing, loading or holding page memory. */
 export function closeBrowserViews(): void {
-  mediaOpen = false
-  for (const id of [...tabs.keys()]) closeTab(id)
-  active = null
+  mediaWins.clear()
+  bulkClose = true
+  try {
+    for (const id of [...tabs.keys()]) closeTab(id)
+  } finally {
+    bulkClose = false
+  }
 }
 
 // --- Saved passwords (D5) --------------------------------------------------------------------------------------------
@@ -561,8 +794,10 @@ function pollProbes(): void {
       push()
     }
   }
-  const t = active !== null ? tabs.get(active) : undefined
-  if (t && !t.loading && !t.error && t.url) void probe(t)
+  for (const w of wins) {
+    const t = tabs.get(activeOf(wins, w.id) ?? -1)
+    if (t && !t.loading && !t.error && t.url) void probe(t)
+  }
 }
 
 function stopPolling(): void {
@@ -598,8 +833,8 @@ export function clearClipboard(): void {
 // variables and nothing is sent to the page), and the session notes the media responses it sees. Nothing is
 // downloaded. The lists live in main memory per tab and go with the tab (close, navigation) or the Browser lock.
 
-/** The sidebar is open: only then are pages scanned. */
-let mediaOpen = false
+/** The windows whose "Media on this page" sidebar is open: only their active pages are scanned. */
+const mediaWins = new Set<number>()
 let mediaTimer: NodeJS.Timeout | null = null
 const SCAN_MS = 4000
 
@@ -696,14 +931,15 @@ interface MenuClick {
   mediaType: string
 }
 
-function sendMenu(ev: BrowserMenuEvent): void {
-  const host = hooks?.editor()
-  if (host && !host.isDestroyed()) sendTo(host.webContents.id, 'browser:menu', ev)
+/** Tells the window that holds the tab (the answer to a menu choice appears there). */
+function sendMenu(tab: Tab, ev: BrowserMenuEvent): void {
+  const host = hostOf(winIdOf(tab.id))
+  if (host) sendTo(host.webContents.id, 'browser:menu', ev)
 }
 
 function showMenu(tab: Tab, params: Electron.ContextMenuParams): void {
   const wc = tab.view.webContents
-  const host = hooks?.editor()
+  const host = hostOf(winIdOf(tab.id))
   if (locked || hooks?.appLocked() || !data || !tabs.has(tab.id) || !host || host.isDestroyed() || wc.isDestroyed() || tab.error) return
   const click: MenuClick = { pageUrl: wc.getURL(), linkUrl: params.linkURL, linkText: params.linkText, srcUrl: params.srcURL, mediaType: params.mediaType }
   const src = cleanMediaUrl(click.srcUrl)
@@ -750,7 +986,11 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
   const wc = tab.view.webContents
   if (locked || hooks?.appLocked() || !data || !tabs.has(tab.id) || wc.isDestroyed()) return
   const d = data
-  const say = (text: string): void => sendMenu({ type: 'message', text })
+  const say = (text: string): void => sendMenu(tab, { type: 'message', text })
+  const here = winIdOf(tab.id)
+  const opened = (url: string): void => {
+    if (!openTab(url, true, here)) say(tabRefusal(wins, here) ?? 'The page could not be opened.')
+  }
   const link = checkUrl(click.linkUrl)
   const page = checkUrl(click.pageUrl)
   const src = checkUrl(click.srcUrl)
@@ -773,7 +1013,7 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
       return
     }
-    sendMenu({ type: 'media', mode, tabId: tab.id, ids: [item.id], title: item.title, needsNotice: !d.prefs.extractNotice, kinds: [item.kind], size: item.size, duration: item.duration })
+    sendMenu(tab, { type: 'media', mode, tabId: tab.id, ids: [item.id], title: item.title, needsNotice: !d.prefs.extractNotice, kinds: [item.kind], size: item.size, duration: item.duration })
   }
   switch (id) {
     case 'back':
@@ -795,8 +1035,19 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       wc.selectAll()
       break
     case 'link:newtab':
-      if (link.ok && !openTab(link.url)) say(`Up to ${MAX_TABS} tabs can be open.`)
+      if (link.ok) opened(link.url)
       break
+    case 'link:newwindow':
+      if (link.ok) {
+        const r = newWindow(link.url)
+        if (!r.ok && r.error) say(r.error)
+      }
+      break
+    case 'page:tabwindow': {
+      const r = moveTabTo(tab.id, 'new')
+      if (!r.ok && r.error) say(r.error)
+      break
+    }
     case 'link:copy':
       if (link.ok) clipboard.writeText(link.url)
       break
@@ -823,7 +1074,7 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       if (page.ok) bookmark(page.url, tab.title || page.url, id === 'page:bm-bar')
       break
     case 'media:newtab':
-      if (src.ok && !openTab(src.url)) say(`Up to ${MAX_TABS} tabs can be open.`)
+      if (src.ok) opened(src.url)
       break
     case 'media:copy':
       if (src.ok) clipboard.writeText(src.url)
@@ -847,12 +1098,35 @@ async function start(): Promise<void> {
   if (started) return
   started = true
   pollTimer ??= setInterval(pollProbes, 1000)
+  const extra = restorableWindows(d.windows, { remember: !!hooks?.rememberWindows(), guest: isGuestRole(), locked: false })
   if (d.prefs.protect && hooks?.lockConfigured()) {
     locked = true
-    held = { urls: initialUrls(d), active: 0 }
+    held = { urls: initialUrls(d), active: 0, extra }
     return
   }
   openInitial(initialUrls(d))
+  openExtra(extra)
+}
+
+/** Opens remembered or held extra windows (each with its tabs, or one blank tab). */
+function openExtra(list: readonly SavedBrowserWindow[]): void {
+  for (const s of list) {
+    const made = createWindow({ bounds: s.bounds, maximized: s.maximized })
+    if ('error' in made) return
+    const opened = (s.urls.length ? s.urls : ['']).map((u, i) => openTab(u, i === s.active, made.id))
+    if (opened.every((t) => !t)) dropWindow(made.id)
+  }
+}
+
+/**
+ * Brings back the extra windows remembered from the last run when the app starts, even if the Browser tab was not opened
+ * yet (otherwise they would only appear once the user visited the Browser).
+ */
+export function wakeBrowser(): void {
+  if (started || locked || hooks?.appLocked() || isGuestRole()) return
+  void load().then((d) => {
+    if (!started && d.windows.length && hooks?.rememberWindows() && !hooks.appLocked()) void start()
+  })
 }
 
 function initialUrls(d: BrowserData): string[] {
@@ -870,12 +1144,12 @@ function openInitial(urls: string[], activeIndex = 0): void {
 export function lockBrowser(): boolean {
   if (!hooks?.lockConfigured()) return false
   if (locked) return true
-  const urls = [...tabs.values()].map((t) => t.url)
-  const idx = Math.max(0, [...tabs.keys()].indexOf(active ?? -1))
+  const h = captureHeld()
   void flushBrowser()
+  // Every Browser window closes (their pages first); the main one shows the lock. Unlocking brings them back.
   closeBrowserViews()
   clearClipboard()
-  held = { urls, active: idx }
+  held = h
   locked = true
   push()
   for (const fn of lockListeners) fn('locked')
@@ -888,8 +1162,11 @@ export function forgetBrowser(): void {
   closeBrowserViews()
   clearClipboard()
   stopPolling()
-  mediaOpen = false
+  mediaWins.clear()
   held = null
+  frozen = null
+  wins = initialWindows()
+  winCounter = 1
   data = null
   loading = null
   started = false
@@ -923,8 +1200,10 @@ async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: stri
   locked = false
   const h = held
   held = null
-  if (h) openInitial(h.urls, h.active)
-  else if (tabs.size === 0) openInitial(initialUrls(await load()))
+  if (h) {
+    openInitial(h.urls, h.active)
+    openExtra(h.extra)
+  } else if (tabs.size === 0) openInitial(initialUrls(await load()))
   push()
   for (const fn of lockListeners) fn('unlocked')
   return { ok: true }
@@ -932,7 +1211,7 @@ async function unlockBrowser(auth: unknown): Promise<{ ok: boolean; error?: stri
 
 /** Saves the open addresses and closes every page (clean exit). A temporary session is wiped. */
 export async function shutBrowser(): Promise<void> {
-  await flushBrowser()
+  await flushBrowser(started && !locked) // not forced when locked or never opened: there are no tabs to describe then
   closeBrowserViews()
   clearClipboard()
   stopPolling()
@@ -944,7 +1223,8 @@ export async function shutBrowser(): Promise<void> {
 const tabFor = (id: unknown): Tab | undefined => (typeof id === 'number' ? tabs.get(id) : undefined)
 const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
 
-async function act(action: string, p: Record<string, unknown>): Promise<unknown> {
+/** `win` is the Browser window the request came from (the main one for the editor's "New Browser window" menu item). */
+async function act(action: string, p: Record<string, unknown>, win: number): Promise<unknown> {
   if (action === 'unlock') return unlockBrowser(p['auth'])
   if (action === 'lock') return lockBrowser()
   if (locked) return { ok: false, error: 'The Browser is locked.' }
@@ -953,7 +1233,7 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
     // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
     case 'testMenu': {
       if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
-      const tab = tabFor(p['tabId']) ?? (active == null ? undefined : tabs.get(active))
+      const tab = tabFor(p['tabId']) ?? tabs.get(activeOf(wins, win) ?? -1)
       if (!tab) return { ok: false, error: 'No tab.' }
       const click: MenuClick = {
         pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
@@ -969,15 +1249,37 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       const typed = str(p['text'])
       const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
       if (!r.ok) return r
-      const tab = openTab(r.url)
-      return tab ? { ok: true } : { ok: false, error: `Up to ${MAX_TABS} tabs can be open.` }
+      const tab = openTab(r.url, true, win)
+      return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
     }
+    // G7: several Browser windows. `text` is an optional address for the first tab of the new window.
+    case 'newWindow': {
+      const typed = str(p['text'])
+      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      if (!r.ok) return r
+      return newWindow(r.url)
+    }
+    // `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip).
+    case 'moveTab': {
+      const id = p['id']
+      if (typeof id !== 'number') return { ok: false, error: 'That tab is not open.' }
+      const to = p['to']
+      const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+      const x = num(p['x'])
+      const y = num(p['y'])
+      if (to === 'new') return moveTabTo(id, 'new', x !== null && y !== null ? { x, y } : null)
+      const dest = to === 'here' ? win : typeof to === 'number' ? to : null
+      if (dest === null || !wins.some((w) => w.id === dest)) return { ok: false, error: 'That Browser window is not open.' }
+      return moveTabTo(id, dest)
+    }
+    case 'mergeAll':
+      return mergeInto(win)
     case 'activate':
       if (tabFor(p['id'])) {
-        active = p['id'] as number
+        wins = activateTab(wins, p['id'] as number)
         layout()
         push()
-        if (mediaOpen) void scanMedia(tabs.get(active)!)
+        if (mediaWins.has(winIdOf(p['id'] as number))) void scanMedia(tabs.get(p['id'] as number)!)
       }
       return { ok: true }
     case 'close':
@@ -1040,7 +1342,7 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
         d.prefs.allowedSites = setSiteAllowed(d.prefs.allowedSites, b.site, true)
         touch()
       }
-      if (mode === 'once' || mode === 'always') openTab(b.url)
+      if (mode === 'once' || mode === 'always') openTab(b.url, true, winIdOf(tab.id))
       push()
       return { ok: true }
     }
@@ -1057,11 +1359,12 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       d.prefs = next
       // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
       if (before.rememberSignIns !== next.rememberSignIns) {
-        const urls = [...tabs.values()].map((t) => t.url)
+        const h = captureHeld()
         closeBrowserViews()
         if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
         if (next.saveHistory === false) d.history = []
-        openInitial(urls.length ? urls : [''])
+        openInitial(h.urls.length ? h.urls : [''], h.active)
+        openExtra(h.extra)
       }
       if (!next.saveHistory) d.history = []
       touch()
@@ -1275,9 +1578,10 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
       return { ok: true }
     }
     case 'mediaOpen': {
-      mediaOpen = p['open'] === true
-      const tab = active !== null ? tabs.get(active) : undefined
-      if (mediaOpen && tab && !tab.loading) void scanMedia(tab)
+      if (p['open'] === true) mediaWins.add(win)
+      else mediaWins.delete(win)
+      const tab = tabs.get(activeOf(wins, win) ?? -1)
+      if (mediaWins.has(win) && tab && !tab.loading) void scanMedia(tab)
       return { ok: true }
     }
     case 'mediaScan': {
@@ -1305,36 +1609,40 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
 
 export function initBrowser(h: BrowserHooks): void {
   hooks = h
-  // Only the window that hosts the Browser (the editor, or its pop-out) may drive it.
-  const refuse = (e: { sender: { id: number } }): void => {
+  // Only a window that hosts the Browser (the editor or its pop-out for the main one, or one of the extra Browser windows) may
+  // drive it, and each acts on its own tabs. The one thing the editor may do while the Browser is popped out is open a new
+  // Browser window from its File menu.
+  const resolve = (e: { sender: { id: number } }, action?: string): number => {
     if (h.appLocked()) throw new Error('Montage Maker is locked.')
-    const host = h.editor()
-    if (!host || host.isDestroyed() || host.webContents.id !== e.sender.id) throw new Error('This window does not host the Browser.')
+    const w = windowOfSender(e.sender.id)
+    if (w !== null) return w
+    if (action === 'newWindow' && registry.roleOf(e.sender.id) === 'editor') return MAIN_WINDOW
+    throw new Error('This window does not host the Browser.')
   }
   // Editor-only: the registry's view and monitor windows can't invoke these (windows.ts), web pages can't invoke anything.
   guardedHandle('browser:get', async (e) => {
-    refuse(e)
+    const w = resolve(e)
     await start()
-    if (reopen && !locked && held) {
+    if (reopen && !locked && held && w === MAIN_WINDOW) {
       reopen = false
       const h2 = held
       held = null
       openInitial(h2.urls, h2.active)
     }
-    return snapshot()
+    return snapshot(w)
   })
   guardedHandle('browser:do', async (e, action: unknown, payload: unknown) => {
-    refuse(e)
+    const name = str(action, 40)
+    const w = resolve(e, name)
     await start()
-    return act(str(action, 40), (payload ?? {}) as Record<string, unknown>)
+    return act(name, (payload ?? {}) as Record<string, unknown>, w)
   })
   // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).
   guardedHandle('browser:bounds', (e, r: unknown, visible: unknown) => {
-    refuse(e)
+    const w = resolve(e)
     const o = (r ?? {}) as Record<string, unknown>
     const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(20000, v)) : 0)
-    rect = { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }
-    shown = visible === true
+    geometry.set(w, { rect: { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }, shown: visible === true })
     layout()
   })
 }
