@@ -6429,3 +6429,33 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .mu-slot.used { border-style: solid; color: var(--text); background: var(--panel); }
 .mu-strip .mu-slider.h { width: 100%; }
 @media (forced-colors: active) { .mu-toggle.on { outline: 2px solid Highlight; } .mu-slider-thumb { background: Highlight; } }
+
+/* ---- Keyframes (K2): Inspector diamonds, timeline lane, easing popover ---- */
+.kf-ctl { display: inline-flex; align-items: center; gap: 2px; }
+.kf-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kf-diamond { color: var(--muted); }
+.kf-diamond.between, .kf-diamond.on { color: var(--accent); }
+.kf-diamond:disabled { opacity: 0.45; }
+.kf-arrow, .kf-ease { min-width: 20px; }
+.kf-diamond-svg { display: block; }
+.kf-popover { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); width: 190px; }
+.kf-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.kf-bezier { align-self: center; background: var(--bg); border-radius: 4px; touch-action: none; }
+.kf-handle { cursor: grab; }
+.kf-lane { flex: none; border-top: 1px solid var(--border); background: var(--panel); overflow: hidden; }
+.kf-head { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.kf-head-label { display: flex; align-items: center; gap: 4px; flex: none; overflow: hidden; white-space: nowrap; }
+.kf-head-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kf-note { color: var(--danger); }
+.kf-rows { position: relative; }
+.kf-labels { position: absolute; left: 0; top: 0; overflow: hidden; }
+.kf-rowlabel { display: flex; align-items: center; padding-left: 8px; color: var(--muted); }
+.kf-track { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.kf-track:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.kf-row { position: absolute; left: 0; right: 0; }
+.kf-seg { position: absolute; top: 9px; height: 2px; background: var(--muted); opacity: 0.6; }
+.kf-seg.hold { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); }
+.kf-key { position: absolute; top: 3px; width: 14px; height: 14px; padding: 0; border: 0; background: none; color: var(--accent); cursor: ew-resize; line-height: 0; }
+.kf-key.selected { color: var(--text); filter: drop-shadow(0 0 3px var(--accent)); }
+.kf-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--danger); pointer-events: none; }
+.kf-box { position: absolute; border: 1px solid var(--accent); background: var(--accent-soft); pointer-events: none; }

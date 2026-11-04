@@ -46,6 +46,8 @@ import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../stor
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
+import { KeyframeLane } from './KeyframeLane'
+import { addKeyForLastEdited } from '../store/keyframeEdits'
 import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
 import { draggedNow, droppedItems, endDrag } from '../store/dragPayload'
 import { useLibrary } from '../store/library'
@@ -368,6 +370,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [jumpQ, setJumpQ] = useState('')
   const [jumpFound, setJumpFound] = useState<{ q: string; matches: number[]; at: number } | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
+  /** Horizontal scroll, for the keyframe lane below the canvas (K2). */
+  const [scrollX, setScrollX] = useState(0)
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
@@ -537,6 +541,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   useEffect(() => () => void (scrollTimer.current && clearTimeout(scrollTimer.current)), [])
   const onScrolled = (): void => {
     requestDraw()
+    setScrollX(scroller.current?.scrollLeft ?? 0)
     if (!scrollRestored.current) return
     if (scrollTimer.current) clearTimeout(scrollTimer.current)
     scrollTimer.current = setTimeout(() => {
@@ -3023,6 +3028,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
+    } else if (k === 'k' && !ctrl && (getSelection().keys.size === 1 || getMusicSelection())) {
+      const bad = addKeyForLastEdited(playhead.current)
+      if (bad) setPanelNote(bad)
     } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
     else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
     else if (k === 's' && !ctrl) splitAt(playhead.current)
@@ -3039,6 +3047,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.delete': () => void editKey('delete', false),
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.selectAll': () => void editKey('a', true),
+    'timeline.addKeyframe': () => void editKey('k', false),
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
     'timeline.zoomFit': () => setZoom(null)
@@ -3439,6 +3448,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onKeyDown={(e) => gripKey(e, 'y')}
         />
       </div>
+      {editable && <KeyframeLane pps={pps} scrollX={scrollX} labelW={LABEL_W} />}
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {panelMenu.view}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}

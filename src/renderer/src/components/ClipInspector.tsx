@@ -15,6 +15,9 @@ import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlay
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
+import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
+import { setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
+import { usePreviewState } from '../preview/active'
 
 /** The effect picks a clip scope covers. */
 function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
@@ -61,6 +64,9 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
   const { project } = useProjectState()
   const selection = useSelection()
   const [scope, setScope] = useState<Scope>('selected')
+  const kfSubject = useKfSubject()
+  const kfNow = usePreviewState()?.time ?? 0
+  const [kfNote, setKfNote] = useState<string | null>(null)
   const interaction = useRef(0)
   const touch = (): void => {
     interaction.current++
@@ -329,6 +335,34 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           />
           <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
         </label>
+      )}
+      {videos.length === 1 && scope === 'selected' && clips.length === 1 && kfSubject?.kind === 'clip' && kfSubject.target.id === clips[0].id && (
+        <div className="kf-inspector">
+          <div className="field kf-field">
+            <span title="Change the volume over time: add keyframes at the playhead; the value between them is smooth">Volume keyframes</span>
+            <KeyframeDiamond s={kfSubject} prop="volume" onNote={setKfNote} />
+            <AutoKeyToggle />
+          </div>
+          {kfSubject.kf?.volume?.length ? (
+            <label className="field slider">
+              <span>Volume change here</span>
+              <input
+                type="range"
+                min={-60}
+                max={24}
+                step={0.5}
+                value={valueAt(kfSubject, 'volume', Math.min(kfSubject.duration, Math.max(0, kfNow - kfSubject.start)))}
+                title="Extra dB added to the clip's volume at the playhead (on a keyframe: changes it; between keyframes: adds one if Auto-key is on). Double-click for 0 dB."
+                onPointerDown={touch}
+                onKeyDown={touch}
+                onChange={(e) => setKfNote(setValueAtPlayhead(kfSubject, 'volume', Number(e.target.value), kfNow, key('kfvol')))}
+                onDoubleClick={() => setKfNote(setValueAtPlayhead(kfSubject, 'volume', 0, kfNow))}
+              />
+              <span className="value">{`${valueAt(kfSubject, 'volume', Math.min(kfSubject.duration, Math.max(0, kfNow - kfSubject.start))).toFixed(1)} dB`}</span>
+            </label>
+          ) : null}
+          {kfNote && <p className="muted small">{kfNote}</p>}
+        </div>
       )}
       {videos.length > 0 && (
         <div onPointerDown={touch} onKeyDown={touch}>
