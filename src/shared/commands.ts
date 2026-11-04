@@ -186,6 +186,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('player.volumeUp', 'Player: volume up', 'Playback', 'MediaPlayer.actions.volume(+)', 'Raise the player volume', { shortcut: 'ArrowUp', local: true, needs: ['unlocked'] }),
   def('player.volumeDown', 'Player: volume down', 'Playback', 'MediaPlayer.actions.volume(-)', 'Lower the player volume', { shortcut: 'ArrowDown', local: true, needs: ['unlocked'] }),
   def('player.loop', 'Player: loop', 'Playback', 'MediaPlayer.actions.loop', 'Repeat the current item', { shortcut: 'L', local: true, needs: ['unlocked'] }),
+  def('player.abRepeat', 'Player: A-B repeat', 'Playback', 'MediaPlayer.actions.abRepeat', 'Repeat the marked part (In to Out, or In to the end) over and over; takes over from Loop while on', { shortcut: 'A', local: true, needs: ['unlocked'] }),
+  def('player.clearMarks', 'Player: clear In / Out marks', 'Playback', 'MediaPlayer.actions.clearMarks', 'Remove the marked In and Out (this also switches A-B repeat off)', { shortcut: 'Shift+X', local: true, needs: ['unlocked'] }),
   def('player.repeatAll', 'Player: repeat all', 'Playback', 'MediaPlayer.actions.repeatAll', 'Start the queue again from the first item when the last one ends', { shortcut: 'R', local: true, needs: ['unlocked'] }),
   def('player.shuffle', 'Player: shuffle', 'Playback', 'MediaPlayer.actions.shuffle', 'Play the queue in random order, every item once per round', { shortcut: 'Shift+S', local: true, needs: ['unlocked'] }),
   def('player.queue', 'Player: queue', 'Playback', 'MediaPlayer.actions.queue', 'Show or hide the queue list: jump to an item, reorder, remove or clear', { shortcut: 'Q', local: true, needs: ['unlocked'] }),

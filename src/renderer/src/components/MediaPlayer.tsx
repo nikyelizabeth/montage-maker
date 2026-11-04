@@ -19,6 +19,9 @@ import {
   previousInQueue,
   removeQueueItem,
   seekTarget,
+  abLoopTarget,
+  abRange,
+  AB_HELP,
   stepSpeed,
   stepZoom,
   type FitMode,
@@ -101,6 +104,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const [duration, setDuration] = useState(0)
   const [rate, setRate] = useState(1)
   const [loop, setLoop] = useState(false)
+  const [abOn, setAbOn] = useState(false) // A-B repeat (MP-3): replays the marked range; wins over Loop while on
   // Queue (MP-3): session-only, nothing is saved.
   const [repeatAll, setRepeatAll] = useState(false)
   const [shuffle, setShuffle] = useState(false)
@@ -167,6 +171,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     setZoom(1)
     setPan({ x: 0, y: 0 })
     setMarks({ a: null, b: null })
+    setAbOn(false)
     setNote(null)
     setMenuOpen(false)
     if (!item || isProtectedPath(item.path)) return
@@ -250,6 +255,28 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   const knownDuration = duration || info?.duration || 0
   const marked = marks.a !== null && marks.b !== null && marks.b > marks.a ? markRange(marks.a, marks.b, knownDuration) : null
+  const ab = abRange(marks.a, marks.b, knownDuration)
+  const abValid = ab !== null
+  const abActive = abOn && abValid
+  const abRef = useRef<{ on: boolean; a: number | null; b: number | null; fps: number }>({ on: false, a: null, b: null, fps: 30 })
+  abRef.current = { on: abActive, a: ab ? ab.start : null, b: marks.b === null ? null : ab ? ab.end : null, fps }
+
+  // While A-B repeat is on and playing, check every frame so the jump back to A happens within one frame of B.
+  useEffect(() => {
+    if (!abActive || !playing) return
+    let id = 0
+    const tick = (): void => {
+      const m = media.current
+      const r = abRef.current
+      if (m && r.on) {
+        const to = abLoopTarget(m.currentTime, r.a, r.b, r.fps)
+        if (to !== null) m.currentTime = to
+      }
+      id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [abActive, playing])
 
   /** The shown picture as a PNG (the picture only; nothing of the player is on it). Null when there is none to take. */
   const grab = useCallback(async (): Promise<Uint8Array | null> => {
@@ -376,6 +403,24 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       volumeUp: () => vol(0.1),
       volumeDown: () => vol(-0.1),
       loop: () => setLoop((l) => !l),
+      abRepeat: () => {
+        if (!timed) return
+        if (abOn) return setAbOn(false)
+        if (marks.a === null) return setNote({ ok: false, text: AB_HELP })
+        if (!abValid)
+          return setNote({
+            ok: false,
+            text: marks.b === null ? 'The In mark is at the very end, so there is nothing to repeat. Mark an earlier In.' : 'The Out mark is at or before the In mark. Mark the Out again after the In, then switch A-B repeat on.'
+          })
+        setAbOn(true)
+        const m = el()
+        // Playing outside the range: A-B takes over from where it is (before A it plays on to B); after B it goes back to A.
+        if (m && abRef.current.a !== null && abRef.current.b !== null && m.currentTime >= abRef.current.b) m.currentTime = abRef.current.a
+      },
+      clearMarks: () => {
+        setMarks({ a: null, b: null })
+        setAbOn(false)
+      },
       repeatAll: () => setRepeatAll((r) => !r),
       shuffle: () => setShuffle((s) => !s),
       queue: () => setShowQueue((s) => !s),
@@ -431,10 +476,22 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen, repeatAll, shuffle])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b])
 
   const live = useRef(actions)
   live.current = actions
+
+  /** The item reached its end: with A-B repeat on it starts again at A, otherwise the queue moves on. */
+  const onEnd = (m: HTMLMediaElement): void => {
+    const r = abRef.current
+    if (r.on && r.a !== null) {
+      m.currentTime = r.a
+      void m.play().catch(() => {})
+      return
+    }
+    setPlaying(false)
+    actions.advance()
+  }
 
   // A new order or a different list: the shuffle round and the way back start over from the current item.
   useEffect(() => {
@@ -571,15 +628,12 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             src={sources}
             crossOrigin="anonymous"
             autoPlay={wantPlay.current}
-            loop={loop}
+            loop={loop && !abActive}
             playsInline
             disablePictureInPicture
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
-            onEnded={() => {
-              setPlaying(false)
-              actions.advance()
-            }}
+            onEnded={(e) => onEnd(e.currentTarget)}
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
             onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
             onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })}
@@ -593,13 +647,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               ref={bindMedia}
               src={sources}
               autoPlay={wantPlay.current}
-              loop={loop}
+              loop={loop && !abActive}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
-              onEnded={() => {
-                setPlaying(false)
-                actions.advance()
-              }}
+              onEnded={(e) => onEnd(e.currentTarget)}
               onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
               onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
               onError={failed}
@@ -646,6 +697,14 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           {timed ? (
             <>
               <span className="player-time">{formatClock(time)}</span>
+              <div className="player-seekbox">
+              {ab && dur > 0 && (
+                <span
+                  className={`player-abrange${abActive ? ' on' : ''}`}
+                  aria-hidden
+                  style={{ left: `${(ab.start / dur) * 100}%`, width: `${((ab.end - ab.start) / dur) * 100}%` }}
+                />
+              )}
               <input
                 type="range"
                 aria-label="Seek"
@@ -660,6 +719,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   if (m) m.currentTime = seekTarget(Number(e.target.value), m.duration)
                 }}
               />
+              </div>
               <span className="player-time">{formatClock(dur)}</span>
             </>
           ) : (
@@ -694,6 +754,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               </select>
               <button title="Mark In at this position (Shift+I). With an Out, Open in Split / Trim uses the range." aria-label="Mark In" className={marks.a !== null ? 'active' : ''} onClick={actions.markIn}>[ In</button>
               <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={marks.b !== null ? 'active' : ''} onClick={actions.markOut}>Out ]</button>
+              {(marks.a !== null || marks.b !== null) && <button title="Clear the In and Out marks (Shift+X); this also switches A-B repeat off" aria-label="Clear marks" onClick={actions.clearMarks}>Clear</button>}
+              <button title="A-B repeat (A): play the marked part over and over, from In to Out (or to the end with only an In). It takes over from Loop while on. Mark an In first (Shift+I)." aria-label="A-B repeat" aria-pressed={abActive} className={abActive ? 'active' : ''} onClick={actions.abRepeat}>A-B</button>
               <button title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
               <input type="range" className="player-volume" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
               <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={loop ? 'active' : ''} onClick={actions.loop}>🔁</button>

@@ -240,6 +240,42 @@ export function seekTarget(t: number, duration: number): number {
   return Number.isFinite(duration) && duration > 0 ? clamp(t, 0, duration) : Math.max(0, t)
 }
 
+// ---- A-B repeat (MP-3). Uses the player's Mark In / Mark Out; nothing is stored. ----
+
+/** A time moved to the nearest frame of the item (fps unknown or odd: 30). */
+export const snapToFrame = (t: number, fps: number): number => {
+  const f = Number.isFinite(fps) && fps > 0 ? fps : 30
+  return Math.round(t * f) / f
+}
+
+/**
+ * The range A-B repeat plays, from the marks: A to B, or A to the end when only A is set. Null when nothing can repeat: no A,
+ * a B at or before A, or (A only) an unknown length. Marks past the end are clamped to it.
+ */
+export function abRange(a: number | null, b: number | null, duration: number): { start: number; end: number } | null {
+  if (a === null || !Number.isFinite(a) || a < 0) return null
+  const known = Number.isFinite(duration) && duration > 0
+  const start = known ? Math.min(a, duration) : a
+  if (b === null) return known && start < duration ? { start, end: duration } : null
+  if (!Number.isFinite(b) || b <= a) return null
+  const end = known ? Math.min(b, duration) : b
+  return end > start ? { start, end } : null
+}
+
+/**
+ * Where to jump when A-B repeat is on and playback is at `t`: A (to the nearest frame) once `t` reaches B, else null (keep playing).
+ * Before A nothing happens, so a seek before the range plays on to B. With no B the item's own end is the boundary (the player
+ * restarts at A when it ends). B at or before A is rejected (null).
+ */
+export function abLoopTarget(t: number, a: number | null, b: number | null, fps: number): number | null {
+  if (a === null || b === null || !Number.isFinite(t) || !Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null
+  const start = Math.max(0, snapToFrame(a, fps))
+  return t >= snapToFrame(b, fps) ? start : null
+}
+
+/** What the A-B button says when it can't switch on yet. */
+export const AB_HELP = 'Mark an In (Shift+I) and, if you like, an Out (Shift+O) first. A-B repeat then plays that part over and over. With only an In it repeats from there to the end.'
+
 /** 0:05, 12:34, 1:02:03. */
 export function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00'
@@ -280,7 +316,7 @@ export function describeMediaError(code: number | undefined, kind: PlayerKind, p
 /** Commands the player answers to while it is open (their ids and keys are declared in `commands.ts`). */
 export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.playPause', 'player.stop', 'player.next', 'player.previous', 'player.seekBack', 'player.seekForward', 'player.stepBack', 'player.stepForward',
-  'player.slower', 'player.faster', 'player.mute', 'player.volumeUp', 'player.volumeDown', 'player.loop', 'player.fullscreen', 'player.fit', 'player.zoomIn', 'player.zoomOut',
+  'player.slower', 'player.faster', 'player.mute', 'player.volumeUp', 'player.volumeDown', 'player.loop', 'player.abRepeat', 'player.clearMarks', 'player.fullscreen', 'player.fit', 'player.zoomIn', 'player.zoomOut',
   'player.info', 'player.detach', 'player.close',
   // Queue (MP-3).
   'player.repeatAll', 'player.shuffle', 'player.queue',

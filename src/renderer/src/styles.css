@@ -6353,6 +6353,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 8px; border-top: 1px solid var(--border); }
 .player-seek { display: flex; align-items: center; gap: 8px; }
 .player-seek input[type=range] { flex: 1; min-width: 0; }
+.player-seekbox { position: relative; flex: 1; display: flex; min-width: 0; }
+.player-seekbox input[type=range] { width: 100%; position: relative; }
+.player-abrange { position: absolute; top: 50%; height: 8px; margin-top: -4px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; opacity: .6; pointer-events: none; box-sizing: border-box; }
+.player-abrange.on { opacity: 1; background: var(--accent); }
 .player-time { font-variant-numeric: tabular-nums; font-size: 12px; min-width: 38px; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }

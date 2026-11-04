@@ -19,6 +19,43 @@ import {
 import { WindowRegistry, mayInvoke, maySend } from '../src/main/windows'
 import { MAX_QUEUE, clearQueueExceptCurrent, enqueueItems, moveQueueItem, nextInQueue, parseQueueSync, playableItems, previousInQueue, removeQueueItem, type PlayerQueueState } from '../src/shared/player'
 
+import { abLoopTarget, abRange, snapToFrame } from '../src/shared/player'
+
+test('MP-3 A-B repeat: ranges from the marks (A only, A+B, B before A, end clamp)', () => {
+  assert.deepEqual(abRange(2, null, 10), { start: 2, end: 10 }) // A only: to the end
+  assert.deepEqual(abRange(2, 5, 10), { start: 2, end: 5 })
+  assert.equal(abRange(5, 2, 10), null) // B before A is rejected
+  assert.equal(abRange(5, 5, 10), null)
+  assert.equal(abRange(null, 5, 10), null) // no A: nothing to repeat
+  assert.deepEqual(abRange(2, 99, 10), { start: 2, end: 10 }) // B past the end is clamped
+  assert.equal(abRange(10, null, 10), null) // A at the very end
+  assert.equal(abRange(2, null, 0), null) // A only needs a known length
+  assert.deepEqual(abRange(2, 5, 0), { start: 2, end: 5 })
+})
+
+test('MP-3 A-B repeat: the loop jump goes back to A on the frame grid once B is reached', () => {
+  assert.equal(abLoopTarget(4.9, 2, 5, 25), null) // before B: keep playing
+  assert.equal(abLoopTarget(5, 2, 5, 25), 2)
+  assert.equal(abLoopTarget(5.04, 2, 5, 25), 2)
+  assert.equal(abLoopTarget(7, 2, 5, 25), 2) // seeked past B: snaps back
+  assert.equal(abLoopTarget(0.5, 2, 5, 25), null) // seeked before A: plays on to B
+  assert.equal(abLoopTarget(5, 5, 2, 25), null) // B before A rejected
+  assert.equal(abLoopTarget(5, null, 5, 25), null)
+  assert.equal(abLoopTarget(5, 2, null, 25), null) // A only: the item's end handles it
+  assert.equal(abLoopTarget(5, 2.03, 5, 25), snapToFrame(2.03, 25)) // fps rounding
+  assert.ok(Math.abs((abLoopTarget(5, 2.03, 5, 25) as number) - 2.04) < 1e-9)
+  assert.equal(abLoopTarget(5, 2, 5, 0), 2) // unknown fps counts as 30
+  assert.equal(snapToFrame(1.01, 30), 1)
+})
+
+test('MP-3 A-B repeat: command and key are registered, player-only', () => {
+  for (const id of ['player.abRepeat', 'player.clearMarks']) {
+    assert.ok(PLAYER_COMMAND_IDS.includes(id), id)
+    assert.ok(commandById(id)!.handler.startsWith('MediaPlayer.actions.'), id)
+  }
+  assert.equal(commandById('player.abRepeat')!.shortcut, 'A')
+})
+
 const mk = (n: number): PlayerQueueState => ({
   items: Array.from({ length: n }, (_, i) => ({ path: `C:\\m\\${i}.mp4`, title: `t${i}`, kind: 'video' as const })),
   index: 0
