@@ -36,8 +36,22 @@ export interface Located {
   clip: ClipInstance
 }
 
+/** Scene id -> index per scenes array, so locating many clips of a big montage isn't scenes x clips. Hits are re-checked, so a stale entry is never trusted. */
+const sceneIndexCache = new WeakMap<object, Map<string, number>>()
+
+export function sceneIndexOf(a: Arrangement, id: string): number {
+  const hit = sceneIndexCache.get(a.scenes)?.get(id)
+  if (hit !== undefined && a.scenes[hit]?.id === id) return hit
+  const map = new Map<string, number>()
+  a.scenes.forEach((s, i) => {
+    if (!map.has(s.id)) map.set(s.id, i)
+  })
+  sceneIndexCache.set(a.scenes, map)
+  return map.get(id) ?? -1
+}
+
 export function locate(a: Arrangement, r: ClipRef): Located | null {
-  const sceneIndex = a.scenes.findIndex((s) => s.id === r.scene)
+  const sceneIndex = sceneIndexOf(a, r.scene)
   if (sceneIndex < 0) return null
   const scene = a.scenes[sceneIndex]
   const panel = scene.panels.find((p) => p.id === r.panel)
