@@ -340,7 +340,21 @@ export function Header(p: Props): React.JSX.Element {
       </div>
 
       <div className="header-row2">
-        <nav className="view-tabs" aria-label="Workspace">
+        {layout.tabs === 'menu' ? (
+          <Menu
+            label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
+            ariaLabel="Workspace"
+            title="Switch workspace"
+            items={(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => ({
+              label: VIEW_LABELS[v].label,
+              checked: p.view === v,
+              radio: true,
+              title: VIEW_LABELS[v].title,
+              onSelect: () => p.onView(v)
+            }))}
+          />
+        ) : (
+        <nav className={`view-tabs${layout.tabs === 'compact' ? ' compact' : ''}`} aria-label="Workspace">
           {(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => (
             <button
               key={v}
@@ -359,6 +373,7 @@ export function Header(p: Props): React.JSX.Element {
             </button>
           ))}
         </nav>
+        )}
         {layout.toolsRow === 2 && layout.tools.length > 0 && <span className="header-divider" aria-hidden />}
         {toolRow(2)}
         <div className="header-spacer" />

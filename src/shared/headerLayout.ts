@@ -25,6 +25,7 @@ export const HEADER_WIDTHS = {
   nameMin: 90,
   lock: 76,
   tabs: 504,
+  tabsWidth: { full: 504, compact: 408, menu: 120 } as Record<'full' | 'compact' | 'menu', number>,
   divider: 17,
   more: 40,
   right: { undo: 64, mode: 152, estimate: 150, export: 72, assistant: 88 } as Record<RightItem, number>
@@ -36,7 +37,7 @@ export function toolButtonWidth(label: string): number {
 }
 
 /** The order the right cluster gives way, first to go first. Undo/Redo and Export are essential and never move. */
-export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['estimate', 'assistant', 'mode']
+export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['estimate', 'mode', 'assistant']
 
 export interface ToolWidth {
   id: string
@@ -67,6 +68,8 @@ export interface HeaderLayoutInput {
 export interface HeaderLayout {
   rows: 2 | 3
   menu: 'full' | 'compact'
+  /** Workspace tabs: normal, tight padding, or one "Workspace" dropdown. */
+  tabs: 'full' | 'compact' | 'menu'
   showName: boolean
   /** Right-cluster items that are drawn on row 2. */
   right: RightItem[]
@@ -115,14 +118,31 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   const right = [...exists]
   const rightOverflow: RightItem[] = []
   const rightWidth = (): number => sum(right.map((k) => W.right[k] + W.gap)) + (rightOverflow.length ? W.more + W.gap : 0)
-  const fixed = (): number => W.tabs + W.gap + rightWidth()
-  for (const k of RIGHT_HIDE_ORDER) {
-    if (fixed() <= inner) break
-    const i = right.indexOf(k)
+  let tabs: 'full' | 'compact' | 'menu' = 'full'
+  const fixed = (): number => W.tabsWidth[tabs] + W.gap + rightWidth()
+  // Give way in priority order until row 2 fits: estimate, mode, then narrower tabs (tight padding, then one Workspace menu),
+  // then Assistant. Undo/Redo and Export stay.
+  const steps: (() => void)[] = []
+  for (const k of RIGHT_HIDE_ORDER.filter((x) => x !== 'assistant'))
+    steps.push(() => {
+      const i = right.indexOf(k)
+      if (i >= 0) {
+        right.splice(i, 1)
+        rightOverflow.push(k)
+      }
+    })
+  steps.push(() => (tabs = 'compact'))
+  steps.push(() => (tabs = 'menu'))
+  steps.push(() => {
+    const i = right.indexOf('assistant')
     if (i >= 0) {
       right.splice(i, 1)
-      rightOverflow.push(k)
+      rightOverflow.push('assistant')
     }
+  })
+  for (const step of steps) {
+    if (fixed() <= inner) break
+    step()
   }
 
   // ---- contextual tools: beside the tabs if they all fit, else on row 3, else the rest into More
@@ -155,5 +175,5 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
       tools = keep
     }
   }
-  return { rows, menu, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
+  return { rows, menu, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }

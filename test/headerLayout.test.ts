@@ -48,8 +48,25 @@ test('narrow windows: right items give way in order, essentials stay', () => {
   assert.ok(l.right.includes('undo') && l.right.includes('export'))
   assert.equal(l.rightOverflow[0], 'estimate')
   const tiny = headerLayout(base({ width: 800 }))
-  assert.deepEqual(tiny.right, ['undo', 'export'])
-  assert.deepEqual(tiny.rightOverflow, ['estimate', 'assistant', 'mode'])
+  assert.deepEqual(tiny.right, ['undo', 'export', 'assistant'])
+  assert.deepEqual(tiny.rightOverflow, ['estimate', 'mode'])
+  assert.equal(tiny.tabs, 'compact')
+})
+
+test('row 2 never overflows at 640/800/1100/1280/1920 CSS px, in every workspace', () => {
+  const W = HEADER_WIDTHS
+  for (const workspace of ['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as HeaderWorkspace[])
+    for (const width of [550, 640, 800, 1100, 1280, 1920]) {
+      const l = headerLayout(base({ width, workspace, tools: tools(6) }))
+      const right = l.right.reduce((a, k) => a + W.right[k] + W.gap, 0) + (l.rightOverflow.length || l.toolsOverflow.length ? W.more + W.gap : 0)
+      const row2 = W.tabsWidth[l.tabs] + W.gap + right + (l.toolsRow === 2 ? l.tools.length * (70 + W.gap) + W.divider : 0)
+      assert.ok(row2 <= width - W.padding, `${workspace} @${width}: ${row2} > ${width - W.padding}`)
+    }
+  const at640 = headerLayout(base({ width: 640 }))
+  assert.ok(at640.right.includes('export') && at640.right.includes('undo'))
+  assert.equal(at640.menu, 'compact')
+  assert.equal(headerLayout(base({ width: 1280 })).tabs, 'full')
+  assert.equal(headerLayout(base({ width: 1280, tools: [] })).rows, 2)
 })
 
 test('row 1: the name goes first, then the menus become one compact button; Lock never leaves', () => {
