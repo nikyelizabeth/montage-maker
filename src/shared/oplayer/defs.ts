@@ -1,5 +1,6 @@
 import type { Draft } from 'immer'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { rippleRemove } from '../montage/ripple'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
@@ -114,6 +115,19 @@ const defs: OpDef[] = [
       const n = removeClips(arr(d), refsOf(a))
       settleEdits(arr(d), d.render.fps)
       return fx(0, n, 0, `Removes ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'clip.rippleRemove',
+    destructive: true,
+    description: 'Take clips off the timeline and close the gap: the scenes they were in get as short as their longest panel, so everything after moves back (ripple delete).',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: () => 'review',
+    check: (p, a) => clipsCheck(p, refsOf(a), 'remove'),
+    apply: (d, a) => {
+      const r = rippleRemove(arr(d), refsOf(a), d.render.fps)
+      return { ...fx(0, r.removed, 0, `Removes ${r.removed} clip${r.removed === 1 ? '' : 's'} and closes ${sec1(r.closed)}`), facts: [`Montage shorter by ${sec1(r.closed)}`] }
     }
   },
   {

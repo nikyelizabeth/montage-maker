@@ -29,7 +29,8 @@ import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { duplicateSelected, moveSelection, removeSelected, splitAt, trimDrag } from '../store/clipEdits'
+import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, setSelectedLength, splitAt, trimDrag } from '../store/clipEdits'
+import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
@@ -3111,6 +3112,21 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     })
     if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
     if (editable && b.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => selectMatching('source') })
+    if (editable && refs.length)
+      items.push(
+        { separator: true, label: '' },
+        {
+          label: 'Set length…',
+          title: 'An exact length: seconds (2.5), frames (75f) or minutes:seconds (1:02.5)',
+          onSelect: () =>
+            ask('Clip length', '', 'e.g. 2.5, 75f or 1:02.5', `Applies to ${refs.length === 1 ? 'this clip' : `${refs.length.toLocaleString()} clips`}, in whole frames at ${fps} fps.`, (text) => {
+              const s = parseClipLength(text, fps)
+              if (s === null) setPanelNote('Not a length. Try 2.5, 75f or 1:02.5.')
+              else setSelectedLength(s)
+            })
+        },
+        { label: 'Ripple delete', title: 'Remove the clip(s) and close the gap: the scene gets shorter and everything after it moves back (Shift+Delete)', shortcut: 'Shift+Delete', onSelect: () => rippleDeleteSelected() }
+      )
     const clipRef = b.ref
     if (clipRef) {
       // The panel's menu (Add, Media, Look, Effects, Arrange, Rename, Delete), the same as in the Preview.
@@ -3180,7 +3196,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       gotoMarker(k === 'arrowright' ? 1 : -1, playhead.current)
       e.preventDefault()
     } else if (!editable) return
-    else if (editKey(k, ctrl)) {
+    else if (e.shiftKey && !ctrl && (k === 'delete' || k === 'backspace') && getSelection().keys.size) rippleDeleteSelected()
+    else if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
+      // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
+      nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+    } else if (editKey(k, ctrl)) {
       /* handled */
     } else if (k === 'escape') clearSelection()
     else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {

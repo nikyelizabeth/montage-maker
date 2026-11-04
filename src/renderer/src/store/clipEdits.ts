@@ -26,6 +26,7 @@ import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { MediaItem, Project } from '../../../shared/types'
+import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
 
@@ -143,6 +144,53 @@ export function removeSelected(): void {
     removeClips(a as Arrangement, refs)
   })
   setSelection([], null)
+}
+
+
+/** Ripple delete (Shift+Delete): removes the selected clips and closes the gap; later scenes, texts and overlays move back (one undo step). */
+export function rippleDeleteSelected(): number {
+  const refs = selectedRefs()
+  if (!refs.length) return 0
+  let closed = 0
+  store.edit(`Ripple delete ${plural(refs.length, 'clip')}`, (d) => {
+    closed = rippleRemove(d.arrangement as Arrangement, refs, d.render.fps).closed
+  })
+  setSelection([], null)
+  return closed
+}
+
+/**
+ * Moves one edge of every selected clip by whole frames (positive: later). Quick presses within a moment
+ * merge into one undo step. Returns how many clips were nudged.
+ */
+export function nudgeSelectedEdge(edge: 'start' | 'end', frames: number): number {
+  const refs = selectedRefs()
+  if (!refs.length || !frames) return 0
+  editClips(
+    edge === 'end' ? 'Trim clip end by frames' : 'Trim clip start by frames',
+    (a, items, fps) => {
+      for (const r of refs) {
+        const l = locate(a as Arrangement, r)
+        if (l) nudgeEdge(l.clip, edge, frames, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)
+      }
+    },
+    `nudge:${edge}`,
+    false
+  )
+  return refs.length
+}
+
+/** Gives every selected clip an exact length (numeric entry; one undo step). */
+export function setSelectedLength(seconds: number): number {
+  const refs = selectedRefs()
+  if (!refs.length) return 0
+  editClips(`Set clip length (${plural(refs.length, 'clip')})`, (a, _items, fps) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      if (l) setClipDuration(l.clip, seconds, fps)
+    }
+  })
+  return refs.length
 }
 
 export function duplicateSelected(): void {
