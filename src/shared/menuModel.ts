@@ -51,16 +51,19 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('timeline.delete'),
       c('timeline.selectAll'),
       SEP,
+      c('timeline.copyAttributes'),
+      c('timeline.pasteAttributes'),
+      SEP,
       c('prefs.open')
     ]
   },
-  { id: 'trim', label: 'Trim', items: [c('timeline.split')] },
+  { id: 'trim', label: 'Trim', items: [c('timeline.split'), c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')] },
   {
     id: 'timeline',
     label: 'Timeline',
-    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('view.expandSections'), c('view.collapseSections')]
+    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), SEP, c('view.expandSections'), c('view.collapseSections')]
   },
-  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete')] },
+  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete'), SEP, c('timeline.addKeyframe')] },
   {
     id: 'view',
     label: 'View',

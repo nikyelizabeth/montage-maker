@@ -2,7 +2,9 @@ import { cleanTitle } from '../titles'
 import type { Eq, FilterName, Flip, MediaItem, Transition } from '../types'
 import { cleanEq } from './eq'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
+import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
+import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
 
 /**
  * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
@@ -34,8 +36,22 @@ export interface Located {
   clip: ClipInstance
 }
 
+/** Scene id -> index per scenes array, so locating many clips of a big montage isn't scenes x clips. Hits are re-checked, so a stale entry is never trusted. */
+const sceneIndexCache = new WeakMap<object, Map<string, number>>()
+
+export function sceneIndexOf(a: Arrangement, id: string): number {
+  const hit = sceneIndexCache.get(a.scenes)?.get(id)
+  if (hit !== undefined && a.scenes[hit]?.id === id) return hit
+  const map = new Map<string, number>()
+  a.scenes.forEach((s, i) => {
+    if (!map.has(s.id)) map.set(s.id, i)
+  })
+  sceneIndexCache.set(a.scenes, map)
+  return map.get(id) ?? -1
+}
+
 export function locate(a: Arrangement, r: ClipRef): Located | null {
-  const sceneIndex = a.scenes.findIndex((s) => s.id === r.scene)
+  const sceneIndex = sceneIndexOf(a, r.scene)
   if (sceneIndex < 0) return null
   const scene = a.scenes[sceneIndex]
   const panel = scene.panels.find((p) => p.id === r.panel)
@@ -154,7 +170,8 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
 const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
   ...c,
   ...(c.crop ? { crop: { ...c.crop } } : {}),
-  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {})
+  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {}),
+  ...(c.kf ? { kf: cloneKeyframes(c.kf) } : {})
 })
 
 /** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
@@ -211,6 +228,12 @@ export function setClipDuration(c: ClipInstance, seconds: number, fps: number): 
   const delta = d - c.duration
   if (delta < 0) c.hold = Math.max(0, c.hold + delta)
   else if (c.hold > 0) c.hold += delta
+  // A reversed clip's end shows the start of its source stretch: shortening or lengthening moves the source start.
+  if (c.reverse && !c.freeze && delta) {
+    const v = Math.max(0, (c.in ?? 0) - delta * clipSpeed(c))
+    if (v > 1e-6) c.in = v
+    else delete c.in
+  }
   c.duration = d
   c.hold = Math.min(c.hold, Math.max(0, d - 1 / fps))
 }
@@ -222,10 +245,19 @@ export function setClipDuration(c: ClipInstance, seconds: number, fps: number): 
 export function trimClipStart(c: ClipInstance, delta: number, fps: number, item: MediaItem | undefined): void {
   let dt = Math.round(delta * fps) / fps
   dt = Math.min(dt, c.duration - 1 / fps)
-  if (moving(item) && dt < 0 && !item.naturalDuration) dt = Math.max(dt, -(c.in ?? 0))
-  if (moving(item)) setIn(c, (c.in ?? 0) + dt, item)
+  const s = clipSpeed(c)
+  if (moving(item) && dt < 0 && !item.naturalDuration && !c.reverse && !c.freeze) dt = Math.max(dt, -(c.in ?? 0) / s)
+  // Forward: the source start moves by dt × speed. A reversed clip's start shows the end of its stretch, a freeze never moves.
+  if (moving(item) && !c.reverse && !c.freeze) setIn(c, (c.in ?? 0) + dt * s, item)
   c.duration = Math.round((c.duration - dt) * fps) / fps
   c.hold = Math.min(c.hold, Math.max(0, c.duration - 1 / fps))
+  if (c.kf && dt) setKf(c, shiftKeyframes(c.kf, dt))
+}
+
+/** Sets or removes a clip's keyframes (keeps the field absent when empty). */
+function setKf(c: ClipInstance, kf: ReturnType<typeof shiftKeyframes>): void {
+  if (kf) c.kf = kf
+  else delete c.kf
 }
 
 /**
@@ -245,17 +277,22 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
   second.duration = Math.round((c.duration - at) * fps) / fps
   // The halves play on seamlessly, whatever the default transition.
   setScope(second, 'transition', { mode: 'off' })
+  const s = clipSpeed(c)
   if (at < play - 1e-9) {
     second.hold = c.hold
-    setIn(second, (c.in ?? 0) + at, item)
+    if (c.reverse && !c.freeze) {
+      // Output [0, at) shows the late part of the stretch; the rest keeps the stretch's start.
+      if (moving(item)) setIn(c, (c.in ?? 0) + (c.duration - at) * s, item)
+    } else if (!c.freeze) setIn(second, (c.in ?? 0) + at * s, item)
     c.hold = 0
   } else {
     // Frozen from the start: one played frame (the last one before the freeze), then held.
     second.hold = Math.max(0, second.duration - 1 / fps)
-    setIn(second, (c.in ?? 0) + Math.max(0, play - 1 / fps), item)
+    if (!c.freeze && !c.reverse) setIn(second, (c.in ?? 0) + Math.max(0, play - 1 / fps) * s, item)
     c.hold = Math.max(0, at - play)
   }
   c.duration = at
+  if (c.kf) setKf(second, shiftKeyframes(c.kf, at))
   l.panel.clips.splice(l.index + 1, 0, second)
   return { scene: l.scene.id, panel: l.panel.id, clip: second.id }
 }
@@ -319,6 +356,83 @@ export function setClipFields(c: ClipInstance, f: ClipFields): void {
     if (r) c.crop = r
     else delete c.crop
   }
+}
+
+export interface SpeedChange {
+  /** 0.25..4 (1 removes it). */
+  speed?: number
+  reverse?: boolean
+  muteAudio?: boolean
+}
+
+/** Why a speed/reverse change can't be made (null: it can). `item` is the clip's media. */
+export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem | undefined): string | null {
+  if (!item || item.kind !== 'video') {
+    if (ch.speed !== undefined && ch.speed !== 1) return 'Speed applies to videos.'
+    if (ch.reverse) return 'Reverse applies to videos.'
+  }
+  if (c.freeze && (ch.speed !== undefined || ch.reverse)) return 'A freeze frame has no speed or direction; remove the freeze first.'
+  if (ch.speed !== undefined && !(ch.speed >= SPEED_MIN && ch.speed <= SPEED_MAX)) return `Speed must be between ${SPEED_MIN}× and ${SPEED_MAX}×.`
+  const reverse = ch.reverse ?? c.reverse
+  const speed = ch.speed !== undefined ? clampSpeed(ch.speed) : clipSpeed(c)
+  if (reverse && (c.duration - c.hold) * speed > MAX_REVERSE_SOURCE + 1e-6) return `A reversed clip can use at most ${MAX_REVERSE_SOURCE} seconds of its video; shorten it first.`
+  return null
+}
+
+/**
+ * Sets a clip's speed, direction and sound. With `ripple` (the default) a new speed changes the clip's length
+ * (the same stretch of video plays faster or slower, later clips follow); without it the length stays and the
+ * clip uses more or less of its video. Returns nothing; call `settleEdits` after.
+ */
+export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, fps: number): void {
+  if (ch.speed !== undefined) {
+    const before = clipSpeed(c)
+    const next = clampSpeed(ch.speed)
+    if (next === 1) delete c.speed
+    else c.speed = next
+    if (ripple && next !== before) {
+      const play = c.duration - c.hold
+      const scaled = Math.max(1 / fps, Math.round(((play * before) / next) * fps) / fps)
+      c.duration = scaled + c.hold
+    }
+  }
+  if (ch.reverse !== undefined) {
+    if (ch.reverse) c.reverse = true
+    else delete c.reverse
+  }
+  if (ch.muteAudio !== undefined) {
+    if (ch.muteAudio) c.muteAudio = true
+    else delete c.muteAudio
+  }
+}
+
+/**
+ * Freeze frame: shows the frame at `laneTime` for `seconds`, as a new still clip placed there (the clip is split
+ * in two when `laneTime` is inside it). Later clips move later. Returns the new clip's ref, or null.
+ */
+export function freezeFrameAt(a: Arrangement, r: ClipRef, laneTime: number, seconds: number, fps: number, item: MediaItem | undefined): ClipRef | null {
+  const l = locate(a, r)
+  if (!l || !item || item.kind !== 'video' || l.clip.freeze) return null
+  const c = l.clip
+  const at = Math.min(c.duration, Math.max(0, Math.round((laneTime - c.start) * fps) / fps))
+  const play = c.duration - c.hold
+  // The source time shown at `at` (the last played frame when at or past the end of playing).
+  const s = clipSpeed(c)
+  const shown = Math.min(at, Math.max(0, play - 1 / fps))
+  const natural = item.naturalDuration ?? null
+  const inPoint = c.reverse ? remapTime(c, Math.round(shown * fps), Math.round(play * fps), fps, natural) : (c.in ?? 0) + shown * s
+  let after: ClipRef | null = null
+  if (at > 1 / fps - 1e-9 && at < c.duration - 1 / fps + 1e-9) after = splitClip(a, r, c.start + at, fps, item)
+  const dur = Math.max(1 / fps, Math.round(seconds * fps) / fps)
+  const still: ClipInstance = { id: freshId(l.panel, `${l.panel.id}.f`), sourceId: c.sourceId, start: 0, duration: dur, hold: 0, filter: 'none', freeze: true }
+  const wrapped = natural && natural > 0 ? inPoint % natural : inPoint
+  if (wrapped > 1e-6) still.in = wrapped
+  if (c.flip) still.flip = c.flip
+  if (c.crop) still.crop = { ...c.crop }
+  // Inserted between the halves: after the first part, or before the clip when `at` is at its start.
+  const index = after ? l.panel.clips.findIndex((x) => x.id === after!.clip) : at <= 1 / fps - 1e-9 ? l.panel.clips.indexOf(c) : l.panel.clips.indexOf(c) + 1
+  l.panel.clips.splice(index, 0, still)
+  return { scene: l.scene.id, panel: l.panel.id, clip: still.id }
 }
 
 /** A crop inside the picture, at least 5% each way; null when it's the whole picture. */

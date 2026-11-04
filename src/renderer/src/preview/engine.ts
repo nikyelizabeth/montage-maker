@@ -23,10 +23,12 @@ import {
   sourcePanel
 } from '../../../shared/montage/resolve'
 import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
+import { isRemapped, remapTime } from '../../../shared/montage/speed'
 import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
@@ -42,6 +44,7 @@ import { BackgroundPainter } from './backgrounds'
 import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
+import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -70,6 +73,8 @@ export interface PreviewState {
   dir?: 1 | -1
   /** Playing backwards and frames were dropped because seeking could not keep up ("Reverse (frames skipped)"). */
   skipped?: boolean
+  /** The resolution the preview is drawn at now (Auto changes it while playing). */
+  scale?: PreviewScale
   /** The picture or music is waiting for data (shown as "Buffering…"). */
   buffering: boolean
   /** Proxies for the videos, GIFs and HEIC/TIFF photos the montage uses. */
@@ -119,6 +124,9 @@ export class PreviewEngine {
   private asked = new Set<string>()
   private askBatch: ProxyRequest[] = []
   private scale: PreviewScale
+  private choice: QualityChoice = 'half'
+  private auto: AutoState = autoStart()
+  private lastFrameAt = 0
   private raf = 0
   private dirty = true
   private exact = false
@@ -223,6 +231,33 @@ export class PreviewEngine {
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w
       this.canvas.height = h
+    }
+  }
+
+  /** Preview quality (display only). Auto starts at Full and steps down while playback drops frames. */
+  setQuality(c: QualityChoice): void {
+    this.choice = c
+    this.auto = autoStart()
+    this.lastFrameAt = 0
+    this.setScale(choiceScale(c))
+    this.emit(true)
+  }
+
+  /** Auto: judge the gap between drawn frames while playing; a heavy picture drops one step. */
+  private autoTick(now: number, playing: boolean): void {
+    if (this.choice !== 'auto' || !playing) {
+      this.lastFrameAt = 0
+      return
+    }
+    const dt = this.lastFrameAt ? now - this.lastFrameAt : 0
+    this.lastFrameAt = now
+    if (!dt) return
+    const next = autoFrame(this.auto, dt)
+    const dropped = next.scale !== this.auto.scale
+    this.auto = next
+    if (dropped) {
+      this.setScale(next.scale)
+      this.emit(true)
     }
   }
 
@@ -624,6 +659,7 @@ export class PreviewEngine {
       rate: this.clock.rate,
       dir: this.clock.dir,
       skipped: this.revSkipped,
+      scale: this.scale,
       buffering: this.notReadySince > 0 && now - this.notReadySince > 300
     }
     for (const l of this.listeners) l(this.state)
@@ -646,6 +682,7 @@ export class PreviewEngine {
     // Music only sounds at normal speed; at other rates its elements stay paused (the sync's own path).
     const musicReady = this.music.sync(t, playing && this.clock.rate === 1 && this.clock.dir === 1)
     const now = performance.now()
+    this.autoTick(now, playing)
     // Backwards the clock never waits for a seek: frames the seeks can't keep up with are dropped and said so.
     const reversing = playing && this.clock.dir < 0
     if (reversing && exact) {
@@ -1087,10 +1124,20 @@ export class PreviewEngine {
     if (!item || item.missing) return { clip, clipIndex: ci, holding }
     const shown = Math.max(0, Math.min(k, f.play - 1))
     if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
-    const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
+    const kk = Math.min(Math.max(0, k), f.play - 1)
+    // Speed, reverse and freeze (K4): the same mapped source time as the export; such a clip is seeked per frame, never played natively.
+    const mapped = isRemapped(clip)
+    const sourceTime = mapped ? remapTime(clip, kk, f.play, fps, item.naturalDuration ?? null) : decodeTime(kk, fps, item.naturalDuration, clip.in ?? 0)
     const url = this.proxies.get(panelProxyKey(item))
     const want: VideoWant | undefined = url
-      ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
+      ? {
+          clip: clip.id,
+          url,
+          time: sourceTime,
+          now: playing && !mapped ? sourceTime - 0.5 / fps + frac / fps : undefined,
+          period: item.naturalDuration ?? undefined,
+          ...(mapped ? { mapped: true } : {})
+        }
       : undefined
     return { clip, clipIndex: ci, item, holding, want, url, k: shown }
   }
@@ -1251,7 +1298,10 @@ export class PreviewEngine {
       const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
       // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
       const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
-      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
+      // Picture keyframes (K1d): the same sampler as the export, at the clip-local time of the frame shown.
+      const vk = it ? visualKeyframes(shot.clip?.kf) : undefined
+      const kf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic
@@ -1297,7 +1347,9 @@ export class PreviewEngine {
     const m = c?.sourceId ? this.items.get(c.sourceId) : undefined
     if (!c || !m || m.kind === 'image' || m.missing) return null
     const url = this.proxies.get(panelProxyKey(m))
-    return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration, c.in ?? 0) } : null
+    const fps = this.project!.render.fps
+    const first = isRemapped(c) ? remapTime(c, 0, clipFrames(c, fps).play, fps, m.naturalDuration ?? null) : decodeTime(0, fps, m.naturalDuration, c.in ?? 0)
+    return url ? { clip: c.id, url, time: first, ...(isRemapped(c) ? { mapped: true } : {}) } : null
   }
 
   /** Requests proxies and decodes photos for the next few seconds of every panel, into the next scene too. */

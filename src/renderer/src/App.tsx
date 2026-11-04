@@ -1567,6 +1567,7 @@ export default function App(): React.JSX.Element {
     'view.collapseSections': { run: () => setAllSections(false) },
     'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
     'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
+    'section.notes': { run: () => setModeLayout({ sections: { ...modeLayout.sections, notes: true } }) },
     'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
     'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)), checked: () => mixerOpen || detached.includes('mixer') },
     'window.dockAll': { run: () => void window.api.workspace.dockAll() },

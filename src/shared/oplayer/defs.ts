@@ -1,9 +1,16 @@
 import type { Draft } from 'immer'
-import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { rippleRemove } from '../montage/ripple'
+import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
+import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
+import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
+import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
+import { cleanNotes, NOTES_MAX } from '../montage/notes'
+import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -113,6 +120,19 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'clip.rippleRemove',
+    destructive: true,
+    description: 'Take clips off the timeline and close the gap: the scenes they were in get as short as their longest panel, so everything after moves back (ripple delete).',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: () => 'review',
+    check: (p, a) => clipsCheck(p, refsOf(a), 'remove'),
+    apply: (d, a) => {
+      const r = rippleRemove(arr(d), refsOf(a), d.render.fps)
+      return { ...fx(0, r.removed, 0, `Removes ${r.removed} clip${r.removed === 1 ? '' : 's'} and closes ${sec1(r.closed)}`), facts: [`Montage shorter by ${sec1(r.closed)}`] }
+    }
+  },
+  {
     name: 'clip.trim',
     destructive: false,
     description: 'Trim a clip: move its start later (positive seconds) or earlier, and/or set its length (`duration` to a value, or `durationBy` to add/remove seconds).',
@@ -197,10 +217,15 @@ const defs: OpDef[] = [
   {
     name: 'clip.set',
     destructive: false,
-    description: 'Change a clip: mirror, volume (dB), its own title, filter or the transition into it.',
+    description:
+      'Change a clip: mirror, volume (dB), its own title, filter or the transition into it; speed (0.25 to 4, videos; the sound keeps its pitch), reverse (silent), muteAudio. With `ripple` (default true) a new speed changes the clip length (later clips follow); with ripple false the length stays.',
     target: 'project',
     params: {
       ref: { t: 'ref' },
+      speed: { t: 'num', min: SPEED_MIN, max: SPEED_MAX, optional: true },
+      reverse: { t: 'bool', optional: true },
+      muteAudio: { t: 'bool', optional: true },
+      ripple: { t: 'bool', optional: true },
       flip: { t: 'str', oneOf: ['none', 'h', 'v', 'hv'], optional: true },
       gain: { t: 'num', min: -60, max: 24, optional: true },
       gainBy: DELTA(84),
@@ -209,9 +234,21 @@ const defs: OpDef[] = [
       transition: { t: 'obj', of: { kind: { t: 'str', oneOf: TRANSITIONS }, duration: { t: 'num', min: 0, max: 10 } }, optional: true }
     },
     risk: () => 'safe',
-    check: (p, a) => (a.gain !== undefined && a.gainBy !== undefined ? 'Give either gain or gainBy, one of them.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
+    check: (p, a) => {
+      if (a.gain !== undefined && a.gainBy !== undefined) return 'Give either gain or gainBy, one of them.'
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      if (a.speed === undefined && a.reverse === undefined) return null
+      const l = locate(arr(p), a.ref as ClipRef)!
+      return speedRefusal(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined }, p.media.find((m) => m.id === l.clip.sourceId) as never)
+    },
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
+      const lenBefore = l.clip.duration
+      if (a.speed !== undefined || a.reverse !== undefined || a.muteAudio !== undefined) {
+        setClipSpeed(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined, muteAudio: a.muteAudio as boolean | undefined }, a.ripple !== false, d.render.fps)
+        if (l.clip.duration !== lenBefore) settleEdits(arr(d), d.render.fps)
+      }
       const gainNow = l.clip.gain ?? 0
       const gain = a.gain !== undefined || a.gainBy !== undefined ? resolve(a, 'gain', 'gainBy', gainNow, -60, 24) : undefined
       setClipFields(l.clip, {
@@ -221,7 +258,34 @@ const defs: OpDef[] = [
         ...(a.filter !== undefined ? { filter: a.filter as never } : {}),
         ...(a.transition !== undefined ? { transition: a.transition as never } : {})
       })
-      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(gain !== undefined && gain !== gainNow ? { facts: [`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`] } : {}) }
+      const facts: string[] = []
+      if (gain !== undefined && gain !== gainNow) facts.push(`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`)
+      if (l.clip.duration !== lenBefore) facts.push(`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`)
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(facts.length ? { facts } : {}) }
+    }
+  },
+  {
+    name: 'clip.freeze',
+    destructive: false,
+    description: 'Freeze frame: show the frame of a video clip at `at` (seconds into its panel lane) as a still for `seconds` (the clip is split there; later clips move later). The freeze is silent.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, at: SEC, seconds: { t: 'num', min: 0.04, max: 600 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      const l = locate(arr(p), a.ref as ClipRef)!
+      const item = p.media.find((m) => m.id === l.clip.sourceId)
+      if (!item || item.kind !== 'video') return 'A freeze frame needs a video clip.'
+      return l.clip.freeze ? 'That clip is already a freeze frame.' : null
+    },
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const made = freezeFrameAt(arr(d), a.ref as ClipRef, a.at as number, a.seconds as number, d.render.fps, item as never)
+      if (!made) throw new Error('Could not freeze that frame.')
+      settleEdits(arr(d), d.render.fps)
+      return fx(1, 0, 0, 'Adds a freeze frame')
     }
   },
   {
@@ -667,7 +731,25 @@ const defs: OpDef[] = [
       return { ...fx(0, 0, 1, 'Changes a track volume'), facts: [`Music volume: ${db1(before)} -> ${db1(after)}`] }
     }
   },
-  ...backgroundDefs()
+  ...backgroundDefs(),
+  ...keyframeDefs(),
+  ...kenBurnsDefs(),
+  ...markerDefs(),
+  {
+    name: 'project.notes.set',
+    destructive: false,
+    description: 'Replace the project notes (free planning text saved with the project, never exported into the video). Empty text clears them. Send the whole new text.',
+    target: 'project',
+    params: { text: { t: 'str', max: NOTES_MAX, empty: true } },
+    risk: () => 'safe',
+    apply: (d, a) => {
+      const text = cleanNotes(a.text)
+      if (text) d.notes = text
+      else delete d.notes
+      return fx(0, 0, 1, text ? 'Changes the project notes' : 'Clears the project notes')
+    }
+  },
+  ...pasteDefs()
 ]
 
 /** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
@@ -834,6 +916,343 @@ function backgroundDefs(): OpDef[] {
         const done = splitLayers(list.length ? list : [colorLayer(base)], (a.index as number | undefined) ?? 0, areas, base)
         save(d, a.scope, done.list)
         return { ...fx(Math.max(0, done.list.length - list.length), 0, 1, 'Splits the background into areas'), facts: [`Background areas: ${areas.length}`] }
+      }
+    }
+  ]
+}
+
+/** Paste Attributes (ED-PA): see `pasteAttributes.ts`. One op for any number of targets, so one undo step. */
+function pasteDefs(): OpDef[] {
+  const env = (p: Project | Draft<Project>) => ({ arrangement: arr(p), media: p.media, fps: p.render.fps })
+  return [
+    {
+      name: 'attributes.paste',
+      destructive: false,
+      description:
+        'Paste Attributes: copy chosen attributes of one item onto many items of the same kind, in one step. `kind` is clip, panel or text. `source` names the item (clip: "scene/panel/clip", panel: "scene/panel", text: its id); `targets` the items to change (same form). `groups` lists what to copy: transform (position, scale, rotation, crop), opacity, effects, audio (videos), speed (videos), textStyle (texts), keyframes (all animation). Only groups the source has are used; targets that cannot take any chosen group are skipped and left unchanged. Keyframe times follow each target\'s own start.',
+      target: 'project',
+      params: { kind: { t: 'str', oneOf: ATTR_KINDS }, source: ID, targets: { t: 'strs', max: 200 }, groups: { t: 'strs', max: 20 } },
+      risk: (a) => bigger((a.targets as string[] | undefined)?.length ?? 0),
+      check: (p, a) => {
+        const plan = planPaste(env(p), a.kind as AttrKind, a.source as string, a.targets as string[], a.groups as string[])
+        if ('error' in plan) return plan.error
+        if (plan.targets.length) return null
+        return plan.skipped[0] ? `Nothing can be pasted: ${plan.skipped[0].why}` : 'Choose at least one target.'
+      },
+      apply: (d, a) => {
+        const kind = a.kind as AttrKind
+        const e = env(d)
+        const plan = planPaste(e, kind, a.source as string, a.targets as string[], a.groups as string[])
+        if ('error' in plan) throw new Error(plan.error)
+        const n = pasteAttributes(e, kind, a.source as string, plan)
+        return { ...fx(0, 0, n, `Pastes attributes onto ${n} item(s)`), ...(plan.skipped.length ? { facts: [`Skipped: ${plan.skipped.length}`] } : {}) }
+      }
+    }
+  ]
+}
+
+/** Keyframes (K1): see `keyframes.ts`. One batch is one undo step, so a drag of a key is one `keyframe.move`. */
+function keyframeDefs(): OpDef[] {
+  const KIND = { t: 'str', oneOf: ['clip', 'panel', 'layer', 'text', 'music'] } as const
+  const TARGET = { kind: KIND, scene: { t: 'str', max: 120, optional: true }, panel: { t: 'str', max: 120, optional: true }, id: { t: 'str', max: 120, optional: true } } as const
+  const PROP = { t: 'str', oneOf: KF_PROP_NAMES } as const
+  const T = { t: 'num', min: 0, max: MAX_KEY_TIME } as const
+  const VALUE = { t: 'num', min: -100_000, max: 100_000 } as const
+  const EASING = {
+    easing: { t: 'str', oneOf: EASING_KINDS, optional: true },
+    x1: { t: 'num', min: 0, max: 1, optional: true },
+    y1: { t: 'num', min: -2, max: 3, optional: true },
+    x2: { t: 'num', min: 0, max: 1, optional: true },
+    y2: { t: 'num', min: -2, max: 3, optional: true }
+  } as const
+  const target = (a: Args): KfTarget => ({ kind: a.kind as KfKind, scene: a.scene as string | undefined, panel: a.panel as string | undefined, id: a.id as string | undefined })
+  const found = (p: Project | Draft<Project>, a: Args) => findKfHolder(arr(p), target(a))
+  const easingOf = (a: Args): Easing => cleanEasing(a.easing === undefined ? { k: 'linear' } : { k: a.easing, b: [a.x1, a.y1, a.x2, a.y2] })
+  const base = (p: Project, a: Args): string | null => {
+    const kind = a.kind as KfKind
+    const needsPlace = kind === 'clip' || kind === 'panel'
+    if (needsPlace && (!a.scene || !a.panel)) return 'Give the scene and panel.'
+    if (kind === 'clip' && !a.id) return 'Give the clip id.'
+    if (!needsPlace && !a.id) return 'Give the id of the item.'
+    const f = found(p, a)
+    if (!f) return 'That item is not there.'
+    if (f.locked) return 'That item is locked.'
+    if (f.fixed) return 'That scene is kept fixed by the app.'
+    if (!KF_ALLOWED[kind].includes(a.prop as KfProp)) return `A ${kind} has no animatable "${a.prop}".`
+    if (a.easing === 'bezier' && [a.x1, a.y1, a.x2, a.y2].some((n) => n === undefined)) return 'A bezier easing needs x1, y1, x2 and y2.'
+    return null
+  }
+  const keysOf = (d: Draft<Project>, a: Args): Keyframe[] => (found(d, a)!.holder.kf?.[a.prop as KfProp] ?? []) as Keyframe[]
+  const store = (d: Draft<Project>, a: Args, keys: Keyframe[]): void => {
+    const h = found(d, a)!.holder
+    const map: KeyframeMap = { ...(h.kf ?? {}) }
+    if (keys.length) map[a.prop as KfProp] = keys
+    else delete map[a.prop as KfProp]
+    if (Object.keys(map).length) h.kf = map as never
+    else delete h.kf
+  }
+  const noKey = 'There is no keyframe at that time.'
+  return [
+    {
+      name: 'keyframe.add',
+      destructive: false,
+      description: 'Add a keyframe: the property (x, y, scale, rotation, opacity, cropX/Y/W/H, volume, fx) of a clip, panel, overlay (layer), text or music piece has `value` at `t` seconds from the item\'s start. `easing` (linear, in, out, inOut, hold, bezier + x1,y1,x2,y2) shapes the move to the next keyframe.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, value: VALUE, ...EASING },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        const keys = found(p, a)!.holder.kf?.[a.prop as KfProp] ?? []
+        if (keyIndex(keys, a.t as number) !== -1) return 'There is already a keyframe at that time: use keyframe.set.'
+        return keys.length >= MAX_KEYS ? 'Too many keyframes on this property.' : null
+      },
+      apply: (d, a) => {
+        const prop = a.prop as KfProp
+        store(d, a, cleanKeys(prop, [...keysOf(d, a), { t: a.t, v: a.value, e: easingOf(a) }]))
+        return fx(1, 0, 0, 'Adds 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.set',
+      destructive: false,
+      description: 'Change the value and/or easing of the keyframe at `t` of a property.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, value: { ...VALUE, optional: true }, ...EASING },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        if (a.value === undefined && a.easing === undefined) return 'Give a value or an easing.'
+        return keyIndex(found(p, a)!.holder.kf?.[a.prop as KfProp], a.t as number) === -1 ? noKey : null
+      },
+      apply: (d, a) => {
+        const keys = keysOf(d, a).map((k) => ({ ...k }))
+        const k = keys[keyIndex(keys, a.t as number)]
+        if (a.value !== undefined) k.v = a.value as number
+        if (a.easing !== undefined) k.e = easingOf(a)
+        store(d, a, cleanKeys(a.prop as KfProp, keys))
+        return fx(0, 0, 1, 'Changes 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.remove',
+      destructive: false,
+      description: 'Remove the keyframe at `t` of a property (the last one removed makes the property fixed again).',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T },
+      risk: () => 'safe',
+      check: (p, a) => base(p, a) ?? (keyIndex(found(p, a)!.holder.kf?.[a.prop as KfProp], a.t as number) === -1 ? noKey : null),
+      apply: (d, a) => {
+        const keys = keysOf(d, a)
+        store(d, a, keys.filter((_, i) => i !== keyIndex(keys, a.t as number)).map((k) => ({ ...k })))
+        return fx(0, 1, 0, 'Removes 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.move',
+      destructive: false,
+      description: 'Move the keyframe at `t` to the time `to` (seconds from the item\'s start), optionally giving it a new `value`.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, to: T, value: { ...VALUE, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        const keys = found(p, a)!.holder.kf?.[a.prop as KfProp]
+        const i = keyIndex(keys, a.t as number)
+        if (i === -1) return noKey
+        return keyIndex(keys, a.to as number) !== -1 && i !== keyIndex(keys, a.to as number) ? 'There is already a keyframe at that time.' : null
+      },
+      apply: (d, a) => {
+        const keys = keysOf(d, a).map((k) => ({ ...k }))
+        const k = keys[keyIndex(keys, a.t as number)]
+        k.t = a.to as number
+        if (a.value !== undefined) k.v = a.value as number
+        store(d, a, cleanKeys(a.prop as KfProp, keys))
+        return fx(0, 0, 1, 'Moves 1 keyframe')
+      }
+    }
+  ]
+}
+
+/**
+ * Ken Burns (K3): pan and zoom as start/end crop keyframes of a clip (`kenBurns.ts`). Scopes like effects: the whole
+ * project, a scene, a panel or one clip. Photos only unless `video` is true.
+ */
+function kenBurnsDefs(): OpDef[] {
+  const SCOPE = { t: 'str', oneOf: ['project', 'scene', 'panel', 'clip'] } as const
+  const WHERE = { scope: SCOPE, scene: { t: 'str', max: 120, optional: true }, panel: { t: 'str', max: 120, optional: true }, id: { t: 'str', max: 120, optional: true } } as const
+  const R = { t: 'num', min: 0, max: 1 } as const
+  type Hit = { scene: string; panel: string; id: string; duration: number; locked: boolean }
+  const hits = (p: Project | Draft<Project>, a: Args): Hit[] | string => {
+    const A = arr(p)
+    const scope = a.scope as string
+    const scenes = scope === 'project' ? A.scenes : A.scenes.filter((s) => s.id === a.scene)
+    if (scope !== 'project' && !scenes.length) return 'That scene is not there.'
+    if (scope === 'panel' && !scenes[0].panels.some((x) => x.id === a.panel)) return 'That panel is not there.'
+    const out: Hit[] = []
+    for (const s of scenes)
+      for (const pa of s.panels) {
+        if ((scope === 'panel' || scope === 'clip') && pa.id !== a.panel) continue
+        for (const c of pa.clips) {
+          if (scope === 'clip' && c.id !== a.id) continue
+          if (!c.sourceId) continue
+          const kind = p.media.find((m) => m.id === c.sourceId)?.kind
+          if (!a.video && kind !== 'image') continue
+          if (a.video && kind !== 'image' && kind !== 'video' && kind !== 'gif') continue
+          out.push({ scene: s.id, panel: pa.id, id: c.id, duration: c.duration, locked: !!s.card?.owner?.lock.includes('edit') })
+        }
+      }
+    if (scope === 'clip' && !out.length) return 'That clip is not there, or it is not a photo (set video to include videos).'
+    return out
+  }
+  const base = (p: Project, a: Args): string | null => {
+    if ((a.scope === 'scene' || a.scope === 'panel' || a.scope === 'clip') && !a.scene) return 'Give the scene.'
+    if ((a.scope === 'panel' || a.scope === 'clip') && !a.panel) return 'Give the panel.'
+    if (a.scope === 'clip' && !a.id) return 'Give the clip id.'
+    const h = hits(p, a)
+    if (typeof h === 'string') return h
+    if (h.some((x) => x.locked)) return 'A scene in that scope is kept fixed by the app.'
+    return null
+  }
+  const put = (d: Draft<Project>, h: Hit, keys: KeyframeMap | null): void => {
+    const holder = findKfHolder(arr(d), { kind: 'clip', scene: h.scene, panel: h.panel, id: h.id })!.holder
+    const map: KeyframeMap = { ...(holder.kf ?? {}) }
+    for (const k of ['cropX', 'cropY', 'cropW', 'cropH'] as const) delete map[k]
+    if (keys) Object.assign(map, keys)
+    if (Object.keys(map).length) holder.kf = map as never
+    else delete holder.kf
+  }
+  return [
+    {
+      name: 'kenburns.apply',
+      destructive: false,
+      description:
+        'Pan and zoom (Ken Burns) on photos: each gets a start and an end framing inside its picture, eased in and out. `scope` is project, scene, panel or clip (give scene / panel / id as the scope needs). `mode` is auto (a stable random pick per clip: zoom in, zoom out or pan), in, out or pan; `amount` 0-0.3 is how much of the picture the zoom cuts away; `seed` changes the random picks; `video` true includes videos and GIFs.',
+      target: 'project',
+      params: { ...WHERE, mode: { t: 'str', oneOf: KB_MODES }, amount: { t: 'num', min: 0, max: KB_MAX_AMOUNT, optional: true }, seed: { t: 'num', min: 0, max: 1_000_000, int: true, optional: true }, video: { t: 'bool', optional: true }, easing: { t: 'str', oneOf: ['linear', 'in', 'out', 'inOut'], optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        return (hits(p, a) as Hit[]).length ? null : 'There is no photo in that scope.'
+      },
+      apply: (d, a) => {
+        const list = hits(d, a) as Hit[]
+        for (const h of list) {
+          const { from, to } = kenBurnsRects(a.mode as KbMode, (a.amount as number | undefined) ?? KB_DEFAULT_AMOUNT, (a.seed as number | undefined) ?? 1, h.id)
+          put(d, h, kenBurnsKeys(from, to, h.duration, (a.easing as 'linear' | 'in' | 'out' | 'inOut' | undefined) ?? 'inOut'))
+        }
+        return fx(0, 0, list.length, `Pan and zoom on ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    },
+    {
+      name: 'kenburns.set',
+      destructive: false,
+      description:
+        'Set the start and end framing of one clip by hand: x, y, w, h (0-1 of the picture) for the start (`x0`..`h0`) and the end (`x1`..`h1`). A framing is moved inside the picture if it sticks out.',
+      target: 'project',
+      params: { scene: ID, panel: ID, id: ID, x0: R, y0: R, w0: R, h0: R, x1: R, y1: R, w1: R, h1: R, easing: { t: 'str', oneOf: ['linear', 'in', 'out', 'inOut'], optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => base(p, { ...a, scope: 'clip', video: true }),
+      apply: (d, a) => {
+        const h = (hits(d, { ...a, scope: 'clip', video: true }) as Hit[])[0]
+        put(d, h, kenBurnsKeys({ x: a.x0 as number, y: a.y0 as number, w: a.w0 as number, h: a.h0 as number }, { x: a.x1 as number, y: a.y1 as number, w: a.w1 as number, h: a.h1 as number }, h.duration, (a.easing as 'linear' | 'in' | 'out' | 'inOut' | undefined) ?? 'inOut'))
+        return fx(0, 0, 1, 'Sets the pan and zoom of a clip')
+      }
+    },
+    {
+      name: 'kenburns.clear',
+      destructive: false,
+      description: 'Remove pan and zoom (the crop animation) from the photos of a scope. `video` true includes videos and GIFs.',
+      target: 'project',
+      params: { ...WHERE, video: { t: 'bool', optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => base(p, a),
+      apply: (d, a) => {
+        const list = hits(d, a) as Hit[]
+        for (const h of list) put(d, h, null)
+        return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+/** Timeline markers (K10): add, change (rename, recolour, move, range, note) and remove. */
+function markerDefs(): OpDef[] {
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
+  const NAME = { t: 'str', max: MARKER_NAME_MAX, optional: true, empty: true } as const
+  const NOTE = { t: 'str', max: MARKER_NOTE_MAX, optional: true, empty: true } as const
+  const COLOR = { t: 'str', max: 7, optional: true } as const
+  const list = (p: Project | Draft<Project>): Marker[] | undefined => arr(p).markers
+  const find = (p: Project | Draft<Project>, id: unknown): Marker | undefined => list(p)?.find((m) => m.id === id)
+  const round3 = (n: number): number => Math.round(n * 1000) / 1000
+  const rangeBad = (t: number, end: unknown): string | null => (end !== undefined && !((end as number) > t) ? 'The end of a range must be after its start.' : null)
+  const colorBad = (c: unknown): string | null => (c !== undefined && !markerHex(c) ? 'The colour must be like #ff8800.' : null)
+  return [
+    {
+      name: 'marker.add',
+      destructive: false,
+      description: 'Add a timeline marker at `t` seconds (montage time) with an optional name, colour (#rrggbb), note and range end (`end`, after `t`). Markers are exported as chapters.',
+      target: 'project',
+      params: { t: T, name: NAME, color: COLOR, note: NOTE, end: END },
+      risk: () => 'safe',
+      check: (p, a) => ((list(p)?.length ?? 0) >= MAX_MARKERS ? `A project can have at most ${MAX_MARKERS} markers.` : (rangeBad(a.t as number, a.end) ?? colorBad(a.color))),
+      apply: (d, a) => {
+        const a2 = arr(d)
+        const note = cleanMarkerText(a.note, MARKER_NOTE_MAX)
+        const m: Marker = { id: newMarkerId(a2.markers), t: round3(a.t as number), ...(a.end !== undefined ? { end: round3(a.end as number) } : {}), name: cleanMarkerText(a.name, MARKER_NAME_MAX), color: ((a.color as string | undefined) ?? MARKER_DEFAULT_COLOR).toLowerCase(), ...(note ? { note } : {}) }
+        ;(a2.markers ??= []).push(m)
+        return { ...fx(1, 0, 0, 'Adds a marker'), facts: [`Marker at ${markerTime(m.t)}`] }
+      }
+    },
+    {
+      name: 'marker.set',
+      destructive: false,
+      description: 'Change a marker: `t` (move), `end` (make it a range), `clearEnd` (make it a point again), `name`, `color`, `note` (empty clears).',
+      target: 'project',
+      params: { id: ID, t: { t: 'num', min: 0, max: 86_400, optional: true }, end: END, clearEnd: { t: 'bool', optional: true }, name: NAME, color: COLOR, note: NOTE },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = find(p, a.id)
+        if (!m) return 'That marker is not there.'
+        if (a.end !== undefined && a.clearEnd) return 'Give either end or clearEnd, not both.'
+        const t = (a.t as number | undefined) ?? m.t
+        return rangeBad(t, a.end ?? (a.clearEnd || a.t === undefined ? undefined : m.end)) ?? colorBad(a.color)
+      },
+      apply: (d, a) => {
+        const m = find(d, a.id)!
+        const before = m.t
+        if (a.t !== undefined) m.t = round3(a.t as number)
+        if (a.end !== undefined) m.end = round3(a.end as number)
+        if (a.clearEnd) delete m.end
+        // A move keeps the length of a range, unless the end was given.
+        if (a.t !== undefined && a.end === undefined && m.end !== undefined && !a.clearEnd) m.end = round3(m.end + (m.t - before))
+        if (a.name !== undefined) m.name = cleanMarkerText(a.name, MARKER_NAME_MAX)
+        if (a.color !== undefined) m.color = (a.color as string).toLowerCase()
+        if (a.note !== undefined) {
+          const note = cleanMarkerText(a.note, MARKER_NOTE_MAX)
+          if (note) m.note = note
+          else delete m.note
+        }
+        return { ...fx(0, 0, 1, 'Changes a marker'), facts: a.t !== undefined ? [`Marker: ${markerTime(before)} -> ${markerTime(m.t)}`] : undefined }
+      }
+    },
+    {
+      name: 'marker.remove',
+      destructive: false,
+      description: 'Remove a timeline marker.',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => (find(p, a.id) ? null : 'That marker is not there.'),
+      apply: (d, a) => {
+        const a2 = arr(d)
+        a2.markers = a2.markers!.filter((m) => m.id !== a.id)
+        if (!a2.markers.length) delete a2.markers
+        return fx(0, 1, 0, 'Removes a marker')
       }
     }
   ]

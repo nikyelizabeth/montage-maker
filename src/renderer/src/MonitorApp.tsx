@@ -4,6 +4,7 @@ import { FrameGate, INACTIVE_TEXT, monitorTime, parseMonitorId, resolveMonitor, 
 import type { Project } from '../../shared/types'
 import { BRAND_NAME } from '../../shared/brand'
 import { MonitorPainter, type MonitorQuality } from './preview/monitorPainter'
+import { autoFrame, autoStart, choiceScale, loadChoice, QUALITY_CHOICES, saveChoice, type QualityChoice } from './preview/quality'
 import { startViewMode, useShared } from './store/viewReplica'
 import './styles.css'
 
@@ -14,18 +15,15 @@ import './styles.css'
  * HANDOFF: "Crop of final composition" needs the full composition draw).
  */
 const QUALITY_KEY = 'mm-monitor-quality'
-const QUALITIES: { value: MonitorQuality; label: string }[] = [
-  { value: 1, label: 'Full quality' },
-  { value: 0.5, label: 'Half quality' },
-  { value: 0.25, label: 'Quarter quality' }
-]
-
-function storedQuality(): MonitorQuality {
+/** Remembered per monitor window kind; earlier versions stored 1, 0.5 or 0.25. */
+function storedChoice(): QualityChoice {
   try {
-    const v = Number(localStorage.getItem(QUALITY_KEY))
-    return v === 0.5 || v === 0.25 ? v : 1
+    const v = localStorage.getItem(QUALITY_KEY)
+    if (v === '0.5') return 'half'
+    if (v === '0.25') return 'quarter'
+    return loadChoice(QUALITY_KEY, 'full')
   } catch {
-    return 1
+    return 'full'
   }
 }
 
@@ -36,6 +34,8 @@ interface Live {
   dirty: boolean
   project: Project | null
   quality: MonitorQuality
+  /** Auto: `quality` is stepped down while playback drops frames. */
+  auto: boolean
   label: string
 }
 
@@ -43,13 +43,15 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
   const shared = useShared()
   const ref = useMemo(() => parseMonitorId(id), [id])
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [quality, setQuality] = useState<MonitorQuality>(storedQuality)
+  const [choice, setChoice] = useState<QualityChoice>(storedChoice)
+  const quality: MonitorQuality = choiceScale(choice)
   const [note, setNote] = useState<string | null>(null)
   const [label, setLabel] = useState('')
   const [active, setActive] = useState(true)
   // What the draw loop reads (kept out of React state: it changes many times a second).
-  const live = useRef<Live>({ clock: { time: 0, playing: false, duration: 0 }, at: 0, media: {}, dirty: true, project: null, quality, label: '' })
-  live.current.quality = quality
+  const live = useRef<Live>({ clock: { time: 0, playing: false, duration: 0 }, at: 0, media: {}, dirty: true, project: null, quality, auto: choice === 'auto', label: '' })
+  live.current.auto = choice === 'auto'
+  if (choice !== 'auto') live.current.quality = quality
   live.current.project = shared?.project ?? null
   live.current.dirty = true
 
@@ -82,6 +84,8 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
     let raf = 0
     let lastT = -1
     let wasActive = true
+    let lastPaint = 0
+    let autoState = autoStart()
     const loop = (now: number): void => {
       raf = requestAnimationFrame(loop)
       const s = live.current
@@ -99,6 +103,20 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
       }
       if (!target.active) return
       const t = monitorTime(s.clock, s.at, performance.now())
+      if (s.auto && s.clock.playing) {
+        if (lastPaint) {
+          const next = autoFrame(autoState, now - lastPaint)
+          if (next.scale !== autoState.scale) {
+            s.quality = next.scale
+            s.dirty = true
+          }
+          autoState = next
+        }
+        lastPaint = now
+      } else {
+        lastPaint = 0
+        autoState = { ...autoStart(), scale: s.auto ? s.quality : 1 }
+      }
       if (!s.dirty && t === lastT) return
       lastT = t
       s.dirty = false
@@ -116,14 +134,11 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
     }
   }, [ref])
 
-  const choose = (q: MonitorQuality): void => {
-    setQuality(q)
+  const choose = (c: QualityChoice): void => {
+    setChoice(c)
+    live.current.quality = choiceScale(c)
     live.current.dirty = true
-    try {
-      localStorage.setItem(QUALITY_KEY, String(q))
-    } catch {
-      /* a per-viewer convenience only */
-    }
+    saveChoice(QUALITY_KEY, c)
   }
 
   if (!ref)
@@ -145,8 +160,8 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
             Crop of final composition
           </button>
         </div>
-        <select aria-label="Monitor quality" value={quality} onChange={(e) => choose(Number(e.target.value) as MonitorQuality)} title="Lower quality uses less of the computer. Only monitors are affected, never the export.">
-          {QUALITIES.map((q) => (
+        <select aria-label="Monitor quality" value={choice} onChange={(e) => choose(e.target.value as QualityChoice)} title="Lower quality uses less of the computer; Auto lowers it while playback drops frames. Only monitors are affected, never the export.">
+          {QUALITY_CHOICES.map((q) => (
             <option key={q.value} value={q.value}>
               {q.label}
             </option>

@@ -8,13 +8,19 @@ import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
-import { applyFields, applyToRefs, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
+import type { SpeedChange } from '../../../shared/montage/edit'
+import { applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
+import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
+import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
+import type { KbMode } from '../../../shared/montage/kenBurns'
+import { usePreviewState } from '../preview/active'
 
 /** The effect picks a clip scope covers. */
 function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
@@ -61,6 +67,9 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
   const { project } = useProjectState()
   const selection = useSelection()
   const [scope, setScope] = useState<Scope>('selected')
+  const kfSubject = useKfSubject()
+  const kfNow = usePreviewState()?.time ?? 0
+  const [kfNote, setKfNote] = useState<string | null>(null)
   const interaction = useRef(0)
   const touch = (): void => {
     interaction.current++
@@ -330,6 +339,34 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           <span className="value">{gain === MIXED ? 'Mixed' : `${Number(gain) > 0 ? '+' : ''}${Number(gain).toFixed(1)} dB`}</span>
         </label>
       )}
+      {videos.length === 1 && scope === 'selected' && clips.length === 1 && kfSubject?.kind === 'clip' && kfSubject.target.id === clips[0].id && (
+        <div className="kf-inspector">
+          <div className="field kf-field">
+            <span title="Change the volume over time: add keyframes at the playhead; the value between them is smooth">Volume keyframes</span>
+            <KeyframeDiamond s={kfSubject} prop="volume" onNote={setKfNote} />
+            <AutoKeyToggle />
+          </div>
+          {kfSubject.kf?.volume?.length ? (
+            <label className="field slider">
+              <span>Volume change here</span>
+              <input
+                type="range"
+                min={-60}
+                max={24}
+                step={0.5}
+                value={valueAt(kfSubject, 'volume', Math.min(kfSubject.duration, Math.max(0, kfNow - kfSubject.start)))}
+                title="Extra dB added to the clip's volume at the playhead (on a keyframe: changes it; between keyframes: adds one if Auto-key is on). Double-click for 0 dB."
+                onPointerDown={touch}
+                onKeyDown={touch}
+                onChange={(e) => setKfNote(setValueAtPlayhead(kfSubject, 'volume', Number(e.target.value), kfNow, key('kfvol')))}
+                onDoubleClick={() => setKfNote(setValueAtPlayhead(kfSubject, 'volume', 0, kfNow))}
+              />
+              <span className="value">{`${valueAt(kfSubject, 'volume', Math.min(kfSubject.duration, Math.max(0, kfNow - kfSubject.start))).toFixed(1)} dB`}</span>
+            </label>
+          ) : null}
+          {kfNote && <p className="muted small">{kfNote}</p>}
+        </div>
+      )}
       {videos.length > 0 && (
         <div onPointerDown={touch} onKeyDown={touch}>
           <EqEditor
@@ -385,6 +422,143 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         </button>
       </fieldset>
       </InspectorGroup>
+
+      <InspectorGroup title="Pan and zoom" hint="Ken Burns: a slow move across a photo" openFor={NONE_OPEN}>
+        <KenBurnsFields refs={scopeRefs(scope)} />
+      </InspectorGroup>
+
+      {videos.length > 0 && (
+        <InspectorGroup title="Speed" hint="Slow motion, fast forward, reverse and freeze frame" openFor={NONE_OPEN}>
+          <SpeedFields scope={scope} videos={videos} playhead={kfNow} />
+        </InspectorGroup>
+      )}
     </div>
+  )
+}
+
+/** Speed (0.25×–4×), reverse, sound and freeze frame for the video clips of the chosen scope (K4). */
+function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipInstance[]; playhead: number }): React.JSX.Element {
+  const [ripple, setRipple] = useState(true)
+  const [custom, setCustom] = useState('')
+  const [freezeFor, setFreezeFor] = useState(2)
+  const [note, setNote] = useState<string | null>(null)
+  const speed = common(videos, (c) => String(clipSpeed(c)))
+  const rev = common(videos, (c) => String(!!c.reverse))
+  const muted = common(videos, (c) => String(!!c.muteAudio))
+  const frozen = videos.every((c) => c.freeze)
+  const run = (change: SpeedChange, label: string): void => {
+    const r = applySpeed(scope, change, ripple, label)
+    setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a freeze frame, a photo, or a reversed clip that would use more than ${MAX_REVERSE_SOURCE} s of video).` : null)
+  }
+  return (
+    <div>
+      <div className="row" role="group" aria-label="Speed presets">
+        {SPEED_PRESETS.map((p) => (
+          <button key={p} className={speed === String(p) ? 'primary' : ''} disabled={frozen} onClick={() => run({ speed: p }, 'Clip speed')} title={p === 1 ? 'Normal speed' : `Play at ${p}× speed`}>
+            {p}×
+          </button>
+        ))}
+      </div>
+      <label className="field">
+        <span>Custom speed</span>
+        <input
+          type="number"
+          min={SPEED_MIN}
+          max={SPEED_MAX}
+          step={0.05}
+          value={custom || (speed === MIXED ? '' : speed)}
+          placeholder="0.25 to 4"
+          disabled={frozen}
+          onChange={(e) => setCustom(e.target.value)}
+          onBlur={() => {
+            const v = Number(custom)
+            if (custom && Number.isFinite(v)) run({ speed: clampSpeed(v) }, 'Clip speed')
+            setCustom('')
+          }}
+          title="Any speed from 0.25× (slow motion) to 4× (fast)"
+        />
+        <span className="value">×</span>
+      </label>
+      <label className="field check" title="On: the clip gets shorter or longer to match its new speed and the clips after it move. Off: the clip keeps its length and uses more or less of the video.">
+        <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
+        <span>Change the clip's length with the speed</span>
+      </label>
+      <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
+        <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
+        <span>Reverse</span>
+      </label>
+      <label className="field check" title="Leaves this clip's own sound out of the montage">
+        <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />
+        <span>Mute this clip's sound</span>
+      </label>
+      <p className="muted small">Sound follows the speed with its pitch kept (it is the sound's tempo that changes). Reversed clips and freeze frames are silent.</p>
+      <div className="row">
+        <label className="field">
+          <span>Freeze for</span>
+          <input type="number" min={0.1} max={600} step={0.5} value={freezeFor} onChange={(e) => setFreezeFor(Math.max(0.1, Number(e.target.value) || 2))} />
+          <span className="value">s</span>
+        </label>
+        <button
+          onClick={() => setNote(freezeAt(playhead, freezeFor) ? null : 'Put the playhead on a video clip first.')}
+          title="Splits the clip at the playhead and inserts a still of that frame for the time given"
+        >
+          Freeze frame at playhead
+        </button>
+      </div>
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+/** Ken Burns for the clips of the chosen scope: automatic (stable random per clip) or a fixed move; written as crop keyframes. */
+function KenBurnsFields({ refs }: { refs: ClipRef[] }): React.JSX.Element {
+  const [mode, setMode] = useState<KbMode>('auto')
+  const [amount, setAmount] = useState(15)
+  const [seed, setSeed] = useState(1)
+  const [video, setVideo] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const run = (m: KbMode | null, s = seed): void => {
+    const r = kenBurnsRun(refs, m, amount / 100, s, video)
+    setNote(r.error ?? (m === null ? `Removed from ${r.count} clip${r.count === 1 ? '' : 's'}.` : `Pan and zoom on ${r.count} clip${r.count === 1 ? '' : 's'}.`))
+  }
+  return (
+    <fieldset className="inspector-fieldset" aria-label="Pan and zoom">
+      <label>
+        Move{' '}
+        <select value={mode} onChange={(e) => setMode(e.target.value as KbMode)} title="Auto picks zoom in, zoom out or pan for each photo (the same pick every time)">
+          <option value="auto">Auto (random per photo)</option>
+          <option value="in">Zoom in</option>
+          <option value="out">Zoom out</option>
+          <option value="pan">Pan</option>
+        </select>
+      </label>
+      <label>
+        Amount{' '}
+        <input type="range" min={0} max={30} value={amount} onChange={(e) => setAmount(Number(e.target.value))} title="How much of the picture the zoom cuts away (0 to 30 percent)" />
+        <span className="value">{amount}%</span>
+      </label>
+      <label title="Videos and GIFs get the same move">
+        <input type="checkbox" checked={video} onChange={(e) => setVideo(e.target.checked)} /> Videos too
+      </label>
+      <button title="Add the move to the photos of the chosen scope. It plays the same in the Preview and the export; the keyframe lane shows and edits it." onClick={() => run(mode)}>
+        Apply
+      </button>
+      {mode === 'auto' && (
+        <button
+          title="Pick different random moves"
+          onClick={() => {
+            const next = seed + 1
+            setSeed(next)
+            run(mode, next)
+          }}
+        >
+          Randomise again
+        </button>
+      )}
+      <button title="Remove the move from these clips" onClick={() => run(null)}>
+        Remove
+      </button>
+      {note && <p className="hint" role="status">{note}</p>}
+    </fieldset>
   )
 }

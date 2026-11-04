@@ -2,6 +2,7 @@ import type { FilterStep } from '../../../shared/montage/effects'
 import { COMPOSITE } from '../../../shared/montage/blendOps'
 import { strengthOf } from '../../../shared/montage/filters'
 import type { PxRect } from '../../../shared/montage/layouts'
+import type { VisualState } from '../../../shared/montage/kfVisual'
 import { shownAlpha } from '../../../shared/montage/panelOpacity'
 import { edgeAlpha, effBorderWidth, effRadius, type PanelEdges } from '../../../shared/montage/panelEdges'
 import { fitRect } from '../../../shared/montage/resolve'
@@ -57,6 +58,8 @@ export interface PanelPaint {
   blur: number
   /** Part of the picture to use (a clip's crop), 0..1 of each side. */
   crop?: { x: number; y: number; w: number; h: number }
+  /** Picture keyframes sampled at this frame (K1d): the framed picture is moved, scaled, rotated, cropped and faded. */
+  kf?: VisualState
   /** Shown in the cell while its media isn't available. */
   label?: string
   /** Drawn over the panel before it (a dissolve): the whole cell, bars included, at this opacity. */
@@ -346,21 +349,9 @@ function paintPanelBg(g: CanvasRenderingContext2D, scale: number, background: Ba
   g.globalAlpha = outer
 }
 
-function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint): void {
-  const { x, y, w, h } = p.rect
+/** The framed cell picture (flip, fit, blurred bars, filters) at the cell's origin in the current transform. */
+function drawCellPicture(g: CanvasRenderingContext2D, scale: number, p: PanelPaint, w: number, h: number): void {
   g.save()
-  g.setTransform(scale, 0, 0, scale, 0, 0)
-  g.beginPath()
-  cellPath(g, x, y, w, h, p.edges?.radius)
-  g.clip()
-  // The export's panel stream is the whole cell: bars and empty panels are the background, laid opaque over any panel behind
-  // (H1: an empty panel, or the bars of a Fit picture, must hide an overlapped panel here too). With a media background
-  // the export pads cells with the colour (or its slice with show-through), so only gaps show the picture.
-  // The export also blends whole cells, so the incoming cell's bars cover the outgoing picture too (`alpha`).
-  if (p.alpha !== undefined) g.globalAlpha = p.alpha
-  if (p.bg) paintPanelBg(g, scale, background, p, p.alpha ?? 1)
-  else fillCell(g, scale, background, x, y, w, h)
-  g.translate(x, y)
   // The export flips the whole padded cell (after letterboxing).
   if (p.flip === 'h' || p.flip === 'hv') {
     g.translate(w, 0)
@@ -389,6 +380,61 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
       g.filter = 'none'
     }
   }
+  g.restore()
+}
+
+let kfLayer: CanvasRenderingContext2D | null = null
+
+/**
+ * A clip with picture keyframes (K1d): the framed cell picture is drawn on a transparent layer, then laid on the cell
+ * moved as the export's `perspective` does (kfVisual.ts): crop box zoomed to the cell, scale and rotation about the
+ * centre, offset as a fraction of the cell, at the keyed opacity over what is behind (the cell colour).
+ */
+function paintKeyed(g: CanvasRenderingContext2D, scale: number, p: PanelPaint, w: number, h: number): void {
+  const st = p.kf!
+  const cw = Math.max(1, Math.ceil(w * scale))
+  const ch = Math.max(1, Math.ceil(h * scale))
+  if (!kfLayer) kfLayer = document.createElement('canvas').getContext('2d')!
+  const l = kfLayer
+  if (l.canvas.width !== cw || l.canvas.height !== ch) {
+    l.canvas.width = cw
+    l.canvas.height = ch
+  } else l.clearRect(0, 0, cw, ch)
+  l.setTransform(scale, 0, 0, scale, 0, 0)
+  l.globalAlpha = 1
+  l.imageSmoothingEnabled = true
+  l.imageSmoothingQuality = 'high'
+  drawCellPicture(l, scale, p, w, h)
+  g.save()
+  g.globalAlpha *= Math.min(1, Math.max(0, st.opacity))
+  g.translate(w / 2 + st.x * w, h / 2 + st.y * h)
+  g.rotate((st.rotation * Math.PI) / 180)
+  g.scale(st.scale, st.scale)
+  g.translate(-w / 2, -h / 2)
+  // Crop box -> whole cell.
+  const cwf = Math.max(1e-3, st.cropW)
+  const chf = Math.max(1e-3, st.cropH)
+  g.drawImage(l.canvas, st.cropX * cw, st.cropY * ch, cwf * cw, chf * ch, 0, 0, w, h)
+  g.restore()
+}
+
+function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint): void {
+  const { x, y, w, h } = p.rect
+  g.save()
+  g.setTransform(scale, 0, 0, scale, 0, 0)
+  g.beginPath()
+  cellPath(g, x, y, w, h, p.edges?.radius)
+  g.clip()
+  // The export's panel stream is the whole cell: bars and empty panels are the background, laid opaque over any panel behind
+  // (H1: an empty panel, or the bars of a Fit picture, must hide an overlapped panel here too). With a media background
+  // the export pads cells with the colour (or its slice with show-through), so only gaps show the picture.
+  // The export also blends whole cells, so the incoming cell's bars cover the outgoing picture too (`alpha`).
+  if (p.alpha !== undefined) g.globalAlpha = p.alpha
+  if (p.bg) paintPanelBg(g, scale, background, p, p.alpha ?? 1)
+  else fillCell(g, scale, background, x, y, w, h)
+  g.translate(x, y)
+  if (p.kf && p.frame) paintKeyed(g, scale, p, w, h)
+  else drawCellPicture(g, scale, p, w, h)
   if (p.veil && p.veil.alpha > 0) {
     g.globalAlpha = Math.min(1, p.veil.alpha)
     g.fillStyle = p.veil.color

@@ -6,6 +6,8 @@ import { mapLimit } from './limits'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
 import { scheduler } from './scheduler'
+import { volumeEnvelopeFilter } from '../shared/montage/kfExpr'
+import { atempoChain } from '../shared/montage/speed'
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent, type Fade, type Loudness } from '../shared/montage/audio'
 import { activeBands, ffmpegBand } from '../shared/montage/eq'
 import type { Arrangement } from '../shared/montage/model'
@@ -48,9 +50,12 @@ function eventChain(e: AudioEvent, input: number, label: string): string {
     `[${input}:a:0]asetpts=PTS-STARTPTS`,
     `aresample=${RATE}`,
     'aformat=sample_fmts=fltp:channel_layouts=stereo',
+    // Clip speed: `atempo` keeps the pitch (chained below 0.5×).
+    ...atempoChain(e.rate ?? 1),
     `atrim=end_sample=${samples}`,
     ...(e.eq ?? []).map(ffmpegBand),
     `volume=${num(e.gain)}:precision=float`,
+    ...(e.kfDb?.length ? [volumeEnvelopeFilter(e.kfDb)] : []),
     ...fades,
     `adelay=delays=${Math.max(0, Math.round(e.at * RATE))}S:all=1`
   ].join(',') + label
@@ -167,7 +172,7 @@ async function sumEvents(events: AudioEvent[], total: number, work: string, sign
   const partials: string[] = []
   for (let g = 0; g * GROUP < events.length; g++) {
     const group = events.slice(g * GROUP, (g + 1) * GROUP)
-    const inputs = group.flatMap((e) => [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration + 0.1), '-i', e.path])
+    const inputs = group.flatMap((e) => [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration * (e.rate ?? 1) + 0.1), '-i', e.path])
     const chains = group.map((e, i) => eventChain(e, i, `[e${i}]`))
     const graph = `${chains.join(';')};${sumTo(group.map((_, i) => `[e${i}]`), total)}`
     const out = path.join(work, `mix_${g}.wav`)

@@ -12,7 +12,7 @@ export type Risk = 'safe' | 'review'
 
 /** One argument: the single table the validator and the JSON schema both come from. */
 export type Spec =
-  | { t: 'str'; max?: number; oneOf?: readonly string[]; optional?: boolean }
+  | { t: 'str'; max?: number; oneOf?: readonly string[]; optional?: boolean; /** An empty text is allowed (it clears). */ empty?: boolean }
   | { t: 'num'; min: number; max: number; int?: boolean; optional?: boolean }
   | { t: 'bool'; optional?: boolean }
   | { t: 'strs'; max: number; optional?: boolean }

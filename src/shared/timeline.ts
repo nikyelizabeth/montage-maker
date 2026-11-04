@@ -1,5 +1,6 @@
 import type { FilterStep } from './montage/effects'
 import type { DynamicLook } from './montage/filters'
+import type { KeyframeMap } from './montage/keyframes'
 import { normalizePanels } from './project'
 import type {
   AudioTrack,
@@ -34,6 +35,13 @@ export interface Clip {
   crop?: { x: number; y: number; w: number; h: number }
   /** How this clip takes over from the one before it (unset: the default). */
   transition?: Transition
+  /** The clip's picture keyframes (position, scale, rotation, opacity, crop; times from the clip's start; see `kfVisual.ts`). */
+  kf?: KeyframeMap
+  /** Speed, reverse, freeze and sound of the clip (see `montage/speed.ts`). */
+  speed?: number
+  reverse?: boolean
+  freeze?: boolean
+  muteAudio?: boolean
 }
 
 export interface Lane {

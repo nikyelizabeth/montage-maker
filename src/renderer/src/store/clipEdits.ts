@@ -3,6 +3,7 @@ import {
   allRefs,
   duplicateClips,
   fillPanel,
+  freezeFrameAt,
   insertClips,
   locate,
   moveClips,
@@ -11,17 +12,21 @@ import {
   replaceClipSource,
   setClipDuration,
   setClipFields,
+  setClipSpeed,
   settleEdits,
+  speedRefusal,
   splitClip,
   trimClipStart,
   type ClipFields,
   type ClipRef,
-  type MoveTarget
+  type MoveTarget,
+  type SpeedChange
 } from '../../../shared/montage/edit'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { MediaItem, Project } from '../../../shared/types'
+import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
 
@@ -141,6 +146,53 @@ export function removeSelected(): void {
   setSelection([], null)
 }
 
+
+/** Ripple delete (Shift+Delete): removes the selected clips and closes the gap; later scenes, texts and overlays move back (one undo step). */
+export function rippleDeleteSelected(): number {
+  const refs = selectedRefs()
+  if (!refs.length) return 0
+  let closed = 0
+  store.edit(`Ripple delete ${plural(refs.length, 'clip')}`, (d) => {
+    closed = rippleRemove(d.arrangement as Arrangement, refs, d.render.fps).closed
+  })
+  setSelection([], null)
+  return closed
+}
+
+/**
+ * Moves one edge of every selected clip by whole frames (positive: later). Quick presses within a moment
+ * merge into one undo step. Returns how many clips were nudged.
+ */
+export function nudgeSelectedEdge(edge: 'start' | 'end', frames: number): number {
+  const refs = selectedRefs()
+  if (!refs.length || !frames) return 0
+  editClips(
+    edge === 'end' ? 'Trim clip end by frames' : 'Trim clip start by frames',
+    (a, items, fps) => {
+      for (const r of refs) {
+        const l = locate(a as Arrangement, r)
+        if (l) nudgeEdge(l.clip, edge, frames, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)
+      }
+    },
+    `nudge:${edge}`,
+    false
+  )
+  return refs.length
+}
+
+/** Gives every selected clip an exact length (numeric entry; one undo step). */
+export function setSelectedLength(seconds: number): number {
+  const refs = selectedRefs()
+  if (!refs.length) return 0
+  editClips(`Set clip length (${plural(refs.length, 'clip')})`, (a, _items, fps) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      if (l) setClipDuration(l.clip, seconds, fps)
+    }
+  })
+  return refs.length
+}
+
 export function duplicateSelected(): void {
   const refs = selectedRefs()
   if (!refs.length) return
@@ -155,21 +207,102 @@ export function duplicateSelected(): void {
  * Splits clips at a montage time: the selected clips under it, or every clip under it when
  * nothing selected is there. Returns how many were split.
  */
-export function splitAt(t: number): number {
+export function splitAt(t: number, mode: 'selected' | 'all' | ClipRef = 'selected'): number {
   const a = store.getState().project.arrangement
   const scene = a.scenes.find((s) => t >= s.start - 1e-9 && t < s.start + s.duration - 1e-9)
   if (!scene) return 0
   const local = t - scene.start
   const under = allRefs(a, (s, p, c) => s.id === scene.id && c.start < local + p.offset - 1e-9 && c.start + c.duration > local + p.offset + 1e-9)
   const keys = getSelection().keys
-  const chosen = under.some((r) => keys.has(refKey(r))) ? under.filter((r) => keys.has(refKey(r))) : under
+  // 'all': the blade across every panel (Ctrl+Shift+K); 'selected': the selected clips under the playhead, else all (S, Ctrl+K); a ref: that one clip (blade tool).
+  const chosen =
+    typeof mode === 'object'
+      ? under.filter((r) => refKey(r) === refKey(mode))
+      : mode === 'all'
+        ? under
+        : under.some((r) => keys.has(refKey(r)))
+          ? under.filter((r) => keys.has(refKey(r)))
+          : under
   if (!chosen.length) return 0
   let made = 0
-  editClips(`Split ${plural(chosen.length, 'clip')}`, (d, items, fps) => {
+  editClips(`${mode === 'all' ? 'Blade across panels: split' : 'Split'} ${plural(chosen.length, 'clip')}`, (d, items, fps) => {
     for (const r of chosen) {
       const l = locate(d as Arrangement, r)
       if (!l) continue
       if (splitClip(d as Arrangement, r, local + l.panel.offset, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)) made++
+    }
+  })
+  return made
+}
+
+/**
+ * Selects every clip that starts at or after the montage time `t` (dir 1) or ends at or before it (dir -1): in all panels,
+ * or only in the panel of the selection's anchor (`thisRow`). Returns how many were selected.
+ */
+export function selectFromPlayhead(t: number, dir: 1 | -1, thisRow: boolean): number {
+  const a = store.getState().project.arrangement
+  const fps = store.getState().project.render.fps
+  const eps = 0.5 / fps
+  const focus = getSelection().anchor ?? [...getSelection().keys][0]
+  const panelId = thisRow && focus ? focus.split('/')[1] : null
+  if (thisRow && !panelId) return 0
+  const refs = allRefs(a, (s, p, c) => {
+    if (panelId && p.id !== panelId) return false
+    const x0 = s.start + c.start - p.offset
+    const x1 = x0 + c.duration
+    return dir === 1 ? x0 >= t - eps : x1 <= t + eps
+  })
+  setSelection(refs.map(refKey), refs[0] ? refKey(refs[0]) : null)
+  return refs.length
+}
+
+/**
+ * Speed, reverse and sound of the clips in a scope (videos only; one undo step). Clips that can't take the change (a photo,
+ * a freeze frame, a reversed clip that would use too much video) are skipped; returns how many changed and a note when some were skipped.
+ */
+export function applySpeed(scope: Scope, change: SpeedChange, ripple: boolean, label: string): { changed: number; skipped: number } {
+  const refs = scopeRefs(scope)
+  let changed = 0
+  let skipped = 0
+  editClips(`${label} (${plural(refs.length, 'clip')})`, (a, items, fps) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      if (!l) continue
+      const item = l.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      const only: SpeedChange = { muteAudio: change.muteAudio }
+      const wants = change.speed !== undefined || change.reverse !== undefined
+      if (wants && speedRefusal(l.clip, change, item)) {
+        skipped++
+        // Sound can still change on a clip that can't take the speed.
+        if (change.muteAudio !== undefined && item?.kind === 'video') setClipSpeed(l.clip, only, ripple, fps)
+        continue
+      }
+      if (item?.kind !== 'video' && change.muteAudio === undefined) {
+        skipped++
+        continue
+      }
+      setClipSpeed(l.clip, change, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/** Freeze frame at the playhead: for each video clip under it (the selected ones when any), a still of that frame for `seconds`. Returns how many were made. */
+export function freezeAt(t: number, seconds: number): number {
+  const a = store.getState().project.arrangement
+  const scene = a.scenes.find((s) => t >= s.start - 1e-9 && t < s.start + s.duration - 1e-9)
+  if (!scene) return 0
+  const local = t - scene.start
+  const under = allRefs(a, (s, p, c) => s.id === scene.id && c.start < local + p.offset + 1e-9 && c.start + c.duration > local + p.offset + 1e-9)
+  const keys = getSelection().keys
+  const chosen = under.some((r) => keys.has(refKey(r))) ? under.filter((r) => keys.has(refKey(r))) : under
+  let made = 0
+  editClips(`Freeze frame (${plural(chosen.length, 'clip')})`, (d, items, fps) => {
+    for (const r of chosen) {
+      const l = locate(d as Arrangement, r)
+      if (!l) continue
+      if (freezeFrameAt(d as Arrangement, r, local + l.panel.offset, seconds, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)) made++
     }
   })
   return made

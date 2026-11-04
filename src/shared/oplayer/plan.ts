@@ -1,6 +1,7 @@
 import { enablePatches, produce, produceWithPatches, type Draft, type Patch } from 'immer'
 import type { Project } from '../types'
 import { OPS, opByName } from './defs'
+import { NOTES_MAX } from '../montage/notes'
 import { MAX_BATCH_BYTES, MAX_BATCH_OPS, OPS_VERSION, type Args, type Batch, type OpCall, type OpOutcome, type OpSource, type OpsContext, type Plan, type Risk, type Spec } from './types'
 
 enablePatches()
@@ -11,7 +12,7 @@ const RESERVED = new Set(['__proto__', 'prototype', 'constructor'])
 function checkValue(v: unknown, s: Spec, name: string): string | null {
   switch (s.t) {
     case 'str':
-      if (typeof v !== 'string' || !v.length && !s.oneOf) return `${name} must be text.`
+      if (typeof v !== 'string' || (!v.length && !s.oneOf && !s.empty)) return `${name} must be text.`
       if (s.max !== undefined && v.length > s.max) return `${name} is too long.`
       return s.oneOf && !s.oneOf.includes(v) ? `${name} must be one of: ${s.oneOf.join(', ')}.` : null
     case 'num':
@@ -64,8 +65,10 @@ export function parseBatch(raw: unknown): { ok: true; batch: Batch } | { ok: fal
   } catch {
     return { ok: false, error: 'Not a batch.' }
   }
-  if (size > MAX_BATCH_BYTES) return { ok: false, error: 'The batch is too large.' }
   const r = raw as Record<string, unknown>
+  // A batch that only sets the project notes may carry the whole text (up to 6 bytes per character once escaped); the text itself is capped by the operation's own limit.
+  const notesOnly = Array.isArray(r.ops) && r.ops.length === 1 && (r.ops[0] as { op?: unknown } | null)?.op === 'project.notes.set'
+  if (size > (notesOnly ? NOTES_MAX * 6 + MAX_BATCH_BYTES : MAX_BATCH_BYTES)) return { ok: false, error: 'The batch is too large.' }
   if (r.v !== OPS_VERSION) return { ok: false, error: 'Unsupported operations version.' }
   if (typeof r.label !== 'string' || !r.label || r.label.length > 200) return { ok: false, error: 'The batch needs a short label.' }
   if (!Array.isArray(r.ops) || !r.ops.length || r.ops.length > MAX_BATCH_OPS) return { ok: false, error: `A batch has 1 to ${MAX_BATCH_OPS} operations.` }

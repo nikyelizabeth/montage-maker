@@ -12,6 +12,7 @@ import { laneZ } from './panelLook'
 import { laneEdges } from './panelEdges'
 import { laneBg } from './panelBackground'
 import { keepCards, keepOrder } from './scenes'
+import { visualKeyframes } from './kfVisual'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item
@@ -61,8 +62,9 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   // So do effect settings of scenes and panels (by id) and saved effect picks.
   const fx = r.arrangement?.fx
   const stretchFill = r.arrangement?.stretchFill
+  const markers = r.arrangement?.markers
   const kept = keepCards(
-    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}), ...(stretchFill ? { stretchFill } : {}) },
+    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}), ...(stretchFill ? { stretchFill } : {}), ...(markers?.length ? { markers } : {}) },
     r.arrangement
   )
   return r.arrangement ? keepScopes(kept, r.arrangement) : kept
@@ -132,7 +134,12 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio'> => ({
+  ...(visualKeyframes(c.kf) ? { kf: visualKeyframes(c.kf) } : {}),
+  ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
+  ...(c.reverse ? { reverse: true } : {}),
+  ...(c.freeze ? { freeze: true } : {}),
+  ...(c.muteAudio ? { muteAudio: true } : {}),
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),

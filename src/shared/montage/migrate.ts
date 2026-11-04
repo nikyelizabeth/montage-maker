@@ -21,6 +21,10 @@ import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
+import { normalizeKeyframes } from './keyframes'
+import { cleanMarkers } from './markers'
+import { cleanNotes } from './notes'
+import { clampSpeed } from './speed'
 
 export const PROJECT_VERSION = 4
 
@@ -29,7 +33,31 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = []
+export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed']
+
+/**
+ * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
+ * opens such a file but refuses to save over it, instead of silently dropping the notes, markers, keyframes or speeds.
+ * A project that uses none of them has no `requires` and stays freely editable by older builds.
+ */
+export function deriveRequires(p: { notes?: string; arrangement: Arrangement }): string[] {
+  const a = p.arrangement
+  const out: string[] = []
+  if (p.notes) out.push('notes')
+  if (a.markers?.length) out.push('markers')
+  const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
+  const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
+  if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
+  if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
+  return out
+}
+
+/** The project with `requires` recomputed (what a save writes); any older list is replaced, files needing unknown features are never saved over. */
+export function withRequires<T extends { notes?: string; arrangement: Arrangement; requires?: string[] }>(p: T): T {
+  const { requires: _old, ...rest } = p
+  const r = deriveRequires(p)
+  return (r.length ? { ...rest, requires: r } : rest) as T
+}
 
 /**
  * Why this build must not save over a file (null when it may): the file was written by a newer
@@ -86,6 +114,19 @@ export function normalizeRender(raw: Partial<RenderSettings> | undefined): Rende
   return render
 }
 
+/** Clip speeds from a file brought into the supported range (an out-of-range value is clamped; junk, or a value that clamps to 1, is dropped). */
+export function normalizeSpeeds(a: Arrangement): Arrangement {
+  const bad = (c: ClipInstance): boolean => c.speed !== undefined && clampSpeed(c.speed as number) !== c.speed
+  if (!a.scenes.some((s) => s.panels.some((p) => p.clips.some(bad)))) return a
+  const fix = (c: ClipInstance): ClipInstance => {
+    if (!bad(c)) return c
+    const { speed: raw, ...rest } = c
+    const v = typeof raw === 'number' ? clampSpeed(raw) : 1
+    return v === 1 ? rest : { ...rest, speed: v }
+  }
+  return { ...a, scenes: a.scenes.map((s) => ({ ...s, panels: s.panels.map((p) => ({ ...p, clips: p.clips.map(fix) })) })) }
+}
+
 export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | LegacyProject) & { version?: number }): Project {
   const render = normalizeRender(raw.render)
   const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
@@ -103,13 +144,20 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   else if (raw.version === 3 && validArrangement(stored)) arrangement = upgradeEffects(stored, render)
   else arrangement = generateArrangement(base)
   const fixed = normalizeBackgrounds(render, arrangement)
-  arrangement = normalizePanelBgs(normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement))))
+  arrangement = normalizeSpeeds(normalizeKeyframes(normalizePanelBgs(normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement))))))
+  if (arrangement.markers !== undefined) {
+    const markers = cleanMarkers(arrangement.markers)
+    arrangement = { ...arrangement }
+    if (markers) arrangement.markers = markers
+    else delete arrangement.markers
+  }
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires
   // The music section is opaque here: kept byte-for-byte (a deep copy of the parsed JSON), never read or changed.
   const musicRaw = musicSection((raw as Partial<Project>).music)
   const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
+  const notes = cleanNotes((raw as Partial<Project>).notes)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
@@ -120,7 +168,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...(kinds ? { kinds } : {}),
     ...(music ? { music } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
-    ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
+    ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {}),
+    ...(notes ? { notes } : {})
   }
 }
 
