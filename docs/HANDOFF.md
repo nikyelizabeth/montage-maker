@@ -3,9 +3,10 @@
 Updated at each stage commit. Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md); checklist: [CHECKLIST.md](CHECKLIST.md); security model: [SECURITY.md](SECURITY.md).
 
 ## Roadmap 2026-11-04
-- Owner-approved roadmap 1.6.2–1.6.19 + 1.7.x: [ROADMAP.md](ROADMAP.md); feature inventory (every old and new feature, with its release) in [roadmap/feature-inventory.csv](roadmap/feature-inventory.csv); decisions in [roadmap/DECISIONS-2026-11-04.txt](roadmap/DECISIONS-2026-11-04.txt). Releases publish automatically after their QA gate (owner, 02:53); 1.6.31–1.6.39 are retired and never published.
+- **Media player addendum (2026-11-04 03:03 PT)**: [roadmap/ADDENDUM-PLAYER-2026-11-04.txt](roadmap/ADDENDUM-PLAYER-2026-11-04.txt); basic player in 1.6.2 (MP1/MP2), dedicated 1.6.4 Advanced Media Player, all later releases shifted by one (now through 1.6.20); inventory rows MP-1..MP-4. Numbers in older roadmap docs (RECONCILIATION, DIRECTIVE, DECISIONS) are pre-shift; ROADMAP.md and the CSV are current.
+- Owner-approved roadmap 1.6.2–1.6.20 + 1.7.x: [ROADMAP.md](ROADMAP.md); feature inventory (every old and new feature, with its release) in [roadmap/feature-inventory.csv](roadmap/feature-inventory.csv); decisions in [roadmap/DECISIONS-2026-11-04.txt](roadmap/DECISIONS-2026-11-04.txt). Releases publish automatically after their QA gate (owner, 02:53); 1.6.31–1.6.39 are retired and never published.
 - **Exact next step: 1.6.2 UI cleanup** (plan `docs/spec/2026-11-04-ui-cleanup-plan.md`, rules in `planning/TASK.md`). No 1.6.3+ work starts first.
-- The old queue (85 task files) stays in `planning/queue-hold/` (backup `planning/backups/plan-20261104-0245/`) until the 1.6.19 gate confirms coverage of every CSV row.
+- The old queue (85 task files) stays in `planning/queue-hold/` (backup `planning/backups/plan-20261104-0245/`) until the 1.6.20 gate confirms coverage of every CSV row.
 - Status note: when this was written the git tag `v1.6.1` did not exist yet (release 0442 pending), so inventory row R161-ALL still reads "release pending"; mark it released once the tag exists.
 
 ## Where things are
