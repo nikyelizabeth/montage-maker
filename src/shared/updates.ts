@@ -148,6 +148,8 @@ export interface UpdatesView {
   snoozed: boolean
   /** The downloaded update installs when Montage Maker is closed (the preference, or "Install When I Close" for this update). */
   closeInstall: boolean
+  /** The downloaded version's install-on-close was skipped at the last close (a job, the Library or unsaved work was still active). */
+  closeSkipped: boolean
   /** When a check last got an answer from the release source (ms since epoch). */
   lastCheck: number | null
   /** When the next automatic check is due (after backoff, if checks are failing); null when automatic checks are off. */
@@ -196,6 +198,8 @@ export interface UpdatePrefs extends Partial<UpdateSettings> {
   seenVersion?: string
   /** Release notes of the version last downloaded, kept so they can be shown after it is installed (requirements §10). */
   pendingNotes?: { version: string; notes: string }
+  /** The version whose install-on-close was skipped at the last close because work was still unresolved (shown next start). */
+  closeSkipped?: string
 }
 
 /** What the first start of an installed version does (requirements 2026-11-03 §10). */
@@ -234,6 +238,7 @@ export function cleanPrefs(raw: unknown): UpdatePrefs {
     out.snoozeVersion = r.snoozeVersion
   }
   if (typeof r.seenVersion === 'string' && r.seenVersion.length <= 64 && prereleaseTag(r.seenVersion) !== undefined) out.seenVersion = r.seenVersion
+  if (typeof r.closeSkipped === 'string' && r.closeSkipped.length <= 64 && prereleaseTag(r.closeSkipped) !== undefined) out.closeSkipped = r.closeSkipped
   const pn = r.pendingNotes as { version?: unknown; notes?: unknown } | undefined
   if (pn && typeof pn.version === 'string' && pn.version.length <= 64 && typeof pn.notes === 'string') out.pendingNotes = { version: pn.version, notes: pn.notes.slice(0, 20_000) }
   return out

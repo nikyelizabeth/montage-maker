@@ -113,6 +113,7 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
         <p>
           <strong>Version {s.version} is downloaded and verified.</strong>
           {v.closeInstall ? <span className="muted"> It will install when you close Montage Maker.</span> : null}
+          {v.closeSkipped ? <span className="muted"> It was not installed at the last close because a job or unsaved work was still active.</span> : null}
         </p>
         <div className="row">
           <button className="primary" onClick={onInstall} title="Offers to save your project, then restarts to install" data-testid="notice-install-now">

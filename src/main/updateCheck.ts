@@ -96,6 +96,11 @@ export interface UpdateChecker {
   installWhenClosed(on: boolean): UpdatesView
   /** Keeps `autoInstallOnAppQuit` off while other processes are alive (call when the count changes and before quitting). */
   syncQuitInstall(othersLive: boolean): void
+  /**
+   * Call when the app is closing. If install-on-close is armed but a job, the Library, unsaved work (here or in another
+   * profile) is still active, the install is disarmed and remembered for the next start. True when it was disarmed.
+   */
+  guardQuit(unsavedWork: boolean): Promise<boolean>
 }
 
 /** Update checking for the About / Updates area. Checks run in the main process and never block the editor. */
@@ -128,6 +133,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       stableOnly: d.build === 'stable',
       snoozed: shown !== null && isSnoozed(prefs, shown, d.now()),
       closeInstall: status.state === 'downloaded' && wantsCloseInstall(),
+      closeSkipped: status.state === 'downloaded' && prefs.closeSkipped === status.version,
       lastCheck: prefs.lastCheck ?? null,
       nextCheck: s.auto ? prefs.nextCheckAt ?? null : null,
       status,
@@ -250,18 +256,35 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       return view()
     },
     async setInstallOnQuit(on) {
-      await persist({ installOnClose: on })
+      await persist(on ? { installOnClose: on, closeSkipped: undefined } : { installOnClose: on })
       if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = (on || closeOnce) && !othersLive
       return changed()
     },
     installWhenClosed(on) {
       closeOnce = on
+      if (on && prefs.closeSkipped) {
+        delete prefs.closeSkipped
+        void persist({ closeSkipped: undefined })
+      }
       if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = wantsCloseInstall() && !othersLive
       return changed()
     },
     syncQuitInstall(live) {
       othersLive = live
       if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = wantsCloseInstall() && !live
+    },
+    async guardQuit(unsavedWork) {
+      if (status.state !== 'downloaded' || !wantsCloseInstall()) return false
+      const none = { count: 0, jobsRunning: 0, unsaved: 0 }
+      const others = d.others ? await d.others().catch(() => none) : none
+      const blockers = installBlockers({ ...d.work(), unsavedWork, othersUnsaved: (others.unsaved ?? 0) > 0 })
+      if (others.jobsRunning > 0 && !blockers.includes('jobs')) blockers.unshift('jobs')
+      if (!blockers.length) return false
+      d.updater().autoInstallOnAppQuit = false
+      closeOnce = false
+      await persist({ closeSkipped: status.version })
+      changed()
+      return true
     },
     async install(unsavedWork, confirmOthers = false) {
       if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }

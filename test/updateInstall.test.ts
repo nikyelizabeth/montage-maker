@@ -146,6 +146,44 @@ test('§6 Install When I Close: this update only, not saved, and never while oth
   assert.equal(t.c.view().closeInstall, false)
 })
 
+test('§6 closing with install-on-close armed rechecks every blocker and disarms (never installs over work)', async () => {
+  const env: Env = {}
+  const t = await ready(env)
+  t.c.installWhenClosed(true)
+  // Nothing active: stays armed.
+  assert.equal(await t.c.guardQuit(false), false)
+  assert.equal(t.updater.autoInstallOnAppQuit, true)
+  const cases: Array<[string, () => void, boolean]> = [
+    ['job', () => (env.jobsRunning = true), false],
+    ['library', () => (env.libraryBusy = true), false],
+    ['unsaved', () => undefined, true],
+    ['other profile job', () => (env.others = { count: 1, jobsRunning: 1, unsaved: 0 }), false],
+    ['other profile unsaved', () => (env.others = { count: 1, jobsRunning: 0, unsaved: 1 }), false]
+  ]
+  for (const [name, set, unsaved] of cases) {
+    env.jobsRunning = env.libraryBusy = false
+    env.others = undefined
+    t.c.installWhenClosed(true)
+    set()
+    assert.equal(await t.c.guardQuit(unsaved), true, name)
+    assert.equal(t.updater.autoInstallOnAppQuit, false, name)
+    assert.equal(t.c.view().closeInstall, false, name)
+    assert.equal(t.c.view().closeSkipped, true, name)
+  }
+  // Choosing it again clears the note.
+  env.jobsRunning = false
+  env.others = undefined
+  t.c.installWhenClosed(true)
+  assert.equal(t.c.view().closeSkipped, false)
+  // The saved preference works the same way.
+  const p = await ready({ jobsRunning: true })
+  await p.c.setInstallOnQuit(true)
+  assert.equal(p.updater.autoInstallOnAppQuit, true)
+  assert.equal(await p.c.guardQuit(false), true)
+  assert.equal(p.updater.autoInstallOnAppQuit, false)
+  assert.ok(!p.calls.includes('install'))
+})
+
 test('§5 the automatic-save preference is off by default and is saved', async () => {
   const t = await ready()
   assert.equal(t.c.view().settings.autoSave, false)

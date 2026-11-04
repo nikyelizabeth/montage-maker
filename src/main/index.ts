@@ -452,6 +452,15 @@ function endLinger(): void {
 /** Pipe that says "this data folder is in use", keyed by folder id and scope rather than by path spelling. */
 const guardName = (id: string | null): string => `${guardPipeName(id ? { kind: 'profile', folderId: id } : getRole())}-${scope}`
 const syncQuitInstall = async (): Promise<void> => updates.syncQuitInstall((await runRegistry.others()).length > 0)
+/**
+ * Before the app closes: install-on-close rechecks every blocker itself (jobs, Library, unsaved work, other profiles).
+ * If anything is active the install is disarmed and the user is told at the next start.
+ */
+const closeGuard = (): Promise<void> =>
+  syncQuitInstall()
+    .catch(() => {})
+    .then(() => updates.guardQuit(editorUnsaved))
+    .then(() => undefined, () => undefined)
 // Background-work settings are kept here too so they apply while the app is locked (the full settings are not loaded then).
 let bgSettings: BackgroundSettings = defaultBackground()
 const updates = initUpdates({
@@ -2509,9 +2518,12 @@ app.on('window-all-closed', () => {
   if (getRole().kind === 'picker') return
   // Signed out with work still running: no window, the process ends when the queue is done (signOut below).
   if (lingering) return
-  void shutDown().finally(() => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  // The guard runs first: shutDown() stops jobs, which must not make an armed install-on-close look safe.
+  void closeGuard()
+    .then(() => shutDown())
+    .finally(() => {
+      if (process.platform !== 'darwin') app.quit()
+    })
 })
 
 // A quit that didn't come from closing the window waits for the same clean-up.
@@ -2519,8 +2531,7 @@ app.on('before-quit', (e) => {
   if (shutdownDone) return
   e.preventDefault()
   // Quitting one process must never run the installer while others are alive.
-  void syncQuitInstall()
-    .catch(() => {})
+  void closeGuard()
     .then(() => shutDown())
     .finally(() => app.quit())
 })
