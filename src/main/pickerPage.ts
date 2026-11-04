@@ -2,6 +2,7 @@
 // main process intercepts (will-navigate), where <n> indexes the list that was drawn. Only visible profiles are
 // listed; the profile's own process shows its lock screen (nothing is typed here, plan 2.2 / 13 P7).
 import type { VisibleEntry } from '../shared/profiles'
+import { THEME } from '../shared/theme'
 
 export const PICK_SCHEME = 'mm-pick://'
 export const AUTO_URL = 'mm-auto://on'
@@ -23,7 +24,7 @@ export const USER_FORM_URL = 'mm-user://form'
 export const USER_GO_URL = 'mm-user://go'
 
 // Same dark tokens as the main window (renderer styles.css :root).
-const BASE_CSS = `:root{color-scheme:dark;--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--fg:#e6e8ee;--muted:#8a91a3;--acc:#7c5cff;--acc2:#a48bff;--danger:#ff5c6c}
+const BASE_CSS = `:root{color-scheme:dark;--bg:${THEME.bg};--panel:${THEME.panel};--panel2:${THEME.panel2};--line:${THEME.border};--fg:${THEME.text};--muted:${THEME.muted};--acc:${THEME.accent};--acc2:${THEME.accent2};--danger:${THEME.danger}}
 html,body{background:var(--bg)}
 body{margin:0;color:var(--fg);font:14px/1.4 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
 h1{font-size:22px;font-weight:600;margin:0}`

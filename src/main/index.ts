@@ -28,6 +28,7 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
+import { WINDOW_BACKGROUND } from '../shared/theme'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
@@ -608,7 +609,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1100,
     minHeight: 700,
-    backgroundColor: '#0f1115',
+    backgroundColor: WINDOW_BACKGROUND,
     title: APP_TITLE,
     autoHideMenuBar: true,
     webPreferences: {

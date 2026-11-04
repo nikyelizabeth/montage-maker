@@ -26,6 +26,7 @@ import {
   type SavedWindow,
   type WindowKey
 } from '../shared/workspace'
+import { WINDOW_BACKGROUND } from '../shared/theme'
 import { broadcast, createAppWindow } from './ipcGuard'
 
 interface Hooks {
@@ -121,7 +122,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     ...bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
-    backgroundColor: '#0f1115',
+    backgroundColor: WINDOW_BACKGROUND,
     title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · Montage Maker`,
     autoHideMenuBar: true,
     // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
@@ -186,7 +187,7 @@ export function openBrowserWindow(o: { bounds?: Rect | null; maximized?: boolean
     ...bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
-    backgroundColor: '#0f1115',
+    backgroundColor: WINDOW_BACKGROUND,
     title: 'Browser · Montage Maker',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
