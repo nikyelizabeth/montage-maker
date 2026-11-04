@@ -422,7 +422,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         const ids = new Set(s.has(id) ? s.ids() : [id])
         setCtxMenu({ x: e.clientX, y: e.clientY, assets: live.current.list.filter((a) => ids.has(a.id)) })
       },
-      click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
+      click: (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, id: string) => live.current.selection.click(e, id),
       rename: (id: string, text: string) => void op({ op: 'setTitle', ids: [id], title: text }),
       favorite: (id: string, on: boolean) => void op({ op: 'setFavorite', ids: [id], favorite: on }),
       dragStart: (e: React.DragEvent, id: string) => {
@@ -1499,9 +1499,49 @@ const GroupHead = ({ label, count }: { label: string; count: number }): React.JS
   </div>
 )
 
+/**
+ * Keyboard path for a Library card or row (UI11): Enter opens, Space selects (Ctrl/Shift extend like the mouse), arrows move
+ * the focus to the neighbouring item that is currently drawn (the list is virtualised), Shift+F10 / the menu key opens the menu.
+ */
+function itemKey(e: React.KeyboardEvent<HTMLElement>, a: AssetView, h: ItemHandlers): void {
+  if (e.target !== e.currentTarget) return
+  const el = e.currentTarget
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    h.open(a)
+  } else if (e.key === ' ') {
+    e.preventDefault()
+    h.click(e, a.id)
+  } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+    e.preventDefault()
+    const r = el.getBoundingClientRect()
+    h.menu({ preventDefault() {}, stopPropagation() {}, clientX: r.left + 12, clientY: r.top + 12 } as unknown as React.MouseEvent, a.id)
+  } else if (e.key.startsWith('Arrow')) {
+    const all = [...document.querySelectorAll<HTMLElement>('[data-lib-item]')]
+    const i = all.indexOf(el)
+    if (i < 0) return
+    let to: HTMLElement | undefined
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') to = all[i + (e.key === 'ArrowRight' ? 1 : -1)]
+    else {
+      const r = el.getBoundingClientRect()
+      const down = e.key === 'ArrowDown'
+      const cand = down ? all.slice(i + 1) : all.slice(0, i).reverse()
+      to = cand.find((c) => {
+        const b = c.getBoundingClientRect()
+        return (down ? b.top > r.top + 2 : b.top < r.top - 2) && Math.abs(b.left - r.left) < 4
+      })
+    }
+    if (to) {
+      e.preventDefault()
+      to.focus()
+      to.scrollIntoView({ block: 'nearest' })
+    }
+  }
+}
+
 interface ItemHandlers {
   menu: (e: React.MouseEvent, id: string) => void
-  click: (e: React.MouseEvent, id: string) => void
+  click: (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, id: string) => void
   rename: (id: string, text: string) => void
   favorite: (id: string, on: boolean) => void
   dragStart: (e: React.DragEvent, id: string) => void
@@ -1525,6 +1565,11 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
   return (
     <div
       className={`card lib-card ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
+      tabIndex={0}
+      data-lib-item=""
+      role="group"
+      aria-label={assetTitle(a)}
+      onKeyDown={(e) => itemKey(e, a, h)}
       draggable
       onDragStart={(e) => h.dragStart(e, a.id)}
       onDragEnd={endDrag}
@@ -1573,6 +1618,10 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
     <div
       role="row"
       className={`lib-row ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
+      tabIndex={0}
+      data-lib-item=""
+      aria-selected={selected}
+      onKeyDown={(e) => itemKey(e, a, h)}
       draggable
       onDragStart={(e) => h.dragStart(e, a.id)}
       onDragEnd={endDrag}

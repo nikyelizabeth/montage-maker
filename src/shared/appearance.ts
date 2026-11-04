@@ -70,11 +70,11 @@ export interface AccentColors {
 
 export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, AccentColors>>> = {
   dark: {
-    purple: { accent: THEME.accent, accent2: THEME.accent2, fg: '#ffffff' },
-    blue: { accent: '#3b82f6', accent2: '#7db0ff', fg: '#ffffff' },
+    purple: { accent: THEME.accent, accent2: THEME.accent2, fg: '#000000' },
+    blue: { accent: '#3b82f6', accent2: '#7db0ff', fg: '#10131a' },
     teal: { accent: '#14b8a6', accent2: '#5eead4', fg: '#06201d' },
     green: { accent: '#22c55e', accent2: '#6ee79a', fg: '#04200f' },
-    pink: { accent: '#ec4899', accent2: '#f59cc7', fg: '#ffffff' },
+    pink: { accent: '#ec4899', accent2: '#f59cc7', fg: '#10131a' },
     orange: { accent: '#f97316', accent2: '#fdba74', fg: '#231004' },
     graphite: { accent: '#8a93a6', accent2: '#b8bfcd', fg: '#10131a' }
   },
