@@ -4,6 +4,7 @@ import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/backgro
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
+import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -667,7 +668,8 @@ const defs: OpDef[] = [
       return { ...fx(0, 0, 1, 'Changes a track volume'), facts: [`Music volume: ${db1(before)} -> ${db1(after)}`] }
     }
   },
-  ...backgroundDefs()
+  ...backgroundDefs(),
+  ...keyframeDefs()
 ]
 
 /** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
@@ -834,6 +836,131 @@ function backgroundDefs(): OpDef[] {
         const done = splitLayers(list.length ? list : [colorLayer(base)], (a.index as number | undefined) ?? 0, areas, base)
         save(d, a.scope, done.list)
         return { ...fx(Math.max(0, done.list.length - list.length), 0, 1, 'Splits the background into areas'), facts: [`Background areas: ${areas.length}`] }
+      }
+    }
+  ]
+}
+
+/** Keyframes (K1): see `keyframes.ts`. One batch is one undo step, so a drag of a key is one `keyframe.move`. */
+function keyframeDefs(): OpDef[] {
+  const KIND = { t: 'str', oneOf: ['clip', 'panel', 'layer', 'text', 'music'] } as const
+  const TARGET = { kind: KIND, scene: { t: 'str', max: 120, optional: true }, panel: { t: 'str', max: 120, optional: true }, id: { t: 'str', max: 120, optional: true } } as const
+  const PROP = { t: 'str', oneOf: KF_PROP_NAMES } as const
+  const T = { t: 'num', min: 0, max: MAX_KEY_TIME } as const
+  const VALUE = { t: 'num', min: -100_000, max: 100_000 } as const
+  const EASING = {
+    easing: { t: 'str', oneOf: EASING_KINDS, optional: true },
+    x1: { t: 'num', min: 0, max: 1, optional: true },
+    y1: { t: 'num', min: -2, max: 3, optional: true },
+    x2: { t: 'num', min: 0, max: 1, optional: true },
+    y2: { t: 'num', min: -2, max: 3, optional: true }
+  } as const
+  const target = (a: Args): KfTarget => ({ kind: a.kind as KfKind, scene: a.scene as string | undefined, panel: a.panel as string | undefined, id: a.id as string | undefined })
+  const found = (p: Project | Draft<Project>, a: Args) => findKfHolder(arr(p), target(a))
+  const easingOf = (a: Args): Easing => cleanEasing(a.easing === undefined ? { k: 'linear' } : { k: a.easing, b: [a.x1, a.y1, a.x2, a.y2] })
+  const base = (p: Project, a: Args): string | null => {
+    const kind = a.kind as KfKind
+    const needsPlace = kind === 'clip' || kind === 'panel'
+    if (needsPlace && (!a.scene || !a.panel)) return 'Give the scene and panel.'
+    if (kind === 'clip' && !a.id) return 'Give the clip id.'
+    if (!needsPlace && !a.id) return 'Give the id of the item.'
+    const f = found(p, a)
+    if (!f) return 'That item is not there.'
+    if (f.locked) return 'That item is locked.'
+    if (f.fixed) return 'That scene is kept fixed by the app.'
+    if (!KF_ALLOWED[kind].includes(a.prop as KfProp)) return `A ${kind} has no animatable "${a.prop}".`
+    if (a.easing === 'bezier' && [a.x1, a.y1, a.x2, a.y2].some((n) => n === undefined)) return 'A bezier easing needs x1, y1, x2 and y2.'
+    return null
+  }
+  const keysOf = (d: Draft<Project>, a: Args): Keyframe[] => (found(d, a)!.holder.kf?.[a.prop as KfProp] ?? []) as Keyframe[]
+  const store = (d: Draft<Project>, a: Args, keys: Keyframe[]): void => {
+    const h = found(d, a)!.holder
+    const map: KeyframeMap = { ...(h.kf ?? {}) }
+    if (keys.length) map[a.prop as KfProp] = keys
+    else delete map[a.prop as KfProp]
+    if (Object.keys(map).length) h.kf = map as never
+    else delete h.kf
+  }
+  const noKey = 'There is no keyframe at that time.'
+  return [
+    {
+      name: 'keyframe.add',
+      destructive: false,
+      description: 'Add a keyframe: the property (x, y, scale, rotation, opacity, cropX/Y/W/H, volume, fx) of a clip, panel, overlay (layer), text or music piece has `value` at `t` seconds from the item\'s start. `easing` (linear, in, out, inOut, hold, bezier + x1,y1,x2,y2) shapes the move to the next keyframe.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, value: VALUE, ...EASING },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        const keys = found(p, a)!.holder.kf?.[a.prop as KfProp] ?? []
+        if (keyIndex(keys, a.t as number) !== -1) return 'There is already a keyframe at that time: use keyframe.set.'
+        return keys.length >= MAX_KEYS ? 'Too many keyframes on this property.' : null
+      },
+      apply: (d, a) => {
+        const prop = a.prop as KfProp
+        store(d, a, cleanKeys(prop, [...keysOf(d, a), { t: a.t, v: a.value, e: easingOf(a) }]))
+        return fx(1, 0, 0, 'Adds 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.set',
+      destructive: false,
+      description: 'Change the value and/or easing of the keyframe at `t` of a property.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, value: { ...VALUE, optional: true }, ...EASING },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        if (a.value === undefined && a.easing === undefined) return 'Give a value or an easing.'
+        return keyIndex(found(p, a)!.holder.kf?.[a.prop as KfProp], a.t as number) === -1 ? noKey : null
+      },
+      apply: (d, a) => {
+        const keys = keysOf(d, a).map((k) => ({ ...k }))
+        const k = keys[keyIndex(keys, a.t as number)]
+        if (a.value !== undefined) k.v = a.value as number
+        if (a.easing !== undefined) k.e = easingOf(a)
+        store(d, a, cleanKeys(a.prop as KfProp, keys))
+        return fx(0, 0, 1, 'Changes 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.remove',
+      destructive: false,
+      description: 'Remove the keyframe at `t` of a property (the last one removed makes the property fixed again).',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T },
+      risk: () => 'safe',
+      check: (p, a) => base(p, a) ?? (keyIndex(found(p, a)!.holder.kf?.[a.prop as KfProp], a.t as number) === -1 ? noKey : null),
+      apply: (d, a) => {
+        const keys = keysOf(d, a)
+        store(d, a, keys.filter((_, i) => i !== keyIndex(keys, a.t as number)).map((k) => ({ ...k })))
+        return fx(0, 1, 0, 'Removes 1 keyframe')
+      }
+    },
+    {
+      name: 'keyframe.move',
+      destructive: false,
+      description: 'Move the keyframe at `t` to the time `to` (seconds from the item\'s start), optionally giving it a new `value`.',
+      target: 'project',
+      params: { ...TARGET, prop: PROP, t: T, to: T, value: { ...VALUE, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        const keys = found(p, a)!.holder.kf?.[a.prop as KfProp]
+        const i = keyIndex(keys, a.t as number)
+        if (i === -1) return noKey
+        return keyIndex(keys, a.to as number) !== -1 && i !== keyIndex(keys, a.to as number) ? 'There is already a keyframe at that time.' : null
+      },
+      apply: (d, a) => {
+        const keys = keysOf(d, a).map((k) => ({ ...k }))
+        const k = keys[keyIndex(keys, a.t as number)]
+        k.t = a.to as number
+        if (a.value !== undefined) k.v = a.value as number
+        store(d, a, cleanKeys(a.prop as KfProp, keys))
+        return fx(0, 0, 1, 'Moves 1 keyframe')
       }
     }
   ]

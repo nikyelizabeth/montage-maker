@@ -21,6 +21,7 @@ import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
+import { normalizeKeyframes } from './keyframes'
 
 export const PROJECT_VERSION = 4
 
@@ -103,7 +104,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   else if (raw.version === 3 && validArrangement(stored)) arrangement = upgradeEffects(stored, render)
   else arrangement = generateArrangement(base)
   const fixed = normalizeBackgrounds(render, arrangement)
-  arrangement = normalizePanelBgs(normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement))))
+  arrangement = normalizeKeyframes(normalizePanelBgs(normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement)))))
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires

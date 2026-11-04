@@ -2,6 +2,7 @@ import { cleanTitle } from '../titles'
 import type { Eq, FilterName, Flip, MediaItem, Transition } from '../types'
 import { cleanEq } from './eq'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
+import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 
 /**
@@ -154,7 +155,8 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
 const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
   ...c,
   ...(c.crop ? { crop: { ...c.crop } } : {}),
-  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {})
+  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {}),
+  ...(c.kf ? { kf: cloneKeyframes(c.kf) } : {})
 })
 
 /** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
@@ -226,6 +228,13 @@ export function trimClipStart(c: ClipInstance, delta: number, fps: number, item:
   if (moving(item)) setIn(c, (c.in ?? 0) + dt, item)
   c.duration = Math.round((c.duration - dt) * fps) / fps
   c.hold = Math.min(c.hold, Math.max(0, c.duration - 1 / fps))
+  if (c.kf && dt) setKf(c, shiftKeyframes(c.kf, dt))
+}
+
+/** Sets or removes a clip's keyframes (keeps the field absent when empty). */
+function setKf(c: ClipInstance, kf: ReturnType<typeof shiftKeyframes>): void {
+  if (kf) c.kf = kf
+  else delete c.kf
 }
 
 /**
@@ -256,6 +265,7 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
     c.hold = Math.max(0, at - play)
   }
   c.duration = at
+  if (c.kf) setKf(second, shiftKeyframes(c.kf, at))
   l.panel.clips.splice(l.index + 1, 0, second)
   return { scene: l.scene.id, panel: l.panel.id, clip: second.id }
 }

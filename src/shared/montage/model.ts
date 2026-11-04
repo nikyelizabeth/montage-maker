@@ -2,6 +2,7 @@ import type { AudioTrack, Eq, FilterName, Flip, Layout, MediaItem, PanelConfig, 
 import type { EffectScopes, EffectState, FilterStep } from './effects'
 import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
+import type { KeyframeMap } from './keyframes'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -74,6 +75,8 @@ export interface ClipInstance {
   gain?: number
   /** EQ of this clip's sound (before its panel's EQ). */
   eq?: Eq | null
+  /** Keyframes (times from the clip's start; see `keyframes.ts`). Older builds ignore them. */
+  kf?: KeyframeMap
 }
 
 /**
@@ -95,6 +98,8 @@ export interface MusicClip {
   crossfade?: number
   /** EQ of this piece (before its track's EQ). */
   eq?: Eq | null
+  /** Keyframes (volume only; times from the piece's start). */
+  kf?: KeyframeMap
 }
 
 export interface ScenePanel {
@@ -128,6 +133,8 @@ export interface ScenePanel {
   shadow?: { dx: number; dy: number; blur: number; color: string; a?: number }
   /** What shows behind this panel's picture in this scene (G4, see `panelBackground.ts`): a colour or a file of `layerMedia`; unset: the montage background. */
   bg?: { color?: string; media?: string; a?: number }
+  /** Keyframes (times from the start of the scene; see `keyframes.ts`). Older builds ignore them. */
+  kf?: KeyframeMap
 }
 
 export interface Scene {
@@ -280,6 +287,8 @@ export interface TextScript {
   style: TextStyle
   locked?: boolean
   hidden?: boolean
+  /** Keyframes (times from the text's start; see `keyframes.ts`). */
+  kf?: KeyframeMap
   /**
    * When it appears, for texts on the whole montage (not tied to a `scene`). Unset: once, at
    * `start`, for `span` (as before). Appearances are worked out from the rule, never stored.
@@ -449,6 +458,8 @@ export interface Layer {
   sound?: boolean
   /** Sound level in dB. */
   gain?: number
+  /** Keyframes (times from the overlay's start; see `keyframes.ts`). */
+  kf?: KeyframeMap
 }
 
 /** The inputs generation reads. */
