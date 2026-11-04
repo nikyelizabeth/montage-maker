@@ -23,6 +23,12 @@ No visible change. Added `shared/theme.ts` (`THEME`, `THEME_CSS_VAR`, `WINDOW_BA
 - **Smaller menu model than section 4.** `MENU_MODEL` lists only commands whose handler exists at App level today (File, Edit, View, AI, Tools, Security, Window, Help). Trim, Timeline, Clip, Playback and Media menus are empty and therefore not in the model; their items are "omitted: reason" in `2026-11-03-ui-command-map.md` and arrive with H6/H7. Component-local keys (preview, timeline) are registered with `local: true` (help/search only, no global binding, excluded from the accelerator-collision test).
 - `commandState` needs are a closed list (`NeedKey`); `checked` is supplied by the caller in `CommandContext.checked`, not derived here. The store (`store/commands.ts`) refuses unknown ids; binding happens in H2b.
 
+## H3a (task 8)
+- **Flyouts replace inline groups** in both `Menu` (was: non-clickable group header with indented children) and `ContextMenu` (was: click-to-expand inline). Hover or Right opens a flyout; a flyout with only disabled rows (empty Open recent) keeps focus on the parent row.
+- **`Menu` and `ContextMenu` keep their props**, so the ~10 other callers are untouched; `ContextMenu` closes on blur of the window as well as outside click/Escape. `placePopover` gained an optional `align: 'right'`; `placeFlyout` is new (right, flips left, clamps).
+- **`menuNav` includes the `inBar` rules** (Left/Right at depth 0 give `sibling`) but `Popup.onSibling` is only wired by H3b's `MenuBar`.
+- Hover focuses a row only on a real pointer move (a menu that scrolls under a resting pointer must not steal keyboard focus).
+
 ## H2c (task 7)
 - **Dispatch is pure** (`shared/shortcuts.ts`): table built from `COMMANDS` (non-`local`, minus `NOT_DISPATCHED` = `file.rename`, whose F2 stays in TopBar because only it knows if renaming is allowed). Behaviour kept: text fields skip `edit.*` only; everything needs `unlockedRef`. Small tightening: undo/redo no longer fire while the workspace is locked/gated.
 - **Pop-out subset not wired.** `POPOUT_SHORTCUTS` (undo, redo, lock) is defined and tested, but pop-outs have no key handling and forwarding needs new validated `cmd` intents in `shared/uiSync.ts`; left for a task that touches pop-out chrome (H4a).

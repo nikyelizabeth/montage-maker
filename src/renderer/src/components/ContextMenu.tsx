@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MenuItem } from './Menu'
+import { Popup } from './Popup'
 import { placePopover } from '../../../shared/popover'
 
 /** Keeps a popup at (x, y) inside the window. */
@@ -40,84 +41,9 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
 
 /** A right-click menu at a point (window coordinates). */
 export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }): React.JSX.Element {
-  const { ref, style } = usePlaced(x, y)
-  useDismiss(ref, onClose)
-  useEffect(() => {
-    if (style.visibility !== 'hidden') ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus()
-  }, [ref, style.visibility])
-  const move = (dir: 1 | -1): void => {
-    const els = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])]
-    const i = els.indexOf(document.activeElement as HTMLButtonElement)
-    els[(i + dir + els.length) % els.length]?.focus()
-  }
-  return (
-    <div
-      ref={ref}
-      role="menu"
-      className="menu context-menu"
-      style={style}
-      onContextMenu={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowDown') move(1)
-        else if (e.key === 'ArrowUp') move(-1)
-        else return
-        e.preventDefault()
-      }}
-    >
-      <MenuRows items={items} onClose={onClose} depth={0} />
-    </div>
-  )
-}
-
-/** The rows of a menu; an item with `items` is a group that opens inline (indented) when chosen, closed at first. */
-function MenuRows({ items, onClose, depth }: { items: MenuItem[]; onClose: () => void; depth: number }): React.JSX.Element {
-  const [open, setOpen] = useState<number | null>(null)
-  return (
-    <>
-      {items.map((it, i) =>
-        it.separator ? (
-          <div key={i} className="menu-sep" role="separator" />
-        ) : it.items ? (
-          <div key={i} role="none">
-            <button
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={open === i}
-              disabled={it.disabled}
-              title={it.title}
-              style={depth ? { paddingLeft: 12 + depth * 14 } : undefined}
-              onClick={() => setOpen(open === i ? null : i)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowRight' && open !== i) setOpen(i)
-                else if (e.key === 'ArrowLeft' && open === i) setOpen(null)
-                else return
-                e.preventDefault()
-              }}
-            >
-              <span className="menu-label">{it.label}</span>
-              <span className="menu-shortcut">{open === i ? '▾' : '▸'}</span>
-            </button>
-            {open === i && <MenuRows items={it.items} onClose={onClose} depth={depth + 1} />}
-          </div>
-        ) : (
-          <button
-            key={i}
-            role="menuitem"
-            disabled={it.disabled}
-            title={it.title}
-            style={depth ? { paddingLeft: 12 + depth * 14 } : undefined}
-            onClick={() => {
-              onClose()
-              it.onSelect?.()
-            }}
-          >
-            <span className="menu-label">{it.label}</span>
-            {it.shortcut && <span className="menu-shortcut">{it.shortcut}</span>}
-          </button>
-        )
-      )}
-    </>
-  )
+  const anchor = useMemo(() => ({ left: x, top: y, width: 0, height: 0 }), [x, y])
+  const close = useCallback(() => onClose(), [onClose])
+  return <Popup anchor={anchor} items={items} className="context-menu" onClose={close} />
 }
 
 interface PromptProps {

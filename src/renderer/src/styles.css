@@ -2129,9 +2129,19 @@ input.narrow {
   border-radius: 8px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
-.menu button:disabled:first-child {
+.menu > .menu-row:first-child > button:disabled {
   opacity: 1;
   font-weight: 600;
+}
+.menu-check {
+  flex: none;
+  width: 14px;
+  margin-right: -16px;
+  text-align: center;
+  font-size: 11px;
+}
+.menu-row > button {
+  align-items: center;
 }
 .info-tip {
   width: 18px;

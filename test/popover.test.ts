@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placePopover } from '../src/shared/popover'
+import { placeFlyout, placePopover } from '../src/shared/popover'
 import { clipJumpTime } from '../src/shared/timelineLayout'
 
 const vp = { width: 1000, height: 600 }
@@ -51,6 +51,33 @@ test('placePopover: tiny window never gives negative or NaN', () => {
 test('placePopover: context-menu point anchor', () => {
   const p = placePopover({ left: 990, top: 590, width: 0, height: 0 }, pop, vp)
   inside(p)
+})
+
+test('placePopover: right alignment ends at the anchor right edge and stays inside', () => {
+  const p = placePopover({ left: 800, top: 10, width: 60, height: 20 }, pop, vp, 'right')
+  assert.equal(p.left, 860 - 200)
+  assert.equal(placePopover({ left: 20, top: 10, width: 60, height: 20 }, pop, vp, 'right').left, 4)
+})
+
+test('placeFlyout: right of the row, flips left at the edge, clamps vertically', () => {
+  const row = { left: 100, top: 200, width: 200, height: 24 }
+  const r = placeFlyout(row, pop, vp)
+  assert.equal(r.side, 'right')
+  assert.equal(r.left, 300)
+  assert.equal(r.top, 196)
+  const edge = placeFlyout({ left: 780, top: 200, width: 200, height: 24 }, pop, vp)
+  assert.equal(edge.side, 'left')
+  assert.equal(edge.left, 580)
+  const low = placeFlyout({ left: 100, top: 590, width: 200, height: 24 }, pop, vp)
+  assert.ok(low.top + 120 <= vp.height - 4)
+  const tall = placeFlyout(row, { width: 200, height: 900 }, vp)
+  assert.equal(tall.maxHeight, 592)
+  assert.equal(tall.top, 4)
+})
+
+test('placeFlyout: narrow window stays inside and finite', () => {
+  const p = placeFlyout({ left: 10, top: 10, width: 90, height: 20 }, pop, { width: 150, height: 60 })
+  for (const v of [p.left, p.top, p.maxHeight]) assert.ok(Number.isFinite(v) && v >= 0)
 })
 
 test('clipJumpTime: clip start on the frame grid, clamped to the playable range', () => {
