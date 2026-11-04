@@ -67,6 +67,7 @@ Product decisions for D5, D7, D10, D11, D12: [spec/2026-11-01-phase-d-decisions.
 - [x] F3 Browser right-click menu (links and media, uses the D7 jobs) and bookmarks bar (`showOnBar`, drag to reorder, overflow, set home page, bookmark link/page to bar or list); `test/browserMenu.test.ts`; see HANDOFF F3
 - [x] F5 Background layers: F5a core (stack of layers with opacity/blend/enabled, export and preview, `background.*` ops) and F5b Timeline group "Backgrounds (N)" with a row per layer (eye, lock, name, opacity, blend, reorder, delete), Properties > Background layer list; `test/bgLayers*.test.ts`, `test/bgBand.test.ts`; see HANDOFF F5b
 - [x] F7 Still (1-frame) GIFs work like images (kind decided by frame count at scan; zero/missing duration guards); `test/stillGif.test.ts`; see HANDOFF F7
+- [x] U1 Updates (requirements `docs/spec/2026-11-03-updates-safe-saving-requirements.md` §1, 2, 3, 9): 30-minute checks with shared next-check time and backoff, stable-only filter, update notice (`UpdateNotice.tsx`), Preferences → Updates (`UpdateSettingsSection.tsx`); `test/updates.test.ts`. §4-8, 10-12 follow in later U tasks.
 
 - 1.3.0 released 2026-11-02 (D1, D2, extras, updater); tag `v1.3.0`, branch `stable/1.3`.
 

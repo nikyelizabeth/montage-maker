@@ -1,8 +1,14 @@
 import {
-  autoCheckDefault,
   checkDue,
+  cleanPrefs,
   installBlockers,
+  isSnoozed,
+  nextDelayMs,
   RELEASES_URL,
+  resolveSettings,
+  retryAfterMs,
+  SNOOZE_MS,
+  type UpdateSettings,
   statusFromDownloadError,
   statusFromError,
   statusFromResult,
@@ -66,7 +72,10 @@ export interface UpdateChecker {
   /** Reads the saved preference and last check (call after unlocking). */
   load(): Promise<UpdatesView>
   check(): Promise<UpdatesView>
-  setAuto(on: boolean): Promise<UpdatesView>
+  /** Changes Preferences → Updates values (unknown or invalid ones are ignored). */
+  setSettings(patch: Partial<UpdateSettings>): Promise<UpdatesView>
+  /** "Remind me later": hides the notice for the offered version for 24 hours. */
+  snooze(): Promise<UpdatesView>
   /** Runs an automatic check when the preference is on and one is due; never throws. */
   autoTick(): Promise<void>
   /** Downloads the available update (progress is reported through `onChange`). */
@@ -77,8 +86,8 @@ export interface UpdateChecker {
    * With other profile processes alive nothing is closed until `confirmOthers` is true.
    */
   install(unsavedWork: boolean, confirmOthers?: boolean): Promise<InstallResult>
-  /** For this run only: install the downloaded update when the app is closed normally. */
-  setInstallOnQuit(on: boolean): UpdatesView
+  /** Saved setting: install a downloaded update when the app is closed normally. */
+  setInstallOnQuit(on: boolean): Promise<UpdatesView>
   /** Keeps `autoInstallOnAppQuit` off while other processes are alive (call when the count changes and before quitting). */
   syncQuitInstall(othersLive: boolean): void
 }
@@ -88,26 +97,33 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   const channel = updateChannel(d.build)
   let prefs: UpdatePrefs = {}
   let status: UpdateStatus = { state: 'idle' }
+  // One check at a time for every caller (timer, menu, Preferences, other windows): they all share this promise.
   let running: Promise<UpdatesView> | null = null
-  let lastAttempt: number | undefined
+  let failures = 0
   let offered: AvailableUpdate | null = null
   let downloading: { token: CancelLike; promise: Promise<UpdatesView>; cancelled: boolean } | null = null
-  let installOnQuit = false
   let othersLive = false
   let hooked = false
 
-  const view = (): UpdatesView => ({
-    version: d.version,
-    build: d.build,
-    channel,
-    packaged: d.packaged,
-    signed: false,
-    auto: prefs.auto ?? autoCheckDefault(d.build),
-    installOnQuit,
-    lastCheck: prefs.lastCheck ?? null,
-    status,
-    releasesUrl: RELEASES_URL
-  })
+  const settings = (): UpdateSettings => resolveSettings(d.build, prefs)
+  const view = (): UpdatesView => {
+    const s = settings()
+    const shown = status.state === 'available' ? status.version : null
+    return {
+      version: d.version,
+      build: d.build,
+      channel,
+      packaged: d.packaged,
+      signed: false,
+      settings: s,
+      stableOnly: d.build === 'stable',
+      snoozed: shown !== null && isSnoozed(prefs, shown, d.now()),
+      lastCheck: prefs.lastCheck ?? null,
+      nextCheck: s.auto ? prefs.nextCheckAt ?? null : null,
+      status,
+      releasesUrl: RELEASES_URL
+    }
+  }
   const changed = (): UpdatesView => {
     const v = view()
     d.onChange(v)
@@ -134,21 +150,25 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   }
 
   const runCheck = async (): Promise<UpdatesView> => {
-    lastAttempt = d.now()
     status = { state: 'checking' }
     changed()
     let answered = false
+    let retryAfter = 0
     try {
       const result = await d.updater().checkForUpdates()
-      status = statusFromResult(channel, result)
+      status = statusFromResult(channel, result, d.version)
       offered = status.state === 'available' ? status : null
       answered = result !== null
     } catch (err) {
       status = statusFromError(err)
+      retryAfter = retryAfterMs(err, d.now())
       // "No releases yet" is still an answer from the release source.
       answered = status.state === 'unable' && status.reason === 'noReleases'
     }
-    if (answered) await persist({ lastCheck: d.now() })
+    failures = answered ? 0 : failures + 1
+    // Whatever happened, the next automatic check waits: the interval, or longer (backoff) while checks keep failing.
+    const next = d.now() + nextDelayMs(settings().intervalMin, failures, retryAfter)
+    await persist(answered ? { lastCheck: d.now(), nextCheckAt: next } : { nextCheckAt: next })
     return changed()
   }
 
@@ -184,7 +204,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     try {
       await u.downloadUpdate(job.token)
       status = { state: 'downloaded', version: target.version }
-      u.autoInstallOnAppQuit = installOnQuit && !othersLive
+      u.autoInstallOnAppQuit = settings().installOnClose && !othersLive
     } catch (err) {
       if (job.cancelled) {
         status = { state: 'available', ...target }
@@ -217,14 +237,14 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       }
       return view()
     },
-    setInstallOnQuit(on) {
-      installOnQuit = on
+    async setInstallOnQuit(on) {
+      await persist({ installOnClose: on })
       if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = on && !othersLive
       return changed()
     },
     syncQuitInstall(live) {
       othersLive = live
-      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = installOnQuit && !live
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = settings().installOnClose && !live
     },
     async install(unsavedWork, confirmOthers = false) {
       if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }
@@ -243,8 +263,18 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       d.updater().quitAndInstall(false, true)
       return { ok: true, blockers: [], view: view() } satisfies InstallResult
     },
-    async setAuto(on) {
-      await persist({ auto: on })
+    async setSettings(patch) {
+      const clean = cleanPrefs(patch)
+      // Only the Preferences → Updates values can be changed this way, not the check bookkeeping.
+      const { lastCheck: _l, nextCheckAt: _n, snoozeUntil: _s, snoozeVersion: _v, ...values } = clean
+      await persist(values)
+      // A shorter or longer interval applies from the last check, not from the next restart.
+      if (values.intervalMin !== undefined && prefs.lastCheck) await persist({ nextCheckAt: prefs.lastCheck + values.intervalMin * 60_000 })
+      return changed()
+    },
+    async snooze() {
+      if (status.state !== 'available') return view()
+      await persist({ snoozeUntil: d.now() + SNOOZE_MS, snoozeVersion: status.version })
       return changed()
     },
     async autoTick() {
@@ -252,8 +282,10 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
         const saved = await d.loadPrefs().catch(() => null)
         if (!saved) return
         prefs = saved
-        if (!view().auto || running || !checkDue(lastAttempt, d.now())) return
-        await check()
+        if (!settings().auto || running || !checkDue(prefs.nextCheckAt, d.now())) return
+        const after = await check()
+        // Optional background download (off by default); a download already running or finished is left alone.
+        if (after.status.state === 'available' && settings().autoDownload) void this.download()
       } catch {
         // Automatic checks fail quietly; the state shows in About / Updates.
       }

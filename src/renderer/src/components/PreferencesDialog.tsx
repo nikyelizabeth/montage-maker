@@ -1,4 +1,5 @@
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
+import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
@@ -76,6 +77,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             Clear list ({ui.recent.length})
           </button>
         </div>
+        <UpdateSettingsSection />
         <h3>Background work</h3>
         <p className="hint">
           What happens while exports, conversions, splits and downloads run and you are not looking. Hiding the app does not lock it. Jobs that use protected files or projects always pause when the app locks; they continue after you unlock.

@@ -27,7 +27,15 @@ export const updateChannel = (build: BuildChannel): UpdateChannel => (build === 
  */
 export const autoCheckDefault = (build: BuildChannel): boolean => build === 'stable'
 
-export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+/** Requirements 2026-11-03 §1: check shortly after start-up and every 30 minutes by default. */
+export const DEFAULT_INTERVAL_MIN = 30
+export const CHECK_INTERVAL_MS = DEFAULT_INTERVAL_MIN * 60 * 1000
+/** Interval choices offered in Preferences → Updates (minutes). */
+export const INTERVAL_CHOICES = [15, 30, 60, 180, 360, 1440] as const
+/** After repeated failures the wait doubles up to this cap (6 hours). */
+export const BACKOFF_CAP_MS = 6 * 60 * 60 * 1000
+/** "Remind me later" hides the notice for this long (or until a newer version is published). */
+export const SNOOZE_MS = 24 * 60 * 60 * 1000
 
 export type UnableReason = 'offline' | 'rateLimit' | 'noReleases' | 'malformed' | 'notInstalled' | 'downloadFailed' | 'checksum' | 'error'
 
@@ -90,32 +98,146 @@ export interface UpdatesView {
   packaged: boolean
   /** Builds are not code-signed yet (decisions D12: signing before commercial release). */
   signed: false
-  auto: boolean
-  /** Chosen for this run only: a downloaded update installs when the app is next closed normally. */
-  installOnQuit: boolean
+  /** The effective Preferences → Updates values (defaults filled in). */
+  settings: UpdateSettings
+  /** Stable builds only ever offer published stable releases; shown as a locked "on" line. */
+  stableOnly: boolean
+  /** The notice for the offered version was postponed with "Remind me later". */
+  snoozed: boolean
   /** When a check last got an answer from the release source (ms since epoch). */
   lastCheck: number | null
+  /** When the next automatic check is due (after backoff, if checks are failing); null when automatic checks are off. */
+  nextCheck: number | null
   status: UpdateStatus
   releasesUrl: string
 }
 
-/** Saved between runs (the `updates` app file): no Library contents, keys or project data. */
-export interface UpdatePrefs {
-  auto?: boolean
-  lastCheck?: number
+/** Preferences → Updates (requirements §9). */
+export interface UpdateSettings {
+  /** Automatically check for updates (default on for Stable builds). */
+  auto: boolean
+  /** Minutes between automatic checks. */
+  intervalMin: number
+  /** Download an available update in the background without asking (default off). */
+  autoDownload: boolean
+  /** Save the open project before installing (default off; used by the save-before-update step). */
+  autoSave: boolean
+  /** Install a downloaded update when the app is closed normally (default off). */
+  installOnClose: boolean
+  /** Show the in-app update notice (default on). */
+  notify: boolean
+  /** Show What's New after updating (default on). */
+  whatsNew: boolean
 }
 
+export const defaultSettings = (build: BuildChannel): UpdateSettings => ({
+  auto: autoCheckDefault(build),
+  intervalMin: DEFAULT_INTERVAL_MIN,
+  autoDownload: false,
+  autoSave: false,
+  installOnClose: false,
+  notify: true,
+  whatsNew: true
+})
+
+/** Saved between runs (the `updates` app file): no Library contents, keys or project data. */
+export interface UpdatePrefs extends Partial<UpdateSettings> {
+  lastCheck?: number
+  /** The next automatic check is not due before this (shared by every profile, so they do not each check). */
+  nextCheckAt?: number
+  /** "Remind me later": the notice for `snoozeVersion` stays hidden until this time. */
+  snoozeUntil?: number
+  snoozeVersion?: string
+}
+
+const BOOLEAN_KEYS = ['auto', 'autoDownload', 'autoSave', 'installOnClose', 'notify', 'whatsNew'] as const
+
+/** Old files (`auto`, `lastCheck` only) stay valid: missing values take their defaults. */
 export function cleanPrefs(raw: unknown): UpdatePrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const out: UpdatePrefs = {}
-  if (typeof r.auto === 'boolean') out.auto = r.auto
-  if (typeof r.lastCheck === 'number' && Number.isFinite(r.lastCheck) && r.lastCheck > 0) out.lastCheck = r.lastCheck
+  for (const k of BOOLEAN_KEYS) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
+  if ((INTERVAL_CHOICES as readonly number[]).includes(r.intervalMin as number)) out.intervalMin = r.intervalMin as number
+  const time = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+  if (time(r.lastCheck)) out.lastCheck = r.lastCheck
+  if (time(r.nextCheckAt)) out.nextCheckAt = r.nextCheckAt
+  if (time(r.snoozeUntil) && typeof r.snoozeVersion === 'string' && r.snoozeVersion.length <= 64) {
+    out.snoozeUntil = r.snoozeUntil
+    out.snoozeVersion = r.snoozeVersion
+  }
   return out
 }
 
-/** An automatic check is due at start-up (no attempt yet this run) and then once a day. */
-export function checkDue(lastAttempt: number | undefined, now: number): boolean {
-  return lastAttempt === undefined || now - lastAttempt >= CHECK_INTERVAL_MS || now < lastAttempt
+export function resolveSettings(build: BuildChannel, prefs: UpdatePrefs): UpdateSettings {
+  const d = defaultSettings(build)
+  return {
+    auto: prefs.auto ?? d.auto,
+    intervalMin: prefs.intervalMin ?? d.intervalMin,
+    autoDownload: prefs.autoDownload ?? d.autoDownload,
+    autoSave: prefs.autoSave ?? d.autoSave,
+    installOnClose: prefs.installOnClose ?? d.installOnClose,
+    notify: prefs.notify ?? d.notify,
+    whatsNew: prefs.whatsNew ?? d.whatsNew
+  }
+}
+
+/**
+ * How long to wait before the next automatic check. After a success: the chosen interval. After failures the wait
+ * doubles each time up to 6 hours, and never ends before a rate limit's own reset time (`retryAfterMs`) when known.
+ */
+export function nextDelayMs(intervalMin: number, failures: number, retryAfterMs = 0): number {
+  const base = intervalMin * 60_000
+  const backoff = failures > 0 ? Math.min(BACKOFF_CAP_MS, base * 2 ** Math.min(failures, 16)) : base
+  return Math.min(BACKOFF_CAP_MS, Math.max(backoff, retryAfterMs))
+}
+
+/** When a rate-limited or throttled answer says to try again (Retry-After seconds or a rate-limit reset time); 0 if unknown. */
+export function retryAfterMs(err: unknown, now: number): number {
+  const h = (err && typeof err === 'object' ? (err as { headers?: unknown }).headers : null) as Record<string, unknown> | null
+  if (!h || typeof h !== 'object') return 0
+  const get = (k: string): number => {
+    const v = h[k] ?? h[k.toLowerCase()]
+    const n = Number(Array.isArray(v) ? v[0] : v)
+    return Number.isFinite(n) && n >= 0 ? n : NaN
+  }
+  const retry = get('retry-after')
+  if (!Number.isNaN(retry)) return retry * 1000
+  const reset = get('x-ratelimit-reset')
+  if (!Number.isNaN(reset) && String(h['x-ratelimit-remaining'] ?? '1') === '0') return Math.max(0, reset * 1000 - now)
+  return 0
+}
+
+/** An automatic check is due when the saved "not before" time has passed (or was never set, or the clock moved far back). */
+export function checkDue(nextCheckAt: number | undefined, now: number): boolean {
+  return nextCheckAt === undefined || now >= nextCheckAt || nextCheckAt - now > BACKOFF_CAP_MS
+}
+
+/** The notice for `version` is hidden while a "Remind me later" for that exact version is running. */
+export function isSnoozed(prefs: UpdatePrefs, version: string, now: number): boolean {
+  return prefs.snoozeVersion === version && typeof prefs.snoozeUntil === 'number' && now < prefs.snoozeUntil && prefs.snoozeUntil - now <= SNOOZE_MS
+}
+
+/** A short summary of release notes for the notice: the first few lines, cut at a word. */
+export function notesSummary(notes: string, maxLines = 5, maxChars = 280): string {
+  const lines = notes.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, maxLines)
+  const text = lines.join('\n')
+  if (text.length <= maxChars && lines.length === notes.split('\n').filter((l) => l.trim()).length) return text
+  const cut = text.slice(0, maxChars)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), 40))}…`
+}
+
+const VERSION_PARTS = /^v?(\d+)\.(\d+)\.(\d+)/
+
+/** Compares two release versions numerically (major.minor.patch); a prerelease sorts before its release. NaN if either is not a version. */
+export function compareVersions(a: string, b: string): number {
+  const pa = VERSION_PARTS.exec(a.trim())
+  const pb = VERSION_PARTS.exec(b.trim())
+  if (!pa || !pb) return NaN
+  for (let i = 1; i <= 3; i++) if (pa[i] !== pb[i]) return Number(pa[i]) - Number(pb[i])
+  const ta = prereleaseTag(a)
+  const tb = prereleaseTag(b)
+  if (ta === tb) return 0
+  return ta === null ? 1 : tb === null ? -1 : 0
 }
 
 const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/
@@ -164,19 +286,45 @@ export function notesText(notes: unknown): string {
 /** The parts of electron-updater's `UpdateCheckResult` used here. */
 export interface CheckResultLike {
   isUpdateAvailable?: boolean
-  updateInfo?: { version?: unknown; releaseName?: unknown; releaseNotes?: unknown; releaseDate?: unknown }
+  updateInfo?: {
+    version?: unknown
+    releaseName?: unknown
+    releaseNotes?: unknown
+    releaseDate?: unknown
+    /** Release flags, when the feed carries them (GitHub's own prerelease / draft flags). */
+    prerelease?: unknown
+    draft?: unknown
+  }
+}
+
+/** Words in a release's name that mark it as unstable, whatever channel file it was published on. */
+const UNSTABLE_NAME = /\b(alpha|beta|preview|pre-?release|rc\d*|release[- ]candidate|nightly|canary|draft|dev(?:elopment)?)\b/i
+
+/**
+ * Whether a published release may be offered to Stable users: a plain `major.minor.patch` version (no prerelease
+ * part), not flagged prerelease or draft, and not named like an unstable build. Filtered by content, not channel name.
+ */
+export function isStableRelease(info: NonNullable<CheckResultLike['updateInfo']>): boolean {
+  if (typeof info.version !== 'string' || prereleaseTag(info.version) !== null) return false
+  if (info.prerelease === true || info.draft === true) return false
+  if (typeof info.releaseName === 'string' && UNSTABLE_NAME.test(info.releaseName)) return false
+  return true
 }
 
 /**
  * Maps a check's result. The comparison itself is the updater's (semver, downgrades off): it says whether the
  * published version is newer. A version from another channel, or one that isn't a valid version, isn't offered.
  */
-export function statusFromResult(channel: UpdateChannel, result: CheckResultLike | null): UpdateStatus {
+export function statusFromResult(channel: UpdateChannel, result: CheckResultLike | null, current?: string): UpdateStatus {
   if (!result) return unable('notInstalled')
   const info = result.updateInfo
   const version = typeof info?.version === 'string' ? info.version : ''
   if (!version || prereleaseTag(version) === undefined) return unable('malformed')
   if (!belongsTo(channel, version)) return channel === 'preview' ? unable('noReleases') : { state: 'upToDate' }
+  // Stable users are only ever offered a stable release, whatever the updater believes about it.
+  if (channel === 'latest' && info && !isStableRelease(info)) return { state: 'upToDate' }
+  // Never an older or equal version, even if the updater says otherwise.
+  if (channel === 'latest' && current && !(compareVersions(version, current) > 0)) return { state: 'upToDate', latest: version.replace(/^v/, '') }
   if (!result.isUpdateAvailable) return { state: 'upToDate', latest: version.replace(/^v/, '') }
   return {
     state: 'available',

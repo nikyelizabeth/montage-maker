@@ -2670,6 +2670,33 @@ input.narrow {
 .updates-status.error {
   color: var(--danger);
 }
+.update-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 56px;
+  z-index: 45;
+  width: min(360px, 90vw);
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+}
+.update-notice.error {
+  border-color: var(--danger);
+}
+.update-notice p {
+  margin: 2px 0 6px;
+}
+.update-notice-summary {
+  white-space: pre-wrap;
+  max-height: 96px;
+  overflow: hidden;
+}
+.update-notice progress {
+  width: 100%;
+}
 .updates-notes {
   max-height: 200px;
   overflow: auto;

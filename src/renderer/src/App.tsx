@@ -63,6 +63,7 @@ import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { UpdatesDialog } from './components/UpdatesDialog'
+import { UpdateNotice } from './components/UpdateNotice'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
@@ -1429,6 +1430,7 @@ export default function App(): React.JSX.Element {
     { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
     { separator: true, label: '' },
     { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) },
+    { label: 'Check for updates', title: 'Ask the release page whether a newer version is published, and show the result', onSelect: () => { void window.api.updates.check(); setShowUpdates(true) } },
     { label: 'About and updates…', title: 'Version, build and channel, and checking for updates', onSelect: () => setShowUpdates(true) }
   ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
@@ -1853,6 +1855,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
+      {!showUpdates && <UpdateNotice onOpenUpdates={() => setShowUpdates(true)} />}
       {showUpdates && <UpdatesDialog
           onClose={() => setShowUpdates(false)}
           hasUnsaved={() => {

@@ -2142,7 +2142,8 @@ function registerIpc(): void {
 
   handle('updates:get', () => updates.load())
   handle('updates:check', () => updates.check())
-  handle('updates:setAuto', (_e, on: unknown) => updates.setAuto(on === true))
+  handle('updates:setSettings', (_e, patch: unknown) => updates.setSettings((patch && typeof patch === 'object' ? patch : {}) as Record<string, never>))
+  handle('updates:snooze', () => updates.snooze())
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))

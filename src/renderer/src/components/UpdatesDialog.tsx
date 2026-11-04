@@ -178,13 +178,13 @@ export function UpdatesDialog({ onClose, hasUnsaved }: Props): React.JSX.Element
             )}
             {v.status.state === 'downloaded' && (
               <label className="row" title="Off by default. Nothing is installed when you close the app unless you tick this">
-                <input type="checkbox" checked={v.installOnQuit} onChange={(e) => void window.api.updates.setInstallOnQuit(e.target.checked).then(setV)} />
-                Also install it when I next close Montage Maker (this time only)
+                <input type="checkbox" checked={v.settings.installOnClose} onChange={(e) => void window.api.updates.setInstallOnQuit(e.target.checked).then(setV)} />
+                Also install it when I next close Montage Maker
               </label>
             )}
-            <label className="row" title="At start-up and then once a day; checks run in the background and never block editing">
-              <input type="checkbox" checked={v.auto} onChange={(e) => void window.api.updates.setAuto(e.target.checked).then(setV)} />
-              Check for updates automatically
+            <label className="row" title="Shortly after start-up and then at the chosen interval (30 minutes by default); checks run in the background and never block editing">
+              <input type="checkbox" checked={v.settings.auto} onChange={(e) => void window.api.updates.setSettings({ auto: e.target.checked }).then(setV)} />
+              Check for updates automatically (more in Preferences → Updates)
             </label>
             <details data-testid="updates-notices">
               <summary>Licences and third-party software</summary>

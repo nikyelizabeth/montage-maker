@@ -61,11 +61,15 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
   return checker
 }
 
-/** Automatic checks: shortly after start-up (or unlocking), then hourly ticks that check once a day. */
+/**
+ * Automatic checks: shortly after start-up (or unlocking), then a light once-a-minute tick. The tick itself does
+ * nothing unless the saved "next check" time has passed (30 minutes by default, longer while checks fail), and that
+ * time is shared by every profile, so one check serves them all. Only this single timer in the main process checks.
+ */
 export function startAutoChecks(): void {
   if (!checker || timer) return
   const c = checker
   setTimeout(() => void c.autoTick(), 15_000).unref()
-  timer = setInterval(() => void c.autoTick(), 60 * 60 * 1000)
+  timer = setInterval(() => void c.autoTick(), 60 * 1000)
   timer.unref()
 }
