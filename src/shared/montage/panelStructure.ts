@@ -1,5 +1,5 @@
 import { defaultPanel, normalizePanels } from '../project'
-import { MAX_PANELS, type PanelConfig, type Project } from '../types'
+import { LEGACY_LAYOUTS, MAX_PANELS, type PanelConfig, type Project } from '../types'
 import { gridForCount } from './layouts'
 import { layoutWithout } from './panelDelete'
 import type { Arrangement, Scene } from './model'
@@ -303,7 +303,12 @@ function remapConfig(c: PanelConfig, map: PanelMap): PanelConfig {
  */
 function recipeTemplate(p: Project, to: number, custom: (t: Extract<NonNullable<Project['render']['template']>, { kind: 'custom' }>) => NonNullable<Project['render']['template']> | null): Project['render']['template'] {
   const t = p.render.template
-  if (!t) return t
-  if (t.kind === 'custom') return custom(t) ?? t
-  return gridForCount(to)
+  if (t?.kind === 'custom') return custom(t) ?? t
+  // An unset template means one of the original grids; any other count needs a template, or loading would round it up to a full grid.
+  if (!t && LEGACY_LAYOUTS.includes(to)) return t
+  const g = gridForCount(to)
+  if (g.kind !== 'grid' || g.cols * g.rows === to) return g
+  // Not a full grid (5 panels in 3x2): a custom layout of the first `to` cells keeps the count exact after save and reopen.
+  const rects = Array.from({ length: to }, (_, i) => ({ x: (i % g.cols) / g.cols, y: Math.floor(i / g.cols) / g.rows, w: 1 / g.cols, h: 1 / g.rows }))
+  return { kind: 'custom', rects }
 }

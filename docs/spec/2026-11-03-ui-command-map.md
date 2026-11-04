@@ -1,0 +1,74 @@
+# UI command map (H2a)
+
+Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produced by H2a from `App.tsx` (`projectItems`, `settingsItems`, `viewItems`, TopBar props) and the shortcut inventory in `2026-11-03-ui-plan-build-notes.md`. `test/commands.test.ts` checks that every id in `COMMANDS` appears in the tables below (as `` `id` ``) and that every menu entry resolves. Handlers are not bound yet: H2b moves the closures into `registerCommands` calls.
+
+## Registered ids (menu or local key)
+
+| Menu | Item | Id | Existing handler |
+|---|---|---|---|
+| File | New project | `file.new` | `App.newProject` (Ctrl+N) |
+| File | Open… | `file.open` | `App.openProject` (Ctrl+O) |
+| File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
+| File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
+| File | Rename… | `file.rename` | `setRenameAsk` (F2) |
+| File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
+| File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
+| File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
+| Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
+| Edit | Preferences… | `prefs.open` | `setShowPrefs` |
+| View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
+| View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
+| View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |
+| View | Mixer | `view.mixer` | TopBar `onMixer`: `setMixerOpen` or `workspace.popOut('mixer')` |
+| Toolbar (H8) | Text, Effects | `section.text`, `section.effects` | opens that Properties section (`setModeLayout({ sections })`, both modes); toolbar only, no menu row |
+| View | Expand / Collapse all sections | `view.expandSections`, `view.collapseSections` | `setAllSections` |
+| View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |
+| AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |
+| Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs` | `setView` |
+| Tools | Performance…, Storage and cache… | `perf.open`, `storage.open` | `setShowPerf`, `setShowStorage` |
+| Security | Lock now | `security.lockNow` | `lockNow` (Ctrl+L) |
+| Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
+| Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |
+| Media | Import files…, Import folder… | `media.importFiles`, `media.importFolder` | `App.importPaths(pickFiles / pickFolder)`, the same call as MediaLibrary's Add buttons (adds to this project's media) |
+| Media | Open Library | `workspace.library` | `setView` (also under View) |
+| Security | Sign out… | `security.signOut` | `guard('to sign out', setShowSignOut)`, the same path as the Profile dialog's button; main re-checks |
+| Help | Command Search… | `search.open` | `CommandSearch` palette (Ctrl/Cmd+Shift+P), static registry only; excluded from its own results |
+| Help | Keyboard shortcuts | `help.shortcuts` | `ShortcutsDialog`, a read-only list from `shortcutGroups` (static registry only) |
+| Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
+| Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |
+| Window | Arrange detached windows | `window.arrange` | `workspace.arrange` |
+| Window | Reset detached window positions | `window.resetPositions` | `workspace.resetPositions` |
+| Window | Reset workspace | `window.reset` | `workspace.reset` |
+| Window | Save workspace layout… | `window.savePreset` | `App.setPresetDialog(save)` |
+| Window | Manage presets… | `window.managePresets` | `App.setPresetDialog(manage)` |
+| Window | Restore default workspace | `window.restoreDefault` | `App.applyPreset(builtin-editing)+workspace.reset` |
+| Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
+| Help | Setup… | `help.setup` | `setShowSetup` |
+| Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |
+
+Local keys (`local: true`: the component keeps the key binding, no global shortcut). Since H6 the component also registers the handler while it is mounted, so the menu row exists only while that panel is on screen: `preview.playPause`, `preview.stepBack`, `preview.stepForward`, `playback.stop`, `playback.reverse`, `playback.slower`, `playback.faster`, `playback.normal` (PreviewPlayer, the same engine calls as `TransportBar`), `timeline.split`, `timeline.delete`, `timeline.duplicate`, `timeline.selectAll` (TimelineView `editKey`, the same function the keys use; no-op when the timeline is not editable), `timeline.zoomIn`, `timeline.zoomOut`, `timeline.zoomFit` (TimelineView).
+
+H6 menus: Edit = Undo/Redo (labels from `undoLabel`/`redoLabel`), Duplicate, Remove from timeline, Select all, Preferences…; Trim = Split at playhead; Timeline = zoom in/out/fit, Expand/Collapse all sections; Clip = Split, Duplicate, Remove from timeline (Duplicate/Remove disabled until an item is selected); View adds Quick/Advanced (`view.modeQuick`, `view.modeAdvanced`, radio, `setUi` mode) and a checked Mixer; Playback = Play/pause, Stop, Play backwards, frame steps, Slower/Faster/Normal speed. Menus with no applicable row (outside Montage) are left out of the bar.
+
+## Omitted for now (no menu entry, no dead row)
+
+| Plan item (section 4) | Reason | Arrives |
+|---|---|---|
+| Trim: trim start/end to playhead, In/Out, ripple | No such handler exists (trims are drags in `trimDrag`; no In/Out marks in the editor) | not planned |
+| Timeline: add scene, add panel, snapping, rows, groups, navigation, dock timeline | Add scene needs a scene index (`addSceneNextTo`), panel add is a dialog, snapping/rows are popover-local; not lifted | later |
+| Clip: Clip properties, Replace media, Duration, Speed, Transitions, Effects, Audio | They open Properties sections / drop-replace flows with no App-level handler | later |
+| Playback: Loop, Preview quality | No loop in the engine; scale is a PreviewPlayer-local select | not planned |
+| View: Fullscreen checked | The fullscreen flag is held by `Header` (`window:state`), not App | later |
+| Media menu: search, sort, group, duplicates, relink, collections, info, analysis | Handlers inside `MediaLibrary` / `RelinkDialog` (need selected ids or panel-local state); H7 added only Import files/folder and Open Library | not planned |
+| AI menu: New chat, Chats, Smart Search, Model Manager, Local AI, Online assistant, privacy, AI jobs | Opened from inside `AssistantPanel`; no App-level handler (H7 keeps Assistant only) | not planned |
+| Edit: Select matching | No such handler | not planned |
+| Edit: Cut / Copy / Paste | No clip clipboard exists (confirmed in the inventory) | not planned |
+| File: Import files / folder, Project properties, Close project | Import lives in `MediaLibrary`; no "no project" state in `doc` | H7 / omitted |
+| File: Exit | Windows/Linux: window close; macOS app menu (H4b) | H4b |
+| View: Show/Hide regions, Storyboard, Workspace presets, Toolbar… | Regions toggles, presets and the toolbar do not exist yet | W3 / H8 |
+| Window: Arrange, Reset positions, presets, Startup/Detached preferences, Bring to front, Close pop-outs | Placement and presets are stage W | W2 / W3 |
+| Security: Manage profiles, Authentication, Privacy, Activity log, Advanced | Open from inside `ProfileDialog` / `SecurityDialog`; no App-level handler per item (Sign out added in H7) | not planned |
+| Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | not planned |
+| Help: Getting started, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists | not planned |
+| AI Enhance, AI Upscaling, Cloud providers | Not built | not planned |

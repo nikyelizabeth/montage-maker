@@ -238,7 +238,7 @@ test('normalization: bad values repaired, orphan overrides dropped, rules kept f
       pick: 'weird',
       options: [{ kind: 'color', color: '#00ff00' }, { kind: 'media', sourceId: 'v1' }, { kind: 'gif' }, null],
       interval: 0,
-      fit: 'stretch',
+      fit: 'zoom',
       overrides: { [a.scenes[0].id]: { skip: true }, gone: { skip: true }, i3: { shift: 1 }, 'c:nope': { skip: true } }
     },
     a,

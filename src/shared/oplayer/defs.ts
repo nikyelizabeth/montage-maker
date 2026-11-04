@@ -1,13 +1,18 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
-import { BLEND_MODES, type BackgroundRule } from '../montage/background'
-import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom } from '../montage/bgLayers'
+import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
+import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
+import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
+import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
+import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
-import { parseResolution } from '../montage/layouts'
+import { gutterPx, parseResolution } from '../montage/layouts'
 import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
+import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
+import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -36,6 +41,16 @@ const fx = (added: number, removed: number, changed: number, note: string): Effe
 const refsOf = (a: Args): ClipRef[] => a.refs as ClipRef[]
 const sceneOf = (p: Project, id: unknown): Scene | undefined => arr(p).scenes.find((s) => s.id === id)
 const ownerLocks = (s: Scene | undefined, verb: 'remove' | 'move' | 'edit'): boolean => !!s?.card?.owner?.lock.includes(verb)
+/** Why panel.setEdges can't run (null: it can). */
+function edgesRefusal(p: Project, a: Args): string | null {
+  const s = sceneOf(p, a.scene)
+  if (!s) return 'That scene is not in the project.'
+  if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+  if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+  for (const k of ['borderColor', 'shadowColor']) if (a[k] !== undefined && !cleanColor(a[k])) return `${k} must be a colour like #ff8800.`
+  return null
+}
+
 const bigger = (n: number): Risk => (n > MANY ? 'review' : 'safe')
 
 function protectedBlock(ctx: OpsContext, assetId: string): string | null {
@@ -408,6 +423,121 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'panel.duplicate',
+    destructive: false,
+    description: 'Copy a panel to a new last panel: its settings, media assignments and, in each scene that has it, its clips and effects. The copy is named "<name> copy" and placed offset from the original.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => duplicateRefusal(p, a.panel as number),
+    apply: (d, a) => {
+      duplicatePanel(d as Project, a.panel as number)
+      return fx(1, 0, 0, 'Duplicates 1 panel')
+    }
+  },
+  {
+    name: 'panel.restack',
+    destructive: false,
+    description:
+      'Change which overlapping panel of one scene is in front: `how` is "forward" or "backward" (past the next overlapping panel) or "front" or "back" (past all overlapping ones). `panel` is the scene panel id. Only that scene changes; texts and overlays stay above all panels.',
+    target: 'project',
+    params: { scene: ID, panel: ID, how: { t: 'str', oneOf: ['forward', 'backward', 'front', 'back'] } },
+    risk: () => 'safe',
+    check: (p, a) => restackWhy(p, a.scene as string, a.panel as string, a.how as Restack) ?? null,
+    apply: (d, a) => {
+      restackPanel(d as Project, a.scene as string, a.panel as string, a.how as Restack)
+      return fx(0, 0, 1, 'Changes the stacking order of a panel')
+    }
+  },
+  {
+    name: 'panel.setEdges',
+    destructive: false,
+    description:
+      'Change the border, rounded corners and shadow of one panel in one scene (`panel` is the scene panel id; sizes are pixels at the output size). Border: `borderW` (0 removes it), `borderColor` (#rrggbb), `borderOpacity` 0-1. `radius` rounds the corners (0 = square; the picture and border are clipped). Shadow: `shadow` false removes it; `shadowX`, `shadowY` (offset), `shadowBlur`, `shadowColor`, `shadowOpacity` set it (giving any of them turns it on). Fields not given stay as they are.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      borderW: { t: 'num', min: 0, max: MAX_BORDER, int: true, optional: true },
+      borderColor: { t: 'str', max: 7, optional: true },
+      borderOpacity: { t: 'num', min: 0, max: 1, optional: true },
+      radius: { t: 'num', min: 0, max: MAX_RADIUS, int: true, optional: true },
+      shadow: { t: 'bool', optional: true },
+      shadowX: { t: 'num', min: -MAX_SHADOW_OFFSET, max: MAX_SHADOW_OFFSET, int: true, optional: true },
+      shadowY: { t: 'num', min: -MAX_SHADOW_OFFSET, max: MAX_SHADOW_OFFSET, int: true, optional: true },
+      shadowBlur: { t: 'num', min: 0, max: MAX_SHADOW_BLUR, int: true, optional: true },
+      shadowColor: { t: 'str', max: 7, optional: true },
+      shadowOpacity: { t: 'num', min: 0, max: 1, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => edgesRefusal(p, a),
+    apply: (d, a) => {
+      const panel = sceneOf(d as Project, a.scene)?.panels.find((x) => x.id === a.panel)
+      if (!panel) return fx(0, 0, 0, 'No change')
+      setEdges(panel, edgesPatch(panel, a))
+      arr(d).edited = true
+      return fx(0, 0, 1, 'Changes the border, corners or shadow of a panel')
+    }
+  },
+  {
+    name: 'panel.setBackground',
+    destructive: false,
+    description:
+      'Change the background behind one panel\'s picture in one scene (`panel` is the scene panel id): it shows in the bars of a Fit picture and in an empty panel. `kind` is "none" (the montage background shows, the default), "color" (`color` #rrggbb) or "media" (`media` is the id of a picture, GIF or video in the project\'s extra media; a video loops, muted). `opacity` 0-1 lays it over the scene colour. Fields not given stay as they are.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      kind: { t: 'str', oneOf: ['none', 'color', 'media'], optional: true },
+      color: { t: 'str', max: 7, optional: true },
+      media: { t: 'str', max: 200, optional: true },
+      opacity: { t: 'num', min: 0, max: 1, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (!s) return 'That scene is not in the project.'
+      if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+      if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      if (a.color !== undefined && !cleanColor(a.color)) return 'color must be a colour like #ff8800.'
+      if (a.media !== undefined && !(p.layerMedia ?? []).some((m) => m.id === a.media)) return 'That file is not in the project\'s extra media.'
+      return null
+    },
+    apply: (d, a) => {
+      const panel = sceneOf(d as Project, a.scene)?.panels.find((x) => x.id === a.panel)
+      if (!panel) return fx(0, 0, 0, 'No change')
+      setPanelBg(panel, bgPatch(panel, a))
+      arr(d).edited = true
+      return fx(0, 0, 1, 'Changes the background of a panel')
+    }
+  },
+  {
+    name: 'panel.copyBackground',
+    destructive: false,
+    description: 'Give the other panels the background of one panel (`panel` is the scene panel id): `to` is "scene" (every panel of that scene) or "project" (every panel of every scene). Scenes the app keeps fixed are skipped.',
+    target: 'project',
+    params: { scene: ID, panel: ID, to: { t: 'str', oneOf: ['scene', 'project'] } },
+    risk: (a) => (a.to === 'project' ? 'review' : 'safe'),
+    check: (p, a) => (sceneOf(p, a.scene)?.panels.some((x) => x.id === a.panel) ? null : 'That panel is not in this scene.'),
+    apply: (d, a) => {
+      const n = copyPanelBg(arr(d), a.scene as string, a.panel as string, a.to as 'scene' | 'project')
+      return fx(0, 0, n, `Copies the panel background to ${n} panel(s)`)
+    }
+  },
+  {
+    name: 'panel.copyEdges',
+    destructive: false,
+    description: 'Give the other panels the border, rounded corners and shadow of one panel (`panel` is the scene panel id): `to` is "scene" (every panel of that scene) or "project" (every panel of every scene). Scenes the app keeps fixed are skipped.',
+    target: 'project',
+    params: { scene: ID, panel: ID, to: { t: 'str', oneOf: ['scene', 'project'] } },
+    risk: (a) => (a.to === 'project' ? 'review' : 'safe'),
+    check: (p, a) => (sceneOf(p, a.scene)?.panels.some((x) => x.id === a.panel) ? null : 'That panel is not in this scene.'),
+    apply: (d, a) => {
+      const n = copyEdges(arr(d), a.scene as string, a.panel as string, a.to as 'scene' | 'project')
+      return fx(0, 0, n, `Copies the panel look to ${n} panel(s)`)
+    }
+  },
+  {
     name: 'panel.move',
     destructive: false,
     description: 'Give a panel another number: its settings, media, clips, texts and overlays go with it and the panels in between shift by one. Nothing is deleted.',
@@ -545,6 +675,7 @@ function backgroundDefs(): OpDef[] {
   const SCOPE = { t: 'str', max: 120 } as const
   const COLOR = { t: 'str', max: 7, optional: true } as const
   const OPACITY = { t: 'num', min: 0, max: 1, optional: true } as const
+  const FRAC = { t: 'num', min: 0, max: 1, optional: true } as const
   const BLEND = { t: 'str', oneOf: BLEND_MODES, optional: true } as const
   const holder = (p: Project | Draft<Project>, scope: unknown): { effects?: EffectScopes } | undefined =>
     scope === 'project' ? (p.render as unknown as { effects?: EffectScopes }) : (arr(p).scenes.find((s) => s.id === scope) as { effects?: EffectScopes } | undefined)
@@ -562,6 +693,14 @@ function backgroundDefs(): OpDef[] {
   const where = (p: Project, scope: unknown): string | null => (holder(p, scope) ? null : 'That scene is not there.')
   const known = (p: Project, id: unknown): boolean => (p.layerMedia ?? []).some((m) => m.id === id)
   const LOCKED = 'That layer is locked: unlock it first.'
+  /** The areas of a split preset; `panels` follows the layout of the scene (the project scope: the first scene's). */
+  const splitAreas = (p: Project | Draft<Project>, scope: unknown, preset: string): ReturnType<typeof presetAreas> => {
+    if (preset !== 'panels') return presetAreas(preset as SplitPreset)
+    const scene = arr(p).scenes.find((s) => s.id === scope) ?? arr(p).scenes[0]
+    if (!scene) return []
+    const [W, H] = parseResolution(p.render.resolution)
+    return matchPanelAreas(scene.layout, W, H, gutterPx(p.render, W, H), scene.panels.length)
+  }
   const pct = (o: number | undefined): string => `${Math.round((o ?? 1) * 100)}%`
   return [
     {
@@ -627,14 +766,32 @@ function backgroundDefs(): OpDef[] {
       destructive: false,
       description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), its name (`name`; a blank one brings back the automatic name), a single colour (`color`), or locked (`locked`: a locked layer refuses other changes).',
       target: 'project',
-      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR, name: { t: 'str', max: 40, optional: true }, locked: { t: 'bool', optional: true } },
+      params: {
+        scope: SCOPE,
+        index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true },
+        opacity: OPACITY,
+        blend: BLEND,
+        enabled: { t: 'bool', optional: true },
+        color: COLOR,
+        name: { t: 'str', max: 40, optional: true },
+        locked: { t: 'bool', optional: true },
+        areaX: FRAC,
+        areaY: FRAC,
+        areaW: FRAC,
+        areaH: FRAC,
+        fullFrame: { t: 'bool', optional: true },
+        fit: { t: 'str', oneOf: ['fill', 'fit', 'blur', 'stretch'], optional: true }
+      },
       risk: () => 'safe',
       check: (p, a) => {
         const w = where(p, a.scope)
         if (w) return w
         const list = stack(p, a.scope)
         if (list.length <= (a.index as number)) return 'That layer is not there.'
-        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined
+        const box = [a.areaX, a.areaY, a.areaW, a.areaH]
+        if (box.some((v) => v !== undefined) && box.some((v) => v === undefined)) return 'Give all four of areaX, areaY, areaW and areaH, or none.'
+        if (box.every((v) => v !== undefined) && a.fullFrame) return 'Give an area or fullFrame, not both.'
+        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined || box[0] !== undefined || a.fullFrame !== undefined || a.fit !== undefined
         if (!edits && a.locked === undefined) return 'Give something to change.'
         if (edits && list[a.index as number].locked && a.locked !== false) return LOCKED
         return a.color !== undefined && !hex(a.color) ? 'The colour must look like #rrggbb.' : null
@@ -643,11 +800,40 @@ function backgroundDefs(): OpDef[] {
         const list = stack(d, a.scope)
         const i = a.index as number
         const before = list[i]
-        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined })
+        const area = a.areaX !== undefined ? { x: a.areaX as number, y: a.areaY as number, w: a.areaW as number, h: a.areaH as number } : a.fullFrame ? null : undefined
+        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined, area, fit: a.fit as BgFit | undefined })
         if (a.color !== undefined) layer = { ...layer, pick: 'single', options: [{ kind: 'color', color: (a.color as string).toLowerCase() }] }
         save(d, a.scope, list.map((l, k) => (k === i ? layer : l)))
         const facts = a.opacity !== undefined ? [`Layer ${i + 1} opacity: ${pct(before.opacity)} -> ${pct(layer.opacity)}`] : undefined
         return { ...fx(0, 0, 1, 'Changes a background layer'), ...(facts ? { facts } : {}) }
+      }
+    },
+    {
+      name: 'background.split',
+      destructive: false,
+      description:
+        'Split the background into areas next to each other (`scope` is "project" or a scene id): `preset` is cols2 (2 side by side), rows2 (2 stacked), cols3, grid2x2 or panels (one area per panel cell of the scene). Layer `index` (default 0, the bottom) becomes the first area and a colour layer is added for each further one.',
+      target: 'project',
+      params: { scope: SCOPE, preset: { t: 'str', oneOf: [...SPLIT_PRESETS, 'panels'] }, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        const list = stack(p, a.scope)
+        const at = (a.index as number | undefined) ?? 0
+        if (list.length && at >= list.length) return 'That layer is not there.'
+        if (list[at]?.locked) return LOCKED
+        const n = splitAreas(p, a.scope, a.preset as string).length
+        if (n < 2) return 'That layout has fewer than two panels to match.'
+        return Math.max(list.length, 1) + n - 1 > MAX_BG_LAYERS ? `A scope holds at most ${MAX_BG_LAYERS} background layers.` : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const base = (d.render.background ?? '#000000').toLowerCase()
+        const areas = splitAreas(d, a.scope, a.preset as string)
+        const done = splitLayers(list.length ? list : [colorLayer(base)], (a.index as number | undefined) ?? 0, areas, base)
+        save(d, a.scope, done.list)
+        return { ...fx(Math.max(0, done.list.length - list.length), 0, 1, 'Splits the background into areas'), facts: [`Background areas: ${areas.length}`] }
       }
     }
   ]

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { monitorMedia, type MonitorMedia, type MonitorRef } from '../../../shared/monitors'
 import { isProtectedPath } from '../../../shared/library'
+import { panelProxyKey } from '../../../shared/panelProxy'
 import { mediaUrl } from '../util'
 import { activePreview } from '../preview/active'
 import { needsProxy, type PreviewEngine } from '../preview/engine'
@@ -31,7 +32,7 @@ export function mediaForMonitors(engine: PreviewEngine | null): Record<string, M
       protectedPath: isProtectedPath(m.path),
       needsProxy: needsProxy(m),
       strict,
-      proxy: engine ? engine.proxyUrl(m.path) : undefined,
+      proxy: engine ? engine.proxyUrl(panelProxyKey(m)) : undefined,
       direct: mediaUrl(m.path)
     })
   }

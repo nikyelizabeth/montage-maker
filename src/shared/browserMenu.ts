@@ -39,6 +39,8 @@ export interface MenuEntry {
 
 export type MenuId =
   | 'link:newtab'
+  | 'link:newwindow'
+  | 'page:tabwindow'
   | 'link:download'
   | 'link:copy'
   | 'link:home'
@@ -111,6 +113,7 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
     const file = kindOfAddress(i.linkUrl) !== null
     add([
       item('link:newtab', 'Open link in new tab'),
+      item('link:newwindow', 'Open link in new window'),
       item('link:download', 'Download linked file', file, file ? undefined : 'Only video, audio and image files can be downloaded here.'),
       item('link:copy', 'Copy link address'),
       item('link:home', 'Set link as home page'),
@@ -121,7 +124,7 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
   if (!linkOk && checkUrl(i.pageUrl).ok) {
     add([item('page:home', 'Set this page as home page'), item('page:bm-bar', 'Bookmark this page: show on bookmarks bar'), item('page:bm-list', 'Bookmark this page: bookmarks list only')])
   }
-  const std: MenuEntry[] = [item('back', 'Back', i.canBack), item('forward', 'Forward', i.canForward), item('reload', 'Reload')]
+  const std: MenuEntry[] = [item('back', 'Back', i.canBack), item('forward', 'Forward', i.canForward), item('reload', 'Reload'), item('page:tabwindow', 'Move this tab to new window')]
   add(std)
   add([item('copy', 'Copy', i.hasSelection), ...(i.editable ? [item('paste', 'Paste', i.canPaste)] : []), item('selectAll', 'Select all')])
   return out
@@ -130,8 +133,22 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
 /** What the main process tells the Browser panel after a menu choice (the panel has no menu code of its own). */
 export type BrowserMenuEvent =
   | { type: 'message'; text: string }
-  /** Open the dialog for one media item of a tab: 'download' only when the first-use notice has still to be accepted. */
-  | { type: 'media'; mode: 'download' | 'library' | 'convert'; tabId: number; itemId: string; title: string; needsNotice: boolean }
+  /** Open the media dialog for items of a tab: 'download' only when the first-use notice has still to be accepted. */
+  | ({ type: 'media' } & MediaDialogRequest)
+
+/** What the media dialog (right-click menu, or the Media on this page sidebar) needs to know about what it was opened for. */
+export interface MediaDialogRequest {
+  mode: 'download' | 'library' | 'convert'
+  tabId: number
+  ids: string[]
+  /** One item's title, or "N items". */
+  title: string
+  needsNotice: boolean
+  kinds: MediaKind[]
+  /** Size in bytes / length in seconds of a single item, when the page tells. */
+  size: number | null
+  duration: number | null
+}
 
 /** Whether a media kind from Electron can be offered to the D7 download (used when the page's list has no entry for it). */
 export const menuMediaKind = (mediaType: string): MediaKind | null => (mediaType === 'image' || mediaType === 'video' || mediaType === 'audio' ? mediaType : null)

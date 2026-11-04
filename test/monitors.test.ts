@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import {
   clampMaxMonitors,
   FrameGate,
@@ -122,8 +122,8 @@ test('monitor windows may only read: no invoke rights, the clock goes to views, 
   assert.equal(maySend('monitor', 'replica:request'), true)
   assert.equal(maySend('monitor', 'replica:intent'), false)
   assert.equal(maySend('workspace', 'replica:intent'), true)
-  assert.match(readFileSync('src/main/replicaRelay.ts', 'utf8'), /role === 'workspace'\) broadcast\('replica:intent'/)
-  assert.match(readFileSync('src/renderer/src/store/monitors.ts', 'utf8'), /snap \? !!snap.strict : true/)
+  assert.match(readSource('src/main/replicaRelay.ts'), /role === 'workspace'\) broadcast\('replica:intent'/)
+  assert.match(readSource('src/renderer/src/store/monitors.ts'), /snap \? !!snap.strict : true/)
   const foreign = parseMonitorMessage({ kind: 'media', media: { a: { ok: true, url: 'http://x/y' } } }) as { media: object }
   assert.equal(Object.keys(foreign.media).length, 0)
   assert.equal(deliveryOf('monitor:message'), 'views')
@@ -133,21 +133,21 @@ test('monitor windows may only read: no invoke rights, the clock goes to views, 
 
 test('monitors are always muted: no audio engine in the monitor code, and its video elements are muted', () => {
   for (const f of ['src/renderer/src/MonitorApp.tsx', 'src/renderer/src/preview/monitorPainter.ts']) {
-    const src = readFileSync(f, 'utf8')
+    const src = readSource(f)
     assert.ok(!/AudioContext|AudioMixer|new Clock|from '\.\/audio'|from '\.\/clock'|new Audio\(|createElement\('audio'\)|\.muted\s*=\s*false|\.volume\s*=|\.play\(/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), f)
   }
-  const pool = readFileSync('src/renderer/src/preview/decoders.ts', 'utf8')
+  const pool = readSource('src/renderer/src/preview/decoders.ts')
   assert.match(pool, /el\.muted = true/)
   assert.ok(!/muted\s*=\s*false/.test(pool))
 })
 
 test('wiring: monitors close on project load, lock (closeViews) and editor close; cap and ids are checked in main', () => {
-  const main = readFileSync('src/main/monitorWindows.ts', 'utf8')
+  const main = readSource('src/main/monitorWindows.ts')
   assert.match(main, /createAppWindow\('monitor'/)
   assert.match(main, /openDecision\(/)
   assert.match(main, /parseRef\(/)
-  const idx = readFileSync('src/main/index.ts', 'utf8')
+  const idx = readSource('src/main/index.ts')
   assert.match(idx, /closeMonitors\(\)/)
-  const guard = readFileSync('src/main/ipcGuard.ts', 'utf8')
+  const guard = readSource('src/main/ipcGuard.ts')
   assert.match(guard, /for \(const role of \['workspace', 'monitor'\] as const\)/)
 })

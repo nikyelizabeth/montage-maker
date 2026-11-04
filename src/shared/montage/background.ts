@@ -1,5 +1,6 @@
 import { CUT, type FitMode, type Letterbox, type MediaItem, type PanelConfig, type Project, type Transition } from '../types'
 import type { EffectScopes, FilterRule, FilterStep, Frequency, OverlayRule, Scoped, TransitionRule } from './effects'
+import { normalizeArea, type BgArea } from './bgAreas'
 import { gutterPx, panelRects, parseResolution } from './layouts'
 import type { Arrangement, BlendMode, OverlayLook, Scene } from './model'
 import { alpha8 } from './panelOpacity'
@@ -13,7 +14,7 @@ import { joinAt, mixAt, planJoins, transitionSpan, type Join, type Mix } from '.
  */
 
 /** fit: contain on the base colour; fill: cover with focus; blur: contain over a blurred cover. */
-export type BgFit = 'fit' | 'fill' | 'blur'
+export type BgFit = 'fit' | 'fill' | 'blur' | 'stretch'
 /** Seconds per item of an interval unit when the rule doesn't say (the card shows the same). */
 export const BG_INTERVAL = 4
 /** A video or GIF shorter than its span: loop it, stop at its end (base colour after), or hold its last frame. */
@@ -76,6 +77,8 @@ export interface BackgroundRule extends Frequency {
   name?: string
   /** True: the layer cannot be changed, moved or removed until it is unlocked (unset = false). */
   locked?: boolean
+  /** Part of the frame this layer fills, as fractions (unset = the whole frame; see `bgAreas.ts`). */
+  area?: BgArea
   /**
    * Layers stacked above this one, bottom first (each a rule of its own with its own opacity and
    * blend; their own `layers` are ignored). The whole list follows this rule's scope mode
@@ -89,6 +92,8 @@ export interface BgLayer {
   items: BgItem[]
   opacity: number
   blend: BlendMode
+  /** Set: the layer fills only this part of the frame (fractions); the items are framed to its size. */
+  area?: BgArea
 }
 
 /** One background item inside one scene: output frames [f0, f1). */
@@ -322,9 +327,13 @@ export function backgroundStacks(picker: BgPicker, scenes: Scene[], project: Sco
     const drawn = built.filter((b) => b.items.length && alpha8(layerOpacity(b.r)) > 0)
     const items = drawn[0]?.items ?? []
     // One plain layer is today's background; anything else is composited.
-    const plain = drawn.length === 1 && layerOpacity(drawn[0].r) >= 1 && layerBlend(drawn[0].r) === 'normal'
+    const plain = drawn.length === 1 && layerOpacity(drawn[0].r) >= 1 && layerBlend(drawn[0].r) === 'normal' && !normalizeArea(drawn[0].r.area)
     if (!drawn.length || plain) return { stack: { items }, last: next }
-    return { stack: { items, layers: drawn.map((b) => ({ items: b.items, opacity: layerOpacity(b.r), blend: layerBlend(b.r) })) }, last: next }
+    const stacked = drawn.map((b): BgLayer => {
+      const area = normalizeArea(b.r.area)
+      return { items: b.items, opacity: layerOpacity(b.r), blend: layerBlend(b.r), ...(area ? { area } : {}) }
+    })
+    return { stack: { items, layers: stacked }, last: next }
   }
 
   function layerItems(scene: Scene, rule: BackgroundRule, scope: string, k: number, before: BgItem | null): BgItem[] {
@@ -368,7 +377,7 @@ function item(unit: string, scope: string, f0: number, f1: number, u0: number, s
     u0,
     source,
     inPoint: media ? Math.max(0, rule?.in ?? 0) + (f0 - u0) / fps : 0,
-    fit: rule?.fit === 'fit' || rule?.fit === 'blur' ? rule.fit : 'fill',
+    fit: rule?.fit === 'fit' || rule?.fit === 'blur' || rule?.fit === 'stretch' ? rule.fit : 'fill',
     focusX: clamp(rule?.focusX),
     focusY: clamp(rule?.focusY),
     end: rule?.end === 'trim' || rule?.end === 'freeze' ? rule.end : 'loop',
@@ -610,7 +619,12 @@ export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number,
   )
   if (x.unit !== undefined && !['scene', 'interval', 'clip'].includes(x.unit)) delete x.unit
   if (x.interval !== undefined) x.interval = Math.max(1 / (fps || 30), Number(x.interval) || BG_INTERVAL)
-  if (x.fit !== undefined && !['fit', 'fill', 'blur'].includes(x.fit)) delete x.fit
+  if (x.fit !== undefined && !['fit', 'fill', 'blur', 'stretch'].includes(x.fit)) delete x.fit
+  if (x.area !== undefined) {
+    const area = normalizeArea(x.area)
+    if (area) x.area = area
+    else delete x.area
+  }
   if (x.end !== undefined && !['loop', 'trim', 'freeze'].includes(x.end)) delete x.end
   if (x.overrides && typeof x.overrides === 'object') {
     const scenes = new Set(a.scenes.map((s) => s.id))

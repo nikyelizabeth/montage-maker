@@ -3,7 +3,9 @@
  * sidebar sends, how Extract & Convert maps items to converter presets, and the wording. `main/extract.ts` runs them.
  * Addresses can carry signed tokens, so nothing here (or in any message built here) shows a query string.
  */
+import { cleanAudio, type AudioQuality } from './audioQuality'
 import { alternateRef, tolerantPlaylist, type CompatRules, type FailureCode } from './extractCompat'
+import type { OutputQuality } from './perf'
 import type { LibraryOutputChoice } from './jobs'
 import type { MediaKind } from './pageMedia'
 import { redactUrl } from './redactUrl'
@@ -18,10 +20,19 @@ export const MAX_ITEMS_PER_JOB = 50
 export const EXTRACT_NOTICE = 'Only download media you have the right to save. Montage Maker saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections.'
 
 export type ExtractStage = 'waiting' | 'downloading' | 'converting' | 'validating' | 'saving'
-export type ConvertTarget = 'mp4' | 'gif' | 'audio'
+export type ConvertTarget = 'mp4' | 'webm' | 'mov' | 'gif' | 'audio' | 'png' | 'jpeg' | 'webp'
 export type AudioTarget = 'm4a' | 'mp3' | 'wav' | 'flac'
+const TARGETS: readonly string[] = ['mp4', 'webm', 'mov', 'gif', 'audio', 'png', 'jpeg', 'webp']
 
 export interface ExtractOptions {
+  /** Quality level for converted video (and the picture quality of JPEG / WebP). */
+  videoQuality: OutputQuality
+  /** Size limit (pixels, the longer side of the box) for converted video and photos; null: keep the size. */
+  maxSize: number | null
+  /** Sound encoding for audio-only output; null: the format's default. */
+  audioQuality: AudioQuality | null
+  /** File name (without extension) for a single item; '' keeps the name the page gives. */
+  name: string
   /** Normal files in the Downloads folder. */
   keepFile: boolean
   /** Also (or only) in this Library folder. */
@@ -71,10 +82,28 @@ export function parseOptions(raw: unknown, mode: 'download' | 'convert'): Extrac
   const library: LibraryOutputChoice | null = lib ? { folderId: typeof lib['folderId'] === 'string' ? lib['folderId'].slice(0, 80) : null, keepFile: o['keepFile'] !== false } : null
   const keepFile = library ? library.keepFile : true
   const c = o['convert']
-  const convert: ConvertTarget | null = mode === 'convert' ? (c === 'gif' || c === 'audio' ? c : 'mp4') : null
+  // 'keep' (or null) in convert mode: save the original format.
+  const convert: ConvertTarget | null = mode !== 'convert' || c === 'keep' ? null : typeof c === 'string' && TARGETS.includes(c) ? (c as ConvertTarget) : 'mp4'
   const a = o['audio']
+  const audio: AudioTarget = a === 'mp3' || a === 'wav' || a === 'flac' ? a : 'm4a'
   const from = secs(o['from'])
-  return { keepFile, library, convert, audio: a === 'mp3' || a === 'wav' || a === 'flac' ? a : 'm4a', from: from === 0 ? null : from, to: secs(o['to']), precise: o['precise'] !== false }
+  const q = o['videoQuality']
+  const size = o['maxSize']
+  const aq = o['audioQuality']
+  const name = typeof o['name'] === 'string' ? o['name'].trim() : ''
+  return {
+    keepFile,
+    library,
+    convert,
+    audio,
+    from: from === 0 ? null : from,
+    to: secs(o['to']),
+    precise: o['precise'] !== false,
+    videoQuality: q === 'high' || q === 'small' ? q : 'standard',
+    maxSize: typeof size === 'number' && Number.isFinite(size) && size >= 16 && size <= 16384 ? Math.round(size) : null,
+    audioQuality: aq && typeof aq === 'object' ? cleanAudio(audio, aq as Partial<AudioQuality>) : null,
+    name: name ? safeBase(name) : ''
+  }
 }
 
 // --- Addresses ---------------------------------------------------------------------------------------------------------
@@ -437,20 +466,87 @@ export function segmentIv(key: HlsKey, seq: number): Uint8Array {
 
 // --- Extract & Convert ---------------------------------------------------------------------------------------------------
 
-export type ExtractOp = 'videoToMp4' | 'resizeVideo' | 'gifToMp4' | 'videoToGif' | 'extractAudio'
+export type ExtractOp = 'videoToMp4' | 'resizeVideo' | 'gifToMp4' | 'videoToGif' | 'extractAudio' | 'videoToWebm' | 'videoToMov' | 'imageConvert'
 
 const VIDEO_TO_MP4 = ['.mov', '.webm', '.mkv', '.avi', '.m4v', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts']
+const PICTURE_TARGETS: readonly ConvertTarget[] = ['png', 'jpeg', 'webp']
 
-/** Which converter preset an item gets, or null with the reason it is kept as downloaded. */
-export function opFor(kind: MediaKind, file: string, target: ConvertTarget): { op: ExtractOp } | { keep: string } {
+/** Which converter preset an item gets, or the reason it is kept as downloaded. `resize`: a size limit is set. */
+export function opFor(kind: MediaKind, file: string, target: ConvertTarget, resize = false): { op: ExtractOp } | { keep: string } {
   const ext = file.slice(file.lastIndexOf('.')).toLowerCase()
-  if (kind === 'image') return { keep: 'Photos are saved as they are.' }
+  const picture = PICTURE_TARGETS.includes(target)
+  if (kind === 'image') return picture ? { op: 'imageConvert' } : { keep: 'Photos are saved as they are.' }
+  if (picture) return { keep: kind === 'gif' ? 'Animated GIFs are saved as they are.' : 'Only photos can be saved as pictures.' }
   if (target === 'audio') return kind === 'video' || kind === 'stream' || kind === 'audio' ? { op: 'extractAudio' } : { keep: 'Has no sound to extract.' }
   if (kind === 'audio') return { keep: 'Sound files are saved as they are.' }
   if (target === 'gif') return kind === 'video' || kind === 'stream' ? { op: 'videoToGif' } : { keep: 'Already a GIF.' }
+  if (target === 'webm') return { op: 'videoToWebm' }
+  if (target === 'mov') return { op: 'videoToMov' }
   if (kind === 'gif') return { op: 'gifToMp4' }
-  return { op: VIDEO_TO_MP4.includes(ext) ? 'videoToMp4' : 'resizeVideo' }
+  return { op: VIDEO_TO_MP4.includes(ext) && !resize ? 'videoToMp4' : 'resizeVideo' }
 }
+
+export interface FormatChoice {
+  /** Value of the format list: `keep`, a target, or `audio:<format>`. */
+  id: string
+  label: string
+  target: ConvertTarget | null
+  audio?: AudioTarget
+  /** Media kinds this choice changes; every kind can keep the original. */
+  kinds: readonly MediaKind[]
+}
+
+const VIDEO_KINDS: readonly MediaKind[] = ['video', 'stream']
+export const FORMAT_CHOICES: readonly FormatChoice[] = [
+  { id: 'keep', label: 'Keep original (no conversion)', target: null, kinds: ['video', 'stream', 'audio', 'image', 'gif'] },
+  { id: 'mp4', label: 'MP4 video (H.264)', target: 'mp4', kinds: [...VIDEO_KINDS, 'gif'] },
+  { id: 'webm', label: 'WebM video (VP9)', target: 'webm', kinds: [...VIDEO_KINDS, 'gif'] },
+  { id: 'mov', label: 'MOV video (H.264)', target: 'mov', kinds: [...VIDEO_KINDS, 'gif'] },
+  { id: 'gif', label: 'Animated GIF (short clips, no sound)', target: 'gif', kinds: VIDEO_KINDS },
+  { id: 'audio:mp3', label: 'MP3 (sound only)', target: 'audio', audio: 'mp3', kinds: [...VIDEO_KINDS, 'audio'] },
+  { id: 'audio:m4a', label: 'M4A (sound only)', target: 'audio', audio: 'm4a', kinds: [...VIDEO_KINDS, 'audio'] },
+  { id: 'audio:wav', label: 'WAV (sound only)', target: 'audio', audio: 'wav', kinds: [...VIDEO_KINDS, 'audio'] },
+  { id: 'audio:flac', label: 'FLAC (sound only)', target: 'audio', audio: 'flac', kinds: [...VIDEO_KINDS, 'audio'] },
+  { id: 'png', label: 'PNG picture', target: 'png', kinds: ['image'] },
+  { id: 'jpeg', label: 'JPEG picture', target: 'jpeg', kinds: ['image'] },
+  { id: 'webp', label: 'WebP picture', target: 'webp', kinds: ['image'] }
+]
+
+/** The format choices that do something for at least one of these kinds, in list order (always starting with Keep original). */
+export const formatsFor = (kinds: readonly MediaKind[]): FormatChoice[] => FORMAT_CHOICES.filter((f) => f.id === 'keep' || f.kinds.some((k) => kinds.includes(k)))
+
+/** What the dialog remembers between uses. */
+export interface FormatMemory {
+  format: string
+  quality: OutputQuality
+  maxSize: number | null
+}
+
+/** Reads the remembered choice (stored text or object, so anything can be in it); a format this item does not offer falls back to the first real conversion on offer. */
+export function readMemory(raw: unknown, available: readonly FormatChoice[]): FormatMemory {
+  let o: Record<string, unknown> = {}
+  try {
+    const v: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (v && typeof v === 'object') o = v as Record<string, unknown>
+  } catch {
+    /* unreadable: defaults */
+  }
+  const format = typeof o['format'] === 'string' && available.some((f) => f.id === o['format']) ? o['format'] : (available.find((f) => f.id !== 'keep') ?? available[0])?.id ?? 'keep'
+  const q = o['quality']
+  const s = o['maxSize']
+  return { format, quality: q === 'high' || q === 'small' ? q : 'standard', maxSize: typeof s === 'number' && s >= 16 && s <= 16384 ? Math.round(s) : null }
+}
+
+/** Which parts of the dialog apply to a choice. */
+export function choiceUses(f: FormatChoice): { quality: 'video' | 'picture' | 'audio' | null; size: boolean } {
+  if (!f.target) return { quality: null, size: false }
+  if (f.target === 'audio') return { quality: 'audio', size: false }
+  if (f.target === 'gif' || f.target === 'png') return { quality: null, size: f.target === 'png' }
+  return { quality: f.target === 'jpeg' || f.target === 'webp' ? 'picture' : 'video', size: true }
+}
+
+/** JPEG / WebP quality (1-100) for a quality level. */
+export const PICTURE_QUALITY: Record<OutputQuality, number> = { high: 92, standard: 85, small: 70 }
 
 /** What the media kind means once downloaded (a stream becomes a video file). */
 export const downloadedKind = (k: MediaKind): MediaKind => (k === 'stream' ? 'video' : k)

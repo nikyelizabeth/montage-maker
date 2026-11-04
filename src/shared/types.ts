@@ -496,6 +496,10 @@ export interface UiPrefs {
   rememberPopouts?: boolean
   /** Panel monitor windows open at once (unset: 4, at most 8). */
   maxMonitors?: number
+  /** Contextual toolbar: optional tools the user switched off (unset: the defaults of the mode). */
+  toolbar?: { hidden: string[] }
+  /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
+  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
 }
 
 export interface LibraryPrefs {
@@ -684,11 +688,11 @@ export interface ImportedFont {
 export interface ProxyRequest {
   path: string
   /** 'audio': the sound of a video, for the preview's mixer. 'alpha': a GIF or video overlay with transparency, kept. */
-  kind: MediaKind | 'audio' | 'alpha'
+  kind: MediaKind | 'audio' | 'alpha' | 'alphaMotion'
 }
 
 /** Proxies and their results are keyed by path, or `audio|path` / `alpha|path`. */
-export const proxyKey = (r: ProxyRequest): string => (r.kind === 'audio' || r.kind === 'alpha' ? `${r.kind}|${r.path}` : r.path)
+export const proxyKey = (r: ProxyRequest): string => (r.kind === 'audio' || r.kind === 'alpha' || r.kind === 'alphaMotion' ? `${r.kind}|${r.path}` : r.path)
 export type ProxyResult = { path: string; file: string } | { path: string; error: string }
 
 export type StorageKind = 'renderCache' | 'proxies' | 'thumbnails' | 'backups'

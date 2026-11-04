@@ -108,6 +108,15 @@ A profile is a separate data folder (settings, projects, Library, locks, keys), 
 
 Different Windows logins remain the real separation, and the app says so.
 
+## Menus, command search and window layout (UI stages P, H, W)
+
+- Window position, the startup option and the saved workspace layouts live in `window-state.json` in the profile's own data folder; another profile never reads it. It holds window rectangles and layout choices only, never a project, profile or media name. Like `windows.json` it is written only outside decoy and locked sessions (`mayWrite`). A decoy session may read the file once at start so its window opens like the owner's, but it never writes it; layouts saved in a decoy session are kept in memory and vanish with the session.
+- While the lock screen is up no menu, toolbar or Command Search entry is shown or runs (every command requires the unlocked app; the palette returns nothing). Menus are rebuilt after unlock, so nothing from the previous state is drawn. The registry only decides what is displayed; each command still ends in a main-process handler that checks lock, capability and project permission itself.
+- Command Search and the menus list only fixed command names. Project, scene, profile and layout names never appear in the palette; recent files and saved layouts appear only in menus, from the signed-in profile's own lists.
+- Window titles are fixed text (the app name, plus the panel name for pop-outs); pages cannot change them, so a title in the taskbar or task switcher never shows a project, profile or media name.
+- On sign-out, lock or quit the window state is written before the windows are closed; the departing process owns all of its windows and destroys them before it exits.
+- Not verified here: multi-monitor and mixed-DPI placement, the macOS native menu, Linux window managers.
+
 ## Downloadable models (AI features, in progress)
 - Model files are public and live in one machine-wide folder (`%APPDATA%\<data folder> Models`), shared by all profiles. They hold no user data. Only the single-user owner or an administrator profile can download or remove them (`capabilitiesFor`, checked in the main process, not in the UI); other profiles and the picker cannot, and their AI switches are forced off (`effectiveAi`).
 - The `models:*` channels give a decoy session and a locked app neutral answers; a lock cancels running downloads. Download progress goes to the editor window only.

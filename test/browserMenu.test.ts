@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import path from 'node:path'
 import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
 import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
@@ -24,7 +25,7 @@ const entry = (i: Partial<MenuInput>, id: MenuId) => buildMenu({ ...base, ...i }
 
 test('no target: page items and the standard items only', () => {
   assert.equal(menuTarget(base), 'none')
-  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'back', 'forward', 'reload', 'copy', 'selectAll'])
+  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'back', 'forward', 'reload', 'page:tabwindow', 'copy', 'selectAll'])
   assert.equal(entry({}, 'back')?.enabled, true)
   assert.equal(entry({}, 'forward')?.enabled, false)
   assert.equal(entry({}, 'copy')?.enabled, false)
@@ -33,7 +34,7 @@ test('no target: page items and the standard items only', () => {
 test('link: open, download, copy, home page and the two bookmark choices', () => {
   const m = ids({ linkUrl: 'https://example.com/a.html' })
   assert.equal(menuTarget({ ...base, linkUrl: 'https://example.com/a.html' }), 'link')
-  for (const id of ['link:newtab', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list'] as MenuId[]) assert.ok(m.includes(id), id)
+  for (const id of ['link:newtab', 'link:newwindow', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list'] as MenuId[]) assert.ok(m.includes(id), id)
   assert.ok(!m.includes('page:home'))
   // A page is not a file: the download item is there but disabled with a reason; a media file enables it.
   const page = entry({ linkUrl: 'https://example.com/a.html' }, 'link:download')!
@@ -89,9 +90,9 @@ test('no menu while locked; edit items depend on the click', () => {
 
 test('only the Browser tabs have a native right-click menu (app windows never do)', () => {
   const dir = path.join(process.cwd(), 'src', 'main')
-  const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readFileSync(path.join(dir, f), 'utf8')))
+  const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readSource(path.join(dir, f))))
   assert.deepEqual(users, ['browser.ts'])
-  const src = readFileSync(path.join(dir, 'browser.ts'), 'utf8').replace(/\r\n/g, '\n') // a clean Windows checkout has CRLF
+  const src = readSource(path.join(dir, 'browser.ts'))
   // It is attached in wire(), to a tab's own web contents, and refuses to open while locked.
   assert.match(src, /wc\.on\('context-menu'/)
   assert.match(src, /if \(locked \|\| hooks\?\.appLocked\(\)[^\n]*\) return\n  const click/)

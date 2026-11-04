@@ -7,7 +7,7 @@ import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
-import { BLACK, clipFit, framedGraph, type Fx, type Look, type SlicePad } from './graphs'
+import { BLACK, clipFit, framedGraph, keepsAlpha, seeThroughClip, type Fx, type Look, type SlicePad } from './graphs'
 import { graphicsToOutput, HDR_PIX, needsConversion, segmentKeyPart, shrinkForTonemap, toOutput, toSdr, type ColorInfo } from './hdr'
 
 export const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip', hv: ',hflip,vflip' }
@@ -58,6 +58,8 @@ export function segmentKey(
   const extra: string[] = []
   // Show-through: the bars are a slice of the scene's background segment (which frames, where, flipped how).
   if (pad) extra.push(`bgpad:${pad.key},${pad.from},${pad.x},${pad.y},${pad.flip}`)
+  // A see-through picture is laid on the cell colour (or kept for the slice) instead of dropping its alpha.
+  if (seeThroughClip(clip)) extra.push(`alpha:2,${look.background}`)
   if (range && (range.skip || range.lead || range.count !== frames)) extra.push(`range:${range.skip},${range.lead},${range.count}`)
   if (fit === 'cover' && clip.item && (look.focusX !== 0.5 || look.focusY !== 0.5)) extra.push(`focus:${look.focusX.toFixed(3)},${look.focusY.toFixed(3)}`)
   if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
@@ -101,9 +103,21 @@ export function sdrPrefix(clip: Clip, look: Look, color: ColorInfo | undefined):
  * filtered to exactly the panel, then mirrored for a flipped clip.
  * `pre` goes first (before the crop): what the dynamic filters need to count output frames.
  */
-export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false, hdr?: HdrSettings | null): string {
-  const framed = framedGraph(clip, look, fx, original, unpadded, hdr).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}`)
+export function frameGraph(clip: Clip, look: Look, fx: Fx, original: boolean, pre = '', unpadded = false, hdr?: HdrSettings | null, keepAlpha = false): string {
+  // A see-through still or gif is laid on the cell's background colour first, as the Preview fills the cell and draws the picture over it.
+  const flat = seeThroughClip(clip) && !keepAlpha ? flattenOn(look.background, clip.item!.kind === 'image') : ''
+  const framed = framedGraph(clip, look, fx, original, unpadded, hdr, keepAlpha).replace(/^\[0:v\]/, `[0:v]${pre}${cropFilter(clip)}${flat}`)
   return `${framed}${FLIPS[clip.flip ?? 'none']}`
+}
+
+/**
+ * Chain part (ending in a comma) that lays an RGBA picture over a solid colour of its own size and drops the alpha plane.
+ * A still gets one cloned frame first: `overlay` of a single frame has no duration and a later `fps` would drop it.
+ */
+export const flattenOn = (background: string, still: boolean): string => {
+  // `lutrgb` sets the copy's channels exactly (`drawbox` goes through YUV and shifts the colour).
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16))
+  return `format=rgba,${still ? 'tpad=stop=1:stop_mode=clone,' : ''}split[fa][fb];[fa]lutrgb=r=${r}:g=${g}:b=${b}:a=255[fc];[fc][fb]overlay=format=auto,`
 }
 
 /** Leaves out `skip` frames and puts `lead` copies of the first remaining one before them. */
@@ -164,6 +178,7 @@ export function segmentPicture(
     return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre8, !!seg.pad)},${tail},format=yuv420p,${graphicsToOutput(hdr)}`
   }
   const pre = `${sdrPrefix(clip, look, seg.color)}${dyn}`
+  const keep = keepsAlpha(clip, !!seg.pad)
   // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-  return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=yuv420p`
+  return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad, undefined, keep)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=${keep ? 'yuva420p' : 'yuv420p'}`
 }

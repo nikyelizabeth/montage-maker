@@ -1,9 +1,11 @@
 import type { BackgroundState } from '../shared/background'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
+import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
+import type { WindowInfo, WindowState } from '../shared/chrome'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
@@ -93,7 +95,18 @@ const api = {
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
   /** Interface scale of this window (1: 100%). */
-  setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  setZoom: (factor: number): void => {
+    webFrame.setZoomFactor(factor)
+    void ipcRenderer.invoke('window:zoom', factor).catch(() => {})
+  },
+  /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
+  window: {
+    info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
+    toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),
+    onState: (cb: (s: WindowState) => void): (() => void) => listen('window:state', cb),
+    /** A command chosen in the macOS native menu (never fires elsewhere). */
+    onMenuCommand: (cb: (id: string) => void): (() => void) => listen('menu:command', cb)
+  },
   /** Generates (once) the demo project's sample media and returns its folder. */
   demo: {
     prepare: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('demo:prepare')
@@ -512,9 +525,18 @@ const api = {
   workspace: {
     popOut: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:popOut', panel),
     dock: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:dock', panel),
+    focus: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:focus', panel),
     dockAll: (): Promise<void> => ipcRenderer.invoke('workspace:dockAll'),
     reset: (): Promise<void> => ipcRenderer.invoke('workspace:reset'),
+    arrange: (): Promise<boolean> => ipcRenderer.invoke('workspace:arrange'),
+    resetPositions: (): Promise<boolean> => ipcRenderer.invoke('workspace:resetPositions'),
     state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),
+    /** Workspace presets (W3): the profile's custom layouts; built-ins are code in the renderer. */
+    presets: (): Promise<WorkspacePreset[]> => ipcRenderer.invoke('workspace:presets'),
+    presetSave: (input: { name: string; mode: string; layout: unknown; mixer: boolean; assistant: boolean }): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetSave', input),
+    presetRename: (id: string, name: string): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetRename', id, name),
+    presetDelete: (id: string): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetDelete', id),
+    presetApply: (id: string, assistantAllowed: boolean): Promise<PresetApplyResult> => ipcRenderer.invoke('workspace:presetApply', id, assistantAllowed),
     /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
     projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),
     onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)

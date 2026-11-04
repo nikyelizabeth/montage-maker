@@ -6,6 +6,7 @@
 import { BrowserWindow, screen } from 'electron'
 import path from 'node:path'
 import { clampBounds, DEFAULT_SIZE } from '../shared/workspace'
+import { WINDOW_BACKGROUND } from '../shared/theme'
 import { monitorId, openDecision, parseMonitorId, parseMonitorMessage, parseRef } from '../shared/monitors'
 import { broadcast, createAppWindow, guardedOn, registry } from './ipcGuard'
 
@@ -75,13 +76,14 @@ export function openMonitor(rawRef: unknown, closeId?: unknown): OpenResult {
     ...bounds,
     minWidth: 240,
     minHeight: 160,
-    backgroundColor: '#0f1115',
+    backgroundColor: WINDOW_BACKGROUND,
     title: 'Panel monitor · Montage Maker',
     autoHideMenuBar: true,
     // Independent top-level window, like the pop-outs (HANDOFF D3.4 z-order prototype).
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   })
   wins.set(id, w)
+  w.on('page-title-updated', (e) => e.preventDefault()) // the title stays generic (S1 title audit); the page sets a scene label
   w.on('closed', () => {
     if (wins.get(id) === w) {
       wins.delete(id)

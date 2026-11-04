@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { test } from 'node:test'
 import { defaultPrefs, normalizePrefs } from '../src/shared/browser'
 import {
@@ -102,11 +102,11 @@ test('defaults: history kept and passwords offered; an explicit off stays off', 
 })
 
 test('the password file is kept out of backups, app files and the renderer snapshot', () => {
-  const storage = readFileSync('src/main/storage.ts', 'utf8')
+  const storage = readSource('src/main/storage.ts')
   assert.ok(/PASSWORDS_FILE = 'browser-passwords\.bin'/.test(storage))
   assert.ok(!/AppFile = [^\n]*password/i.test(storage), 'not an AppFile (backups and the encryption sweep use that list)')
   assert.ok(/removeAppData[\s\S]*PASSWORDS_FILE/.test(storage), 'removed with the app data')
-  const main = readFileSync('src/main/browser.ts', 'utf8')
+  const main = readSource('src/main/browser.ts')
   assert.ok(!/console-message/.test(main), 'page console output is never read')
   const snap = main.slice(main.indexOf('function viewOf'), main.indexOf('function snapshot'))
   assert.ok(!/pending\.password/.test(snap), 'the tab view never carries the pending password')

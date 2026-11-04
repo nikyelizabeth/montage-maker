@@ -21,13 +21,16 @@ export type ConvertOp =
   | 'resizeImage'
   | 'resizeVideo'
   | 'extractAudio'
+  | 'videoToWebm'
+  | 'videoToMov'
+  | 'imageConvert'
 
 export interface ConvertSettings {
   op: ConvertOp
-  /** JPEG quality 1-100. */
+  /** JPEG / WebP quality 1-100. */
   quality: number
-  /** Target for WebP/AVIF conversion. PNG keeps transparency. */
-  imageFormat: 'jpeg' | 'png'
+  /** Target for WebP/AVIF conversion (and `imageConvert`). PNG keeps transparency. */
+  imageFormat: 'jpeg' | 'png' | 'webp'
   /** Output format when resizing photos; HEIC always becomes JPEG. */
   resizeFormat: 'keep' | 'jpeg' | 'png'
   maxWidth: number | null
@@ -147,6 +150,27 @@ export const OPS: Record<ConvertOp, OpInfo> = {
     description: 'Saves the sound of videos, or converts audio files, as MP3, M4A (AAC), WAV or FLAC.',
     accepts: (m) => m.kind === 'video' || m.kind === 'audio',
     acceptsLabel: 'videos and audio files'
+  },
+  videoToWebm: {
+    label: 'Video → WebM (VP9)',
+    short: 'Video-to-WebM',
+    description: 'VP9 video and Opus audio in a WebM file.',
+    accepts: (m) => m.kind === 'video' || m.kind === 'gif',
+    acceptsLabel: 'videos and GIFs'
+  },
+  videoToMov: {
+    label: 'Video → MOV (H.264)',
+    short: 'Video-to-MOV',
+    description: 'H.264 video and AAC audio in a QuickTime MOV file.',
+    accepts: (m) => m.kind === 'video' || m.kind === 'gif',
+    acceptsLabel: 'videos and GIFs'
+  },
+  imageConvert: {
+    label: 'Photos → PNG, JPEG or WebP',
+    short: 'Photo-format',
+    description: 'Saves photos in the format you pick (PNG keeps transparency; JPEG puts transparent areas on white).',
+    accepts: (m) => m.kind === 'image',
+    acceptsLabel: 'photos'
   }
 }
 
@@ -168,7 +192,12 @@ export function outputExt(s: ConvertSettings, src: string): string {
     case 'heicToJpeg':
       return '.jpg'
     case 'imageFormat':
-      return s.imageFormat === 'png' ? '.png' : '.jpg'
+    case 'imageConvert':
+      return s.imageFormat === 'png' ? '.png' : s.imageFormat === 'webp' ? '.webp' : '.jpg'
+    case 'videoToWebm':
+      return '.webm'
+    case 'videoToMov':
+      return '.mov'
     case 'resizeImage': {
       if (s.resizeFormat === 'jpeg') return '.jpg'
       if (s.resizeFormat === 'png') return '.png'
@@ -225,6 +254,7 @@ export function sizeFactor(s: ConvertSettings): number {
     case 'heicToJpeg':
       return 2
     case 'imageFormat':
+    case 'imageConvert':
       return s.imageFormat === 'png' ? 4 : 2
     case 'videoToGif':
       return 4

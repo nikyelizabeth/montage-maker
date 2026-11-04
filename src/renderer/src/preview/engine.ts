@@ -4,6 +4,10 @@ import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeSca
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { drawOrder } from '../../../shared/montage/panelLook'
+import { bgVideoTime } from '../../../shared/montage/background'
+import { bgAlpha, bgOf, panelBgItem } from '../../../shared/montage/panelBackground'
+import { laneEdges } from '../../../shared/montage/panelEdges'
 import {
   barBlurRadius,
   clipFrames,
@@ -23,6 +27,7 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
 import { frameAt, isPlayRate, reverseSkipped } from '../../../shared/transport'
@@ -100,6 +105,8 @@ export class PreviewEngine {
   private images: ImageCache
   private videos: VideoPool
   private layerVideos: VideoPool
+  /** Videos of per-panel backgrounds (G4): one element per panel number. */
+  private panelBgVideos: VideoPool
   private bg: BackgroundPainter
   private project: Project | null = null
   private items = new Map<string, MediaItem>()
@@ -141,6 +148,7 @@ export class PreviewEngine {
     this.images = new ImageCache(redraw)
     this.videos = new VideoPool(redraw)
     this.layerVideos = new VideoPool(redraw)
+    this.panelBgVideos = new VideoPool(redraw)
     this.bg = new BackgroundPainter(
       {
         scale: () => this.scale,
@@ -148,7 +156,7 @@ export class PreviewEngine {
         images: this.images,
         // Never a raw decode of a file that needs a proxy: the base colour shows until it is ready.
         url: (m) => (needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)),
-        ask: (m) => this.ask(m)
+        ask: (m) => this.ask(m, false)
       },
       redraw
     )
@@ -178,6 +186,7 @@ export class PreviewEngine {
     const scene = p.arrangement.scenes[0]
     this.rects = scene ? this.rectsFor(scene) : []
     this.videos.setPanels(Math.max(0, ...p.arrangement.scenes.map((s) => s.panels.length)))
+    this.panelBgVideos.setPanels(Math.max(0, ...p.arrangement.scenes.map((s) => s.panels.length)))
     this.resize()
     const duration = outputDuration(p.arrangement, p.render.fps)
     this.clock.duration = duration
@@ -248,9 +257,9 @@ export class PreviewEngine {
     const seen = new Set<string>()
     for (const id of used) {
       const m = this.items.get(id)
-      if (!m || m.missing || !needsProxy(m) || seen.has(m.path)) continue
-      seen.add(m.path)
-      reqs.push({ path: m.path, kind: m.kind })
+      if (!m || m.missing || !needsProxy(m) || seen.has(panelProxyKey(m))) continue
+      seen.add(panelProxyKey(m))
+      reqs.push(panelProxyRequest(m))
     }
     // Background videos, GIFs and HEIC/TIFF photos, like panel media.
     for (const m of this.bg.usedFiles()) {
@@ -294,8 +303,8 @@ export class PreviewEngine {
    * The preview copy the editor holds for a file: its url, `false` when none can be made, `undefined` while not ready.
    * Panel monitors (D3.5) load only what the editor supplies from here (it is the single source of staged urls).
    */
-  proxyUrl(path: string): string | false | undefined {
-    return this.proxies.get(path)
+  proxyUrl(key: string): string | false | undefined {
+    return this.proxies.get(key)
   }
 
   /** Peak levels for the meters (since the last call). */
@@ -325,10 +334,13 @@ export class PreviewEngine {
     this.music.setNormalize(lufs === undefined ? 0 : normalizeGain(lufs, mix.normalize.target))
   }
 
-  private ask(m: MediaItem): void {
-    if (this.asked.has(m.path) || this.proxies.has(m.path)) return
-    this.asked.add(m.path)
-    this.askBatch.push({ path: m.path, kind: m.kind })
+  /** Asks for a file's preview copy: a panel clip's (transparent stand-in for GIFs) or, with `panel` false, the plain one. */
+  private ask(m: MediaItem, panel = true): void {
+    const req = panel ? panelProxyRequest(m) : { path: m.path, kind: m.kind }
+    const key = proxyKey(req)
+    if (this.asked.has(key) || this.proxies.has(key)) return
+    this.asked.add(key)
+    this.askBatch.push(req)
     if (this.askBatch.length === 1) {
       queueMicrotask(() => {
         const batch = this.askBatch
@@ -378,6 +390,7 @@ export class PreviewEngine {
     this.clock.pause()
     this.videos.pauseAll()
     this.layerVideos.pauseAll()
+    this.panelBgVideos.pauseAll()
     this.bg.pause()
     this.music.pause()
     this.dirty = true
@@ -422,6 +435,7 @@ export class PreviewEngine {
     this.clock.setDir(d)
     this.videos.dir = d
     this.layerVideos.dir = d
+    this.panelBgVideos.dir = d
     this.bg.setTransport(this.clock.rate, d)
     this.revFrame = -1
     this.revSkipped = false
@@ -435,6 +449,7 @@ export class PreviewEngine {
     this.clock.setRate(r)
     this.videos.rate = r
     this.layerVideos.rate = r
+    this.panelBgVideos.rate = r
     this.bg.setTransport(r, this.clock.dir)
     this.revFrame = -1
     this.revSkipped = false
@@ -646,6 +661,7 @@ export class PreviewEngine {
         this.stalled = true
         this.videos.pauseAll()
         this.layerVideos.pauseAll()
+        this.panelBgVideos.pauseAll()
         this.bg.pause()
         this.music.pause()
       }
@@ -1012,7 +1028,7 @@ export class PreviewEngine {
   }
 
   private askLayer(m: MediaItem): void {
-    if (!m.alpha) return this.ask(m)
+    if (!m.alpha) return this.ask(m, false)
     const key = proxyKey({ path: m.path, kind: 'alpha' })
     if (this.asked.has(key)) return
     this.asked.add(key)
@@ -1072,7 +1088,7 @@ export class PreviewEngine {
     const shown = Math.max(0, Math.min(k, f.play - 1))
     if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
     const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
-    const url = this.proxies.get(item.path)
+    const url = this.proxies.get(panelProxyKey(item))
     const want: VideoWant | undefined = url
       ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
       : undefined
@@ -1096,7 +1112,9 @@ export class PreviewEngine {
     const videos = new Set<number>()
     let exact = true
     const paints: PanelPaint[] = []
-    scene.panels.forEach((panel, i) => {
+    // Back to front in the scene's stacking order (the export orders its lanes the same way).
+    drawOrder(scene.panels).forEach((i) => {
+      const panel = scene.panels[i]
       // A hidden panel isn't decoded or drawn (as in the export); the background shows there.
       if (isHidden(panel)) {
         this.videos.idle(i)
@@ -1106,8 +1124,56 @@ export class PreviewEngine {
       this.panelPaints(scene, sceneIndex, panel, i, rects[i] ?? rects[0], localFrame, frac, playing, mode, paints, videos, () => (exact = false))
       // A see-through panel: its paints are drawn on their own and laid over what is behind them.
       if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+      // Border, rounded corners, shadow (G3): one shared object per panel so the compositor groups its paints.
+      const edges = laneEdges(panel).edges
+      if (edges) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], edges }
+      // The panel's own background (G4): under its picture, one shared object per panel.
+      const bg = this.panelBgPaint(scene, panel, i, localFrame, frac, playing, mode.role === 'still', () => (exact = false))
+      if (bg) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], bg }
     })
     return { paints, exact, videos }
+  }
+
+  /** What a panel's own background shows at scene frame `localFrame`: a colour, or the picture of its file (a video loops, muted). */
+  private panelBgPaint(scene: Scene, panel: ScenePanel, i: number, localFrame: number, frac: number, playing: boolean, still: boolean, notExact: () => void): PanelPaint['bg'] {
+    const b = bgOf(panel)
+    if (!b) {
+      if (!still) this.panelBgVideos.idle(i)
+      return undefined
+    }
+    const a = bgAlpha(b)
+    if (!('media' in b)) {
+      if (!still) this.panelBgVideos.idle(i)
+      return { color: b.color, a }
+    }
+    const item = this.project!.layerMedia?.find((m) => m.id === b.media)
+    if (!item || item.missing) {
+      if (!still) this.panelBgVideos.idle(i)
+      return { a }
+    }
+    const url = this.layerUrl(item)
+    if (url === undefined) {
+      // Its proxy is being made: the frame isn't exact until it is there.
+      this.askLayer(item)
+      notExact()
+    }
+    if (!url) return { a }
+    const rect = this.rectsFor(scene)[i]
+    if (item.kind === 'image') {
+      if (!still) this.panelBgVideos.idle(i)
+      const f = this.images.get(url, (rect?.w ?? 1) * this.scale, (rect?.h ?? 1) * this.scale)
+      if (f === null) notExact()
+      return { a, frame: f || null }
+    }
+    if (still) return { a }
+    const fps = this.project!.render.fps
+    const dur = item.naturalDuration && item.naturalDuration > 0 ? item.naturalDuration : null
+    const vt = bgVideoTime(panelBgItem(scene.id, panel.id, b, 0, 0), localFrame, fps, dur)
+    if (!vt) return { a }
+    const want: VideoWant = { clip: `panelbg:${scene.id}:${panel.id}:${item.id}`, url, time: vt.time, now: playing ? vt.time - 0.5 / fps + frac / fps : undefined, period: dur ?? undefined }
+    const r = this.panelBgVideos.frame(i, want, null, playing, !playing, fps)
+    if (!r.exact) notExact()
+    return { a, frame: r.frame }
   }
 
   private panelPaints(
@@ -1230,7 +1296,7 @@ export class PreviewEngine {
     }
     const m = c?.sourceId ? this.items.get(c.sourceId) : undefined
     if (!c || !m || m.kind === 'image' || m.missing) return null
-    const url = this.proxies.get(m.path)
+    const url = this.proxies.get(panelProxyKey(m))
     return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration, c.in ?? 0) } : null
   }
 
@@ -1250,7 +1316,7 @@ export class PreviewEngine {
         for (; k < lane.clips.length && lane.clips[k].start < laneT + until; k++) {
           const m = lane.clips[k].sourceId ? this.items.get(lane.clips[k].sourceId!) : undefined
           if (!m || m.missing) continue
-          if (needsProxy(m) && !this.proxies.get(m.path)) this.ask(m)
+          if (needsProxy(m) && !this.proxies.get(panelProxyKey(m))) this.ask(m)
           if (m.kind === 'image' && photos < 4) {
             const url = needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)
             const r = rects[i] ?? rects[0]
@@ -1271,6 +1337,7 @@ export class PreviewEngine {
     this.pause()
     this.videos.destroy()
     this.layerVideos.destroy()
+    this.panelBgVideos.destroy()
     this.bg.destroy()
     this.images.clear()
     this.music.unloadAll()
@@ -1286,6 +1353,7 @@ export class PreviewEngine {
     this.offLoudness()
     this.videos.destroy()
     this.layerVideos.destroy()
+    this.panelBgVideos.destroy()
     this.bg.destroy()
     this.images.clear()
     this.music.destroy()

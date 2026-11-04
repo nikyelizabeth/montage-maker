@@ -31,6 +31,26 @@ export function stillImageInput(file: string, fps: number): string[] {
     : ['-framerate', String(fps), '-i', file]
 }
 
+/** Image formats FFmpeg can't read (HEIC, AVIF) or reads unevenly across builds (WebP: animated, alpha, extended); these go through sharp. */
+export const DECODE_EXTS = ['.heic', '.heif', '.avif', '.webp', '.tif', '.tiff']
+
+/** Picture formats neither sharp (as built here) nor the importer reads; the import says so by name. */
+export const UNSUPPORTED_IMAGE_EXTS: Record<string, string> = { '.jxl': 'JPEG XL', '.ico': 'icon (.ico)', '.svg': 'SVG', '.psd': 'Photoshop', '.raw': 'camera RAW', '.cr2': 'camera RAW', '.nef': 'camera RAW', '.arw': 'camera RAW', '.dng': 'camera RAW' }
+
+/** One sentence naming the unsupported picture formats among skipped files ('' when there are none). */
+export function unsupportedImageNote(files: string[]): string {
+  const names = new Set<string>()
+  for (const f of files) {
+    const m = /\.[a-z0-9]+$/i.exec(f)
+    const n = m ? UNSUPPORTED_IMAGE_EXTS[m[0].toLowerCase()] : undefined
+    if (n) names.add(n)
+  }
+  return names.size ? `${[...names].join(', ')} pictures aren't supported: convert them to PNG or JPEG first` : ''
+}
+
+/** True when FFmpeg shouldn't read the picture directly: a format above, or an EXIF rotation to apply. */
+export const needsImagePipeFor = (ext: string, orientation = 1): boolean => DECODE_EXTS.includes(ext.toLowerCase()) || orientation > 1
+
 /** A saved gif item that is really a still picture (one frame): the same item as a plain image. */
 export function asStillImageItem<T extends { kind: string; naturalDuration: number | null }>(m: T): T {
   return m.kind === 'gif' ? { ...m, kind: 'image', naturalDuration: null } : m

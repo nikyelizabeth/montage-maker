@@ -8,6 +8,8 @@ import { usePreviewState } from '../preview/active'
 import { useAdvancedMode } from '../store/editorMode'
 import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
 import { useProjectState } from '../store/project'
+import { PanelEdgesFields } from './PanelEdgesFields'
+import { PanelBackgroundFields } from './PanelBackgroundFields'
 
 let drags = 0
 
@@ -102,6 +104,8 @@ export function PanelVisibility({
           <span className="muted small">%</span>
         </label>
       )}
+      {!quick && <PanelEdgesFields sceneId={sceneId} panelId={panelId} />}
+      {!quick && <PanelBackgroundFields sceneId={sceneId} panelId={panelId} />}
       <div className="row wrap">
         {hidden || (!quick && opacity < 1) ? (
           <button

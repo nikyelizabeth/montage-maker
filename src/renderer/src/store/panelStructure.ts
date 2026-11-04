@@ -1,5 +1,7 @@
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
+import { duplicatePanel, duplicateRefusal } from '../../../shared/montage/panelDuplicate'
+import { restackPanel, restackWhy, type Restack } from '../../../shared/montage/panelLook'
 import type { PxRect } from '../../../shared/montage/layouts'
 import { addScenePanel, previewAddRefusal, sceneAddPanelBatch } from '../../../shared/montage/sceneAddPanel'
 import { applyProjectOps } from './ops'
@@ -65,6 +67,39 @@ export function movePanelNow(k: number, dir: -1 | 1): PanelOpResult {
   const hidden = getTimelineView().hiddenRows
   if (hidden.length) patchTimelineView({ hiddenRows: remapIndexList(moveMap(k, to), hidden) })
   return { ok: true, message: `Panel ${k + 1} is now panel ${to + 1}. Undo takes it back.` }
+}
+
+/** Why Duplicate panel can't run for panel `k` (null: it can). */
+export const duplicateWhy = (k: number): string | null => duplicateRefusal(store.getState().project, k)
+
+const RESTACK_LABEL: Record<Restack, string> = { forward: 'Bring panel forward', backward: 'Send panel backward', front: 'Bring panel to front', back: 'Send panel to back' }
+
+/** Why a panel of a scene can't move in the stacking order (null: it can). */
+export const restackReason = (sceneId: string, panelId: string, how: Restack): string | null => restackWhy(store.getState().project, sceneId, panelId, how) ?? null
+
+/** Moves a panel in its scene's stacking order as one undo step (the op layer, so the assistant sees it). */
+export function restackNow(sceneId: string, panelId: string, how: Restack): PanelOpResult {
+  const why = restackWhy(store.getState().project, sceneId, panelId, how)
+  if (why) return { ok: false, message: why }
+  if (store.isViewWindow()) store.edit(RESTACK_LABEL[how], (d) => void restackPanel(d as never, sceneId, panelId, how))
+  else {
+    const r = applyProjectOps({ v: OPS_VERSION, label: RESTACK_LABEL[how], ops: [{ id: 'o1', op: 'panel.restack', args: { scene: sceneId, panel: panelId, how } }] }, 'user')
+    if (!r.ok) return { ok: false, message: r.error }
+  }
+  return { ok: true, message: `${RESTACK_LABEL[how]}. Undo takes it back.` }
+}
+
+/** Copies panel `k` to a new last panel (settings, media assignments, clips, effects) as one undo step. */
+export function duplicatePanelNow(k: number): PanelOpResult {
+  const p = store.getState().project
+  const why = duplicateRefusal(p, k)
+  if (why) return { ok: false, message: why }
+  if (store.isViewWindow()) store.edit('Duplicate panel', (d) => void duplicatePanel(d as never, k))
+  else {
+    const r = applyProjectOps({ v: OPS_VERSION, label: 'Duplicate panel', ops: [{ id: 'o1', op: 'panel.duplicate', args: { panel: k } }] }, 'user')
+    if (!r.ok) return { ok: false, message: r.error }
+  }
+  return { ok: true, message: `Duplicated panel ${k + 1} as panel ${panelCount(p) + 1}. Undo takes it back.` }
 }
 
 export function removePanelNow(k: number): PanelOpResult {

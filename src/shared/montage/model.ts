@@ -120,6 +120,14 @@ export interface ScenePanel {
    * background shows through). Its texts, overlays and sound are not affected. Older builds ignore it.
    */
   opacity?: number
+  /** Stacking position in this scene (higher is in front); unset: the panel's place in the list (see `panelLook.ts`). */
+  z?: number
+  /** Border, corner radius and shadow of this panel in this scene, px at output size (see `panelLook.ts`); unset: none. */
+  border?: { w: number; color: string; a?: number }
+  radius?: number
+  shadow?: { dx: number; dy: number; blur: number; color: string; a?: number }
+  /** What shows behind this panel's picture in this scene (G4, see `panelBackground.ts`): a colour or a file of `layerMedia`; unset: the montage background. */
+  bg?: { color?: string; media?: string; a?: number }
 }
 
 export interface Scene {

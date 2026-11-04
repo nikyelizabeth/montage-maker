@@ -14,7 +14,8 @@ import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
-import { imageMeta, needsImagePipe, openImage } from './images'
+import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
+import { webpAnimation } from './animatedWebp'
 import { mapLimit } from './limits'
 import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
@@ -32,6 +33,7 @@ import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
@@ -43,7 +45,8 @@ import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/monta
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
 import { sceneGraph } from './sceneGraph'
-import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, stackLayers, type BgPiece, type BgPlan } from './bgSegments'
+import { bgAlpha, panelBgItem } from '../shared/montage/panelBackground'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, planPanelBackground, slicePadAt, stackLayers, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { HdrSettings } from '../shared/color'
 import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
@@ -104,6 +107,8 @@ interface ScenePlan {
   lanes: LanePlan[]
   /** Its background segment, when the background is not a single colour (`planBackground`). */
   bg?: BgPlan
+  /** Panel backgrounds (G4): panel number -> a segment the size of the panel's cell, padding its picture. */
+  pbg: Map<number, BgPlan>
 }
 
 export interface BatchHooks {
@@ -217,21 +222,33 @@ function planScene(
   // Hidden panels (opacity 0) aren't decoded or composed; their timing is the scene's anyway.
   const all = sceneTimeline(arrangement, byId, index)
   const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
-  const timeline = { ...all, lanes: shown.lanes }
-  const rects = shown.rects
+  // Stacking order (G2): lanes and their rectangles back to front, as the Preview draws them.
+  const stacked = inDrawOrder(shown.lanes, shown.rects)
+  const timeline = { ...all, lanes: stacked.items }
+  const rects = stacked.parallel
   const base = sceneBaseColor(scene, s.background)
   const { f0, f1 } = sceneFrames(scene, F)
   const media = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))
   const bg = background ? planBackground(scene, { W, H, fps: F, base, media, signatures, colors, tag, cache }) : undefined
   // Show-through (plan §2.3): colour bars and fillers become slices of the background segment; blurred bars stay (Q4).
   const through = !!bg && showsThrough(scene, s.effects?.background)
+  // Panel backgrounds (G4): each panel with one gets a segment the size of its cell (colour, picture or looping video).
+  const pbg = new Map<number, BgPlan>()
+  if (background)
+    timeline.lanes.forEach((l, i) => {
+      if (!l.bg) return
+      const r = rects[i] ?? rects[0]
+      const plan = planPanelBackground(panelBgItem(scene.id, String(l.panel), l.bg, f0, f1), bgAlpha(l.bg), scene, { W: r.w, H: r.h, fps: F, base, media, signatures, colors, tag, cache })
+      if (plan) pbg.set(l.panel, plan)
+    })
   const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel], base))
   const laneIndex = new Map(timeline.lanes.map((l, i) => [l.panel, i]))
   const owner = new Map<number, number>()
   timeline.lanes.forEach((l, i) => {
     const src = l.mirrorOf === null ? undefined : laneIndex.get(l.mirrorOf)
     // A slice-padded stream carries its own panel's background, so mirrors there get their own streams.
-    owner.set(l.panel, !through && src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
+    // (Same for panels with their own background: a mirror and its source pad with their own.)
+    owner.set(l.panel, !through && src !== undefined && sameLook(looks[src], looks[i]) && !pbg.has(l.panel) && !pbg.has(l.mirrorOf!) ? l.mirrorOf! : l.panel)
   })
   const lanes: LanePlan[] = []
   timeline.lanes.forEach((lane, i) => {
@@ -244,6 +261,12 @@ function planScene(
     const segments: Segment[] = []
     /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
     const padFor = (clip: Clip, at: number, count: number): SlicePad | undefined => {
+      // The panel's own background (G4) pads its picture, replacing the montage background there.
+      const own = pbg.get(lane.panel)
+      if (own) {
+        if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
+        return slicePadAt(own, { x: 0, y: 0 }, FLIPS[lane.flip], at - off, count)
+      }
       if (!through || !bg) return undefined
       if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
       return slicePadAt(bg, rect, FLIPS[lane.flip], at - off, count)
@@ -289,7 +312,7 @@ function planScene(
     }
     lanes.push({ scene: index, lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) })
   })
-  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, ...(bg ? { bg } : {}) }
+  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, pbg, ...(bg ? { bg } : {}) }
 }
 
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
@@ -345,14 +368,11 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const seek = start ? ['-ss', sec(start)] : []
     if (item.kind === 'image' && needsImagePipe(item.path, item.orientation)) {
       // HEIC/AVIF or EXIF-rotated: decode upright with sharp, piped in (no plaintext copy on disk).
-      const img = await openImage(item.path)
       // A cropped clip keeps the detail its crop needs.
       const c = seg.clip.crop ?? { w: 1, h: 1 }
-      stdin = await img
-        .resize(Math.ceil((cw * 2) / c.w), Math.ceil((ch * 2) / c.h), { fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 92 })
-        .toBuffer()
-      input = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0']
+      const piped = await pipeStill(item.path, Math.ceil((cw * 2) / c.w), Math.ceil((ch * 2) / c.h))
+      stdin = piped.data
+      input = [...piped.args, '-framerate', String(F), '-i', 'pipe:0']
     } else if (item.kind === 'image') {
       input = stillImageInput(item.path, F)
     } else if (item.kind === 'gif') {
@@ -388,7 +408,9 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
 async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const s = project.render
   const F = s.fps
-  const [W, H] = parseResolution(s.resolution)
+  // The picture's own size: the frame, or the cell of a panel background.
+  const W = p.w
+  const H = p.h
   const part = `${p.file.slice(0, -4)}.part.mp4`
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const m = p.media
@@ -399,8 +421,9 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
     let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
     if (job.pipe && m) {
       // HEIC/AVIF or EXIF-rotated: decoded upright by the app and piped in (no plaintext copy on disk).
-      const img = await openImage(m.path)
-      input = await img.resize(W * 2, H * 2, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer()
+      const piped = await pipeStill(m.path, W * 2, H * 2)
+      input = piped.data
+      job.inputs.splice(0, job.inputs.length, ...piped.args, '-framerate', String(F), '-i', 'pipe:0')
     }
     await runFfmpeg(
       [
@@ -755,6 +778,28 @@ export function withHdrRun(project: Project, colors: Map<string, ColorInfo>): Pr
   return { ...project, render: { ...project.render, hdr: { ...h, meta: hdrMetaFor(colors.values()) } } }
 }
 
+/** Picture formats that can carry transparency (JPEG and BMP can't, so they are never opened to look). */
+const ALPHA_EXTS = new Set(['.png', '.webp', '.tif', '.tiff', '.avif', '.gif'])
+
+/**
+ * The project as this export runs it, with `alpha` set on the stills and gifs that have transparent pixels, so their
+ * segments lay them on the cell's background instead of dropping the alpha plane (run-time only, never saved).
+ * A gif is always treated as possibly transparent (its palette may have a transparent index).
+ */
+export async function withSeeThrough(project: Project): Promise<Project> {
+  const media = await Promise.all(
+    project.media.map(async (m) => {
+      if (m.kind !== 'image' && m.kind !== 'gif') return m
+      const ext = path.extname(m.path).toLowerCase()
+      if (!ALPHA_EXTS.has(ext)) return m
+      if (m.kind === 'gif' && ext === '.gif') return { ...m, alpha: true }
+      const has = await imageMeta(m.path).then((x) => x.hasAlpha, () => false)
+      return has ? { ...m, alpha: true } : m
+    })
+  )
+  return media.some((m, i) => m !== project.media[i]) ? { ...project, media } : project
+}
+
 /** Frames of the montage that go into the file, or undefined for all of it. */
 function cutFor(totalFrames: number, fps: number, range: { start: number; end: number } | undefined): Cut | undefined {
   if (!range) return undefined
@@ -900,7 +945,10 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
 
   // Background segments: pieces neither cached nor made by an earlier output (handles of new transitions included).
   const bgPlans = new Map<string, BgPlan>()
-  for (const sc of scenes) if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
+  for (const sc of scenes) {
+    if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
+    for (const pl of sc.pbg.values()) if (!bgPlans.has(pl.key)) bgPlans.set(pl.key, pl)
+  }
   const backgrounds = { segments: 0, fresh: 0, mpf: 0, srcMpf: 0, stills: 0, filterMpf: 0, joinMpf: 0, presetMpf: 0, padMpf: 0, stackMpf: 0 }
   for (const pl of bgPlans.values()) backgrounds.segments += pl.pieces.length
   backgrounds.padMpf = padMpf
@@ -1348,7 +1396,7 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
  * given the music.
  */
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
-  const project = withHdrRun(project0, hooks.colors)
+  const project = await withSeeThrough(withHdrRun(project0, hooks.colors))
   const s = project.render
   const { signal } = hooks
   const arrangement = batchArrangement(project, b)
@@ -1571,7 +1619,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Background pieces still to encode for scenes whose finished background segment isn't cached. */
   const backgroundTodo = async (scenes: ScenePlan[]): Promise<BgPiece[]> => {
     const plans: BgPlan[] = []
-    for (const sc of scenes) if (sc.bg && !(await cachedFile(sc.bg.file)) && !plans.some((p) => p.key === sc.bg!.key)) plans.push(sc.bg)
+    for (const sc of scenes) {
+      for (const pl of [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()]) if (!(await cachedFile(pl.file)) && !plans.some((p) => p.key === pl.key)) plans.push(pl)
+    }
     const ready = new Set<string>()
     const look = async (pl: BgPlan): Promise<void> => {
       for (const p of pl.pieces) {
@@ -2080,8 +2130,13 @@ export async function checkInputs(
       const kind = classify(p)
       try {
         if (kind === 'image') {
+          const a = path.extname(p).toLowerCase() === '.webp' ? await webpAnimation(await sharpInput(p)) : null
+          if (a) {
+            await putMeta(p, { size, mtime, kind: 'gif', frames: a.frames, duration: a.duration, width: a.width, height: a.height, orientation: 1, hasAudio: false, hasAlpha: a.hasAlpha, colorV: COLOR_VERSION })
+            return
+          }
           const m = await imageMeta(p)
-          await putMeta(p, { size, mtime, kind, duration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, hasAlpha: m.hasAlpha })
+          await putMeta(p, { size, mtime, kind, duration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, hasAlpha: m.hasAlpha, ...(path.extname(p).toLowerCase() === '.webp' ? { frames: 1 } : {}) })
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo

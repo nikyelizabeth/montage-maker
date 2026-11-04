@@ -73,6 +73,13 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   const shared = useShared()
   useEffect(() => startViewMode(), [])
   useEffect(() => startViewUi(), [])
+  // The pop-out's title strip is the window's drag region when the window draws its own caption buttons.
+  useEffect(() => {
+    const o = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean } }).windowControlsOverlay
+    if (o?.visible) document.documentElement.dataset['chrome'] = 'integrated'
+  }, [])
+  // An extra Browser window (G7) has its own pages; it is not the Browser panel docked back.
+  const extraBrowser = panel === 'browser' && new URLSearchParams(window.location.search).has('bw')
   const known = isPanel(panel)
   const ready = known && VIEW_READY.includes(panel)
   const sec = known && isSection(panel, section) ? section : undefined
@@ -80,8 +87,8 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   return (
     <div className="view-window" data-panel={panel}>
       <header className="region-head view-head">
-        <h2>{title}</h2>
-        <span className="view-project">{shared ? (shared.name ?? shared.filePath ?? 'Untitled') : 'Waiting for the editor…'}</span>
+        <h2>{extraBrowser ? 'Browser window' : title}</h2>
+        {!extraBrowser && <span className="view-project">{shared ? (shared.name ?? shared.filePath ?? 'Untitled') : 'Waiting for the editor…'}</span>}
         {panel === 'timeline' && shared && (
           <>
             <button disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel}` : 'Nothing to undo'} onClick={() => viewUndo()}>
@@ -92,8 +99,8 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
             </button>
           </>
         )}
-        <button title="Close this window; the panel returns to the main window" onClick={() => window.close()}>
-          Dock back
+        <button title={extraBrowser ? 'Close this Browser window and its tabs' : 'Close this window; the panel returns to the main window'} onClick={() => window.close()}>
+          {extraBrowser ? 'Close window' : 'Dock back'}
         </button>
       </header>
       <div className="view-body">{ready ? (panel === 'browser' || shared ? <Body panel={panel} section={sec} /> : null) : shared ? <p className="view-note">{title} cannot be shown in its own window yet.</p> : null}</div>

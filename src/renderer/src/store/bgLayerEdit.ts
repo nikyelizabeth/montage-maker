@@ -3,6 +3,7 @@ import { addExtraMedia, type BackgroundRule } from '../../../shared/montage/back
 import { putScope, type EffectScopes } from '../../../shared/montage/effects'
 import { applyProjectBatch } from '../../../shared/oplayer/plan'
 import { opByName } from '../../../shared/oplayer/defs'
+import { recipeHash } from '../../../shared/montage/generate'
 import type { Batch } from '../../../shared/oplayer/types'
 import type { MediaItem, Project } from '../../../shared/types'
 import { opsContext } from './ops'
@@ -13,7 +14,7 @@ import * as store from './project'
  * operations (`background.*`), checked and applied inside one `store.edit`, so it is one undo step and works in the
  * editor and in a detached window (where `edit` goes to the editor as an intent). Returns an error text or null.
  */
-export type LayerCall = { op: 'background.addLayer' | 'background.removeLayer' | 'background.moveLayer' | 'background.setLayer'; args: Record<string, unknown> }
+export type LayerCall = { op: 'background.addLayer' | 'background.removeLayer' | 'background.moveLayer' | 'background.setLayer' | 'background.split'; args: Record<string, unknown> }
 
 const batch = (label: string, calls: LayerCall[]): Batch => ({ v: 1, label, ops: calls.map((c, i) => ({ id: `l${i}`, op: c.op, args: c.args as Batch['ops'][number]['args'] })) })
 
@@ -22,8 +23,18 @@ export function bgLayerOp(label: string, call: LayerCall, coalesce?: string): st
   const ctx = opsContext('user')
   const bad = def?.check?.(store.getState().project, call.args as never, ctx) ?? null
   if (bad) return bad
-  store.edit(label, (d) => applyProjectBatch(d, batch(label, [call]), ctx), coalesce ? { coalesce } : {})
+  store.edit(label, (d) => keepCurrent(d, () => applyProjectBatch(d, batch(label, [call]), ctx)), coalesce ? { coalesce } : {})
   return null
+}
+
+/**
+ * A background-only change never needs the timeline rebuilt. If the arrangement was in step with the recipe before, it is
+ * stamped again afterwards, so the "Library or settings changed · Rebuild…" banner stays away (same rule as F1b panels).
+ */
+function keepCurrent(d: Parameters<Parameters<typeof store.edit>[1]>[0], run: () => void): void {
+  const was = d.arrangement.generatedFrom === recipeHash(current(d) as Project)
+  run()
+  if (was) d.arrangement.generatedFrom = recipeHash(current(d) as Project)
 }
 
 /** Adds a layer from picked files (several make a set that picks one per scene) in the same undo step as the files joining the project. */
@@ -31,7 +42,7 @@ export function bgAddMediaLayer(scope: string, files: MediaItem[], opacity?: num
   if (!files.length) return null
   const ctx = opsContext('user')
   let error: string | null = null
-  store.edit('Add background layer', (d) => {
+  store.edit('Add background layer', (d) => keepCurrent(d, () => {
     const p = current(d) as Project
     const added = addExtraMedia(p.layerMedia ?? [], files)
     d.layerMedia = castDraft(added.list)
@@ -50,7 +61,7 @@ export function bgAddMediaLayer(scope: string, files: MediaItem[], opacity?: num
         top.options = added.ids.map((sourceId) => ({ kind: 'media' as const, sourceId }))
       }
     }
-  })
+  }))
   return error
 }
 

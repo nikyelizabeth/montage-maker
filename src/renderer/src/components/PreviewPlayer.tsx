@@ -1,11 +1,14 @@
 import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
+import { registerCommands } from '../store/commands'
+import { stepRate } from '../../../shared/transport'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
 import { captureCanvas } from '../preview/capture'
+import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
@@ -229,6 +232,22 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, onFocus, adding, drawingPanel])
 
+  // Playback menu (H6): the same engine calls as the TransportBar, registered while the preview is on screen.
+  useEffect(
+    () =>
+      registerCommands({
+        'preview.playPause': { run: () => engine.current?.toggle() },
+        'playback.stop': { run: () => engine.current?.stop() },
+        'playback.reverse': { run: () => void engine.current?.playReverse() },
+        'preview.stepBack': { run: () => engine.current?.step(-1) },
+        'preview.stepForward': { run: () => engine.current?.step(1) },
+        'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
+        'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
+        'playback.normal': { run: () => engine.current?.setRate(1) }
+      }),
+    []
+  )
+
   const s = st
   const fps = s?.fps ?? project.render.fps
   const time = scrub ?? s?.time ?? 0
@@ -369,6 +388,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           }
         >
           {panels.outline}
+          <BgAreaHandles project={project} time={time} />
         </LayerHandles>
         {s?.buffering && (
           <div className="preview-badge" role="status">

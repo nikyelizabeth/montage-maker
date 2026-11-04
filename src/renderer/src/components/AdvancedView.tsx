@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
-import { Detached, PopOutButton } from './PopOut'
+import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
+import { createScrollMemory } from '../scrollMemory'
+import { DetachedRail } from './DetachedRail'
+import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
@@ -20,9 +23,6 @@ type Region = 'left' | 'right' | 'bottom'
 const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260, 700], bottom: [90, 600] }
 const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', bottom: 'Timeline' }
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
-const COLLAPSED = 30
-const CENTER_MIN = 240
-const SIDE_MIN = 200
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
 export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Props): React.JSX.Element {
@@ -31,6 +31,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
   useEffect(() => setLive({ left: layout.left, right: layout.right, bottom: layout.bottom }), [layout.left, layout.right, layout.bottom])
   const root = useRef<HTMLDivElement>(null)
+  // Scroll positions of the region bodies, kept while a region is hidden or in a window (req 42).
+  const scroll = useRef(createScrollMemory()).current
   const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
     const el = root.current
@@ -49,6 +51,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
     const panel = (Object.keys(PANEL_SECTIONS) as PanelId[]).find((p) => PANEL_SECTIONS[p].includes(d.id))
     const key = panel ? windowKey(panel, d.id) : null
     const away = key !== null && detached.includes(key)
+    // In a window of its own: a header-only row (title, Focus, Dock), no body.
+    if (away && key) return <DetachedRail key={d.id} id={key} title={typeof d.title === 'string' ? d.title : d.id} direction="horizontal" row />
     return (
       <Section
         key={d.id}
@@ -59,9 +63,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         info={d.info}
         open={isOpen(d)}
         onToggle={(o) => toggle(d.id, o)}
-        actions={key && !away ? <PopOutButton id={key} label={typeof d.title === 'string' ? d.title : d.id} /> : undefined}
+        actions={key ? <PopOutButton id={key} label={typeof d.title === 'string' ? d.title : d.id} /> : undefined}
       >
-        {away && key ? <Detached id={key} what={typeof d.title === 'string' ? d.title : d.id} /> : d.body}
+        {d.body}
       </Section>
     )
   }
@@ -109,94 +113,88 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
   }
 
   const { hidden } = layout
-  // Saved sizes are kept; in a smaller window both sides shrink so the centre keeps its minimum.
-  let left = hidden.left ? COLLAPSED : live.left
-  let right = hidden.right ? COLLAPSED : live.right
-  const room = size.w - CENTER_MIN - 12
-  if (size.w > 0 && left + right > room) {
-    const flexL = hidden.left ? 0 : left - SIDE_MIN
-    const flexR = hidden.right ? 0 : right - SIDE_MIN
-    const cut = Math.min(left + right - room, flexL + flexR)
-    if (flexL + flexR > 0) {
-      left -= Math.round((cut * flexL) / (flexL + flexR))
-      right -= Math.round((cut * flexR) / (flexL + flexR))
-    }
+  // The track sizes are derived here from the saved sizes (never written back), so docking a panel
+  // again restores its layout exactly. A hidden or detached region is a rail and the others take its room.
+  const away = {
+    left: whole('left'),
+    center: false,
+    right: whole('right'),
+    bottom: whole('bottom')
   }
-  let bottom = hidden.bottom ? COLLAPSED : live.bottom
-  if (size.h > 0) bottom = Math.min(bottom, Math.max(hidden.bottom ? COLLAPSED : LIMITS.bottom[0], size.h - 166))
-  const shown = { left, right, bottom }
-  const cols = `${left}px ${hidden.left ? 0 : 6}px minmax(${CENTER_MIN}px, 1fr) ${hidden.right ? 0 : 6}px ${right}px`
-  const rows = `minmax(160px, 1fr) ${hidden.bottom ? 0 : 6}px ${bottom}px`
+  const measured = size.w > 0 && size.h > 0
+  const tracks = layoutTracks({ width: size.w, height: size.h, saved: live, hidden, away })
+  const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: tracks.rows[2] }
+  const style = measured
+    ? trackStyle(tracks, true)
+    : {
+        gridTemplateColumns: `${live.left}px 6px minmax(${CENTER_MIN}px, 1fr) 6px ${live.right}px`,
+        gridTemplateRows: `minmax(0, 1fr) 6px ${live.bottom}px`
+      }
+  const railed = (r: Region): boolean => hidden[r] || away[r]
+  // Detached: a 24 px rail (or a strip in a short row) with Focus and Dock.
+  const detachedRail = (r: Region): React.JSX.Element => (
+    <DetachedRail id={REGION_PANEL[r]!} title={TITLES[r]} direction={r === 'bottom' || tracks.mode[r] === 'strip' ? 'horizontal' : 'vertical'} />
+  )
 
   return (
-    <div className="advanced" ref={root} style={{ gridTemplateColumns: cols, gridTemplateRows: rows }}>
+    <div className="advanced" ref={root} style={style}>
       <div className="region left">
-        {hidden.left ? (
+        {away.left ? (
+          detachedRail('left')
+        ) : hidden.left ? (
           folded('left')
         ) : (
           <>
             {regionHead('left')}
-            <div className="region-body">
-              {whole('left') ? (
-                <Detached id="library" what="Media and music" />
-              ) : (
-                <>
-                  {section(defs.media)}
-                  {section(defs.music)}
-                </>
-              )}
+            <div className="region-body" ref={scroll.ref('left')}>
+              {section(defs.media)}
+              {section(defs.music)}
             </div>
           </>
         )}
       </div>
-      {hidden.left ? <div /> : splitter('left')}
+      {railed('left') ? <div /> : splitter('left')}
       <div className="region center">
         <header className="region-head">
           <h2>Preview</h2>
         </header>
-        <div className="region-body">{defs.overview.body}</div>
+        <div className="region-body" ref={scroll.ref('center')}>
+          {defs.overview.body}
+        </div>
       </div>
-      {hidden.right ? <div /> : splitter('right')}
+      {railed('right') ? <div /> : splitter('right')}
       <div className="region right">
-        {hidden.right ? (
+        {away.right ? (
+          detachedRail('right')
+        ) : hidden.right ? (
           folded('right')
         ) : (
           <>
             {regionHead('right')}
-            <div className="region-body">
-              {whole('right') ? (
-                <Detached id="properties" what="Properties" />
-              ) : (
-                <>
-                  {section(defs.clips)}
-                  {section(defs.layers)}
-                  {section(defs.text)}
-                  {section(defs.layout)}
-                  {section(defs.effects)}
-                  {section(defs.sound)}
-                  {section(defs.lengths)}
-                  {section(defs.output)}
-                  {section(defs.batch)}
-                </>
-              )}
+            <div className="region-body" ref={scroll.ref('right')}>
+              {section(defs.clips)}
+              {section(defs.layers)}
+              {section(defs.text)}
+              {section(defs.layout)}
+              {section(defs.effects)}
+              {section(defs.sound)}
+              {section(defs.lengths)}
+              {section(defs.output)}
+              {section(defs.batch)}
             </div>
           </>
         )}
       </div>
-      {hidden.bottom ? <div className="span-all" /> : <div className="span-all">{splitter('bottom')}</div>}
+      {railed('bottom') ? <div className="span-all" /> : <div className="span-all">{splitter('bottom')}</div>}
       <div className="region bottom span-all">
-        {hidden.bottom ? (
+        {away.bottom ? (
+          detachedRail('bottom')
+        ) : hidden.bottom ? (
           folded('bottom')
         ) : (
           <>
             {regionHead('bottom')}
-            <div className="region-body">
-              {detached.includes('timeline') ? (
-                <Detached id="timeline" what="The timeline" />
-              ) : (
-                timeline
-              )}
-            </div>
+            <div className="region-body">{timeline}</div>
           </>
         )}
       </div>

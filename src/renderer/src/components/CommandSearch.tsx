@@ -1,0 +1,113 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { CommandContext } from '../../../shared/commands'
+import { searchCommands } from '../../../shared/commandSearch'
+import { getBinding, runCommand } from '../store/commands'
+import { platformOf } from '../store/menuItems'
+
+function Marked({ text, marks }: { text: string; marks: number[] }): React.JSX.Element {
+  if (!marks.length) return <>{text}</>
+  const set = new Set(marks)
+  return (
+    <>
+      {[...text].map((ch, i) => (set.has(i) ? <b key={i}>{ch}</b> : ch))}
+    </>
+  )
+}
+
+/** Command Search (Ctrl/Cmd+Shift+P): fuzzy find over the static command table only; nothing project- or profile-specific is indexed. */
+export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: () => void }): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const listId = useId()
+  const listRef = useRef<HTMLUListElement>(null)
+  const results = useMemo(
+    () => searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() }),
+    // The context is a fresh object each render; its facts are cheap to recompute only when the query changes or the palette opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query]
+  )
+  useEffect(() => setActive(0), [query])
+  useEffect(() => {
+    listRef.current?.children[active]?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
+
+  const run = (i: number): void => {
+    const r = results[i]
+    if (!r || !r.enabled) return
+    onClose()
+    void runCommand(r.id)
+  }
+  const onKey = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      onClose()
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setActive((a) => Math.min(a + 1, Math.max(results.length - 1, 0)))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((a) => Math.max(a - 1, 0))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      run(active)
+    } else if (e.key === 'Tab') {
+      e.preventDefault() // focus trap: the input is the only tab stop
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" style={{ alignContent: 'start', paddingTop: '12vh' }} onClick={onClose}>
+      <div className="modal cmd-search" role="dialog" aria-modal="true" aria-label="Command Search" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+        <input
+          autoFocus
+          type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
+          aria-autocomplete="list"
+          aria-label="Search commands"
+          placeholder="Type a command…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          style={{ width: '100%', boxSizing: 'border-box' }}
+        />
+        <ul id={listId} ref={listRef} role="listbox" aria-label="Commands" data-testid="command-search-list" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: '50vh', overflow: 'auto' }}>
+          {results.map((r, i) => (
+            <li
+              key={r.id}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              aria-disabled={!r.enabled}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => run(i)}
+              title={!r.enabled ? r.why : undefined}
+              style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'baseline',
+                padding: '4px 8px',
+                borderRadius: 6,
+                cursor: r.enabled ? 'pointer' : 'default',
+                opacity: r.enabled ? 1 : 0.5,
+                background: i === active ? 'var(--accent-dim, rgba(120,120,255,0.25))' : undefined
+              }}
+            >
+              <span style={{ flex: 1 }}>
+                <Marked text={r.label} marks={r.marks} />
+                {!r.enabled && r.why && <small style={{ marginLeft: 8, opacity: 0.8 }}>{r.why}</small>}
+              </span>
+              <small style={{ opacity: 0.7 }}>{r.category}</small>
+              {r.keys.map((k) => (
+                <kbd key={k}>{k}</kbd>
+              ))}
+            </li>
+          ))}
+          {!results.length && <li role="option" aria-selected="false" aria-disabled="true" style={{ padding: '4px 8px', opacity: 0.6 }}>No matching command</li>}
+        </ul>
+      </div>
+    </div>
+  )
+}

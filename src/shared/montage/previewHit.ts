@@ -2,6 +2,7 @@ import { CUT } from '../types'
 import { refKey, type ClipRef } from './edit'
 import { panelRects, type PxRect } from './layouts'
 import type { Arrangement, Scene, ScenePanel } from './model'
+import { drawOrder } from './panelLook'
 import { clipIndexAt, sceneAtFrame, sceneFrames, sourcePanel } from './resolve'
 import { joinAt, laneJoins, sceneJoins } from './transitions'
 
@@ -47,8 +48,10 @@ export interface PanelHit {
 const inside = (r: PxRect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
 
 /** Cell index under (x, y) in output pixels, topmost first; -1 in a gap or outside. */
-export function cellAt(rects: PxRect[], x: number, y: number): number {
-  for (let i = rects.length - 1; i >= 0; i--) if (inside(rects[i], x, y)) return i
+export function cellAt(rects: PxRect[], x: number, y: number, panels?: { z?: number }[]): number {
+  // The topmost cell: last in the stacking order (the list order unless panels carry a z).
+  const order = panels ? drawOrder(panels.slice(0, rects.length)) : rects.map((_, i) => i)
+  for (let k = order.length - 1; k >= 0; k--) if (inside(rects[order[k]], x, y)) return order[k]
   return -1
 }
 
@@ -98,7 +101,7 @@ export function hitPanels(a: Arrangement, fps: number, W: number, H: number, gut
     const scene = a.scenes[s.index]
     if (!scene.panels.length) continue
     const rects = panelRects(scene.layout, W, H, gutter)
-    const cell = cellAt(rects.slice(0, scene.panels.length), x, y)
+    const cell = cellAt(rects.slice(0, scene.panels.length), x, y, scene.panels)
     if (cell < 0) continue
     const shows = panelShows(scene, cell, s.local, fps)
     out.push({ scene, sceneIndex: s.index, cell, panel: scene.panels[cell], rect: rects[cell], sceneRole: s.role, ...shows })

@@ -66,6 +66,8 @@ export function setPrivacyMode(m: { quiet: boolean; neutral: boolean }): void {
   neutralAlways = m.neutral || m.quiet
   if (quiet) destroyTray()
 }
+/** Privacy settings ask for neutral names (also true for a hidden profile). */
+export const neutralNames = (): boolean => neutralAlways
 const canNotify = (): boolean => !quiet && Notification.isSupported()
 
 /** Set before any window is closed on the way out, so the close handler never blocks a quit. */

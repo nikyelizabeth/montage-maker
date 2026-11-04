@@ -87,9 +87,39 @@ export interface BrowserData {
   history: HistoryEntry[]
   /** Addresses of the tabs open when the app last closed cleanly (used when startup is "restore"). */
   session: string[]
+  /** The extra Browser windows open when the app last closed cleanly (addresses and placement only; never page content). */
+  windows: SavedBrowserWindow[]
 }
 
-export const emptyData = (): BrowserData => ({ version: 1, prefs: defaultPrefs(), bookmarks: [], folders: [], history: [], session: [] })
+/** One extra Browser window as remembered between runs. The main window's tabs are `BrowserData.session`. */
+export interface SavedBrowserWindow {
+  urls: string[]
+  active: number
+  bounds: { x: number; y: number; width: number; height: number } | null
+  maximized: boolean
+}
+
+/** How many Browser windows can be open at once (the main one included), and how many tabs in all of them. */
+export const MAX_WINDOWS = 8
+export const MAX_TABS_ALL = 40
+
+export const emptyData = (): BrowserData => ({ version: 1, prefs: defaultPrefs(), bookmarks: [], folders: [], history: [], session: [], windows: [] })
+
+/** Reads the remembered extra windows; anything unexpected is dropped. */
+export function normalizeSavedWindows(raw: unknown): SavedBrowserWindow[] {
+  if (!Array.isArray(raw)) return []
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const out: SavedBrowserWindow[] = []
+  for (const w of raw) {
+    if (!w || typeof w !== 'object' || out.length >= MAX_WINDOWS - 1) continue
+    const o = w as Record<string, unknown>
+    const urls = Array.isArray(o['urls']) ? o['urls'].flatMap((s) => (typeof s === 'string' && checkUrl(s).ok ? [s] : [])).slice(0, MAX_TABS) : []
+    const b = o['bounds'] as Record<string, unknown> | null | undefined
+    const bounds = b && num(b['x']) && num(b['y']) && num(b['width']) && num(b['height']) && b['width'] > 0 && b['height'] > 0 ? { x: b['x'], y: b['y'], width: b['width'], height: b['height'] } : null
+    out.push({ urls, active: num(o['active']) ? Math.max(0, Math.min(Math.max(0, urls.length - 1), Math.floor(o['active']))) : 0, bounds, maximized: o['maximized'] === true })
+  }
+  return out
+}
 
 // --- URLs ------------------------------------------------------------------------------------------------------------
 
@@ -382,7 +412,7 @@ export function normalizeData(raw: unknown): BrowserData {
   const session = Array.isArray(o['session'])
     ? o['session'].flatMap((s) => (typeof s === 'string' && checkUrl(s).ok ? [s] : [])).slice(0, MAX_TABS)
     : []
-  return { version: 1, prefs: normalizePrefs(o['prefs']), bookmarks, folders, history: history.slice(-MAX_HISTORY), session }
+  return { version: 1, prefs: normalizePrefs(o['prefs']), bookmarks, folders, history: history.slice(-MAX_HISTORY), session, windows: normalizeSavedWindows(o['windows']) }
 }
 
 // --- What the renderer sees ------------------------------------------------------------------------------------------
@@ -412,14 +442,25 @@ export interface BrowserState {
   locked: boolean
   /** The Browser tab is protected and an app lock exists to protect it with. */
   canProtect: boolean
+  /** The tabs of the window that receives this state, and its active tab. */
   tabs: TabView[]
   active: number | null
+  /** Which Browser window this is (1 = the main one, docked or popped out) and every open window, for "Move to window". */
+  windowId: number
+  windows: BrowserWindowInfo[]
 }
 
-export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null })
+/** One open Browser window as the tab menu lists it. */
+export interface BrowserWindowInfo {
+  id: number
+  label: string
+  tabs: number
+}
+
+export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null, windowId: 1, windows: [] })
 
 /** What the renderer gets with every state push: the tabs, and (unless locked) the stored data without history entries. */
 export interface BrowserSnapshot {
   state: BrowserState
-  data: (Omit<BrowserData, 'session' | 'history'> & { historyCount: number }) | null
+  data: (Omit<BrowserData, 'session' | 'history' | 'windows'> & { historyCount: number }) | null
 }

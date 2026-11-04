@@ -66,20 +66,30 @@ export function onFocusBackground(fn: (t: BgTarget) => void): () => void {
 /** The background layer the Timeline and the Properties card both show as selected (0 is the bottom one). */
 let layerSel = 0
 const layerSubs = new Set<() => void>()
+/** Whether the person is working on a background layer (picked in the Timeline or Properties): its area shows on the Preview (G5). */
+let areaActive = false
 export function selectBgLayer(k: number): void {
   const n = Math.max(0, Math.floor(k))
-  if (n === layerSel) return
+  if (n === layerSel && areaActive) return
   layerSel = n
+  areaActive = true
   layerSubs.forEach((f) => f())
 }
+/** Hides the area handles (Esc, or another thing was picked). */
+export function endBgAreaEdit(): void {
+  if (!areaActive) return
+  areaActive = false
+  layerSubs.forEach((f) => f())
+}
+const subscribeLayer = (f: () => void): (() => void) => {
+  layerSubs.add(f)
+  return () => void layerSubs.delete(f)
+}
 export function useBgLayerSel(): number {
-  return useSyncExternalStore(
-    (f) => {
-      layerSubs.add(f)
-      return () => void layerSubs.delete(f)
-    },
-    () => layerSel
-  )
+  return useSyncExternalStore(subscribeLayer, () => layerSel)
+}
+export function useBgAreaActive(): boolean {
+  return useSyncExternalStore(subscribeLayer, () => areaActive)
 }
 
 /** Probes files picked for backgrounds (pictures, GIFs, videos). Returns readable items and files that failed. */

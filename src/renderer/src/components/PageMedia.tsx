@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
+import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { parseClock, rangeProblem } from '../../../shared/extract'
@@ -27,19 +28,17 @@ const shortUrl = (u: string): string => {
 const iconOf = (m: MediaItem): string => (m.kind === 'audio' ? '♪' : m.kind === 'image' || m.kind === 'gif' ? '▣' : '▶')
 
 /** "Media on this page" (D6): lists what was found on the current tab and lets the user pick items; D7 downloads them. */
-export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }): React.JSX.Element {
+export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; act: Act; onDialog: (r: MediaDialogRequest) => void }): React.JSX.Element {
   const [items, setItems] = useState<MediaItem[]>([])
   const [kind, setKind] = useState<MediaFilter>('all')
   const [hideSmall, setHideSmall] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
   const [msg, setMsg] = useState('')
   const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
-  const [convert, setConvert] = useState<'mp4' | 'gif' | 'audio'>('mp4')
-  const [audio, setAudio] = useState<'m4a' | 'mp3' | 'wav' | 'flac'>('m4a')
   const [fromText, setFromText] = useState('')
   const [toText, setToText] = useState('')
   const [precise, setPrecise] = useState(true)
-  const [notice, setNotice] = useState<{ text: string; mode: 'download' | 'convert' } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
@@ -65,7 +64,22 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
   const pickable = shown.filter((m) => m.certainty !== 'unsupported')
   const live = chosen.filter((c) => items.some((m) => m.id === c))
   const toggle = (m: MediaItem): void => setChosen((c) => (c.includes(m.id) ? c.filter((x) => x !== m.id) : [...c, m.id]))
-  const send = (mode: 'download' | 'convert'): void => {
+  /** Extract & Convert asks for the format in the same dialog as the right-click menu. */
+  const extract = (): void => {
+    const sel = items.filter((m) => live.includes(m.id))
+    if (!sel.length || id === undefined) return
+    onDialog({
+      mode: 'convert',
+      tabId: id,
+      ids: sel.map((m) => m.id),
+      title: sel.length === 1 ? sel[0]!.title : `${sel.length} items`,
+      needsNotice: false,
+      kinds: [...new Set(sel.map((m) => m.kind))],
+      size: sel.length === 1 ? sel[0]!.size : null,
+      duration: sel.length === 1 ? sel[0]!.duration : null
+    })
+  }
+  const send = (): void => {
     const problem = targetProblem(target, lib, false)
     if (problem) return setMsg(problem)
     const from = parseClock(fromText)
@@ -73,17 +87,16 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
     if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
-    const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null, convert, audio }
-    void act('mediaPick', { id, ids: live, mode, options }).then((r) => {
-      if (r['notice'] === true) return setNotice({ text: r.error ?? '', mode })
+    const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null }
+    void act('mediaPick', { id, ids: live, mode: 'download', options }).then((r) => {
+      if (r['notice'] === true) return setNotice(r.error ?? '')
       setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
       if (r.ok) setChosen([])
     })
   }
   const accept = (): void => {
-    const mode = notice?.mode
     setNotice(null)
-    if (mode) void act('prefs', { prefs: { extractNotice: true } }).then(() => send(mode))
+    void act('prefs', { prefs: { extractNotice: true } }).then(() => send())
   }
 
   return (
@@ -116,32 +129,17 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
             <span className="muted small">{live.length} selected</span>
           </div>
           <div className="row wrap">
-            <button className="primary" disabled={!live.length} title="Download the selected items" onClick={() => send('download')}>
+            <button className="primary" disabled={!live.length} title="Download the selected items" onClick={() => send()}>
               Download selected
             </button>
-            <button disabled={!live.length} title="Download the selected items and convert them" onClick={() => send('convert')}>
+            <button disabled={!live.length} title="Choose a format, then download the selected items and convert them" onClick={extract}>
               Extract &amp; Convert selected
             </button>
           </div>
           <details>
             <summary>Where the files go, range{live.length ? '' : ' and conversion'}</summary>
             <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
-            <label className="muted small">
-              Extract &amp; Convert makes{' '}
-              <select aria-label="Convert to" value={convert} onChange={(e) => setConvert(e.target.value as typeof convert)}>
-                <option value="mp4">MP4 video (GIFs become MP4)</option>
-                <option value="gif">Animated GIF (no sound)</option>
-                <option value="audio">Sound only</option>
-              </select>
-              {convert === 'audio' && (
-                <select aria-label="Sound format" value={audio} onChange={(e) => setAudio(e.target.value as typeof audio)}>
-                  <option value="m4a">M4A</option>
-                  <option value="mp3">MP3</option>
-                  <option value="wav">WAV</option>
-                  <option value="flac">FLAC</option>
-                </select>
-              )}
-            </label>
+            <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
             <fieldset className="media-range">
               <legend className="muted small">Only part of the video or sound (optional)</legend>
               <div className="row wrap">
@@ -162,7 +160,7 @@ export function PageMedia({ tab, act }: { tab: TabView | undefined; act: Act }):
           </details>
           {notice && (
             <div role="alertdialog" aria-label="Before you download" className="notice">
-              <p className="small">{notice.text}</p>
+              <p className="small">{notice}</p>
               <div className="row">
                 <button className="primary" onClick={accept}>
                   I understand

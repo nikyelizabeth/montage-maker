@@ -40,6 +40,7 @@ export const needsProxy = (r: ProxyRequest): boolean =>
 
 /** Extension of a proxy: overlays with transparency keep it (PNG stills, VP9-with-alpha WebM). */
 function proxyExt(r: ProxyRequest): string {
+  if (r.kind === 'alphaMotion') return '.webm'
   if (r.kind === 'alpha') return isStill(r.path) ? '.png' : '.webm'
   return r.kind === 'image' ? '.jpg' : r.kind === 'audio' ? '.m4a' : '.mp4'
 }
@@ -259,7 +260,7 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         } else if (r.kind === 'alpha' && isStill(r.path)) {
           const img = await openImage(r.path)
           await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).png().toFile(part)
-        } else if (r.kind === 'alpha') {
+        } else if (r.kind === 'alpha' || r.kind === 'alphaMotion') {
           const info = await probeMedia(r.path, signal)
           await runFfmpeg(
             [

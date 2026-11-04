@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { opendir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { probeMedia } from './ffmpeg'
-import { imageMeta } from './images'
+import { imageMeta, sharpInput } from './images'
+import { webpAnimation } from './animatedWebp'
 import { COLOR_VERSION, hdrField, needsColorProbe } from './hdr'
 import { getMeta, putMeta, type CachedKind, type MetaEntry } from './metaCache'
 import { scheduler } from './scheduler'
@@ -91,12 +92,19 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
   const size = info.size
   const mtime = Math.round(info.mtimeMs)
   const hit = noCache ? null : await getMeta(file, size, mtime)
-  if (hit && !needsColorProbe(hit) && !(hit.kind === 'gif' && hit.frames === undefined)) return { meta: hit, cached: true, size, mtime }
+  if (hit && !needsColorProbe(hit) && !(hit.kind === 'gif' && hit.frames === undefined) && !(hit.kind === 'image' && hit.frames === undefined && path.extname(file).toLowerCase() === '.webp')) return { meta: hit, cached: true, size, mtime }
 
   const meta = await scheduler.run({ lane: 'probe', priority: 'normal', memMB: kind === 'image' ? 20 : 30 }, async (): Promise<MetaEntry> => {
     const base = { size, mtime, kind, duration: null, width: 0, height: 0, orientation: 1, hasAudio: false, hasAlpha: false }
     try {
       if (kind === 'image') {
+        if (path.extname(file).toLowerCase() === '.webp') {
+          // An animated WebP plays like an animated GIF (its video copy is made on first use); one frame is a still.
+          const a = await webpAnimation(await sharpInput(file))
+          if (a) return { ...base, kind: 'gif', frames: a.frames, duration: a.duration, width: a.width, height: a.height, hasAlpha: a.hasAlpha, colorV: COLOR_VERSION }
+          const s = await imageMeta(file)
+          return { ...base, width: s.width, height: s.height, orientation: s.orientation, hasAlpha: s.hasAlpha, frames: 1 }
+        }
         const m = await imageMeta(file)
         return { ...base, width: m.width, height: m.height, orientation: m.orientation, hasAlpha: m.hasAlpha }
       }

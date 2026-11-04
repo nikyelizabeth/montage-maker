@@ -9,8 +9,14 @@ import type { FitMode } from '../../../shared/types'
 import { addPreset } from '../store/layers'
 import { removeSelected } from '../store/clipEdits'
 import { renamePanel } from '../store/panelNames'
-import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
-import { addTextInPanel, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
+import { copyPanelBackground, copyPanelEdges, deleteScenePanel, pickPanelBackgroundFile, setPanelBackground, setPanelEdges, setPanelOpacity } from '../store/panelEdits'
+import { bgOf } from '../../../shared/montage/panelBackground'
+import { edgesOf } from '../../../shared/montage/panelEdges'
+import type { Restack } from '../../../shared/montage/panelLook'
+import { duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
+import { addTextInPanel, requestMediaTab, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
+import { clearPanelPool, rebuildPanelNow, setPanelPoolNow } from '../store/panelMedia'
+import { poolSummary, SCOPE_TIP, scopeRefusal } from '../../../shared/montage/panelScope'
 import { getState } from '../store/project'
 import { editPanel } from '../store/renderEdits'
 import { requestLayoutEdit, resetSceneLayout } from '../store/sceneLayout'
@@ -55,7 +61,6 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
   const selectClip = (): void => {
     if (t.clipKey) setSelection([t.clipKey], t.clipKey)
   }
-  const mediaOff = !editable || !!st.media
   return [
     { label: st.label, disabled: true, title: st.inserted ? 'A panel of an inserted scene' : undefined },
     sep,
@@ -85,27 +90,7 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
         { label: 'Text', disabled: !editable, title: `A text inside ${st.label}, in the middle of it, from the playhead`, onSelect: () => void addTextInPanel(st.sceneId, st.index) }
       ]
     },
-    {
-      label: 'Media',
-      items: [
-        { label: 'Change media…', disabled: mediaOff, title: why(st.media), onSelect: () => requestPanelUi('replace', st.sceneId, st.index, st.panelId) },
-        {
-          label: 'Assign from Library / files…',
-          disabled: mediaOff || st.inserted,
-          title: st.inserted ? 'An inserted scene has no panel media to assign' : why(st.media),
-          onSelect: () => requestPanelUi('addFiles', st.sceneId, st.index, st.panelId)
-        },
-        {
-          label: 'Clear media (remove the clip here)',
-          disabled: mediaOff || !t.clipKey,
-          title: why(st.media) ?? (t.clipKey ? 'Removes the clip this panel shows at the playhead; the others stay' : 'This panel shows no clip at the playhead'),
-          onSelect: () => {
-            selectClip()
-            removeSelected()
-          }
-        }
-      ]
-    },
+    mediaMenu(st, t, editable, selectClip, go),
     {
       label: `Look · opacity ${Math.round(st.opacity * 100)}%`,
       items: [
@@ -124,6 +109,8 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
         }))
       ]
     },
+    edgesMenu(st, editable),
+    backgroundMenu(st, editable),
     {
       label: st.effects.length ? `Effects on this panel (${st.effects.length})` : 'Effects on this panel (none)',
       items: [
@@ -147,6 +134,31 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
           title: st.layout === 'edited' ? 'Put every panel of this scene back as its layout has them' : 'The layout of this scene hasn’t been changed',
           onSelect: () => resetSceneLayout(st.sceneId)
         },
+        {
+          label: 'Duplicate panel',
+          disabled: !editable || st.inserted || !!duplicateWhy(st.index),
+          title: !editable ? 'Editing is done in the main window' : st.inserted ? 'Panels of inserted scenes can’t be duplicated' : duplicateWhy(st.index) ?? `Copy panel ${no} with its media, clips and effects as panel ${getState().project.render.layout + 1}`,
+          onSelect: () => void duplicatePanelNow(st.index)
+        },
+        sep,
+        ...(
+          [
+            ['forward', 'Bring forward', 'Ctrl+]'],
+            ['backward', 'Send backward', 'Ctrl+['],
+            ['front', 'Bring to front', 'Ctrl+Shift+]'],
+            ['back', 'Send to back', 'Ctrl+Shift+[']
+          ] as [Restack, string, string][]
+        ).map(([how, label, keys]) => {
+          const reason = restackReason(st.sceneId, st.panelId, how)
+          return {
+            label,
+            shortcut: keys,
+            disabled: !editable || !!st.resize || !!reason,
+            title: !editable || st.resize ? (st.resize ?? 'Editing is done in the main window') : (reason ?? `Change which overlapping panel of this scene is in front (${keys})`),
+            onSelect: () => void restackNow(st.sceneId, st.panelId, how)
+          }
+        }),
+        sep,
         ...(t.arrange ?? [])
       ]
     },
@@ -154,6 +166,151 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
     sep,
     { label: `Delete panel ${no}…`, disabled: !editable || !!st.delete, title: why(st.delete), onSelect: ask.remove }
   ]
+}
+
+const head = (label: string, title: string): MenuItem => ({ label, disabled: true, title })
+
+/**
+ * Media, in three labelled scopes (G6): the clip at the playhead, this scene only, the whole panel (every scene).
+ * Each item says in its tooltip exactly what changes, and what blocks it when it is disabled.
+ */
+function mediaMenu(st: PanelMenuState, t: PanelTarget, editable: boolean, selectClip: () => void, go: (section: string) => void): MenuItem {
+  const p = getState().project
+  const no = st.index + 1
+  const off = !editable || !!st.media
+  const blocked = st.media ?? undefined
+  const hasClip = !!t.clipKey
+  const o = { inserted: st.inserted, locked: !!st.media && editable, hasClip }
+  const clipWhy = off ? blocked : scopeRefusal(p, 'clip', st.index, o) ?? undefined
+  const sceneWhy = off ? blocked : scopeRefusal(p, 'scene', st.index, o) ?? undefined
+  const panelWhy = off ? blocked : scopeRefusal(p, 'panel', st.index, o) ?? undefined
+  const pool = poolSummary(p, st.index)
+  const poolFixed = !!panelWhy
+  const mark = (on: boolean): string => (on ? '✓ ' : '   ')
+  return {
+    label: 'Media',
+    items: [
+      head('This clip (at the playhead)', 'These change only the clip this panel shows at the playhead'),
+      {
+        label: 'Replace with…',
+        disabled: off,
+        title: blocked ?? (hasClip ? SCOPE_TIP.clip : 'This panel shows no clip at the playhead: the item fills its black part and nothing else moves'),
+        onSelect: () => requestPanelUi('replace', st.sceneId, st.index, st.panelId)
+      },
+      {
+        label: 'Remove clip',
+        disabled: !!clipWhy,
+        title: clipWhy ?? 'Removes the clip this panel shows at the playhead; the panel’s other clips, other scenes and its media pool stay',
+        onSelect: () => {
+          selectClip()
+          removeSelected()
+        }
+      },
+      {
+        label: 'Trim / length…',
+        disabled: !!clipWhy,
+        title: clipWhy ?? 'Open Clips to change this clip’s length and start. Only this clip changes.',
+        onSelect: () => {
+          selectClip()
+          go('clips')
+        }
+      },
+      sep,
+      head('This scene', 'These change only this scene’s clips in this panel'),
+      {
+        label: 'Add media to this panel in this scene only…',
+        disabled: !!sceneWhy,
+        title: sceneWhy ?? `${SCOPE_TIP.scene} The new clips go before the clip at the playhead, or fill the panel’s black end.`,
+        onSelect: () => requestPanelUi('sceneAdd', st.sceneId, st.index, st.panelId)
+      },
+      sep,
+      head('Whole panel (all scenes)', `These change panel ${no}’s media pool, used by every scene · ${pool.text}`),
+      {
+        label: 'Add to this panel’s media…',
+        disabled: !!panelWhy,
+        title: panelWhy ?? SCOPE_TIP.panel,
+        onSelect: () => requestPanelUi('addFiles', st.sceneId, st.index, st.panelId)
+      },
+      {
+        label: `${mark(pool.mode === 'assigned')}Panel uses: only its own media`,
+        disabled: poolFixed,
+        title: panelWhy ?? `Panel ${no} plays only the items assigned to it, not the shared ones (every scene; clips already placed stay until the panel is rebuilt)`,
+        onSelect: () => setPanelPoolNow(st.index, 'assigned')
+      },
+      {
+        label: `${mark(pool.mode === 'auto')}Panel uses: its own + shared media`,
+        disabled: poolFixed,
+        title: panelWhy ?? `Panel ${no} plays its own items plus its share of the shared ones (every scene; clips already placed stay until the panel is rebuilt)`,
+        onSelect: () => setPanelPoolNow(st.index, 'auto')
+      },
+      {
+        label: 'Show this panel’s media in the Library',
+        title: `Open the Media list filtered to panel ${no}’s items (the P${no} tab). Nothing changes.`,
+        onSelect: () => requestMediaTab(st.index)
+      },
+      {
+        label: 'Rebuild this panel from its media',
+        disabled: !!panelWhy,
+        title: panelWhy ?? `Make panel ${no}’s clips again from its pool, in every scene’s length. Hand edits to its clips are replaced; other panels stay.`,
+        onSelect: () => rebuildPanelNow(st.index)
+      },
+      {
+        label: `Remove from this panel’s media (${pool.own})`,
+        disabled: !!panelWhy || pool.own === 0,
+        title: panelWhy ?? (pool.own ? `Take all ${pool.own} items assigned to panel ${no} out of its pool. They stay in the Library and the project; clips already placed stay.` : 'This panel has no media of its own'),
+        onSelect: () => void clearPanelPool(st.index)
+      }
+    ]
+  }
+}
+
+const BORDER_PRESETS: [string, number][] = [['None', 0], ['Thin (2 px)', 2], ['Medium (6 px)', 6], ['Thick (12 px)', 12]]
+const RADIUS_PRESETS: [string, number][] = [['Square', 0], ['Slightly rounded (12 px)', 12], ['Rounded (32 px)', 32], ['Very rounded (80 px)', 80]]
+
+/** Border, corners and shadow of the panel in this scene (G3): presets here, every field in the panel card. */
+function edgesMenu(st: PanelMenuState, editable: boolean): MenuItem {
+  const no = st.index + 1
+  const panel = getState().project.arrangement.scenes.find((s) => s.id === st.sceneId)?.panels.find((q) => q.id === st.panelId)
+  const e = edgesOf(panel)
+  const mark = (on: boolean): string => (on ? '✓ ' : '   ')
+  const run = (args: Record<string, unknown>, label: string): void => void setPanelEdges(st.sceneId, st.panelId, args, label)
+  const summary = [e.border ? `${e.border.w} px border` : '', e.radius ? `radius ${e.radius}` : '', e.shadow ? 'shadow' : ''].filter(Boolean).join(', ')
+  return {
+    label: summary ? `Border & corners · ${summary}` : 'Border & corners',
+    items: [
+      ...BORDER_PRESETS.map(([label, w]) => ({ label: `${mark((e.border?.w ?? 0) === w)}Border: ${label}`, disabled: !editable, onSelect: () => run({ borderW: w }, `Panel ${no} border ${w} px`) })),
+      sep,
+      ...RADIUS_PRESETS.map(([label, r]) => ({ label: `${mark((e.radius ?? 0) === r)}Corners: ${label}`, disabled: !editable, onSelect: () => run({ radius: r }, `Panel ${no} corners ${r} px`) })),
+      sep,
+      { label: `${mark(!e.shadow)}Shadow: Off`, disabled: !editable, onSelect: () => run({ shadow: false }, `Panel ${no} shadow off`) },
+      { label: `${mark(!!e.shadow)}Shadow: On`, disabled: !editable, onSelect: () => run({ shadow: true }, `Panel ${no} shadow on`) },
+      sep,
+      { label: 'Colours, opacity, shadow settings…', title: 'Open the panel’s card with every border, corner and shadow field', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
+      { label: 'Apply to all panels', disabled: !editable || !(e.border || e.radius || e.shadow), title: 'Give every other panel of this scene this panel’s border, corners and shadow', onSelect: () => void copyPanelEdges(st.sceneId, st.panelId, 'scene') }
+    ]
+  }
+}
+
+const BG_COLORS: [string, string][] = [['Black', '#000000'], ['White', '#ffffff'], ['Dark grey', '#333333'], ['Navy', '#1a2a5a']]
+
+/** The panel's own background in this scene (G4): presets here, colour, file and opacity in the panel card. */
+function backgroundMenu(st: PanelMenuState, editable: boolean): MenuItem {
+  const no = st.index + 1
+  const panel = getState().project.arrangement.scenes.find((s) => s.id === st.sceneId)?.panels.find((q) => q.id === st.panelId)
+  const b = bgOf(panel)
+  const mark = (on: boolean): string => (on ? '✓ ' : '   ')
+  const run = (args: Record<string, unknown>, label: string): void => void setPanelBackground(st.sceneId, st.panelId, args, label)
+  return {
+    label: b ? `Background · ${b.media ? 'picture or video' : b.color}` : 'Background',
+    items: [
+      { label: `${mark(!b)}None (montage background)`, disabled: !editable, onSelect: () => run({ kind: 'none' }, `Panel ${no} background off`) },
+      ...BG_COLORS.map(([label, c]) => ({ label: `${mark(!!b && !b.media && b.color === c)}Colour: ${label}`, disabled: !editable, onSelect: () => run({ kind: 'color', color: c }, `Panel ${no} background ${label.toLowerCase()}`) })),
+      { label: 'Picture or video…', disabled: !editable, title: 'Pick a file to show behind this panel’s picture', onSelect: () => void pickPanelBackgroundFile(st.sceneId, st.panelId) },
+      sep,
+      { label: 'Colour, file, opacity…', title: 'Open the panel’s card with every background field', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
+      { label: 'Apply to all panels', disabled: !editable || !b, title: 'Give every other panel of this scene this panel’s background', onSelect: () => void copyPanelBackground(st.sceneId, st.panelId, 'scene') }
+    ]
+  }
 }
 
 /** Opens panel menus: `open(point, target)`; render `view` once. Right-click selects the panel first (the caller does that). */

@@ -1,0 +1,171 @@
+/**
+ * Menu model (H2a): the top-level menus as data. Every `command` must be an id in `COMMANDS` (a test fails otherwise); items
+ * for features that are not built, or whose handler is still inside a component, are not listed here (not greyed): they are in
+ * docs/spec/2026-11-03-ui-command-map.md as "omitted: reason" and arrive with H6/H7.
+ * Dynamic lists are resolved in the renderer from profile-owned state and are never searchable.
+ */
+export type MenuNode =
+  | { command: string }
+  | { separator: true }
+  | { submenu: string; items: MenuNode[] }
+  | { dynamic: 'recent' | 'presets' | 'windows' }
+
+export interface TopMenu {
+  id: string
+  label: string
+  items: MenuNode[]
+}
+
+const c = (command: string): MenuNode => ({ command })
+const SEP: MenuNode = { separator: true }
+
+export const MENU_MODEL: readonly TopMenu[] = [
+  {
+    id: 'file',
+    label: 'File',
+    items: [
+      c('file.new'),
+      c('file.open'),
+      { dynamic: 'recent' },
+      c('file.newBrowserWindow'),
+      SEP,
+      c('file.save'),
+      c('file.saveAs'),
+      c('file.rename'),
+      c('file.cover'),
+      c('file.saveUnencrypted'),
+      SEP,
+      c('file.export')
+    ]
+  },
+  {
+    id: 'edit',
+    label: 'Edit',
+    items: [
+      c('edit.undo'),
+      c('edit.redo'),
+      SEP,
+      c('timeline.duplicate'),
+      c('timeline.delete'),
+      c('timeline.selectAll'),
+      SEP,
+      c('prefs.open')
+    ]
+  },
+  { id: 'trim', label: 'Trim', items: [c('timeline.split')] },
+  {
+    id: 'timeline',
+    label: 'Timeline',
+    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('view.expandSections'), c('view.collapseSections')]
+  },
+  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete')] },
+  {
+    id: 'view',
+    label: 'View',
+    items: [
+      c('view.modeQuick'),
+      c('view.modeAdvanced'),
+      SEP,
+      c('workspace.montage'),
+      c('workspace.library'),
+      SEP,
+      c('view.focusPreview'),
+      c('view.mixer'),
+      c('view.fullscreen'),
+      SEP,
+      c('view.expandSections'),
+      c('view.collapseSections'),
+      c('view.restoreWorkspace'),
+      { dynamic: 'presets' }
+    ]
+  },
+  {
+    id: 'playback',
+    label: 'Playback',
+    items: [
+      c('preview.playPause'),
+      c('playback.stop'),
+      c('playback.reverse'),
+      SEP,
+      c('preview.stepBack'),
+      c('preview.stepForward'),
+      SEP,
+      c('playback.slower'),
+      c('playback.faster'),
+      c('playback.normal')
+    ]
+  },
+  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library')] },
+  { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
+  {
+    id: 'tools',
+    label: 'Tools',
+    items: [
+      c('workspace.convert'),
+      c('workspace.split'),
+      c('workspace.browser'),
+      SEP,
+      c('perf.open'),
+      c('storage.open'),
+      c('workspace.jobs')
+    ]
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    items: [
+      c('security.lockNow'),
+      c('security.open'),
+      c('profile.open'),
+      c('security.signOut'),
+      SEP,
+      c('project.unlock'),
+      c('project.lock'),
+      c('project.protect'),
+      c('project.changePassword'),
+      c('project.recovery'),
+      c('project.removePassword'),
+      c('project.collect')
+    ]
+  },
+  {
+    id: 'window',
+    label: 'Window',
+    items: [
+      c('window.dockAll'),
+      c('window.monitorsAtOnce'),
+      c('window.rememberPopouts'),
+      SEP,
+      c('window.arrange'),
+      c('window.resetPositions'),
+      c('window.reset'),
+      SEP,
+      c('window.savePreset'),
+      c('window.managePresets'),
+      c('window.restoreDefault')
+    ]
+  },
+  {
+    id: 'help',
+    label: 'Help',
+    items: [c('help.tutorial'), c('search.open'), c('help.shortcuts'), c('help.setup'), SEP, c('help.checkUpdates'), c('help.about')]
+  }
+]
+
+/** Every command id the model references, in order (duplicates kept so a test can see them). */
+export function menuCommandIds(menus: readonly TopMenu[] = MENU_MODEL): string[] {
+  const out: string[] = []
+  const walk = (nodes: MenuNode[]): void => {
+    for (const n of nodes) {
+      if ('command' in n) out.push(n.command)
+      else if ('items' in n) walk(n.items)
+    }
+  }
+  for (const m of menus) walk(m.items)
+  return out
+}
+
+/** Model entries that do not resolve against the given ids (empty when sound). */
+export function unresolvedMenuIds(known: ReadonlySet<string>, menus: readonly TopMenu[] = MENU_MODEL): string[] {
+  return menuCommandIds(menus).filter((id) => !known.has(id))
+}

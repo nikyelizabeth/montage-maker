@@ -92,6 +92,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
   // Scene-layout editing in the preview is an Advanced Mode tool (spec §23).
   const editInPreview = advanced && (
     <button
+      style={{ whiteSpace: 'nowrap' }}
       onClick={() => requestLayoutEdit()}
       title="Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a custom one for that scene only (the choice here stays as it is)."
     >
@@ -129,7 +130,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
               <button
                 key={p.id}
                 className={`layout-choice preset ${JSON.stringify(s.template) === JSON.stringify(p.layout) ? 'active' : ''}`}
-                title={`Saved layout: ${p.name} (${panelCount(p.layout)} panels)`}
+                title={`Saved layout: ${p.name} (${panelCount(p.layout)} panel${panelCount(p.layout) === 1 ? '' : 's'})`}
                 onClick={() => useLayout(p.layout)}
               >
                 <LayoutThumb layout={p.layout} W={W} H={H} />
@@ -156,17 +157,17 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
             <input type="number" min={1} max={16} value={rows} aria-label="Rows" title="Rows for a custom grid (1–16). Click Use to apply it." onChange={(e) => setRows(Math.max(1, Math.min(16, Number(e.target.value) || 1)))} />
             <button
               disabled={customCount > MAX_PANELS}
-              title={customCount > MAX_PANELS ? `At most ${MAX_PANELS} panels` : `Use a ${cols}×${rows} grid (${customCount} panels)`}
+              title={customCount > MAX_PANELS ? `At most ${MAX_PANELS} panels` : `Use a ${cols}×${rows} grid (${customCount} panel${customCount === 1 ? '' : 's'})`}
               onClick={() => useLayout({ kind: 'grid', cols, rows })}
             >
               Use
             </button>
           </div>
           {customCount > MAX_PANELS && <p className="hint warn">A layout can have at most {MAX_PANELS} panels.</p>}
-          <div className="field">
+          <div className="field" style={{ flexWrap: 'wrap' }}>
             <span>Current</span>
             <strong>{layoutLabel(current, W, H)}</strong>
-            <span className="muted">· {panelCount(current)} panels</span>
+            <span className="muted unit">· {panelCount(current)} {panelCount(current) === 1 ? 'panel' : 'panels'}</span>
             <button onClick={() => setDesigning(true)} title="Draw your own layout: drag dividers, merge cells, reorder panels">
               Design…
             </button>

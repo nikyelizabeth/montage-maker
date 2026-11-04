@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import path from 'node:path'
 import { NEUTRAL_ASSISTANT_ASK, NEUTRAL_ASSISTANT_STATUS } from '../src/shared/ai'
 import { DECOY_PASS, DECOY_REPLIES, decoyAllows } from '../src/main/decoy'
@@ -12,7 +13,7 @@ const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).f
 function registered(): Set<string> {
   const out = new Set<string>()
   for (const f of files(dir)) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/\b(?:handle|guardedHandle|guardedOn)\(\s*'([a-zA-Z:.]+)'/g)) out.add(m[1]!)
+    for (const m of readSource(f).matchAll(/\b(?:handle|guardedHandle|guardedOn)\(\s*'([a-zA-Z:.]+)'/g)) out.add(m[1]!)
   }
   return out
 }
@@ -22,7 +23,8 @@ test('every channel a decoy session can reach is a registered one and the list s
   assert.ok(all.size > 100, `found ${all.size} channels`)
   const allowed = [...all].filter((c) => decoyAllows(c))
   for (const c of [...DECOY_PASS, ...Object.keys(DECOY_REPLIES), 'settings:get']) assert.ok(all.has(c), `${c} is not a registered channel`)
-  assert.ok(allowed.length <= 24, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
+  // 24 + the three window-chrome channels (window:info / fullscreen / zoom: booleans and a number, no profile data), so the decoy window looks like a real one.
+  assert.ok(allowed.length <= 27, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
   // Nothing that touches files, projects, jobs' contents, the Library, the Browser or security settings.
   for (const c of all) {
     if (/^(library:(?!snapshot)|project:|browser:|media:|jobs:(?!list)|export|render|split|convert|shell:|fonts:|text:|workspace:|monitor:|storage:|cover:|security:(?!get|lock|activity))/.test(c)) {

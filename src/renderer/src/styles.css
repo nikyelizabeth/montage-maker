@@ -115,19 +115,48 @@ h3:first-child {
   min-width: 0;
 }
 
-.topbar {
+.header {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  flex-direction: column;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
   min-width: 0;
   white-space: nowrap;
 }
-.topbar > * {
+.header-row1,
+.header-row2,
+.header-row3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-width: 0;
+}
+.header-row1 { height: 28px; }
+.header-row2 { height: 28px; border-top: 1px solid var(--border); }
+.header-row3 { height: 28px; border-top: 1px solid var(--border); }
+.header-row1 > *,
+.header-row2 > *,
+.header-row3 > * {
   flex-shrink: 0;
 }
+.header-tools .tool-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: transparent; border-color: transparent; }
+.header-tools .tool-btn:hover:not(:disabled) { background: var(--panel-2, rgba(255, 255, 255, 0.06)); }
+.header-tools .tool-btn.active { color: var(--accent-2); }
+.header-tools .tool-div { width: 1px; height: 14px; background: var(--border); }
+.header-spacer { flex: 1 1 0; min-width: 0; }
+.header-divider { width: 1px; height: 16px; background: var(--border); }
+.header-tools { display: flex; align-items: center; gap: 8px; }
+.header-tools:empty { display: none; }
+.header .brand { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.header .brand .icon { color: var(--accent-2); }
+.header .lock-btn, .header .exit-fullscreen, .header .tutorial-btn { display: inline-flex; align-items: center; gap: 4px; }
+.header-row1 button:not(.menubar-btn), .header-row2 button { padding-top: 2px; padding-bottom: 2px; }
+.header .icon-btn { display: inline-flex; align-items: center; }
+.header .view-tabs { margin: 0; }
+.header .view-tabs button { padding: 2px 12px; }
+.header .view-tabs.compact button { padding: 2px 6px; }
+.header-row1, .header-row2, .header-row3 { overflow: hidden; }
 .topbar-spacer {
   flex: 1 1 0;
   min-width: 0;
@@ -1210,9 +1239,30 @@ button.link:hover {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  /* Above positioned page content (the Browser's page area comes later in the DOM and would otherwise cover the dialog), below menus and tips. */
+  z-index: 100;
   background: rgba(0, 0, 0, 0.65);
   display: grid;
   place-content: center;
+}
+/* The media format dialog is a sheet inside the Browser area only (not app-wide), so other workspaces stay usable. It fits small windows and scrolls. */
+.browser-view {
+  position: relative;
+}
+.browser-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+}
+.browser-sheet .modal {
+  max-height: calc(100% - 24px);
+  max-width: calc(100% - 24px);
+  overflow: auto;
+  box-sizing: border-box;
 }
 .modal {
   width: 560px;
@@ -2033,6 +2083,39 @@ input.narrow {
 .toolbar-estimate:focus-within .estimate-tip {
   display: flex;
 }
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  -webkit-app-region: no-drag;
+}
+.menubar-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  padding: 2px 8px;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.menubar-btn:hover,
+.menubar-btn[aria-expanded='true'],
+.menubar-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+.menubar-btn:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+.menubar-btn u {
+  text-decoration: none;
+}
+.menubar:not(:focus-within) .menubar-btn u {
+  text-decoration: none;
+}
+.menubar:focus-within .menubar-btn u {
+  text-decoration: underline;
+}
 .menu {
   position: fixed;
   z-index: 200;
@@ -2057,12 +2140,14 @@ input.narrow {
   padding: 6px 12px;
   border-radius: 5px;
 }
-.menu button:hover:not(:disabled),
-.menu button:focus-visible {
+/* One active row only: hovering moves the focus to the row (Popup onHover), so focus alone marks it. */
+.menu button:focus:not(:disabled) {
   background: var(--accent);
   outline: none;
 }
 .menu-label {
+  flex: 1 1 auto; /* with a check column the label stays next to it instead of space-between pushing it right */
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2070,7 +2155,7 @@ input.narrow {
   color: var(--muted);
   font-size: 11px;
 }
-.menu button:hover .menu-shortcut {
+.menu button:focus .menu-shortcut {
   color: inherit;
 }
 .menu-group {
@@ -2108,9 +2193,19 @@ input.narrow {
   border-radius: 8px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
-.menu button:disabled:first-child {
+.menu > .menu-row:first-child > button:disabled {
   opacity: 1;
   font-weight: 600;
+}
+.menu-check {
+  flex: none;
+  width: 14px;
+  margin-right: -16px;
+  text-align: center;
+  font-size: 11px;
+}
+.menu-row > button {
+  align-items: center;
 }
 .info-tip {
   width: 18px;
@@ -2477,6 +2572,15 @@ input.narrow {
   justify-content: center;
   gap: 8px;
   padding: 4px;
+  /* Never break a rail label mid-word ("Properties (win dow)"); the muted rule's anywhere-wrapping does not apply here. */
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.region-folded span {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .region-folded.left,
 .region-folded.right {
@@ -2484,6 +2588,61 @@ input.narrow {
 }
 .region-folded.left span:first-child {
   transform: rotate(180deg);
+}
+.detached-rail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--muted);
+  overflow: hidden;
+}
+.detached-rail.horizontal,
+.detached-rail.row {
+  flex-direction: row;
+  height: 24px;
+  max-height: 24px;
+  flex: 0 0 24px;
+  padding: 0 6px;
+}
+.detached-rail.row {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.detached-rail.banner {
+  align-self: stretch;
+  border-radius: 0;
+  border-width: 0 0 1px 0;
+}
+.detached-rail.vertical {
+  flex-direction: column;
+  width: 24px;
+  padding: 4px 0;
+}
+.detached-rail .detached-rail-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.detached-rail.vertical .detached-rail-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  order: 3;
+}
+.detached-rail.vertical .icon-btn {
+  order: 1;
+}
+.detached-rail .icon-btn {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  min-width: 18px;
 }
 .splitter {
   background: var(--border);
@@ -5215,6 +5374,26 @@ button.lib-place.locked:not(:disabled) {
 /* Detached workspace windows (D3.4) */
 .view-window { display: flex; flex-direction: column; height: 100vh; background: var(--bg, #0f1115); color: inherit; }
 .view-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
+/*
+ * Integrated title bar (shared/chrome.ts; html[data-chrome] is set when the window draws its own caption buttons).
+ * The bars are the drag region, every interactive element is no-drag, and the right edge is kept clear of the native
+ * caption buttons with env(titlebar-area-*) (zero when there is no overlay). Heights match the overlay (CHROME_H, STRIP_H).
+ */
+html[data-chrome='integrated'] .header-row1,
+html[data-chrome='integrated'] .view-head {
+  -webkit-app-region: drag;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
+}
+html[data-chrome='integrated'] .view-head { height: 32px; }
+html[data-chrome='integrated'] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
+html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
+  -webkit-app-region: no-drag;
+}
+.dev-badge { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; vertical-align: middle; background: var(--accent); color: #fff; -webkit-text-fill-color: #fff; }
+.exit-fullscreen { padding: 4px 10px; }
 .view-head .view-project { flex: 1; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-body { flex: 1; min-height: 0; overflow: auto; }
 /* The timeline's absolutely positioned scroller needs a definite height: give it the whole body. */
@@ -5588,3 +5767,7 @@ button.lib-place.locked:not(:disabled) {
 .bg-layer.active { border-color: var(--accent, #7c5cff); background: rgba(124, 92, 255, 0.1); }
 .bg-layer .slider { flex: 1 1 140px; min-width: 120px; }
 .bg-layer-fields { margin-top: 6px; }
+.preset-list { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.preset-row { display: flex; gap: 6px; align-items: center; }
+.preset-row form { display: flex; gap: 6px; align-items: center; flex: 1; }
+.preset-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -2,6 +2,8 @@ import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
+import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
+import type { StartupMode } from '../../../shared/windowState'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 interface Props {
@@ -68,6 +70,51 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
+        <h3>Window and workspace</h3>
+        <label className="field">
+          <span>When Montage Maker starts</span>
+          <select
+            data-testid="startup-pref"
+            value={ui.window?.startup ?? 'last'}
+            title="How the main window opens. Takes effect the next time the app starts."
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
+            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
+            <option value="fullscreen">Always fullscreen</option>
+            <option value="maximized">Always maximized</option>
+            <option value="windowed">Always windowed</option>
+          </select>
+        </label>
+        <p className="hint">The very first start on a new profile is fullscreen. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
+        <label className="field inline" title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it.">
+          <input
+            type="checkbox"
+            data-testid="autoplace-pref"
+            checked={ui.window?.autoPlace !== false}
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: e.target.checked } })}
+          />{' '}
+          Place detached windows automatically
+        </label>
+        <p className="hint">Window menu → Arrange detached windows places all open ones again; Reset detached window positions brings them back on screen.</p>
+        <div className="field">
+          <span>Montage toolbar</span>
+          <span data-testid="toolbar-prefs">
+            {optionalTools('montage').map((t) => (
+              <label key={t.id} className="inline" title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}>
+                <input
+                  type="checkbox"
+                  checked={!ui.toolbar?.hidden.includes(t.id)}
+                  onChange={(e) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !e.target.checked) })}
+                />{' '}
+                {t.label}
+                {t.defaultIn.length === 1 ? ' (Advanced)' : ''}{' '}
+              </label>
+            ))}
+            <button disabled={!ui.toolbar} title="Show every tool again" onClick={() => onChange({ ...ui, toolbar: undefined })}>
+              Reset toolbar
+            </button>
+          </span>
+        </div>
+        <p className="hint">Save is always shown. Quick Mode shows the basic tools; Advanced Mode shows all of those you leave ticked.</p>
         <div className="field">
           <span>Recent projects</span>
           <button

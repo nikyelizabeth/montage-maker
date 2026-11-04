@@ -11,6 +11,7 @@ import {
   initialSetup,
   libraryPlan,
   SETUP_STEPS,
+  STARTUP_LABELS,
   setupChanges,
   setupOverview,
   ZOOMS,
@@ -627,6 +628,20 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           {phase !== 'done' && id === 'interface' && (
             <>
               <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
+              <label className="field">
+                <span>When Montage Maker starts, the window opens</span>
+                <select
+                  data-testid="setup-startup"
+                  value={draft.startup}
+                  title="How the main window opens. A new install opens fullscreen the first time; this decides later starts. Applied when you click Apply."
+                  onChange={(e) => set({ startup: e.target.value as SetupDraft['startup'] })}>
+                  {(Object.keys(STARTUP_LABELS) as SetupDraft['startup'][]).map((m) => (
+                    <option key={m} value={m}>
+                      {STARTUP_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="field">
                 <span>Interface scale</span>
                 <select value={draft.zoom} title="Makes all text and controls larger or smaller. Applied when you click Apply." onChange={(e) => set({ zoom: Number(e.target.value) })}>

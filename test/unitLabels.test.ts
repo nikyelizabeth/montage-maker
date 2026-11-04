@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 
-const css = readFileSync('src/renderer/src/styles.css', 'utf8')
+const css = readSource('src/renderer/src/styles.css')
 
 test('unit labels stay on one line (nowrap, no shrink, no wrap-anywhere)', () => {
   const m = /(\.unit,[^{]*)\{([^}]*)\}/.exec(css)

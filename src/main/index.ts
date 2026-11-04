@@ -10,6 +10,7 @@ import {
   isHidden,
   jobsChanged,
   markQuitting,
+  neutralNames,
   refreshTray,
   restoreApp,
   setPrivacyMode
@@ -21,6 +22,8 @@ import {
   app,
   BrowserWindow,
   dialog,
+  Menu,
+  nativeTheme,
   powerMonitor,
   protocol,
   safeStorage,
@@ -28,17 +31,20 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
+import { WINDOW_BACKGROUND } from '../shared/theme'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
+import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
-import { closeBrowserViews, flushBrowser, forgetBrowser, initBrowser, rehostBrowser, shutBrowser } from './browser'
-import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
+import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
+import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -46,6 +52,7 @@ import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
+import { testOpenPath } from '../shared/testHooks'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
@@ -601,13 +608,29 @@ async function lockProjects(ids: string[]): Promise<void> {
   broadcast('project:locked', ids)
 }
 
+function windowState(): WindowState {
+  const w = win && !win.isDestroyed() ? win : null
+  return { fullscreen: w?.isFullScreen() ?? false, maximized: w?.isMaximized() ?? false, focused: w?.isFocused() ?? false }
+}
+/** Booleans only, editor only (`DELIVERY`). */
+function tellWindowState(): void {
+  broadcast('window:state', windowState())
+}
+
+/** macOS only (no-op elsewhere): rebuilt on every lock change so the locked menu is minimal. */
+function refreshAppMenu(): void {
+  installAppMenu({ appName: app.name, editor: () => win ?? null, locked: () => isLocked() })
+}
+
 function createWindow(): void {
+  // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
+  const plan = editorStartup(settings?.ui.window?.startup)
   win = createAppWindow('editor', {
-    width: 1440,
-    height: 900,
+    ...plan.bounds,
     minWidth: 1100,
     minHeight: 700,
-    backgroundColor: '#0f1115',
+    ...(plan.fullscreen ? { fullscreen: true } : {}),
+    backgroundColor: WINDOW_BACKGROUND,
     title: APP_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
@@ -620,6 +643,15 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  if (plan.maximize && !plan.fullscreen) win.maximize()
+  trackEditor(win)
+  // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
+  win.on('enter-full-screen', tellWindowState)
+  win.on('leave-full-screen', tellWindowState)
+  win.on('maximize', tellWindowState)
+  win.on('unmaximize', tellWindowState)
+  win.on('focus', tellWindowState)
+  win.on('blur', tellWindowState)
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
@@ -893,6 +925,30 @@ function registerIpc(): void {
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
   handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
+  handle(
+    'window:fullscreen',
+    (e) => {
+      // The editor window only; a pop-out's request is refused by the role table, and this checks the sender again.
+      if (!win || win.isDestroyed() || e.sender !== win.webContents) return false
+      win.setFullScreen(!win.isFullScreen())
+      return true
+    },
+    true
+  )
+  // The header scales with the interface zoom; the native caption buttons do not, so their height follows it.
+  handle(
+    'window:zoom',
+    (e, factor: unknown) => {
+      if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof factor !== 'number' || !integratedChrome('editor')) return false
+      const c = chromeOptions('editor', process.platform, parseChromeMode(process.env['MM_CHROME']), factor).titleBarOverlay
+      if (!c) return false
+      win.setTitleBarOverlay({ height: c.height })
+      return true
+    },
+    true
+  )
+  handle('workspace:focus', (_e, panel: unknown) => focusWindow(panel))
   handle('workspace:dockAll', () => {
     closeMonitors()
     dockAll()
@@ -901,9 +957,18 @@ function registerIpc(): void {
     closeMonitors()
     return resetWorkspace()
   })
+  handle('workspace:arrange', () => arrangeWindows())
+  handle('workspace:resetPositions', () => resetPositions())
   handle('workspace:state', () => detachedPanels())
+  // Workspace presets (W3): the editor renderer only; each call is refused while locked, a decoy session has its own in-memory list.
+  handle('workspace:presets', async () => (await ensurePresets(), listPresets()))
+  handle('workspace:presetSave', async (_e, input: unknown) => (await ensurePresets(), savePreset((input ?? {}) as PresetSaveInput)))
+  handle('workspace:presetRename', async (_e, id: unknown, name: unknown) => (await ensurePresets(), renamePresetById(id, name)))
+  handle('workspace:presetDelete', async (_e, id: unknown) => (await ensurePresets(), deletePresetById(id)))
+  handle('workspace:presetApply', async (_e, id: unknown, assistantAllowed: unknown) => (await ensurePresets(), applyPreset(id, assistantAllowed === true)))
   handle('workspace:projectLoaded', (_e, open: unknown) => {
     closeMonitors() // the panels of the previous project are gone
+    wakeBrowser() // extra Browser windows from the last run (only the first load of a run does anything)
     return projectLoaded(open === true)
   })
   // Panel monitors (D3.5): editor-only; a monitor can't open or close windows.
@@ -1851,6 +1916,8 @@ function registerIpc(): void {
     return { filePath: plan.to }
   })
   handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
+    const answered = testOpenPath(process.env, app.isPackaged)
+    if (answered) return openProjectFile(answered)
     const projects = (await ensureSettings())?.folders?.projects
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',
@@ -1957,7 +2024,7 @@ function registerIpc(): void {
 
   handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
-      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha'].includes(r.kind))
+      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha', 'alphaMotion'].includes(r.kind))
       .slice(0, 20000)
     if (priority === 'background') setWanted(e.sender.id, new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')
@@ -2271,6 +2338,7 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
+      freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
       void flushBrowser().finally(forgetBrowser)
@@ -2279,6 +2347,7 @@ app.whenReady().then(async () => {
     onChange: (state) => {
       broadcast('security:changed', state)
       refreshTray()
+      refreshAppMenu()
       if (state.locked) interruptCountdown()
       if (state.locked || inDecoy()) {
         settings = null
@@ -2447,16 +2516,21 @@ app.whenReady().then(async () => {
     dropWanted(id)
   })
   setDecoyGate(inDecoy)
+  // Dark native parts (dialogs, context menus, scrollbars). No default application menu on Windows/Linux: the in-window menu
+  // bar owns Alt/F10, and the default reload/devtools/zoom accelerators must not exist (macOS gets its native menu in H4b).
+  nativeTheme.themeSource = 'dark'
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+  else refreshAppMenu()
   registerIpc()
   registerReplicaRelay()
-  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth, neutralTitles: () => inDecoy() || neutralNames() })
   initExtract({
     downloadsDir: async () => {
       const cur = (await ensureSettings()) ?? defaultSettings()
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
     }
   })
-  initWorkspaceWindows({ browserMoved: rehostBrowser, editor: () => win ?? null, isLocked, remember: () => settings?.ui.rememberPopouts !== false })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.

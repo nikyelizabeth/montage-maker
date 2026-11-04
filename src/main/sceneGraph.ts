@@ -6,6 +6,7 @@ import type { Scene } from '../shared/montage/model'
 import { ffLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, parseResolution, type PxRect } from '../shared/montage/layouts'
 import { alpha8, ffOpacity } from '../shared/montage/panelOpacity'
+import { cornerMask, hasBorder, isRounded, ringSource, shadowSource } from './panelEdgesGraph'
 import { hdrOf } from '../shared/exportFormats'
 import type { Timeline } from '../shared/timeline'
 import type { RenderSettings } from '../shared/types'
@@ -32,7 +33,7 @@ export interface SceneGraphPlan {
 export function sceneGraph(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
   const g = sceneGraphRaw(sc, laneFiles, s, base)
   if (!pre) return g
-  return { inputs: g.inputs, graph: g.graph.replace(/\[(s\d+|p\d+|b\d+|o|v)\]/g, `[${pre}$1]`) }
+  return { inputs: g.inputs, graph: g.graph.replace(/\[((?:[sbcefghm]|p)\d+|o|v)\]/g, `[${pre}$1]`) }
 }
 
 export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
@@ -82,11 +83,30 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
       panels.forEach((p) => labelFor.set(p, `[s${p}]`))
     }
   }
-  lanes.forEach((lane) => {
+  const env = { fps: s.fps, hdr: !!hdr, gfx }
+  lanes.forEach((lane, i) => {
     // Offsets are whole frames, matching the frame-exact lanes.
     const offset = Math.round(lane.offset * s.fps)
-    // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
-    parts.push(`${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}${opacity(lane.opacity)}[p${lane.panel}]`)
+    const head = `${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}`
+    const e = lane.edges
+    const r = rects[i] ?? rects[0]
+    if (!e || (!e.border && !e.radius)) {
+      // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
+      parts.push(`${head}${opacity(lane.opacity)}[p${lane.panel}]`)
+      return
+    }
+    // Border (G3): a ring-shaped stream of the border colour over the picture, then the rounded corners and the
+    // opacity as the picture's alpha, so the border is clipped and faded with the picture.
+    const n = lane.panel
+    if (hasBorder(e, r.w, r.h)) {
+      parts.push(`${head}[e${n}]`)
+      parts.push(`${ringSource(r.w, r.h, e, env)}[g${n}]`)
+      parts.push(`[e${n}][g${n}]overlay=x=0:y=0:shortest=1${ov}[f${n}]`)
+    } else parts.push(`${head},null[f${n}]`)
+    if (isRounded(e, r.w, r.h)) {
+      parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
+      parts.push(`[f${n}][m${n}]alphamerge[p${n}]`)
+    } else parts.push(`[f${n}]null${opacity(lane.opacity)}[p${n}]`)
   })
   const plain = plainStack({
     mediaBackground: !!sc.bg,
@@ -111,7 +131,16 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     lanes.forEach((lane, i) => {
       const r = rects[i]
       const outLabel = i === lanes.length - 1 ? '[o]' : `[b${i + 1}]`
-      parts.push(`[b${i}][p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${ov}${outLabel}`)
+      // A shadow goes on first, behind the panel (and over the panels before it).
+      let from = `[b${i}]`
+      const shadow = lane.edges?.shadow
+      if (shadow) {
+        const sh = shadowSource(r.w, r.h, shadow, lane.edges?.radius, env)
+        parts.push(`${sh.source}[h${lane.panel}]`)
+        parts.push(`[b${i}][h${lane.panel}]overlay=x=${r.x + sh.x}:y=${r.y + sh.y}:eof_action=pass:repeatlast=0${ov}[c${i}]`)
+        from = `[c${i}]`
+      }
+      parts.push(`${from}[p${lane.panel}]overlay=x=${r.x}:y=${r.y}:eof_action=pass:repeatlast=0${ov}${outLabel}`)
     })
     parts.push(`[o]format=${pf},setsar=1${fl}[v]`)
   }

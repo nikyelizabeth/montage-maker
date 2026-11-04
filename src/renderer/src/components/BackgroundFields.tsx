@@ -8,6 +8,7 @@ import { formatTime } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
 import { FILTER_LABELS, type FilterName, type FilterPreset, type MediaItem, type Project } from '../../../shared/types'
 import { layerName, MAX_BG_LAYERS, MAX_LAYER_NAME } from '../../../shared/montage/bgLayers'
+import { areaLabel, normalizeArea, SPLIT_LABELS, SPLIT_PRESETS, type BgArea } from '../../../shared/montage/bgAreas'
 import { bgAddMediaLayer, bgLayerOp } from '../store/bgLayerEdit'
 import { pickBackgroundFiles, selectBgLayer, setBackground, useBgLayerSel, type BgTarget } from '../store/backgrounds'
 import { useLibrary } from '../store/library'
@@ -30,7 +31,8 @@ const kindOf = (r: BackgroundRule): Kind => (r.pick !== 'single' ? 'set' : r.opt
 const FIT_LABELS: Record<BgFit, [string, string]> = {
   fill: ['Fill the frame', 'Covers the whole frame, cutting off what sticks out (move the focus to choose what stays)'],
   fit: ['Show whole', 'Shows the whole picture; the rest of the frame is the base colour'],
-  blur: ['Whole over a blurred copy', 'Shows the whole picture over a blurred, enlarged copy of itself']
+  blur: ['Whole over a blurred copy', 'Shows the whole picture over a blurred, enlarged copy of itself'],
+  stretch: ['Stretch', 'Squeezes the picture to fill the whole area, whatever its shape']
 }
 const END_LABELS: Record<BgEnd, [string, string]> = {
   loop: ['Loop', 'Start again from the beginning'],
@@ -208,6 +210,15 @@ function BackgroundLayers(props: FieldsProps): React.JSX.Element {
         >
           Add picture or video…
         </button>
+        <SplitMenu
+          scopeId={scopeId}
+          index={k}
+          disabled={!!layer.locked}
+          onDone={(first, err) => {
+            if (err) setNote(err)
+            else selectBgLayer(first)
+          }}
+        />
       </div>
       {note && <p className="warning small">{note}</p>}
       <ul className="bg-layer-list" aria-label="Background layers, top first">
@@ -228,6 +239,11 @@ function BackgroundLayers(props: FieldsProps): React.JSX.Element {
                 <button type="button" className={i === k ? 'active' : ''} aria-pressed={i === k} title="Edit this layer below" onClick={() => selectBgLayer(i)}>
                   {layerName(l, i)}
                 </button>
+                {l.area && (
+                  <span className="small bg-area-badge" title="The part of the frame this layer fills">
+                    {areaLabel(normalizeArea(l.area))}
+                  </span>
+                )}
                 <label className="field slider" title="How much of what lies under this layer shows through it">
                   <span>Opacity</span>
                   <input type="range" min={0} max={100} value={op} disabled={off} aria-label={`${layerName(l, i)}: opacity`} onChange={(e) => setField(i, 'Background layer opacity', { opacity: Number(e.target.value) / 100 }, `bglayer-op:${scopeId}:${i}`)} />
@@ -266,8 +282,70 @@ function BackgroundLayers(props: FieldsProps): React.JSX.Element {
           <span>Name</span>
           <input type="text" maxLength={MAX_LAYER_NAME} value={layer.name ?? ''} placeholder={layerName(undefined, k)} aria-label="Layer name" onChange={(e) => setField(k, 'Rename background layer', { name: e.target.value || ' ' }, `bglayer-name:${scopeId}:${k}`)} />
         </label>
+        <AreaFields area={layer.area} onChange={(args, coalesce) => setField(k, args.fullFrame ? 'Background: full frame' : 'Background area', args, coalesce)} />
         <BackgroundRuleFields {...props} rule={layer} set={fieldsSet} />
       </fieldset>
+    </div>
+  )
+}
+
+/** "Split background…": a preset (or the panel layout) makes areas next to each other in one undo step. */
+export function SplitMenu({ scopeId, index, disabled, onDone }: { scopeId: string; index: number; disabled?: boolean; onDone: (first: number, error: string | null) => void }): React.JSX.Element {
+  return (
+    <select
+      aria-label="Split background"
+      value=""
+      disabled={disabled}
+      title="Split the background into areas next to each other"
+      onChange={(e) => {
+        const preset = e.target.value
+        if (!preset) return
+        onDone(index, bgLayerOp('Split background', { op: 'background.split', args: { scope: scopeId, preset, index } }))
+      }}
+    >
+      <option value="">Split background…</option>
+      {SPLIT_PRESETS.map((s) => (
+        <option key={s} value={s}>
+          {SPLIT_LABELS[s]}
+        </option>
+      ))}
+      <option value="panels">Match panel layout</option>
+    </select>
+  )
+}
+
+/** The area of a layer in percent of the frame (empty = the whole frame). */
+function AreaFields({ area, onChange }: { area: BgArea | undefined; onChange: (args: Record<string, unknown>, coalesce?: string) => void }): React.JSX.Element {
+  const a = normalizeArea(area) ?? { x: 0, y: 0, w: 1, h: 1 }
+  const field = (key: 'x' | 'y' | 'w' | 'h', label: string): React.JSX.Element => (
+    <label className="field small">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={0}
+        max={100}
+        step={1}
+        aria-label={`Area ${label}`}
+        value={Math.round(a[key] * 100)}
+        onChange={(e) => {
+          const v = Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100
+          const n = { ...a, [key]: v }
+          onChange({ areaX: n.x, areaY: n.y, areaW: n.w, areaH: n.h }, `bgarea:${key}`)
+        }}
+      />
+      %
+    </label>
+  )
+  return (
+    <div className="row wrap bg-area" title="The part of the frame this layer fills. Drag its handles in the Preview too.">
+      <strong className="small">Area: {areaLabel(area && normalizeArea(area))}</strong>
+      {field('x', 'X')}
+      {field('y', 'Y')}
+      {field('w', 'W')}
+      {field('h', 'H')}
+      <button type="button" disabled={!area} onClick={() => onChange({ fullFrame: true })}>
+        Full frame
+      </button>
     </div>
   )
 }

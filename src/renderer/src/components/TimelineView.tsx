@@ -11,7 +11,7 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
-import { addPanelNow, movePanelNow, removePanelNow } from '../store/panelStructure'
+import { addPanelNow, duplicatePanelNow, duplicateWhy, movePanelNow, removePanelNow } from '../store/panelStructure'
 import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
@@ -34,6 +34,7 @@ import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
+import { registerCommands } from '../store/commands'
 import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
@@ -42,12 +43,20 @@ import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../stor
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
+import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
+import { draggedNow, droppedItems, endDrag } from '../store/dragPayload'
+import { useLibrary } from '../store/library'
+import { lastDropScope, rememberDropScope } from '../store/panelMenu'
+import { dropChoices, laneOf, SCOPE_LABEL, SCOPE_TIP } from '../../../shared/montage/panelScope'
+import { panelAddRefusal } from '../../../shared/montage/panelAdd'
+import { itemDuration } from '../../../shared/timeline'
 import { sceneAt } from '../../../shared/montage/resolve'
 
 const sepItem: MenuItem = { separator: true, label: '' }
 import type { MenuItem } from './Menu'
 import { BG_INTERVAL, BLEND_MODES, layerBlend, layerOpacity, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
 import { layerList, layerName, MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
+import { areaLabel, normalizeArea, presetAreas, SPLIT_LABELS, SPLIT_PRESETS } from '../../../shared/montage/bgAreas'
 import { bgAddMediaLayer, bgLayerOp, bgReset } from '../store/bgLayerEdit'
 import { backgroundBand, bandBlockAt, bandIndexAfter, bgRulePicks, draggableBoundary, moveBoundary, type BandBlock } from '../../../shared/montage/bgBand'
 import { focusBackground, pickBackgroundFiles, selectBgLayer, setBackground, useBgLayerSel, type BgTarget } from '../store/backgrounds'
@@ -82,6 +91,8 @@ interface Props {
   onAddMusic?: () => void
   /** The Storyboard outline was opened: the host may grow the pane to at least this many pixels. */
   onWantHeight?: (px: number) => void
+  /** Why a media item can't be used (missing, locked); items dropped on a panel row are checked with it. */
+  mediaProblem?: (m: MediaItem) => string | null
 }
 
 const NO_ROWS: number[] = []
@@ -302,7 +313,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -1326,6 +1337,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.stroke()
     }
     c.globalAlpha = 1
+    // The area badge (G5): where in the frame this layer is, as a small pill at the left of the strip.
+    const area = normalizeArea(bgList[layer]?.area)
+    if (area) {
+      const text = areaLabel(area)
+      c.font = '10px system-ui, sans-serif'
+      const bw = c.measureText(text).width + 8
+      c.fillStyle = 'rgba(0,0,0,0.7)'
+      c.fillRect(LABEL_W + 3, y + 3, bw, bgH - 6)
+      c.fillStyle = '#4fc3f7'
+      c.textBaseline = 'middle'
+      c.fillText(text, LABEL_W + 7, y + bgH / 2)
+    }
     c.restore()
   }
 
@@ -2088,6 +2111,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onSelect: () => void pickBackgroundFiles(true).then(({ items }) => setPanelNote(bgAddMediaLayer(scope, items)))
         },
         { separator: true, label: '' },
+        ...[...SPLIT_PRESETS, 'panels' as const].map((preset) => ({
+          label: `Split background: ${preset === 'panels' ? 'match panel layout' : SPLIT_LABELS[preset]}`,
+          disabled: !editable || list.length + (preset === 'panels' ? 1 : presetAreas(preset).length - 1) > MAX_BG_LAYERS,
+          title: 'The background (its first layer) becomes the first area; a colour layer is added for each other area',
+          onSelect: () => layerCall('Split background', { op: 'background.split', args: { scope, preset } })
+        })),
+        { separator: true, label: '' },
         { label: 'Expand all layers', disabled: openAll, title: 'Taller rows with thumbnails (view only)', onSelect: () => setLayerExpanded(allLayers(), true) },
         { label: 'Collapse all layers', disabled: !tv.expanded.some((id) => id.startsWith('bg:')), onSelect: () => setLayerExpanded(allLayers(), false) },
         { separator: true, label: '' },
@@ -2754,6 +2784,56 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   // ---- Right-click: titles ----
+  // Media dropped on a panel row (G6): a chooser at the drop point says where it goes. Dropped on a clip the default is
+  // "Replace this clip"; on the row's label it is "Add to the whole panel"; the last choice is remembered for the session.
+  const lib = useLibrary()
+  const onDragOver = (e: React.DragEvent<HTMLDivElement>): void => {
+    if (!editable || !draggedNow(e.dataTransfer)) return
+    e.preventDefault()
+    const rect = scroller.current!.getBoundingClientRect()
+    e.dataTransfer.dropEffect = rowAt(e.clientY - rect.top) >= 0 ? 'copy' : 'none'
+  }
+  const onDrop = (e: React.DragEvent<HTMLDivElement>): void => {
+    const pl = droppedItems(e.dataTransfer)
+    if (!editable || !pl) return
+    e.preventDefault()
+    endDrag()
+    const rect = scroller.current!.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const row = rowAt(e.clientY - rect.top)
+    const a = project.arrangement
+    const onLabel = x < LABEL_W
+    const at = sceneAt(a, onLabel ? playhead.current : timeAt(x))
+    const cell = at && row >= 0 ? at.scene.panels.find((q) => q.index === row) : undefined
+    const lane = at && cell ? at.scene.panels.find((q) => q.id === (laneOf(a, at.scene.id, cell.id) ?? '')) : undefined
+    if (!at || !cell || !lane) return
+    const local = (onLabel ? playhead.current : timeAt(x)) - at.scene.start + lane.offset
+    const shown = lane.clips.find((c) => local >= c.start - 1e-9 && local < c.start + c.duration - 1e-9)
+    const use = resolveDragItems(pl, project, lib?.assets ?? [], mediaProblem)
+    if (!use.items.length) return setPanelNote(use.why ?? 'Nothing here can go into a panel')
+    const cfg = project.panels[lane.index]
+    const lengths = use.items.map((m) => itemDuration(m, project.render, cfg))
+    const target = { scene: at.scene.id, lane: lane.id, laneIndex: lane.index, clip: shown?.id ?? null, same: !!shown && shown.sourceId === use.items[0].id }
+    const panelWhy = at.scene.card ? 'An inserted scene has no panel media to add to' : panelAddRefusal(project, lane.index)
+    const items: MenuItem[] = dropChoices(onLabel ? 'row' : 'clip', lastDropScope()).map((s, i) => {
+      const why = s === 'panel' ? panelWhy : s === 'clip' && target.same ? 'Already in this clip' : s === 'scene' && !shown && laneFit(at.scene, lane).short <= 1e-6 ? 'This panel has no clip here and no black end to fill' : null
+      return {
+        label: `${s === 'clip' && !shown ? 'Fill this panel’s black end' : SCOPE_LABEL[s]}${i === 0 ? ' (default)' : ''}`,
+        disabled: !!why,
+        title: why ?? SCOPE_TIP[s],
+        onSelect: () => {
+          rememberDropScope(s)
+          if (!applyDropScope(s, target, use, lengths)) return
+          if (use.assets.length) {
+            void window.api.library.op({ op: 'touch', ids: use.assets.map((x) => x.id) })
+            void window.api.library.prioritize(use.assets.flatMap((x) => (x.prep === 'queued' ? [x.id] : [])))
+          }
+        }
+      }
+    })
+    setMenu({ x: e.clientX, y: e.clientY, items })
+  }
+
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
     e.preventDefault()
     const el = scroller.current!
@@ -2826,6 +2906,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         items.push(
           { label: 'Move panel up', disabled: !editable || !up.enabled, title: up.title, onSelect: () => setPanelNote(movePanelNow(row, -1).message) },
           { label: 'Move panel down', disabled: !editable || !down.enabled, title: down.title, onSelect: () => setPanelNote(movePanelNow(row, 1).message) },
+          { label: 'Duplicate panel', disabled: !editable || !!duplicateWhy(row), title: duplicateWhy(row) ?? undefined, onSelect: () => setPanelNote(duplicatePanelNow(row).message) },
           { label: 'Rename panel…', disabled: !editable, onSelect: () => ask(`Name for panel ${row + 1}`, project.panels[row]?.name ?? '', '', `Up to ${PANEL_NAME_MAX} characters`, (text) => renamePanel(row, text)) },
           { label: `Remove panel ${row + 1}…`, disabled: !editable || !rem.enabled, title: rem.title, onSelect: () => setRemoveAsk(row) }
         )
@@ -2923,19 +3004,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   // ---- Keys (while the timeline has focus) ----
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    const k = e.key.toLowerCase()
-    const ctrl = e.ctrlKey || e.metaKey
-    if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
-    else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
-    else if (k === '0' && !ctrl) setZoom(null)
-    else if (!editable) return
-    else if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
+  /** The editing keys (split, remove, duplicate, select all), shared by the keyboard and the Edit/Trim/Clip menus. False = nothing done. */
+  const editKey = (k: string, ctrl: boolean): boolean => {
+    if (!editable) return false
+    if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
       const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
-      if (!t) return
+      if (!t) return false
       const f = getTextItem()
       if (k === 's') splitTextAt(t.id, playhead.current)
-      else if (t.locked) return
+      else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
     } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
@@ -2944,7 +3021,34 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
     else if (k === 'd' && ctrl) duplicateSelected()
     else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
-    else if (k === 'escape') clearSelection()
+    else return false
+    return true
+  }
+  // Menu bindings (H6): registered while the timeline is on screen, delegating to the latest closures; the menu row is left out otherwise.
+  const menuActs = useRef<Record<string, () => void>>({})
+  menuActs.current = {
+    'timeline.split': () => void editKey('s', false),
+    'timeline.delete': () => void editKey('delete', false),
+    'timeline.duplicate': () => void editKey('d', true),
+    'timeline.selectAll': () => void editKey('a', true),
+    'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
+    'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
+    'timeline.zoomFit': () => setZoom(null)
+  }
+  useEffect(
+    () => registerCommands(Object.fromEntries(Object.keys(menuActs.current).map((id) => [id, { run: () => menuActs.current[id]?.() }]))),
+    []
+  )
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    const k = e.key.toLowerCase()
+    const ctrl = e.ctrlKey || e.metaKey
+    if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
+    else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
+    else if (k === '0' && !ctrl) setZoom(null)
+    else if (!editable) return
+    else if (editKey(k, ctrl)) {
+      /* handled */
+    } else if (k === 'escape') clearSelection()
     else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
       // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
       const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
@@ -3289,6 +3393,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
         >
           <div style={{ width: contentW, height: contentH }} />
         </div>

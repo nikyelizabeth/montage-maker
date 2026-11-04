@@ -40,6 +40,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'ui:intent': 'editor',
   // Which panels are in windows: the editor's docked slots show a placeholder for them (D3.4).
   'workspace:state': 'editor',
+  // Fullscreen/maximized/focused of the editor window (booleans), for the header.
+  'window:state': 'editor',
   // Panel monitors (D3.5): the editor's clock and media urls go to the views; which monitors are open goes to the editor.
   'monitor:message': 'views',
   'monitor:state': 'editor',

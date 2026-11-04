@@ -1,5 +1,6 @@
 import { castDraft } from 'immer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { getSelection, subscribeSelection } from './store/selection'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
@@ -9,7 +10,7 @@ import { renderDefaults } from '../../shared/montage/renderDefaults'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
-import { asStillImageItem } from '../../shared/stillGif'
+import { asStillImageItem, unsupportedImageNote } from '../../shared/stillGif'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -58,8 +59,13 @@ import { TimelineView } from './components/TimelineView'
 import { BrowserView } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
-import { TopBar, type View } from './components/TopBar'
+import { Header, type View } from './components/Header'
 import type { MenuItem } from './components/Menu'
+import { registerCommands } from './store/commands'
+import { useShortcuts } from './useShortcuts'
+import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
+import { MENU_MODEL } from '../../shared/menuModel'
+import { commandById, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -82,6 +88,8 @@ import { DEFAULT_TOOLTIPS } from '../../shared/help'
 import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
@@ -121,11 +129,13 @@ import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
 import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './store/renderEdits'
-import { Detached } from './components/PopOut'
+import { DetachedRail } from './components/DetachedRail'
 import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
+import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
+import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
@@ -219,6 +229,9 @@ export default function App(): React.JSX.Element {
       .then(setAssistantStatus)
       .catch(() => setAssistantStatus(null))
   }, [])
+  // Workspace presets (W3): the profile's custom layouts (names and numbers only), loaded once the app is unlocked.
+  const [presets, setPresets] = useState<WorkspacePreset[]>([])
+  const [presetDialog, setPresetDialog] = useState<'save' | 'manage' | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -226,6 +239,8 @@ export default function App(): React.JSX.Element {
   const [renameAsk, setRenameAsk] = useState(0)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
   const [guest, setGuest] = useState<boolean | null>(null)
@@ -238,6 +253,7 @@ export default function App(): React.JSX.Element {
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
+  const isUnlocked = useCallback(() => unlockedRef.current, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -274,6 +290,27 @@ export default function App(): React.JSX.Element {
   }, [])
   const detached = useDetached()
   const monitors = useOpenMonitors()
+  // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
+  const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
+
+  // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
+  const appCommands = useRef<Record<string, AppCommand>>({})
+  useEffect(
+    () =>
+      registerCommands(
+        Object.fromEntries(
+          APP_COMMAND_IDS.map((id) => [
+            id,
+            {
+              run: () => appCommands.current[id]?.run(),
+              label: () => appCommands.current[id]?.label?.() ?? commandById(id)?.label ?? id,
+              checked: () => appCommands.current[id]?.checked?.()
+            }
+          ])
+        )
+      ),
+    []
+  )
 
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
@@ -307,6 +344,9 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  useEffect(() => {
+    if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
+  }, [unlocked])
   unlockedRef.current = unlocked
 
   const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
@@ -466,21 +506,8 @@ export default function App(): React.JSX.Element {
     []
   )
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!e.ctrlKey || e.altKey) return
-      const el = e.target as HTMLElement | null
-      // Text fields keep their own undo.
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
-      const k = e.key.toLowerCase()
-      if (k === 'z' && !e.shiftKey) store.undo()
-      else if (k === 'y' || (k === 'z' && e.shiftKey)) store.redo()
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
+  useShortcuts(isUnlocked)
 
   useEffect(() => {
     let last = 0
@@ -500,16 +527,6 @@ export default function App(): React.JSX.Element {
     else void window.api.security.lock()
   }, [security?.mode])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked && unlockedRef.current) {
-        e.preventDefault()
-        lockNow()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [lockNow, security?.locked])
 
   useEffect(() => {
     if (!notice) return
@@ -651,6 +668,26 @@ export default function App(): React.JSX.Element {
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
   )
+  const assistantAllowed = assistantStatus !== null && assistantStatus.state !== 'unavailable'
+  const settingsLoaded = !!settings
+  useEffect(() => {
+    if (settingsLoaded) void window.api.workspace.presets().then(setPresets).catch(() => setPresets([]))
+  }, [settingsLoaded])
+  /** One call applies a preset: main moves the windows and returns the layout part, which goes through the same settings store as the splitters. */
+  const applyPresetById = useCallback(
+    async (id: string): Promise<void> => {
+      const r = await window.api.workspace.presetApply(id, assistantAllowed)
+      if (!r.ok) {
+        setNotice(r.error)
+        return
+      }
+      setUi((ui) => ({ ...ui, mode: r.mode, [r.mode]: applyLayout(ui[r.mode], r.layout) }))
+      setMixerOpen(r.mixer)
+      setShowAssistant(r.assistant) // like the mixer: a layout without the assistant closes it
+      if (r.notes.length) setNotice(r.notes.join(' '))
+    },
+    [assistantAllowed, setUi]
+  )
 
   // The project's render settings become the defaults for the next new project.
   useEffect(() => {
@@ -773,7 +810,8 @@ export default function App(): React.JSX.Element {
       setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
-      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : ''))
+      const unsupported = unsupportedImageNote(s.skipped)
+      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : '') + (unsupported ? `. ${unsupported}.` : ''))
       if (!target && layoutRef.current > 1 && ids.length > 0) {
         setAssign({ ids, title: `Add ${ids.length.toLocaleString()} new items to panels` })
       }
@@ -1257,28 +1295,6 @@ export default function App(): React.JSX.Element {
     [setMode]
   )
 
-  const commands = useRef({ newProject, openProject, saveProject })
-  commands.current = { newProject, openProject, saveProject }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey && unlockedRef.current) {
-        e.preventDefault()
-        setShowTutorial((v) => !v)
-        return
-      }
-      if (!e.ctrlKey || e.altKey || !unlockedRef.current) return
-      const k = e.key.toLowerCase()
-      const c = commands.current
-      if (k === 'n' && !e.shiftKey) c.newProject()
-      else if (k === 'o' && !e.shiftKey) c.openProject()
-      else if (k === 's') void c.saveProject(e.shiftKey ? 'saveAs' : 'save')
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
   // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
   const uiRun = useRef<(name: string, args: unknown) => void>(() => {})
@@ -1411,98 +1427,101 @@ export default function App(): React.JSX.Element {
   const recentItems: MenuItem[] = settings.ui.recent.length
     ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
     : [{ label: 'No recent projects', disabled: true }]
-  const projectItems: MenuItem[] = [
-    { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },
-    { label: 'Open…', shortcut: 'Ctrl+O', onSelect: openProject },
-    { label: 'Open recent', items: recentItems },
-    { separator: true, label: '' },
-    { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
-    { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },
-    {
-      label: 'Rename…',
-      shortcut: 'F2',
-      title: RENAME_TIP,
-      disabled: !!projectLock,
-      onSelect: () => setRenameAsk((n) => n + 1)
-    },
-    {
-      label: 'Project cover…',
-      title: 'Choose the picture that stands for this saved project (a captured frame, project media or a file, with crop). It is kept beside the app settings and does not change the project.',
-      disabled: !!projectLock,
-      onSelect: () => openThumbnailDialog({ target: { kind: 'project' } })
-    },
-    ...(security.encrypted || doc.protection
-      ? [
-          {
-            label: 'Save unencrypted copy…',
-            title: doc.protection
-              ? 'Save a normal project file that opens without the project password (anyone with the file can read it)'
-              : "Save a normal project file that can be opened without this app's encryption",
-            disabled: !!projectLock,
-            onSelect: () => void saveProject('plain')
-          }
-        ]
-      : []),
-    { separator: true, label: '' },
-    ...(projectLock
-      ? [{ label: 'Unlock project…', onSelect: () => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery }) }]
-      : doc.protection
-        ? [
-            { label: 'Lock project', title: 'Autosave, then forget the project until its password is entered again', onSelect: () => void lockProject() },
-            { label: 'Change project password…', onSelect: () => setProjectDialog('change') },
-            { label: doc.protection.recovery ? 'Replace recovery key…' : 'Create recovery key…', onSelect: () => setProjectDialog('recovery') },
-            { label: 'Remove project password…', onSelect: () => setProjectDialog('remove') }
-          ]
-        : [
-            {
-              label: 'Protect with password…',
-              title: 'Encrypt this project, its autosave and its export jobs with a password of its own',
-              onSelect: () => setProjectDialog('protect')
-            }
-          ]),
-    {
-      label: 'Collect external sources…',
-      title: 'Copy files this project uses from outside protected folders into a protected Library folder (encrypted)',
-      disabled: !!projectLock,
-      onSelect: () => setProjectDialog('collect')
-    }
-  ]
-  const settingsItems: MenuItem[] = [
-    { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
-    { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
-    { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
-    { label: 'Profile…', title: 'Your name on the home page, and whether the app opens without it', onSelect: () => setShowProfile(true) },
-    { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
-    { separator: true, label: '' },
-    { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) },
-    { label: 'Check for updates', title: 'Ask the release page whether a newer version is published, and show the result', onSelect: () => { void window.api.updates.check(); setShowUpdates(true) } },
-    { label: 'About and updates…', title: 'Version, build and channel, and checking for updates', onSelect: () => setShowUpdates(true) }
-  ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
-  const viewItems: MenuItem[] = [
-    { label: focusPreview ? 'Leave focus' : 'Focus preview', shortcut: focusPreview ? 'Esc' : undefined, onSelect: () => setFocusPreview(!focusPreview) },
-    { separator: true, label: '' },
-    { label: 'Expand all sections', onSelect: () => setAllSections(true) },
-    { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
-    { separator: true, label: '' },
-    { label: 'Dock all windows', title: 'Close every pop-out and monitor window; the panels return to this window', disabled: !detached.length && !monitors.length, onSelect: () => void window.api.workspace.dockAll() },
-    {
-      label: `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`,
-      title: 'How many panel monitor windows can be open together (2 to 8). Click to change.',
-      onSelect: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) }))
+  // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
+  appCommands.current = {
+    'file.new': { run: newProject },
+    'file.open': { run: openProject },
+    'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'file.save': { run: () => void saveProject('save') },
+    'file.saveAs': { run: () => void saveProject('saveAs') },
+    'file.rename': { run: () => setRenameAsk((n) => n + 1) },
+    'file.cover': { run: () => openThumbnailDialog({ target: { kind: 'project' } }) },
+    'file.saveUnencrypted': { run: () => void saveProject('plain') },
+    'file.export': { run: () => setRendering({ details: false }) },
+    'project.unlock': { run: () => {
+        if (projectLock) setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })
+      }
     },
-    { label: 'Reset workspace', title: 'Dock all windows and forget where they were', onSelect: () => void window.api.workspace.reset() },
-    {
-      label: settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on',
-      title: 'Bring pop-out windows back at the next start',
-      onSelect: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false }))
+    'project.lock': { run: () => void lockProject() },
+    'project.changePassword': { run: () => setProjectDialog('change') },
+    'project.recovery': { run: () => setProjectDialog('recovery'), label: () => (doc.protection?.recovery ? 'Replace recovery key…' : 'Create recovery key…') },
+    'project.removePassword': { run: () => setProjectDialog('remove') },
+    'project.protect': { run: () => setProjectDialog('protect') },
+    'project.collect': { run: () => setProjectDialog('collect') },
+    'security.lockNow': { run: lockNow },
+    'security.open': { run: () => setShowSecurity(true) },
+    'profile.open': { run: () => setShowProfile(true) },
+    'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
+    'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
+    'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'help.shortcuts': { run: () => setShowShortcuts(true) },
+    'search.open': { run: () => setShowSearch(true) },
+    'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
+    'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
+    'prefs.open': { run: () => setShowPrefs(true) },
+    'workspace.montage': { run: () => setView('montage') },
+    'workspace.library': { run: () => setView('library') },
+    'workspace.convert': { run: () => setView('convert') },
+    'workspace.split': { run: () => setView('split') },
+    'workspace.jobs': { run: () => setView('jobs') },
+    'workspace.browser': { run: () => setView('browser') },
+    'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
+    'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
+    'view.modeAdvanced': { run: () => setUi((ui) => ({ ...ui, mode: 'advanced' })), checked: () => mode === 'advanced' },
+    'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
+    'view.expandSections': { run: () => setAllSections(true) },
+    'view.collapseSections': { run: () => setAllSections(false) },
+    'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
+    'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
+    'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
+    'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)), checked: () => mixerOpen || detached.includes('mixer') },
+    'window.dockAll': { run: () => void window.api.workspace.dockAll() },
+    'window.monitorsAtOnce': {
+      run: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) })),
+      label: () => `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`
     },
-    {
-      label: 'Restore workspace',
-      title: `Reset the ${mode === 'quick' ? 'Quick' : 'Advanced'} Mode sections and region sizes`,
-      onSelect: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT }))
-    }
+    'window.arrange': { run: () => void window.api.workspace.arrange() },
+    'window.resetPositions': { run: () => void window.api.workspace.resetPositions() },
+    'window.reset': { run: () => void window.api.workspace.reset() },
+    'window.savePreset': { run: () => setPresetDialog('save') },
+    'window.managePresets': { run: () => setPresetDialog('manage') },
+    'window.restoreDefault': {
+      run: async () => {
+        await window.api.workspace.reset()
+        setUi((ui) => ({ ...ui, mode: 'advanced', advanced: DEFAULT_MODE_LAYOUT }))
+        setMixerOpen(false)
+      }
+    },
+    'window.rememberPopouts': {
+      run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
+      label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
+    },
+    'perf.open': { run: () => setShowPerf(true) },
+    'storage.open': { run: () => setShowStorage(true) },
+    'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
+    'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
+    'help.setup': { run: () => setShowSetup(true) },
+    'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.about': { run: () => setShowUpdates(true) }
+  }
+  const cmdCtx: CommandContext = {
+    locked: false, // this tree is not rendered over the lock screen
+    projectLocked: !!projectLock,
+    projectProtected: !!doc.protection,
+    projectEncrypted: !!security.encrypted,
+    windowsOpen: detached.length > 0 || monitors.length > 0,
+    workspace: view,
+    clipSelected,
+    capabilities: { assistant: true, aiModels: true }
+  }
+  // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
+  const presetItems: MenuItem[] = [
+    ...builtinPresets(assistantAllowed).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
+    ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
+    ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
   ]
+  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems, presets: presetItems } }) })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -1598,16 +1617,14 @@ export default function App(): React.JSX.Element {
 
   const content = (
     <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
-      <TopBar
+      <Header
         view={view}
         onView={setView}
         mode={mode}
         onMode={setMode}
-        tutorialOpen={showTutorial}
         assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
         assistantOpen={showAssistant}
         onAssistant={() => setShowAssistant((v) => !v)}
-        onTutorial={() => setShowTutorial(!showTutorial)}
         jobs={jobs}
         projectName={projectName}
         filePath={doc.filePath}
@@ -1620,14 +1637,12 @@ export default function App(): React.JSX.Element {
         redoLabel={doc.redoLabel}
         onUndo={store.undo}
         onRedo={store.redo}
-        projectItems={projectItems}
-        settingsItems={settingsItems}
-        viewItems={viewItems}
+        menus={headerMenus}
+        commandCtx={cmdCtx}
+        toolbar={settings.ui.toolbar}
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
-        mixerOpen={mixerOpen}
-        onMixer={() => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen))}
         exportDisabled={media.length === 0 || !!rendering}
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
@@ -1694,14 +1709,11 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'browser' &&
         (detached.includes('browser') ? (
-          <div className="panel-detached">
-            <p>The Browser is in its own window.</p>
-            <button onClick={() => void window.api.workspace.dock('browser')}>Dock it back</button>
-          </div>
+          <DetachedRail id="browser" title="Browser" direction="horizontal" banner />
         ) : (
           <BrowserView />
         ))}
-      {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
+      {view === 'jobs' && detached.includes('jobs') && <DetachedRail id="jobs" title="Jobs" direction="horizontal" banner />}
       {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
       {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
         <JobsPanel
@@ -1751,6 +1763,7 @@ export default function App(): React.JSX.Element {
                 scenes={sceneStrip}
                 selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
                 onSelectScenes={setSelectedScenes}
+                mediaProblem={mediaProblem}
                 onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
                 onAddMusic={() => uiRun.current('fromLibrary', 'music')}
                 onWantHeight={(px) => {
@@ -1960,6 +1973,33 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {presetDialog && unlocked && (
+        <WorkspacePresetDialog
+          kind={presetDialog}
+          presets={presets}
+          assistantAllowed={assistantAllowed}
+          onClose={() => setPresetDialog(null)}
+          onApply={(id) => void applyPresetById(id)}
+          onSave={async (name) => {
+            const r = await window.api.workspace.presetSave({ name, mode: mode, layout: layoutOf(modeLayout), mixer: mixerOpen, assistant: showAssistant })
+            if (!r.ok) return r.error
+            setPresets(r.presets)
+            return null
+          }}
+          onRename={async (id, name) => {
+            const r = await window.api.workspace.presetRename(id, name)
+            if (!r.ok) return r.error
+            setPresets(r.presets)
+            return null
+          }}
+          onDelete={async (id) => {
+            const r = await window.api.workspace.presetDelete(id)
+            if (r.ok) setPresets(r.presets)
+          }}
+        />
+      )}
+      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
       {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard

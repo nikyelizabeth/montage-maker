@@ -1,0 +1,447 @@
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { JobSummary } from '../../../shared/jobs'
+import type { EditorMode, Project } from '../../../shared/types'
+import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
+import { commandById, commandState, type CommandContext } from '../../../shared/commands'
+import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
+import { getBinding, hasBinding, runCommand } from '../store/commands'
+import { Menu, type MenuItem } from './Menu'
+import { MenuBar, type BarMenu } from './MenuBar'
+import { Icon } from './icons'
+import { useWindowChrome } from '../store/windowChrome'
+import { ToolbarEstimate } from './ToolbarEstimate'
+import { SplitToolbarEstimate } from './SplitToolbarEstimate'
+
+export type View = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+
+const VIEW_LABELS: Record<View, { label: string; title: string }> = {
+  montage: { label: 'Montage', title: 'Build a montage' },
+  library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
+  convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
+  split: { label: 'Split / Trim', title: 'Cut a video or sound file into parts, or save From/To extracts' },
+  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' },
+  browser: { label: 'Browser', title: 'Browse the web in an isolated window that cannot reach your projects or media' }
+}
+export type SaveStatus = 'saved' | 'unsaved' | 'saving'
+
+/** Room kept at the right of row 1 for the OS caption buttons when the window draws its own title bar. */
+const CAPTION_RESERVE = 140
+
+interface Props {
+  view: View
+  onView: (v: View) => void
+  mode: EditorMode
+  onMode: (m: EditorMode) => void
+  /** Assistant button: shown only when the profile may use the assistant (AI plan L3). */
+  assistantShown?: boolean
+  assistantOpen?: boolean
+  onAssistant?: () => void
+  jobs: JobSummary[]
+  projectName: string
+  filePath: string | null
+  renameTitle: string
+  canRename: boolean
+  /** Bumped to open the name for editing (File → Rename…). */
+  renameAsk: number
+  /** Null when renamed; otherwise why not, with a free name to offer. */
+  onRename: (name: string) => Promise<{ error: string; suggestion?: string } | null>
+  status: SaveStatus
+  undoLabel: string | null
+  redoLabel: string | null
+  onUndo: () => void
+  onRedo: () => void
+  /** The top-level menus, already resolved against the command registry (empty menus are dropped here). */
+  menus: BarMenu[]
+  /** Facts for the command state of the toolbar tools (same context the menus use). */
+  commandCtx: CommandContext
+  /** Per-profile toolbar preference (tools the user hid). */
+  toolbar?: ToolbarPrefs
+  onExport: () => void
+  /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
+  onEstimate: () => void
+  project: Project
+  exportDisabled: boolean
+  exportTitle: string
+  lockTitle: string
+  onLock: () => void
+}
+
+interface ResolvedTool {
+  def: ToolDef
+  enabled: boolean
+  checked: boolean
+  title: string
+}
+
+const ACTIVE = new Set(['running', 'queued', 'paused'])
+
+/** The project name, edited in place: Enter keeps, Esc (or leaving it unchanged) cancels. */
+function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['onRename']; onDone: () => void }): React.JSX.Element {
+  const [text, setText] = useState(name)
+  const [problem, setProblem] = useState<{ error: string; suggestion?: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+  const keep = async (value: string): Promise<void> => {
+    if (busy) return
+    if (value.trim() === name) return onDone()
+    setBusy(true)
+    const res = await onRename(value).catch((err: Error) => ({ error: err.message }))
+    setBusy(false)
+    if (res) {
+      setProblem(res)
+      input.current?.focus()
+    } else onDone()
+  }
+  return (
+    <span className="name-edit">
+      <input
+        ref={input}
+        className="project-name-input"
+        aria-label="Project name"
+        aria-invalid={!!problem}
+        value={text}
+        readOnly={busy}
+        size={Math.max(8, Math.min(40, text.length + 1))}
+        onChange={(e) => {
+          setText(e.target.value)
+          setProblem(null)
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void keep(text)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            onDone()
+          }
+        }}
+        onBlur={(e) => {
+          // Clicking the suggestion keeps the editor open; clicking anywhere else cancels.
+          if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('.name-edit')) return
+          if (!busy) onDone()
+        }}
+      />
+      {problem && (
+        <span className="name-problem" role="alert">
+          {problem.error}
+          {problem.suggestion && (
+            <button
+              title={`Use “${problem.suggestion}” instead`}
+              onClick={() => {
+                setText(problem.suggestion!)
+                void keep(problem.suggestion!)
+              }}
+            >
+              Use “{problem.suggestion}”
+            </button>
+          )}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** Average progress of unfinished jobs, 0..1. */
+function jobsProgress(jobs: JobSummary[]): number {
+  const active = jobs.filter((j) => ACTIVE.has(j.status))
+  if (!active.length) return 0
+  const sum = active.reduce((n, j) => {
+    if (j.type === 'render') return n + (j.render?.fraction ?? 0)
+    return n + (j.total ? (j.done + j.failed + j.skipped) / j.total : 0)
+  }, 0)
+  return sum / active.length
+}
+
+function Ring({ value }: { value: number }): React.JSX.Element {
+  const r = 7
+  const c = 2 * Math.PI * r
+  return (
+    <svg className="ring" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+      <circle cx="9" cy="9" r={r} className="ring-bg" />
+      <circle cx="9" cy="9" r={r} className="ring-fg" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform="rotate(-90 9 9)" />
+    </svg>
+  )
+}
+
+/**
+ * The header (UI plan 2.1): row 1 is the title bar (brand, menu bar, project name and save status, Lock); row 2 holds the workspace
+ * tabs and the always-visible controls. What fits where is decided by the pure `headerLayout` from one ResizeObserver on the header.
+ * Every interactive element is no-drag (CSS); the menu popups are portalled outside the header.
+ */
+export function Header(p: Props): React.JSX.Element {
+  const bar = useRef<HTMLElement>(null)
+  const nameBox = useRef<HTMLDivElement>(null)
+  const chrome = useWindowChrome()
+  const [width, setWidth] = useState(1280)
+  const [nameWidth, setNameWidth] = useState(0)
+  const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
+  const montage = p.view === 'montage'
+
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const [editing, setEditing] = useState(false)
+  const asked = useRef(p.renameAsk)
+  useEffect(() => {
+    if (p.renameAsk === asked.current) return
+    asked.current = p.renameAsk
+    if (p.canRename) setEditing(true)
+  }, [p.renameAsk, p.canRename])
+  useEffect(() => {
+    if (!p.canRename) setEditing(false)
+  }, [p.canRename])
+
+  const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
+  // The name's width changes with the text, measured when the text changes (not on every render).
+  useLayoutEffect(() => {
+    const w = nameBox.current?.offsetWidth
+    if (w && !editing) setNameWidth(w)
+  }, [p.projectName, p.status, editing])
+
+  const menus = useMemo(() => p.menus.filter((m) => m.items.length > 0), [p.menus])
+  // Contextual tools: the model's list for this workspace and mode, minus what the user hid, minus commands with no bound handler or not visible now.
+  const tools: ResolvedTool[] = []
+  for (const t of visibleTools(p.view, p.mode, p.toolbar)) {
+    const c = commandById(t.id)
+    if (!c || !hasBinding(t.id)) continue
+    const st = commandState(c, p.commandCtx)
+    if (!st.visible) continue
+    const checked = getBinding(t.id)?.checked?.()
+    const title = [c.description, !st.enabled && st.why ? `(${st.why})` : ''].filter(Boolean).join(' ')
+    tools.push({ def: t, enabled: st.enabled, checked: !!checked, title })
+  }
+  const layout = headerLayout({
+    width,
+    workspace: p.view,
+    mode: p.mode,
+    menus: menus.length,
+    dev: chrome?.channel === 'dev',
+    assistant: !!p.assistantShown,
+    nameWidth,
+    reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
+    tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
+  })
+  const toolRow = (row: 2 | 3): React.JSX.Element | null => {
+    if (layout.toolsRow !== row || !layout.tools.length) return null
+    let prev = ''
+    return (
+      <div className="header-tools" data-slot="tools" role="toolbar" aria-label="Tools">
+        {layout.tools.map((id) => {
+          const t = tools.find((x) => x.def.id === id)
+          if (!t) return null
+          const div = prev && prev !== t.def.group
+          prev = t.def.group
+          return (
+            <Fragment key={id}>
+              {div && <span className="tool-div" aria-hidden />}
+              <button
+                className={`tool-btn${t.checked ? ' active' : ''}`}
+                data-tool={id}
+                disabled={!t.enabled}
+                aria-label={t.def.label}
+                aria-pressed={t.checked || undefined}
+                title={`${t.def.label}: ${t.title}`}
+                onClick={() => void runCommand(id)}
+              >
+                <Icon name={t.def.icon} />
+                {layout.toolLabels && ` ${t.def.label}`}
+              </button>
+            </Fragment>
+          )
+        })}
+      </div>
+    )
+  }
+  // While the name is being edited it stays in the bar even when the window is narrow.
+  const showName = layout.showName || editing
+  const has = (k: RightItem): boolean => layout.right.includes(k)
+
+  const more: MenuItem[] = []
+  for (const k of layout.rightOverflow) {
+    if (k === 'mode') {
+      more.push({ label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') })
+      more.push({ label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') })
+    } else if (k === 'estimate') more.push({ label: 'Export estimate…', onSelect: p.onEstimate })
+    else if (k === 'assistant') more.push({ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant })
+  }
+  for (const id of layout.toolsOverflow) {
+    const t = tools.find((x) => x.def.id === id)
+    if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
+  }
+  const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
+
+  const estimate = montage ? (
+    <ToolbarEstimate project={p.project} verb="export" short={false} onOpen={p.onEstimate} />
+  ) : p.view === 'split' ? (
+    <SplitToolbarEstimate short={false} />
+  ) : null
+
+  return (
+    <header
+      className="header"
+      ref={bar}
+      data-rows={layout.rows}
+      onKeyDown={(e) => {
+        if (e.key !== 'F2' || e.ctrlKey || e.altKey || e.shiftKey || editing || !p.canRename) return
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+        e.preventDefault()
+        setEditing(true)
+      }}
+    >
+      <div className="header-row1">
+        <div className="brand">
+          <Icon name="logo" />
+          Montage Maker
+          {chrome?.channel === 'dev' && (
+            <span className="dev-badge" title="Development build">
+              DEV
+            </span>
+          )}
+        </div>
+        {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
+        <div className="header-spacer" />
+        {showName && (
+          <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
+            {editing ? (
+              <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
+            ) : (
+              <button
+                className="project-name"
+                title={`${p.filePath ?? 'Not saved to a file yet'}\n${p.renameTitle}`}
+                aria-keyshortcuts="F2"
+                disabled={!p.canRename}
+                onClick={() => setEditing(true)}
+              >
+                {p.projectName}
+              </button>
+            )}
+            <span className="status-text">{statusText}</span>
+          </div>
+        )}
+        <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
+          <Icon name="lock" /> Lock
+        </button>
+        {chrome?.fullscreen && (
+          <button className="exit-fullscreen" title="Leave fullscreen (F11)" onClick={() => void window.api.window.toggleFullscreen()}>
+            <Icon name="exitFullscreen" /> Exit fullscreen
+          </button>
+        )}
+      </div>
+
+      <div className="header-row2">
+        {layout.tabs === 'menu' ? (
+          <Menu
+            label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
+            ariaLabel="Workspace"
+            title="Switch workspace"
+            items={(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => ({
+              label: VIEW_LABELS[v].label,
+              checked: p.view === v,
+              radio: true,
+              title: VIEW_LABELS[v].title,
+              onSelect: () => p.onView(v)
+            }))}
+          />
+        ) : (
+        <nav className={`view-tabs${layout.tabs === 'compact' ? ' compact' : ''}`} aria-label="Workspace">
+          {(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => (
+            <button
+              key={v}
+              className={p.view === v ? 'active' : ''}
+              aria-current={p.view === v ? 'page' : undefined}
+              title={VIEW_LABELS[v].title}
+              onClick={() => p.onView(v)}
+            >
+              {VIEW_LABELS[v].label}
+              {v === 'jobs' && active > 0 && (
+                <span className="jobs-badge" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done`}>
+                  <Ring value={jobsProgress(p.jobs)} />
+                  {active}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        )}
+        {layout.toolsRow === 2 && layout.tools.length > 0 && <span className="header-divider" aria-hidden />}
+        {toolRow(2)}
+        <div className="header-spacer" />
+
+        <div className="undo-redo">
+          <button
+            className="icon-btn"
+            aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}
+            title={p.undoLabel ? `Undo ${p.undoLabel} (Ctrl+Z)` : 'Nothing to undo'}
+            disabled={!p.undoLabel}
+            onClick={p.onUndo}
+          >
+            <Icon name="undo" />
+          </button>
+          <button
+            className="icon-btn"
+            aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}
+            title={p.redoLabel ? `Redo ${p.redoLabel} (Ctrl+Y)` : 'Nothing to redo'}
+            disabled={!p.redoLabel}
+            onClick={p.onRedo}
+          >
+            <Icon name="redo" />
+          </button>
+        </div>
+        {montage && has('mode') && (
+          <div
+            className="mode-switch"
+            role="radiogroup"
+            aria-label="Editor mode"
+            onKeyDown={(e) => {
+              if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+              e.preventDefault()
+              const group = e.currentTarget
+              const next: EditorMode = p.mode === 'quick' ? 'advanced' : 'quick'
+              p.onMode(next)
+              requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus())
+            }}
+          >
+            {(['quick', 'advanced'] as EditorMode[]).map((m) => (
+              <button
+                key={m}
+                role="radio"
+                data-mode={m}
+                tabIndex={p.mode === m ? 0 : -1}
+                aria-checked={p.mode === m}
+                className={p.mode === m ? 'active' : ''}
+                title={m === 'quick' ? 'Guided steps with the essentials' : 'Library, preview, properties and timeline side by side'}
+                onClick={() => p.onMode(m)}
+              >
+                {m === 'quick' ? 'Quick' : 'Advanced'}
+              </button>
+            ))}
+          </div>
+        )}
+        {has('estimate') && estimate}
+        {montage && (
+          <button className="export-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>
+            Export
+          </button>
+        )}
+        {p.assistantShown && has('assistant') && (
+          <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
+            <Icon name="assistant" /> Assistant
+          </button>
+        )}
+        {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
+      </div>
+      {layout.toolsRow === 3 && layout.tools.length > 0 && <div className="header-row3">{toolRow(3)}</div>}
+    </header>
+  )
+}
