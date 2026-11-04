@@ -31,6 +31,12 @@ export function stillImageInput(file: string, fps: number): string[] {
     : ['-framerate', String(fps), '-i', file]
 }
 
+/** Image formats FFmpeg can't read (HEIC, AVIF) or reads unevenly across builds (WebP: animated, alpha, extended); these go through sharp. */
+export const DECODE_EXTS = ['.heic', '.heif', '.avif', '.webp']
+
+/** True when FFmpeg shouldn't read the picture directly: a format above, or an EXIF rotation to apply. */
+export const needsImagePipeFor = (ext: string, orientation = 1): boolean => DECODE_EXTS.includes(ext.toLowerCase()) || orientation > 1
+
 /** A saved gif item that is really a still picture (one frame): the same item as a plain image. */
 export function asStillImageItem<T extends { kind: string; naturalDuration: number | null }>(m: T): T {
   return m.kind === 'gif' ? { ...m, kind: 'image', naturalDuration: null } : m

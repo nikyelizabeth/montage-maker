@@ -14,7 +14,7 @@ import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
-import { imageMeta, needsImagePipe, openImage } from './images'
+import { imageMeta, needsImagePipe, pipeStill } from './images'
 import { mapLimit } from './limits'
 import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
@@ -348,14 +348,11 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const seek = start ? ['-ss', sec(start)] : []
     if (item.kind === 'image' && needsImagePipe(item.path, item.orientation)) {
       // HEIC/AVIF or EXIF-rotated: decode upright with sharp, piped in (no plaintext copy on disk).
-      const img = await openImage(item.path)
       // A cropped clip keeps the detail its crop needs.
       const c = seg.clip.crop ?? { w: 1, h: 1 }
-      stdin = await img
-        .resize(Math.ceil((cw * 2) / c.w), Math.ceil((ch * 2) / c.h), { fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 92 })
-        .toBuffer()
-      input = ['-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(F), '-i', 'pipe:0']
+      const piped = await pipeStill(item.path, Math.ceil((cw * 2) / c.w), Math.ceil((ch * 2) / c.h))
+      stdin = piped.data
+      input = [...piped.args, '-framerate', String(F), '-i', 'pipe:0']
     } else if (item.kind === 'image') {
       input = stillImageInput(item.path, F)
     } else if (item.kind === 'gif') {
@@ -402,8 +399,9 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
     let input: Buffer | AsyncIterable<Uint8Array> | undefined = job.input
     if (job.pipe && m) {
       // HEIC/AVIF or EXIF-rotated: decoded upright by the app and piped in (no plaintext copy on disk).
-      const img = await openImage(m.path)
-      input = await img.resize(W * 2, H * 2, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer()
+      const piped = await pipeStill(m.path, W * 2, H * 2)
+      input = piped.data
+      job.inputs.splice(0, job.inputs.length, ...piped.args, '-framerate', String(F), '-i', 'pipe:0')
     }
     await runFfmpeg(
       [

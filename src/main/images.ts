@@ -4,6 +4,7 @@ import sharp, { type Sharp } from 'sharp'
 import createImageWorker from './workers/image-worker?nodeWorker'
 import { CPU_COUNT } from './limits'
 import { isProtectedPath } from '../shared/library'
+import { DECODE_EXTS, needsImagePipeFor } from '../shared/stillGif'
 import type { Budget } from '../shared/perf'
 import { localFile, protectedBuffer } from './protectedPaths'
 import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
@@ -13,8 +14,7 @@ sharp.cache(false)
 sharp.concurrency(Math.max(1, Math.min(4, Math.floor(CPU_COUNT / 4))))
 
 export const HEIF_EXTS = ['.heic', '.heif']
-/** Image formats the bundled FFmpeg can't decode; these go through sharp/libheif first. */
-export const DECODE_EXTS = [...HEIF_EXTS, '.avif']
+export { DECODE_EXTS }
 
 export const extOf = (file: string): string => path.extname(file).toLowerCase()
 export const isHeif = (file: string): boolean => HEIF_EXTS.includes(extOf(file))
@@ -161,6 +161,16 @@ export async function openImage(file: string): Promise<Sharp> {
   return sharp(await sharpInput(file), { failOn: 'none', limitInputPixels: 0x3fff * 0x3fff }).rotate()
 }
 
+/**
+ * A still decoded by the app for FFmpeg's stdin (never a plaintext copy on disk): JPEG, or PNG when the
+ * picture has transparency. An animated WebP gives its first frame.
+ */
+export async function pipeStill(file: string, w: number, h: number): Promise<{ data: Buffer; args: string[] }> {
+  const img = (await openImage(file)).resize(w, h, { fit: 'inside', withoutEnlargement: true })
+  const alpha = extOf(file) === '.webp' && (await imageMeta(file).catch(() => null))?.hasAlpha
+  if (alpha) return { data: await img.png({ compressionLevel: 1 }).toBuffer(), args: ['-f', 'image2pipe', '-c:v', 'png'] }
+  return { data: await img.jpeg({ quality: 92 }).toBuffer(), args: ['-f', 'image2pipe', '-c:v', 'mjpeg'] }
+}
+
 /** True when FFmpeg can't read the file directly or would show it sideways. */
-export const needsImagePipe = (file: string, orientation = 1): boolean =>
-  DECODE_EXTS.includes(extOf(file)) || orientation > 1
+export const needsImagePipe = (file: string, orientation = 1): boolean => needsImagePipeFor(extOf(file), orientation)
