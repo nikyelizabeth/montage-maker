@@ -10,6 +10,8 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { lookup } from 'node:dns/promises'
 import path from 'node:path'
+import { app } from 'electron'
+import { testHooksOn } from '../shared/testHooks'
 import { DEFAULT_CONVERT, OPS, type ConvertSettings } from '../shared/convert'
 import {
   MAX_FILE_BYTES,
@@ -152,7 +154,8 @@ const jobs: XJob[] = []
 const STAGING_MARK = '.mm-extract-staging'
 let hooks: ExtractHooks | null = null
 
-const allowPrivate = (): boolean => !!process.env['MONTAGE_USER_DATA'] && process.env['MONTAGE_TEST_ALLOW_PRIVATE'] === '1'
+/** Test hook (b): lets the download code fetch 127.0.0.1. Only unpackaged + MM_TEST_HOOKS=1 + isolated data (see shared/testHooks.ts). */
+const allowPrivate = (): boolean => testHooksOn(process.env, app.isPackaged)
 
 // --- Shared request limit -----------------------------------------------------------------------------------------------
 

@@ -4,6 +4,7 @@ import { regenerateScenes } from '../../../shared/montage/auto'
 import { reshuffle, resolvedFor, storePicks, usesPicks, type ReshuffleScope } from '../../../shared/montage/effects'
 import { generateArrangement, recipeHash } from '../../../shared/montage/generate'
 import { clampPanels } from '../../../shared/montage/layouts'
+import { renderDefaults } from '../../../shared/montage/renderDefaults'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
 import type { DomainRecord } from '../../../shared/library'
@@ -57,7 +58,8 @@ const MAX_STEPS = 200
 const MAX_WEIGHT = 2_000_000
 const COALESCE_MS = 1200
 
-export function emptyProject(render: RenderSettings): Project {
+export function emptyProject(settingsRender: RenderSettings): Project {
+  const render = renderDefaults(settingsRender)
   const base = { media: [], audio: [], render, panels: normalizePanels([], render.layout), seed: newSeed() }
   return { version: 4, ...base, arrangement: generateArrangement(base) }
 }

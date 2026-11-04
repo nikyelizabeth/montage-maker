@@ -73,6 +73,7 @@ import {
   type MediaSelection
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
+import { testHooksOn } from '../shared/testHooks'
 import { guardedHandle, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -949,6 +950,21 @@ async function act(action: string, p: Record<string, unknown>): Promise<unknown>
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   const d = await load()
   switch (action) {
+    // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
+    case 'testMenu': {
+      if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
+      const tab = tabFor(p['tabId']) ?? (active == null ? undefined : tabs.get(active))
+      if (!tab) return { ok: false, error: 'No tab.' }
+      const click: MenuClick = {
+        pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
+        linkUrl: str(p['linkUrl']),
+        linkText: str(p['linkText'], 200),
+        srcUrl: str(p['srcUrl']),
+        mediaType: str(p['mediaType'], 20)
+      }
+      await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
+      return { ok: true }
+    }
     case 'open': {
       const typed = str(p['text'])
       const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }

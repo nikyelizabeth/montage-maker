@@ -5,6 +5,7 @@ import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
+import { renderDefaults } from '../../shared/montage/renderDefaults'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
@@ -655,7 +656,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const s = settingsRef.current
     if (!doc.ready || !s || s.render === project.render) return
-    patchSettings({ render: project.render })
+    patchSettings({ render: renderDefaults(project.render) })
   }, [project.render, doc.ready, patchSettings])
 
   const updateRender = editRender
