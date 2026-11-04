@@ -17,6 +17,12 @@ export const BLACK = '#000000'
 /** FFmpeg colour for a #rrggbb background (black keeps its old spelling, so keys and graphs stay the same). */
 export const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? 'black' : `0x${hex.slice(1)}`)
 
+/** A still or gif that may have transparent pixels (`item.alpha`, filled from the scan cache at export time). */
+export const seeThroughClip = (clip: Clip): boolean => !!clip.item?.alpha && (clip.item.kind === 'image' || clip.item.kind === 'gif')
+
+/** SDR picture laid on a background slice: its alpha plane survives to the slice composite (every other route flattens it first). */
+export const keepsAlpha = (clip: Clip, onSlice: boolean, hdrExport?: HdrSettings | null): boolean => seeThroughClip(clip) && onSlice && !hdrExport
+
 /**
  * Whether a scene can use the original single-pass xstack graph: a built-in grid with no gap, on
  * black, no media background, equal cells, every panel composed and fully shown. xstack packs and
@@ -62,9 +68,10 @@ export type Fx = (w: number, h: number) => string
  * their old graphs, so their cached segments stay valid.
  */
 /** `unpadded`: contain fit with coloured bars stops at the fitted picture (the caller lays it on its own background). */
-export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, unpadded = false, hdr?: HdrSettings | null): string {
+export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, unpadded = false, hdr?: HdrSettings | null, keepAlpha = false): string {
   // HDR export, an HDR clip that runs natively (no looks, black bars): every picture stays 10-bit in the output signal.
-  const pf = hdr ? HDR_PIX : 'yuv420p'
+  // A see-through picture on a background slice keeps its alpha plane until the slice composite (`keepAlpha`).
+  const pf = hdr ? HDR_PIX : keepAlpha ? 'yuva420p' : 'yuv420p'
   const { cw, ch } = look
   const fit = clipFit(clip, look)
   if (fit === 'cover') {

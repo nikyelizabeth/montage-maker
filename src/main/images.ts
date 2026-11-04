@@ -167,7 +167,7 @@ export async function openImage(file: string): Promise<Sharp> {
  */
 export async function pipeStill(file: string, w: number, h: number): Promise<{ data: Buffer; args: string[] }> {
   const img = (await openImage(file)).resize(w, h, { fit: 'inside', withoutEnlargement: true })
-  const alpha = extOf(file) === '.webp' && (await imageMeta(file).catch(() => null))?.hasAlpha
+  const alpha = !isHeif(file) && (await imageMeta(file).catch(() => null))?.hasAlpha
   if (alpha) return { data: await img.png({ compressionLevel: 1 }).toBuffer(), args: ['-f', 'image2pipe', '-c:v', 'png'] }
   return { data: await img.jpeg({ quality: 92 }).toBuffer(), args: ['-f', 'image2pipe', '-c:v', 'mjpeg'] }
 }

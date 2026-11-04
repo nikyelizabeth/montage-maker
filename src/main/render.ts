@@ -778,6 +778,28 @@ export function withHdrRun(project: Project, colors: Map<string, ColorInfo>): Pr
   return { ...project, render: { ...project.render, hdr: { ...h, meta: hdrMetaFor(colors.values()) } } }
 }
 
+/** Picture formats that can carry transparency (JPEG and BMP can't, so they are never opened to look). */
+const ALPHA_EXTS = new Set(['.png', '.webp', '.tif', '.tiff', '.avif', '.gif'])
+
+/**
+ * The project as this export runs it, with `alpha` set on the stills and gifs that have transparent pixels, so their
+ * segments lay them on the cell's background instead of dropping the alpha plane (run-time only, never saved).
+ * A gif is always treated as possibly transparent (its palette may have a transparent index).
+ */
+export async function withSeeThrough(project: Project): Promise<Project> {
+  const media = await Promise.all(
+    project.media.map(async (m) => {
+      if (m.kind !== 'image' && m.kind !== 'gif') return m
+      const ext = path.extname(m.path).toLowerCase()
+      if (!ALPHA_EXTS.has(ext)) return m
+      if (m.kind === 'gif' && ext === '.gif') return { ...m, alpha: true }
+      const has = await imageMeta(m.path).then((x) => x.hasAlpha, () => false)
+      return has ? { ...m, alpha: true } : m
+    })
+  )
+  return media.some((m, i) => m !== project.media[i]) ? { ...project, media } : project
+}
+
 /** Frames of the montage that go into the file, or undefined for all of it. */
 function cutFor(totalFrames: number, fps: number, range: { start: number; end: number } | undefined): Cut | undefined {
   if (!range) return undefined
@@ -1374,7 +1396,7 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
  * given the music.
  */
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
-  const project = withHdrRun(project0, hooks.colors)
+  const project = await withSeeThrough(withHdrRun(project0, hooks.colors))
   const s = project.render
   const { signal } = hooks
   const arrangement = batchArrangement(project, b)
