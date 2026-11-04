@@ -92,6 +92,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
   // Scene-layout editing in the preview is an Advanced Mode tool (spec §23).
   const editInPreview = advanced && (
     <button
+      style={{ whiteSpace: 'nowrap' }}
       onClick={() => requestLayoutEdit()}
       title="Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a custom one for that scene only (the choice here stays as it is)."
     >
@@ -163,10 +164,10 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
             </button>
           </div>
           {customCount > MAX_PANELS && <p className="hint warn">A layout can have at most {MAX_PANELS} panels.</p>}
-          <div className="field">
+          <div className="field" style={{ flexWrap: 'wrap' }}>
             <span>Current</span>
             <strong>{layoutLabel(current, W, H)}</strong>
-            <span className="muted">· {panelCount(current)} panels</span>
+            <span className="muted unit">· {panelCount(current)} panels</span>
             <button onClick={() => setDesigning(true)} title="Draw your own layout: drag dividers, merge cells, reorder panels">
               Design…
             </button>

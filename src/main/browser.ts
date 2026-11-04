@@ -97,6 +97,7 @@ import { testHooksOn } from '../shared/testHooks'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
+import { browserHostTitle } from '../shared/browserTitle'
 import { browserWindowPlace, openBrowserWindow } from './workspaceWindows'
 
 export interface BrowserHooks {
@@ -110,6 +111,8 @@ export interface BrowserHooks {
   lockConfigured: () => boolean
   /** Checks the current PIN/password (or master); never changes anything. */
   verify: (auth: string) => Promise<boolean>
+  /** Decoy session or privacy settings on: Browser window titles stay neutral. */
+  neutralTitles?: () => boolean
 }
 
 interface Tab {
@@ -357,18 +360,30 @@ function snapshot(winId: number): BrowserSnapshot {
   return { state: { locked: false, canProtect: can, tabs: list.map(viewOf), active: activeOf(wins, winId), windowId: winId, windows }, data: { ...rest, historyCount: history.length } }
 }
 
+/** Taskbar / Alt+Tab titles of the extra Browser windows: neutral while the app or Browser is locked, in a decoy session, or with privacy on. */
+function retitle(): void {
+  const concealed = locked || !!hooks?.appLocked()
+  for (const w of wins) {
+    if (w.id === MAIN_WINDOW) continue
+    const host = hostOf(w.id)
+    if (!host || host.isDestroyed()) continue
+    const t = tabs.get(activeOf(wins, w.id) ?? -1)
+    host.setTitle(browserHostTitle({ pageTitle: t?.title ?? '', concealed, neutral: !!hooks?.neutralTitles?.() }))
+  }
+}
+
 function push(): void {
-  if (hooks?.appLocked()) return
+  if (hooks?.appLocked()) {
+    retitle()
+    return
+  }
   // A locked Browser reveals nothing, not even that tabs exist. Each window gets its own tabs.
   for (const w of wins) {
     const host = hostOf(w.id)
     if (!host) continue
     sendTo(host.webContents.id, 'browser:state', snapshot(w.id))
-    if (w.id !== MAIN_WINDOW) {
-      const t = tabs.get(activeOf(wins, w.id) ?? -1)
-      host.setTitle(`${t?.title || 'Browser'} · Montage Maker`.slice(0, 120))
-    }
   }
+  retitle()
 }
 
 /** Places each window's active page over the area that window's renderer reported; every other tab and a locked Browser are hidden. */

@@ -8,6 +8,8 @@ import { app, BrowserWindow, screen } from 'electron'
 import { existsSync, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
+import { readAppJson, writeAppJson } from './storage'
+import { getDataKey } from './security'
 import {
   normalBoundsOf,
   parseStartup,
@@ -358,7 +360,7 @@ export function editorStartup(loaded?: StartupMode): StartupPlan {
 
 function persistState(): void {
   if (!file || !mayWrite(session(true))) return
-  const text = serializeWindowState(winState)
+  const text = serializeWindowState(winState, !presetsLoaded)
   writes = writes.then(() => writeAtomic(stateFile(), text)).catch(() => {})
 }
 
@@ -418,6 +420,34 @@ const presetsReady = (): boolean => !!hooks && !hooks.isLocked()
 
 const customPresets = (): WorkspacePreset[] => (hooks?.isDecoy?.() ? decoyPresets : (winState.presets ?? []))
 
+// Preset names are profile data: they are kept in the app store `wspresets` (encrypted whenever the data is), never in the
+// plaintext window-state.json. `ensurePresets()` loads them after unlock; a plaintext list from an older version is moved over.
+let presetsLoaded = false
+let presetsKey: Buffer | null | undefined
+
+/** Loads the stored presets (async, once per unlock). The IPC handlers await it before the sync functions below. */
+export async function ensurePresets(): Promise<void> {
+  if (!hooks || hooks.isLocked() || hooks.isDecoy?.()) return
+  const key = getDataKey() ?? null
+  if (presetsLoaded && presetsKey === key) return
+  let list: WorkspacePreset[] = []
+  try {
+    const saved = await readAppJson<unknown>('wspresets')
+    list = parsePresets(saved)
+    if (!list.length && !presetsLoaded) list = winState.presets ?? [] // from an older plaintext window-state.json
+  } catch {
+    list = []
+  }
+  const legacy = !!winState.presets?.length
+  winState = list.length ? { ...winState, presets: list } : (({ presets: _p, ...rest }) => rest)(winState)
+  presetsLoaded = true
+  presetsKey = key
+  if (legacy) {
+    await writeAppJson('wspresets', list, true).catch(() => {})
+    persistState() // rewrites window-state.json without the names
+  }
+}
+
 function storePresets(list: WorkspacePreset[]): void {
   if (hooks?.isDecoy?.()) {
     decoyPresets = list
@@ -427,7 +457,8 @@ function storePresets(list: WorkspacePreset[]): void {
   if (list.length) next.presets = list
   else delete next.presets
   winState = next
-  persistState()
+  if (!presetsLoaded) return
+  writes = writes.then(() => (list.length ? writeAppJson('wspresets', list, true) : writeAppJson('wspresets', [], true))).catch(() => {})
 }
 
 /** The assistant part of built-ins follows the same rule as the AI menu (the caller knows; main re-checks nothing sensitive here). */
@@ -562,6 +593,6 @@ export async function saveLayout(): Promise<void> {
     await fs.rm(file, { force: true }).catch(() => {})
     return
   }
-  await fs.writeFile(file, serializeLayout(list), 'utf8').catch(() => {})
+  await writeAtomic(file, serializeLayout(list)).catch(() => {})
 }
 

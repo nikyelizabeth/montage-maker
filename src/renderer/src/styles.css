@@ -2140,8 +2140,8 @@ input.narrow {
   padding: 6px 12px;
   border-radius: 5px;
 }
-.menu button:hover:not(:disabled),
-.menu button:focus-visible {
+/* One active row only: hovering moves the focus to the row (Popup onHover), so focus alone marks it. */
+.menu button:focus:not(:disabled) {
   background: var(--accent);
   outline: none;
 }
@@ -2155,7 +2155,7 @@ input.narrow {
   color: var(--muted);
   font-size: 11px;
 }
-.menu button:hover .menu-shortcut {
+.menu button:focus .menu-shortcut {
   color: inherit;
 }
 .menu-group {
@@ -2572,6 +2572,15 @@ input.narrow {
   justify-content: center;
   gap: 8px;
   padding: 4px;
+  /* Never break a rail label mid-word ("Properties (win dow)"); the muted rule's anywhere-wrapping does not apply here. */
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.region-folded span {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .region-folded.left,
 .region-folded.right {

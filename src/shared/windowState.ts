@@ -89,7 +89,14 @@ export function parseWindowState(text: string): WindowState {
   return out
 }
 
-export const serializeWindowState = (s: WindowState): string => JSON.stringify(s, null, 2)
+/**
+ * Text for `window-state.json`. Preset names live in the protected app store (`wspresets`), so they are left out unless a
+ * plaintext file from an older version still has to be carried until they are moved (`keepPresets`).
+ */
+export function serializeWindowState(s: WindowState, keepPresets = false): string {
+  const { presets: _presets, ...rest } = s
+  return JSON.stringify(keepPresets && _presets ? s : rest, null, 2)
+}
 
 /**
  * The bounds a later "leave maximize/fullscreen" returns to. While the window is neither maximized, fullscreen nor minimized

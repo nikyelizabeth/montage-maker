@@ -97,7 +97,9 @@ function schedule(el: Element, delay: number): void {
   hide()
   current = el
   if (!prefs.show) return
-  timer = window.setTimeout(() => current === el && show(el), delay)
+  // A control whose menu is open (aria-expanded) shows no tip: the tip would hang over the menu it opened.
+  if (el.getAttribute('aria-expanded') === 'true') return
+  timer = window.setTimeout(() => current === el && el.getAttribute('aria-expanded') !== 'true' && show(el), delay)
 }
 
 export function setTooltipPrefs(p: TooltipPrefs): void {

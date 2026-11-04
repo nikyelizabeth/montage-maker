@@ -111,6 +111,13 @@ test('normal bounds are tracked only while neither maximized nor fullscreen', ()
   assert.deepEqual(normalBoundsOf(undefined, full, true, false, false, a), a)
 })
 
+test('serialize leaves preset names out unless an old plaintext list is being carried', () => {
+  const p = { id: 'p1', name: 'Secret layout', mode: 'editing', layout: {}, windows: [] }
+  const s = { ...saved(), presets: [p] } as unknown as ReturnType<typeof saved>
+  assert.ok(!serializeWindowState(s).includes('Secret layout'))
+  assert.ok(serializeWindowState(s, true).includes('Secret layout'))
+})
+
 test('parse is defensive and round-trips', () => {
   assert.deepEqual(parseWindowState('not json'), { version: 1, firstRunDone: false })
   assert.deepEqual(parseWindowState('{"main":{"bounds":{"x":"a"}}}'), { version: 1, firstRunDone: false })

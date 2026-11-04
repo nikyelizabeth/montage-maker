@@ -10,6 +10,7 @@ import {
   isHidden,
   jobsChanged,
   markQuitting,
+  neutralNames,
   refreshTray,
   restoreApp,
   setPrivacyMode
@@ -41,7 +42,7 @@ import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
-import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
+import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
@@ -960,11 +961,11 @@ function registerIpc(): void {
   handle('workspace:resetPositions', () => resetPositions())
   handle('workspace:state', () => detachedPanels())
   // Workspace presets (W3): the editor renderer only; each call is refused while locked, a decoy session has its own in-memory list.
-  handle('workspace:presets', () => listPresets())
-  handle('workspace:presetSave', (_e, input: unknown) => savePreset((input ?? {}) as PresetSaveInput))
-  handle('workspace:presetRename', (_e, id: unknown, name: unknown) => renamePresetById(id, name))
-  handle('workspace:presetDelete', (_e, id: unknown) => deletePresetById(id))
-  handle('workspace:presetApply', (_e, id: unknown, assistantAllowed: unknown) => applyPreset(id, assistantAllowed === true))
+  handle('workspace:presets', async () => (await ensurePresets(), listPresets()))
+  handle('workspace:presetSave', async (_e, input: unknown) => (await ensurePresets(), savePreset((input ?? {}) as PresetSaveInput)))
+  handle('workspace:presetRename', async (_e, id: unknown, name: unknown) => (await ensurePresets(), renamePresetById(id, name)))
+  handle('workspace:presetDelete', async (_e, id: unknown) => (await ensurePresets(), deletePresetById(id)))
+  handle('workspace:presetApply', async (_e, id: unknown, assistantAllowed: unknown) => (await ensurePresets(), applyPreset(id, assistantAllowed === true)))
   handle('workspace:projectLoaded', (_e, open: unknown) => {
     closeMonitors() // the panels of the previous project are gone
     wakeBrowser() // extra Browser windows from the last run (only the first load of a run does anything)
@@ -2522,7 +2523,7 @@ app.whenReady().then(async () => {
   else refreshAppMenu()
   registerIpc()
   registerReplicaRelay()
-  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth })
+  initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth, neutralTitles: () => inDecoy() || neutralNames() })
   initExtract({
     downloadsDir: async () => {
       const cur = (await ensureSettings()) ?? defaultSettings()

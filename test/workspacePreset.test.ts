@@ -119,7 +119,9 @@ test('layout capture and apply round trip; apply leaves unmentioned values alone
 
 test('window-state keeps presets through a round trip and ignores garbage', () => {
   const presets = parsePresets([{ id: 'a', name: 'Mine', mode: 'advanced', windows: [{ key: 'mixer', rel: { display: 'same', x: 0, y: 0, w: 0.4, h: 0.4 } }] }])
-  const back = parseWindowState(serializeWindowState({ version: 1, firstRunDone: true, presets }))
+  // Names are no longer written to window-state.json (they live in the protected `wspresets` store); an old file is still read.
+  assert.equal(parseWindowState(serializeWindowState({ version: 1, firstRunDone: true, presets })).presets, undefined)
+  const back = parseWindowState(serializeWindowState({ version: 1, firstRunDone: true, presets }, true))
   assert.deepEqual(back.presets, presets)
   assert.equal(parseWindowState(JSON.stringify({ version: 1, presets: 'junk' })).presets, undefined)
   // a stored preset holds no path-like or project text: only the fields of the type
