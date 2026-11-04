@@ -25,6 +25,7 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
+import { LIBRARY_BANNER, breadcrumbs, sourceBadge } from '../../../shared/libraryUi'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
@@ -692,6 +693,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             </div>
           )}
         </div>
+        <p className="lib-banner muted small" data-testid="lib-banner">{LIBRARY_BANNER}</p>
+        <nav className="lib-crumbs small" aria-label="Current location in the Library">
+          {breadcrumbs(lib.folders, place, {
+            collection: place.type === 'collection' ? lib.collections.find((c) => c.id === place.id)?.name : undefined,
+            smart: place.type === 'smart' ? lib.smartCollections.find((c) => c.id === place.id)?.name : undefined
+          }).map((c, i, all) => (
+            <span key={i}>
+              {i > 0 && <span className="muted" aria-hidden> › </span>}
+              {i === all.length - 1 ? (
+                <strong aria-current="page">{c.label}</strong>
+              ) : (
+                <button className="link" onClick={() => setPlace(c.place)}>{c.label}</button>
+              )}
+            </span>
+          ))}
+        </nav>
         {undoBar && !picker && (
           <div className="notice-bar row" role="status">
             <span>{undoBar}</span>
@@ -1361,6 +1378,16 @@ interface ItemHandlers {
 const tipOf = (a: AssetView): string =>
   [assetTitle(a), `File: ${a.originalName}`, whereOf(a), sourceText(a.source), a.tags.length ? `Tags: ${a.tags.join(', ')}` : ''].filter(Boolean).join('\n')
 
+function SourceChip({ a }: { a: AssetView }): React.JSX.Element {
+  const b = sourceBadge(a)
+  return (
+    <span className={`lib-chip lib-src ${b.warn ? 'warn-chip' : ''}`} title={b.tip}>
+      {b.label === 'Encrypted' ? '🔐 ' : ''}
+      {b.warn ? 'Unencrypted copy' : b.label}
+    </span>
+  )
+}
+
 const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers }) {
   return (
     <div
@@ -1380,20 +1407,7 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
           <Thumb file={a.src} kind={a.kind} missing={a.missing} preview hdr={!!a.color && a.color.transfer !== 'sdr'} />
         )}
         <span className={`badge ${a.kind}`}>{KIND_LABEL[a.kind]}</span>
-        {a.storage.type === 'object' &&
-          (a.storage.encrypted ? (
-            <span className="lib-chip" title="Encrypted copy inside the Library (protected folder)">
-              🔐
-            </span>
-          ) : a.plainCopy ? (
-            <span className="lib-chip warn-chip" title="Unencrypted copy of an item that was encrypted: anyone who can open the Library folder can read it">
-              Unencrypted copy
-            </span>
-          ) : (
-            <span className="lib-chip" title="Kept inside the Library folder">
-              copy
-            </span>
-          ))}
+        <SourceChip a={a} />
         {a.prep !== 'ready' && <span className="lib-chip prep" title={a.prepError ?? PREP_LABEL[a.prep]}>{PREP_LABEL[a.prep]}</span>}
         <button
           className={`lib-fav ${a.favorite ? 'on' : ''}`}
@@ -1450,11 +1464,12 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
             {a.captureDate ? '' : ' (file)'}
           </span>
           <span>{a.missing ? 'Missing' : PREP_LABEL[a.prep]}</span>
-          <span className="lib-row-where" title={sourceText(a.source) || undefined}>{whereOf(a)}</span>
+          <span className="lib-row-where" title={[sourceBadge(a).tip, sourceText(a.source)].filter(Boolean).join('\n')}>{sourceBadge(a).label} · {whereOf(a)}</span>
         </>
       ) : (
         <span className="muted small">
-          {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''} {a.plainCopy ? '· unencrypted copy' : ''}
+          {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''} · {sourceBadge(a).label}
+          {a.plainCopy ? ' · unencrypted copy' : ''}
         </span>
       )}
     </div>
