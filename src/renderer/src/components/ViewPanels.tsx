@@ -68,7 +68,7 @@ function useCtx(project: Project): MontageCtx {
 /** Order of the sections in the editor's regions. */
 const ORDER: Partial<Record<PanelId, string[]>> = {
   library: ['media', 'music'],
-  properties: ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'lengths', 'exportSummary']
+  properties: ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'mediaItem', 'lengths', 'exportSummary']
 }
 
 function SectionList({ ctx, ids, only }: { ctx: MontageCtx; ids: readonly string[]; only?: string }): React.JSX.Element {

@@ -51,7 +51,8 @@ const BUILTIN_KINDS: Readonly<Record<string, KindDef>> = {
 const BUILTIN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   effects: ['clips', 'effects'],
   layout: ['layout'],
-  timing: ['lengths'],
+  // UI-3: `mediaItem` holds the per-item filter and length that left the Library cards.
+  timing: ['mediaItem', 'lengths'],
   audio: ['sound'],
   text: ['text'],
   background: ['layers'],
@@ -70,6 +71,7 @@ export const SECTION_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   layout: ['panels', 'grid', 'split', 'gap', 'framing', 'fit', 'fill'],
   effects: ['filter', 'transition', 'background', 'montage-wide'],
   sound: ['volume', 'gain', 'eq', 'music', 'loudness', 'mute'],
+  mediaItem: ['filter', 'length', 'duration', 'seconds', 'library', 'photo', 'video', 'selected media'],
   lengths: ['duration', 'time', 'seconds', 'speed'],
   output: ['export', 'resolution', 'frame rate', 'fps', 'codec', 'format'],
   batch: ['several videos', 'variations', 'many'],

@@ -22,9 +22,14 @@ import { useSelection } from '../selection'
 import { useLibrary } from '../store/library'
 import { endDrag, startDrag } from '../store/dragPayload'
 import { useLibraryTitles } from '../store/library'
+import { setLibrarySelection } from '../store/librarySelection'
+import { isProtectedPath } from '../../../shared/library'
+import { DEFAULT_VIEW_PREFS, MEDIA_VIEWS, normalizeViewPrefs, SIZE_MAX, SIZE_MIN, VIEW_DEFAULT_SIZE, viewMetrics, type MediaView, type MediaViewPrefs } from '../../../shared/mediaPatch'
+import { patchSelectedMedia } from './MediaItemFields'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { ContextMenu } from './ContextMenu'
+import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
 import { FilterBar } from './FilterBar'
 import { MediaDuplicatesDialog } from './MediaDuplicatesDialog'
@@ -79,7 +84,18 @@ const GROUP_LABELS: Record<MediaGroupKey, string> = {
   favorite: 'Favorites'
 }
 
-const CARD_HEIGHT = 176
+const VIEW_LABELS: Record<MediaView, string> = { comfortable: 'Comfortable', compact: 'Compact', detailed: 'Detailed', list: 'List' }
+const VIEW_KEY = 'mm.mediaView'
+
+/** View and card size are remembered for this window only (sessionStorage), never in the project file. */
+function loadViewPrefs(): MediaViewPrefs {
+  try {
+    const raw = window.sessionStorage.getItem(VIEW_KEY)
+    return raw ? normalizeViewPrefs(JSON.parse(raw)) : DEFAULT_VIEW_PREFS
+  } catch {
+    return DEFAULT_VIEW_PREFS
+  }
+}
 
 export function ScanStatus({ scan, onCancel }: { scan: ScanProgress; onCancel: () => void }): React.JSX.Element {
   return (
@@ -217,6 +233,22 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const selection = useSelection(shown)
   // The Inspector shows "Library item" while items are selected here (docked Library only; a pop-out Library has no editor link).
   useEffect(() => setLibraryCount(selection.count), [selection.count])
+  // The Inspector's "Media item" section edits these items (same window only).
+  const selectedIds = selection.ids()
+  const selKey = selectedIds.join('|')
+  useEffect(() => setLibrarySelection(selectedIds), [selKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setLibrarySelection([]), [])
+
+  const [viewPrefs, setViewPrefsState] = useState<MediaViewPrefs>(loadViewPrefs)
+  const setViewPrefs = (p: MediaViewPrefs): void => {
+    setViewPrefsState(p)
+    try {
+      window.sessionStorage.setItem(VIEW_KEY, JSON.stringify(p))
+    } catch {
+      /* a window without storage keeps the choice until it closes */
+    }
+  }
+  const metrics = viewMetrics(viewPrefs, showUsage)
 
   useEffect(() => {
     if (typeof tab === 'number' && tab >= n) setTab('all')
@@ -263,6 +295,55 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     }),
     [onChange]
   )
+
+  /** Right-click and the card's ⋯ button: panels, the item's filter and length (moved off the card face), remove. Batch when several are selected. */
+  const menuItems = (ids: string[]): MenuItem[] => {
+    const set = new Set(ids)
+    const chosen = media.filter((m) => set.has(m.id))
+    const many = ids.length > 1
+    const who = many ? `these ${ids.length.toLocaleString()} items` : 'this item'
+    const common = chosen.length && chosen.every((m) => m.filter === chosen[0].filter) ? chosen[0].filter : null
+    const panels: MenuItem[] =
+      onAddToPanel && !settings.autoLayout?.enabled
+        ? Array.from({ length: n }, (_, i) => ({
+            label: `Add to panel ${i + 1}…`,
+            title: `Give ${who} to panel ${i + 1}; you choose whether the panel is rebuilt now`,
+            onSelect: () => onAddToPanel(ids, i)
+          }))
+        : [{ label: 'Add to panel…', disabled: true, title: 'Automatic layouts share all media between their panels' }]
+    const filters: MenuItem[] = [
+      { label: 'Global (montage filter)', radio: true, checked: common === 'inherit', onSelect: () => patchSelectedMedia(ids, 'Change filter', { filter: 'inherit' }) },
+      ...(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => ({
+        label: FILTER_LABELS[f],
+        radio: true,
+        checked: common === f,
+        onSelect: () => patchSelectedMedia(ids, 'Change filter', { filter: f })
+      }))
+    ]
+    const natural = !many && chosen[0]?.naturalDuration != null ? chosen[0].naturalDuration : null
+    const items: MenuItem[] = [
+      ...panels,
+      { label: '', separator: true },
+      { label: many ? 'Filter for selected…' : 'Filter…', title: `Colour filter for ${who} only; 'global' follows the montage's filter settings`, items: filters },
+      {
+        label: 'Use natural length',
+        disabled: natural == null,
+        title: natural == null ? 'Only a single GIF or video has a natural length' : "Set this item's length to the clip's own full length",
+        onSelect: () => natural != null && patchSelectedMedia(ids, 'Change length', { durationOverride: Number(natural.toFixed(2)) })
+      },
+      { label: 'Reset length', title: `Use the panel or montage length for ${who}`, onSelect: () => patchSelectedMedia(ids, 'Change length', { durationOverride: null }) },
+      { label: '', separator: true },
+      {
+        label: many ? `Remove ${ids.length.toLocaleString()} from project` : 'Remove from project',
+        title: 'Remove from this project (the files themselves are kept)',
+        onSelect: () => {
+          onChange((list) => list.filter((m) => !set.has(m.id)))
+          selection.clear()
+        }
+      }
+    ]
+    return items
+  }
 
   const assignTargets = (): string[] => (selection.count ? selection.ids() : visible.map((m) => m.id))
 
@@ -407,6 +488,34 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
                 <input type="checkbox" checked={showUsage} onChange={(e) => setShowUsage(e.target.checked)} />
                 Where it is used
               </label>
+              <label title="How the items are shown: Comfortable, Compact, Detailed (with length and size) or List. Only this window remembers it; the project is unchanged.">
+                View{' '}
+                <select
+                  aria-label="Media view"
+                  value={viewPrefs.view}
+                  onChange={(e) => {
+                    const view = e.target.value as MediaView
+                    setViewPrefs({ view, size: VIEW_DEFAULT_SIZE[view] })
+                  }}
+                >
+                  {MEDIA_VIEWS.map((v) => (
+                    <option key={v} value={v}>
+                      {VIEW_LABELS[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                type="range"
+                aria-label="Thumbnail size"
+                title="Thumbnail size"
+                min={SIZE_MIN}
+                max={SIZE_MAX}
+                step={10}
+                disabled={viewPrefs.view === 'list'}
+                value={viewPrefs.size}
+                onChange={(e) => setViewPrefs({ ...viewPrefs, size: Number(e.target.value) })}
+              />
               {order.group !== 'none' && rows.some((r) => r.kind === 'header') && (
                 <>
                   <button className="link" onClick={() => setFolded(new Set())}>
@@ -504,8 +613,10 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       ) : (
         <VirtualGrid
           items={rows}
-          minCardWidth={160}
-          cardHeight={showUsage ? CARD_HEIGHT + 20 : CARD_HEIGHT}
+          className={`view-${viewPrefs.view}`}
+          style={{ '--thumb-h': `${metrics.thumbH}px` } as React.CSSProperties}
+          minCardWidth={metrics.minWidth}
+          cardHeight={metrics.cardH}
           getKey={(r) => (r.kind === 'header' ? `h:${r.key}` : r.rowKey)}
           fullRow={(r) => r.kind === 'header'}
           renderCard={(r) => {
@@ -537,6 +648,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
                 layout={n}
                 duration={itemDuration(item, settings)}
                 usageText={usageText(item.id)}
+                used={(usage.scenes.get(item.id)?.length ?? 0) > 0}
+                view={viewPrefs.view}
                 h={handlers}
               />
             )
@@ -548,15 +661,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={
-            onAddToPanel && !settings.autoLayout?.enabled
-              ? Array.from({ length: n }, (_, i) => ({
-                  label: `Add to panel ${i + 1}…`,
-                  title: `Give ${menu.ids.length === 1 ? 'this item' : `these ${menu.ids.length.toLocaleString()} items`} to panel ${i + 1}; you choose whether the panel is rebuilt now`,
-                  onSelect: () => onAddToPanel(menu.ids, i)
-                }))
-              : [{ label: 'Add to panel…', disabled: true, title: 'Automatic layouts share all media between their panels' }]
-          }
+          items={menuItems(menu.ids)}
         />
       )}
     </div>
@@ -571,6 +676,8 @@ interface CardProps {
   layout: number
   duration: number
   usageText?: string
+  used: boolean
+  view: MediaView
   h: {
     patch: (id: string, p: Partial<MediaItem>) => void
     rename: (id: string, text: string) => void
@@ -583,12 +690,14 @@ interface CardProps {
   }
 }
 
-const Card = memo(function Card({ item, index, selected, dragging, layout, duration, usageText, h }: CardProps) {
+const Card = memo(function Card({ item, index, selected, dragging, layout, duration, usageText, used, view, h }: CardProps) {
   useLibraryTitles()
   const shared = !item.panels.some((p) => p < layout)
+  const locked = isProtectedPath(item.path)
+  const kindName = item.kind === 'image' ? 'photo' : item.kind
   return (
     <div
-      className={`card ${dragging ? 'dragging' : ''} ${selected ? 'selected' : ''} ${item.missing ? 'is-missing' : ''}`}
+      className={`card view-${view} ${dragging ? 'dragging' : ''} ${selected ? 'selected' : ''} ${item.missing ? 'is-missing' : ''}`}
       draggable
       onDragStart={(e) => h.dragStart(e, item.id)}
       onDragEnd={h.dragEnd}
@@ -610,16 +719,45 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           {item.hdr ? ' HDR' : ''}
         </span>
         <span className="index">{index + 1}</span>
-        <button
-          className="remove"
-          title={item.assetId ? 'Remove from this project (it stays in the Library)' : 'Remove from this project (the file stays on disk)'}
-          onClick={(e) => {
-            e.stopPropagation()
-            h.remove(item.id)
-          }}
-        >
-          ✕
-        </button>
+        <span className="status-badges">
+          {item.missing && (
+            <span className="st-missing" title="The file could not be found. Use Relink to point the project at it again.">
+              ⚠
+            </span>
+          )}
+          {locked && !item.missing && (
+            <span className="st-lock" title="Protected Library item">
+              🔒
+            </span>
+          )}
+          <span className={`st-used ${used ? 'on' : ''}`} title={used ? 'Used in the montage' : 'Not used in the montage'} />
+        </span>
+        <span className="dur-badge" title="How long it plays in the montage">
+          {duration.toFixed(1)}s
+        </span>
+        <span className="hover-actions">
+          <button
+            className="more"
+            aria-label="More actions"
+            title="Filter, length, panels and remove"
+            onClick={(e) => {
+              e.stopPropagation()
+              h.menu(e, item.id)
+            }}
+          >
+            ⋯
+          </button>
+          <button
+            className="remove"
+            title={item.assetId ? 'Remove from this project (it stays in the Library)' : 'Remove from this project (the file stays on disk)'}
+            onClick={(e) => {
+              e.stopPropagation()
+              h.remove(item.id)
+            }}
+          >
+            ✕
+          </button>
+        </span>
         {layout > 1 && (
           <span className="panel-chips">
             {shared ? (
@@ -640,47 +778,45 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         <div className="name">
           <TitleEdit shown={displayTitle(item)} title={item.title} name={item.name} tip={titleTip(item)} onRename={(t) => h.rename(item.id, t)} />
         </div>
-        <div className="row small">
-          <input
-            type="number"
-            min={0.1}
-            step={0.5}
-            placeholder={duration.toFixed(1)}
-            value={item.durationOverride ?? ''}
-            title="Seconds this item stays on screen (0.1 or more). Leave blank to use the panel or montage setting."
-            onChange={(e) =>
-              h.patch(item.id, { durationOverride: e.target.value === '' ? null : Math.max(0.1, Number(e.target.value)) })
-            }
-          />
-          <span className="muted">s</span>
-          {item.naturalDuration != null && (
-            <button
-              className="link"
-              title="Set this item's length to the clip's own full length"
-              onClick={() => h.patch(item.id, { durationOverride: Number(item.naturalDuration!.toFixed(2)) })}
-            >
-              natural {formatTime(item.naturalDuration)}
-            </button>
-          )}
-        </div>
+        {(view === 'detailed' || view === 'list') && (
+          <div className="meta muted small" title={`${item.name}\n${item.path}`}>
+            {kindName}
+            {item.width && item.height ? ` · ${item.width}×${item.height}` : ''}
+            {item.size ? ` · ${(item.size / 1048576).toFixed(item.size >= 10485760 ? 0 : 1)} MB` : ''}
+            {item.filter !== 'inherit' ? ` · ${FILTER_LABELS[item.filter]}` : ''}
+          </div>
+        )}
+        {view === 'detailed' && (
+          <div className="row small">
+            <input
+              type="number"
+              min={0.1}
+              step={0.5}
+              placeholder={duration.toFixed(1)}
+              value={item.durationOverride ?? ''}
+              aria-label="Length in seconds"
+              title="Seconds this item stays on screen (0.1 or more). Leave blank to use the panel or montage setting."
+              onChange={(e) =>
+                h.patch(item.id, { durationOverride: e.target.value === '' ? null : Math.max(0.1, Number(e.target.value)) })
+              }
+            />
+            <span className="muted">s</span>
+            {item.naturalDuration != null && (
+              <button
+                className="link"
+                title="Set this item's length to the clip's own full length"
+                onClick={() => h.patch(item.id, { durationOverride: Number(item.naturalDuration!.toFixed(2)) })}
+              >
+                natural {formatTime(item.naturalDuration)}
+              </button>
+            )}
+          </div>
+        )}
         {usageText && (
           <div className="muted small" title="Scenes and panels whose clips use this item">
             {usageText}
           </div>
         )}
-        <select
-          value={item.filter}
-          aria-label="Filter"
-          title="Colour filter for this item only in the preview and export; 'global' follows the montage's filter settings"
-          onChange={(e) => h.patch(item.id, { filter: e.target.value as FilterName | 'inherit' })}
-        >
-          <option value="inherit">Filter: global</option>
-          {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
-            <option key={f} value={f}>
-              {FILTER_LABELS[f]}
-            </option>
-          ))}
-        </select>
       </div>
     </div>
   )

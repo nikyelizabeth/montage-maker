@@ -10,6 +10,7 @@ interface Props<T> {
   getKey: (item: T) => string
   renderCard: (item: T, index: number) => React.ReactNode
   className?: string
+  style?: React.CSSProperties
   /** Items that take a whole row of their own (e.g. group headings), `fullRowHeight` tall. */
   fullRow?: (item: T) => boolean
   fullRowHeight?: number
@@ -33,6 +34,7 @@ export function VirtualGrid<T>({
   getKey,
   renderCard,
   className,
+  style,
   fullRow,
   fullRowHeight = 28
 }: Props<T>): React.JSX.Element {
@@ -131,6 +133,7 @@ export function VirtualGrid<T>({
     <div
       ref={ref}
       className={`vgrid ${className ?? ''}`}
+      style={style}
       onScroll={(e) => {
         const top = e.currentTarget.scrollTop
         cancelAnimationFrame(frame.current)

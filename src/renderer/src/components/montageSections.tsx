@@ -24,6 +24,8 @@ import { montageNotes, Summary } from './Summary'
 import { formatTime } from '../../../shared/timeline'
 
 /** Everything the montage workspace shows, whichever mode lays it out. */
+import { MediaItemFields } from './MediaItemFields'
+
 export interface MontageCtx {
   project: Project
   timeline: Timeline
@@ -131,6 +133,14 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
           onReroll={ctx.onReroll}
         />
       ),
+      open: { quick: true, advanced: true }
+    },
+    mediaItem: {
+      id: 'mediaItem',
+      title: 'Media item',
+      summary: 'Filter and length of the items selected in the Media list',
+      info: 'The colour filter and the on-screen length of the photos, GIFs and videos selected in the Media list. They moved here from the cards; the settings are the same.',
+      body: <MediaItemFields />,
       open: { quick: true, advanced: true }
     },
     lengths: {
