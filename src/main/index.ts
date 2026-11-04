@@ -41,7 +41,7 @@ import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
-import { editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
+import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
@@ -956,6 +956,8 @@ function registerIpc(): void {
     closeMonitors()
     return resetWorkspace()
   })
+  handle('workspace:arrange', () => arrangeWindows())
+  handle('workspace:resetPositions', () => resetPositions())
   handle('workspace:state', () => detachedPanels())
   handle('workspace:projectLoaded', (_e, open: unknown) => {
     closeMonitors() // the panels of the previous project are gone
@@ -2521,7 +2523,7 @@ app.whenReady().then(async () => {
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
     }
   })
-  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false })
+  initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.

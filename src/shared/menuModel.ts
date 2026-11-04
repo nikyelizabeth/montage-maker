@@ -130,7 +130,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'window',
     label: 'Window',
-    items: [c('window.dockAll'), c('window.monitorsAtOnce'), c('window.rememberPopouts'), SEP, c('window.reset')]
+    items: [c('window.dockAll'), c('window.monitorsAtOnce'), c('window.rememberPopouts'), SEP, c('window.arrange'), c('window.resetPositions'), c('window.reset')]
   },
   {
     id: 'help',

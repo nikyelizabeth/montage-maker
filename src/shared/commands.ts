@@ -97,7 +97,9 @@ export const COMMANDS: readonly CommandDef[] = [
   // Window (App.tsx viewItems)
   def('window.dockAll', 'Dock all windows', 'Window', 'workspace.dockAll', 'Close every pop-out and monitor window; the panels return to this window', { needs: ['unlocked', 'windows-open'] }),
   def('window.monitorsAtOnce', 'Monitor windows at once', 'Window', 'App.setUi(maxMonitors)', 'How many panel monitor windows can be open together (2 to 8)', { needs: ['unlocked'] }),
-  def('window.reset', 'Reset workspace', 'Window', 'workspace.reset', 'Dock all windows and forget where they were', { needs: ['unlocked'] }),
+  def('window.arrange', 'Arrange detached windows', 'Window', 'workspace.arrange', 'Place every open pop-out window by the automatic placement rules', { needs: ['unlocked', 'windows-open'] }),
+  def('window.resetPositions', 'Reset detached window positions', 'Window', 'workspace.resetPositions', 'Bring every pop-out window back onto a visible display', { needs: ['unlocked', 'windows-open'] }),
+  def('window.reset','Reset workspace', 'Window', 'workspace.reset', 'Dock all windows and forget where they were', { needs: ['unlocked'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),

@@ -38,6 +38,7 @@ import {
   type SavedWindow,
   type WindowKey
 } from '../shared/workspace'
+import { ARRANGE_ORDER, PANEL_SIZE, placeWindow } from '../shared/windowPlacement'
 import { WINDOW_BACKGROUND } from '../shared/theme'
 import { broadcast, createAppWindow } from './ipcGuard'
 
@@ -47,6 +48,8 @@ interface Hooks {
   isLocked: () => boolean
   /** "Remember pop-outs" in the preferences. */
   remember: () => boolean
+  /** "Place detached windows automatically" (per profile; default on). */
+  autoPlace?: () => boolean
   /** A decoy session never reads or writes the real layout (no decoy sessions exist yet; profiles add them). */
   isDecoy?: () => boolean
   /** The Browser's host window changed (its pop-out opened or closed). */
@@ -100,7 +103,7 @@ export const panelWindow = (p: PanelId): BrowserWindow | null => {
 /** Keys of the open windows: a panel (`properties`) or one section of it (`properties:sound`). */
 export const detachedPanels = (): WindowKey[] => open.detached()
 
-/** Where a new window goes: beside the editor's display, offset a little for each window already open. */
+/** The OS-style position (automatic placement off): beside the editor's display, offset a little for each window already open. */
 function defaultBounds(): Rect {
   const ed = hooks?.editor()
   const edBounds = ed && !ed.isDestroyed() ? ed.getBounds() : null
@@ -108,6 +111,68 @@ function defaultBounds(): Rect {
   const display = edBounds ? screen.getDisplayMatching(edBounds).workArea : (list[0]?.workArea ?? { x: 0, y: 0, ...DEFAULT_SIZE })
   const n = open.detached().length * 28
   return clampBounds({ x: display.x + 60 + n, y: display.y + 80 + n, ...DEFAULT_SIZE }, list)
+}
+
+/** Windows the user moved or resized by hand: never auto-moved again except by the explicit Arrange command. */
+const placed = new Set<WindowKey>()
+
+const otherRects = (except?: WindowKey): Rect[] => open.windows().filter((s) => windowKey(s.panel, s.section) !== except).map((s) => s.bounds)
+
+/** The editor's rectangle and display for placement; null when there is no editor window (then the plain default applies). */
+function parentInfo(): { rect: Rect; displayId: number; fills: boolean } | null {
+  const ed = hooks?.editor()
+  if (!ed || ed.isDestroyed()) return null
+  const rect = ed.getBounds()
+  const d = screen.getDisplayMatching(rect)
+  const wa = d.workArea
+  const covered = (Math.max(0, Math.min(rect.x + rect.width, wa.x + wa.width) - Math.max(rect.x, wa.x)) * Math.max(0, Math.min(rect.y + rect.height, wa.y + wa.height) - Math.max(rect.y, wa.y))) / (wa.width * wa.height)
+  return { rect, displayId: d.id, fills: ed.isFullScreen() || ed.isMaximized() || covered >= 0.95 }
+}
+
+/** One call decides where a window opens (the result goes straight into the constructor: no create-then-move flash). */
+function placeFor(panel: PanelId, key: WindowKey, saved: Rect | null, others: Rect[] = otherRects(key)): { bounds: Rect; displayId: number } {
+  const auto = hooks?.autoPlace ? hooks.autoPlace() : true
+  const cascade = defaultBounds()
+  const parent = parentInfo()
+  const list = areas()
+  if (!parent || !list.length) {
+    const b = saved ? clampBounds(saved, list) : cascade
+    return { bounds: b, displayId: screen.getDisplayMatching(b).id }
+  }
+  const size = PANEL_SIZE[panel]
+  const r = placeWindow({ panel, size, min: { w: MIN_SIZE.width, h: MIN_SIZE.height }, parent: parent.rect, parentDisplay: parent.displayId, parentFills: parent.fills, displays: list, others, saved, auto, cascade })
+  return { bounds: r.bounds, displayId: r.displayId }
+}
+
+/** Window > Arrange detached windows (explicit): runs the placement for every open window, already-placed ones as obstacles. */
+export function arrangeWindows(): boolean {
+  if (!hooks || hooks.isLocked()) return false
+  const done: Rect[] = []
+  const entries = open.windows().filter((s) => { const w = wins.get(windowKey(s.panel, s.section)); return w && !w.isDestroyed() && !w.isMaximized() && !w.isFullScreen() })
+  entries.sort((a, b) => ARRANGE_ORDER.indexOf(a.panel) - ARRANGE_ORDER.indexOf(b.panel))
+  for (const s of entries) {
+    const key = windowKey(s.panel, s.section)
+    const w = wins.get(key)!
+    const r = placeFor(s.panel, key, null, done)
+    w.setBounds(r.bounds)
+    open.update(key, { bounds: r.bounds, displayId: r.displayId })
+    placed.delete(key)
+    done.push(r.bounds)
+  }
+  return true
+}
+
+/** Window > Reset detached window positions (explicit): every window is clamped into the current displays; the flags go. */
+export function resetPositions(): boolean {
+  if (!hooks || hooks.isLocked()) return false
+  for (const [key, w] of wins) {
+    if (w.isDestroyed() || w.isMaximized() || w.isFullScreen()) continue
+    const fitted = clampBounds(w.getBounds(), areas(), open.windows().find((s) => windowKey(s.panel, s.section) === key)?.displayId)
+    w.setBounds(fitted)
+    open.update(key, { bounds: fitted, displayId: screen.getDisplayMatching(fitted).id })
+  }
+  placed.clear()
+  return true
 }
 
 /**
@@ -130,7 +195,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     return false
   }
   for (const a of rule.absorbed) wins.get(a)?.destroy()
-  const bounds = from ? clampBounds(from.bounds, areas(), from.displayId) : defaultBounds()
+  const { bounds } = placeFor(panel, key, from ? clampBounds(from.bounds, areas(), from.displayId) : null)
   const w = createAppWindow('workspace', {
     ...bounds,
     minWidth: MIN_SIZE.width,
@@ -161,9 +226,13 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
   }
   w.on('move', remember)
   w.on('resize', remember)
+  // `will-move`/`will-resize` fire for moves by hand, not for `setBounds`: such a window is not auto-moved again.
+  w.on('will-move', () => placed.add(key))
+  w.on('will-resize', () => placed.add(key))
   w.on('closed', () => {
     if (timer) clearTimeout(timer)
     if (wins.get(key) === w) {
+      placed.delete(key)
       wins.delete(key)
       open.close(key)
       if (panel === 'browser') hooks?.browserMoved?.()

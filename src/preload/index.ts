@@ -527,6 +527,8 @@ const api = {
     focus: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:focus', panel),
     dockAll: (): Promise<void> => ipcRenderer.invoke('workspace:dockAll'),
     reset: (): Promise<void> => ipcRenderer.invoke('workspace:reset'),
+    arrange: (): Promise<boolean> => ipcRenderer.invoke('workspace:arrange'),
+    resetPositions: (): Promise<boolean> => ipcRenderer.invoke('workspace:resetPositions'),
     state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),
     /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
     projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),

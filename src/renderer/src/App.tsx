@@ -1453,6 +1453,8 @@ export default function App(): React.JSX.Element {
       run: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) })),
       label: () => `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`
     },
+    'window.arrange': { run: () => void window.api.workspace.arrange() },
+    'window.resetPositions': { run: () => void window.api.workspace.resetPositions() },
     'window.reset': { run: () => void window.api.workspace.reset() },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),

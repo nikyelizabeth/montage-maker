@@ -37,6 +37,8 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Help | Keyboard shortcuts | `help.shortcuts` | `ShortcutsDialog`, a read-only list from `shortcutGroups` (static registry only) |
 | Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
 | Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |
+| Window | Arrange detached windows | `window.arrange` | `workspace.arrange` |
+| Window | Reset detached window positions | `window.resetPositions` | `workspace.resetPositions` |
 | Window | Reset workspace | `window.reset` | `workspace.reset` |
 | Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
 | Help | Setup… | `help.setup` | `setShowSetup` |

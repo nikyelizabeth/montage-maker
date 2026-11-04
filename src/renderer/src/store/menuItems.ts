@@ -54,6 +54,8 @@ export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', Menu
     SEP,
     c('window.dockAll'),
     c('window.monitorsAtOnce'),
+    c('window.arrange'),
+    c('window.resetPositions'),
     c('window.reset'),
     c('window.rememberPopouts'),
     c('view.restoreWorkspace')
@@ -78,7 +80,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'edit.undo', 'edit.redo', 'prefs.open',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'section.text', 'section.effects', 'view.modeQuick', 'view.modeAdvanced',
-  'window.dockAll', 'window.monitorsAtOnce', 'window.reset', 'window.rememberPopouts',
+  'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts',
   'perf.open', 'storage.open', 'ai.openAssistant',
   'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.about'
 ]

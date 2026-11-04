@@ -85,6 +85,16 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <p className="hint">The very first start on a new profile is fullscreen. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
+        <label className="field inline" title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it.">
+          <input
+            type="checkbox"
+            data-testid="autoplace-pref"
+            checked={ui.window?.autoPlace !== false}
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: e.target.checked } })}
+          />{' '}
+          Place detached windows automatically
+        </label>
+        <p className="hint">Window menu → Arrange detached windows places all open ones again; Reset detached window positions brings them back on screen.</p>
         <div className="field">
           <span>Montage toolbar</span>
           <span data-testid="toolbar-prefs">
