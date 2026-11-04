@@ -60,6 +60,9 @@ import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
+import { registerCommands } from './store/commands'
+import { APP_COMMAND_IDS, LEGACY_MENUS, resolveMenu, type AppCommand } from './store/menuItems'
+import { commandById, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -274,6 +277,24 @@ export default function App(): React.JSX.Element {
   }, [])
   const detached = useDetached()
   const monitors = useOpenMonitors()
+
+  // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
+  const appCommands = useRef<Record<string, AppCommand>>({})
+  useEffect(
+    () =>
+      registerCommands(
+        Object.fromEntries(
+          APP_COMMAND_IDS.map((id) => [
+            id,
+            {
+              run: () => appCommands.current[id]?.run(),
+              label: () => appCommands.current[id]?.label?.() ?? commandById(id)?.label ?? id
+            }
+          ])
+        )
+      ),
+    []
+  )
 
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
@@ -1412,99 +1433,75 @@ export default function App(): React.JSX.Element {
   const recentItems: MenuItem[] = settings.ui.recent.length
     ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
     : [{ label: 'No recent projects', disabled: true }]
-  const projectItems: MenuItem[] = [
-    { label: 'New project', shortcut: 'Ctrl+N', onSelect: newProject },
-    { label: 'Open…', shortcut: 'Ctrl+O', onSelect: openProject },
-    { label: 'Open recent', items: recentItems },
-    { label: 'New Browser window', title: 'Open another Browser window (Ctrl+N when the Browser has focus). Tabs can be moved between windows.', onSelect: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
-    { separator: true, label: '' },
-    { label: 'Save', shortcut: 'Ctrl+S', disabled: !!projectLock, onSelect: () => void saveProject('save') },
-    { label: 'Save as…', shortcut: 'Ctrl+Shift+S', disabled: !!projectLock, onSelect: () => void saveProject('saveAs') },
-    {
-      label: 'Rename…',
-      shortcut: 'F2',
-      title: RENAME_TIP,
-      disabled: !!projectLock,
-      onSelect: () => setRenameAsk((n) => n + 1)
-    },
-    {
-      label: 'Project cover…',
-      title: 'Choose the picture that stands for this saved project (a captured frame, project media or a file, with crop). It is kept beside the app settings and does not change the project.',
-      disabled: !!projectLock,
-      onSelect: () => openThumbnailDialog({ target: { kind: 'project' } })
-    },
-    ...(security.encrypted || doc.protection
-      ? [
-          {
-            label: 'Save unencrypted copy…',
-            title: doc.protection
-              ? 'Save a normal project file that opens without the project password (anyone with the file can read it)'
-              : "Save a normal project file that can be opened without this app's encryption",
-            disabled: !!projectLock,
-            onSelect: () => void saveProject('plain')
-          }
-        ]
-      : []),
-    { separator: true, label: '' },
-    ...(projectLock
-      ? [{ label: 'Unlock project…', onSelect: () => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery }) }]
-      : doc.protection
-        ? [
-            { label: 'Lock project', title: 'Autosave, then forget the project until its password is entered again', onSelect: () => void lockProject() },
-            { label: 'Change project password…', onSelect: () => setProjectDialog('change') },
-            { label: doc.protection.recovery ? 'Replace recovery key…' : 'Create recovery key…', onSelect: () => setProjectDialog('recovery') },
-            { label: 'Remove project password…', onSelect: () => setProjectDialog('remove') }
-          ]
-        : [
-            {
-              label: 'Protect with password…',
-              title: 'Encrypt this project, its autosave and its export jobs with a password of its own',
-              onSelect: () => setProjectDialog('protect')
-            }
-          ]),
-    {
-      label: 'Collect external sources…',
-      title: 'Copy files this project uses from outside protected folders into a protected Library folder (encrypted)',
-      disabled: !!projectLock,
-      onSelect: () => setProjectDialog('collect')
-    }
-  ]
-  const settingsItems: MenuItem[] = [
-    { label: 'Performance…', title: 'Hardware, encoders and how much of the computer jobs may use', onSelect: () => setShowPerf(true) },
-    { label: 'Security…', title: 'Lock, recovery, retry limit and encryption', onSelect: () => setShowSecurity(true) },
-    { label: 'Storage and cache…', title: 'Disk space used by caches and backups', onSelect: () => setShowStorage(true) },
-    { label: 'Profile…', title: 'Your name on the home page, and whether the app opens without it', onSelect: () => setShowProfile(true) },
-    { label: 'Preferences…', title: 'Start-up mode and workspace', onSelect: () => setShowPrefs(true) },
-    { separator: true, label: '' },
-    { label: 'Setup…', title: 'Folders, protection, performance and defaults, step by step; nothing changes until you apply it', onSelect: () => setShowSetup(true) },
-    { label: 'Check for updates', title: 'Ask the release page whether a newer version is published, and show the result', onSelect: () => { void window.api.updates.check(); setShowUpdates(true) } },
-    { label: 'About and updates…', title: 'Version, build and channel, and checking for updates', onSelect: () => setShowUpdates(true) }
-  ]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
-  const viewItems: MenuItem[] = [
-    { label: focusPreview ? 'Leave focus' : 'Focus preview', shortcut: focusPreview ? 'Esc' : undefined, onSelect: () => setFocusPreview(!focusPreview) },
-    { separator: true, label: '' },
-    { label: 'Expand all sections', onSelect: () => setAllSections(true) },
-    { label: 'Collapse all sections', onSelect: () => setAllSections(false) },
-    { separator: true, label: '' },
-    { label: 'Dock all windows', title: 'Close every pop-out and monitor window; the panels return to this window', disabled: !detached.length && !monitors.length, onSelect: () => void window.api.workspace.dockAll() },
-    {
-      label: `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`,
-      title: 'How many panel monitor windows can be open together (2 to 8). Click to change.',
-      onSelect: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) }))
+  // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
+  appCommands.current = {
+    'file.new': { run: newProject },
+    'file.open': { run: openProject },
+    'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'file.save': { run: () => void saveProject('save') },
+    'file.saveAs': { run: () => void saveProject('saveAs') },
+    'file.rename': { run: () => setRenameAsk((n) => n + 1) },
+    'file.cover': { run: () => openThumbnailDialog({ target: { kind: 'project' } }) },
+    'file.saveUnencrypted': { run: () => void saveProject('plain') },
+    'file.export': { run: () => setRendering({ details: false }) },
+    'project.unlock': { run: () => {
+        if (projectLock) setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })
+      }
     },
-    { label: 'Reset workspace', title: 'Dock all windows and forget where they were', onSelect: () => void window.api.workspace.reset() },
-    {
-      label: settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on',
-      title: 'Bring pop-out windows back at the next start',
-      onSelect: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false }))
+    'project.lock': { run: () => void lockProject() },
+    'project.changePassword': { run: () => setProjectDialog('change') },
+    'project.recovery': { run: () => setProjectDialog('recovery'), label: () => (doc.protection?.recovery ? 'Replace recovery key…' : 'Create recovery key…') },
+    'project.removePassword': { run: () => setProjectDialog('remove') },
+    'project.protect': { run: () => setProjectDialog('protect') },
+    'project.collect': { run: () => setProjectDialog('collect') },
+    'security.lockNow': { run: lockNow },
+    'security.open': { run: () => setShowSecurity(true) },
+    'profile.open': { run: () => setShowProfile(true) },
+    'edit.undo': { run: store.undo },
+    'edit.redo': { run: store.redo },
+    'prefs.open': { run: () => setShowPrefs(true) },
+    'workspace.montage': { run: () => setView('montage') },
+    'workspace.library': { run: () => setView('library') },
+    'workspace.convert': { run: () => setView('convert') },
+    'workspace.split': { run: () => setView('split') },
+    'workspace.jobs': { run: () => setView('jobs') },
+    'workspace.browser': { run: () => setView('browser') },
+    'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
+    'view.expandSections': { run: () => setAllSections(true) },
+    'view.collapseSections': { run: () => setAllSections(false) },
+    'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
+    'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)) },
+    'window.dockAll': { run: () => void window.api.workspace.dockAll() },
+    'window.monitorsAtOnce': {
+      run: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) })),
+      label: () => `Monitor windows at once: ${clampMaxMonitors(settings.ui.maxMonitors)}`
     },
-    {
-      label: 'Restore workspace',
-      title: `Reset the ${mode === 'quick' ? 'Quick' : 'Advanced'} Mode sections and region sizes`,
-      onSelect: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT }))
-    }
-  ]
+    'window.reset': { run: () => void window.api.workspace.reset() },
+    'window.rememberPopouts': {
+      run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
+      label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
+    },
+    'perf.open': { run: () => setShowPerf(true) },
+    'storage.open': { run: () => setShowStorage(true) },
+    'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
+    'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
+    'help.setup': { run: () => setShowSetup(true) },
+    'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.about': { run: () => setShowUpdates(true) }
+  }
+  const cmdCtx: CommandContext = {
+    locked: false, // this tree is not rendered over the lock screen
+    projectLocked: !!projectLock,
+    projectProtected: !!doc.protection,
+    projectEncrypted: !!security.encrypted,
+    windowsOpen: detached.length > 0 || monitors.length > 0,
+    workspace: view,
+    capabilities: { assistant: true, aiModels: true }
+  }
+  const projectItems: MenuItem[] = resolveMenu(LEGACY_MENUS.project, { ctx: cmdCtx, dynamic: { recent: recentItems } })
+  const settingsItems: MenuItem[] = resolveMenu(LEGACY_MENUS.settings, { ctx: cmdCtx })
+  const viewItems: MenuItem[] = resolveMenu(LEGACY_MENUS.view, { ctx: cmdCtx })
 
   const ctx: MontageCtx = {
     project,

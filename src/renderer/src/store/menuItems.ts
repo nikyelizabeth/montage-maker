@@ -1,0 +1,124 @@
+/**
+ * Resolves menu nodes (ids from shared/menuModel.ts style data) into the `MenuItem[]` the current dropdowns render (H2b).
+ * Visibility and enabled state come from `commandState`; the click runs the bound handler from `store/commands.ts`.
+ * The three legacy dropdowns (Project, View, Settings) keep their layout until the new Header (H5) replaces them.
+ * Pure apart from reading the binding map; no React.
+ */
+import type { MenuItem } from '../components/Menu'
+import { commandById, commandState, type CommandContext } from '../../../shared/commands'
+import type { MenuNode } from '../../../shared/menuModel'
+import { formatAccelerator, parseAccelerator, type AccPlatform } from '../../../shared/accelerator'
+import { getBinding } from './commands'
+
+const c = (command: string): MenuNode => ({ command })
+const SEP: MenuNode = { separator: true }
+
+/** The pre-H5 dropdown layouts, expressed as command ids. */
+export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', MenuNode[]>> = {
+  project: [
+    c('file.new'),
+    c('file.open'),
+    { dynamic: 'recent' },
+    c('file.newBrowserWindow'),
+    SEP,
+    c('file.save'),
+    c('file.saveAs'),
+    c('file.rename'),
+    c('file.cover'),
+    c('file.saveUnencrypted'),
+    SEP,
+    c('project.unlock'),
+    c('project.lock'),
+    c('project.changePassword'),
+    c('project.recovery'),
+    c('project.removePassword'),
+    c('project.protect'),
+    c('project.collect')
+  ],
+  settings: [
+    c('perf.open'),
+    c('security.open'),
+    c('storage.open'),
+    c('profile.open'),
+    c('prefs.open'),
+    SEP,
+    c('help.setup'),
+    c('help.checkUpdates'),
+    c('help.about')
+  ],
+  view: [
+    c('view.focusPreview'),
+    SEP,
+    c('view.expandSections'),
+    c('view.collapseSections'),
+    SEP,
+    c('window.dockAll'),
+    c('window.monitorsAtOnce'),
+    c('window.reset'),
+    c('window.rememberPopouts'),
+    c('view.restoreWorkspace')
+  ]
+}
+
+/** A handler App assigns each render; the stable binding registered at mount delegates to it. */
+export interface AppCommand {
+  run: () => void | Promise<void>
+  label?: () => string
+}
+
+/** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
+export const APP_COMMAND_IDS: readonly string[] = [
+  'file.new', 'file.open', 'file.newBrowserWindow', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.saveUnencrypted', 'file.export',
+  'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
+  'security.lockNow', 'security.open', 'profile.open',
+  'edit.undo', 'edit.redo', 'prefs.open',
+  'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
+  'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer',
+  'window.dockAll', 'window.monitorsAtOnce', 'window.reset', 'window.rememberPopouts',
+  'perf.open', 'storage.open', 'ai.openAssistant',
+  'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.about'
+]
+
+export function platformOf(): AccPlatform {
+  const p = typeof navigator !== 'undefined' ? navigator.platform : ''
+  return /mac/i.test(p) ? 'darwin' : /linux/i.test(p) ? 'linux' : 'win32'
+}
+
+export interface ResolveOptions {
+  ctx: CommandContext
+  platform?: AccPlatform
+  /** Items for `{ dynamic: ... }` nodes, supplied by the caller from profile-owned state. */
+  dynamic?: Partial<Record<'recent' | 'presets' | 'windows', MenuItem[]>>
+}
+
+/** Resolve nodes to menu items: hidden commands vanish, unbound ones are omitted (never dead rows), separators are tidied. */
+export function resolveMenu(nodes: readonly MenuNode[], opts: ResolveOptions): MenuItem[] {
+  const out: MenuItem[] = []
+  for (const n of nodes) {
+    if ('separator' in n) out.push({ separator: true, label: '' })
+    else if ('dynamic' in n) {
+      const items = opts.dynamic?.[n.dynamic]
+      if (items) out.push({ label: n.dynamic === 'recent' ? 'Open recent' : n.dynamic, items })
+    } else if ('submenu' in n) {
+      const items = resolveMenu(n.items, opts)
+      if (items.length) out.push({ label: n.submenu, items })
+    } else {
+      const def = commandById(n.command)
+      const b = getBinding(n.command)
+      if (!def || !b) continue
+      const st = commandState(def, opts.ctx)
+      if (!st.visible) continue
+      const acc = def.shortcut ? parseAccelerator(def.shortcut) : null
+      const item: MenuItem = {
+        label: b.label?.() ?? def.label,
+        title: def.description,
+        disabled: !st.enabled,
+        onSelect: () => void b.run()
+      }
+      if (acc) item.shortcut = formatAccelerator(acc, opts.platform ?? platformOf())
+      out.push(item)
+    }
+  }
+  // Drop leading, trailing and doubled separators left behind by hidden commands.
+  return out.filter((it, i) => !it.separator || (i > 0 && i < out.length - 1 && !out[i - 1].separator))
+}
