@@ -113,6 +113,9 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
             <div data-testid="updates-status">
               <StatusLine v={v} />
             </div>
+            {v.status.state === 'downloaded' && (
+              <p className="hint" data-testid="updates-install-explain">Montage Maker will close, install the update and reopen.</p>
+            )}
             <div className="row">
               {v.status.state === 'available' && (
                 <button className="primary" onClick={() => void window.api.updates.download().then(setV)} title="Download this version now; nothing is installed until you choose to restart">

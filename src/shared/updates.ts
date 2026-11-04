@@ -22,7 +22,8 @@ export const isLocalTestFeed = (url: string | undefined, packaged: boolean): url
 export const testSaveAsPath = (env: Record<string, string | undefined>, packaged: boolean): string | null => {
   if (packaged || env['MM_TEST_HOOKS'] !== '1') return null
   const p = env['MM_TEST_SAVEAS_PATH']
-  return p && /\.montage\.json$/i.test(p) ? p : null
+  // ':cancel' answers the dialog as if the user cancelled it.
+  return p && (p === ':cancel' || /\.montage\.json$/i.test(p)) ? p : null
 }
 
 export const RELEASES_URL =`https://github.com/${RELEASE_SOURCE.owner}/${RELEASE_SOURCE.repo}/releases`

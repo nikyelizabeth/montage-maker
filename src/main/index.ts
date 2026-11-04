@@ -1805,7 +1805,10 @@ function registerIpc(): void {
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
     if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
-    if (!file && !plain) file = testSaveAsPath(process.env, app.isPackaged)
+    if (!file && !plain) {
+      file = testSaveAsPath(process.env, app.isPackaged)
+      if (file === ':cancel') return null
+    }
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
       const named = typeof opts.name === 'string' && !projectNameProblem(opts.name) ? `${opts.name.trim()}.montage.json` : 'My Montage.montage.json'

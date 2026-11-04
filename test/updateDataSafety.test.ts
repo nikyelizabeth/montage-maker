@@ -192,6 +192,8 @@ test('test-only Save As hook: needs MM_TEST_HOOKS=1, a project path, and is igno
   assert.equal(testSaveAsPath(env, true), null, 'packaged builds ignore it')
   assert.equal(testSaveAsPath({ MM_TEST_SAVEAS_PATH: env.MM_TEST_SAVEAS_PATH }, false), null, 'off without MM_TEST_HOOKS')
   assert.equal(testSaveAsPath({ MM_TEST_HOOKS: '1', MM_TEST_SAVEAS_PATH: 'C:\\tmp\\x.txt' }, false), null, 'only project files')
+  assert.equal(testSaveAsPath({ MM_TEST_HOOKS: '1', MM_TEST_SAVEAS_PATH: ':cancel' }, false), ':cancel', 'cancel answer, test builds only')
+  assert.equal(testSaveAsPath({ MM_TEST_HOOKS: '1', MM_TEST_SAVEAS_PATH: ':cancel' }, true), null, 'packaged builds ignore it')
 })
 
 test('token check: finds real token formats, ignores the variable name, never prints the token', () => {
