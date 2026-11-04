@@ -1,30 +1,61 @@
-import { useState } from 'react'
-import type { BrowserMenuEvent } from '../../../shared/browserMenu'
-import { parseClock, rangeProblem } from '../../../shared/extract'
+import { useEffect, useRef, useState } from 'react'
+import { cleanAudio, type AudioQuality } from '../../../shared/audioQuality'
+import type { MediaDialogRequest } from '../../../shared/browserMenu'
+import { choiceUses, formatsFor, parseClock, rangeProblem, readMemory, safeBase, type FormatMemory } from '../../../shared/extract'
+import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
+import { formatTime } from '../../../shared/timeline'
+import { AudioQualityPicker } from './AudioQualityPicker'
 import { OutputDestination, defaultTarget, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
-type MediaEvent = Extract<BrowserMenuEvent, { type: 'media' }>
 
 const TITLES = { download: 'Download media', library: 'Download to Library', convert: 'Extract & Convert' } as const
+const MEMORY_KEY = 'mm.extractFormat'
+/** Longest side the result may have (the picture is scaled to fit inside a square this size). */
+const SIZES: (number | null)[] = [null, 2160, 1440, 1080, 720, 480, 360]
+
+const mb = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
+
+function savedMemory(): unknown {
+  try {
+    return window.localStorage.getItem(MEMORY_KEY)
+  } catch {
+    return null
+  }
+}
 
 /**
- * One media item chosen from the Browser's right-click menu: the first-use notice, then (for Library / Convert) the same
- * destination, format and range choices as the media sidebar. The download itself is the sidebar's `mediaPick`.
+ * Media chosen from the Browser's right-click menu, or "Extract & Convert selected" in the media sidebar: the first-use notice,
+ * then (for Library / Convert) the destination and, for Convert, the format with its quality, size, name and range. The download
+ * itself is `mediaPick`. It is a fixed-position dialog drawn above the page area (the page is hidden while it is open).
  */
-export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaEvent; act: Act; onClose: () => void }): React.JSX.Element {
+export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogRequest; act: Act; onClose: () => void }): React.JSX.Element {
   const lib = useLibrary()
+  const choices = formatsFor(ev.kinds)
   const [notice, setNotice] = useState(ev.needsNotice)
   const [target, setTarget] = useState<OutputTarget>(() => (ev.mode === 'library' ? { keepFile: true, library: true, folderId: null } : defaultTarget(null, false, false)))
-  const [convert, setConvert] = useState<'mp4' | 'gif' | 'audio'>('mp4')
-  const [audio, setAudio] = useState<'m4a' | 'mp3' | 'wav' | 'flac'>('m4a')
+  const [mem, setMem] = useState<FormatMemory>(() => readMemory(savedMemory(), choices))
+  const [aq, setAq] = useState<AudioQuality | null>(null)
+  const [name, setName] = useState('')
   const [fromText, setFromText] = useState('')
   const [toText, setToText] = useState('')
   const [precise, setPrecise] = useState(true)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const first = useRef<HTMLElement | null>(null)
   const mode = ev.mode === 'convert' ? 'convert' : 'download'
+  const choice = choices.find((c) => c.id === mem.format) ?? choices[0]!
+  const uses = choiceUses(choice)
+  const single = ev.ids.length === 1
+  const audioFormat = choice.audio ?? 'm4a'
+  const q = cleanAudio(audioFormat, aq)
+
+  const setFirst = (e: HTMLElement | null): void => {
+    first.current = e
+  }
+  // Open in front and focused, so Esc closes it and the keyboard works at once.
+  useEffect(() => first.current?.focus(), [notice])
 
   const start = (): void => {
     const problem = ev.mode === 'download' ? null : targetProblem(target, lib, false)
@@ -34,11 +65,32 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaEvent; act: 
     if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
-    const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null, convert, audio }
+    if (name.trim() && !safeBase(name).trim()) return setMsg('Enter a file name.')
+    if (ev.mode === 'convert') {
+      try {
+        window.localStorage.setItem(MEMORY_KEY, JSON.stringify(mem))
+      } catch {
+        /* not remembered */
+      }
+    }
+    const options = {
+      from,
+      to,
+      precise,
+      keepFile: target.keepFile,
+      library: target.library ? { folderId: target.folderId } : null,
+      convert: choice.target ?? 'keep',
+      audio: audioFormat,
+      videoQuality: mem.quality,
+      maxSize: uses.size ? mem.maxSize : null,
+      audioQuality: uses.quality === 'audio' ? q : null,
+      name: single ? name.trim() : ''
+    }
     setBusy(true)
-    void act('mediaPick', { id: ev.tabId, ids: [ev.itemId], mode, options }).then((r) => {
+    void act('mediaPick', { id: ev.tabId, ids: ev.ids, mode, options }).then((r) => {
       setBusy(false)
       if (r.ok) onClose()
+      else if (r['notice'] === true) setNotice(true)
       else setMsg(r.error ?? 'The download could not be started.')
     })
   }
@@ -50,19 +102,21 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaEvent; act: 
       if (ev.mode === 'download') start()
     })
   }
+  const detail = [ev.kinds.length === 1 ? ev.kinds[0] : null, ev.size ? mb(ev.size) : null, ev.duration ? formatTime(ev.duration) : null].filter(Boolean).join(' · ')
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="bmd-title">
+    <div className="modal-backdrop media-dialog-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="bmd-title" data-testid="media-dialog">
         <h2 id="bmd-title">{TITLES[ev.mode]}</h2>
-        <p className="muted small" title={ev.title}>
+        <p className="muted small" title={ev.title} data-testid="media-dialog-source">
           {ev.title.length > 80 ? `${ev.title.slice(0, 80)}…` : ev.title}
+          {detail ? ` (${detail})` : ''}
         </p>
         {notice ? (
           <>
             <p className="small">Only download media you have the right to save. Montage Maker saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or &quot;no download&quot; protections.</p>
             <div className="row">
-              <button className="primary" disabled={busy} onClick={accept}>
+              <button ref={setFirst} className="primary" disabled={busy} onClick={accept}>
                 I understand
               </button>
               <button disabled={busy} onClick={onClose}>
@@ -72,37 +126,76 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaEvent; act: 
           </>
         ) : (
           <>
+            {ev.mode === 'convert' && (
+              <>
+                <label className="field">
+                  <span>Save as</span>
+                  <select
+                    ref={setFirst}
+                    aria-label="Format"
+                    value={choice.id}
+                    onChange={(e) => {
+                      setMem({ ...mem, format: e.target.value })
+                      setAq(null)
+                    }}
+                  >
+                    {choices.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(uses.quality === 'video' || uses.quality === 'picture') && (
+                  <label className="field" title="Mapped to matching settings for each encoder; the same levels as the Convert tab.">
+                    <span>Quality</span>
+                    <select aria-label="Quality" value={mem.quality} onChange={(e) => setMem({ ...mem, quality: e.target.value as OutputQuality })}>
+                      {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((k) => (
+                        <option key={k} value={k}>
+                          {QUALITY_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {uses.quality === 'audio' && <AudioQualityPicker container={audioFormat} value={q} quick source="files" onChange={setAq} />}
+                {uses.size && (
+                  <label className="field" title="Results larger than this are scaled down to fit, keeping their shape. Smaller ones are not enlarged.">
+                    <span>Size</span>
+                    <select aria-label="Size" value={mem.maxSize ?? ''} onChange={(e) => setMem({ ...mem, maxSize: e.target.value ? Number(e.target.value) : null })}>
+                      {SIZES.map((s) => (
+                        <option key={s ?? 'orig'} value={s ?? ''}>
+                          {s ? `Fit inside ${s} px` : 'Original size'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
             {ev.mode !== 'download' && <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />}
             {ev.mode === 'convert' && (
               <>
-                <label className="muted small">
-                  Make{' '}
-                  <select aria-label="Convert to" value={convert} onChange={(e) => setConvert(e.target.value as typeof convert)}>
-                    <option value="mp4">MP4 video (GIFs become MP4)</option>
-                    <option value="gif">Animated GIF (no sound)</option>
-                    <option value="audio">Sound only</option>
-                  </select>
-                  {convert === 'audio' && (
-                    <select aria-label="Sound format" value={audio} onChange={(e) => setAudio(e.target.value as typeof audio)}>
-                      <option value="m4a">M4A</option>
-                      <option value="mp3">MP3</option>
-                      <option value="wav">WAV</option>
-                      <option value="flac">FLAC</option>
+                {single && (
+                  <label className="field" title="Leave blank to use the name the page gives the file. The extension follows the format.">
+                    <span>File name</span>
+                    <input aria-label="File name" value={name} placeholder="same as the page's file" maxLength={100} onChange={(e) => setName(e.target.value)} />
+                  </label>
+                )}
+                {choice.target !== 'png' && choice.target !== 'jpeg' && choice.target !== 'webp' && (
+                  <div className="row wrap">
+                    <label className="muted small">
+                      From <input aria-label="From" size={7} placeholder="0:00" value={fromText} onChange={(e) => setFromText(e.target.value)} />
+                    </label>
+                    <label className="muted small">
+                      To <input aria-label="To" size={7} placeholder="end" value={toText} onChange={(e) => setToText(e.target.value)} />
+                    </label>
+                    <select aria-label="Cut mode" value={precise ? 'precise' : 'fast'} onChange={(e) => setPrecise(e.target.value === 'precise')}>
+                      <option value="precise">Precise (re-encodes the cut)</option>
+                      <option value="fast">Fast (no re-encoding, may start a little early)</option>
                     </select>
-                  )}
-                </label>
-                <div className="row wrap">
-                  <label className="muted small">
-                    From <input aria-label="From" size={7} placeholder="0:00" value={fromText} onChange={(e) => setFromText(e.target.value)} />
-                  </label>
-                  <label className="muted small">
-                    To <input aria-label="To" size={7} placeholder="end" value={toText} onChange={(e) => setToText(e.target.value)} />
-                  </label>
-                  <select aria-label="Cut mode" value={precise ? 'precise' : 'fast'} onChange={(e) => setPrecise(e.target.value === 'precise')}>
-                    <option value="precise">Precise (re-encodes the cut)</option>
-                    <option value="fast">Fast (no re-encoding, may start a little early)</option>
-                  </select>
-                </div>
+                  </div>
+                )}
               </>
             )}
             {msg && (
@@ -111,7 +204,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaEvent; act: 
               </p>
             )}
             <div className="row">
-              <button className="primary" disabled={busy} onClick={start}>
+              <button ref={ev.mode === 'convert' ? undefined : setFirst} className="primary" disabled={busy} onClick={start}>
                 Start
               </button>
               <button disabled={busy} onClick={onClose}>

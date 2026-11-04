@@ -1210,9 +1210,18 @@ button.link:hover {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  /* Above positioned page content (the Browser's page area comes later in the DOM and would otherwise cover the dialog), below menus and tips. */
+  z-index: 100;
   background: rgba(0, 0, 0, 0.65);
   display: grid;
   place-content: center;
+}
+/* Tall dialogs (the media format dialog) stay inside small windows, such as a pop-out Browser, and scroll. */
+.media-dialog-backdrop .modal {
+  max-height: calc(100vh - 24px);
+  max-width: calc(100vw - 24px);
+  overflow: auto;
+  box-sizing: border-box;
 }
 .modal {
   width: 560px;

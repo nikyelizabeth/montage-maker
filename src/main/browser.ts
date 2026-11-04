@@ -773,7 +773,7 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
       return
     }
-    sendMenu({ type: 'media', mode, tabId: tab.id, itemId: item.id, title: item.title, needsNotice: !d.prefs.extractNotice })
+    sendMenu({ type: 'media', mode, tabId: tab.id, ids: [item.id], title: item.title, needsNotice: !d.prefs.extractNotice, kinds: [item.kind], size: item.size, duration: item.duration })
   }
   switch (id) {
     case 'back':

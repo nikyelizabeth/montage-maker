@@ -18,6 +18,7 @@ import {
   MAX_ITEMS_PER_JOB,
   MAX_PLAYLIST_BYTES,
   MAX_REQUESTS,
+  PICTURE_QUALITY,
   downloadedKind,
   fetchable,
   fileNameFor,
@@ -41,6 +42,7 @@ import {
   type HlsSegment
 } from '../shared/extract'
 import { isMpd, parseMpd } from '../shared/extractDash'
+import { X264_CRF } from '../shared/perf'
 import { describeFailure, parseCompat, retryDelay, retryable, rulesFor, sniffMedia, statusCode, typeDecision, type Compat, type CompatRules, type FailureCode } from '../shared/extractCompat'
 import type { ExtractProgress, JobSummary, LibraryOutput, UnitStatus } from '../shared/jobs'
 import type { MediaSelection } from '../shared/pageMedia'
@@ -150,6 +152,8 @@ const rulesOf = (job: XJob): CompatRules => rulesFor(job.compat)
 const note = (u: Unit | undefined, text: string): void => {
   if (u && u.tried.length < 12 && u.tried[u.tried.length - 1] !== text) u.tried.push(text)
 }
+/** The name the page gives a file, with the base replaced by the one the user typed (single items only). */
+const chosenName = (job: XJob, name: string): string => (job.opts.name ? `${job.opts.name}${path.extname(name)}` : name)
 const jobs: XJob[] = []
 const STAGING_MARK = '.mm-extract-staging'
 let hooks: ExtractHooks | null = null
@@ -360,7 +364,7 @@ async function downloadFile(job: XJob, u: Unit, signal: AbortSignal): Promise<'s
     const space = await checkSpace([{ dir: job.staging, bytes: u.total - offset }])
     if (space) throw new Fail('space', space)
   }
-  if (!u.name) u.name = fileNameFor({ url: u.url, title: u.item.title, mime: ct, disposition: res.headers.get('content-disposition') ?? undefined, kind: u.item.kind })
+  if (!u.name) u.name = chosenName(job, fileNameFor({ url: u.url, title: u.item.title, mime: ct, disposition: res.headers.get('content-disposition') ?? undefined, kind: u.item.kind }))
   const fh = await open(u.part, offset > 0 ? 'a' : 'w')
   const reader = res.body?.getReader()
   try {
@@ -554,7 +558,7 @@ async function downloadStream(job: XJob, u: Unit, signal: AbortSignal): Promise<
   }
   const segs = u.segments
   const fmp4 = u.aSegments ? !!u.aSegments[0]?.map && !!segs[0]?.map : !!segs[0]?.map
-  if (!u.name) u.name = fileNameFor({ url: u.url, title: job.pageTitle || u.item.title, mime: 'video/mp4', kind: 'video' }).replace(/\.[^.]+$/, '.mp4')
+  if (!u.name) u.name = chosenName(job, fileNameFor({ url: u.url, title: job.pageTitle || u.item.title, mime: 'video/mp4', kind: 'video' }).replace(/\.[^.]+$/, '.mp4'))
   const space = await checkSpace([{ dir: job.staging, bytes: 2 * 1024 ** 3 }])
   if (space) throw new Fail('space', space)
   await fetchTrack(job, u, segs, u.part, progOf(u, false), true, signal)
@@ -709,7 +713,7 @@ async function runUnit(job: XJob, u: Unit, signal: AbortSignal): Promise<void> {
     }
     if (u.item.kind !== 'image' && u.item.kind !== 'gif' && !u.info.hasVideo && !u.info.hasAudio) throw new Fail('no-picture')
     if (u.cut) await cutRange(job, u, signal)
-    const plan = job.opts.convert ? opFor(downloadedKind(u.item.kind), u.staged, job.opts.convert) : null
+    const plan = job.opts.convert ? opFor(downloadedKind(u.item.kind), u.staged, job.opts.convert, job.opts.maxSize !== null) : null
     if (plan && 'op' in plan) {
       u.op = plan.op
       u.status = 'waiting'
@@ -743,10 +747,15 @@ function settingsFor(job: XJob, op: ExtractOp): ConvertSettings {
   return {
     ...DEFAULT_CONVERT,
     op,
-    maxWidth: null,
-    maxHeight: null,
+    maxWidth: job.opts.maxSize,
+    maxHeight: job.opts.maxSize,
     gifMaxDuration: 60,
+    videoQuality: job.opts.videoQuality,
+    crf: X264_CRF[job.opts.videoQuality],
+    quality: PICTURE_QUALITY[job.opts.videoQuality],
+    imageFormat: job.opts.convert === 'png' ? 'png' : job.opts.convert === 'webp' ? 'webp' : 'jpeg',
     audioFormat: job.opts.audio,
+    audioQuality: job.opts.audioQuality,
     keepFolders: false,
     destination: job.opts.keepFile ? job.destDir : null
   }
@@ -766,7 +775,7 @@ async function queueConverts(job: XJob): Promise<void> {
     }
     const items = units.map((u) => ({
       path: u.staged,
-      kind: (u.info?.hasVideo ? (u.item.kind === 'gif' ? 'gif' : 'video') : 'audio') as 'video' | 'gif' | 'audio',
+      kind: (op === 'imageConvert' ? 'image' : u.info?.hasVideo ? (u.item.kind === 'gif' ? 'gif' : 'video') : 'audio') as 'video' | 'gif' | 'audio' | 'image',
       naturalDuration: u.info?.duration ?? null,
       hasAudio: u.info?.hasAudio,
       size: undefined,
@@ -1132,6 +1141,7 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
   const opts = parseOptions(sel.options, sel.mode)
   const items = sel.items.filter((m) => /^https?:/i.test(m.url) && (m.kind === 'video' || m.kind === 'audio' || m.kind === 'image' || m.kind === 'gif' || m.kind === 'stream'))
   if (!items.length) return { ok: false, error: 'None of the picked items can be fetched by address.' }
+  if (items.length !== 1) opts.name = ''
   let out
   try {
     out = await libraryOutput(opts.library, false)
@@ -1188,7 +1198,7 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
   })()
   const job: XJob = {
     id,
-    title: `${opts.convert ? 'Extract & Convert' : 'Download'} · ${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'} from ${host}`,
+    title: `${sel.mode === 'convert' ? 'Extract & Convert' : 'Download'} · ${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'} from ${host}`,
     status: 'queued',
     createdAt: Date.now(),
     page: sel.pageUrl,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fetchable, fileNameFor, isPrivateAddress, looksLikeHtml, opFor, parseHls, parseOptions, pickVariant, redact, refererFor, resumeStartOk, safeBase, segmentIv } from '../src/shared/extract'
+import { FORMAT_CHOICES, choiceUses, formatsFor, readMemory, fetchable, fileNameFor, isPrivateAddress, looksLikeHtml, opFor, parseHls, parseOptions, pickVariant, redact, refererFor, resumeStartOk, safeBase, segmentIv } from '../src/shared/extract'
 
 test('private addresses and names are refused', () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.1', '169.254.169.254', '172.20.0.1', '::1', 'fe80::1', 'fd00::1', '100.64.0.1']) assert.equal(isPrivateAddress(ip), true, ip)
@@ -31,9 +31,42 @@ test('html is not media', () => {
 
 test('options are checked', () => {
   const o = parseOptions({ keepFile: false, library: { folderId: 'f1' }, convert: 'gif', audio: 'bogus' }, 'convert')
-  assert.deepEqual(o, { keepFile: false, library: { folderId: 'f1', keepFile: false }, convert: 'gif', audio: 'm4a', from: null, to: null, precise: true })
+  assert.deepEqual(o, { keepFile: false, library: { folderId: 'f1', keepFile: false }, convert: 'gif', audio: 'm4a', from: null, to: null, precise: true, videoQuality: 'standard', maxSize: null, audioQuality: null, name: '' })
   assert.equal(parseOptions({ convert: 'gif' }, 'download').convert, null)
   assert.equal(parseOptions('x', 'convert').convert, 'mp4')
+})
+
+test('the format dialog sends formats, quality, size and a name that are all checked', () => {
+  for (const c of ['mp4', 'webm', 'mov', 'gif', 'audio', 'png', 'jpeg', 'webp']) assert.equal(parseOptions({ convert: c }, 'convert').convert, c)
+  assert.equal(parseOptions({ convert: 'keep' }, 'convert').convert, null)
+  assert.equal(parseOptions({ convert: 'exe' }, 'convert').convert, 'mp4')
+  const o = parseOptions({ convert: 'webp', videoQuality: 'small', maxSize: 720.4, name: ' a/b:c ' }, 'convert')
+  assert.deepEqual([o.videoQuality, o.maxSize, o.name], ['small', 720, 'a b c'])
+  const bad = parseOptions({ videoQuality: 'x', maxSize: 5, name: '   ' }, 'convert')
+  assert.deepEqual([bad.videoQuality, bad.maxSize, bad.name], ['standard', null, ''])
+  assert.equal(parseOptions({ convert: 'audio', audio: 'mp3', audioQuality: { codec: 'flac', bitrate: 99999 } }, 'convert').audioQuality?.codec, 'mp3')
+})
+
+test('format choices depend on what the media is', () => {
+  const ids = (k: Parameters<typeof formatsFor>[0]): string[] => formatsFor(k).map((f) => f.id)
+  assert.deepEqual(ids(['video']), ['keep', 'mp4', 'webm', 'mov', 'gif', 'audio:mp3', 'audio:m4a', 'audio:wav', 'audio:flac'])
+  assert.deepEqual(ids(['image']), ['keep', 'png', 'jpeg', 'webp'])
+  assert.deepEqual(ids(['audio']), ['keep', 'audio:mp3', 'audio:m4a', 'audio:wav', 'audio:flac'])
+  assert.deepEqual(ids(['gif']), ['keep', 'mp4', 'webm', 'mov'])
+  assert.ok(ids(['video', 'image']).includes('png') && ids(['video', 'image']).includes('webm'))
+  assert.deepEqual(choiceUses(FORMAT_CHOICES.find((f) => f.id === 'keep')!), { quality: null, size: false })
+  assert.equal(choiceUses(FORMAT_CHOICES.find((f) => f.id === 'audio:mp3')!).quality, 'audio')
+  assert.equal(choiceUses(FORMAT_CHOICES.find((f) => f.id === 'webp')!).quality, 'picture')
+})
+
+test('the last format choice is remembered, and only when this media offers it', () => {
+  const video = formatsFor(['video'])
+  assert.deepEqual(readMemory(JSON.stringify({ format: 'webm', quality: 'high', maxSize: 1080 }), video), { format: 'webm', quality: 'high', maxSize: 1080 })
+  assert.equal(readMemory(JSON.stringify({ format: 'png' }), video).format, 'mp4')
+  assert.equal(readMemory(JSON.stringify({ format: 'png' }), formatsFor(['image'])).format, 'png')
+  assert.deepEqual(readMemory('not json', video), { format: 'mp4', quality: 'standard', maxSize: null })
+  assert.deepEqual(readMemory(null, formatsFor(['image'])), { format: 'png', quality: 'standard', maxSize: null })
+  assert.equal(readMemory({ format: 'keep' }, video).format, 'keep')
 })
 
 test('resume only when the server confirms the start', () => {
@@ -73,6 +106,16 @@ test('Extract & Convert picks a preset per item', () => {
   assert.deepEqual(opFor('audio', 'a.mp3', 'audio'), { op: 'extractAudio' })
   assert.ok('keep' in opFor('image', 'a.jpg', 'mp4'))
   assert.ok('keep' in opFor('audio', 'a.mp3', 'mp4'))
+  assert.deepEqual(opFor('video', 'a.mp4', 'webm'), { op: 'videoToWebm' })
+  assert.deepEqual(opFor('stream', 'a.mp4', 'mov'), { op: 'videoToMov' })
+  assert.deepEqual(opFor('gif', 'a.gif', 'webm'), { op: 'videoToWebm' })
+  assert.deepEqual(opFor('video', 'a.webm', 'mp4', true), { op: 'resizeVideo' })
+  for (const t of ['png', 'jpeg', 'webp'] as const) {
+    assert.deepEqual(opFor('image', 'a.jpg', t), { op: 'imageConvert' })
+    assert.ok('keep' in opFor('video', 'a.mp4', t))
+    assert.ok('keep' in opFor('gif', 'a.gif', t))
+  }
+  assert.ok('keep' in opFor('image', 'a.jpg', 'webm'))
 })
 
 test('provenance keeps the page without credentials, query or fragment', async () => {

@@ -6,7 +6,7 @@ import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
-import type { BrowserMenuEvent } from '../../../shared/browserMenu'
+import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media'
@@ -495,7 +495,7 @@ export function BrowserView(): React.JSX.Element {
   const [text, setText] = useState('')
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
-  const [mediaEv, setMediaEv] = useState<Extract<BrowserMenuEvent, { type: 'media' }> | null>(null)
+  const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
   const [editBm, setEditBm] = useState<string | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
@@ -666,7 +666,7 @@ export function BrowserView(): React.JSX.Element {
           }}
         />
       )}
-      {mediaEv && <BrowserMediaDialog ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
+      {mediaEv && <BrowserMediaDialog key={`${mediaEv.mode}:${mediaEv.ids.join(',')}`} ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
       {blocked.length > 0 && tab && (
         <div className="browser-popups" role="status">
           <strong>
@@ -743,7 +743,7 @@ export function BrowserView(): React.JSX.Element {
           {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
         </div>
         {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
-        {panel === 'media' && <PageMedia tab={tab} act={act} />}
+        {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
         {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
       </div>
     </div>

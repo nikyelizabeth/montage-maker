@@ -159,9 +159,38 @@ function OpSettings({ s, set, quick }: { s: ConvertSettings; set: (p: Partial<Co
           {s.imageFormat === 'jpeg' && quality}
         </>
       )
+    case 'imageConvert':
+      return (
+        <>
+          <label className="field" title="File format of the converted pictures">
+            <span>Save as</span>
+            <select value={s.imageFormat} onChange={(e) => set({ imageFormat: e.target.value as ConvertSettings['imageFormat'] })}>
+              <option value="png">PNG (keeps transparency)</option>
+              <option value="jpeg">JPEG (smaller; transparent areas become white)</option>
+              <option value="webp">WebP (small; keeps transparency)</option>
+            </select>
+          </label>
+          {s.imageFormat !== 'png' && quality}
+          {size}
+        </>
+      )
     case 'videoToMp4':
     case 'gifToMp4':
+    case 'videoToMov':
       return crf
+    case 'videoToWebm':
+      return (
+        <label className="field" title="WebM (VP9) is always encoded by the CPU, so this is the only quality setting.">
+          <span>Video quality</span>
+          <select value={videoQuality} onChange={(e) => set({ videoQuality: e.target.value as OutputQuality, crf: X264_CRF[e.target.value as OutputQuality] })}>
+            {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
+              <option key={q} value={q}>
+                {QUALITY_LABELS[q]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )
     case 'videoToGif':
       return (
         <>
@@ -262,6 +291,12 @@ function describe(s: ConvertSettings): string {
       return `JPEG quality ${s.quality}, rotated upright`
     case 'imageFormat':
       return s.imageFormat === 'png' ? 'PNG with transparency' : `JPEG quality ${s.quality}`
+    case 'imageConvert':
+      return `${s.imageFormat.toUpperCase()}${s.imageFormat === 'png' ? '' : ` quality ${s.quality}`}${s.maxWidth || s.maxHeight ? `, fit inside ${s.maxWidth ?? 'any'}×${s.maxHeight ?? 'any'}` : ''}`
+    case 'videoToWebm':
+      return `WebM (VP9), ${QUALITY_LABELS[s.videoQuality ?? 'standard']} quality`
+    case 'videoToMov':
+      return `H.264 MOV, ${QUALITY_LABELS[s.videoQuality ?? 'standard']} quality (CPU CRF ${s.crf})`
     case 'videoToMp4':
     case 'gifToMp4':
       return `H.264 MP4, ${QUALITY_LABELS[s.videoQuality ?? 'standard']} quality (CPU CRF ${s.crf})`

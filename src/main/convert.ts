@@ -6,6 +6,7 @@ import { toSdrPrefix } from './hdr'
 import { imageMeta, openImage } from './images'
 import { canCopyAudio, convertAudio, outputExt, planUnit, type ConvertSettings, type ConvertSource } from '../shared/convert'
 import { audioEncodeArgs } from '../shared/audioQuality'
+import { VP9_CRF } from '../shared/exportFormats'
 import { qualityFromCrf, type EncoderRef } from '../shared/perf'
 
 const even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2'
@@ -19,7 +20,7 @@ export interface ConvertContext {
 }
 
 /** Ops whose output is encoded with the video encoder (so a hardware encoder can apply). */
-export const VIDEO_ENCODE_OPS: ConvertSettings['op'][] = ['videoToMp4', 'gifToMp4', 'resizeVideo']
+export const VIDEO_ENCODE_OPS: ConvertSettings['op'][] = ['videoToMp4', 'gifToMp4', 'resizeVideo', 'videoToMov']
 
 // Shorter or smaller sources gain nothing from GPU decoding: copying frames to and from the GPU costs more.
 const HW_DECODE_MIN_SECONDS = 20
@@ -33,6 +34,9 @@ function fitScale(w: number | null, h: number | null, upscale: boolean, filter =
   const th = upscale ? `${H}` : `min(ih\\,${H})`
   return `${filter}=w='${tw}':h='${th}':force_original_aspect_ratio=decrease:force_divisible_by=2`
 }
+
+/** Even sizes, and the size limit when the settings carry one. */
+const sizeFilter = (s: ConvertSettings): string => (s.maxWidth != null || s.maxHeight != null ? fitScale(s.maxWidth, s.maxHeight, s.allowUpscale) : even)
 
 /** Path of the temporary file a unit writes before it is validated and renamed. */
 export const partPath = (out: string): string => {
@@ -51,7 +55,7 @@ async function convertImage(src: string, part: string, s: ConvertSettings): Prom
     }
   }
   let img = await openImage(src)
-  if (s.op === 'resizeImage') {
+  if (s.op === 'resizeImage' || (s.op === 'imageConvert' && (s.maxWidth != null || s.maxHeight != null))) {
     img = img.resize(s.maxWidth ?? undefined, s.maxHeight ?? undefined, { fit: 'inside', withoutEnlargement: !s.allowUpscale })
   }
   if (ext === '.png') img = img.png({ compressionLevel: 6 })
@@ -121,6 +125,19 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
       const e = enc()
       await runFfmpeg(
         [...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', tone + fitScale(s.maxWidth, s.maxHeight, s.allowUpscale) + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part],
+        { signal }
+      )
+      return undefined
+    }
+    case 'videoToMov': {
+      const e = enc()
+      await runFfmpeg([...e.pre, '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', tone + sizeFilter(s) + e.filterSuffix, ...e.codec, ...audio, '-movflags', '+faststart', part], { signal })
+      return undefined
+    }
+    case 'videoToWebm': {
+      const crf = VP9_CRF[s.videoQuality ?? qualityFromCrf(s.crf)]
+      await runFfmpeg(
+        ['-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', tone + sizeFilter(s), '-c:v', 'libvpx-vp9', '-crf', String(crf), '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', ...T, '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '128k', part],
         { signal }
       )
       return undefined
