@@ -29,7 +29,7 @@ import { formatTime, type Timeline } from '../../../shared/timeline'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, setSelectedLength, splitAt, trimDrag } from '../store/clipEdits'
+import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -392,6 +392,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [markersOpen, setMarkersOpen] = useState(false)
+  const [blade, setBlade] = useState(false)
   const panelMenu = usePanelMenu(editable)
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -2582,6 +2583,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return
     }
     const b = blockAt(model.rows[r], t)
+    if (blade && editable && b?.ref) {
+      // Blade tool: a click splits the clip under the pointer at that time (one undo step); the tool stays on.
+      if (!splitAt(t, b.ref)) setPanelNote('The blade needs a spot inside the clip, not at its very edge')
+      e.preventDefault()
+      return
+    }
     el.setPointerCapture(e.pointerId)
     if (b && editable && b.ref) {
       const nearStart = Math.abs(xOf(b.x0) - x) <= EDGE_PX && !b.early
@@ -3141,7 +3148,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
 
   // ---- Keys (while the timeline has focus) ----
   /** The editing keys (split, remove, duplicate, select all), shared by the keyboard and the Edit/Trim/Clip menus. False = nothing done. */
-  const editKey = (k: string, ctrl: boolean): boolean => {
+  const editKey = (k: string, ctrl: boolean, shift = false): boolean => {
     if (!editable) return false
     if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
       const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
@@ -3151,7 +3158,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
-    } else if (k === 'm' && !ctrl) {
+    } else if (k === 'k' && ctrl) {
+      // Ctrl+K: blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
+      if (shift) splitAt(playhead.current, 'all')
+      else if (getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
+      else splitAt(playhead.current)
+    } else if (k === 'c' && !ctrl) setBlade((v) => !v)
+    else if (k === 'm' && !ctrl) {
       const bad = addMarkerAt(playhead.current)
       if (bad) setPanelNote(bad)
     } else if (k === 'k' && !ctrl && (getSelection().keys.size === 1 || getMusicSelection())) {
@@ -3170,6 +3183,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const menuActs = useRef<Record<string, () => void>>({})
   menuActs.current = {
     'timeline.split': () => void editKey('s', false),
+    'timeline.bladeSelected': () => void editKey('k', true),
+    'timeline.bladeAll': () => void editKey('k', true, true),
+    'timeline.bladeTool': () => void editKey('c', false),
+    'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),
+    'timeline.selectLeft': () => void selectFromPlayhead(playhead.current, -1, false),
+    'timeline.selectRightRow': () => void selectFromPlayhead(playhead.current, 1, true),
+    'timeline.selectLeftRow': () => void selectFromPlayhead(playhead.current, -1, true),
     'timeline.delete': () => void editKey('delete', false),
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.selectAll': () => void editKey('a', true),
@@ -3200,9 +3220,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
       // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
       nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
-    } else if (editKey(k, ctrl)) {
+    } else if (editKey(k, ctrl, e.shiftKey)) {
       /* handled */
-    } else if (k === 'escape') clearSelection()
+    } else if (k === 'escape' && blade) setBlade(false)
+    else if (k === 'escape') clearSelection()
     else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
       // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
       const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
@@ -3267,6 +3288,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               onClick={() => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))}
             >
               Split
+            </button>
+            <button
+              title="Blade across all panels: split every clip under the playhead (Ctrl+Shift+K)"
+              onClick={() => splitAt(playhead.current, 'all')}
+            >
+              Blade all
+            </button>
+            <button
+              aria-pressed={blade}
+              className={blade ? 'on' : undefined}
+              title="Blade tool: click a clip to split it there (C; Esc leaves)"
+              onClick={() => setBlade((v) => !v)}
+            >
+              Blade
             </button>
             <button
               title={count ? 'Duplicate the selected clips (Ctrl+D)' : 'Select clips on the timeline to duplicate them (Ctrl+D)'}
@@ -3539,6 +3574,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         <div
           ref={scroller}
           className="tl-scroll"
+          style={blade && editable ? { cursor: 'crosshair' } : undefined}
           tabIndex={0}
           role="application"
           aria-label={`Timeline, ${model.rowCount} panel rows, ${formatTime(a.duration)}${editable ? '. S splits, Delete removes, Ctrl+D duplicates, Ctrl+A selects all' : ''}`}

@@ -207,17 +207,25 @@ export function duplicateSelected(): void {
  * Splits clips at a montage time: the selected clips under it, or every clip under it when
  * nothing selected is there. Returns how many were split.
  */
-export function splitAt(t: number): number {
+export function splitAt(t: number, mode: 'selected' | 'all' | ClipRef = 'selected'): number {
   const a = store.getState().project.arrangement
   const scene = a.scenes.find((s) => t >= s.start - 1e-9 && t < s.start + s.duration - 1e-9)
   if (!scene) return 0
   const local = t - scene.start
   const under = allRefs(a, (s, p, c) => s.id === scene.id && c.start < local + p.offset - 1e-9 && c.start + c.duration > local + p.offset + 1e-9)
   const keys = getSelection().keys
-  const chosen = under.some((r) => keys.has(refKey(r))) ? under.filter((r) => keys.has(refKey(r))) : under
+  // 'all': the blade across every panel (Ctrl+Shift+K); 'selected': the selected clips under the playhead, else all (S, Ctrl+K); a ref: that one clip (blade tool).
+  const chosen =
+    typeof mode === 'object'
+      ? under.filter((r) => refKey(r) === refKey(mode))
+      : mode === 'all'
+        ? under
+        : under.some((r) => keys.has(refKey(r)))
+          ? under.filter((r) => keys.has(refKey(r)))
+          : under
   if (!chosen.length) return 0
   let made = 0
-  editClips(`Split ${plural(chosen.length, 'clip')}`, (d, items, fps) => {
+  editClips(`${mode === 'all' ? 'Blade across panels: split' : 'Split'} ${plural(chosen.length, 'clip')}`, (d, items, fps) => {
     for (const r of chosen) {
       const l = locate(d as Arrangement, r)
       if (!l) continue
@@ -225,6 +233,27 @@ export function splitAt(t: number): number {
     }
   })
   return made
+}
+
+/**
+ * Selects every clip that starts at or after the montage time `t` (dir 1) or ends at or before it (dir -1): in all panels,
+ * or only in the panel of the selection's anchor (`thisRow`). Returns how many were selected.
+ */
+export function selectFromPlayhead(t: number, dir: 1 | -1, thisRow: boolean): number {
+  const a = store.getState().project.arrangement
+  const fps = store.getState().project.render.fps
+  const eps = 0.5 / fps
+  const focus = getSelection().anchor ?? [...getSelection().keys][0]
+  const panelId = thisRow && focus ? focus.split('/')[1] : null
+  if (thisRow && !panelId) return 0
+  const refs = allRefs(a, (s, p, c) => {
+    if (panelId && p.id !== panelId) return false
+    const x0 = s.start + c.start - p.offset
+    const x1 = x0 + c.duration
+    return dir === 1 ? x0 >= t - eps : x1 <= t + eps
+  })
+  setSelection(refs.map(refKey), refs[0] ? refKey(refs[0]) : null)
+  return refs.length
 }
 
 /**

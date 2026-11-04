@@ -54,7 +54,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('prefs.open')
     ]
   },
-  { id: 'trim', label: 'Trim', items: [c('timeline.split')] },
+  { id: 'trim', label: 'Trim', items: [c('timeline.split'), c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')] },
   {
     id: 'timeline',
     label: 'Timeline',
