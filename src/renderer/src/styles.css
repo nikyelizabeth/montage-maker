@@ -3151,6 +3151,14 @@ input.narrow {
   border: none;
   background: none;
 }
+.proxy-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .timecode {
   font-variant-numeric: tabular-nums;
   font-size: 12px;

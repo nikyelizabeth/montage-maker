@@ -28,6 +28,7 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
@@ -72,6 +73,8 @@ export interface PreviewState {
   dir?: 1 | -1
   /** Playing backwards and frames were dropped because seeking could not keep up ("Reverse (frames skipped)"). */
   skipped?: boolean
+  /** The resolution the preview is drawn at now (Auto changes it while playing). */
+  scale?: PreviewScale
   /** The picture or music is waiting for data (shown as "Buffering…"). */
   buffering: boolean
   /** Proxies for the videos, GIFs and HEIC/TIFF photos the montage uses. */
@@ -121,6 +124,9 @@ export class PreviewEngine {
   private asked = new Set<string>()
   private askBatch: ProxyRequest[] = []
   private scale: PreviewScale
+  private choice: QualityChoice = 'half'
+  private auto: AutoState = autoStart()
+  private lastFrameAt = 0
   private raf = 0
   private dirty = true
   private exact = false
@@ -225,6 +231,33 @@ export class PreviewEngine {
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w
       this.canvas.height = h
+    }
+  }
+
+  /** Preview quality (display only). Auto starts at Full and steps down while playback drops frames. */
+  setQuality(c: QualityChoice): void {
+    this.choice = c
+    this.auto = autoStart()
+    this.lastFrameAt = 0
+    this.setScale(choiceScale(c))
+    this.emit(true)
+  }
+
+  /** Auto: judge the gap between drawn frames while playing; a heavy picture drops one step. */
+  private autoTick(now: number, playing: boolean): void {
+    if (this.choice !== 'auto' || !playing) {
+      this.lastFrameAt = 0
+      return
+    }
+    const dt = this.lastFrameAt ? now - this.lastFrameAt : 0
+    this.lastFrameAt = now
+    if (!dt) return
+    const next = autoFrame(this.auto, dt)
+    const dropped = next.scale !== this.auto.scale
+    this.auto = next
+    if (dropped) {
+      this.setScale(next.scale)
+      this.emit(true)
     }
   }
 
@@ -626,6 +659,7 @@ export class PreviewEngine {
       rate: this.clock.rate,
       dir: this.clock.dir,
       skipped: this.revSkipped,
+      scale: this.scale,
       buffering: this.notReadySince > 0 && now - this.notReadySince > 300
     }
     for (const l of this.listeners) l(this.state)
@@ -648,6 +682,7 @@ export class PreviewEngine {
     // Music only sounds at normal speed; at other rates its elements stay paused (the sync's own path).
     const musicReady = this.music.sync(t, playing && this.clock.rate === 1 && this.clock.dir === 1)
     const now = performance.now()
+    this.autoTick(now, playing)
     // Backwards the clock never waits for a seek: frames the seeks can't keep up with are dropped and said so.
     const reversing = playing && this.clock.dir < 0
     if (reversing && exact) {

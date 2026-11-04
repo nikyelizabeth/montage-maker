@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
-import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
+import { PreviewEngine, type PreviewState } from '../preview/engine'
+import { choiceScale, loadChoice, QUALITY_CHOICES, saveChoice, type QualityChoice } from '../preview/quality'
 import { captureCanvas } from '../preview/capture'
 import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
@@ -22,11 +23,8 @@ interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   onFocus: (on: boolean) => void
 }
 
-const SCALES: { value: PreviewScale; label: string }[] = [
-  { value: 1, label: 'Full' },
-  { value: 0.5, label: '1/2' },
-  { value: 0.25, label: '1/4' }
-]
+/** Remembered per window (this one is the main preview) and per profile (localStorage lives in the profile's data). */
+const QUALITY_KEY = 'mm-preview-quality'
 
 /** m:ss.ff (frames) for the transport, h:mm:ss.ff past an hour. */
 function timecode(t: number, fps: number): string {
@@ -50,7 +48,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
-  const [scale, setScale] = useState<PreviewScale>(0.5)
+  const [choice, setChoice] = useState<QualityChoice>(() => loadChoice(QUALITY_KEY, 'half'))
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   // "Add text" mode: the next click or drag on the picture makes a text (spec §21).
@@ -60,7 +58,8 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const [drawingPanel, setDrawingPanel] = useState(false)
 
   useEffect(() => {
-    const e = new PreviewEngine(canvas.current!, scale)
+    const e = new PreviewEngine(canvas.current!, choiceScale(choice))
+    e.setQuality(choice)
     engine.current = e
     setActivePreview(e)
     const off = e.subscribe(setSt)
@@ -201,7 +200,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   }
 
   useEffect(() => engine.current?.setProject(project), [project])
-  useEffect(() => engine.current?.setScale(scale), [scale])
+  useEffect(() => engine.current?.setQuality(choice), [choice])
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
@@ -270,6 +269,8 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   }
   const prep = s?.preparing
   const preparing = prep && prep.ready + prep.failed < prep.total
+  // At least one clip of the montage is playing from its proxy copy.
+  const proxied = !!prep && prep.ready > 0
   const panels = usePreviewPanels(project, time, {
     onPanelSettings,
     onAddToPanel,
@@ -421,13 +422,27 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         <span className="timecode" aria-live="off">
           {timecode(time, fps)} / {timecode(duration, fps)}
         </span>
-        <select aria-label="Preview resolution" title="Resolution of the preview only; lower plays more smoothly on slow computers. The export is unaffected." value={scale} onChange={(e) => setScale(Number(e.target.value) as PreviewScale)}>
-          {SCALES.map((o) => (
+        <select
+          aria-label="Preview quality"
+          title="Quality of the preview only. Auto lowers it while playback drops frames. The export always uses the original files at full quality."
+          value={choice}
+          onChange={(e) => {
+            const c = e.target.value as QualityChoice
+            setChoice(c)
+            saveChoice(QUALITY_KEY, c)
+          }}
+        >
+          {QUALITY_CHOICES.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {o.value === 'auto' && choice === 'auto' && s?.scale && s.scale !== 1 ? `Auto (${s.scale === 0.5 ? 'Half' : 'Quarter'})` : o.label}
             </option>
           ))}
         </select>
+        {proxied && (
+          <span className="proxy-badge" role="status" title="Videos in the preview play from small 540p proxy copies. The export always reads the original files.">
+            Proxy
+          </span>
+        )}
         <span className="zoom-ctl" role="group" aria-label="Zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −
