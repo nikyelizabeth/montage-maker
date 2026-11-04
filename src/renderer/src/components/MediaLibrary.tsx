@@ -346,6 +346,9 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   }
 
   const assignTargets = (): string[] => (selection.count ? selection.ids() : visible.map((m) => m.id))
+  // The toolbar and the empty state share these, so there is one import path (it adds to the media list only, never the timeline).
+  const addFiles = async (): Promise<void> => onImport(await window.api.pickFiles('media'))
+  const addFolder = async (): Promise<void> => onImport(await window.api.pickFolder(), recursive)
 
   return (
     <div
@@ -372,13 +375,15 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
             {counts.video.toLocaleString()} videos
           </span>
         </h2>
-        <div className="row">
-          <button title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={async () => onImport(await window.api.pickFiles('media'))}>
+        <div className="media-toolbar">
+         <div className="tool-group" role="group" aria-label="Import">
+          <span className="tool-label">Import</span>
+          <button title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={addFiles}>
             Add files
           </button>
           <button
             title={`Add every photo, GIF and video in a folder${recursive ? ', including its subfolders' : ' (not its subfolders)'}`}
-            onClick={async () => onImport(await window.api.pickFolder(), recursive)}
+            onClick={addFolder}
           >
             Add folder
           </button>
@@ -391,6 +396,9 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
             <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
             subfolders
           </label>
+         </div>
+         <div className="tool-group" role="group" aria-label="Manage">
+          <span className="tool-label">Manage</span>
           <button
             disabled={media.length < 2}
             title={media.length < 2 ? 'Add at least two items to shuffle' : 'Shuffle the order of all items in this project (can be undone)'}
@@ -422,6 +430,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           >
             {selection.count ? `Remove ${selection.count.toLocaleString()}` : 'Clear'}
           </button>
+         </div>
         </div>
       </div>
 
@@ -446,9 +455,11 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
 
       {media.length > 0 && (
         <>
+          <div role="group" aria-label="Find">
           <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
           <div className="library-bar media-order">
             <div className="row small">
+              <span className="tool-label">Find</span>
               <label title="Order of the items shown here. 'Date added' is the project's own order (the one drag-to-reorder changes).">
                 Sort by{' '}
                 <select aria-label="Sort by" value={order.sort} onChange={(e) => { const sort = e.target.value as MediaSortKey; setOrder({ ...order, sort, desc: defaultDesc(sort) }) }}>
@@ -528,6 +539,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
               )}
             </div>
           </div>
+          </div>
           <div className="library-bar">
             <div className="tabs">
               <button className={tab === 'all' ? 'active' : ''} title="Show every item in the project" onClick={() => setTab('all')}>
@@ -605,10 +617,24 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
       )}
 
       {media.length === 0 ? (
-        <div className="empty">
-          Drop photos, GIFs, videos or whole folders here.
-          <br />
-          <span className="muted">Audio files dropped here are added to the music list.</span>
+        <div className="empty media-empty">
+          <div className="media-empty-icon" aria-hidden="true">🎞</div>
+          <h3>Start with your media</h3>
+          <p>Drag photos, GIFs, videos or whole folders here.</p>
+          <div className="row media-empty-actions">
+            <button className="primary" title="Choose photos, GIFs and videos to add to this project's media" onClick={addFiles}>
+              Import Media
+            </button>
+            <button title="Add every photo, GIF and video in a folder" onClick={addFolder}>
+              Add folder
+            </button>
+            {onFromLibrary && (
+              <button title="Pick photos, GIFs and videos kept in the Library" onClick={onFromLibrary}>
+                From Library…
+              </button>
+            )}
+          </div>
+          <span className="muted small">Audio files dropped here are added to the music list.</span>
         </div>
       ) : (
         <VirtualGrid

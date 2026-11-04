@@ -91,3 +91,19 @@ test('preservation (UI-3): hover play, duplicates, randomise, sources and select
   assert.match(lib, /Where it is used/)
   assert.match(lib, /sessionStorage/, 'view is remembered per window, not in the project')
 })
+
+test('preservation (UI-4): toolbar groups and the empty state use the real import handlers', () => {
+  const lib = readFileSync('src/renderer/src/components/MediaLibrary.tsx', 'utf8')
+  for (const g of ['Import', 'Find', 'Manage']) assert.match(lib, new RegExp(`aria-label="${g}"`))
+  // One import path: toolbar and empty state both call addFiles / addFolder, which call the existing picker + onImport.
+  assert.match(lib, /const addFiles = async \(\): Promise<void> => onImport\(await window\.api\.pickFiles\('media'\)\)/)
+  assert.match(lib, /const addFolder = async \(\): Promise<void> => onImport\(await window\.api\.pickFolder\(\), recursive\)/)
+  assert.equal(lib.split('onClick={addFiles}').length - 1, 2, 'Add files + Import Media')
+  assert.equal(lib.split('onClick={addFolder}').length - 1, 2, 'Add folder in both places')
+  assert.equal(lib.split('onClick={onFromLibrary}').length - 1, 2, 'From Library in both places')
+  assert.match(lib, /Start with your media/)
+  assert.match(lib, /Import Media/)
+  // The drop target still imports via onImport and nothing here touches the timeline.
+  assert.match(lib, /onImport\(Array\.from\(e\.dataTransfer\.files\)/)
+  assert.doesNotMatch(lib, /addToTimeline|insertClip/)
+})

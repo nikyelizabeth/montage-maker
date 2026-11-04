@@ -325,6 +325,44 @@ h3:first-child {
   border-radius: 8px;
   padding: 30px;
 }
+.media-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+}
+.tool-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tool-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.media-empty {
+  gap: 8px;
+  justify-items: center;
+}
+.media-empty h3 {
+  margin: 0;
+}
+.media-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+.media-empty-icon {
+  font-size: 48px;
+  line-height: 1;
+}
+.media-empty-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
 .empty.small {
   padding: 12px;
   color: var(--muted);
