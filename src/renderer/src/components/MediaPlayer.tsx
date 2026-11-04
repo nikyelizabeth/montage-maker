@@ -738,6 +738,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         if (document.fullscreenElement) return void document.exitFullscreen()
         if (menuOpen) return setMenuOpen(false)
         if (pickOpen) return setPickOpen(false)
+        if (showQueue) return setShowQueue(false) // Esc first closes the queue panel
         if (cmp) {
           setCmp(null) // Esc first leaves the comparison, back to the single view of A
           return setBSize(null)
@@ -771,7 +772,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel, cmp, item, items, index, pickOpen])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel, cmp, item, items, index, pickOpen, showQueue])
 
   function sendRange(): void {
     if ((kind === 'video' || kind === 'audio') && !marked) return setNote({ ok: false, text: 'Mark an In and an Out first (Shift+I and Shift+O), then send the range. The whole item is “Add to project”.' })
