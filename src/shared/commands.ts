@@ -113,6 +113,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.about', 'About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
+  def('section.text', 'Text', 'View', 'App.setModeLayout(sections.text)', 'Open the Text section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
+  def('section.effects', 'Effects', 'View', 'App.setModeLayout(sections.effects)', 'Open the Effects section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.modeAdvanced', 'Advanced mode', 'View', 'App.setUi(mode advanced)', 'The full layout with Library, Properties and Timeline', { needs: ['unlocked', 'workspace:montage'] }),
   // Component-local keys (shown in help and search; the component keeps the key binding and registers the handler while mounted,

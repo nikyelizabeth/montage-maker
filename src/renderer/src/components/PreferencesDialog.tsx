@@ -2,6 +2,7 @@ import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
+import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 interface Props {
@@ -68,6 +69,27 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
+        <h3>Window and workspace: Toolbar</h3>
+        <div className="field">
+          <span>Montage toolbar</span>
+          <span data-testid="toolbar-prefs">
+            {optionalTools('montage').map((t) => (
+              <label key={t.id} className="inline" title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}>
+                <input
+                  type="checkbox"
+                  checked={!ui.toolbar?.hidden.includes(t.id)}
+                  onChange={(e) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !e.target.checked) })}
+                />{' '}
+                {t.label}
+                {t.defaultIn.length === 1 ? ' (Advanced)' : ''}{' '}
+              </label>
+            ))}
+            <button disabled={!ui.toolbar} title="Show every tool again" onClick={() => onChange({ ...ui, toolbar: undefined })}>
+              Reset toolbar
+            </button>
+          </span>
+        </div>
+        <p className="hint">Save is always shown. Quick Mode shows the basic tools; Advanced Mode shows all of those you leave ticked.</p>
         <div className="field">
           <span>Recent projects</span>
           <button

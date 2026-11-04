@@ -12,7 +12,13 @@ const PATHS = {
   assistant: 'M3 3h10v7H8l-3 3v-3H3z',
   exitFullscreen: 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4',
   export: 'M8 2v8M5 5l3-3 3 3M3 10v4h10v-4',
-  mixer: 'M4 2v12M8 2v12M12 2v12M2.5 6h3M6.5 10h3M10.5 5h3'
+  mixer: 'M4 2v12M8 2v12M12 2v12M2.5 6h3M6.5 10h3M10.5 5h3',
+  save: 'M3 3h8l2 2v8H3zM5.5 3v3h4V3M5.5 13V9h5v4',
+  importFiles: 'M8 10V2M5 7l3 3 3-3M3 11v3h10v-3',
+  importFolder: 'M2 4h4l1.5 2H14v7H2zM8 8v3M6.5 9.5 8 11l1.5-1.5',
+  text: 'M3 4V3h10v1M8 3v10M6 13h4',
+  effects: 'M8 2l1.4 3.6L13 7l-3.6 1.4L8 12 6.6 8.4 3 7l3.6-1.4zM12.5 11.5v3M11 13h3',
+  focus: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4'
 } as const
 
 export type IconName = keyof typeof PATHS

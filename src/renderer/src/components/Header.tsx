@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
 import type { EditorMode, Project } from '../../../shared/types'
-import { headerLayout, type RightItem } from '../../../shared/headerLayout'
+import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
+import { commandById, commandState, type CommandContext } from '../../../shared/commands'
+import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
+import { getBinding, hasBinding, runCommand } from '../store/commands'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
@@ -49,6 +52,10 @@ interface Props {
   onRedo: () => void
   /** The top-level menus, already resolved against the command registry (empty menus are dropped here). */
   menus: BarMenu[]
+  /** Facts for the command state of the toolbar tools (same context the menus use). */
+  commandCtx: CommandContext
+  /** Per-profile toolbar preference (tools the user hid). */
+  toolbar?: ToolbarPrefs
   onExport: () => void
   /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
   onEstimate: () => void
@@ -57,6 +64,13 @@ interface Props {
   exportTitle: string
   lockTitle: string
   onLock: () => void
+}
+
+interface ResolvedTool {
+  def: ToolDef
+  enabled: boolean
+  checked: boolean
+  title: string
 }
 
 const ACTIVE = new Set(['running', 'queued', 'paused'])
@@ -196,6 +210,17 @@ export function Header(p: Props): React.JSX.Element {
   }, [p.projectName, p.status, editing])
 
   const menus = useMemo(() => p.menus.filter((m) => m.items.length > 0), [p.menus])
+  // Contextual tools: the model's list for this workspace and mode, minus what the user hid, minus commands with no bound handler or not visible now.
+  const tools: ResolvedTool[] = []
+  for (const t of visibleTools(p.view, p.mode, p.toolbar)) {
+    const c = commandById(t.id)
+    if (!c || !hasBinding(t.id)) continue
+    const st = commandState(c, p.commandCtx)
+    if (!st.visible) continue
+    const checked = getBinding(t.id)?.checked?.()
+    const title = [c.description, !st.enabled && st.why ? `(${st.why})` : ''].filter(Boolean).join(' ')
+    tools.push({ def: t, enabled: st.enabled, checked: !!checked, title })
+  }
   const layout = headerLayout({
     width,
     workspace: p.view,
@@ -205,8 +230,39 @@ export function Header(p: Props): React.JSX.Element {
     assistant: !!p.assistantShown,
     nameWidth,
     reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
-    tools: [] // the contextual toolbar arrives with H8
+    tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
   })
+  const toolRow = (row: 2 | 3): React.JSX.Element | null => {
+    if (layout.toolsRow !== row || !layout.tools.length) return null
+    let prev = ''
+    return (
+      <div className="header-tools" data-slot="tools" role="toolbar" aria-label="Tools">
+        {layout.tools.map((id) => {
+          const t = tools.find((x) => x.def.id === id)
+          if (!t) return null
+          const div = prev && prev !== t.def.group
+          prev = t.def.group
+          return (
+            <Fragment key={id}>
+              {div && <span className="tool-div" aria-hidden />}
+              <button
+                className={`tool-btn${t.checked ? ' active' : ''}`}
+                data-tool={id}
+                disabled={!t.enabled}
+                aria-label={t.def.label}
+                aria-pressed={t.checked || undefined}
+                title={`${t.def.label}: ${t.title}`}
+                onClick={() => void runCommand(id)}
+              >
+                <Icon name={t.def.icon} />
+                {layout.toolLabels && ` ${t.def.label}`}
+              </button>
+            </Fragment>
+          )
+        })}
+      </div>
+    )
+  }
   // While the name is being edited it stays in the bar even when the window is narrow.
   const showName = layout.showName || editing
   const has = (k: RightItem): boolean => layout.right.includes(k)
@@ -218,6 +274,10 @@ export function Header(p: Props): React.JSX.Element {
       more.push({ label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') })
     } else if (k === 'estimate') more.push({ label: 'Export estimate…', onSelect: p.onEstimate })
     else if (k === 'assistant') more.push({ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant })
+  }
+  for (const id of layout.toolsOverflow) {
+    const t = tools.find((x) => x.def.id === id)
+    if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
   }
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
@@ -299,8 +359,8 @@ export function Header(p: Props): React.JSX.Element {
             </button>
           ))}
         </nav>
-        <span className="header-divider" aria-hidden />
-        <div className="header-tools" data-slot="tools" />
+        {layout.toolsRow === 2 && layout.tools.length > 0 && <span className="header-divider" aria-hidden />}
+        {toolRow(2)}
         <div className="header-spacer" />
 
         <div className="undo-redo">
@@ -366,6 +426,7 @@ export function Header(p: Props): React.JSX.Element {
         )}
         {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
+      {layout.toolsRow === 3 && layout.tools.length > 0 && <div className="header-row3">{toolRow(3)}</div>}
     </header>
   )
 }

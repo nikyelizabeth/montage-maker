@@ -496,6 +496,8 @@ export interface UiPrefs {
   rememberPopouts?: boolean
   /** Panel monitor windows open at once (unset: 4, at most 8). */
   maxMonitors?: number
+  /** Contextual toolbar: optional tools the user switched off (unset: the defaults of the mode). */
+  toolbar?: { hidden: string[] }
 }
 
 export interface LibraryPrefs {

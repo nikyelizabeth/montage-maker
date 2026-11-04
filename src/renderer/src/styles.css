@@ -124,7 +124,8 @@ h3:first-child {
   white-space: nowrap;
 }
 .header-row1,
-.header-row2 {
+.header-row2,
+.header-row3 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -133,10 +134,16 @@ h3:first-child {
 }
 .header-row1 { height: 28px; }
 .header-row2 { height: 28px; border-top: 1px solid var(--border); }
+.header-row3 { height: 28px; border-top: 1px solid var(--border); }
 .header-row1 > *,
-.header-row2 > * {
+.header-row2 > *,
+.header-row3 > * {
   flex-shrink: 0;
 }
+.header-tools .tool-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background: transparent; border-color: transparent; }
+.header-tools .tool-btn:hover:not(:disabled) { background: var(--panel-2, rgba(255, 255, 255, 0.06)); }
+.header-tools .tool-btn.active { color: var(--accent-2); }
+.header-tools .tool-div { width: 1px; height: 14px; background: var(--border); }
 .header-spacer { flex: 1 1 0; min-width: 0; }
 .header-divider { width: 1px; height: 16px; background: var(--border); }
 .header-tools { display: flex; align-items: center; gap: 8px; }

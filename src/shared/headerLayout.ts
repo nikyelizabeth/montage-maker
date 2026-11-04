@@ -30,13 +30,23 @@ export const HEADER_WIDTHS = {
   right: { undo: 64, mode: 152, estimate: 150, export: 72, assistant: 88 } as Record<RightItem, number>
 } as const
 
+/** Width of a contextual tool button (icon + label, 12 px text, padding 8) in CSS px at zoom 1; an estimate, the real one is not measured per render. */
+export function toolButtonWidth(label: string): number {
+  return 34 + Math.ceil(label.length * 7)
+}
+
 /** The order the right cluster gives way, first to go first. Undo/Redo and Export are essential and never move. */
 export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['estimate', 'assistant', 'mode']
 
 export interface ToolWidth {
   id: string
   width: number
+  /** Width with the icon only (labels dropped); when set the layout tries this before moving tools to row 3. */
+  compact?: number
 }
+
+/** Icon-only tool button width (16 px icon + padding). */
+export const TOOL_ICON_WIDTH = 30
 
 export interface HeaderLayoutInput {
   width: number
@@ -65,6 +75,8 @@ export interface HeaderLayout {
   /** Contextual tools drawn, and on which row. */
   tools: string[]
   toolsRow: 2 | 3
+  /** Tool labels are drawn (false: icon only, the label is in the tooltip). */
+  toolLabels: boolean
   /** Tools that do not fit even on row 3. */
   toolsOverflow: string[]
 }
@@ -114,8 +126,12 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   }
 
   // ---- contextual tools: beside the tabs if they all fit, else on row 3, else the rest into More
-  const toolW = (t: ToolWidth): number => t.width + W.gap
   const room2 = inner - fixed() - W.divider
+  // Labels first; when they do not fit beside the tabs but icons alone do, drop the labels before using a third row.
+  const labelled = sum(inp.tools.map((t) => t.width + W.gap))
+  const iconOnly = inp.tools.every((t) => t.compact !== undefined) && sum(inp.tools.map((t) => (t.compact ?? t.width) + W.gap)) <= room2
+  const toolLabels = !(inp.tools.length > 0 && labelled > room2 && iconOnly)
+  const toolW = (t: ToolWidth): number => (toolLabels ? t.width : t.compact ?? t.width) + W.gap
   const total = sum(inp.tools.map(toolW))
   let rows: 2 | 3 = 2
   let toolsRow: 2 | 3 = 2
@@ -139,5 +155,5 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
       tools = keep
     }
   }
-  return { rows, menu, showName, right, rightOverflow, tools, toolsRow, toolsOverflow }
+  return { rows, menu, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }

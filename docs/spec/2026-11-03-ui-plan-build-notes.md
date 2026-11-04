@@ -2,6 +2,12 @@
 
 Companion to `2026-11-03-ui-plan.md` (kept separate so the reviewed plan stays as approved).
 
+## H8 (task 15)
+- **Montage toolbar only.** Library/Convert/Split/Jobs/Browser keep their own page buttons (lifting would duplicate controls); nothing was moved. Plan items without a handler are omitted: Storyboard toggle, Transitions (no section of its own), Timeline focus, AI Enhance; Audio = the Mixer (`view.mixer`). Tools are App-level commands only (component-local timeline/preview keys have no stable binding for a header button). Added `section.text`/`section.effects` (open the Properties section in the current mode; they do not scroll to it).
+- **Defaults:** Quick = Save, Import, Text, Effects, Audio; Advanced adds Folder and Focus. Save is the one essential. Prefs can only hide (`hidden`), as in the plan.
+- **Width rule:** tool widths are estimated (`toolButtonWidth`), not measured. When labelled tools do not fit beside the tabs, the labels go (icon only, tooltip + `aria-label`) before a third row is used; measured: 7 tools at 1440 px = 2 rows, 57 px.
+- **Preferences:** the Toolbar list sits in the existing dialog (a "Window and workspace" tabbed page does not exist yet); W1/W2 add to it.
+
 ## H7 (task 14)
 - **Scope is what has an App-level handler.** AI/Tools/Window/most Security/Help rows were bound in H2b. H7 adds the Media menu (Import files/folder = `importPaths` with the pickers, plus Open Library), `security.signOut` and `help.shortcuts`. New `Media` command category. Everything else the plan lists for these menus lives inside components (needs selected ids or panel-local state) or has no destination: omitted and listed in the command map; AI Enhance/Upscaling stay unbuilt.
 - **Keyboard shortcuts list** = `shortcutGroups(platform)` over the static `COMMANDS` (no dynamic data), shown by `ShortcutsDialog`.

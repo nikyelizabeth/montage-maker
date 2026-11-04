@@ -1441,6 +1441,8 @@ export default function App(): React.JSX.Element {
     'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
     'view.expandSections': { run: () => setAllSections(true) },
     'view.collapseSections': { run: () => setAllSections(false) },
+    'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
+    'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
     'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
     'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)), checked: () => mixerOpen || detached.includes('mixer') },
     'window.dockAll': { run: () => void window.api.workspace.dockAll() },
@@ -1589,6 +1591,8 @@ export default function App(): React.JSX.Element {
         onUndo={store.undo}
         onRedo={store.redo}
         menus={headerMenus}
+        commandCtx={cmdCtx}
+        toolbar={settings.ui.toolbar}
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
