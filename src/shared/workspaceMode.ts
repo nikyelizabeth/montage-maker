@@ -48,8 +48,10 @@ export function switchStudioLayouts(ui: UiPrefs, from: WorkspaceMode, to: Worksp
 export function studioWindowPlan(ui: UiPrefs, to: WorkspaceMode, open: readonly string[]): { dock: string[]; open: string[] } {
   const saved = ui.studios?.[to]
   if (!saved) return { dock: [], open: [] }
-  const want = openableKeys(saved.detached)
-  return { dock: open.filter((k) => !want.includes(k)), open: want.filter((k) => !open.includes(k)) }
+  // The Browser is not part of a studio's layout: docking or opening it would re-host its tabs (reloading every page and
+  // losing scroll, forms and sign-in state). It stays where it is across a studio switch.
+  const want = openableKeys(saved.detached).filter((k) => k !== 'browser')
+  return { dock: open.filter((k) => k !== 'browser' && !want.includes(k)), open: want.filter((k) => !open.includes(k)) }
 }
 
 export interface EmptyAction {

@@ -535,7 +535,7 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           ))}
         </select>
       </label>
-      <p className="muted small">History is stored with the rest of this profile's data (encrypted when the profile is). Private Browsing windows never add to it.</p>
+      <p className="muted small">History is stored with the rest of this profile's data. It is encrypted only when the profile is; when app encryption is off, history is saved as plain text on this computer and anyone with access to your Windows account can read it. Turn history off here to keep none. Private Browsing windows never add to it.</p>
       <label className="check">
         <input type="checkbox" checked={p.rememberSignIns} onChange={(e) => set({ rememberSignIns: e.target.checked })} /> Stay signed in to websites (keep cookies and site data)
       </label>

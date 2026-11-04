@@ -13,7 +13,7 @@ import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActi
 import { clampBounds } from '../shared/workspace'
 import { windowBackground } from './appearanceState'
 import { probeMedia } from './ffmpeg'
-import { createAppWindow, registry, sendTo } from './ipcGuard'
+import { createAppWindow, onViewsClosed, registry, sendTo } from './ipcGuard'
 
 interface Hooks {
   editor: () => BrowserWindow | null
@@ -29,7 +29,7 @@ export const initPlayerWindow = (h: Hooks): void => {
 }
 
 /** The queue the window should play (read once by the page at start, and again by a reload). */
-export const takePlayerQueue = (): { items: PlayerItem[]; index: number } | null => pending
+export const takePlayerQueue = (): { items: PlayerItem[]; index: number } | null => (!hooks || hooks.isLocked() ? null : pending)
 
 export const playerWindowOpen = (): boolean => !!win && !win.isDestroyed()
 
@@ -78,6 +78,13 @@ export function closePlayerWindow(): void {
   settleAll('Montage Maker locked.')
 }
 
+// Every lock/shutdown path goes through closeViews(): the queue is dropped and waiting requests are answered at once.
+onViewsClosed(() => {
+  win = null
+  pending = null
+  settleAll('Montage Maker locked.')
+})
+
 // ---- Editing actions (MP-2) ----
 // The player window edits nothing. It asks, main validates and forwards to the editor window, which runs the action through
 // its usual operations and answers. The answer (a short sentence) goes back to the player.
@@ -124,12 +131,26 @@ export function playerActionDone(id: unknown, result: unknown): void {
   waiting.get(id)?.({ ok: r?.ok === true, message: typeof r?.message === 'string' ? r.message.slice(0, 400) : '' })
 }
 
+/** True only for a path that is exactly one of the queued items (exact string match, no normalisation tricks). */
+export function isQueuedPlayerPath(file: string): boolean {
+  return !!pending && pending.items.some((i) => i.path === file)
+}
+
+/** Test hook: sets the queue without a window. */
+export function _setPendingForTest(q: { items: PlayerItem[]; index: number } | null): void {
+  pending = q
+}
+
+/** Test hook: how many forwarded actions are waiting. */
+export const _waitingCountForTest = (): number => waiting.size
+
 /**
  * Facts for the info panel. Protected items are not probed: that would decrypt the whole file to disk, so the page shows
  * what the decoder reports instead.
  */
 export async function probeForPlayer(file: unknown): Promise<PlayerProbe | null> {
-  if (typeof file !== 'string' || !file || file.length > 4096 || isProtectedPath(file) || file.endsWith('.mmenc') || hooks?.isLocked()) return null
+  if (typeof file !== 'string' || !file || file.length > 4096 || isProtectedPath(file) || file.endsWith('.mmenc') || !hooks || hooks.isLocked()) return null
+  if (!isQueuedPlayerPath(file)) return null // only files of the current queue: never an arbitrary or network path
   try {
     const p = await probeMedia(file)
     const st = await stat(file).catch(() => null)

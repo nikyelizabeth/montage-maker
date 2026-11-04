@@ -1124,6 +1124,12 @@ function withSource(lib: LibraryOutput, src: ReturnType<typeof sourceFromPage>):
   return { ...lib, sourceKey: rememberSource(src), ...(persistableSource(lib.domain) ? { source: src } : {}) }
 }
 
+/** The job's list title. A private job shows no page host: it must not reveal where it came from after the window closes. */
+export function privateJobTitle(isPrivate: boolean, convert: boolean, count: number, host: string): string {
+  if (isPrivate) return 'Private download'
+  return `${convert ? 'Extract & Convert' : 'Download'} · ${count.toLocaleString()} ${count === 1 ? 'item' : 'items'} from ${host}`
+}
+
 /** Extractions being set up (staging made, job not listed yet): the sweep leaves everything alone meanwhile. */
 let starting = 0
 
@@ -1200,7 +1206,7 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
   })()
   const job: XJob = {
     id,
-    title: `${sel.mode === 'convert' ? 'Extract & Convert' : 'Download'} · ${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'} from ${host}`,
+    title: privateJobTitle(sel.private === true, sel.mode === 'convert', items.length, host),
     status: 'queued',
     createdAt: Date.now(),
     page: sel.pageUrl,
@@ -1212,7 +1218,8 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
     staging,
     extraDirs: [],
     destDir,
-    lib: out.library ? withSource(out.library, sourceFromPage(sel.pageUrl, sel.pageTitle)) : null,
+    // A Private Browsing job leaves no address or page title anywhere on disk (no provenance saved with the job or the asset).
+    lib: out.library ? (sel.private ? out.library : withSource(out.library, sourceFromPage(sel.pageUrl, sel.pageTitle))) : null,
     destination: destinationText(opts, !!out.library?.domain),
     converts: [],
     stage: 'waiting',

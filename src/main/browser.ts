@@ -1397,12 +1397,14 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
     }
     case 'historyDelete': {
+      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
       d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
       touch()
       push()
       return { ok: true }
     }
     case 'historyClear': {
+      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
       const range = HISTORY_RANGES.find((r) => r === p['range'])
       if (!range) return { ok: false, error: 'Choose what to clear.' }
       d.history = clearHistoryRange(d.history, range, Date.now())
