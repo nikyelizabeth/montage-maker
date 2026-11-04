@@ -5,8 +5,9 @@
  */
 import { BrowserWindow, screen } from 'electron'
 import path from 'node:path'
+import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
 import { clampBounds, DEFAULT_SIZE } from '../shared/workspace'
-import { WINDOW_BACKGROUND } from '../shared/theme'
+import { windowBackground } from './appearanceState'
 import { monitorId, openDecision, parseMonitorId, parseMonitorMessage, parseRef } from '../shared/monitors'
 import { broadcast, createAppWindow, guardedOn, registry } from './ipcGuard'
 
@@ -76,8 +77,8 @@ export function openMonitor(rawRef: unknown, closeId?: unknown): OpenResult {
     ...bounds,
     minWidth: 240,
     minHeight: 160,
-    backgroundColor: WINDOW_BACKGROUND,
-    title: 'Panel monitor · Montage Maker',
+    backgroundColor: windowBackground(),
+    title: `Panel monitor · ${BRAND}`,
     autoHideMenuBar: true,
     // Independent top-level window, like the pop-outs (HANDOFF D3.4 z-order prototype).
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }

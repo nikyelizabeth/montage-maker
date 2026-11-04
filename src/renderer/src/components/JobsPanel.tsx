@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { BackgroundControls } from './BackgroundControls'
+import { EmptyState } from './EmptyState'
+import { JOBS_ARCHIVE_EMPTY, JOBS_EMPTY } from '../../../shared/emptyStates'
 import { PerfStrip } from './PerfStrip'
 import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
@@ -504,9 +506,12 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
           )}
         </div>
       )}
-      {ordered.length === 0 && (
-        <p className="muted">{view === 'archive' ? (archived.length ? 'No archived jobs match the search.' : 'The Archive is empty. Archive finished jobs to keep the list short.') : 'No jobs yet. Conversions and renders show up here.'}</p>
-      )}
+      {ordered.length === 0 &&
+        (view === 'archive' && archived.length ? (
+          <p className="muted">No archived jobs match the search.</p>
+        ) : (
+          <EmptyState model={view === 'archive' ? JOBS_ARCHIVE_EMPTY : JOBS_EMPTY} />
+        ))}
       <div className="jobs-list">
         {ordered.map((j) => (
           <JobRow

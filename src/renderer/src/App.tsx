@@ -1,9 +1,11 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getSelection, subscribeSelection } from './store/selection'
+import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
+import { DEFAULT_INSPECTOR, normalizeInspector, type InspectorPrefs } from '../../shared/inspector'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { renderDefaults } from '../../shared/montage/renderDefaults'
@@ -56,16 +58,21 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
-import { BrowserView } from './components/BrowserView'
+import { BrowserView, requestBrowserPanel } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header, type View } from './components/Header'
+import { HubView } from './components/HubView'
+import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { StudioNotice } from './components/StudioNotice'
 import type { MenuItem } from './components/Menu'
-import { registerCommands } from './store/commands'
+import { registerCommands, runCommand } from './store/commands'
+import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
-import { commandById, type CommandContext } from '../../shared/commands'
+import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -80,6 +87,7 @@ import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
+import { useAppearance } from './appearance'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
@@ -122,6 +130,11 @@ import { forgetProtectedText } from './store/texts'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
+import { PlayerDock } from './components/PlayerDock'
+import { ContextMenu } from './components/ContextMenu'
+import type { PlayerHost } from './store/playerActions'
+import { openPlayer } from './store/player'
+import { playerQueueOf } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
@@ -206,6 +219,8 @@ export default function App(): React.JSX.Element {
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
+  /** Studio the window shows when it is one that cannot be persisted (Music/Combined while the DAW flag is off). Null: the saved one. */
+  const [studioAsk, setStudioAsk] = useState<WorkspaceMode | null>(null)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
@@ -254,6 +269,8 @@ export default function App(): React.JSX.Element {
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
   const isUnlocked = useCallback(() => unlockedRef.current, [])
+  const studioRef = useRef<WorkspaceMode>('video')
+  const getStudio = useCallback(() => studioRef.current, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -461,9 +478,12 @@ export default function App(): React.JSX.Element {
       setSessionLoaded(true)
       void window.api.getSession().then((s) => {
         if (projectLoaded.current) return
+        // SH-1: the profile's launch preference decides between Home and the restored session / chosen workspace.
+        const launch = resolveLaunch(settings.ui.launch, !!s)
         if (s && 'lockedProject' in s) lockWorkspace(s.lockedProject.recovery)
         else if (s) restoreSession(s)
         else store.load(store.emptyProject(settings.render), null)
+        setView(launch.hub ? 'home' : launch.view)
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -507,7 +527,7 @@ export default function App(): React.JSX.Element {
   )
 
   // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
-  useShortcuts(isUnlocked)
+  useShortcuts(isUnlocked, getStudio)
 
   useEffect(() => {
     let last = 0
@@ -619,6 +639,8 @@ export default function App(): React.JSX.Element {
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
+  // Theme and accent: the open profile's choice; before unlock (or with no settings) the neutral default, never the profile's own.
+  useAppearance(settings?.ui.appearance, unlocked && !!settings)
   const motion = settings?.ui.motion
   useEffect(() => {
     if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
@@ -754,6 +776,7 @@ export default function App(): React.JSX.Element {
         return false
       }
       loadProject(r)
+      setView((v) => (v === 'home' ? 'montage' : v))
       return true
     },
     [loadProject]
@@ -975,6 +998,31 @@ export default function App(): React.JSX.Element {
     setAssign(null)
   }
 
+  // Player editing actions (MP-2): what the editor offers the media player. Each runs an operation the app already has.
+  const [scopeMenu, setScopeMenu] = useState<{ items: MenuItem[] } | null>(null)
+  const playerHost = useMemo<PlayerHost>(
+    () => ({
+      notice: setNotice,
+      setView: (v) => setView(v),
+      projectLocked: () => !!projectLockRef.current,
+      addAssets: (assets) => addAssets(assets),
+      addFile: (path) => importPaths([path], false),
+      chooseScope: (choices, pick) =>
+        setScopeMenu({
+          items: choices.map((c) => ({
+            label: c.label,
+            title: c.title,
+            disabled: c.disabled,
+            onSelect: () => {
+              setScopeMenu(null)
+              pick(c.scope)
+            }
+          }))
+        })
+    }),
+    [addAssets, importPaths]
+  )
+
   const autoCrossfade = project.render.audioMix?.autoCrossfade ?? 0
   const timeline = useMemo(() => montageTimeline(project.arrangement, media, autoCrossfade), [project.arrangement, media, autoCrossfade])
 
@@ -1103,6 +1151,7 @@ export default function App(): React.JSX.Element {
         setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
+        setView((v) => (v === 'home' ? 'montage' : v))
         if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
       }),
     [guard]
@@ -1339,6 +1388,10 @@ export default function App(): React.JSX.Element {
               }
         )
         break
+      case 'command':
+        // A pop-out's empty state asks the editor to run one of the few commands it offers.
+        if (typeof args === 'string' && EMPTY_STATE_COMMANDS.includes(args)) void runCommand(args)
+        break
       case 'cancelScan':
         if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
         break
@@ -1362,6 +1415,9 @@ export default function App(): React.JSX.Element {
       case 'openSplit':
         setView('split')
         void openSplitFile(args as string)
+        break
+      case 'inspector':
+        setUi((u) => ({ ...u, inspector: args as InspectorPrefs }))
         break
       case 'presets': {
         const list = a['list'] as never[]
@@ -1392,8 +1448,11 @@ export default function App(): React.JSX.Element {
   ) as UiPresets
   useEffect(() => uiSync.current?.set({ scenes: selectedScenes }), [selectedScenes])
   useEffect(() => uiSync.current?.set({ panel: selectedPanel }), [selectedPanel])
+  const inspectorKind = useDeriveInspectorKind(selectedScenes.length)
+  useEffect(() => uiSync.current?.set({ kind: inspectorKind }), [inspectorKind])
   useEffect(() => uiSync.current?.set({ presets: presetLists }), [presetLists])
   useEffect(() => uiSync.current?.set({ scan }), [scan])
+  useEffect(() => uiSync.current?.set({ inspector: normalizeInspector(settings?.ui.inspector) }), [settings?.ui.inspector])
   useEffect(() => uiSync.current?.set({ jobs }), [jobs])
   useEffect(() => uiSync.current?.set({ performance: settings?.performance ?? null }), [settings?.performance])
 
@@ -1422,6 +1481,26 @@ export default function App(): React.JSX.Element {
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   const mode = settings.ui.mode
   const modeLayout = settings.ui[mode]
+  const inspectorPrefs = settings.ui.inspector ?? DEFAULT_INSPECTOR
+  // Workspace (SH-2): a view of the one project. A switch changes this value and the window layout only, never the project.
+  const savedStudio = parseWorkspaceMode(settings.ui.workspaceMode)
+  const studio = studioAsk ?? savedStudio
+  studioRef.current = studio
+  const switchStudio = (want: WorkspaceMode): void => {
+    setStudioAsk(want)
+    // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
+    if (availableModes(FLAGS).includes(want)) {
+      const from = parseWorkspaceMode(settings.ui.workspaceMode)
+      setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want, detached))
+      // Each workspace keeps its own detached windows (UI-13): the project stays open; only windows are docked or reopened.
+      if (from !== want) {
+        const plan = studioWindowPlan(switchStudioLayouts(settings.ui, from, want, detached), want, detached)
+        for (const k of plan.dock) void window.api.workspace.dock(k)
+        for (const k of plan.open) void window.api.workspace.popOut(k)
+      }
+    }
+  }
+  const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
@@ -1430,8 +1509,17 @@ export default function App(): React.JSX.Element {
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
+    'file.home': { run: () => setView('home') },
     'file.new': { run: newProject },
     'file.open': { run: openProject },
+    'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'browser.history': {
+      run: () => {
+        setView('browser')
+        requestBrowserPanel('history')
+      }
+    },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.save': { run: () => void saveProject('save') },
     'file.saveAs': { run: () => void saveProject('saveAs') },
@@ -1455,11 +1543,16 @@ export default function App(): React.JSX.Element {
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
+    'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'prefs.open': { run: () => setShowPrefs(true) },
+    'studio.video': { run: () => switchStudio('video'), checked: () => studio === 'video' },
+    'studio.music': { run: () => switchStudio('music'), checked: () => studio === 'music' },
+    'studio.combined': { run: () => switchStudio('combined'), checked: () => studio === 'combined' },
     'workspace.montage': { run: () => setView('montage') },
     'workspace.library': { run: () => setView('library') },
     'workspace.convert': { run: () => setView('convert') },
@@ -1512,12 +1605,14 @@ export default function App(): React.JSX.Element {
     projectEncrypted: !!security.encrypted,
     windowsOpen: detached.length > 0 || monitors.length > 0,
     workspace: view,
+    studio,
     clipSelected,
+    musicStudio: FLAGS.musicStudio,
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
   const presetItems: MenuItem[] = [
-    ...builtinPresets(assistantAllowed).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
+    ...builtinPresets(assistantAllowed, FLAGS).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
     ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
     ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
   ]
@@ -1580,7 +1675,10 @@ export default function App(): React.JSX.Element {
         projectKey={doc.filePath}
         focus={focusPreview}
         onFocus={setFocusPreview}
-        onPanelSettings={setSelectedPanel}
+        onPanelSettings={(i) => {
+          setSelectedPanel(i)
+          focusPanel()
+        }}
         onAddToPanel={(panel) => openPanelAdd(panel)}
         mediaProblem={mediaProblem}
       />
@@ -1602,7 +1700,8 @@ export default function App(): React.JSX.Element {
     textPresets: settings.textPresets ?? [],
     onTextPresets: (textPresets) => patchSettings({ textPresets }),
     filterPresets: settings.filterPresets ?? [],
-    onFilterPresets: (filterPresets) => patchSettings({ filterPresets })
+    onFilterPresets: (filterPresets) => patchSettings({ filterPresets }),
+    onPreferences: () => setShowPrefs(true)
   }
   const [outW, outH] = parseResolution(r.resolution)
   let sceneNo = 0
@@ -1639,6 +1738,8 @@ export default function App(): React.JSX.Element {
         onRedo={store.redo}
         menus={headerMenus}
         commandCtx={cmdCtx}
+        studio={studio}
+        flags={FLAGS}
         toolbar={settings.ui.toolbar}
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
@@ -1649,6 +1750,16 @@ export default function App(): React.JSX.Element {
         onLock={lockNow}
       />
 
+      {view === 'home' && (
+        <HubView
+          onCommand={(id) => void runCommand(id)}
+          recent={settings.ui.recent}
+          covers={recentCovers}
+          onOpenRecent={openRecent}
+          continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
+          onContinue={() => setView('montage')}
+        />
+      )}
       {view === 'convert' && (
         <ConvertView
           media={media}
@@ -1729,6 +1840,7 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
+      {view === 'montage' && !projectLock && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
       {view === 'montage' && projectLock && (
         <LockedProjectPanel
           onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
@@ -1738,6 +1850,7 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'montage' &&
         !projectLock &&
+        (studio === 'video' || studioView.state === 'ready') &&
         (mode === 'quick' ? (
           <QuickView
             ctx={ctx}
@@ -1755,6 +1868,8 @@ export default function App(): React.JSX.Element {
             ctx={ctx}
             layout={modeLayout}
             onLayout={setModeLayout}
+            inspector={inspectorPrefs}
+            onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
             timeline={
               <TimelineView
                 project={project}
@@ -2000,6 +2115,10 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
+      <PlayerDock unlocked={unlocked} host={playerHost} />
+      {scopeMenu && unlocked && (
+        <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
+      )}
       {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard
@@ -2015,7 +2134,7 @@ export default function App(): React.JSX.Element {
       )}
       {showTutorial && (
         <TutorialPanel
-          view={view}
+          view={view === 'home' ? 'montage' : view}
           mode={mode}
           onTour={startTour}
           onDemo={() => void openDemo()}

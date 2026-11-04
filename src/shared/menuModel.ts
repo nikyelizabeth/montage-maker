@@ -24,10 +24,12 @@ export const MENU_MODEL: readonly TopMenu[] = [
     id: 'file',
     label: 'File',
     items: [
+      c('file.home'),
       c('file.new'),
       c('file.open'),
       { dynamic: 'recent' },
       c('file.newBrowserWindow'),
+      c('browser.newPrivateWindow'),
       SEP,
       c('file.save'),
       c('file.saveAs'),
@@ -63,6 +65,10 @@ export const MENU_MODEL: readonly TopMenu[] = [
     id: 'view',
     label: 'View',
     items: [
+      c('studio.video'),
+      c('studio.music'),
+      c('studio.combined'),
+      SEP,
       c('view.modeQuick'),
       c('view.modeAdvanced'),
       SEP,
@@ -95,7 +101,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('playback.normal')
     ]
   },
-  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library')] },
+  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library'), c('player.openFile')] },
   { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
   {
     id: 'tools',

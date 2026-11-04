@@ -88,7 +88,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 <tr>
                   <th scope="row">Build</th>
                   <td data-testid="updates-build">
-                    {v.build === 'stable' ? 'Stable' : 'Development (Montage Maker Dev)'}
+                    {v.build === 'stable' ? 'Stable' : 'Development (Montage Mirage Dev)'}
                     {v.packaged ? '' : ', running from a development folder'}
                   </td>
                 </tr>
@@ -114,7 +114,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               <StatusLine v={v} />
             </div>
             {v.status.state === 'downloaded' && (
-              <p className="hint" data-testid="updates-install-explain">Montage Maker will close, install the update and reopen.</p>
+              <p className="hint" data-testid="updates-install-explain">Montage Mirage will close, install the update and reopen.</p>
             )}
             <div className="row">
               {v.status.state === 'available' && (
@@ -133,10 +133,10 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                   <button
                     aria-pressed={v.closeInstall}
                     onClick={() => void window.api.updates.installWhenClosed(!v.closeInstall).then(setV)}
-                    title="Installs when you close Montage Maker, unless a job is running"
+                    title="Installs when you close Montage Mirage, unless a job is running"
                     data-testid="updates-install-on-close"
                   >
-                    {v.closeInstall ? '✓ Installs When I Close Montage Maker' : 'Install When I Close Montage Maker'}
+                    {v.closeInstall ? '✓ Installs When I Close Montage Mirage' : 'Install When I Close Montage Mirage'}
                   </button>
                   <button onClick={onClose} data-testid="updates-later">
                     Later
@@ -164,7 +164,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
             <details data-testid="updates-notices">
               <summary>Licences and third-party software</summary>
               <p className="hint">
-                Montage Maker is built on the open-source software below. It runs FFmpeg as a separate program; FFmpeg’s source code and
+                Montage Mirage is built on the open-source software below. It runs FFmpeg as a separate program; FFmpeg’s source code and
                 licence text are available from the addresses given.
               </p>
               <ul className="hint">

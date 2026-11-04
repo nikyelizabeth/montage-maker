@@ -1,0 +1,176 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { navFor, parsePinned, NAV_DESTS } from '../src/shared/navModel'
+import { commandForKey, scopeActive, shortcutTable } from '../src/shared/shortcuts'
+import { COMMANDS, commandById, commandState, validateCommands, type CommandContext, type CommandDef } from '../src/shared/commands'
+import { headerLayout, HEADER_WIDTHS } from '../src/shared/headerLayout'
+import { switchStudioLayouts } from '../src/shared/workspaceMode'
+import { DEFAULT_UI, DEFAULT_MODE_LAYOUT, type UiPrefs } from '../src/shared/types'
+import { normalizeStudios } from '../src/shared/layoutPrefs'
+import { MENU_MODEL, menuCommandIds } from '../src/shared/menuModel'
+
+const off = { musicStudio: false }
+const on = { musicStudio: true }
+
+test('video-only: every current tab is still there, in today\'s order, and no DAW destination is drawn', () => {
+  const n = navFor({ studio: 'video', flags: off })
+  assert.deepEqual(n.tabs, ['montage', 'library', 'convert', 'split', 'jobs', 'browser'])
+  assert.deepEqual(n.overflow, [])
+  // preservation: each of them still has its workspace command
+  for (const id of n.tabs) assert.ok(commandById(`workspace.${id}`), id)
+})
+
+test('universal places are in every studio; context destinations follow the studio', () => {
+  for (const studio of ['video', 'music', 'combined'] as const) {
+    for (const flags of [off, on]) {
+      const t = navFor({ studio, flags }).tabs
+      for (const u of ['library', 'convert', 'jobs', 'browser']) assert.ok(t.includes(u), `${studio}/${u}`)
+    }
+  }
+  const m = navFor({ studio: 'music', flags: on })
+  assert.deepEqual(m.tabs.filter((x) => ['arrange', 'pianoRoll', 'musicMixer'].includes(x)), ['arrange', 'pianoRoll', 'musicMixer'])
+  assert.ok(!m.tabs.includes('montage') && m.overflow.includes('montage'), 'video destinations stay reachable from Music through the menu')
+  const c = navFor({ studio: 'combined', flags: on })
+  assert.ok(c.tabs.includes('montage') && c.tabs.includes('pianoRoll'))
+})
+
+test('flag off: music destinations are never drawn nor offered, whatever the studio', () => {
+  for (const studio of ['video', 'music', 'combined'] as const) {
+    const n = navFor({ studio, flags: off, pinned: ['pianoRoll'] })
+    const all = [...n.tabs, ...n.overflow]
+    for (const d of NAV_DESTS.filter((x) => x.flag)) assert.ok(!all.includes(d.id), `${studio}/${d.id}`)
+  }
+})
+
+test('pinned destinations join the bar; stored pins are validated', () => {
+  assert.ok(navFor({ studio: 'music', flags: on, pinned: ['split'] }).tabs.includes('split'))
+  assert.deepEqual(parsePinned(['split', 'split', 'nope', 3, 'jobs']), ['split', 'jobs'])
+  assert.deepEqual(parsePinned('x'), [])
+})
+
+// ---- shortcut scopes ----------------------------------------------------------------------------------------------------
+
+const ev = (key: string, m: { ctrl?: boolean } = {}) => ({ key, ctrlKey: !!m.ctrl, shiftKey: false, altKey: false, metaKey: false })
+const def = (id: string, shortcut: string, scope?: CommandDef['scope']): CommandDef => ({ id, label: id, category: 'Timeline', handler: 'test', description: id, shortcut, ...(scope ? { scope } : {}) })
+const table = shortcutTable([
+  def('edit.undo', 'Mod+Z'),
+  def('timeline.trim', 'T', 'video'),
+  def('pianoRoll.tool', 'T', 'music'),
+  def('pianoRoll.quantize', 'Q', 'music')
+])
+const ok = { typing: false, unlocked: true }
+
+test('scopeActive: global everywhere; a scope in its own studio; in Combined the focused side', () => {
+  assert.ok(scopeActive('global', 'music'))
+  assert.ok(scopeActive('video', 'video') && !scopeActive('video', 'music'))
+  assert.ok(scopeActive('music', 'music') && !scopeActive('music', 'video'))
+  assert.ok(scopeActive('video', 'combined', 'video') && !scopeActive('music', 'combined', 'video'))
+  assert.ok(scopeActive('music', 'combined', 'music') && !scopeActive('video', 'combined', 'music'))
+})
+
+test('the same bare key runs the command of the active workspace only', () => {
+  assert.equal(commandForKey(ev('t'), 'win32', { ...ok, studio: 'video' }, undefined, table), 'timeline.trim')
+  assert.equal(commandForKey(ev('t'), 'win32', { ...ok, studio: 'music' }, undefined, table), 'pianoRoll.tool')
+  assert.equal(commandForKey(ev('t'), 'win32', { ...ok }, undefined, table), 'timeline.trim', 'no studio given means video')
+  assert.equal(commandForKey(ev('t'), 'win32', { ...ok, studio: 'combined', focus: 'music' }, undefined, table), 'pianoRoll.tool')
+  assert.equal(commandForKey(ev('t'), 'win32', { ...ok, studio: 'combined', focus: 'video' }, undefined, table), 'timeline.trim')
+  // a key of the other workspace does nothing
+  assert.equal(commandForKey(ev('q'), 'win32', { ...ok, studio: 'video' }, undefined, table), null)
+  assert.equal(commandForKey(ev('q'), 'win32', { ...ok, studio: 'music' }, undefined, table), 'pianoRoll.quantize')
+})
+
+test('typing in a text field blocks workspace keys but not global ones; a locked app dispatches nothing', () => {
+  assert.equal(commandForKey(ev('t'), 'win32', { typing: true, unlocked: true, studio: 'video' }, undefined, table), null)
+  assert.equal(commandForKey(ev('z', { ctrl: true }), 'win32', { typing: true, unlocked: true, studio: 'music' }, undefined, table), null, 'edit keys stay with the field')
+  assert.equal(commandForKey(ev('t'), 'win32', { typing: false, unlocked: false, studio: 'video' }, undefined, table), null)
+})
+
+test('collision rules: the same key may repeat across workspaces, never with a global key or inside one scope', () => {
+  assert.deepEqual(validateCommands([def('a.one', 'T', 'video'), def('b.two', 'T', 'music')]), [])
+  assert.equal(validateCommands([def('a.one', 'T', 'video'), def('b.two', 'T')]).length, 1)
+  assert.equal(validateCommands([def('a.one', 'T'), def('b.two', 'T', 'music')]).length, 1)
+  assert.equal(validateCommands([def('a.one', 'T', 'music'), def('b.two', 'T', 'music')]).length, 1)
+  assert.deepEqual(validateCommands(), [], 'the real registry is sound')
+})
+
+test('studio commands: registered, global keys (so they work in any workspace), unlocked only', () => {
+  for (const m of ['video', 'music', 'combined']) {
+    const c = commandById(`studio.${m}`)!
+    assert.ok(c.shortcut && !c.local && !c.scope, m)
+    const base: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'jobs', musicStudio: true, capabilities: { assistant: true, aiModels: true } }
+    assert.equal(commandState(c, base).visible, true, 'also with no montage open')
+    assert.equal(commandState(c, { ...base, locked: true }).visible, false)
+    // flag off (QA-1.6.2): no menu row, palette entry or key for Music / Combined; Video stays
+    assert.equal(commandState(c, { ...base, musicStudio: false }).visible, m === 'video', m)
+    assert.equal(commandState(c, { ...base, musicStudio: undefined }).visible, m === 'video', m)
+  }
+  assert.ok(menuCommandIds(MENU_MODEL).includes('studio.music'))
+  assert.equal(commandForKey({ key: '2', ctrlKey: true, altKey: true, shiftKey: false, metaKey: false }, 'win32', { ...ok, studio: 'music' }), 'studio.music')
+})
+
+test('video commands are hidden in Music Studio and offered in Video and Combined', () => {
+  const c = commandById('view.focusPreview')!
+  const base: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', capabilities: { assistant: true, aiModels: true } }
+  assert.equal(commandState(c, base).visible, true, 'unset studio is video')
+  assert.equal(commandState(c, { ...base, studio: 'video' }).visible, true)
+  assert.equal(commandState(c, { ...base, studio: 'combined' }).visible, true)
+  assert.equal(commandState(c, { ...base, studio: 'music' }).visible, false)
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id)), 'no DAW command is registered before it works')
+})
+
+// ---- header: the switcher costs no room it does not have ---------------------------------------------------------------
+
+test('header: the switcher is on row 1 at 1280 and 1920, becomes one dropdown when row 1 is too tight, never a third row', () => {
+  const inp = { workspace: 'montage' as const, mode: 'advanced' as const, menus: 11, dev: true, assistant: true, nameWidth: 120, reserveRight: 140, tools: [], studioSwitch: true }
+  const wide = headerLayout({ ...inp, width: 1920 })
+  assert.equal(wide.studio, 'full')
+  assert.equal(wide.rows, 2)
+  // 1280: the switcher shrinks to one dropdown so the full menu bar and the project name stay (they were there before it)
+  const mid = headerLayout({ ...inp, width: 1280 })
+  assert.deepEqual([mid.studio, mid.menu, mid.showName, mid.rows], ['menu', 'full', true, 2])
+  // the real bar has 13 menus: the menu bar still outranks the switcher's width (the name gives way, as it always did first)
+  const real = headerLayout({ ...inp, menus: 13, width: 1280 })
+  assert.deepEqual([real.studio, real.menu, real.showName], ['menu', 'full', false])
+  // fewer menus (e.g. outside the montage): the segmented control fits at 1280
+  assert.equal(headerLayout({ ...inp, menus: 7, width: 1280 }).studio, 'full')
+  const tight = headerLayout({ ...inp, width: 760 })
+  assert.ok(tight.studio === 'menu' || tight.studio === 'full')
+  assert.equal(headerLayout({ ...inp, width: 300 }).studio, 'menu')
+  assert.equal(headerLayout({ ...inp, studioSwitch: false, width: 1280 }).studio, 'none')
+  assert.ok(HEADER_WIDTHS.studio.menu < HEADER_WIDTHS.studio.full)
+})
+
+// ---- per-workspace layout ----------------------------------------------------------------------------------------------
+
+const ui = (over: Partial<UiPrefs> = {}): UiPrefs => ({ ...DEFAULT_UI, ...over })
+
+test('layouts: leaving a studio saves its layout, entering one restores its own; a new studio keeps the current one', () => {
+  const wide = { ...DEFAULT_MODE_LAYOUT, left: 700 }
+  const a = ui({ mode: 'advanced', advanced: wide })
+  const toMusic = switchStudioLayouts(a, 'video', 'music')
+  assert.equal(toMusic.workspaceMode, 'music')
+  assert.deepEqual(toMusic.advanced, wide, 'never visited: layout unchanged')
+  assert.deepEqual(toMusic.studios?.video?.advanced, wide)
+  // change music's layout, go back to video, then to music again
+  const edited = { ...toMusic, mode: 'quick' as const, quick: { ...DEFAULT_MODE_LAYOUT, bottom: 300 } }
+  const toVideo = switchStudioLayouts(edited, 'music', 'video')
+  assert.equal(toVideo.mode, 'advanced')
+  assert.deepEqual(toVideo.advanced, wide, 'video restored exactly')
+  const again = switchStudioLayouts(toVideo, 'video', 'music')
+  assert.equal(again.mode, 'quick')
+  assert.equal(again.quick.bottom, 300)
+  // a switch to the same studio is a no-op
+  assert.equal(switchStudioLayouts(toVideo, 'video', 'video').advanced, toVideo.advanced)
+})
+
+test('layouts persist per profile through settings normalisation, and junk is dropped', () => {
+  const saved = switchStudioLayouts(ui({ mode: 'advanced', advanced: { ...DEFAULT_MODE_LAYOUT, left: 600 } }), 'video', 'music')
+  const back = normalizeStudios(JSON.parse(JSON.stringify(saved.studios)))
+  assert.equal(back?.video?.advanced.left, 600)
+  assert.equal(normalizeStudios(undefined), undefined)
+  assert.equal(normalizeStudios('x' as never), undefined)
+  const junk = normalizeStudios({ video: { mode: 'x', quick: 5, advanced: { left: 99999 } }, bogus: {} } as never)
+  assert.equal(junk?.video?.mode, 'quick')
+  assert.ok((junk?.video?.advanced.left ?? 0) <= 2000)
+  assert.ok(!('bogus' in (junk ?? {})))
+})

@@ -14,6 +14,7 @@ export type CommandCategory = 'File' | 'Edit' | 'View' | 'Playback' | 'Timeline'
 /** Closed list of context requirements, evaluated by `commandState`. */
 export type NeedKey =
   | 'unlocked' //            the app is not on the lock screen
+  | 'music-studio' //        the `musicStudio` flag is on (hidden everywhere while it is off)
   | 'project-writable' //     the open project is not locked with its own password (disabled when it is)
   | 'project-locked' //       only while the project is locked
   | 'project-protected' //    has a project password and is unlocked
@@ -26,9 +27,14 @@ export type NeedKey =
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
 
+/** Where a key is live (SH-2): everywhere, or only in one workspace's view. Bare keys (Space, S, Delete) belong to a workspace, never global. */
+export type ShortcutScope = 'global' | 'video' | 'music'
+
 export interface CommandDef {
   /** `area.verb`, unique. */
   id: string
+  /** Scope of this command's key. Unset: global. A scoped key may repeat in the other workspace's scope but never a global key. */
+  scope?: ShortcutScope
   label: string
   description: string
   category: CommandCategory
@@ -57,7 +63,11 @@ export const COMMANDS: readonly CommandDef[] = [
   // File (App.tsx projectItems)
   def('file.new', 'New project', 'File', 'App.newProject', 'Start an empty project', { shortcut: 'Mod+N', needs: ['unlocked'] }),
   def('file.open', 'Open…', 'File', 'App.openProject', 'Open a saved project', { shortcut: 'Mod+O', needs: ['unlocked'] }),
+  def('file.home', 'Home', 'File', 'App.setHub(true)', 'Show Home: new and recent projects, Library and the other tools', { needs: ['unlocked'] }),
   def('file.newBrowserWindow', 'New Browser window', 'File', 'window.api.browser.do(newWindow)', 'Open another Browser window', { needs: ['unlocked'] }),
+  def('browser.newPrivateWindow', 'New private window', 'File', 'window.api.browser.do(newPrivateWindow)', 'Open a Browser window with Private Browsing: no history, nothing kept', { needs: ['unlocked'], shortcut: 'Mod+Shift+N' }),
+  def('browser.privateToggle', 'Private Browsing', 'Tools', 'window.api.browser.do(togglePrivate)', 'Turn Private Browsing on (opens a private window) or off (closes and wipes it)', { needs: ['unlocked'] }),
+  def('browser.history', 'Browser history', 'Tools', 'App.setView(browser) + requestBrowserPanel(history)', 'Show the Browser history: search, open, delete, clear', { needs: ['unlocked'], shortcut: 'Mod+H' }),
   def('file.save', 'Save', 'File', 'App.saveProject(save)', 'Save the project', { shortcut: 'Mod+S', needs: ['unlocked', 'project-writable'] }),
   def('file.saveAs', 'Save as…', 'File', 'App.saveProject(saveAs)', 'Save the project under a new name', { shortcut: 'Mod+Shift+S', needs: ['unlocked', 'project-writable'] }),
   def('file.rename', 'Rename…', 'File', 'App.setRenameAsk', 'Rename the project', { shortcut: 'F2', needs: ['unlocked', 'project-writable'] }),
@@ -87,6 +97,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('workspace.split', 'Split/Trim', 'Tools', 'App.setView(split)', 'Go to the Split/Trim workspace', { needs: ['unlocked'] }),
   def('workspace.jobs', 'Background jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
+  // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
+  def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
+  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
+  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
@@ -110,6 +124,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
   def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable'] }),
   def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable'] }),
+  def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable'] }),
   // AI
   def('ai.openAssistant', 'Assistant', 'AI', 'App.setShowAssistant', 'Open or close the assistant', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
@@ -139,7 +154,42 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.selectAll', 'Select all', 'Timeline', 'TimelineView.editKey(Mod+A)', 'Select every item', { shortcut: 'Mod+A', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] })
+  def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  // Media player (MP-1): plays source files; separate from the montage Preview. Opening it is a global command; the keys below are live only while it is open.
+  def('player.openFile', 'Play a file…', 'Media', 'App.openPlayerFile', 'Choose a video, audio file, GIF or picture and play it in the media player (no project needed)', { needs: ['unlocked'] }),
+  def('player.playPause', 'Player: play / pause', 'Playback', 'MediaPlayer.actions.playPause', 'Start or pause the media player', { shortcut: 'Space', also: ['K'], local: true, needs: ['unlocked'] }),
+  def('player.stop', 'Player: stop', 'Playback', 'MediaPlayer.actions.stop', 'Stop the media player and go back to the start', { shortcut: 'X', local: true, needs: ['unlocked'] }),
+  def('player.next', 'Player: next item', 'Playback', 'MediaPlayer.actions.next', 'Play the next item in the player', { shortcut: 'PageDown', also: ['N'], local: true, needs: ['unlocked'] }),
+  def('player.previous', 'Player: previous item', 'Playback', 'MediaPlayer.actions.previous', 'Play the previous item in the player', { shortcut: 'PageUp', also: ['P'], local: true, needs: ['unlocked'] }),
+  def('player.seekBack', 'Player: back 5 seconds', 'Playback', 'MediaPlayer.actions.seek(-5)', 'Jump five seconds back', { shortcut: 'ArrowLeft', local: true, needs: ['unlocked'] }),
+  def('player.seekForward', 'Player: forward 5 seconds', 'Playback', 'MediaPlayer.actions.seek(5)', 'Jump five seconds forward', { shortcut: 'ArrowRight', local: true, needs: ['unlocked'] }),
+  def('player.stepBack', 'Player: previous frame', 'Playback', 'MediaPlayer.actions.step(-1)', 'Step one frame back (video)', { shortcut: ',', local: true, needs: ['unlocked'] }),
+  def('player.stepForward', 'Player: next frame', 'Playback', 'MediaPlayer.actions.step(1)', 'Step one frame forward (video)', { shortcut: '.', local: true, needs: ['unlocked'] }),
+  def('player.slower', 'Player: slower', 'Playback', 'MediaPlayer.actions.speed(-1)', 'Play slower', { shortcut: '[', local: true, needs: ['unlocked'] }),
+  def('player.faster', 'Player: faster', 'Playback', 'MediaPlayer.actions.speed(1)', 'Play faster', { shortcut: ']', local: true, needs: ['unlocked'] }),
+  def('player.mute', 'Player: mute', 'Playback', 'MediaPlayer.actions.mute', 'Mute or unmute the player', { shortcut: 'M', local: true, needs: ['unlocked'] }),
+  def('player.volumeUp', 'Player: volume up', 'Playback', 'MediaPlayer.actions.volume(+)', 'Raise the player volume', { shortcut: 'ArrowUp', local: true, needs: ['unlocked'] }),
+  def('player.volumeDown', 'Player: volume down', 'Playback', 'MediaPlayer.actions.volume(-)', 'Lower the player volume', { shortcut: 'ArrowDown', local: true, needs: ['unlocked'] }),
+  def('player.loop', 'Player: loop', 'Playback', 'MediaPlayer.actions.loop', 'Repeat the current item', { shortcut: 'L', local: true, needs: ['unlocked'] }),
+  def('player.fullscreen', 'Player: fullscreen', 'Playback', 'MediaPlayer.actions.fullscreen', 'Show the player picture full screen', { shortcut: 'F', local: true, needs: ['unlocked'] }),
+  def('player.fit', 'Player: fit / fill', 'Playback', 'MediaPlayer.actions.fit', 'Switch the picture between fit and fill', { shortcut: 'V', local: true, needs: ['unlocked'] }),
+  def('player.zoomIn', 'Player: zoom in', 'Playback', 'MediaPlayer.actions.zoom(1)', 'Zoom the picture in (drag to pan)', { shortcut: '+', also: ['='], local: true, needs: ['unlocked'] }),
+  def('player.zoomOut', 'Player: zoom out', 'Playback', 'MediaPlayer.actions.zoom(-1)', 'Zoom the picture out', { shortcut: '-', local: true, needs: ['unlocked'] }),
+  def('player.info', 'Player: media info', 'Playback', 'MediaPlayer.actions.info', 'Show or hide resolution, codec, frame rate and duration', { shortcut: 'I', local: true, needs: ['unlocked'] }),
+  def('player.detach', 'Player: open in its own window', 'Playback', 'MediaPlayer.actions.detach', 'Move the player into a separate window', { local: true, needs: ['unlocked'] }),
+  def('player.close', 'Player: close', 'Playback', 'MediaPlayer.actions.close', 'Close the media player', { shortcut: 'Escape', local: true, needs: ['unlocked'] }),
+  // Player editing actions (MP-2): the player asks the editor, which runs them through its usual operations (one undo step each).
+  def('player.markIn', 'Player: mark In', 'Playback', 'MediaPlayer.actions.markIn', 'Mark the start of a range at the current position (used by Open in Split / Trim)', { shortcut: 'Shift+I', local: true, needs: ['unlocked'] }),
+  def('player.markOut', 'Player: mark Out', 'Playback', 'MediaPlayer.actions.markOut', 'Mark the end of a range at the current position (used by Open in Split / Trim)', { shortcut: 'Shift+O', local: true, needs: ['unlocked'] }),
+  def('player.addToProject', 'Player: add to project', 'Media', 'MediaPlayer.actions.addToProject', 'Add the shown item to the open project (one undo step)', { local: true, needs: ['unlocked'] }),
+  def('player.assignToPanel', 'Player: assign to selected panel', 'Media', 'MediaPlayer.actions.assignToPanel', 'Give the shown item to the panel of the selected timeline clip: this clip, this scene or the whole panel', { local: true, needs: ['unlocked'] }),
+  def('player.openInSplit', 'Player: open in Split / Trim', 'Media', 'MediaPlayer.actions.openInSplit', 'Open the shown video or sound in Split / Trim, with the marked In/Out range if there is one', { local: true, needs: ['unlocked'] }),
+  def('player.captureFrame', 'Player: capture frame', 'Media', 'MediaPlayer.actions.captureFrame', 'Keep the shown frame as the captured picture (used for Library thumbnails)', { shortcut: 'C', local: true, needs: ['unlocked'] }),
+  def('player.setThumbnail', 'Player: set as thumbnail', 'Media', 'MediaPlayer.actions.setThumbnail', 'Use the shown frame as this Library item’s thumbnail (the file itself is not changed)', { local: true, needs: ['unlocked'] }),
+  def('player.addToLibrary', 'Player: add to Library', 'Media', 'MediaPlayer.actions.addToLibrary', 'Add the shown file to the Library (linked, not copied; the file is not changed)', { local: true, needs: ['unlocked'] }),
+  def('player.showInLibrary', 'Player: show in Library', 'Media', 'MediaPlayer.actions.showInLibrary', 'Go to the shown item in the Library', { local: true, needs: ['unlocked'] }),
+  def('player.showInProjectMedia', 'Player: show in Project Media', 'Media', 'MediaPlayer.actions.showInProjectMedia', 'Go to the shown item in the project’s media list', { local: true, needs: ['unlocked'] }),
+  def('player.properties', 'Player: media properties', 'Media', 'MediaPlayer.actions.properties', 'Show the file’s name, size, format, resolution, codecs and duration', { local: true, needs: ['unlocked'] })
 ]
 
 const BY_ID: ReadonlyMap<string, CommandDef> = new Map(COMMANDS.map((c) => [c.id, c]))
@@ -161,8 +211,12 @@ export interface CommandContext {
   projectEncrypted: boolean
   windowsOpen: boolean
   workspace: string
+  /** The window's workspace mode (Video / Music / Combined Studio, SH-2). Unset: video. */
+  studio?: 'video' | 'music' | 'combined'
   /** At least one timeline item is selected. */
   clipSelected?: boolean
+  /** The `musicStudio` feature flag. Unset: off, so every `music-studio` command is hidden. */
+  musicStudio?: boolean
   capabilities: { assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -186,6 +240,9 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
       case 'unlocked':
         if (ctx.locked) return hidden
         break
+      case 'music-studio':
+        if (!ctx.musicStudio) return hidden
+        break
       case 'project-locked':
         if (!ctx.projectLocked) return hidden
         break
@@ -199,7 +256,8 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
         if (!ctx.projectProtected && !ctx.projectEncrypted) return hidden
         break
       case 'workspace:montage':
-        if (ctx.workspace !== 'montage') return hidden
+        // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
+        if (ctx.workspace !== 'montage' || ctx.studio === 'music') return hidden
         break
       case 'project-writable':
         if (ctx.projectLocked && enabled) {
@@ -256,7 +314,7 @@ export function shortcutGroups(platform: AccPlatform, list: readonly CommandDef[
 export function validateCommands(list: readonly CommandDef[] = COMMANDS): string[] {
   const problems: string[] = []
   const ids = new Set<string>()
-  const keys = new Map<string, string>()
+  const keys = new Map<string, { id: string; scope: ShortcutScope }[]>()
   for (const c of list) {
     if (!/^[a-z][A-Za-z]*\.[a-z][A-Za-z]*$/.test(c.id)) problems.push(`bad id ${c.id}`)
     if (ids.has(c.id)) problems.push(`duplicate id ${c.id}`)
@@ -268,11 +326,14 @@ export function validateCommands(list: readonly CommandDef[] = COMMANDS): string
         problems.push(`${c.id}: unparsable accelerator ${text}`)
         continue
       }
-      if (c.local) continue
+      // Component-local keys are the component's business, unless they declare a workspace scope (then they are checked too).
+      if (c.local && !c.scope) continue
+      const scope = c.scope ?? 'global'
       const k = acceleratorId(acc)
-      const other = keys.get(k)
-      if (other) problems.push(`${c.id} and ${other} share ${text}`)
-      keys.set(k, c.id)
+      const seen = keys.get(k) ?? []
+      // Same scope collides; a global key collides with every scope; video vs music may repeat (Combined resolves by focus).
+      for (const o of seen) if (o.scope === scope || o.scope === 'global' || scope === 'global') problems.push(`${c.id} and ${o.id} share ${text}`)
+      keys.set(k, [...seen, { id: c.id, scope }])
     }
   }
   return problems

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { isAlive, ask } from './ipcLock'
 import { chooseStart, encodeOpenLine, launchProfile, pickerArgs, readPickerPrefs, sendHandoff, writePickerPrefs, type LaunchDeps, type LaunchResult } from './launcher'
 import path from 'node:path'
+import { BRAND_NAME } from '../shared/brand'
 import { MAX_SHOWN, adminChoiceHtml, parsePickerUrl, pickerHtml, signupFormHtml, userFormHtml, type PickerAction } from './pickerPage'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager } from './profileManager'
@@ -51,7 +52,7 @@ function deps(env: PickerEnv): LaunchDeps {
 }
 
 const say = (result: LaunchResult): string | null =>
-  result === 'cap' ? `Montage Maker is already running ${DEFAULT_PROCESS_CAP} profiles. Close one first, then choose this profile again.` : result === 'failed' ? 'The profile could not be started.' : null
+  result === 'cap' ? `${BRAND_NAME} is already running ${DEFAULT_PROCESS_CAP} profiles. Close one first, then choose this profile again.` : result === 'failed' ? 'The profile could not be started.' : null
 
 async function open(env: PickerEnv, e: { id: string; location?: string; guest?: boolean }, intent?: 'add-account'): Promise<void> {
   const r = await launchProfile(deps(env), { id: e.id, location: e.location, guest: e.guest }, env.projectPath, intent)
@@ -71,7 +72,7 @@ function chooseInWindow(
     const w = new BrowserWindow({
       width: 820,
       height: 480,
-      title: 'Montage Maker',
+      title: BRAND_NAME,
       autoHideMenuBar: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
     })

@@ -2,10 +2,10 @@
  * Window chrome (UI plan 2.2 and 15 items 1 and 5). Pure: no Electron import, so it is unit-tested.
  * `createAppWindow` merges `chromeOptions()` into the BrowserWindow options for every editor and pop-out window.
  */
-import { THEME } from './theme'
+import { windowColors, type ResolvedTheme } from './appearance'
 
 export type ChromePlatform = 'win32' | 'darwin' | 'linux' | (string & {})
-export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'worker'
+export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
 /** `MM_CHROME`: `native` forces the OS frame, `integrated` forces the in-window title bar. Anything else = automatic. */
 export type ChromeMode = 'native' | 'integrated' | 'auto'
 
@@ -36,10 +36,11 @@ export function overlayHeight(base: number, zoom: number): number {
   return Math.round(base * z)
 }
 
-export function chromeOptions(role: ChromeRole, platform: ChromePlatform, mode: ChromeMode = 'auto', zoom = 1): ChromeOptions {
+export function chromeOptions(role: ChromeRole, platform: ChromePlatform, mode: ChromeMode = 'auto', zoom = 1, theme: ResolvedTheme = 'dark'): ChromeOptions {
   if (!isIntegrated(platform, role, mode)) return {}
   const base = role === 'editor' ? CHROME_H : STRIP_H
-  return { titleBarStyle: 'hidden', titleBarOverlay: { color: THEME.panel, symbolColor: THEME.text, height: overlayHeight(base, zoom) } }
+  const c = windowColors(theme)
+  return { titleBarStyle: 'hidden', titleBarOverlay: { color: c.overlay, symbolColor: c.symbol, height: overlayHeight(base, zoom) } }
 }
 
 /** What the editor window tells its renderer about the window (channel `window:state`; booleans only). */

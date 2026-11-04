@@ -29,7 +29,7 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
   else if (mode === 'setup') {
     body = (
       <>
-        <p>To have several accounts, Montage Maker first sets up profiles. Nothing is moved; a safety copy of the small settings files is made first, and you are shown where it is.</p>
+        <p>To have several accounts, Montage Mirage first sets up profiles. Nothing is moved; a safety copy of the small settings files is made first, and you are shown where it is.</p>
         {note ? <p>{note}</p> : null}
         {error && <div className="lock-error">{error}</div>}
         {!note && (
@@ -42,7 +42,7 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
               setError(null)
               const r = await window.api.profile.setup()
               setBusy(false)
-              if (r.ok) setNote(`Profiles are set up. A safety copy is in ${r.backupDir}. Restart Montage Maker, choose your profile, then choose Add account again.`)
+              if (r.ok) setNote(`Profiles are set up. A safety copy is in ${r.backupDir}. Restart Montage Mirage, choose your profile, then choose Add account again.`)
               else setError(r.error)
             }}
           >

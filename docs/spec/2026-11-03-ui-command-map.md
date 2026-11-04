@@ -8,8 +8,12 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 |---|---|---|---|
 | File | New project | `file.new` | `App.newProject` (Ctrl+N) |
 | File | Open… | `file.open` | `App.openProject` (Ctrl+O) |
+| File | Home | `file.home` | `App.setHub(true)` (SH-1: the Home / Project Hub; no project is closed) |
 | File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
+| Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
+| Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |
 | File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
@@ -17,6 +21,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
+| View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
 | View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
 | View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |
@@ -31,6 +36,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
 | Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |
 | Media | Import files…, Import folder… | `media.importFiles`, `media.importFolder` | `App.importPaths(pickFiles / pickFolder)`, the same call as MediaLibrary's Add buttons (adds to this project's media) |
+| (empty states, Command Search) | Add from Library… | `media.fromLibrary` | `App.setPicker(media)`, the same picker as MediaLibrary's From Library… button; offered by the empty Timeline (UI-10) |
 | Media | Open Library | `workspace.library` | `setView` (also under View) |
 | Security | Sign out… | `security.signOut` | `guard('to sign out', setShowSignOut)`, the same path as the Profile dialog's button; main re-checks |
 | Help | Command Search… | `search.open` | `CommandSearch` palette (Ctrl/Cmd+Shift+P), static registry only; excluded from its own results |
@@ -72,3 +78,29 @@ H6 menus: Edit = Undo/Redo (labels from `undoLabel`/`redoLabel`), Duplicate, Rem
 | Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | not planned |
 | Help: Getting started, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists | not planned |
 | AI Enhance, AI Upscaling, Cloud providers | Not built | not planned |
+
+## Media player (MP-1, 1.6.2)
+
+The source-media player (`MediaPlayer.tsx`, docked or detached) plays originals and never touches the montage Preview. `player.openFile` is global (Media menu, Command Search); the other keys are component-local and live only while the player is open, registered by the player.
+
+| Command ids | Handler |
+| --- | --- |
+| `player.openFile` | `App.openPlayerFile` (pick a file, open the player; no project needed) |
+| `player.playPause`, `player.stop`, `player.next`, `player.previous`, `player.seekBack`, `player.seekForward`, `player.stepBack`, `player.stepForward` | `MediaPlayer.actions.*` |
+| `player.slower`, `player.faster`, `player.mute`, `player.volumeUp`, `player.volumeDown`, `player.loop` | `MediaPlayer.actions.*` |
+| `player.fullscreen`, `player.fit`, `player.zoomIn`, `player.zoomOut`, `player.info`, `player.detach`, `player.close` | `MediaPlayer.actions.*` |
+
+### Player editing actions (MP-2, 1.6.2)
+
+The player edits nothing itself. Each action below is a request to the editor window (`store/playerActions.ts`; from the detached window over `player:act`, validated by `shared/playerActions.ts`), which runs it through the app's existing operations: one undo step each, the original file never changed. `markIn`/`markOut` only set the range shown in the player (not saved anywhere).
+
+| Command ids | Runs |
+| --- | --- |
+| `player.markIn`, `player.markOut`, `player.properties` | player-local (range marks; file facts panel) |
+| `player.addToProject` | Library item → `App.addAssets`; other file → the scan/import handler (`importPaths`), "Add files" |
+| `player.assignToPanel` | media-scope chooser (clip / scene / whole panel) → `applyDropScope` on the selected timeline clip's panel |
+| `player.openInSplit` | `openSplitFile` + the marked range as an extract (Split / Trim workspace) |
+| `player.captureFrame` | `holdCapture` (the held frame the Library thumbnail dialog offers) |
+| `player.setThumbnail` | `window.api.setThumbnail` for a Library item |
+| `player.addToLibrary` | `window.api.library.import` (linked) |
+| `player.showInLibrary`, `player.showInProjectMedia` | switch workspace + `store/revealRequest.ts` |

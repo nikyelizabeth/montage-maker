@@ -13,6 +13,8 @@ export interface Selection {
   click: (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, id: string) => void
   selectAllMatching: () => void
   clear: () => void
+  /** Selects exactly these items. */
+  set: (ids: string[]) => void
   /** Selected ids, in list order. */
   ids: () => string[]
 }
@@ -91,6 +93,7 @@ export function useSelection(list: { id: string }[]): Selection {
     click,
     selectAllMatching: () => setState({ all: true, excluded: new Set() }),
     clear: () => setState({ all: false, ids: new Set() }),
+    set: (next) => setState({ all: false, ids: new Set(next) }),
     ids
   }
 }

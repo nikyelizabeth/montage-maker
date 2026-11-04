@@ -1,9 +1,20 @@
+import { AppearanceSettings } from './AppearanceSettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
 import type { StartupMode } from '../../../shared/windowState'
+import { DEFAULT_STARTUP, STARTUP_WORKSPACES, type StartupPref, type StartupWorkspace } from '../../../shared/startup'
+
+const WORKSPACE_NAMES: Record<StartupWorkspace, string> = {
+  montage: 'Montage',
+  library: 'Library',
+  convert: 'Convert',
+  split: 'Split / Trim',
+  jobs: 'Jobs',
+  browser: 'Browser'
+}
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 interface Props {
@@ -24,6 +35,36 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
         <h2 id="prefs-title">Preferences</h2>
+        <AppearanceSettings ui={ui} onChange={onChange} />
+        <label className="field">
+          <span>When the app opens</span>
+          <select
+            value={ui.launch?.mode ?? DEFAULT_STARTUP.mode}
+            title="Home shows new and recent projects and the tools. Restore carries on with the project you last had open (Home when there is none)."
+            data-pref="launch-mode"
+            onChange={(e) => onChange({ ...ui, launch: { workspace: ui.launch?.workspace ?? DEFAULT_STARTUP.workspace, mode: e.target.value as StartupPref['mode'] } })}
+          >
+            <option value="restore">Restore my last session</option>
+            <option value="home">Open Home</option>
+            <option value="workspace">Open a preferred workspace</option>
+          </select>
+        </label>
+        {ui.launch?.mode === 'workspace' && (
+          <label className="field">
+            <span>Preferred workspace</span>
+            <select
+              value={ui.launch.workspace}
+              data-pref="launch-workspace"
+              onChange={(e) => onChange({ ...ui, launch: { mode: 'workspace', workspace: e.target.value as StartupWorkspace } })}
+            >
+              {STARTUP_WORKSPACES.map((w) => (
+                <option key={w} value={w}>
+                  {WORKSPACE_NAMES[w]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           <span>Open the Montage workspace in</span>
           <select value={ui.startMode} title="Whether the Montage workspace starts in Quick or Advanced Mode when the app opens. Projects aren’t affected." onChange={(e) => onChange({ ...ui, startMode: e.target.value as UiPrefs['startMode'] })}>
@@ -72,7 +113,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         </p>
         <h3>Window and workspace</h3>
         <label className="field">
-          <span>When Montage Maker starts</span>
+          <span>When Montage Mirage starts</span>
           <select
             data-testid="startup-pref"
             value={ui.window?.startup ?? 'last'}
@@ -192,7 +233,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
               return (
                 <tr key={k}>
                   <td>{KIND_LABEL[k]}</td>
-                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Maker is not in front" /></td>
+                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
                   <td><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} title="A short beep" /></td>
                   <td><input type="checkbox" checked={d.openFolder} onChange={(e) => set({ openFolder: e.target.checked })} title="Shows the first finished file in its folder" /></td>
                   <td><input type="checkbox" checked={d.openLibrary} onChange={(e) => set({ openLibrary: e.target.checked })} title="Switches to the Library when the job added files to it" /></td>

@@ -59,6 +59,13 @@ The encryption covers what is stored inside the Library and the protected files 
 8. **The app's own files** (settings, session, job list, file-details cache) are plain unless the app lock's encryption is turned on.
 9. **Your display name** (`profile.json`, with the "Open automatically" choice) is always plain: the home page and unlock screen show it before unlocking. It holds no secret, is never logged or put into exports, and a wipe removes it. Choose a name you don't mind being readable on this computer.
 
+## Browser history and Private Browsing (1.6.2)
+
+- **Browser history is stored with the profile's Browser data. When app encryption is off it is plaintext on disk** (addresses, titles, visit times); anyone who can read your Windows account's files can read it. With encryption on it is encrypted with the rest of the profile. The "Keep browsing history" setting (and the History view text) says so; turn it off to keep none.
+- Private Browsing windows keep no history, and cannot delete or clear the normal profile's history (refused in main). A download or extraction started from a private window is listed as "Private download" with no page address or title, and no provenance (page address/title) is saved with the job or the saved file; the real page title is held in memory only for naming.
+- The media player window is closed at lock, answers every waiting edit request at once, and refuses its queue and file probe while locked; the probe only accepts files that are in the current queue (no arbitrary or network paths).
+- Switching Studio never moves the Browser between windows, so open pages keep their state.
+
 ## Saved Browser passwords (optional)
 - Kept in `browser-passwords.bin` in the data folder, separate from settings, projects, the Library and backups. The file is sealed with your Windows account (DPAPI); while an app lock exists it is also encrypted with a key derived from the app lock's key, so it is unreadable while the app is locked and useless on another PC or Windows account. Nothing is saved without asking; filling needs your click and happens only on the exact website the password was saved for, never in embedded frames.
 - Revealing or copying a password asks for your PIN/password (without an app lock there is nothing to ask for, so it takes one click). Clearing cookies or history never deletes passwords; Delete all does.

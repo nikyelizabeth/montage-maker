@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
+import { BRAND_NAME } from '../../../shared/brand'
 import type { EditorMode, Project } from '../../../shared/types'
 import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
 import { commandById, commandState, type CommandContext } from '../../../shared/commands'
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
+import { navFor, type NavFlags } from '../../../shared/navModel'
+import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
@@ -12,9 +15,19 @@ import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
-export type View = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+
+const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
+const STUDIO_TITLE: Record<WorkspaceMode, string> = {
+  video: 'Video Studio: build montages (Ctrl+Alt+1)',
+  music: 'Music Studio (Ctrl+Alt+2)',
+  combined: 'Combined Studio: video and music together (Ctrl+Alt+3)'
+}
+/** The destinations of the nav registry that are real views of this app. */
+const VIEW_IDS: readonly string[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
 
 const VIEW_LABELS: Record<View, { label: string; title: string }> = {
+  home: { label: 'Home', title: 'New and recent projects, and the tools that need no project' },
   montage: { label: 'Montage', title: 'Build a montage' },
   library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
   convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
@@ -56,6 +69,9 @@ interface Props {
   commandCtx: CommandContext
   /** Per-profile toolbar preference (tools the user hid). */
   toolbar?: ToolbarPrefs
+  /** The window's workspace (Video / Music / Combined Studio) and whether the DAW flag is on (SH-2). */
+  studio: WorkspaceMode
+  flags: NavFlags
   onExport: () => void
   /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
   onEstimate: () => void
@@ -180,7 +196,8 @@ export function Header(p: Props): React.JSX.Element {
   const [width, setWidth] = useState(1280)
   const [nameWidth, setNameWidth] = useState(0)
   const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
-  const montage = p.view === 'montage'
+  // Export, Quick/Advanced and the estimate belong to the montage: not offered while the window shows Music Studio's notice.
+  const montage = p.view === 'montage' && p.studio !== 'music'
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -203,6 +220,14 @@ export function Header(p: Props): React.JSX.Element {
   }, [p.canRename])
 
   const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
+  const statusTip =
+    p.status === 'saving'
+      ? 'Saving the project…'
+      : p.status === 'unsaved'
+        ? p.filePath
+          ? 'Changes not saved to the file yet. Press Ctrl+S to save. A recovery copy is kept meanwhile.'
+          : 'Not saved to a file yet. Press Ctrl+S to choose where. A recovery copy is kept meanwhile.'
+        : 'All changes are saved to the project file.'
   // The name's width changes with the text, measured when the text changes (not on every render).
   useLayoutEffect(() => {
     const w = nameBox.current?.offsetWidth
@@ -223,13 +248,14 @@ export function Header(p: Props): React.JSX.Element {
   }
   const layout = headerLayout({
     width,
-    workspace: p.view,
+    workspace: p.view === 'montage' && !montage ? 'library' : p.view,
     mode: p.mode,
     menus: menus.length,
     dev: chrome?.channel === 'dev',
     assistant: !!p.assistantShown,
     nameWidth,
     reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
+    studioSwitch: true,
     tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
   })
   const toolRow = (row: 2 | 3): React.JSX.Element | null => {
@@ -279,6 +305,54 @@ export function Header(p: Props): React.JSX.Element {
     const t = tools.find((x) => x.def.id === id)
     if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
   }
+  // Navigation follows the workspace: the destinations that are always there plus this studio's (SH-2).
+  // The view being shown always stays in the bar (the notice of a studio that has no content yet is shown in it).
+  const nav = navFor({ studio: p.studio, flags: p.flags, pinned: [p.view] })
+  const navViews = nav.tabs.filter((id): id is View => VIEW_IDS.includes(id))
+  const otherViews = nav.overflow.filter((id): id is View => VIEW_IDS.includes(id))
+  const viewItems = (ids: View[]): MenuItem[] =>
+    ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
+  // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
+  const modes = availableModes(p.flags)
+  const studioSwitch = (): React.JSX.Element =>
+    layout.studio === 'menu' ? (
+      <Menu
+        label={<>{STUDIO_SHORT[p.studio]} ▾</>}
+        ariaLabel="Studio"
+        title="Switch between Video, Music and Combined Studio"
+        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
+      />
+    ) : (
+      <div
+        className="mode-switch studio-switch"
+        role="radiogroup"
+        aria-label="Studio"
+        onKeyDown={(e) => {
+          if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+          e.preventDefault()
+          const i = modes.indexOf(p.studio)
+          const next = modes[(i + (e.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length]
+          void runCommand(`studio.${next}`)
+          const group = e.currentTarget
+          requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-studio="${next}"]`)?.focus())
+        }}
+      >
+        {modes.map((m) => (
+          <button
+            key={m}
+            role="radio"
+            data-studio={m}
+            tabIndex={p.studio === m ? 0 : -1}
+            aria-checked={p.studio === m}
+            className={p.studio === m ? 'active' : ''}
+            title={m !== 'video' && !p.flags.musicStudio ? `${MODE_LABEL[m]} arrives in 1.6.5` : STUDIO_TITLE[m]}
+            onClick={() => void runCommand(`studio.${m}`)}
+          >
+            {STUDIO_SHORT[m]}
+          </button>
+        ))}
+      </div>
+    )
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
   const estimate = montage ? (
@@ -302,7 +376,7 @@ export function Header(p: Props): React.JSX.Element {
       <div className="header-row1">
         <div className="brand">
           <Icon name="logo" />
-          Montage Maker
+          {BRAND_NAME}
           {chrome?.channel === 'dev' && (
             <span className="dev-badge" title="Development build">
               DEV
@@ -311,6 +385,7 @@ export function Header(p: Props): React.JSX.Element {
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
+        {layout.studio !== 'none' && studioSwitch()}
         {showName && (
           <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
             {editing ? (
@@ -326,7 +401,9 @@ export function Header(p: Props): React.JSX.Element {
                 {p.projectName}
               </button>
             )}
-            <span className="status-text">{statusText}</span>
+            <span className="status-text" title={statusTip} role="status">
+              {statusText}
+            </span>
           </div>
         )}
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
@@ -345,17 +422,11 @@ export function Header(p: Props): React.JSX.Element {
             label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
             ariaLabel="Workspace"
             title="Switch workspace"
-            items={(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => ({
-              label: VIEW_LABELS[v].label,
-              checked: p.view === v,
-              radio: true,
-              title: VIEW_LABELS[v].title,
-              onSelect: () => p.onView(v)
-            }))}
+            items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
           />
         ) : (
         <nav className={`view-tabs${layout.tabs === 'compact' ? ' compact' : ''}`} aria-label="Workspace">
-          {(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => (
+          {navViews.map((v) => (
             <button
               key={v}
               className={p.view === v ? 'active' : ''}
@@ -441,7 +512,6 @@ export function Header(p: Props): React.JSX.Element {
         )}
         {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
-      {layout.toolsRow === 3 && layout.tools.length > 0 && <div className="header-row3">{toolRow(3)}</div>}
     </header>
   )
 }

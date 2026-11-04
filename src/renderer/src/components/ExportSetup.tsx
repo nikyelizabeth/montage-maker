@@ -10,6 +10,7 @@ import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
 import { CustomResolutionFields } from './ResolutionPicker'
+import { BatchFields } from './SettingsPanel'
 import { checkOutput, RESOLUTION_PRESETS } from '../../../shared/outputLimits'
 import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
@@ -59,6 +60,8 @@ interface Props {
   protectedProject: boolean
   after: AfterExport
   onAfter: (v: AfterExport) => void
+  /** Opens Relink for missing files (closes this window first). */
+  onRelink?: (paths: string[]) => void
 }
 
 type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
@@ -223,7 +226,17 @@ export function ExportSetup(props: Props): React.JSX.Element {
       <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
         <h2 id="export-title">Export video</h2>
 
-        <ExportChecks project={project} onRender={onRender} />
+        <ExportChecks
+          project={project}
+          onRender={onRender}
+          onRelink={
+            props.onRelink &&
+            ((paths) => {
+              props.onRelink!(paths)
+              props.onClose()
+            })
+          }
+        />
 
         <section>
           <div className="row export-presets">
@@ -415,6 +428,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
           )}
           <h3>Sound</h3>
           <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
+          <h3>Several videos</h3>
+          <BatchFields settings={s} onChange={onRender} />
         </section>
 
         <section>

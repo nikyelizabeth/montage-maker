@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Tour, TourStep } from '../../../shared/tours'
+import { ensureSectionShown } from '../inspectorBus'
 import { placeCard, type Box } from '../../../shared/placement'
 
 interface Props {
@@ -55,6 +56,10 @@ export function TourOverlay({ tour, onClose }: Props): React.JSX.Element {
   /** Opens a step's section if it is collapsed (remembered so it can be closed again). */
   const reveal = async (s: TourStep): Promise<void> => {
     if (!s.reveal) return
+    // Quick Mode shows one step at a time: switch to the step that holds the section.
+    window.dispatchEvent(new CustomEvent('mm:quick-reveal', { detail: s.reveal }))
+    await nextFrame()
+    await ensureSectionShown(s.reveal)
     const sec = document.querySelector<HTMLElement>(`[data-section="${s.reveal}"].closed`)
     const toggle = sec?.querySelector<HTMLButtonElement>('.section-toggle')
     if (!toggle) return

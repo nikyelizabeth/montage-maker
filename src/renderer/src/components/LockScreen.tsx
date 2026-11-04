@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult } from '../../../shared/types'
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
 import { ProfileAvatar } from './HomePage'
+import { BRAND_NAME } from '../../../shared/brand'
 
 interface Props {
   state: SecurityState
@@ -63,7 +64,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   return (
     <div className="lock-screen">
       <div className="lock-box" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="brand small-brand">Montage Maker</div>
+        <div className="brand small-brand">{BRAND_NAME}</div>
         <ProfileAvatar name={name} size="large" />
         <div className="lock-name">{name}</div>
         {state.passwordRequired && !state.lockedOut && (
@@ -87,7 +88,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           />
         ) : !method ? (
           <p className="muted forgot-empty">
-            No recovery options were set up. Montage Maker can't be unlocked without the PIN or password.
+            No recovery options were set up. {BRAND_NAME} can't be unlocked without the PIN or password.
           </p>
         ) : method === 'pin' || method === 'password' ? (
           <PrimaryUnlock state={state} />

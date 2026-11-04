@@ -14,6 +14,7 @@ let imports = new Map<number, ImportProgress>()
 const subs = new Set<() => void>()
 const emit = (): void => subs.forEach((fn) => fn())
 let generation = 0
+let unavailable = false
 let inflight: Promise<void> | null = null
 let again = false
 
@@ -28,13 +29,27 @@ export async function refreshLibrary(): Promise<void> {
     do {
       again = false
       const gen = generation
-      const next = await window.api.library.snapshot().catch(() => null)
+      // A rejected read is a real error (keep "Loading", retry on the next change); only an answered null means decoy/locked.
+      let failed = false
+      const next = await window.api.library.snapshot().catch(() => {
+        failed = true
+        return null
+      })
+      if (failed) break
       // Read again after a forget (a lock): a locked app refuses, so nothing stale is kept.
       if (next && gen !== generation) {
         again = true
         continue
       }
-      if (!next) break
+      if (!next) {
+        // Main answered nothing (a decoy session): the Library is simply empty, not still loading.
+        if (!snap && !unavailable) {
+          unavailable = true
+          emit()
+        }
+        break
+      }
+      unavailable = false
       snap = next
       // Encrypted items are stored in projects under a neutral name, so their real one comes from here.
       const nextTitles = new Map(
@@ -68,6 +83,7 @@ export function forgetLibrary(): void {
   forgetters.forEach((f) => f())
   generation++
   snap = null
+  unavailable = false
   if (titles.size) titlesVersion++
   titles = new Map()
   imports = new Map()
@@ -102,6 +118,12 @@ const subscribe = (fn: () => void): (() => void) => {
 export function useLibrary(): LibrarySnapshot | null {
   useEffect(wire, [])
   return useSyncExternalStore(subscribe, () => snap)
+}
+
+/** True once a read came back empty (decoy session): the Library view shows its empty state instead of "Loading". */
+export function useLibraryUnavailable(): boolean {
+  useEffect(wire, [])
+  return useSyncExternalStore(subscribe, () => unavailable)
 }
 
 /** Re-renders when any Library title changes (project lists show them unless overridden). */

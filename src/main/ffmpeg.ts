@@ -150,6 +150,8 @@ export interface ProbeInfo {
   alpha: boolean
   /** Recording date from the container's tags, when present (ISO text). */
   created?: string | null
+  /** Average frame rate of the video stream, when stated (player info, MP-1). */
+  fps?: number | null
   /** The video's colour description (null: no video stream). */
   color: ColorInfo | null
 }
@@ -162,6 +164,14 @@ export async function probeMedia(file: string, signal?: AbortSignal): Promise<Pr
   } finally {
     local.release()
   }
+}
+
+/** "30000/1001" → 29.97; "0/0" or junk → null. */
+function rateOf(v: unknown): number | null {
+  const m = /^(\d+)\/(\d+)$/.exec(String(v ?? ''))
+  if (!m || !Number(m[2])) return null
+  const r = Number(m[1]) / Number(m[2])
+  return r > 0 && r < 1000 ? Math.round(r * 100) / 100 : null
 }
 
 async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
@@ -215,6 +225,7 @@ async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo
     channels: Number(audio?.channels) || null,
     audioBits: audio ? audioBits(audio) : null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
+    fps: rateOf(video?.avg_frame_rate) ?? rateOf(video?.r_frame_rate),
     rotation,
     created: (data.format?.tags?.creation_time as string | undefined) ?? (video?.tags as { creation_time?: string } | undefined)?.creation_time ?? null,
     alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')

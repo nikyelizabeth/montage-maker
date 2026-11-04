@@ -11,7 +11,7 @@
  */
 import type { EditorMode } from './types'
 
-export type HeaderWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type HeaderWorkspace = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 export type RightItem = 'undo' | 'mode' | 'estimate' | 'export' | 'assistant'
 
 /** Static widths in CSS px at zoom 1 (labels as drawn by Header.tsx). */
@@ -24,6 +24,8 @@ export const HEADER_WIDTHS = {
   compactMenu: 64,
   nameMin: 90,
   lock: 76,
+  /** Workspace switcher (Video | Music | Combined), full segmented control or one dropdown button. */
+  studio: { full: 214, menu: 104 } as Record<'full' | 'menu', number>,
   tabs: 504,
   tabsWidth: { full: 504, compact: 408, menu: 120 } as Record<'full' | 'compact' | 'menu', number>,
   divider: 17,
@@ -63,11 +65,15 @@ export interface HeaderLayoutInput {
   reserveRight: number
   /** Contextual tool buttons in toolbar order with their measured widths (H8 fills this; empty until then). */
   tools: readonly ToolWidth[]
+  /** The Video | Music | Combined switcher is drawn on row 1 (SH-2). Unset: not drawn. */
+  studioSwitch?: boolean
 }
 
 export interface HeaderLayout {
   rows: 2 | 3
   menu: 'full' | 'compact'
+  /** The workspace switcher: the segmented control, one dropdown, or absent. */
+  studio: 'full' | 'menu' | 'none'
   /** Workspace tabs: normal, tight padding, or one "Workspace" dropdown. */
   tabs: 'full' | 'compact' | 'menu'
   showName: boolean
@@ -105,13 +111,39 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   const brand = W.brand + (inp.dev ? W.devBadge : 0)
   const name = Math.max(W.nameMin, inp.nameWidth)
   const fullMenus = inp.menus * W.menuButton
+  let studio: 'full' | 'menu' | 'none' = inp.studioSwitch ? 'full' : 'none'
+  const switcher = (): number => (studio === 'none' ? 0 : W.studio[studio] + W.gap)
   const row1 = (menus: number, withName: boolean): number =>
-    brand + W.gap + menus + W.gap + W.lock + (withName ? W.gap + name : 0) + inp.reserveRight
+    brand + W.gap + menus + W.gap + switcher() + W.lock + (withName ? W.gap + name : 0) + inp.reserveRight
   let menu: 'full' | 'compact' = 'full'
   let showName = true
-  if (row1(fullMenus, true) > inner) showName = false
-  if (row1(fullMenus, false) > inner) menu = 'compact'
-  if (menu === 'compact' && row1(W.compactMenu, true) <= inner) showName = true
+  const fit1 = (): void => {
+    menu = 'full'
+    showName = true
+    if (row1(fullMenus, true) > inner) showName = false
+    if (row1(fullMenus, false) > inner) menu = 'compact'
+    if (menu === 'compact' && row1(W.compactMenu, true) <= inner) showName = true
+  }
+  fit1()
+  // Give-way order on row 1 (the full menu bar was there before the switcher, so it outranks the switcher's width):
+  // 1 whole switcher + menu bar + name, 2 dropdown + menu bar + name, 3 whole switcher + menu bar, 4 dropdown + menu bar,
+  // and only then the existing rules (name hidden, compact menu) with the dropdown.
+  if (studio === 'full') {
+    const tries: ['full' | 'menu', boolean][] = [['full', true], ['menu', true], ['full', false], ['menu', false]]
+    let found = false
+    for (const [s, needName] of tries) {
+      studio = s
+      fit1()
+      if (menu === 'full' && (showName || !needName)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      studio = 'menu'
+      fit1()
+    }
+  }
 
   // ---- row 2
   const exists = rightItems(inp.workspace, inp.assistant)
@@ -140,8 +172,13 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
       rightOverflow.push('assistant')
     }
   })
+  // The tools need the More button when they cannot all sit beside the tabs; reserve its room before row 2 counts as fitting.
+  const toolsMin = sum(inp.tools.map((t) => (t.compact ?? t.width) + W.gap))
+  const moreNeeded = (): boolean => rightOverflow.length === 0 && inp.tools.length > 0 && toolsMin > inner - fixed() - W.divider
   for (const step of steps) {
-    if (fixed() <= inner) break
+    // Tools that would not all fit as icons also make the estimate (first to go, one click away in More) give way before any tool does.
+    const toolsWait = moreNeeded() && right.includes('estimate')
+    if (!toolsWait && fixed() + (moreNeeded() ? W.more + W.gap : 0) <= inner) break
     step()
   }
 
@@ -149,31 +186,29 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   const room2 = inner - fixed() - W.divider
   // Labels first; when they do not fit beside the tabs but icons alone do, drop the labels before using a third row.
   const labelled = sum(inp.tools.map((t) => t.width + W.gap))
-  const iconOnly = inp.tools.every((t) => t.compact !== undefined) && sum(inp.tools.map((t) => (t.compact ?? t.width) + W.gap)) <= room2
+  // Icons alone are used as soon as the labels do not fit (what still does not fit then goes into More).
+  const iconOnly = inp.tools.every((t) => t.compact !== undefined)
   const toolLabels = !(inp.tools.length > 0 && labelled > room2 && iconOnly)
   const toolW = (t: ToolWidth): number => (toolLabels ? t.width : t.compact ?? t.width) + W.gap
   const total = sum(inp.tools.map(toolW))
-  let rows: 2 | 3 = 2
-  let toolsRow: 2 | 3 = 2
+  // UI-2: never a third row (header <= 56 px). Tools that do not fit beside the tabs go into the More menu from the right
+  // (the toolbar model lists them in priority order, so the last ones leave first).
+  const rows: 2 | 3 = 2
+  const toolsRow: 2 | 3 = 2
   let tools = inp.tools.map((t) => t.id)
   const toolsOverflow: string[] = []
   if (inp.tools.length && total > room2) {
-    rows = 3
-    toolsRow = 3
-    if (total <= inner) tools = inp.tools.map((t) => t.id)
-    else {
-      // Leave room for the More button, then keep tools in order while they fit.
-      const budget = inner - W.more
-      let used = 0
-      const keep: string[] = []
-      for (const t of inp.tools) {
-        if (toolsOverflow.length === 0 && used + toolW(t) <= budget) {
-          used += toolW(t)
-          keep.push(t.id)
-        } else toolsOverflow.push(t.id)
-      }
-      tools = keep
+    // Leave room for the More button (unless it is already shown for the right cluster), then keep tools in order while they fit.
+    const budget = room2 - (rightOverflow.length ? 0 : W.more + W.gap)
+    let used = 0
+    const keep: string[] = []
+    for (const t of inp.tools) {
+      if (toolsOverflow.length === 0 && used + toolW(t) <= budget) {
+        used += toolW(t)
+        keep.push(t.id)
+      } else toolsOverflow.push(t.id)
     }
+    tools = keep
   }
-  return { rows, menu, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
+  return { rows, menu, studio, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }

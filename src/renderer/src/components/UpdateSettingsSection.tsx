@@ -64,7 +64,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
       {toggle('auto', 'Automatically check for updates', 'Checks the public release page shortly after start-up and then at the interval below. Never blocks editing.')}
       <label className="field">
         <span>Check interval</span>
-        <select value={s.intervalMin} disabled={!s.auto} title="How often to check while Montage Maker is running" onChange={(e) => set({ intervalMin: Number(e.target.value) })}>
+        <select value={s.intervalMin} disabled={!s.auto} title="How often to check while Montage Mirage is running" onChange={(e) => set({ intervalMin: Number(e.target.value) })}>
           {INTERVAL_CHOICES.map((m) => (
             <option key={m} value={m}>
               {intervalLabel(m)}
@@ -91,7 +91,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
         <input
           type="checkbox"
           checked={s.installOnClose}
-          title="A downloaded update installs when you close Montage Maker normally. Never while jobs run."
+          title="A downloaded update installs when you close Montage Mirage normally. Never while jobs run."
           onChange={(e) => void window.api.updates.setInstallOnQuit(e.target.checked).then(setV)}
         />
       </label>

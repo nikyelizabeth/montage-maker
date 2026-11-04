@@ -15,18 +15,21 @@ import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
 import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
+import { cleanAppearance } from '../shared/appearance'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
+import { parseStartupPref } from '../shared/startup'
+import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
+import { normalizeInspector } from '../shared/inspector'
+import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import {
   DEFAULT_LIBRARY_PREFS,
-  DEFAULT_MODE_LAYOUT,
   DEFAULT_RENDER_SETTINGS,
   DEFAULT_UI,
   MONITOR_MIN_DB,
   type AppSettings,
   type LibraryPrefs,
-  type ModeLayout,
   type UiPrefs
 } from '../shared/types'
 
@@ -39,22 +42,6 @@ export function defaultSettings(): AppSettings {
     convertPresets: [],
     convert: { ...DEFAULT_CONVERT },
     performance: { ...DEFAULT_PERFORMANCE }
-  }
-}
-
-const size = (v: unknown, fallback: number): number =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(2000, Math.max(120, Math.round(v))) : fallback
-
-function normalizeLayout(saved: Partial<ModeLayout> | undefined): ModeLayout {
-  const d = DEFAULT_MODE_LAYOUT
-  const sections: Record<string, boolean> = {}
-  for (const [k, v] of Object.entries(saved?.sections ?? {})) if (typeof v === 'boolean') sections[k] = v
-  return {
-    sections,
-    left: size(saved?.left, d.left),
-    right: size(saved?.right, d.right),
-    bottom: size(saved?.bottom, d.bottom),
-    hidden: { ...d.hidden, ...(saved?.hidden ?? {}) }
   }
 }
 
@@ -74,11 +61,16 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.media ? { media: normalizeMediaOrder(saved.media) } : {}),
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
+    ...(saved?.appearance && typeof saved.appearance === 'object' ? { appearance: cleanAppearance(saved.appearance) } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
+    ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
     ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
+    ...(parseStartupPref(saved?.launch) ? { launch: parseStartupPref(saved?.launch) } : {}),
+    ...(parseWorkspaceMode(saved?.workspaceMode) !== DEFAULT_WORKSPACE_MODE ? { workspaceMode: parseWorkspaceMode(saved?.workspaceMode) } : {}),
+    ...(normalizeStudios(saved?.studios) ? { studios: normalizeStudios(saved?.studios) } : {}),
     ...(saved?.window && typeof saved.window === 'object'
       ? {
           window: {

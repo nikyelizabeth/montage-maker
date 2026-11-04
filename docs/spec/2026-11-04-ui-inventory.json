@@ -1,0 +1,4754 @@
+{
+ "generated": "2026-11-04",
+ "purpose": "Preservation list for UI-7b: every control a user can reach in Properties/Inspector (and the Media card list moved by UI-1), in the 1.6.1 UI. After UI-7b every entry must still be reachable (test by label/source symbol), with the same store field and scope.",
+ "method": "sourceScan = static scan of the component files (heuristic: one entry per JSX input/select/textarea/button/Num element; storeFields = first key of the patch object passed to the change handler, empty when the handler is a named function; verify these by reading the source when moving the control). domSeen = controls found live in Properties with all sections expanded, no selection, 60-item project (conditional controls — those that need a selected clip/overlay/text/panel — appear only in sourceScan).",
+ "sections": [
+  {
+   "id": "clips",
+   "title": "Clips",
+   "scope": "selection: clips, panel, scene or whole montage",
+   "notes": "ClipInspector; shows selection scope picker"
+  },
+  {
+   "id": "layers",
+   "title": "Overlays",
+   "scope": "project overlays"
+  },
+  {
+   "id": "text",
+   "title": "Titles & text",
+   "scope": "project/scene texts, scripts, inserted scenes"
+  },
+  {
+   "id": "layout",
+   "title": "Layout and panels",
+   "scope": "project layout; selected panel block (name, opacity, border, corner, shadow, background, hide, delete, media, lengths, randomize, mirror, framing, offset)"
+  },
+  {
+   "id": "effects",
+   "title": "Effects",
+   "scope": "project / scene / panel / clip with inheritance badges (background, filters, transitions, overlays-in-panels)"
+  },
+  {
+   "id": "sound",
+   "title": "Sound",
+   "scope": "project mix + panel sound"
+  },
+  {
+   "id": "lengths",
+   "title": "Item length",
+   "scope": "project render settings (photoDuration, gifUseNatural, gifMinDuration, gifDuration, videoUseNatural, videoDuration)"
+  },
+  {
+   "id": "output",
+   "title": "Export settings",
+   "scope": "project render settings (resolution, fps, quality)"
+  },
+  {
+   "id": "batch",
+   "title": "Several videos",
+   "scope": "project render settings (batchCount, shuffleEachRender)"
+  },
+  {
+   "id": "music",
+   "title": "Music (Quick only / Montage music card)",
+   "scope": "project audio + lengthMode, loopAudio, audioFadeOut"
+  }
+ ],
+ "counts": {
+  "sourceScan": 392,
+  "domSeen": 86
+ },
+ "sourceScan": [
+  {
+   "id": "ClipInspector:126",
+   "name": "Which clips the settings below change: the selected clips, their panel in this scene, thei",
+   "element": "select",
+   "inputType": "select",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:126"
+  },
+  {
+   "id": "ClipInspector:156",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:156"
+  },
+  {
+   "id": "ClipInspector:180",
+   "name": "Mirror these clips left to right and/or upside down, in the preview and export",
+   "element": "select",
+   "inputType": "select",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:180"
+  },
+  {
+   "id": "ClipInspector:236",
+   "name": "Reshuffle effects",
+   "element": "button",
+   "inputType": "button",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:236"
+  },
+  {
+   "id": "ClipInspector:248",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:248"
+  },
+  {
+   "id": "ClipInspector:265",
+   "name": "Showing over this clip (top first):",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:265"
+  },
+  {
+   "id": "ClipInspector:297",
+   "name": "The video's own sound, −40 to +12 dB, before its panel's level. Double-click for 0 dB.",
+   "element": "input",
+   "inputType": "range",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:297"
+  },
+  {
+   "id": "ClipInspector:337",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:337"
+  },
+  {
+   "id": "ClipInspector:358",
+   "name": "Reset crop",
+   "element": "button",
+   "inputType": "button",
+   "section": "clips",
+   "scope": "selected clips / panel / scene / project (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ClipInspector.tsx:358"
+  },
+  {
+   "id": "LayersPanel:78",
+   "name": "Add a shape",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:78"
+  },
+  {
+   "id": "LayersPanel:81",
+   "name": "Add a shape",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:81"
+  },
+  {
+   "id": "LayersPanel:96",
+   "name": "Add an animated preset",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "kind"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:96"
+  },
+  {
+   "id": "LayersPanel:146",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:146"
+  },
+  {
+   "id": "LayersPanel:158",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:158"
+  },
+  {
+   "id": "LayersPanel:256",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:256"
+  },
+  {
+   "id": "LayersPanel:277",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:277"
+  },
+  {
+   "id": "LayersPanel:301",
+   "name": "Shows on",
+   "element": "input",
+   "inputType": "text",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "name",
+    "target"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:301"
+  },
+  {
+   "id": "LayersPanel:305",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "target"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:305"
+  },
+  {
+   "id": "LayersPanel:356",
+   "name": "Start at playhead",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:356"
+  },
+  {
+   "id": "LayersPanel:367",
+   "name": "To the end",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:367"
+  },
+  {
+   "id": "LayersPanel:390",
+   "name": "Position",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "end"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:390"
+  },
+  {
+   "id": "LayersPanel:406",
+   "name": "Choose a placement…",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:406"
+  },
+  {
+   "id": "LayersPanel:441",
+   "name": "Keep proportions",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:441"
+  },
+  {
+   "id": "LayersPanel:444",
+   "name": "Unstretch",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:444"
+  },
+  {
+   "id": "LayersPanel:460",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "blend",
+    "shape",
+    "preset"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:460"
+  },
+  {
+   "id": "LayersPanel:480",
+   "name": "Order and copies",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [
+    "sound"
+   ],
+   "source": "src/renderer/src/components/LayersPanel.tsx:480"
+  },
+  {
+   "id": "LayersPanel:494",
+   "name": "Forward",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:494"
+  },
+  {
+   "id": "LayersPanel:497",
+   "name": "A copy whose look (picture, size, position, fades…) follows this one",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:497"
+  },
+  {
+   "id": "LayersPanel:500",
+   "name": "A copy whose look (picture, size, position, fades…) follows this one",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:500"
+  },
+  {
+   "id": "LayersPanel:503",
+   "name": "A copy whose look (picture, size, position, fades…) follows this one",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:503"
+  },
+  {
+   "id": "LayersPanel:508",
+   "name": "A copy whose look (picture, size, position, fades…) follows this one",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:508"
+  },
+  {
+   "id": "LayersPanel:511",
+   "name": "A copy that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:511"
+  },
+  {
+   "id": "LayersPanel:515",
+   "name": "A linked copy in every other panel of this scene",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:515"
+  },
+  {
+   "id": "LayersPanel:531",
+   "name": "Changes to this layer no longer reach its copies",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:531"
+  },
+  {
+   "id": "LayersPanel:535",
+   "name": "Delete",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:535"
+  },
+  {
+   "id": "LayersPanel:552",
+   "name": "Choose a preset…",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:552"
+  },
+  {
+   "id": "LayersPanel:571",
+   "name": "Preset name",
+   "element": "input",
+   "inputType": "text",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:571"
+  },
+  {
+   "id": "LayersPanel:572",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:572"
+  },
+  {
+   "id": "LayersPanel:601",
+   "name": "Delete a preset",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:601"
+  },
+  {
+   "id": "LayersPanel:631",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:631"
+  },
+  {
+   "id": "LayersPanel:648",
+   "name": "Intensity",
+   "element": "input",
+   "inputType": "color",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:648"
+  },
+  {
+   "id": "LayersPanel:653",
+   "name": "Speed",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:653"
+  },
+  {
+   "id": "LayersPanel:666",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:666"
+  },
+  {
+   "id": "LayersPanel:682",
+   "name": "Vary",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:682"
+  },
+  {
+   "id": "LayersPanel:698",
+   "name": "Filled",
+   "element": "select",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:698"
+  },
+  {
+   "id": "LayersPanel:710",
+   "name": "Filled",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:710"
+  },
+  {
+   "id": "LayersPanel:711",
+   "name": "Fill colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:711"
+  },
+  {
+   "id": "LayersPanel:718",
+   "name": "Outlined",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:718"
+  },
+  {
+   "id": "LayersPanel:720",
+   "name": "Width",
+   "element": "input",
+   "inputType": "color",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:720"
+  },
+  {
+   "id": "LayersPanel:727",
+   "name": "Corners",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:727"
+  },
+  {
+   "id": "LayersPanel:734",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "project overlays (whole frame or one panel)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayersPanel.tsx:734"
+  },
+  {
+   "id": "OverlayRuleFields:73",
+   "name": "Animated presets drawn inside each panel over its clips: none, one, several layered, or pi",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [
+    "mode"
+   ],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:73"
+  },
+  {
+   "id": "OverlayRuleFields:96",
+   "name": "Preset",
+   "element": "select",
+   "inputType": "select",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:96"
+  },
+  {
+   "id": "OverlayRuleFields:108",
+   "name": "Blend",
+   "element": "select",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:108"
+  },
+  {
+   "id": "OverlayRuleFields:117",
+   "name": "Relative weight: a preset with weight 2 is picked about twice as often as one with weight ",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:117"
+  },
+  {
+   "id": "OverlayRuleFields:129",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:129"
+  },
+  {
+   "id": "OverlayRuleFields:143",
+   "name": "Remove this preset",
+   "element": "button",
+   "inputType": "button",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:143"
+  },
+  {
+   "id": "OverlayRuleFields:162",
+   "name": "1: every clip. 3: every third clip of each panel (the others get none).",
+   "element": "button",
+   "inputType": "number",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:162"
+  },
+  {
+   "id": "OverlayRuleFields:174",
+   "name": "Chance that a clip gets an overlay at all",
+   "element": "input",
+   "inputType": "number",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:174"
+  },
+  {
+   "id": "OverlayRuleFields:178",
+   "name": "How often a new preset is picked: for each clip, or once per scene",
+   "element": "input",
+   "inputType": "range",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:178"
+  },
+  {
+   "id": "OverlayRuleFields:185",
+   "name": "How often a new preset is picked: for each clip, or once per scene",
+   "element": "select",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:185"
+  },
+  {
+   "id": "OverlayRuleFields:193",
+   "name": "On: these presets are drawn as well as the inherited ones. Off: only these are drawn.",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:193"
+  },
+  {
+   "id": "OverlayRuleFields:198",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layers",
+   "scope": "overlay rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/OverlayRuleFields.tsx:198"
+  },
+  {
+   "id": "TextPanel:141",
+   "name": "Add a text over the montage, starting at the preview's playhead",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:141"
+  },
+  {
+   "id": "TextPanel:146",
+   "name": "Add an intro at the start: a title over the montage background (or black); the montage get",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:146"
+  },
+  {
+   "id": "TextPanel:149",
+   "name": "Add an outro at the end: a closing text the montage fades into; the montage gets 3 s longe",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:149"
+  },
+  {
+   "id": "TextPanel:154",
+   "name": "Insert a scene of its own (title card, intro, outro, break or an empty scene to fill); the",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:154"
+  },
+  {
+   "id": "TextPanel:157",
+   "name": "Paste or open a text and split it into blocks shown one after another",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:157"
+  },
+  {
+   "id": "TextPanel:162",
+   "name": "Open a subtitle file (.srt); each subtitle keeps its own times",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:162"
+  },
+  {
+   "id": "TextPanel:178",
+   "name": "Add TrueType, OpenType or WOFF font files to this project; texts can then use them by name",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:178"
+  },
+  {
+   "id": "TextPanel:188",
+   "name": "Texts, top first",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:188"
+  },
+  {
+   "id": "TextPanel:210",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:210"
+  },
+  {
+   "id": "TextPanel:222",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:222"
+  },
+  {
+   "id": "TextPanel:270",
+   "name": "Replace",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:270"
+  },
+  {
+   "id": "TextPanel:291",
+   "name": "Font",
+   "element": "input",
+   "inputType": "text",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:291"
+  },
+  {
+   "id": "TextPanel:305",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:305"
+  },
+  {
+   "id": "TextPanel:367",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:367"
+  },
+  {
+   "id": "TextPanel:389",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:389"
+  },
+  {
+   "id": "TextPanel:421",
+   "name": "Shows on",
+   "element": "input",
+   "inputType": "text",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "name",
+    "target"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:421"
+  },
+  {
+   "id": "TextPanel:426",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "target"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:426"
+  },
+  {
+   "id": "TextPanel:452",
+   "name": "Text",
+   "element": "textarea",
+   "inputType": "search",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "blocks"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:452"
+  },
+  {
+   "id": "TextPanel:456",
+   "name": "Find in blocks",
+   "element": "input",
+   "inputType": "search",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "blocks"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:456"
+  },
+  {
+   "id": "TextPanel:461",
+   "name": "",
+   "element": "textarea",
+   "inputType": "number",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "blocks"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:461"
+  },
+  {
+   "id": "TextPanel:469",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:469"
+  },
+  {
+   "id": "TextPanel:487",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:487"
+  },
+  {
+   "id": "TextPanel:501",
+   "name": "List more blocks here (only the first ones are listed, to stay quick)",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:501"
+  },
+  {
+   "id": "TextPanel:506",
+   "name": "Add block",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:506"
+  },
+  {
+   "id": "TextPanel:518",
+   "name": "Replace text…",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:518"
+  },
+  {
+   "id": "TextPanel:553",
+   "name": "Scroll",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "loop",
+    "scroll"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:553"
+  },
+  {
+   "id": "TextPanel:558",
+   "name": "Still",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "scroll"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:558"
+  },
+  {
+   "id": "TextPanel:573",
+   "name": "Start at playhead",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:573"
+  },
+  {
+   "id": "TextPanel:603",
+   "name": "Colour",
+   "element": "select",
+   "inputType": "color",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "weight",
+    "color"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:603"
+  },
+  {
+   "id": "TextPanel:613",
+   "name": "Align",
+   "element": "input",
+   "inputType": "color",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "color"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:613"
+  },
+  {
+   "id": "TextPanel:620",
+   "name": "Italic",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "italic"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:620"
+  },
+  {
+   "id": "TextPanel:625",
+   "name": "Italic",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "italic",
+    "uppercase"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:625"
+  },
+  {
+   "id": "TextPanel:632",
+   "name": "Italic",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "italic",
+    "uppercase",
+    "outline"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:632"
+  },
+  {
+   "id": "TextPanel:635",
+   "name": "Capitals",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "uppercase",
+    "outline"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:635"
+  },
+  {
+   "id": "TextPanel:645",
+   "name": "Outline colour",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "outline"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:645"
+  },
+  {
+   "id": "TextPanel:649",
+   "name": "Outline colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "outline",
+    "shadow"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:649"
+  },
+  {
+   "id": "TextPanel:654",
+   "name": "Shadow colour",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "shadow"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:654"
+  },
+  {
+   "id": "TextPanel:665",
+   "name": "Shadow colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "shadow",
+    "box"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:665"
+  },
+  {
+   "id": "TextPanel:670",
+   "name": "Plate colour",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "box"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:670"
+  },
+  {
+   "id": "TextPanel:682",
+   "name": "Plate colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "box"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:682"
+  },
+  {
+   "id": "TextPanel:693",
+   "name": "Choose a placement…",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:693"
+  },
+  {
+   "id": "TextPanel:730",
+   "name": "Reset position",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:730"
+  },
+  {
+   "id": "TextPanel:740",
+   "name": "Add an unlocked copy of this text that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:740"
+  },
+  {
+   "id": "TextPanel:743",
+   "name": "Add an unlocked copy of this text that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:743"
+  },
+  {
+   "id": "TextPanel:746",
+   "name": "Add an unlocked copy of this text that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:746"
+  },
+  {
+   "id": "TextPanel:749",
+   "name": "Add an unlocked copy of this text that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:749"
+  },
+  {
+   "id": "TextPanel:752",
+   "name": "Add an unlocked copy of this text that changes on its own",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:752"
+  },
+  {
+   "id": "TextPanel:763",
+   "name": "Choose a preset…",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [
+    "style"
+   ],
+   "source": "src/renderer/src/components/TextPanel.tsx:763"
+  },
+  {
+   "id": "TextPanel:782",
+   "name": "Text preset name",
+   "element": "input",
+   "inputType": "text",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:782"
+  },
+  {
+   "id": "TextPanel:783",
+   "name": "Save style",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:783"
+  },
+  {
+   "id": "TextPanel:798",
+   "name": "Delete text",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "project texts / scene",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextPanel.tsx:798"
+  },
+  {
+   "id": "TextFit:44",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:44"
+  },
+  {
+   "id": "TextFit:67",
+   "name": "Off (Timing below)",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "fit"
+   ],
+   "source": "src/renderer/src/components/TextFit.tsx:67"
+  },
+  {
+   "id": "TextFit:81",
+   "name": "By text length",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "weight"
+   ],
+   "source": "src/renderer/src/components/TextFit.tsx:81"
+  },
+  {
+   "id": "TextFit:95",
+   "name": "Keep this timing",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:95"
+  },
+  {
+   "id": "TextFit:104",
+   "name": "Extend",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:104"
+  },
+  {
+   "id": "TextFit:109",
+   "name": "Fit them in",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:109"
+  },
+  {
+   "id": "TextFit:113",
+   "name": "Drop them",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:113"
+  },
+  {
+   "id": "TextFit:124",
+   "name": "Use reading speed",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:124"
+  },
+  {
+   "id": "TextFit:132",
+   "name": "Extend",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextFit.tsx:132"
+  },
+  {
+   "id": "TextRepeat:55",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:55"
+  },
+  {
+   "id": "TextRepeat:76",
+   "name": "Off (shows once)",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "schedule"
+   ],
+   "source": "src/renderer/src/components/TextRepeat.tsx:76"
+  },
+  {
+   "id": "TextRepeat:139",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:139"
+  },
+  {
+   "id": "TextRepeat:161",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "schedule"
+   ],
+   "source": "src/renderer/src/components/TextRepeat.tsx:161"
+  },
+  {
+   "id": "TextRepeat:204",
+   "name": "Start to start",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "measure",
+    "atScene"
+   ],
+   "source": "src/renderer/src/components/TextRepeat.tsx:204"
+  },
+  {
+   "id": "TextRepeat:213",
+   "name": "A time",
+   "element": "select",
+   "inputType": "select",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "atScene"
+   ],
+   "source": "src/renderer/src/components/TextRepeat.tsx:213"
+  },
+  {
+   "id": "TextRepeat:245",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [
+    "overlap"
+   ],
+   "source": "src/renderer/src/components/TextRepeat.tsx:245"
+  },
+  {
+   "id": "TextRepeat:263",
+   "name": "Remove",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:263"
+  },
+  {
+   "id": "TextRepeat:281",
+   "name": "Skip",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:281"
+  },
+  {
+   "id": "TextRepeat:283",
+   "name": "Reset",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:283"
+  },
+  {
+   "id": "TextRepeat:289",
+   "name": "Reset",
+   "element": "button",
+   "inputType": "text",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:289"
+  },
+  {
+   "id": "TextRepeat:300",
+   "name": "",
+   "element": "input",
+   "inputType": "text",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:300"
+  },
+  {
+   "id": "TextRepeat:322",
+   "name": "List more appearances here",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TextRepeat.tsx:322"
+  },
+  {
+   "id": "TitleEdit:35",
+   "name": "",
+   "element": "input",
+   "inputType": "text",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TitleEdit.tsx:35"
+  },
+  {
+   "id": "TitleEdit:118",
+   "name": "",
+   "element": "input",
+   "inputType": "input",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TitleEdit.tsx:118"
+  },
+  {
+   "id": "TitleEdit:139",
+   "name": "Give this item a title shown in the app (the file keeps its name). Double-clicking the nam",
+   "element": "button",
+   "inputType": "button",
+   "section": "text",
+   "scope": "text",
+   "storeFields": [],
+   "source": "src/renderer/src/components/TitleEdit.tsx:139"
+  },
+  {
+   "id": "PanelsPanel:79",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:79"
+  },
+  {
+   "id": "PanelsPanel:103",
+   "name": "Natural length",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:103"
+  },
+  {
+   "id": "PanelsPanel:163",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:163"
+  },
+  {
+   "id": "PanelsPanel:176",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:176"
+  },
+  {
+   "id": "PanelsPanel:193",
+   "name": "When each panel moves on to its next item: on its own, all together, or together with a st",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [
+    "panelTiming"
+   ],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:193"
+  },
+  {
+   "id": "PanelsPanel:205",
+   "name": "Pick a new random stagger and new shuffles (changes the preview and export)",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:205"
+  },
+  {
+   "id": "PanelsPanel:213",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [
+    "unevenMode"
+   ],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:213"
+  },
+  {
+   "id": "PanelsPanel:232",
+   "name": "With the longest panel",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [
+    "videoEnd"
+   ],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:232"
+  },
+  {
+   "id": "PanelsPanel:254",
+   "name": "",
+   "element": "input",
+   "inputType": "text",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:254"
+  },
+  {
+   "id": "PanelsPanel:267",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:267"
+  },
+  {
+   "id": "PanelsPanel:293",
+   "name": "The panel this one copies, clip for clip (it can still be flipped below)",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:293"
+  },
+  {
+   "id": "PanelsPanel:350",
+   "name": "Pick a new random order",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:350"
+  },
+  {
+   "id": "PanelsPanel:353",
+   "name": "Pick a new random order",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:353"
+  },
+  {
+   "id": "PanelsPanel:363",
+   "name": "Mirror everything this panel shows, left to right and/or upside down",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:363"
+  },
+  {
+   "id": "PanelsPanel:373",
+   "name": "How pictures fit this panel: whole with bars (Fit), cropped to fill (Fill), or Adaptive. O",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:373"
+  },
+  {
+   "id": "PanelsPanel:387",
+   "name": "Horizontal framing: left to right",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:387"
+  },
+  {
+   "id": "PanelsPanel:401",
+   "name": "Vertical framing: top to bottom",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:401"
+  },
+  {
+   "id": "PanelsPanel:418",
+   "name": "Seconds this panel starts into its own sequence, so it runs ahead of the others (0 or more",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout / selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelsPanel.tsx:418"
+  },
+  {
+   "id": "LayoutPanel:94",
+   "name": "Layout mode",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:94"
+  },
+  {
+   "id": "LayoutPanel:106",
+   "name": "Layout templates (columns × rows)",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:106"
+  },
+  {
+   "id": "LayoutPanel:109",
+   "name": "Layout templates (columns × rows)",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:109"
+  },
+  {
+   "id": "LayoutPanel:118",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:118"
+  },
+  {
+   "id": "LayoutPanel:130",
+   "name": "Original grids",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:130"
+  },
+  {
+   "id": "LayoutPanel:147",
+   "name": "Columns",
+   "element": "button",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:147"
+  },
+  {
+   "id": "LayoutPanel:155",
+   "name": "Columns",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:155"
+  },
+  {
+   "id": "LayoutPanel:157",
+   "name": "Rows",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:157"
+  },
+  {
+   "id": "LayoutPanel:158",
+   "name": "Draw your own layout: drag dividers, merge cells, reorder panels",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:158"
+  },
+  {
+   "id": "LayoutPanel:171",
+   "name": "Allowed layouts",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:171"
+  },
+  {
+   "id": "LayoutPanel:186",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:186"
+  },
+  {
+   "id": "LayoutPanel:201",
+   "name": "Fewest panels",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "minPanels",
+    "maxPanels",
+    "sceneLength"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:201"
+  },
+  {
+   "id": "LayoutPanel:203",
+   "name": "Most panels",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "maxPanels",
+    "sceneLength"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:203"
+  },
+  {
+   "id": "LayoutPanel:207",
+   "name": "Scene length",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "sceneLength"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:207"
+  },
+  {
+   "id": "LayoutPanel:219",
+   "name": "Panel shape",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "orientation"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:219"
+  },
+  {
+   "id": "LayoutPanel:232",
+   "name": "Geometry",
+   "element": "select",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "geometry",
+    "continueClips"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:232"
+  },
+  {
+   "id": "LayoutPanel:242",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "continueClips"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:242"
+  },
+  {
+   "id": "LayoutPanel:265",
+   "name": "Gap between panels",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "gutter"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:265"
+  },
+  {
+   "id": "LayoutPanel:279",
+   "name": "Background colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "background"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:279"
+  },
+  {
+   "id": "LayoutPanel:286",
+   "name": "Bars",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:286"
+  },
+  {
+   "id": "LayoutPanel:296",
+   "name": "Bars",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "project layout (fixed or automatic scenes)",
+   "storeFields": [
+    "letterbox"
+   ],
+   "source": "src/renderer/src/components/LayoutPanel.tsx:296"
+  },
+  {
+   "id": "PanelEdgesFields:35",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:35"
+  },
+  {
+   "id": "PanelEdgesFields:56",
+   "name": "Border, corners, shadow",
+   "element": "input",
+   "inputType": "color",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:56"
+  },
+  {
+   "id": "PanelEdgesFields:62",
+   "name": "Border, corners, shadow",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:62"
+  },
+  {
+   "id": "PanelEdgesFields:77",
+   "name": "Shadow",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:77"
+  },
+  {
+   "id": "PanelEdgesFields:89",
+   "name": "Remove the border, rounded corners and shadow of this panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:89"
+  },
+  {
+   "id": "PanelEdgesFields:96",
+   "name": "Remove the border, rounded corners and shadow of this panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:96"
+  },
+  {
+   "id": "PanelEdgesFields:101",
+   "name": "Remove the border, rounded corners and shadow of this panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelEdgesFields.tsx:101"
+  },
+  {
+   "id": "PanelBackgroundFields:39",
+   "name": "What shows behind the picture: in the bars of a Fit picture and in an empty panel",
+   "element": "select",
+   "inputType": "color",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [
+    "kind"
+   ],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:39"
+  },
+  {
+   "id": "PanelBackgroundFields:45",
+   "name": "Pick a picture, GIF or video from your files",
+   "element": "input",
+   "inputType": "color",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [
+    "kind"
+   ],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:45"
+  },
+  {
+   "id": "PanelBackgroundFields:49",
+   "name": "Pick a picture, GIF or video from your files",
+   "element": "select",
+   "inputType": "select",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [
+    "kind"
+   ],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:49"
+  },
+  {
+   "id": "PanelBackgroundFields:57",
+   "name": "Pick a picture, GIF or video from your files",
+   "element": "button",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:57"
+  },
+  {
+   "id": "PanelBackgroundFields:66",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [
+    "opacity"
+   ],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:66"
+  },
+  {
+   "id": "PanelBackgroundFields:81",
+   "name": "Apply to all panels",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelBackgroundFields.tsx:81"
+  },
+  {
+   "id": "PanelVisibility:80",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:80"
+  },
+  {
+   "id": "PanelVisibility:91",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:91"
+  },
+  {
+   "id": "PanelVisibility:111",
+   "name": "Show panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:111"
+  },
+  {
+   "id": "PanelVisibility:118",
+   "name": "Hide panel",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:118"
+  },
+  {
+   "id": "PanelVisibility:127",
+   "name": "also mute this panel’s sound",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:127"
+  },
+  {
+   "id": "PanelVisibility:131",
+   "name": "Every scene that uses the same layout loses its panel in this place (one undo step).",
+   "element": "button",
+   "inputType": "radio",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:131"
+  },
+  {
+   "id": "PanelVisibility:141",
+   "name": "Every scene that uses the same layout loses its panel in this place (one undo step).",
+   "element": "input",
+   "inputType": "radio",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:141"
+  },
+  {
+   "id": "PanelVisibility:144",
+   "name": "",
+   "element": "input",
+   "inputType": "radio",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:144"
+  },
+  {
+   "id": "PanelVisibility:155",
+   "name": "setAsking(false)}>Cancel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:155"
+  },
+  {
+   "id": "PanelVisibility:165",
+   "name": "setAsking(false)}>Cancel",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelVisibility.tsx:165"
+  },
+  {
+   "id": "PanelMediaList:33",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelMediaList.tsx:33"
+  },
+  {
+   "id": "PanelMediaList:42",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelMediaList.tsx:42"
+  },
+  {
+   "id": "PanelMediaList:51",
+   "name": "LIST_MAX &&",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelMediaList.tsx:51"
+  },
+  {
+   "id": "PanelMediaList:65",
+   "name": "Rebuild this panel now",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelMediaList.tsx:65"
+  },
+  {
+   "id": "PanelMediaList:68",
+   "name": "Rebuild this panel now",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "selected panel",
+   "storeFields": [],
+   "source": "src/renderer/src/components/PanelMediaList.tsx:68"
+  },
+  {
+   "id": "Framing:280",
+   "name": "Remove this clip's framing: back to the panel's own Fit or Fill (Esc still cancels the ses",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project / panel framing",
+   "storeFields": [],
+   "source": "src/renderer/src/components/Framing.tsx:280"
+  },
+  {
+   "id": "Framing:283",
+   "name": "Keep the framing (Enter, or click outside the panel)",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project / panel framing",
+   "storeFields": [],
+   "source": "src/renderer/src/components/Framing.tsx:283"
+  },
+  {
+   "id": "Framing:286",
+   "name": "Put the framing back as it was (Esc)",
+   "element": "button",
+   "inputType": "button",
+   "section": "layout",
+   "scope": "project / panel framing",
+   "storeFields": [],
+   "source": "src/renderer/src/components/Framing.tsx:286"
+  },
+  {
+   "id": "EffectsPanel:150",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:150"
+  },
+  {
+   "id": "EffectsPanel:218",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:218"
+  },
+  {
+   "id": "EffectsPanel:302",
+   "name": "The scene whose effects you edit below. Follows the selected clip or the playhead until yo",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:302"
+  },
+  {
+   "id": "EffectsPanel:313",
+   "name": "The panel of this scene whose effects you edit below",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:313"
+  },
+  {
+   "id": "EffectsPanel:341",
+   "name": "Link with one panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:341"
+  },
+  {
+   "id": "EffectsPanel:349",
+   "name": "Link with one panel",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:349"
+  },
+  {
+   "id": "EffectsPanel:367",
+   "name": "Edit this panel’s effects on their own again; the linked panels keep their current setting",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel (scope picker)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectsPanel.tsx:367"
+  },
+  {
+   "id": "EffectRules:128",
+   "name": "Reset",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:128"
+  },
+  {
+   "id": "EffectRules:133",
+   "name": "Reset",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:133"
+  },
+  {
+   "id": "EffectRules:163",
+   "name": "Filter",
+   "element": "select",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:163"
+  },
+  {
+   "id": "EffectRules:172",
+   "name": "Remove this filter",
+   "element": "input",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:172"
+  },
+  {
+   "id": "EffectRules:183",
+   "name": "Remove this filter",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:183"
+  },
+  {
+   "id": "EffectRules:204",
+   "name": "Add a filter after these (they apply top to bottom)",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:204"
+  },
+  {
+   "id": "EffectRules:215",
+   "name": "Choose a single filter, a built-in look or one of your saved looks",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:215"
+  },
+  {
+   "id": "EffectRules:261",
+   "name": "Name for this look",
+   "element": "input",
+   "inputType": "text",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:261"
+  },
+  {
+   "id": "EffectRules:267",
+   "name": "Save look",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:267"
+  },
+  {
+   "id": "EffectRules:336",
+   "name": "How often a new look is picked: for each clip, once per scene, or once per time interval",
+   "element": "select",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:336"
+  },
+  {
+   "id": "EffectRules:348",
+   "name": "Seconds per interval (0.5 or more); clips starting within the same interval share one look",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:348"
+  },
+  {
+   "id": "EffectRules:362",
+   "name": "Append: these filters apply after the inherited ones. Replace: only these apply.",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:362"
+  },
+  {
+   "id": "EffectRules:367",
+   "name": "One filter, several filters applied together, or a pool of looks picked at random or in tu",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:367"
+  },
+  {
+   "id": "EffectRules:378",
+   "name": "One filter, several filters applied together, or a pool of looks picked at random or in tu",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:378"
+  },
+  {
+   "id": "EffectRules:420",
+   "name": "Remove this look from the pool",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:420"
+  },
+  {
+   "id": "EffectRules:472",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:472"
+  },
+  {
+   "id": "EffectRules:492",
+   "name": "Chance",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:492"
+  },
+  {
+   "id": "EffectRules:496",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:496"
+  },
+  {
+   "id": "EffectRules:511",
+   "name": "How often the look changes while a clip plays; shorter flashes faster",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:511"
+  },
+  {
+   "id": "EffectRules:519",
+   "name": "How often the look changes while a clip plays; shorter flashes faster",
+   "element": "select",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:519"
+  },
+  {
+   "id": "EffectRules:531",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:531"
+  },
+  {
+   "id": "EffectRules:588",
+   "name": "One transition everywhere, or a pool of transitions picked at random or in turn",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:588"
+  },
+  {
+   "id": "EffectRules:612",
+   "name": "Remove this transition from the pool",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:612"
+  },
+  {
+   "id": "EffectRules:626",
+   "name": "Add another transition to the pool",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:626"
+  },
+  {
+   "id": "EffectRules:643",
+   "name": "A random pick never repeats the transition just used",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:643"
+  },
+  {
+   "id": "EffectRules:653",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel / clip rule",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectRules.tsx:653"
+  },
+  {
+   "id": "BackgroundFields:202",
+   "name": "Add colour layer",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:202"
+  },
+  {
+   "id": "BackgroundFields:205",
+   "name": "Add picture or video…",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:205"
+  },
+  {
+   "id": "BackgroundFields:234",
+   "name": "A locked layer cannot be changed, moved or removed",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:234"
+  },
+  {
+   "id": "BackgroundFields:237",
+   "name": "Edit this layer below",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:237"
+  },
+  {
+   "id": "BackgroundFields:239",
+   "name": "Edit this layer below",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:239"
+  },
+  {
+   "id": "BackgroundFields:249",
+   "name": "How the layer mixes with the layers under it",
+   "element": "input",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:249"
+  },
+  {
+   "id": "BackgroundFields:252",
+   "name": "How the layer mixes with the layers under it",
+   "element": "select",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:252"
+  },
+  {
+   "id": "BackgroundFields:259",
+   "name": "Move up (nearer the panels)",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:259"
+  },
+  {
+   "id": "BackgroundFields:262",
+   "name": "Move down",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:262"
+  },
+  {
+   "id": "BackgroundFields:265",
+   "name": "Delete",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:265"
+  },
+  {
+   "id": "BackgroundFields:283",
+   "name": "Layer name",
+   "element": "input",
+   "inputType": "text",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:283"
+  },
+  {
+   "id": "BackgroundFields:295",
+   "name": "Split background",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:295"
+  },
+  {
+   "id": "BackgroundFields:323",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:323"
+  },
+  {
+   "id": "BackgroundFields:346",
+   "name": "Full frame",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:346"
+  },
+  {
+   "id": "BackgroundFields:384",
+   "name": "A picture, GIF or video of the project’s extra media (shared with overlays)",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:384"
+  },
+  {
+   "id": "BackgroundFields:400",
+   "name": "A colour, or a file",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:400"
+  },
+  {
+   "id": "BackgroundFields:414",
+   "name": "removeOption(i)}> Remove",
+   "element": "input",
+   "inputType": "color",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:414"
+  },
+  {
+   "id": "BackgroundFields:419",
+   "name": "removeOption(i)}> Remove",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:419"
+  },
+  {
+   "id": "BackgroundFields:429",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:429"
+  },
+  {
+   "id": "BackgroundFields:456",
+   "name": "The background colour",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:456"
+  },
+  {
+   "id": "BackgroundFields:465",
+   "name": "Background set: order",
+   "element": "input",
+   "inputType": "color",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:465"
+  },
+  {
+   "id": "BackgroundFields:471",
+   "name": "Background set: order",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:471"
+  },
+  {
+   "id": "BackgroundFields:485",
+   "name": "Add a colour to the set",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:485"
+  },
+  {
+   "id": "BackgroundFields:492",
+   "name": "Add a colour to the set",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:492"
+  },
+  {
+   "id": "BackgroundFields:495",
+   "name": "Add pictures, GIFs or videos from disk to the set",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:495"
+  },
+  {
+   "id": "BackgroundFields:523",
+   "name": "Seconds of montage time per background",
+   "element": "select",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:523"
+  },
+  {
+   "id": "BackgroundFields:534",
+   "name": "Clip changes closer together than this keep the same background",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:534"
+  },
+  {
+   "id": "BackgroundFields:540",
+   "name": "Never pick the same background twice in a row",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:540"
+  },
+  {
+   "id": "BackgroundFields:546",
+   "name": "How a picture or video that doesn’t match the frame’s shape is fitted",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:546"
+  },
+  {
+   "id": "BackgroundFields:559",
+   "name": "How a picture or video that doesn’t match the frame’s shape is fitted",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:559"
+  },
+  {
+   "id": "BackgroundFields:570",
+   "name": "What a video or GIF shorter than its time on screen does at its end",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:570"
+  },
+  {
+   "id": "BackgroundFields:585",
+   "name": "Seconds into the video where the background starts",
+   "element": "input",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:585"
+  },
+  {
+   "id": "BackgroundFields:594",
+   "name": "Mix the background video’s own sound in (Sound section: Backgrounds strip). Off by default",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:594"
+  },
+  {
+   "id": "BackgroundFields:600",
+   "name": "Level of the background sound, before the Backgrounds strip in Sound",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:600"
+  },
+  {
+   "id": "BackgroundFields:605",
+   "name": "Gaps between panels and letterbox bars around photos show the background. Off: they keep t",
+   "element": "input",
+   "inputType": "range",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:605"
+  },
+  {
+   "id": "BackgroundFields:616",
+   "name": "The preview stops decoding the background while the panels hide it completely, and picks i",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:616"
+  },
+  {
+   "id": "BackgroundFields:620",
+   "name": "Pause while covered",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:620"
+  },
+  {
+   "id": "BackgroundFields:695",
+   "name": "Own background",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:695"
+  },
+  {
+   "id": "BackgroundFields:697",
+   "name": "Own background",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:697"
+  },
+  {
+   "id": "BackgroundFields:714",
+   "name": "Own colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:714"
+  },
+  {
+   "id": "BackgroundFields:716",
+   "name": "Own filter",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:716"
+  },
+  {
+   "id": "BackgroundFields:737",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "effects",
+   "scope": "project / scene / panel background",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundFields.tsx:737"
+  },
+  {
+   "id": "BackgroundControls:43",
+   "name": "Hides the app to the system tray while the jobs keep running. Click the tray icon to bring",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "background layers",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundControls.tsx:43"
+  },
+  {
+   "id": "BackgroundControls:50",
+   "name": "Hides the app and locks it. Jobs that use protected files pause when the app locks.",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "background layers",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundControls.tsx:50"
+  },
+  {
+   "id": "BackgroundControls:57",
+   "name": "Do nothing",
+   "element": "select",
+   "inputType": "select",
+   "section": "effects",
+   "scope": "background layers",
+   "storeFields": [],
+   "source": "src/renderer/src/components/BackgroundControls.tsx:57"
+  },
+  {
+   "id": "EffectSample:181",
+   "name": "Effect sample on a test picture",
+   "element": "button",
+   "inputType": "button",
+   "section": "effects",
+   "scope": "effect",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EffectSample.tsx:181"
+  },
+  {
+   "id": "SoundAndTransitions:45",
+   "name": "Mixed",
+   "element": "select",
+   "inputType": "select",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:45"
+  },
+  {
+   "id": "SoundAndTransitions:81",
+   "name": "Fade colour",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:81"
+  },
+  {
+   "id": "SoundAndTransitions:91",
+   "name": "Fade colour",
+   "element": "input",
+   "inputType": "color",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:91"
+  },
+  {
+   "id": "SoundAndTransitions:103",
+   "name": "Which way the transition turns",
+   "element": "select",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:103"
+  },
+  {
+   "id": "SoundAndTransitions:112",
+   "name": "How strong the transition's effect is, 0–100 %",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:112"
+  },
+  {
+   "id": "SoundAndTransitions:119",
+   "name": "How soft the moving edge is, from sharp (0 %) to very blurred (100 %)",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:119"
+  },
+  {
+   "id": "SoundAndTransitions:160",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:160"
+  },
+  {
+   "id": "SoundAndTransitions:265",
+   "name": "Mix the videos' own sound into the preview and export; when off, only music and overlay so",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "panelsMute"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:265"
+  },
+  {
+   "id": "SoundAndTransitions:287",
+   "name": "Mute this panel's video sound in the preview and export",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "sharedOnce"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:287"
+  },
+  {
+   "id": "SoundAndTransitions:290",
+   "name": "Hear only soloed panels (and music, if soloed), in the preview and export",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "sharedOnce"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:290"
+  },
+  {
+   "id": "SoundAndTransitions:297",
+   "name": "Mute the music",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "sharedOnce",
+    "musicGain"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:297"
+  },
+  {
+   "id": "SoundAndTransitions:310",
+   "name": "Mute the music",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:310"
+  },
+  {
+   "id": "SoundAndTransitions:313",
+   "name": "Solo the music",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:313"
+  },
+  {
+   "id": "SoundAndTransitions:333",
+   "name": "Seconds each song overlaps the next, 0–10 (0 = straight cut). A music clip can set its own",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "autoCrossfade"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:333"
+  },
+  {
+   "id": "SoundAndTransitions:352",
+   "name": "Open the full mixer with every level, EQ and loudness setting",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [
+    "limiter"
+   ],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:352"
+  },
+  {
+   "id": "SoundAndTransitions:359",
+   "name": "Open the full mixer with every level, EQ and loudness setting",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:359"
+  },
+  {
+   "id": "SoundAndTransitions:366",
+   "name": "Set every mix level, mute, solo, EQ, loudness and limiter setting back to the defaults",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:366"
+  },
+  {
+   "id": "SoundAndTransitions:387",
+   "name": "Cut the music in two at the preview's playhead, so each part can be trimmed, faded or remo",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:387"
+  },
+  {
+   "id": "SoundAndTransitions:391",
+   "name": "Back to the tracks as listed, without trims, splits and fades",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:391"
+  },
+  {
+   "id": "SoundAndTransitions:410",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:410"
+  },
+  {
+   "id": "SoundAndTransitions:452",
+   "name": "Remove this piece from the music timeline; the track stays in the music list (Undo brings ",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "project / panel sound",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SoundAndTransitions.tsx:452"
+  },
+  {
+   "id": "EqEditor:90",
+   "name": "",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:90"
+  },
+  {
+   "id": "EqEditor:122",
+   "name": "Mixed",
+   "element": "select",
+   "inputType": "select",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:122"
+  },
+  {
+   "id": "EqEditor:150",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:150"
+  },
+  {
+   "id": "EqEditor:164",
+   "name": "onChange(null)}> Reset",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:164"
+  },
+  {
+   "id": "EqEditor:167",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:167"
+  },
+  {
+   "id": "EqEditor:182",
+   "name": "",
+   "element": "Slider",
+   "inputType": "Slider",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:182"
+  },
+  {
+   "id": "EqEditor:200",
+   "name": "Shelves lift or lower everything below or above the frequency; a peak changes the range ar",
+   "element": "select",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:200"
+  },
+  {
+   "id": "EqEditor:207",
+   "name": "Remove this band",
+   "element": "button",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:207"
+  },
+  {
+   "id": "EqEditor:212",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:212"
+  },
+  {
+   "id": "EqEditor:226",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:226"
+  },
+  {
+   "id": "EqEditor:242",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:242"
+  },
+  {
+   "id": "EqEditor:257",
+   "name": "Gain after the EQ, −12 to +12 dB, to make up for boosts or cuts. Double-click for 0 dB.",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:257"
+  },
+  {
+   "id": "EqEditor:263",
+   "name": "Gain after the EQ, −12 to +12 dB, to make up for boosts or cuts. Double-click for 0 dB.",
+   "element": "Slider",
+   "inputType": "Slider",
+   "section": "sound",
+   "scope": "music track EQ",
+   "storeFields": [],
+   "source": "src/renderer/src/components/EqEditor.tsx:263"
+  },
+  {
+   "id": "SettingsPanel:37",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:37"
+  },
+  {
+   "id": "SettingsPanel:68",
+   "name": "Seconds each photo stays on screen (0.1 or more), for the whole montage unless a panel or ",
+   "element": "Num",
+   "inputType": "Num",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "photoDuration",
+    "gifUseNatural"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:68"
+  },
+  {
+   "id": "SettingsPanel:77",
+   "name": "Natural: each GIF plays its own full length. Fixed: every GIF lasts the number of seconds ",
+   "element": "select",
+   "inputType": "select",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "gifUseNatural"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:77"
+  },
+  {
+   "id": "SettingsPanel:87",
+   "name": "Shortest time a GIF stays on screen, in seconds (0 or more), even when its own length is s",
+   "element": "Num",
+   "inputType": "Num",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "gifMinDuration",
+    "gifDuration"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:87"
+  },
+  {
+   "id": "SettingsPanel:94",
+   "name": "Seconds each GIF stays on screen (0.1 or more)",
+   "element": "Num",
+   "inputType": "Num",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "gifDuration",
+    "videoUseNatural"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:94"
+  },
+  {
+   "id": "SettingsPanel:100",
+   "name": "Natural: each video plays to its end. Fixed: only the first part of each video is shown, f",
+   "element": "select",
+   "inputType": "select",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "videoUseNatural",
+    "videoDuration"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:100"
+  },
+  {
+   "id": "SettingsPanel:108",
+   "name": "Seconds of each video shown (0.1 or more)",
+   "element": "Num",
+   "inputType": "Num",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "videoDuration"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:108"
+  },
+  {
+   "id": "SettingsPanel:126",
+   "name": "Start the music list again when it ends before the video; when off, the rest of the video ",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "loopAudio",
+    "audioFadeOut"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:126"
+  },
+  {
+   "id": "SettingsPanel:133",
+   "name": "Seconds over which the sound fades out at the end of the video (0 for no fade)",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "loopAudio",
+    "audioFadeOut"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:133"
+  },
+  {
+   "id": "SettingsPanel:138",
+   "name": "Seconds over which the sound fades out at the end of the video (0 for no fade)",
+   "element": "Num",
+   "inputType": "Num",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "audioFadeOut"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:138"
+  },
+  {
+   "id": "SettingsPanel:154",
+   "name": "Picture size and shape of the exported video: 16:9, ultrawide (21:9, 32:9), vertical, squa",
+   "element": "ResolutionPicker",
+   "inputType": "ResolutionPicker",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "resolution",
+    "fps"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:154"
+  },
+  {
+   "id": "SettingsPanel:162",
+   "name": "Mapped to matching settings for each encoder. CPU and GPU encoders can produce different q",
+   "element": "select",
+   "inputType": "select",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "fps"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:162"
+  },
+  {
+   "id": "SettingsPanel:176",
+   "name": "",
+   "element": "select",
+   "inputType": "select",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "quality"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:176"
+  },
+  {
+   "id": "SettingsPanel:198",
+   "name": "How many videos one export makes from this project (1 or more)",
+   "element": "Num",
+   "inputType": "checkbox",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "batchCount",
+    "shuffleEachRender"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:198"
+  },
+  {
+   "id": "SettingsPanel:206",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "lengths/output/batch (Item length, Music timing, Export settings, Several videos)",
+   "scope": "project render settings",
+   "storeFields": [
+    "shuffleEachRender"
+   ],
+   "source": "src/renderer/src/components/SettingsPanel.tsx:206"
+  },
+  {
+   "id": "ResolutionPicker:33",
+   "name": "Width",
+   "element": "input",
+   "inputType": "input",
+   "section": "output",
+   "scope": "project render settings",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ResolutionPicker.tsx:33"
+  },
+  {
+   "id": "ResolutionPicker:35",
+   "name": "Height",
+   "element": "input",
+   "inputType": "input",
+   "section": "output",
+   "scope": "project render settings",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ResolutionPicker.tsx:35"
+  },
+  {
+   "id": "ResolutionPicker:67",
+   "name": "Size",
+   "element": "select",
+   "inputType": "select",
+   "section": "output",
+   "scope": "project render settings",
+   "storeFields": [],
+   "source": "src/renderer/src/components/ResolutionPicker.tsx:67"
+  },
+  {
+   "id": "MediaLibrary:91",
+   "name": "Stop reading files; items already added stay in the project",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:91"
+  },
+  {
+   "id": "MediaLibrary:292",
+   "name": "Choose photos, GIFs and videos to add to the end of this project's media",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:292"
+  },
+  {
+   "id": "MediaLibrary:295",
+   "name": "Pick photos, GIFs and videos kept in the Library (their Library titles show unless you ren",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:295"
+  },
+  {
+   "id": "MediaLibrary:302",
+   "name": "Pick photos, GIFs and videos kept in the Library (their Library titles show unless you ren",
+   "element": "button",
+   "inputType": "checkbox",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:302"
+  },
+  {
+   "id": "MediaLibrary:307",
+   "name": "subfolders",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:307"
+  },
+  {
+   "id": "MediaLibrary:310",
+   "name": "Remove duplicates…",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:310"
+  },
+  {
+   "id": "MediaLibrary:317",
+   "name": "Remove duplicates…",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:317"
+  },
+  {
+   "id": "MediaLibrary:324",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:324"
+  },
+  {
+   "id": "MediaLibrary:348",
+   "name": "dismiss",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:348"
+  },
+  {
+   "id": "MediaLibrary:370",
+   "name": "Sort by",
+   "element": "select",
+   "inputType": "select",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:370"
+  },
+  {
+   "id": "MediaLibrary:378",
+   "name": "Sort direction",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:378"
+  },
+  {
+   "id": "MediaLibrary:388",
+   "name": "Group by",
+   "element": "select",
+   "inputType": "select",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:388"
+  },
+  {
+   "id": "MediaLibrary:404",
+   "name": "Where it is used",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:404"
+  },
+  {
+   "id": "MediaLibrary:409",
+   "name": "Show every item in the project",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:409"
+  },
+  {
+   "id": "MediaLibrary:412",
+   "name": "Show every item in the project",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:412"
+  },
+  {
+   "id": "MediaLibrary:421",
+   "name": "Show every item in the project",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:421"
+  },
+  {
+   "id": "MediaLibrary:426",
+   "name": "Show items not assigned to a panel; they play in panels set to Auto",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:426"
+  },
+  {
+   "id": "MediaLibrary:435",
+   "name": "Panel",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:435"
+  },
+  {
+   "id": "MediaLibrary:440",
+   "name": "Panel",
+   "element": "select",
+   "inputType": "select",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:440"
+  },
+  {
+   "id": "MediaLibrary:464",
+   "name": "Select every item shown by the current tab and filters",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:464"
+  },
+  {
+   "id": "MediaLibrary:468",
+   "name": "Deselect all items",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:468"
+  },
+  {
+   "id": "MediaLibrary:473",
+   "name": "Find moved or renamed files and point the project at their new location",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:473"
+  },
+  {
+   "id": "MediaLibrary:478",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:478"
+  },
+  {
+   "id": "MediaLibrary:511",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:511"
+  },
+  {
+   "id": "MediaLibrary:610",
+   "name": "shared",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:610"
+  },
+  {
+   "id": "MediaLibrary:641",
+   "name": "Seconds this item stays on screen (0.1 or more). Leave blank to use the panel or montage s",
+   "element": "input",
+   "inputType": "number",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:641"
+  },
+  {
+   "id": "MediaLibrary:654",
+   "name": "Set this item's length to the clip's own full length",
+   "element": "button",
+   "inputType": "button",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:654"
+  },
+  {
+   "id": "MediaLibrary:668",
+   "name": "Filter",
+   "element": "select",
+   "inputType": "select",
+   "section": "media",
+   "scope": "project media (left column \"Media\" card list)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MediaLibrary.tsx:668"
+  },
+  {
+   "id": "AudioPanel:31",
+   "name": "Choose sound files to add to the end of the music list; tracks play back to back",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:31"
+  },
+  {
+   "id": "AudioPanel:35",
+   "name": "Pick sound files (or the sound of videos) kept in the Library",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:35"
+  },
+  {
+   "id": "AudioPanel:39",
+   "name": "Clear",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:39"
+  },
+  {
+   "id": "AudioPanel:58",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:58"
+  },
+  {
+   "id": "AudioPanel:67",
+   "name": "Remove this track from the project (the file itself is kept)",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:67"
+  },
+  {
+   "id": "AudioPanel:76",
+   "name": "Remove this track from the project (the file itself is kept)",
+   "element": "button",
+   "inputType": "button",
+   "section": "music",
+   "scope": "project music tracks",
+   "storeFields": [],
+   "source": "src/renderer/src/components/AudioPanel.tsx:76"
+  },
+  {
+   "id": "MixerPanel:117",
+   "name": "onChange(0)} />",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:117"
+  },
+  {
+   "id": "MixerPanel:129",
+   "name": "",
+   "element": "input",
+   "inputType": "number",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:129"
+  },
+  {
+   "id": "MixerPanel:151",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:151"
+  },
+  {
+   "id": "MixerPanel:185",
+   "name": "Solo: hear only soloed channels, in the preview and export",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:185"
+  },
+  {
+   "id": "MixerPanel:200",
+   "name": "Select this on the timeline and move the playhead to where it first plays",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:200"
+  },
+  {
+   "id": "MixerPanel:210",
+   "name": "Select this on the timeline and move the playhead to where it first plays",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:210"
+  },
+  {
+   "id": "MixerPanel:215",
+   "name": "Reset: 0 dB, no mute or solo, flat EQ",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:215"
+  },
+  {
+   "id": "MixerPanel:238",
+   "name": "Listening volume",
+   "element": "input",
+   "inputType": "range",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:238"
+  },
+  {
+   "id": "MixerPanel:278",
+   "name": "",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:278"
+  },
+  {
+   "id": "MixerPanel:313",
+   "name": "Loudness target",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:313"
+  },
+  {
+   "id": "MixerPanel:316",
+   "name": "Loudness target",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:316"
+  },
+  {
+   "id": "MixerPanel:323",
+   "name": "Loudness target",
+   "element": "select",
+   "inputType": "select",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:323"
+  },
+  {
+   "id": "MixerPanel:363",
+   "name": "t.role === 'narration') return (",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:363"
+  },
+  {
+   "id": "MixerPanel:409",
+   "name": "Locate in the timeline",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:409"
+  },
+  {
+   "id": "MixerPanel:418",
+   "name": "Select every one of these clips on the timeline",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:418"
+  },
+  {
+   "id": "MixerPanel:445",
+   "name": "No video in the montage has sound.",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:445"
+  },
+  {
+   "id": "MixerPanel:484",
+   "name": "",
+   "element": "input",
+   "inputType": "checkbox",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:484"
+  },
+  {
+   "id": "MixerPanel:561",
+   "name": "Close the mixer",
+   "element": "button",
+   "inputType": "button",
+   "section": "sound",
+   "scope": "mixer (Audio toolbar button)",
+   "storeFields": [],
+   "source": "src/renderer/src/components/MixerPanel.tsx:561"
+  }
+ ],
+ "domSeen": [
+  {
+   "section": "clips",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Clips",
+   "defaultState": ""
+  },
+  {
+   "section": "clips",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Clips in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "layers",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Overlays",
+   "defaultState": ""
+  },
+  {
+   "section": "layers",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Overlays in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "text",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Titles & text",
+   "defaultState": ""
+  },
+  {
+   "section": "text",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Titles & text in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Layout and panels",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Layout and panels in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "One layout for the whole video",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "A sequence of scenes, each with a layout picked from the ones you allow",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1×1: 1 column(s) × 1 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1×2: 1 column(s) × 2 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "2×1: 2 column(s) × 1 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "2×2: 2 column(s) × 2 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "3×2: 3 column(s) × 2 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "3×3: 3 column(s) × 3 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "4×3: 4 column(s) × 3 row(s)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1 tall + 2",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "2 + 1 tall",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1 wide + 2",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1 large + 3",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "1 large + 5",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "2 over 3",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "3 over 2",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "2 + 2 stacked",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Original grids",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use the original 1-panel grid (turns sideways when the video is portrait)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use the original 2-panel grid (turns sideways when the video is portrait)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use the original 3-panel grid (turns sideways when the video is portrait)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use the original 4-panel grid (turns sideways when the video is portrait)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use the original 8-panel grid (turns sideways when the video is portrait)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Columns",
+   "defaultState": "3"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Rows",
+   "defaultState": "2"
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Use a 3×2 grid (6 panels)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Draw your own layout: drag dividers, merge cells, reorder panels",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Move and resize the panels of the scene at the playhead, in the preview. A built-in layout",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "range",
+   "label": "Gap between panels",
+   "defaultState": "0"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "color",
+   "label": "Background colour",
+   "defaultState": "#000000"
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "The whole picture is shown, with bars where its shape differs from the panel.",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "The picture fills the panel; whatever overflows is cropped. Choose which part stays visibl",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Fill when at most 20% of the picture would be cropped, otherwise Fit.",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Bars",
+   "defaultState": "color"
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "A layout can have at most 64 panels.",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "When each panel moves on to its next item: on its own, all together, or together with a st",
+   "defaultState": "independent"
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "What a panel shows when it runs out of media before the video ends",
+   "defaultState": "loop"
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Whether the video lasts until every panel has finished, or stops when the first panel runs",
+   "defaultState": "longest"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "text",
+   "label": "Name for panel 1",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "range",
+   "label": "Opacity of panel 1 in this scene",
+   "defaultState": "100"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Opacity of panel 1 in percent",
+   "defaultState": "100"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Border of panel 1",
+   "defaultState": "0"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Corner radius of panel 1",
+   "defaultState": "0"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "checkbox",
+   "label": "Shadow",
+   "defaultState": false
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Give every other panel of this scene panel 1’s border, corners and shadow (one undo step)",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Background kind of panel 1",
+   "defaultState": "none"
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Hide panel 1 in this scene (opacity 0%): the background shows through, the timing stays. I",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "checkbox",
+   "label": "also mute this panel’s sound",
+   "defaultState": false
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Delete panel 1 from this scene: its place becomes background; the other panels stay as the",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Panel 1 media",
+   "defaultState": "auto"
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Give panel 1 more files: project media, files from disk or (by right-click) Library items",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Make panel 1's clips again from its files now. Its length stays and other panels keep thei",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Seconds each photo stays on screen in this panel (0.1 or more). Blank uses the Item length",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "GIFs in this panel: play their own full length, a fixed number of seconds, or follow the I",
+   "defaultState": "global"
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Videos in this panel: play their own full length, a fixed number of seconds, or follow the",
+   "defaultState": "global"
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "checkbox",
+   "label": "Randomize this panel's order",
+   "defaultState": false
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Mirror everything this panel shows, left to right and/or upside down",
+   "defaultState": "none"
+  },
+  {
+   "section": "layout",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "How pictures fit this panel: whole with bars (Fit), cropped to fill (Fill), or Adaptive. O",
+   "defaultState": ""
+  },
+  {
+   "section": "layout",
+   "element": "input",
+   "inputType": "number",
+   "label": "Seconds this panel starts into its own sequence, so it runs ahead of the others (0 or more",
+   "defaultState": "0"
+  },
+  {
+   "section": "effects",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Effects",
+   "defaultState": ""
+  },
+  {
+   "section": "effects",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Effects in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "sound",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Sound",
+   "defaultState": ""
+  },
+  {
+   "section": "sound",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Sound in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "lengths",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Item length",
+   "defaultState": ""
+  },
+  {
+   "section": "lengths",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Item length in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "lengths",
+   "element": "input",
+   "inputType": "number",
+   "label": "Seconds each photo stays on screen (0.1 or more), for the whole montage unless a panel or ",
+   "defaultState": "2"
+  },
+  {
+   "section": "lengths",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Natural: each GIF plays its own full length. Fixed: every GIF lasts the number of seconds ",
+   "defaultState": "natural"
+  },
+  {
+   "section": "lengths",
+   "element": "input",
+   "inputType": "number",
+   "label": "Minimum GIF length",
+   "defaultState": "2"
+  },
+  {
+   "section": "lengths",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Natural: each video plays to its end. Fixed: only the first part of each video is shown, f",
+   "defaultState": "natural"
+  },
+  {
+   "section": "output",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Export settings",
+   "defaultState": ""
+  },
+  {
+   "section": "output",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Export settings in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "output",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Size",
+   "defaultState": "1280x720"
+  },
+  {
+   "section": "output",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 50/60 a",
+   "defaultState": "30"
+  },
+  {
+   "section": "output",
+   "element": "select",
+   "inputType": "select-one",
+   "label": "Quality High (bigger files) Standard Small files",
+   "defaultState": "standard"
+  },
+  {
+   "section": "batch",
+   "element": "button",
+   "inputType": "button",
+   "label": "About Several videos",
+   "defaultState": ""
+  },
+  {
+   "section": "batch",
+   "element": "button",
+   "inputType": "submit",
+   "label": "Show Several videos in its own window",
+   "defaultState": ""
+  },
+  {
+   "section": "batch",
+   "element": "input",
+   "inputType": "number",
+   "label": "How many videos one export makes from this project (1 or more)",
+   "defaultState": "1"
+  },
+  {
+   "section": "batch",
+   "element": "input",
+   "inputType": "checkbox",
+   "label": "Randomize order for videos after the first",
+   "defaultState": false
+  }
+ ]
+}

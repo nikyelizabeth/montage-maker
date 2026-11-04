@@ -1,0 +1,101 @@
+/**
+ * Empty states (UI 1.6.2, UI-10): one model for what Library, Timeline, Jobs (and later Documents) say when there is nothing
+ * to show, and which real actions they offer. Actions that exist as commands name the command id (`shared/commands.ts`);
+ * the renderer runs them through the command registry, so there is no second implementation. Library actions are handlers
+ * of the Library view itself (they need its import dialog) and are keyed by `id`.
+ */
+
+export interface EmptyAction {
+  id: string
+  label: string
+  title: string
+  primary?: boolean
+  /** The command this action runs (`shared/commands.ts`). Absent for actions owned by the view that shows the state. */
+  command?: string
+}
+
+export interface EmptyModel {
+  id: string
+  icon: string
+  title: string
+  text: string
+  /** Read out by screen readers when the state appears; the visible text may be shorter. */
+  srText: string
+  actions: EmptyAction[]
+}
+
+export const TIMELINE_EMPTY: EmptyModel = {
+  id: 'timeline',
+  icon: '🎬',
+  title: 'Add media to build your timeline',
+  text: 'Scenes appear here as soon as the project has photos, GIFs or videos.',
+  srText: 'The timeline is empty. Import media or add it from the Library to build your timeline.',
+  actions: [
+    { id: 'import', label: 'Import media', title: 'Choose photos, GIFs and videos to add to this project’s media', primary: true, command: 'media.importFiles' },
+    { id: 'fromLibrary', label: 'From Library…', title: 'Pick photos, GIFs and videos kept in the Library', command: 'media.fromLibrary' }
+  ]
+}
+
+export const JOBS_EMPTY: EmptyModel = {
+  id: 'jobs',
+  icon: '⚙',
+  title: 'No jobs yet',
+  text: 'Exports and conversions appear here while they run and after they finish.',
+  srText: 'No jobs yet. Exports and conversions appear here. Use Convert or Export to start one.',
+  actions: [
+    { id: 'convert', label: 'Convert…', title: 'Go to Convert to change the format of videos and pictures', command: 'workspace.convert' },
+    { id: 'export', label: 'Export…', title: 'Open the export dialog for the current project', primary: true, command: 'file.export' }
+  ]
+}
+
+export const JOBS_ARCHIVE_EMPTY: EmptyModel = {
+  id: 'jobs-archive',
+  icon: '🗄',
+  title: 'The Archive is empty',
+  text: 'Archive finished jobs to keep the list short.',
+  srText: 'The Archive is empty. Archive finished jobs to keep the list short.',
+  actions: []
+}
+
+export const LIBRARY_NONE: EmptyModel = {
+  id: 'library-none',
+  icon: '📚',
+  title: 'Create your Library',
+  text: 'The Library keeps media for reuse in any project. Nothing is imported, copied or moved until you choose to.',
+  srText: 'There is no Library yet. Create the Library in the folder shown, or choose another folder.',
+  actions: [
+    { id: 'library.create', label: 'Create the Library here', title: 'Create an empty Library in the folder shown. Nothing is imported yet.', primary: true },
+    { id: 'library.chooseDir', label: 'Choose another folder…', title: 'Pick another folder. If it already holds a Library, that Library is opened.' }
+  ]
+}
+
+export const LIBRARY_FIRST: Pick<EmptyModel, 'id' | 'icon' | 'actions'> = {
+  id: 'library-first',
+  icon: '📚',
+  actions: [
+    { id: 'library.importFiles', label: 'Import files', title: 'Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in', primary: true },
+    { id: 'library.importFolder', label: 'Import folder', title: 'Choose a folder whose media to add; you will be asked how to keep them' }
+  ]
+}
+
+/** Slot for the Documents area (not built yet): the same component renders it once it has content. */
+export const DOCUMENTS_EMPTY: EmptyModel = {
+  id: 'documents',
+  icon: '📄',
+  title: 'No documents yet',
+  text: 'Documents you keep with your projects will be listed here.',
+  srText: 'No documents yet.',
+  actions: []
+}
+
+/** Command ids the empty states may ask the editor to run from a pop-out window (anything else is refused). */
+export const EMPTY_STATE_COMMANDS: readonly string[] = [
+  ...new Set(
+    [TIMELINE_EMPTY, JOBS_EMPTY, JOBS_ARCHIVE_EMPTY, LIBRARY_NONE, DOCUMENTS_EMPTY].flatMap((m) => m.actions.flatMap((a) => (a.command ? [a.command] : [])))
+  )
+]
+
+/** The Library's own empty state (nothing imported yet): the shared text from `libraryUi.emptyState` plus the first-import actions. */
+export function libraryFirstModel(title: string, hint: string): EmptyModel {
+  return { ...LIBRARY_FIRST, title, text: hint, srText: `${title}. ${hint}` }
+}

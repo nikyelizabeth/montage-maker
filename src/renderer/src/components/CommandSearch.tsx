@@ -92,7 +92,7 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
                 borderRadius: 6,
                 cursor: r.enabled ? 'pointer' : 'default',
                 opacity: r.enabled ? 1 : 0.5,
-                background: i === active ? 'var(--accent-dim, rgba(120,120,255,0.25))' : undefined
+                background: i === active ? 'color-mix(in srgb, var(--accent) 25%, transparent)' : undefined
               }}
             >
               <span style={{ flex: 1 }}>

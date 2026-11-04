@@ -67,38 +67,62 @@ export const SCAN_SCRIPT = `(() => {
   const abs = (u) => { try { return u ? new URL(u, document.baseURI).href : ''; } catch (e) { return ''; } };
   const MEDIA_EXT = /\\.(mp4|m4v|webm|mkv|mov|avi|mp3|m4a|aac|ogg|oga|opus|wav|flac|m3u8|mpd|gif)(?:[?#]|$)/i;
   const thumbOf = (el, w, h) => {
-    if (thumbs >= ${MAX_THUMBS} || !w || !h) return '';
+    if (!w || !h) return '';
     try {
       const s = Math.min(1, 96 / Math.max(w, h));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
       c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
       const d = c.toDataURL('image/jpeg', 0.6);
-      if (d.length > ${MAX_THUMB_CHARS}) return '';
-      thumbs++;
-      return d;
+      return d.length > ${MAX_THUMB_CHARS} ? '' : d;
     } catch (e) { return ''; }
   };
   const push = (o) => { if (o.url && out.length < ${MAX_SCAN_ITEMS}) out.push(o); };
+  // Thumbnails are drawn after the walk, biggest picture first: icons and tracking pixels must not use up the budget.
+  const draws = [];
+  // Lazy-loading pages keep the real address in a data attribute until the image scrolls into view.
+  const lazyOf = (el) => {
+    for (const a of ['data-src', 'data-lazy-src', 'data-original', 'data-lazy', 'data-url']) { const v = el.getAttribute(a); if (v && !/^data:/.test(v)) return abs(v); }
+    const set = el.getAttribute('data-srcset') || el.getAttribute('data-lazy-srcset') || '';
+    const last = set.split(',').map((x) => x.trim().split(/\\s+/)[0]).filter(Boolean).pop();
+    return last ? abs(last) : '';
+  };
   const els = Array.from(document.querySelectorAll('video,audio,img')).slice(0, 400);
   els.forEach((el, i) => {
     const tag = el.tagName.toLowerCase();
     const title = (el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('aria-label') || '').slice(0, 200);
     if (tag === 'img') {
-      const u = abs(el.currentSrc || el.src);
+      let u = abs(el.currentSrc || el.src);
+      const ready = el.complete && el.naturalWidth > 0;
+      // An empty address, an inline placeholder or a 1-pixel stand-in: the real picture is the lazy one, if the page names it.
+      let placeholder = false;
+      if (!u || u.startsWith('data:') || (ready && el.naturalWidth <= 2 && el.naturalHeight <= 2)) { const lz = lazyOf(el); if (lz) { u = lz; placeholder = true; } }
       if (!u || u.startsWith('data:')) return;
-      const w = el.naturalWidth || 0, h = el.naturalHeight || 0;
-      push({ kind: /\\.gif(?:[?#]|$)/i.test(u) ? 'gif' : 'image', url: u, title, source: 'page', width: w, height: h, thumb: el.complete ? thumbOf(el, w, h) : '', el: i });
+      // The size of a stand-in picture says nothing about the real one (it must not be filed as an icon).
+      const w = placeholder ? 0 : el.naturalWidth || 0, h = placeholder ? 0 : el.naturalHeight || 0;
+      const o = { kind: /\\.gif(?:[?#]|$)/i.test(u) ? 'gif' : 'image', url: u, title, source: 'page', width: w, height: h, thumb: '', el: i };
+      push(o);
+      if (ready && abs(el.currentSrc || el.src) === u && Math.min(w, h) >= ${SMALL_IMAGE}) draws.push({ o, el, w, h });
       return;
     }
     const w = el.videoWidth || 0, h = el.videoHeight || 0;
     const d = Number.isFinite(el.duration) ? el.duration : 0;
-    const th = tag === 'video' && el.readyState >= 2 ? thumbOf(el, w, h) : '';
     const poster = tag === 'video' ? abs(el.poster) : '';
     const srcs = [abs(el.currentSrc || el.src)];
     el.querySelectorAll('source').forEach((s) => srcs.push(abs(s.src)));
-    new Set(srcs.filter(Boolean)).forEach((u) => push({ kind: tag, url: u, title, source: 'page', width: w, height: h, duration: d, thumb: th, poster, el: i }));
+    const group = [];
+    new Set(srcs.filter(Boolean)).forEach((u) => { const o = { kind: tag, url: u, title, source: 'page', width: w, height: h, duration: d, thumb: '', poster, el: i }; group.push(o); push(o); });
+    if (tag === 'video' && el.readyState >= 2 && group.length) draws.push({ o: group[0], el, w, h, also: group.slice(1) });
   });
+  draws.sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const x of draws) {
+    if (thumbs >= ${MAX_THUMBS}) break;
+    const t = thumbOf(x.el, x.w, x.h);
+    if (!t) continue;
+    thumbs++;
+    x.o.thumb = t;
+    (x.also || []).forEach((y) => { y.thumb = t; });
+  }
   document.querySelectorAll('meta[property^="og:video"],meta[property^="og:audio"],meta[name="twitter:player:stream"]').forEach((m) => {
     const u = abs(m.getAttribute('content'));
     if (/^https?:/.test(u) && (MEDIA_EXT.test(u) || /og:(video|audio)(:url|:secure_url)?$/.test(m.getAttribute('property') || ''))) {
@@ -192,7 +216,8 @@ export function parseScan(raw: unknown): MediaItem[] {
   const list = (o as { items?: unknown } | null)?.items
   if (!Array.isArray(list)) return []
   const items: MediaItem[] = []
-  let thumbs = 0
+  // Alternate sources of one video share a picture: count each distinct picture once.
+  const seenThumbs = new Set<string>()
   for (const r of list.slice(0, MAX_SCAN_ITEMS)) {
     if (!r || typeof r !== 'object') continue
     const x = r as Record<string, unknown>
@@ -204,8 +229,12 @@ export function parseScan(raw: unknown): MediaItem[] {
     const w = num(x['width'], 100000)
     const h = num(x['height'], 100000)
     let thumb = typeof x['thumb'] === 'string' && x['thumb'].length <= MAX_THUMB_CHARS && THUMB.test(x['thumb']) ? x['thumb'] : ''
-    if (thumb && ++thumbs > MAX_THUMBS) thumb = ''
     const el = typeof x['el'] === 'number' && Number.isInteger(x['el']) ? x['el'] : undefined
+    const slot = el !== undefined ? `el${el}` : url
+    if (thumb && !seenThumbs.has(slot)) {
+      if (seenThumbs.size >= MAX_THUMBS) thumb = ''
+      else seenThumbs.add(slot)
+    }
     items.push({
       id: mediaId(url),
       kind,
@@ -225,6 +254,41 @@ export function parseScan(raw: unknown): MediaItem[] {
     })
   }
   return items
+}
+
+/** Larger downloads are not decoded for a thumbnail (a big decode in the main process is not worth a 96 px picture). */
+export const THUMB_MAX_BYTES = 3 * 1024 * 1024
+export const THUMB_SIDE = 96
+
+/** PNG or JPEG by signature (the content type of a hot-linked picture is not trusted). */
+export function isDecodable(head: Uint8Array): boolean {
+  const png = head.length >= 8 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+  const jpg = head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff
+  return png || jpg
+}
+
+/** Fits a picture inside THUMB_SIDE x THUMB_SIDE keeping its proportions (never enlarges). */
+export function thumbSize(w: number, h: number): { width: number; height: number } {
+  const s = Math.min(1, THUMB_SIDE / Math.max(w, h, 1))
+  return { width: Math.max(1, Math.round(w * s)), height: Math.max(1, Math.round(h * s)) }
+}
+
+/** Poster addresses the page named for its videos, by media id (a poster stands in for a picture the page could not draw). */
+export function scanPosters(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  try {
+    const list = (typeof raw === 'string' ? (JSON.parse(raw) as { items?: unknown }) : null)?.items
+    if (!Array.isArray(list)) return out
+    for (const r of list.slice(0, MAX_SCAN_ITEMS)) {
+      const x = r as Record<string, unknown> | null
+      const url = x ? cleanMediaUrl(x['url']) : null
+      const poster = x ? cleanMediaUrl(x['poster']) : null
+      if (url && poster && /^https?:/.test(poster)) out[mediaId(url)] = poster
+    }
+  } catch {
+    // unreadable answer: no posters
+  }
+  return out
 }
 
 // --- Network observation ---------------------------------------------------------------------------------------------
@@ -435,6 +499,8 @@ export interface MediaSelection {
   pageTitle: string
   items: Omit<MediaItem, 'thumb'>[]
   mode: 'download' | 'convert'
+  /** Picked in a Private Browsing window: the request uses that window's cookies, never the normal session's. */
+  private?: boolean
   /** What the sidebar asked for (destination, format); unvalidated, `parseOptions` in shared/extract.ts reads it. */
   options?: unknown
 }

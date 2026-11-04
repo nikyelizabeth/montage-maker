@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
+import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
@@ -13,6 +14,7 @@ import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
+import { InspectorGroup } from './InspectorGroup'
 
 /** The effect picks a clip scope covers. */
 function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
@@ -39,6 +41,10 @@ function clipCard<T>(located: Located[], render: Parameters<typeof effectiveAt>[
     inherited: inherited as Effective<Scoped<T>> | 'mixed' | undefined
   }
 }
+
+// In the Inspector the long clip section folds into groups: Filters start open for a clip, the rest start folded (UI-7d).
+const FILTER_OPEN = ['clip']
+const NONE_OPEN: string[] = []
 
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 const MIXED = '__mixed'
@@ -140,17 +146,22 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}. Changes are one undo step each.
       </p>
       {scope === 'selected' && sources.length > 0 && (
-        <TitleFields
-          file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
-          sourceTitle={sources.length === 1 ? sources[0].title : null}
-          useTitle={useTitle}
-          useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
-          sourceLabel="file"
-          onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
-          onUse={(text) => renameClips(scopeRefs(scope), text)}
-        />
+        <InspectorGroup title="Titles" hint="The title of this clip and of its file" openFor={NONE_OPEN}>
+          <TitleFields
+            file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
+            sourceTitle={sources.length === 1 ? sources[0].title : null}
+            useTitle={useTitle}
+            useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
+            sourceLabel="file"
+            onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
+            onUse={(text) => renameClips(scopeRefs(scope), text)}
+          />
+        </InspectorGroup>
       )}
 
+      <p className="muted small scope-line">
+        <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span> Photo length and Flip change the clips chosen in “Apply to”.
+      </p>
       <label className="field">
         <span>Photo length (s)</span>
         <input
@@ -195,10 +206,12 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         </select>
       </label>
 
+      <InspectorGroup title="Filters" hint="Filters on these clips" openFor={FILTER_OPEN}>
       <ScopeCard<FilterRule>
         title={CATEGORY_TITLES.filter}
         help={CATEGORY_HELP.filter}
         level="clip"
+        count={clips.length}
         {...cards.filter}
         text={filterRuleText}
         fresh={freshFilter}
@@ -206,11 +219,14 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       >
         {(rule, set) => <FilterRuleFields rule={rule} onChange={set} canAppend saved={saved} onSaved={onSaved} />}
       </ScopeCard>
+      </InspectorGroup>
 
+      <InspectorGroup title="Transition" hint="The transition into these clips" openFor={NONE_OPEN}>
       <ScopeCard<TransitionRule>
         title="Transition into the clip"
         help={CATEGORY_HELP.transition}
         level="clip"
+        count={clips.length}
         {...cards.transition}
         text={transitionRuleText}
         fresh={freshTransition}
@@ -219,11 +235,14 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       >
         {(rule, set) => <TransitionRuleFields rule={rule} onChange={set} />}
       </ScopeCard>
+      </InspectorGroup>
 
+      <InspectorGroup title="Overlays" hint="Overlays inside the panels of these clips" openFor={NONE_OPEN}>
       <ScopeCard<OverlayRule>
         title={CATEGORY_TITLES.overlay}
         help={CATEGORY_HELP.overlay}
         level="clip"
+        count={clips.length}
         {...cards.overlay}
         text={overlayRuleText}
         fresh={() => ({ pick: 'single', options: [[{ preset: { kind: 'circles' }, blend: 'screen' }]] })}
@@ -231,6 +250,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       >
         {(rule, set) => <OverlayRuleFields value={{ mode: 'override', value: rule }} bare canAppend onChange={(v, c) => v?.mode === 'override' && v.value && set(v.value, c)} />}
       </ScopeCard>
+      </InspectorGroup>
 
       <div className="row wrap">
         <button
@@ -259,6 +279,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         )}
       </div>
 
+      <InspectorGroup title="Masking, sound and crop" hint="Whole-frame overlay masking, the clip's own volume and EQ, and cropping" openFor={NONE_OPEN}>
       <fieldset className="overlay-fields">
         <legend>Whole-frame overlays</legend>
         <label className="check" title="Whole-frame overlays are drawn once over every panel together; this cuts them away over this clip's panel while the clip shows.">
@@ -363,6 +384,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           Reset crop
         </button>
       </fieldset>
+      </InspectorGroup>
     </div>
   )
 }

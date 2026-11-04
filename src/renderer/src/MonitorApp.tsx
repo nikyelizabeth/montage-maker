@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FrameGate, INACTIVE_TEXT, monitorTime, parseMonitorId, resolveMonitor, type MonitorClock, type MonitorMedia } from '../../shared/monitors'
 import type { Project } from '../../shared/types'
+import { BRAND_NAME } from '../../shared/brand'
 import { MonitorPainter, type MonitorQuality } from './preview/monitorPainter'
 import { startViewMode, useShared } from './store/viewReplica'
 import './styles.css'
@@ -89,7 +90,7 @@ function MonitorApp({ id }: { id: string }): React.JSX.Element {
       if (target.label !== s.label) {
         s.label = target.label
         setLabel(target.label)
-        document.title = `${target.label} · Monitor · Montage Maker`
+        document.title = `${target.label} · Monitor · ${BRAND_NAME}`
       }
       if (target.active !== wasActive) {
         wasActive = target.active

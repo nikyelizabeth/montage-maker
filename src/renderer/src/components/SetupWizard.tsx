@@ -314,7 +314,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && phase === 'edit' && !security2 && later()}>
       <div className="modal setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <h2 id="setup-title">{phase === 'done' ? 'Setup finished' : 'Set up Montage Maker'}</h2>
+        <h2 id="setup-title">{phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}</h2>
         {phase !== 'done' && (
           <ol className="setup-steps" aria-label="Steps">
             {SETUP_STEPS.map((s, i) => (
@@ -348,7 +348,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             <>
               <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
               <p>
-                Montage Maker has two ways to work. <strong>Quick Mode</strong> makes a montage in a few steps: add media, pick a layout and length, export. <strong>Advanced Mode</strong>{' '}
+                Montage Mirage has two ways to work. <strong>Quick Mode</strong> makes a montage in a few steps: add media, pick a layout and length, export. <strong>Advanced Mode</strong>{' '}
                 adds the timeline, scenes, effects, text and overlays. You can switch at any time with the buttons at the top.
               </p>
               <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
@@ -629,7 +629,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             <>
               <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
               <label className="field">
-                <span>When Montage Maker starts, the window opens</span>
+                <span>When Montage Mirage starts, the window opens</span>
                 <select
                   data-testid="setup-startup"
                   value={draft.startup}

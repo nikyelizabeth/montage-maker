@@ -46,7 +46,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
               Signing out ends the guest session. Everything in it is deleted for good: projects, Library copies, settings and Browser data.
               {work !== 'none' ? ' Jobs that are still running will be cancelled.' : ''}
             </p>
-            <p className="hint">Files you saved to a folder outside Montage Maker (for example Videos or a USB drive) stay where they are.</p>
+            <p className="hint">Files you saved to a folder outside Montage Mirage (for example Videos or a USB drive) stay where they are.</p>
           </>
         ) : !offer!.ask ? (
           <p>Your work is saved. The window closes and you return to the profile list.</p>

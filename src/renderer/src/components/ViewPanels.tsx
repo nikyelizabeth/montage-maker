@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { setInspectorKind } from '../store/inspectorKind'
 import { montageTimeline } from '../../../shared/montage/generate'
 import { shuffle } from '../../../shared/timeline'
 import { PANEL_SECTIONS, windowKey, type PanelId } from '../../../shared/workspace'
@@ -7,6 +8,7 @@ import { editAudio, editMedia, editPanel, editRender } from '../store/renderEdit
 import { uiCmd, uiSet, useUi } from '../store/viewUi'
 import { useShared } from '../store/viewReplica'
 import { AudioPanel } from './AudioPanel'
+import { InspectorShell } from './InspectorShell'
 import { JobsPanel } from './JobsPanel'
 import { MediaLibrary } from './MediaLibrary'
 import { MixerPanel } from './MixerPanel'
@@ -66,7 +68,7 @@ function useCtx(project: Project): MontageCtx {
 /** Order of the sections in the editor's regions. */
 const ORDER: Partial<Record<PanelId, string[]>> = {
   library: ['media', 'music'],
-  properties: ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'lengths', 'output', 'batch']
+  properties: ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'mediaItem', 'lengths', 'exportSummary']
 }
 
 function SectionList({ ctx, ids, only }: { ctx: MontageCtx; ids: readonly string[]; only?: string }): React.JSX.Element {
@@ -84,6 +86,13 @@ function SectionList({ ctx, ids, only }: { ctx: MontageCtx; ids: readonly string
   )
 }
 
+function DetachedInspector({ ctx, ids }: { ctx: MontageCtx; ids: readonly string[] }): React.JSX.Element {
+  const ui = useUi()
+  const defs = montageSections(ctx, true)
+  useEffect(() => setInspectorKind(ui.kind), [ui.kind])
+  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+}
+
 /** A panel with sections (Properties, Library), or one section of it on its own. */
 export function SectionsBody({ panel, section }: { panel: PanelId; section?: string }): React.JSX.Element | null {
   const shared = useShared()
@@ -94,6 +103,8 @@ export function SectionsBody({ panel, section }: { panel: PanelId; section?: str
 function SectionsInner({ project, panel, section }: { project: Project; panel: PanelId; section?: string }): React.JSX.Element {
   const ctx = useCtx(project)
   const ids = ORDER[panel] ?? PANEL_SECTIONS[panel]
+  // The whole Properties panel in a window of its own is the Inspector; its state is the editor's (shared, per profile).
+  if (panel === 'properties' && !section) return <DetachedInspector ctx={ctx} ids={ids} />
   return <SectionList ctx={ctx} ids={ids} only={section} />
 }
 
@@ -113,7 +124,8 @@ const TITLES: Record<string, string> = {
   'properties:sound': 'Sound',
   'properties:lengths': 'Item length',
   'properties:output': 'Export settings',
-  'properties:batch': 'Several videos'
+  'properties:batch': 'Several videos',
+  'properties:exportSummary': 'Export'
 }
 
 export function MixerBody(): React.JSX.Element {

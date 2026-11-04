@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { commandForKey } from '../../shared/shortcuts'
 import type { AccPlatform } from '../../shared/accelerator'
 import { isCommandId } from '../../shared/commands'
+import type { WorkspaceMode } from '../../shared/workspaceMode'
 import { runCommand } from './store/commands'
 
 function platformOf(): AccPlatform {
@@ -10,13 +11,13 @@ function platformOf(): AccPlatform {
 }
 
 /** The one global shortcut listener of the editor (replaces the three App.tsx key handlers). */
-export function useShortcuts(isUnlocked: () => boolean): void {
+export function useShortcuts(isUnlocked: () => boolean, getStudio: () => WorkspaceMode = () => 'video'): void {
   useEffect(() => {
     const platform = platformOf()
     const onKey = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement | null
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-      const id = commandForKey(e, platform, { typing, unlocked: isUnlocked() })
+      const id = commandForKey(e, platform, { typing, unlocked: isUnlocked(), studio: getStudio() })
       if (!id) return
       e.preventDefault()
       void runCommand(id)
@@ -30,5 +31,5 @@ export function useShortcuts(isUnlocked: () => boolean): void {
       window.removeEventListener('keydown', onKey)
       offMenu()
     }
-  }, [isUnlocked])
+  }, [isUnlocked, getStudio])
 }

@@ -6,13 +6,15 @@ import { applyFix, fixFor, runExportChecks, type ExportCheckResult } from '../st
 interface Props {
   project: Project
   onRender: (patch: Partial<RenderSettings>) => void
+  /** Opens Relink for the given file paths (the same flow as the render-time missing-files check). */
+  onRelink?: (paths: string[]) => void
 }
 
 const LABEL = { problem: 'Fix before exporting', warning: 'Check', note: 'Note' } as const
 const keyOf = (f: Finding): string => `${f.kind}|${f.message}`
 
 /** "Before you export": the L6 checks as a short list (Fix where one exists, Ignore otherwise) and the YouTube / phone / TV quick choice. */
-export function ExportChecks({ project, onRender }: Props): React.JSX.Element {
+export function ExportChecks({ project, onRender, onRelink }: Props): React.JSX.Element {
   const [result, setResult] = useState<ExportCheckResult | null>(null)
   const [ignored, setIgnored] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -54,6 +56,17 @@ export function ExportChecks({ project, onRender }: Props): React.JSX.Element {
                   }}
                 >
                   Fix
+                </button>
+              )}{' '}
+              {f.kind === 'missing-media' && onRelink && (
+                <button
+                  data-testid="export-check-relink"
+                  title="Closes this window and opens Relink, so you can point the project at where the missing files are now"
+                  onClick={() => {
+                    onRelink([...project.media, ...project.audio].filter((m) => m.missing).map((m) => m.path))
+                  }}
+                >
+                  Find missing files…
                 </button>
               )}{' '}
               <button title="Hide this note for this export" onClick={() => setIgnored(new Set([...ignored, keyOf(f)]))}>

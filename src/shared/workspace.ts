@@ -20,10 +20,46 @@ export const PANEL_SECTIONS: Readonly<Record<PanelId, readonly string[]>> = {
   library: ['media', 'music'],
   preview: [],
   timeline: [],
-  properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch'],
+  properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch', 'exportSummary'],
   mixer: [],
   jobs: [],
   browser: []
+}
+
+/**
+ * Window kinds the DAW releases will add (1.6.5+). Registered now as DISABLED entries so a saved layout can name them
+ * later; until a kind is enabled it is never opened, never counted and never shown (no empty windows).
+ */
+export const FUTURE_KINDS = [
+  'arrangement',
+  'pianoRoll',
+  'drumEditor',
+  'audioEditor',
+  'musicMixer',
+  'pluginBrowser',
+  'pluginEditor',
+  'instruments',
+  'recording',
+  'automation',
+  'meters',
+  'musicPreview'
+] as const
+export type FutureKind = (typeof FUTURE_KINDS)[number]
+
+/** Enabled future kinds: none yet. A DAW release adds its kind here together with its window content. */
+export const ENABLED_FUTURE_KINDS: readonly FutureKind[] = []
+
+export const isFutureKind = (v: unknown): v is FutureKind => typeof v === 'string' && (FUTURE_KINDS as readonly string[]).includes(v)
+
+/** A kind that is registered but disabled, or not known at all, can't be opened: layouts naming it ignore it. */
+export const isOpenableKind = (v: unknown): boolean => isPanel(v) || (isFutureKind(v) && ENABLED_FUTURE_KINDS.includes(v))
+
+/** Keeps only the window keys that can be opened now (known panels/sections); unknown and disabled kinds are dropped safely. */
+export function openableKeys(keys: unknown): WindowKey[] {
+  if (!Array.isArray(keys)) return []
+  const out: WindowKey[] = []
+  for (const k of keys) if (typeof k === 'string' && parseKey(k) && !out.includes(k)) out.push(k)
+  return out
 }
 
 /** The identity of one window: a panel (`properties`) or one section of it (`properties:sound`). */

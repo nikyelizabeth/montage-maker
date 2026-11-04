@@ -47,7 +47,7 @@ export const TOURS: Tour[] = [
       {
         target: '.quick nav.steps',
         title: 'The five steps',
-        body: 'Media, Layout and timing, Music, Preview and Export. Click a step to jump to it; a ⚠ marks a step that needs attention.'
+        body: 'Media, Layout and timing, Music, Preview and Export. Each step has its own screen: click a step or use Back and Next. A ✓ marks a finished step and a ⚠ one that needs attention.'
       },
       {
         target: '[data-section=media] .panel-header .row',

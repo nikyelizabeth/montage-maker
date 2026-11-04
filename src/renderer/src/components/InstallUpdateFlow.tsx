@@ -121,9 +121,9 @@ export function InstallUpdateFlow({ info, save, onClose }: Props): React.JSX.Ele
   switch (phase.kind) {
     case 'start':
     case 'working':
-      return modal('Updating Montage Maker', <p className="muted" role="status">{phase.kind === 'working' ? phase.text : 'Checking…'}</p>, null)
+      return modal('Updating Montage Mirage', <p className="muted" role="status">{phase.kind === 'working' ? phase.text : 'Checking…'}</p>, null)
     case 'restarting':
-      return modal('Restarting…', <p className="muted" role="status">Montage Maker is closing to install the update. Your projects, Library and settings are kept.</p>, null)
+      return modal('Restarting…', <p className="muted" role="status">Montage Mirage is closing to install the update. Your projects, Library and settings are kept.</p>, null)
     case 'ask':
       return modal(
         SAVE_DIALOG.title,
@@ -181,7 +181,7 @@ export function InstallUpdateFlow({ info, save, onClose }: Props): React.JSX.Ele
       return modal(
         'Not restarting yet',
         <>
-          <p>The update is downloaded and will wait. You can install it later from About and updates, or when you close Montage Maker.</p>
+          <p>The update is downloaded and will wait. You can install it later from About and updates, or when you close Montage Mirage.</p>
           <ul data-testid="install-blockers">
             {phase.blockers.map((b) => (
               <li key={b}>{BLOCKER_TEXT[b]}</li>
@@ -197,7 +197,7 @@ export function InstallUpdateFlow({ info, save, onClose }: Props): React.JSX.Ele
       )
     case 'others':
       return modal(
-        'Other Montage Maker windows will close',
+        'Other Montage Mirage windows will close',
         <p>
           {phase.count === 1 ? 'One other profile is' : `${phase.count} other profiles are`} open. None has unsaved changes or running jobs. Installing closes {phase.count === 1 ? 'it' : 'them'} too.
         </p>,

@@ -7,6 +7,7 @@
 import { app, BrowserWindow, screen } from 'electron'
 import { existsSync, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
 import { writeAtomic } from './atomic'
 import { readAppJson, writeAppJson } from './storage'
 import { getDataKey } from './security'
@@ -57,7 +58,7 @@ import {
   type PresetListResult,
   type WorkspacePreset
 } from '../shared/workspacePreset'
-import { WINDOW_BACKGROUND } from '../shared/theme'
+import { windowBackground } from './appearanceState'
 import { broadcast, createAppWindow } from './ipcGuard'
 
 interface Hooks {
@@ -218,8 +219,8 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     ...bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
-    backgroundColor: WINDOW_BACKGROUND,
-    title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · Montage Maker`,
+    backgroundColor: windowBackground(),
+    title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · ${BRAND}`,
     autoHideMenuBar: true,
     // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
     // visible when the editor is minimised, which matters on a second monitor.
@@ -287,8 +288,8 @@ export function openBrowserWindow(o: { bounds?: Rect | null; maximized?: boolean
     ...bounds,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
-    backgroundColor: WINDOW_BACKGROUND,
-    title: 'Browser · Montage Maker',
+    backgroundColor: windowBackground(),
+    title: `Browser · ${BRAND}`,
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   })

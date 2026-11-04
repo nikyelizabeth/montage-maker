@@ -32,7 +32,7 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
     return (
       <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setFresh(null)}>
         <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="installed-title" data-testid="whats-new">
-          <h2 id="installed-title">Montage Maker was updated to {fresh.version}</h2>
+          <h2 id="installed-title">Montage Mirage was updated to {fresh.version}</h2>
           <p className="muted">Your projects, Library and settings were kept. Protected content stays locked until you unlock it.</p>
           <div className="updates-notes" aria-label="Release notes" tabIndex={0}>
             {fresh.notes || 'No release notes were published with this version.'}
@@ -55,7 +55,7 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
       <>
         <aside className="update-notice" role="status" aria-label="Update available" data-testid="update-notice">
           <p>
-            <strong>Update available: Montage Maker {s.version}</strong>
+            <strong>Update available: Montage Mirage {s.version}</strong>
             {s.date ? <span className="muted"> · {new Date(s.date).toLocaleDateString()}</span> : null}
           </p>
           {s.notes && <p className="update-notice-summary">{notesSummary(s.notes)}</p>}
@@ -112,8 +112,8 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
       <aside className="update-notice" role="status" aria-label="Update ready" data-testid="update-notice">
         <p>
           <strong>Version {s.version} is downloaded and verified.</strong>
-          <span className="muted" data-testid="notice-install-explain"> Montage Maker will close, install the update and reopen.</span>
-          {v.closeInstall ? <span className="muted"> It will install when you close Montage Maker.</span> : null}
+          <span className="muted" data-testid="notice-install-explain"> Montage Mirage will close, install the update and reopen.</span>
+          {v.closeInstall ? <span className="muted"> It will install when you close Montage Mirage.</span> : null}
           {v.closeSkipped ? <span className="muted"> It was not installed at the last close because a job or unsaved work was still active.</span> : null}
         </p>
         <div className="row">
@@ -121,8 +121,8 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
             Restart &amp; Install Now
           </button>
           {!v.closeInstall && (
-            <button onClick={() => void window.api.updates.installWhenClosed(true).then(setV)} title="Installs when you close Montage Maker, unless a job is running" data-testid="notice-install-on-close">
-              Install When I Close Montage Maker
+            <button onClick={() => void window.api.updates.installWhenClosed(true).then(setV)} title="Installs when you close Montage Mirage, unless a job is running" data-testid="notice-install-on-close">
+              Install When I Close Montage Mirage
             </button>
           )}
           <button onClick={() => setLater(s.version)} title="Hide this until the next start; open About and updates to install any time" data-testid="notice-later">

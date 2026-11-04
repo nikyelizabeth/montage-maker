@@ -118,6 +118,8 @@ interface XJob {
   lockPaused?: 'browser' | 'library'
   page: string
   pageTitle: string
+  /** Started from a Private Browsing window (memory only; a job resumed after a restart uses the normal session). */
+  private?: boolean
   opts: ExtractOptions
   /** The mode chosen in the Browser settings when the extraction started; it applies to the whole job. */
   compat: Compat
@@ -231,7 +233,7 @@ async function requestOnce(job: XJob, url: string, headers: Record<string, strin
   let timedOut = false
   const timer = setTimeout(() => ((timedOut = true), ctl.abort()), rulesOf(job).headerMs)
   try {
-    const res = await extractFetch(job.id, job.page, url, headers, ctl.signal)
+    const res = await extractFetch(job.id, job.page, url, headers, ctl.signal, job.private === true)
     ck(signal)
     if (res.headers.get('x-mm-refused')) {
       await res.body?.cancel().catch(() => {})
@@ -1122,6 +1124,12 @@ function withSource(lib: LibraryOutput, src: ReturnType<typeof sourceFromPage>):
   return { ...lib, sourceKey: rememberSource(src), ...(persistableSource(lib.domain) ? { source: src } : {}) }
 }
 
+/** The job's list title. A private job shows no page host: it must not reveal where it came from after the window closes. */
+export function privateJobTitle(isPrivate: boolean, convert: boolean, count: number, host: string): string {
+  if (isPrivate) return 'Private download'
+  return `${convert ? 'Extract & Convert' : 'Download'} · ${count.toLocaleString()} ${count === 1 ? 'item' : 'items'} from ${host}`
+}
+
 /** Extractions being set up (staging made, job not listed yet): the sweep leaves everything alone meanwhile. */
 let starting = 0
 
@@ -1198,18 +1206,20 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
   })()
   const job: XJob = {
     id,
-    title: `${sel.mode === 'convert' ? 'Extract & Convert' : 'Download'} · ${items.length.toLocaleString()} ${items.length === 1 ? 'item' : 'items'} from ${host}`,
+    title: privateJobTitle(sel.private === true, sel.mode === 'convert', items.length, host),
     status: 'queued',
     createdAt: Date.now(),
     page: sel.pageUrl,
     pageTitle: sel.pageTitle,
+    ...(sel.private ? { private: true } : {}),
     opts,
     compat: extractCompatMode(),
     units,
     staging,
     extraDirs: [],
     destDir,
-    lib: out.library ? withSource(out.library, sourceFromPage(sel.pageUrl, sel.pageTitle)) : null,
+    // A Private Browsing job leaves no address or page title anywhere on disk (no provenance saved with the job or the asset).
+    lib: out.library ? (sel.private ? out.library : withSource(out.library, sourceFromPage(sel.pageUrl, sel.pageTitle))) : null,
     destination: destinationText(opts, !!out.library?.domain),
     converts: [],
     stage: 'waiting',

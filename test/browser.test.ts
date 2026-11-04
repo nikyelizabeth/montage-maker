@@ -6,6 +6,7 @@ import {
   addFolder,
   addHistory,
   checkHomepage,
+  checkSearchTemplate,
   checkUrl,
   decidePopup,
   defaultPrefs,
@@ -35,7 +36,21 @@ test('the address bar: addresses, bare hosts and searches', () => {
   assert.deepEqual(fromTyped('localhost:3000'), { ok: true, url: 'https://localhost:3000/' })
   assert.deepEqual(fromTyped('http://example.com'), { ok: true, url: 'http://example.com/' })
   const s = fromTyped('cute cats & dogs')
-  assert.ok(s.ok && s.url.startsWith('https://duckduckgo.com/?q=cute%20cats%20%26%20dogs'))
+  assert.ok(s.ok && s.url === 'https://www.google.com/search?q=cute%20cats%20%26%20dogs')
+  assert.deepEqual(fromTyped('192.168.1.1:8080/x'), { ok: true, url: 'https://192.168.1.1:8080/x' })
+  assert.equal(fromTyped('C:\\Users\\me\\a.mp4').ok, false)
+  assert.ok(fromTyped('hello').ok && (fromTyped('hello') as { url: string }).url.includes('google.com/search?q=hello'))
+  const bing = fromTyped('a b', { searchEngine: 'bing', searchCustom: '' })
+  assert.ok(bing.ok && bing.url === 'https://www.bing.com/search?q=a%20b')
+  const ddg = fromTyped('a b', { searchEngine: 'duckduckgo', searchCustom: '' })
+  assert.ok(ddg.ok && ddg.url === 'https://duckduckgo.com/?q=a%20b')
+  const brave = fromTyped('a b', { searchEngine: 'brave', searchCustom: '' })
+  assert.ok(brave.ok && brave.url === 'https://search.brave.com/search?q=a%20b')
+  const cu = fromTyped('x&y=1 z', { searchEngine: 'custom', searchCustom: 'https://s.example/find?term=%s&lang=en' })
+  assert.ok(cu.ok && cu.url === 'https://s.example/find?term=x%26y%3D1%20z&lang=en')
+  // An unusable custom template falls back to Google.
+  const bad = fromTyped('q q', { searchEngine: 'custom', searchCustom: 'http://s.example/?q=%s' })
+  assert.ok(bad.ok && bad.url.startsWith('https://www.google.com/search?q='))
   assert.equal(fromTyped('file:///C:/Windows').ok, false)
   assert.equal(fromTyped('javascript:alert(1)').ok, false)
   assert.equal(fromTyped('   ').ok, false)
@@ -46,6 +61,32 @@ test('homepage: empty resets, bare hosts get https, junk and other schemes are r
   assert.deepEqual(checkHomepage('example.org'), { ok: true, url: 'https://example.org/' })
   assert.equal(checkHomepage('not an address').ok, false)
   assert.equal(checkHomepage('file:///C:/').ok, false)
+})
+
+test('custom search template: https only, needs %s', () => {
+  assert.equal(checkSearchTemplate('https://s.example/?q=%s').ok, true)
+  for (const bad of ['', 'https://s.example/?q=', 'http://s.example/?q=%s', 'javascript:%s', 'file:///C:/%s', 'https://u:p@s.example/?q=%s']) {
+    assert.equal(checkSearchTemplate(bad).ok, false, bad)
+  }
+})
+
+test('defaults, migration of old profiles, and persistence of search/homepage prefs', () => {
+  const d = defaultPrefs()
+  assert.equal(d.homepage, 'https://www.google.com/')
+  assert.equal(d.searchEngine, 'google')
+  // Old profile (no searchEngine saved): the old default homepage moves to Google; a homepage the user set is kept.
+  assert.equal(normalizePrefs({ homepage: 'https://duckduckgo.com/' }).homepage, 'https://www.google.com/')
+  assert.equal(normalizePrefs({ homepage: 'https://example.org/' }).homepage, 'https://example.org/')
+  // New-format profile that chose DuckDuckGo keeps it.
+  assert.equal(normalizePrefs({ homepage: 'https://duckduckgo.com/', searchEngine: 'google' }).homepage, 'https://duckduckgo.com/')
+  // Blank homepage persists; bad engines and custom templates fall back.
+  assert.equal(normalizePrefs({ homepage: '', searchEngine: 'bing' }).homepage, '')
+  assert.equal(normalizePrefs({ searchEngine: 'nope' }).searchEngine, 'google')
+  assert.equal(normalizePrefs({ searchEngine: 'custom', searchCustom: 'http://x/%s' }).searchEngine, 'google')
+  const c = normalizePrefs(JSON.parse(JSON.stringify(normalizePrefs({ searchEngine: 'custom', searchCustom: 'https://x.example/?q=%s', homepage: '' }))))
+  assert.equal(c.searchEngine, 'custom')
+  assert.equal(c.searchCustom, 'https://x.example/?q=%s')
+  assert.equal(c.homepage, '')
 })
 
 test('popups: blocked without a recent click, allowed with one, for allowed sites and once', () => {

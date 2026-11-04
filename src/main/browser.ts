@@ -10,6 +10,7 @@ import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuI
 import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
+import { remoteThumb } from './pageThumb'
 import {
   addBlocked,
   addBookmark,
@@ -18,21 +19,28 @@ import {
   addFolder,
   addHistory,
   checkHomepage,
+  checkSearchTemplate,
   checkUrl,
+  clearHistoryRange,
   decidePopup,
   defaultPrefs,
   emptyData,
   findBookmark,
   fromTyped,
+  HISTORY_RANGES,
   LOCKED_STATE,
+  MAX_HISTORY,
   MAX_TABS,
   mayNavigate,
   moveOnBar,
   normalizeData,
   normalizePrefs,
+  pruneHistory,
   removeBookmark,
   removeFolder,
+  removeHistoryEntry,
   renameFolder,
+  searchHistory,
   setSiteAllowed,
   siteOf,
   updateBookmark,
@@ -86,7 +94,10 @@ import {
   itemFromAddress,
   kindOfAddress,
   mergeMedia,
+  MAX_THUMBS,
+  MAX_THUMB_CHARS,
   parseScan,
+  scanPosters,
   SCAN_SCRIPT,
   sizeFromHeaders,
   type MediaItem,
@@ -141,6 +152,8 @@ interface Tab {
   dismissed: string
   /** Media on this page (D6): what the last scan found, what the network showed, and a counter that cancels stale scans. Main memory only. */
   media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean }
+  /** Opened in a Private Browsing window: own in-memory session, never recorded in history, no password saving. */
+  private: boolean
 }
 
 let hooks: BrowserHooks | null = null
@@ -178,6 +191,21 @@ export function setRequestGuard(fn: (url: string) => Promise<boolean>): void {
   requestGuard = fn
 }
 
+/** The in-memory partition of every Private Browsing window (no `persist:` prefix: nothing reaches the disk). */
+export const PRIVATE_PARTITION = 'browser-private'
+/** Browser windows in Private Browsing mode. A tab's mode is its window's mode and cannot change. */
+const privateWins = new Set<number>()
+const isPrivateWin = (winId: number): boolean => privateWins.has(winId)
+
+/** Drops everything the private partition holds (cookies, storage, cache, sign-ins). Called when no private window is left. */
+async function wipePrivate(): Promise<void> {
+  const ses = electronSession.fromPartition(PRIVATE_PARTITION)
+  await ses.clearStorageData().catch(() => {})
+  await ses.clearCache().catch(() => {})
+  await ses.clearAuthCache().catch(() => {})
+  await ses.clearHostResolverCache().catch(() => {})
+}
+
 const GESTURE_QUIET = Number.POSITIVE_INFINITY
 const WEB_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:'])
 
@@ -185,7 +213,11 @@ const WEB_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'data:', 'blob:']
 
 async function load(): Promise<BrowserData> {
   loading ??= readAppJson<unknown>('browser')
-    .then((raw) => (data = normalizeData(raw)))
+    .then((raw) => {
+      const loaded = normalizeData(raw)
+      loaded.history = pruneHistory(loaded.history, loaded.prefs.historyDays, Date.now())
+      return (data = loaded)
+    })
     .catch(() => (data = emptyData()))
   return loading
 }
@@ -230,7 +262,8 @@ const openUrls = (): string[] => tabsOf(MAIN_WINDOW).map((t) => t.url).filter((u
 function extraWindows(persist: boolean): SavedBrowserWindow[] {
   const out: SavedBrowserWindow[] = []
   for (const w of wins) {
-    if (w.id === MAIN_WINDOW) continue
+    // A private window is never remembered, not even for the lock: it is wiped when it closes.
+    if (w.id === MAIN_WINDOW || isPrivateWin(w.id)) continue
     const list = tabsOf(w.id).filter((t) => !persist || (!!t.url && mayNavigate(t.url)))
     const host = extraHosts.get(w.id)
     const place = host ? browserWindowPlace(host) : null
@@ -248,10 +281,11 @@ function captureHeld(): Held {
 // --- Sessions --------------------------------------------------------------------------------------------------------
 
 /** The session tabs use: a persistent partition inside the data folder, or a temporary one that lives in memory. */
-function browserSession(): Session {
+function browserSession(priv = false): Session {
   const prefs = data?.prefs ?? defaultPrefs()
   // A guest's pages always live in memory; the guest's folder is wiped at the end anyway.
-  const ses = electronSession.fromPartition(prefs.rememberSignIns && !isGuestRole() ? 'persist:browser' : 'browser-temp')
+  // Private Browsing has its own partition without `persist:`: it lives in memory only and is wiped when its last window closes.
+  const ses = electronSession.fromPartition(priv ? PRIVATE_PARTITION : prefs.rememberSignIns && !isGuestRole() ? 'persist:browser' : 'browser-temp')
   if (!hardened.has(ses)) {
     hardened.add(ses)
     // Every permission request is refused and listed on the tab so the user knows why a feature did nothing.
@@ -355,9 +389,10 @@ function snapshot(winId: number): BrowserSnapshot {
   const windows = wins.map((w, i) => {
     const t = tabs.get(activeOf(wins, w.id) ?? -1)
     const shown = (t?.title || (t?.url ? siteOf(t.url) : '') || '').slice(0, 32)
-    return { id: w.id, label: `Window ${i + 1}${w.id === MAIN_WINDOW ? ' (main)' : ''}${shown ? `: ${shown}` : ''}`, tabs: w.tabs.length }
+    const priv = isPrivateWin(w.id)
+    return { id: w.id, label: `Window ${i + 1}${w.id === MAIN_WINDOW ? ' (main)' : ''}${priv ? ' (Private)' : ''}${shown && !priv ? `: ${shown}` : ''}`, tabs: w.tabs.length, private: priv }
   })
-  return { state: { locked: false, canProtect: can, tabs: list.map(viewOf), active: activeOf(wins, winId), windowId: winId, windows }, data: { ...rest, historyCount: history.length } }
+  return { state: { locked: false, canProtect: can, tabs: list.map(viewOf), active: activeOf(wins, winId), windowId: winId, windows, private: isPrivateWin(winId) }, data: { ...rest, historyCount: history.length } }
 }
 
 /** Taskbar / Alt+Tab titles of the extra Browser windows: neutral while the app or Browser is locked, in a decoy session, or with privacy on. */
@@ -368,7 +403,7 @@ function retitle(): void {
     const host = hostOf(w.id)
     if (!host || host.isDestroyed()) continue
     const t = tabs.get(activeOf(wins, w.id) ?? -1)
-    host.setTitle(browserHostTitle({ pageTitle: t?.title ?? '', concealed, neutral: !!hooks?.neutralTitles?.() }))
+    host.setTitle(browserHostTitle({ pageTitle: t?.title ?? '', concealed, neutral: !!hooks?.neutralTitles?.(), private: isPrivateWin(w.id) }))
   }
 }
 
@@ -412,10 +447,10 @@ function openTab(url: string, activate = true, winId = MAIN_WINDOW): Tab | null 
       webSecurity: true,
       allowRunningInsecureContent: false,
       devTools: false,
-      session: browserSession()
+      session: browserSession(isPrivateWin(winId))
     }
   })
-  const tab: Tab = { id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
+  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
   tabs.set(tab.id, tab)
   wins = addTab(wins, winId, tab.id, activate)
   win.contentView.addChildView(view)
@@ -452,8 +487,10 @@ function wire(tab: Tab): void {
     tab.loginKey = ''
     sync()
     layout()
-    if (data?.prefs.saveHistory && tab.url) {
-      data.history = addHistory(data.history, { url: tab.url, title: tab.title, at: Date.now() })
+    // Private Browsing never records a visit.
+    if (!tab.private && data?.prefs.saveHistory && tab.url) {
+      const now = Date.now()
+      data.history = pruneHistory(addHistory(data.history, { url: tab.url, title: tab.title, at: now }), data.prefs.historyDays, now)
       touch()
     }
   })
@@ -468,6 +505,12 @@ function wire(tab: Tab): void {
   })
   wc.on('page-title-updated', (_e, title) => {
     tab.title = title.slice(0, 200)
+    // The visit was recorded when the page committed, before its title was known: fill it in.
+    const last = data && !tab.private ? data.history[data.history.length - 1] : undefined
+    if (data && last && last.url === tab.url && last.title !== tab.title) {
+      data.history[data.history.length - 1] = { ...last, title: tab.title }
+      touch()
+    }
     push()
   })
   wc.on('did-fail-load', (_e, code, text, _url, isMainFrame) => {
@@ -503,6 +546,11 @@ function wire(tab: Tab): void {
     if (input.type === 'keyDown' && input.control && !input.alt && !input.shift && !input.meta && input.key.toLowerCase() === 'n') {
       e.preventDefault()
       newWindow('')
+      return
+    }
+    if (input.type === 'keyDown' && input.control && !input.alt && input.shift && !input.meta && input.key.toLowerCase() === 'n') {
+      e.preventDefault()
+      newWindow(data?.prefs.homepage ?? '', { private: true })
       return
     }
     if (input.type === 'keyDown' || input.type === 'mouseDown') tab.lastGesture = Date.now()
@@ -586,15 +634,17 @@ function reparent(tab: Tab, fromId: number, toId: number): void {
 }
 
 /** Makes an extra window's host and bookkeeping, or says why not. `near` is where a torn-off tab was dropped. */
-function createWindow(place?: { bounds?: SavedBrowserWindow['bounds']; maximized?: boolean; near?: { x: number; y: number } | null }): { id: number } | { error: string } {
+function createWindow(place?: { bounds?: SavedBrowserWindow['bounds']; maximized?: boolean; near?: { x: number; y: number } | null; private?: boolean }): { id: number } | { error: string } {
   const why = windowRefusal(wins)
   if (why) return { error: why }
   if (locked || hooks?.appLocked()) return { error: 'The Browser is locked.' }
   const id = nextWindowId(wins, winCounter)
   winCounter = id + 1
-  const host = openBrowserWindow({ ...place, onChanged: touch, onClosed: () => windowClosed(id) })
+  const { private: priv, ...rest } = place ?? {}
+  const host = openBrowserWindow({ ...rest, onChanged: touch, onClosed: () => windowClosed(id) })
   if (!host) return { error: 'The new window could not be opened.' }
   extraHosts.set(id, host)
+  if (priv) privateWins.add(id)
   geometry.set(id, { rect: { x: 0, y: 0, width: 0, height: 0 }, shown: false })
   wins = addWindow(wins, id)
   touch()
@@ -609,6 +659,13 @@ function dropWindow(id: number): void {
   mediaWins.delete(id)
   wins = wins.filter((w) => w.id !== id)
   if (host && !host.isDestroyed()) host.destroy()
+  forgetPrivate(id)
+}
+
+/** A private window is gone; with the last one the private partition is wiped. */
+function forgetPrivate(id: number): void {
+  if (!privateWins.delete(id)) return
+  if (privateWins.size === 0) void wipePrivate()
 }
 
 /** The user (or the lock) closed an extra window: the pages in it close with it, like any browser. */
@@ -619,15 +676,16 @@ function windowClosed(id: number): void {
   geometry.delete(id)
   mediaWins.delete(id)
   wins = wins.filter((w) => w.id !== id)
+  forgetPrivate(id)
   touch()
   push()
 }
 
 /** Opens an extra window with a tab (an address, or blank). Reports why it could not. */
-function newWindow(url: string, spec?: { near?: { x: number; y: number } | null }): { ok: boolean; error?: string } {
+function newWindow(url: string, spec?: { near?: { x: number; y: number } | null; private?: boolean }): { ok: boolean; error?: string } {
   const why = newWindowRefusal(wins)
   if (why) return { ok: false, error: why }
-  const made = createWindow(spec?.near ? { near: spec.near } : {})
+  const made = createWindow({ ...(spec?.near ? { near: spec.near } : {}), ...(spec?.private ? { private: true } : {}) })
   if ('error' in made) return { ok: false, error: made.error }
   if (!openTab(url, true, made.id)) {
     dropWindow(made.id)
@@ -646,9 +704,11 @@ function moveTabTo(tabId: number, to: number | 'new', near?: { x: number; y: num
   const from = windowOf(wins, tabId)
   if (!from) return { ok: false, error: 'That tab is not open.' }
   let target: number
+  // A page keeps the session it was opened in: a private tab never joins a normal window, nor the other way round.
+  if (to !== 'new' && isPrivateWin(to) !== tab.private) return { ok: false, error: tab.private ? 'A private tab can only move to a private window.' : 'A tab from a normal window cannot move into a private window.' }
   if (to === 'new') {
     if (from.tabs.length === 1 && from.id !== MAIN_WINDOW) return { ok: true } // already alone in a window of its own
-    const made = createWindow(near ? { near } : {})
+    const made = createWindow({ ...(near ? { near } : {}), ...(tab.private ? { private: true } : {}) })
     if ('error' in made) return { ok: false, error: made.error }
     target = made.id
   } else target = to
@@ -675,9 +735,13 @@ function moveTabTo(tabId: number, to: number | 'new', near?: { x: number; y: num
 function mergeInto(winId: number): { ok: boolean; error?: string } {
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   if (!hostOf(winId)) return { ok: false, error: 'That Browser window is not available.' }
-  const m = mergeAll(wins, winId)
+  // Only windows of the same kind merge: private and normal pages never share a window.
+  const kind = isPrivateWin(winId)
+  const same = wins.filter((w) => isPrivateWin(w.id) === kind)
+  const m = mergeAll(same, winId)
   const before = wins
-  wins = m.windows
+  const merged = new Map(m.windows.map((w) => [w.id, w]))
+  wins = wins.flatMap((w) => (isPrivateWin(w.id) !== kind ? [w] : merged.has(w.id) ? [merged.get(w.id)!] : []))
   for (const id of m.moved) {
     const tab = tabs.get(id)
     const was = windowOf(before, id)
@@ -781,7 +845,8 @@ async function probe(tab: Tab): Promise<void> {
 
 /** Turns a sign-in the user just made into a "Save password?" prompt (unless refused, unchanged or already asked). */
 async function consider(tab: Tab, origin: string, username: string, password: string): Promise<void> {
-  if (!data?.prefs.offerPasswords || tab.pending || !storeAvailability().ok) return
+  // Private Browsing never offers to save a password (saved ones are still listed, and filled only when the user picks one).
+  if (tab.private || !data?.prefs.offerPasswords || tab.pending || !storeAvailability().ok) return
   const key = `${origin}
 ${username}
 ${password}`
@@ -871,6 +936,39 @@ function clearMedia(tab: Tab): void {
   mediaChanged(tab)
 }
 
+// --- Thumbnails the page could not draw itself ---------------------------------------------------------------------------
+// A page script cannot read the pixels of a cross-origin picture (the canvas is tainted), of a lazy picture that has not loaded,
+// or of a video poster. Those are fetched by the main process through the tab's own session (so a private tab's picture loads
+// in the private session, with that session's request guard), shrunk to 96 px and kept as a small JPEG in main memory with the
+// rest of the list. Nothing is written to disk. Only PNG and JPEG are decoded here (see `main/pageThumb.ts`).
+
+const THUMB_PARALLEL = 3
+
+/** Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time; stale work (a newer scan, a lock) is dropped. */
+async function fillThumbs(tab: Tab, found: MediaItem[], posters: Record<string, string>, gen: number): Promise<void> {
+  const have = new Set(found.filter((m) => m.thumb).map((m) => m.thumb)).size
+  const wanted = found
+    .filter((m) => !m.thumb && !m.small && (m.kind === 'image' || m.kind === 'gif' || (m.kind === 'video' && posters[m.id])) && m.certainty !== 'unsupported')
+    .sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0))
+    .slice(0, Math.max(0, MAX_THUMBS - have))
+  if (!wanted.length) return
+  const ses = browserSession(tab.private)
+  const queue = [...wanted]
+  const worker = async (): Promise<void> => {
+    for (let m = queue.shift(); m; m = queue.shift()) {
+      const stale = (): boolean => tab.media.gen !== gen || locked || tab.view.webContents.isDestroyed()
+      if (stale()) return
+      const thumb = await remoteThumb(ses, posters[m.id] ?? m.url, tab.url, MAX_THUMB_CHARS)
+      if (stale()) return
+      if (!thumb) continue
+      const same = m.id
+      tab.media.scan = tab.media.scan.map((x) => (x.id === same ? { ...x, thumb } : x))
+      mediaChanged(tab)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(THUMB_PARALLEL, queue.length) }, worker))
+}
+
 /** Reads the page for media. A newer scan or a navigation makes an older answer stale and it is dropped. */
 async function scanMedia(tab: Tab): Promise<void> {
   const wc = tab.view.webContents
@@ -881,19 +979,25 @@ async function scanMedia(tab: Tab): Promise<void> {
   tab.media.scanning = true
   push()
   let found: MediaItem[] = []
+  let posters: Record<string, string> = {}
   try {
     const raw: unknown = await Promise.race([
       wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: SCAN_SCRIPT }]) as Promise<unknown>,
       new Promise<unknown>((_r, rej) => setTimeout(() => rej(new Error('timeout')), SCAN_MS))
     ])
     found = parseScan(raw)
+    posters = scanPosters(raw)
   } catch {
     found = []
   }
   if (tab.media.gen !== gen || locked || wc.isDestroyed() || wc.getURL() !== url) return
+  // A rescan of the same page keeps the pictures already drawn (they are not fetched again).
+  const drawn = new Map(tab.media.scan.filter((x) => x.thumb).map((x) => [x.id, x.thumb]))
+  found = found.map((x) => (!x.thumb && drawn.has(x.id) ? { ...x, thumb: drawn.get(x.id)! } : x))
   tab.media.scan = found
   tab.media.scanning = false
   mediaChanged(tab)
+  void fillThumbs(tab, found, posters, gen).catch(() => {})
 }
 
 /** The merged list for the sidebar (with thumbnails). Empty while locked. */
@@ -911,8 +1015,8 @@ export function onBrowserLock(fn: (e: LockEvent) => void): void {
 /** The session extraction downloads with (the same one the tabs use, so sign-ins apply); null while the Browser or the app is locked. */
 export const extractCompatMode = (): 'standard' | 'enhanced' => (data?.prefs.extractCompat === 'enhanced' ? 'enhanced' : 'standard')
 
-export function extractionSession(): Session | null {
-  return locked || hooks?.appLocked() || !data ? null : browserSession()
+export function extractionSession(priv = false): Session | null {
+  return locked || hooks?.appLocked() || !data ? null : browserSession(priv)
 }
 
 /** D7 registers here to receive what the user picked. Until then picking only keeps the selection in the sidebar. */
@@ -930,7 +1034,7 @@ export function pickedMedia(tabId: number, ids: unknown, mode: 'download' | 'con
     .filter((m) => want.has(m.id) && m.certainty !== 'unsupported')
     .map(({ thumb: _t, ...rest }) => rest)
   if (!items.length) return null
-  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode, options }
+  return { tabId, pageUrl: tab.url, pageTitle: tab.title, items, mode, options, ...(tab.private ? { private: true } : {}) }
 }
 
 // --- Right-click menu (F3) -------------------------------------------------------------------------------------------
@@ -1262,7 +1366,7 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     }
     case 'open': {
       const typed = str(p['text'])
-      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
       if (!r.ok) return r
       const tab = openTab(r.url, true, win)
       return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
@@ -1270,9 +1374,50 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     // G7: several Browser windows. `text` is an optional address for the first tab of the new window.
     case 'newWindow': {
       const typed = str(p['text'])
-      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
       if (!r.ok) return r
       return newWindow(r.url)
+    }
+    // Private Browsing: a window with its own in-memory session. The toggle opens one from a normal window and closes (wipes) it from a private one.
+    case 'newPrivateWindow':
+      return newWindow(d.prefs.homepage, { private: true })
+    case 'togglePrivate': {
+      if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
+      for (const t of tabsOf(win)) closeTab(t.id)
+      const main = hostOf(MAIN_WINDOW)
+      if (main && !main.isDestroyed()) main.focus()
+      return { ok: true }
+    }
+    // History (per profile; private visits are never in it). Entries are told apart by address and time.
+    case 'historyList': {
+      // A private window shows no history at all (it keeps none, and does not open the normal profile's list).
+      if (isPrivateWin(win)) return { ok: true, entries: [], keep: false, private: true }
+      const now = Date.now()
+      d.history = pruneHistory(d.history, d.prefs.historyDays, now)
+      return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
+    }
+    case 'historyDelete': {
+      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
+      d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'historyClear': {
+      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
+      const range = HISTORY_RANGES.find((r) => r === p['range'])
+      if (!range) return { ok: false, error: 'Choose what to clear.' }
+      d.history = clearHistoryRange(d.history, range, Date.now())
+      touch()
+      push()
+      return { ok: true }
+    }
+    case 'historyOpen': {
+      // Opens an entry in the window that asked (a private window opens it privately; nothing is recorded there).
+      const r = checkUrl(str(p['url']))
+      if (!r.ok) return r
+      const tab = openTab(r.url, true, win)
+      return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
     }
     // `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip).
     case 'moveTab': {
@@ -1303,7 +1448,7 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     case 'go': {
       const tab = tabFor(p['id'])
       if (!tab) return { ok: false, error: 'No such tab.' }
-      const r = fromTyped(str(p['text']))
+      const r = fromTyped(str(p['text']), d.prefs)
       if (!r.ok) {
         tab.error = r.error
         layout()
@@ -1318,7 +1463,14 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     case 'home': {
       const tab = tabFor(p['id'])
       if (tab) {
-        navigate(tab, d.prefs.homepage)
+        if (d.prefs.homepage) navigate(tab, d.prefs.homepage)
+        else if (!tab.view.webContents.isDestroyed()) {
+          // Blank homepage: an empty tab, as a new blank tab shows.
+          tab.url = ''
+          tab.title = ''
+          tab.error = null
+          tab.view.webContents.loadURL('about:blank').catch(() => {})
+        }
         layout()
         push()
       }
@@ -1365,13 +1517,20 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       const before = d.prefs
       const patch = (p['prefs'] ?? {}) as Record<string, unknown>
       const next = normalizePrefs({ ...before, ...patch })
-      if ('homepage' in patch) {
+      if (patch['homepageBlank'] === true) next.homepage = ''
+      else if ('homepage' in patch) {
         const h = checkHomepage(str(patch['homepage']))
         if (!h.ok) return h
         next.homepage = h.url
       }
+      if ('searchCustom' in patch || patch['searchEngine'] === 'custom') {
+        const c = checkSearchTemplate(str(patch['searchCustom'] ?? before.searchCustom))
+        if (!c.ok) return c
+        next.searchCustom = c.template
+      }
       if (next.protect && !hooks?.lockConfigured()) return { ok: false, error: 'Turn on a PIN or password lock in Security first; the Browser lock uses it.' }
       d.prefs = next
+      d.history = pruneHistory(d.history, next.historyDays, Date.now())
       // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
       if (before.rememberSignIns !== next.rememberSignIns) {
         const h = captureHeld()

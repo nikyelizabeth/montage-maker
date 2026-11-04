@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
 import { COMMANDS, commandById, commandState, isCommandId, shortcutGroups, validateCommands, type CommandContext } from '../src/shared/commands'
+import { allToolIds } from '../src/shared/toolbarModel'
 import { MENU_MODEL, menuCommandIds, unresolvedMenuIds } from '../src/shared/menuModel'
 import { registerCommand, runCommand, clearCommands, hasBinding } from '../src/renderer/src/store/commands'
 
@@ -59,7 +60,7 @@ test('H6 menus: selection-dependent rows are disabled without a selection; other
 
 test('H7 menus: Media, Security sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library'])
+  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library', 'player.openFile'])
   assert.ok(menu('security').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)
@@ -77,6 +78,25 @@ test('shortcut list is generated from the registry, formatted per platform, with
   assert.ok(!rows.some((r) => r.id === 'file.cover'))
   const mac = shortcutGroups('darwin').flatMap((g) => g.rows)
   assert.notDeepEqual(mac.find((r) => r.id === 'file.save')?.keys, rows.find((r) => r.id === 'file.save')?.keys)
+})
+
+test('UI-2: menus, toolbar, Command Search and hotkeys run the same commands (walk COMMANDS)', () => {
+  const ids = new Set(COMMANDS.map((c) => c.id))
+  // every surface only names registered commands
+  for (const id of menuCommandIds()) assert.ok(ids.has(id), `menu: ${id}`)
+  for (const id of allToolIds()) assert.ok(ids.has(id), `toolbar: ${id}`)
+  // every surface dispatches through the one runCommand(id) entry; none has its own handler table
+  for (const f of ['Header.tsx', 'CommandSearch.tsx', '../useShortcuts.ts', 'MenuBar.tsx']) {
+    const src = readSource(new URL('../src/renderer/src/components/' + f, import.meta.url))
+    if (f === 'MenuBar.tsx') assert.ok(!/addEventListener\('keydown'[^]*COMMANDS/.test(src), f)
+    else assert.ok(src.includes('runCommand'), f)
+  }
+  // a command with a shortcut is reachable by menu or toolbar or search (search lists every visible command)
+  const search = readSource(new URL('../src/renderer/src/components/CommandSearch.tsx', import.meta.url))
+  assert.ok(search.includes('COMMANDS') || search.includes('searchCommands') || search.includes('commandSearch'))
+  // Header never draws a third row any more (header <= 56 px)
+  const hdr = readSource(new URL('../src/renderer/src/components/Header.tsx', import.meta.url))
+  assert.ok(!hdr.includes('header-row3'))
 })
 
 test('the command map document lists every command id', () => {

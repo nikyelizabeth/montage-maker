@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {

@@ -6,6 +6,9 @@ import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, Mo
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
+import type { Appearance } from '../shared/appearance'
+import type { PlayerProbe } from '../shared/player'
+import type { PlayerActionRequest, PlayerActionResult } from '../shared/playerActions'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
@@ -98,6 +101,12 @@ const api = {
   setZoom: (factor: number): void => {
     webFrame.setZoomFactor(factor)
     void ipcRenderer.invoke('window:zoom', factor).catch(() => {})
+  },
+  /** Theme and accent (UI-1): the editor sends its profile's choice; every window reads and follows it. */
+  appearance: {
+    apply: (a: Appearance): Promise<Appearance> => ipcRenderer.invoke('appearance:apply', a),
+    get: (): Promise<Appearance> => ipcRenderer.invoke('appearance:get'),
+    onChanged: (cb: (a: Appearance) => void): (() => void) => listen('appearance:changed', cb)
   },
   /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {
@@ -542,6 +551,18 @@ const api = {
     onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)
   },
 
+  /** Media player (MP-1). `detach` is editor-only; the player window reads its queue with `take` and probes plain files. */
+  player: {
+    detach: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<boolean> => ipcRenderer.invoke('player:detach', q),
+    take: (): Promise<{ items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number } | null> => ipcRenderer.invoke('player:take'),
+    probe: (file: string): Promise<PlayerProbe | null> => ipcRenderer.invoke('player:probe', file),
+    onQueue: (cb: (q: { items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number }) => void): (() => void) => listen('player:queue', cb),
+    /** Editing actions (MP-2): the detached player asks; the editor window runs it and answers with a sentence. */
+    act: (req: PlayerActionRequest): Promise<PlayerActionResult> => ipcRenderer.invoke('player:act', req),
+    /** Editor only: a forwarded action arrives, and its answer goes back. */
+    onAct: (cb: (m: { id: number; req: PlayerActionRequest }) => void): (() => void) => listen('player:act', cb),
+    actDone: (id: number, result: PlayerActionResult): Promise<void> => ipcRenderer.invoke('player:actDone', id, result)
+  },
   /** Panel monitors (D3.5). Opening and closing are editor-only; a monitor only receives the editor's clock and media urls. */
   monitor: {
     open: (ref: MonitorRef, closeId?: string): Promise<{ result: 'opened' | 'focused' | 'refused' } | { result: 'full'; max: number; open: string[] }> => ipcRenderer.invoke('monitor:open', ref, closeId),

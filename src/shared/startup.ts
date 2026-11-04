@@ -1,0 +1,110 @@
+/**
+ * Adaptive startup (SH-1): what the app shows on launch, and the Home / Project Hub's contents.
+ * Pure data and decisions; the renderer binds them to commands. Nothing here carries a project,
+ * profile or file name, so the model cannot leak by construction (recent names are added by the
+ * renderer, after unlock, from the profile's own settings).
+ */
+
+import type { WorkspaceMode } from './workspaceMode'
+
+/** Per-profile choice. `restore` is the default so existing users keep today's behaviour. */
+export type StartupMode = 'home' | 'restore' | 'workspace'
+export type StartupWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+
+export interface StartupPref {
+  mode: StartupMode
+  /** For `workspace`: where to open. */
+  workspace: StartupWorkspace
+}
+
+export const DEFAULT_STARTUP: StartupPref = { mode: 'restore', workspace: 'montage' }
+export const STARTUP_WORKSPACES: readonly StartupWorkspace[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
+
+export function parseStartupPref(raw: unknown): StartupPref | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const mode: StartupMode = r['mode'] === 'home' || r['mode'] === 'workspace' || r['mode'] === 'restore' ? r['mode'] : 'restore'
+  const workspace = STARTUP_WORKSPACES.find((w) => w === r['workspace']) ?? 'montage'
+  return { mode, workspace }
+}
+
+export interface Launch {
+  /** Show the Home / Project Hub. */
+  hub: boolean
+  /** Workspace to show when the hub is not. */
+  view: StartupWorkspace
+  /** Put the autosaved project in the workspace. */
+  restoreSession: boolean
+}
+
+/**
+ * What a launch does. `hasSession`: an autosaved project exists to restore.
+ * - restore: the session when there is one (as before this feature); with none, the Hub.
+ * - home: the Hub; the session is still loaded in the background, so Home's "Continue" works.
+ * - workspace: the chosen workspace, the session loaded behind it.
+ */
+export function resolveLaunch(pref: StartupPref | undefined, hasSession: boolean): Launch {
+  const p = pref ?? DEFAULT_STARTUP
+  if (p.mode === 'home') return { hub: true, view: 'montage', restoreSession: hasSession }
+  if (p.mode === 'workspace') return { hub: false, view: p.workspace, restoreSession: hasSession }
+  return hasSession ? { hub: false, view: 'montage', restoreSession: true } : { hub: true, view: 'montage', restoreSession: false }
+}
+
+export type HubGroup = 'start' | 'tools'
+export interface HubTile {
+  id: string
+  label: string
+  hint: string
+  group: HubGroup
+  /** Command id run by the tile (src/shared/commands.ts). */
+  command: string
+  /**
+   * For "New" tiles: the workspace the new project OPENS IN. Every New tile makes the same kind of
+   * project (one container, empty); only the starting view differs, and any view can be switched
+   * to later without changing the project (shared/workspaceMode.ts).
+   */
+  startIn?: WorkspaceMode
+}
+
+export interface HubFlags {
+  /** The DAW engine release (off until it ships). */
+  musicStudio: boolean
+}
+
+/** Feature flags. `musicStudio` stays false until the DAW engine release. */
+export const FLAGS: HubFlags = { musicStudio: false }
+
+/** The Hub's tiles. Music tiles exist only behind the flag; nothing here is a placeholder. */
+export function hubTiles(flags: HubFlags): HubTile[] {
+  const tiles: HubTile[] = [
+    { id: 'new-video', label: 'New Video / Montage Project', hint: 'Start a project in Video Studio', group: 'start', command: 'file.new', startIn: 'video' },
+    { id: 'open', label: 'Open Project…', hint: 'Open a saved project', group: 'start', command: 'file.open' }
+  ]
+  if (flags.musicStudio) {
+    tiles.push(
+      { id: 'new-music', label: 'New Music Project', hint: 'Start a project in Music Studio', group: 'start', command: 'file.newMusic', startIn: 'music' },
+      { id: 'new-combined', label: 'New Combined Project', hint: 'Start a project in Combined Studio', group: 'start', command: 'file.newCombined', startIn: 'combined' }
+    )
+  }
+  tiles.push(
+    { id: 'library', label: 'Library', hint: 'Media kept for reuse', group: 'tools', command: 'workspace.library' },
+    { id: 'browser', label: 'Browser', hint: 'Browse the web in an isolated window', group: 'tools', command: 'workspace.browser' },
+    { id: 'convert', label: 'Convert', hint: 'Convert files to MP4 and other formats', group: 'tools', command: 'workspace.convert' },
+    { id: 'split', label: 'Split / Trim', hint: 'Cut a video or sound file into parts', group: 'tools', command: 'workspace.split' },
+    { id: 'jobs', label: 'Jobs', hint: 'Queued, running and finished jobs', group: 'tools', command: 'workspace.jobs' }
+  )
+  return tiles
+}
+
+/** Recent project files the Hub lists: the profile's own list, de-duplicated, capped; never more than the menu shows. */
+export function hubRecents(recent: readonly string[], max = 6): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const f of recent) {
+    if (typeof f !== 'string' || !f || seen.has(f)) continue
+    seen.add(f)
+    out.push(f)
+    if (out.length >= max) break
+  }
+  return out
+}

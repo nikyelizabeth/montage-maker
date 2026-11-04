@@ -23,7 +23,6 @@ import {
   BrowserWindow,
   dialog,
   Menu,
-  nativeTheme,
   powerMonitor,
   protocol,
   safeStorage,
@@ -31,12 +30,14 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
-import { WINDOW_BACKGROUND } from '../shared/theme'
+import { applyAppearance, initAppearance, overlayColors } from './appearance'
+import { getAppearance, windowBackground } from './appearanceState'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
+import { initPlayerWindow, openPlayerWindow, playerActionDone, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -49,10 +50,12 @@ import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
+import { BRAND_NAME } from '../shared/brand'
+import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { testOpenPath } from '../shared/testHooks'
+import { testHooksOn, testOpenPath } from '../shared/testHooks'
+import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
@@ -325,6 +328,7 @@ import {
 } from './storage'
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession } from '../shared/montage/migrate'
+import { withDerivedKinds } from '../shared/projectKind'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -569,7 +573,8 @@ async function noteLibraryUse(file: string, project: Project, protectedProject =
 }
 
 /** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
-async function writeProjectTo(file: string, project: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+async function writeProjectTo(file: string, saved: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+  const project = withDerivedKinds(saved) // the content description is recomputed on every save (never trusted from the window)
   if (existsSync(file)) {
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)
@@ -619,7 +624,7 @@ function tellWindowState(): void {
 
 /** macOS only (no-op elsewhere): rebuilt on every lock change so the locked menu is minimal. */
 function refreshAppMenu(): void {
-  installAppMenu({ appName: app.name, editor: () => win ?? null, locked: () => isLocked() })
+  installAppMenu({ appName: BRAND_NAME, editor: () => win ?? null, locked: () => isLocked() })
 }
 
 function createWindow(): void {
@@ -630,8 +635,8 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
-    backgroundColor: WINDOW_BACKGROUND,
-    title: APP_TITLE,
+    backgroundColor: windowBackground(),
+    title: DISPLAY_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -669,8 +674,10 @@ function createWindow(): void {
   })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
+  const gallery = testHooksOn(process.env, app.isPackaged) && galleryRequested(process.env)
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (gallery ? '?view=music-gallery' : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), gallery ? { search: 'view=music-gallery' } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
@@ -943,11 +950,14 @@ function registerIpc(): void {
       if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof factor !== 'number' || !integratedChrome('editor')) return false
       const c = chromeOptions('editor', process.platform, parseChromeMode(process.env['MM_CHROME']), factor).titleBarOverlay
       if (!c) return false
-      win.setTitleBarOverlay({ height: c.height })
+      win.setTitleBarOverlay({ height: c.height, ...overlayColors() })
       return true
     },
     true
   )
+  // Appearance (UI-1): the editor sends its profile's choice; locked or decoy sessions get the neutral default. Views read it.
+  handle('appearance:apply', (_e, raw: unknown) => applyAppearance(raw, !isLocked() && !inDecoy()), true)
+  handle('appearance:get', () => getAppearance(), true)
   handle('workspace:focus', (_e, panel: unknown) => focusWindow(panel))
   handle('workspace:dockAll', () => {
     closeMonitors()
@@ -975,6 +985,13 @@ function registerIpc(): void {
   handle('monitor:open', (_e, ref: unknown, closeId?: unknown) => openMonitor(ref, closeId))
   handle('monitor:close', (_e, id: unknown) => closeMonitor(id))
   handle('monitor:state', () => openMonitors())
+  // Detached media player (MP-1): the editor hands it a queue; the window reads it back, probes plain files, and is destroyed on lock.
+  handle('player:detach', (_e, q: unknown) => openPlayerWindow(q))
+  handle('player:take', () => takePlayerQueue())
+  handle('player:probe', (_e, file: unknown) => probeForPlayer(file))
+  // Editing actions (MP-2): the detached player asks, the editor window runs them and answers.
+  handle('player:act', (_e, req: unknown) => requestPlayerAction(req))
+  handle('player:actDone', (_e, id: unknown, result: unknown) => playerActionDone(id, result))
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
@@ -2350,6 +2367,7 @@ app.whenReady().then(async () => {
       refreshAppMenu()
       if (state.locked) interruptCountdown()
       if (state.locked || inDecoy()) {
+        applyAppearance(null, false) // a locked profile's look is never shown
         settings = null
         sampling?.abort()
         for (const s of scans.values()) s.abort()
@@ -2516,9 +2534,10 @@ app.whenReady().then(async () => {
     dropWanted(id)
   })
   setDecoyGate(inDecoy)
-  // Dark native parts (dialogs, context menus, scrollbars). No default application menu on Windows/Linux: the in-window menu
+  // Native parts (dialogs, context menus, scrollbars) follow the appearance; before a profile is open that is "Follow system".
+  // No default application menu on Windows/Linux: the in-window menu
   // bar owns Alt/F10, and the default reload/devtools/zoom accelerators must not exist (macOS gets its native menu in H4b).
-  nativeTheme.themeSource = 'dark'
+  initAppearance()
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   else refreshAppMenu()
   registerIpc()
@@ -2532,6 +2551,7 @@ app.whenReady().then(async () => {
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
+  initPlayerWindow({ editor: () => win ?? null, isLocked })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

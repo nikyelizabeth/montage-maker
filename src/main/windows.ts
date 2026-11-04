@@ -7,7 +7,7 @@
  * registered here, a sub-frame, or a page that is not the app's own is never trusted.
  */
 
-export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'worker'
+export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
 
 /** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
 export type Delivery = 'editor' | 'all' | 'views'
@@ -22,6 +22,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'jobs:changed': 'all',
   'perf:changed': 'all',
   'bench:progress': 'all',
+  // Theme and accent (UI-1): every window follows the editor's choice.
+  'appearance:changed': 'all',
   // Model download progress: the Storage dialog lives in the editor.
   'models:progress': 'editor',
   // Automatic sorting (S2): the Library view and its undo bar live in the editor.
@@ -103,7 +105,7 @@ export const VIEW_READ_INVOKE: readonly string[] = [
 ]
 
 // The Browser's pop-out window drives it; browser.ts also checks the sender is the window that hosts it.
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', ...VIEW_READ_INVOKE])
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'appearance:get', ...VIEW_READ_INVOKE])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
@@ -111,9 +113,17 @@ export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:don
 /** Messages a view may send: a request for a snapshot, and edit/undo/redo intents (the editor decides; D3.3b). */
 export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'replica:intent', 'ui:intent', 'ui:focusEditor'])
 
+/**
+ * The detached media player (MP-1) plays one queue of files. It may fetch that queue, read the theme, look for an existing
+ * preview copy and probe the file it plays. It cannot read or change the project, the Library, keys or settings. Its editing
+ * actions (MP-2) are requests: `player:act` is validated by main and forwarded to the editor window, which does the work.
+ */
+export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:act', 'appearance:get', 'preview:peekProxy'])
+
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true
   if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
+  if (role === 'player') return PLAYER_INVOKE.has(channel)
   return false
 }
 
@@ -184,6 +194,8 @@ export class WindowRegistry<W> {
     const out: W[] = []
     if (delivery !== 'views') for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
     if (delivery === 'all' || delivery === 'views') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
+    // The player follows the theme and the lock messages, and nothing else.
+    if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'player') out.push(e.win)
     return out
   }
 

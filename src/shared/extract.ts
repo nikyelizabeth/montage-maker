@@ -17,7 +17,7 @@ export const MAX_HOPS = 5
 export const MAX_REQUESTS = 3
 export const MAX_ITEMS_PER_JOB = 50
 
-export const EXTRACT_NOTICE = 'Only download media you have the right to save. Montage Maker saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections.'
+export const EXTRACT_NOTICE = 'Only download media you have the right to save. Montage Mirage saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections.'
 
 export type ExtractStage = 'waiting' | 'downloading' | 'converting' | 'validating' | 'saving'
 export type ConvertTarget = 'mp4' | 'webm' | 'mov' | 'gif' | 'audio' | 'png' | 'jpeg' | 'webp'

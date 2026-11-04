@@ -120,7 +120,7 @@ test('web pages: only browser.ts makes WebContentsViews, and none gets a preload
   assert.match(prefs, /sandbox: true/)
   assert.match(prefs, /nodeIntegration: false/)
   assert.match(prefs, /contextIsolation: true/)
-  assert.match(prefs, /session: browserSession\(\)/)
+  assert.match(prefs, /session: browserSession\(isPrivateWin\(winId\)\)/)
   assert.doesNotMatch(src, /defaultSession/)
   assert.match(src, /setPermissionRequestHandler[^]*cb\(false\)/)
   assert.equal(deliveryOf('browser:state'), 'editor')

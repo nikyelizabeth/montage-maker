@@ -11,6 +11,7 @@ import {
   type RenderSettings,
   type SessionData
 } from '../types'
+import { deriveKinds, musicSection } from '../projectKind'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -106,12 +107,18 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires
+  // The music section is opaque here: kept byte-for-byte (a deep copy of the parsed JSON), never read or changed.
+  const musicRaw = musicSection((raw as Partial<Project>).music)
+  const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
+  const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
     ...base,
     render: fixed.render,
     arrangement,
     ...(Array.isArray(requires) && requires.length ? { requires: requires.filter((f) => typeof f === 'string') } : {}),
+    ...(kinds ? { kinds } : {}),
+    ...(music ? { music } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
   }

@@ -11,7 +11,12 @@ import type { StageId } from './estimate'
 import type { DomainRecord, LibraryGroupBy, LibrarySort, PrepPolicy } from './library'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
+import type { Appearance } from './appearance'
 import type { MediaOrderPrefs } from './mediaOrder'
+import type { ProjectKind } from './projectKind'
+import type { StartupPref } from './startup'
+import type { WorkspaceMode } from './workspaceMode'
+import type { InspectorPrefs } from './inspector'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -469,6 +474,15 @@ export interface ModeLayout {
   hidden: { left: boolean; right: boolean; bottom: boolean }
 }
 
+/** What one workspace (Video / Music / Combined Studio) remembers of the window layout, per profile (SH-2). View state only. */
+export interface StudioLayout {
+  mode: EditorMode
+  quick: ModeLayout
+  advanced: ModeLayout
+  /** Panels/sections that were in windows of their own in this workspace (window keys); reopened on switching back. */
+  detached?: string[]
+}
+
 /** Interface preferences. Kept out of projects and the undo history. */
 export interface UiPrefs {
   mode: EditorMode
@@ -488,8 +502,12 @@ export interface UiPrefs {
   zoom?: number
   /** Unset follows Windows' "Animation effects" setting. */
   motion?: 'system' | 'reduce' | 'full'
+  /** Theme and accent (UI-1; unset: Follow system, purple). Profile-owned: shown only after the profile is open. */
+  appearance?: Appearance
   /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
   tips?: TooltipPrefs
+  /** Inspector view state: open sections, pins, search, scroll (UI-7a). Per profile; never part of a project. */
+  inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
   /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
@@ -500,6 +518,12 @@ export interface UiPrefs {
   toolbar?: { hidden: string[] }
   /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
   window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
+  /** What the app shows at launch (SH-1; unset: restore the last session, as before). Profile-owned. */
+  launch?: StartupPref
+  /** The workspace view (Video / Music / Combined Studio) the profile's main window was last in (SH-1b). A view only; never part of a project. Unset: video. */
+  workspaceMode?: WorkspaceMode
+  /** Each workspace's own saved layout (panels, sizes, Quick/Advanced), restored when it is switched back to (SH-2). */
+  studios?: Partial<Record<WorkspaceMode, StudioLayout>>
 }
 
 export interface LibraryPrefs {
@@ -639,6 +663,14 @@ export interface Project {
    * over the file. Older versions ignore it.
    */
   requires?: string[]
+  /** DERIVED description of the content (`shared/projectKind.ts`), recomputed on load and save; never gates anything. Absent means video. */
+  kinds?: ProjectKind[]
+  /**
+   * Optional music data (tracks, MIDI, instruments, plugin state, automation). Owned by the DAW
+   * releases; until then it is an opaque section that every load, save, undo and workspace switch
+   * keeps byte-for-byte.
+   */
+  music?: Record<string, unknown>
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
 }

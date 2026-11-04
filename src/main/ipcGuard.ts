@@ -6,6 +6,7 @@
  */
 import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
+import { resolvedNow } from './appearanceState'
 import { decoyAllows } from './decoy'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
 
@@ -43,7 +44,7 @@ export const integratedChrome = (role: WindowRole): boolean => isIntegrated(proc
  * created with the OS frame instead.
  */
 function newWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
-  const chrome = chromeOptions(role, process.platform, chromeMode())
+  const chrome = chromeOptions(role, process.platform, chromeMode(), 1, resolvedNow())
   let w: BrowserWindow
   try {
     w = new BrowserWindow({ ...options, ...chrome })
@@ -88,7 +89,14 @@ export function closeOtherWindows(): void {
 
 /** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
 export function closeViews(): void {
-  for (const role of ['workspace', 'monitor'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+  for (const role of ['workspace', 'monitor', 'player'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+  for (const fn of viewsClosedHooks) fn()
+}
+
+const viewsClosedHooks: (() => void)[] = []
+/** Runs after `closeViews()` has destroyed the windows (the player settles its pending requests and drops its queue). */
+export const onViewsClosed = (fn: () => void): void => {
+  viewsClosedHooks.push(fn)
 }
 
 /** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */

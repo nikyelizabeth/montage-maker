@@ -24,6 +24,8 @@ import { montageNotes, Summary } from './Summary'
 import { formatTime } from '../../../shared/timeline'
 
 /** Everything the montage workspace shows, whichever mode lays it out. */
+import { MediaItemFields } from './MediaItemFields'
+
 export interface MontageCtx {
   project: Project
   timeline: Timeline
@@ -50,6 +52,8 @@ export interface MontageCtx {
   /** Filter looks saved from the effect editors (app settings). */
   filterPresets: FilterPreset[]
   onFilterPresets: (presets: FilterPreset[]) => void
+  /** Opens Preferences (the Inspector's project overview links to it). Not available in a detached window. */
+  onPreferences?: () => void
 }
 
 export interface SectionDef {
@@ -59,12 +63,14 @@ export interface SectionDef {
   warnings?: string[]
   info?: React.ReactNode
   body: React.ReactNode
+  /** Resets this section's settings to their defaults (UI-7a hook: the Inspector shows "Reset" only for sections that provide one). */
+  reset?: () => void
   /** Expanded until the user changes it. */
   open: Record<EditorMode, boolean>
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'exportSummary', 'quickAdvanced']
 
 /** Montage-wide effects, plus how many scenes, panels and clips set their own. */
 function effectsSummary(p: Project): string {
@@ -127,6 +133,14 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
           onReroll={ctx.onReroll}
         />
       ),
+      open: { quick: true, advanced: true }
+    },
+    mediaItem: {
+      id: 'mediaItem',
+      title: 'Media item',
+      summary: 'Filter and length of the items selected in the Media list',
+      info: 'The colour filter and the on-screen length of the photos, GIFs and videos selected in the Media list. They moved here from the cards; the settings are the same.',
+      body: <MediaItemFields />,
       open: { quick: true, advanced: true }
     },
     lengths: {
@@ -192,6 +206,27 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
       summary: outputSummary(s),
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} advanced={advanced} />,
+      open: { quick: true, advanced: true }
+    },
+    // UI-8: the Inspector shows only this summary; Size, FPS, Quality and Several videos are in the Export step / dialog.
+    exportSummary: {
+      id: 'exportSummary',
+      title: 'Export',
+      summary: `${outputSummary(s)} · ${batchSummary(s)}`,
+      info: 'Picture size, frame rate, quality and several videos are set in the Export step (Quick) or the export dialog. Changing them never reshuffles the montage.',
+      body: (
+        <div className="settings">
+          <p>{outputSummary(s)}</p>
+          <p>{batchSummary(s)}</p>
+          <button
+            title={p.media.length === 0 ? 'Add media first' : 'Open the export dialog: size, frame rate, quality, HDR, parts, several videos and where to save'}
+            disabled={p.media.length === 0}
+            onClick={ctx.onExport}
+          >
+            Open export settings…
+          </button>
+        </div>
+      ),
       open: { quick: true, advanced: true }
     },
     sound: {
