@@ -479,6 +479,8 @@ export interface StudioLayout {
   mode: EditorMode
   quick: ModeLayout
   advanced: ModeLayout
+  /** Panels/sections that were in windows of their own in this workspace (window keys); reopened on switching back. */
+  detached?: string[]
 }
 
 /** Interface preferences. Kept out of projects and the undo history. */

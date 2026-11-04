@@ -64,7 +64,7 @@ import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExp
 import { Header, type View } from './components/Header'
 import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
-import { availableModes, parseWorkspaceMode, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
@@ -1489,7 +1489,16 @@ export default function App(): React.JSX.Element {
   const switchStudio = (want: WorkspaceMode): void => {
     setStudioAsk(want)
     // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
-    if (availableModes(FLAGS).includes(want)) setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want))
+    if (availableModes(FLAGS).includes(want)) {
+      const from = parseWorkspaceMode(settings.ui.workspaceMode)
+      setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want, detached))
+      // Each workspace keeps its own detached windows (UI-13): the project stays open; only windows are docked or reopened.
+      if (from !== want) {
+        const plan = studioWindowPlan(switchStudioLayouts(settings.ui, from, want, detached), want, detached)
+        for (const k of plan.dock) void window.api.workspace.dock(k)
+        for (const k of plan.open) void window.api.workspace.popOut(k)
+      }
+    }
   }
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')

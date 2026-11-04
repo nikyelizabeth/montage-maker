@@ -6,6 +6,7 @@
  */
 import { hasMusicData, hasVideoData, type KindSource } from './projectKind'
 import type { UiPrefs } from './types'
+import { openableKeys } from './workspace'
 
 export type WorkspaceMode = 'video' | 'music' | 'combined'
 export const WORKSPACE_MODES: readonly WorkspaceMode[] = ['video', 'music', 'combined']
@@ -32,11 +33,23 @@ export function switchMode(current: WorkspaceMode, want: WorkspaceMode, flags: {
  * Per-workspace layout (SH-2): leaving `from` saves the window's layout under it; entering `to` restores what `to` saved
  * (a workspace never visited keeps the layout as it is). View state only; the project is never touched.
  */
-export function switchStudioLayouts(ui: UiPrefs, from: WorkspaceMode, to: WorkspaceMode): UiPrefs {
+export function switchStudioLayouts(ui: UiPrefs, from: WorkspaceMode, to: WorkspaceMode, detachedNow?: readonly string[]): UiPrefs {
   if (from === to) return ui.workspaceMode === to ? ui : { ...ui, workspaceMode: to }
-  const studios = { ...ui.studios, [from]: { mode: ui.mode, quick: ui.quick, advanced: ui.advanced } }
+  const keys = openableKeys(detachedNow)
+  const studios = { ...ui.studios, [from]: { mode: ui.mode, quick: ui.quick, advanced: ui.advanced, ...(keys.length ? { detached: keys } : {}) } }
   const saved = studios[to]
   return { ...ui, studios, workspaceMode: to, ...(saved ? { mode: saved.mode, quick: saved.quick, advanced: saved.advanced } : {}) }
+}
+
+/**
+ * Which windows to dock and which to open when entering `to` (after `switchStudioLayouts`). A workspace never visited
+ * (nothing saved) leaves the windows as they are; saved keys that can't be opened are ignored. The project stays open.
+ */
+export function studioWindowPlan(ui: UiPrefs, to: WorkspaceMode, open: readonly string[]): { dock: string[]; open: string[] } {
+  const saved = ui.studios?.[to]
+  if (!saved) return { dock: [], open: [] }
+  const want = openableKeys(saved.detached)
+  return { dock: open.filter((k) => !want.includes(k)), open: want.filter((k) => !open.includes(k)) }
 }
 
 export interface EmptyAction {

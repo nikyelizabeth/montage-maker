@@ -88,7 +88,7 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
     <div className="view-window" data-panel={panel}>
       <header className="region-head view-head">
         <h2>{extraBrowser ? 'Browser window' : title}</h2>
-        {!extraBrowser && <span className="view-project">{shared ? (shared.name ?? shared.filePath ?? 'Untitled') : 'Waiting for the editor…'}</span>}
+        {!extraBrowser && <span className="view-project">{shared ? (shared.name ?? (shared.filePath ? shared.filePath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '') : 'Untitled')) : 'Waiting for the editor…'}</span>}
         {panel === 'timeline' && shared && (
           <>
             <button disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel}` : 'Nothing to undo'} onClick={() => viewUndo()}>
