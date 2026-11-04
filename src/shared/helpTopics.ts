@@ -139,7 +139,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'The regions',
         text: [
           'Advanced shows Library (your Media and Music) on the left, Preview in the middle, Properties on the right and the Timeline at the bottom. Drag the dividers to resize them; ⇤ ⇥ ⤓ hide a region and clicking its folded edge brings it back.',
-          'Properties holds Clips, Overlays, Titles & text, Layout and panels, Effects, Sound, Item length, Export settings and Several videos.'
+          'Properties holds Clips, Overlays, Titles & text, Layout and panels, Effects, Sound, Item length and an Export summary. Size, frame rate, quality and Several videos are in the Export step (Quick) and the export dialog.'
         ]
       },
       {

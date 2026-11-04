@@ -68,7 +68,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'exportSummary', 'quickAdvanced']
 
 /** Montage-wide effects, plus how many scenes, panels and clips set their own. */
 function effectsSummary(p: Project): string {
@@ -196,6 +196,27 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
       summary: outputSummary(s),
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} advanced={advanced} />,
+      open: { quick: true, advanced: true }
+    },
+    // UI-8: the Inspector shows only this summary; Size, FPS, Quality and Several videos are in the Export step / dialog.
+    exportSummary: {
+      id: 'exportSummary',
+      title: 'Export',
+      summary: `${outputSummary(s)} · ${batchSummary(s)}`,
+      info: 'Picture size, frame rate, quality and several videos are set in the Export step (Quick) or the export dialog. Changing them never reshuffles the montage.',
+      body: (
+        <div className="settings">
+          <p>{outputSummary(s)}</p>
+          <p>{batchSummary(s)}</p>
+          <button
+            title={p.media.length === 0 ? 'Add media first' : 'Open the export dialog: size, frame rate, quality, HDR, parts, several videos and where to save'}
+            disabled={p.media.length === 0}
+            onClick={ctx.onExport}
+          >
+            Open export settings…
+          </button>
+        </div>
+      ),
       open: { quick: true, advanced: true }
     },
     sound: {

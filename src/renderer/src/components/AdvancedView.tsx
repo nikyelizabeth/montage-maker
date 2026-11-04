@@ -12,7 +12,7 @@ import { Splitter } from './Splitter'
 import type { InspectorPrefs } from '../../../shared/inspector'
 
 /** The Properties sections the Inspector can show, in their old order. */
-const INSPECTOR_IDS = ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'lengths', 'output', 'batch'] as const
+const INSPECTOR_IDS = ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'lengths', 'exportSummary'] as const
 
 interface Props {
   /** Panels shown in windows of their own (their slot shows a placeholder). */

@@ -10,6 +10,7 @@ import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
 import { CustomResolutionFields } from './ResolutionPicker'
+import { BatchFields } from './SettingsPanel'
 import { checkOutput, RESOLUTION_PRESETS } from '../../../shared/outputLimits'
 import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
@@ -415,6 +416,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
           )}
           <h3>Sound</h3>
           <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
+          <h3>Several videos</h3>
+          <BatchFields settings={s} onChange={onRender} />
         </section>
 
         <section>

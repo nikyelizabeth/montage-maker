@@ -20,7 +20,7 @@ export const PANEL_SECTIONS: Readonly<Record<PanelId, readonly string[]>> = {
   library: ['media', 'music'],
   preview: [],
   timeline: [],
-  properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch'],
+  properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch', 'exportSummary'],
   mixer: [],
   jobs: [],
   browser: []

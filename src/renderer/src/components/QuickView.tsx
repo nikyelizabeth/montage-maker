@@ -82,8 +82,8 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
           <Section
             id="quickAdvanced"
             title="More options"
-            summary={`${defs.effects.summary} · ${defs.batch.summary}`}
-            info="Overlays, the background, filters and transitions, sound levels, and exporting several videos at once."
+            summary={defs.effects.summary}
+            info="Overlays, the background, filters and transitions, and sound levels. Several videos is in step 5."
             open={advancedOpen}
             onToggle={(o) => toggle('quickAdvanced', o)}
           >
@@ -103,11 +103,12 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
             {defs.quickEffects.body}
             <h3>Sound</h3>
             {defs.sound.body}
-            <h3>Several videos</h3>
-            {defs.batch.body}
           </Section>
           {section(
             defs.output,
+            <>
+            <h3>Several videos</h3>
+            {defs.batch.body}
             <button
               className="render-btn"
               disabled={ctx.project.media.length === 0}
@@ -121,7 +122,8 @@ export function QuickView({ ctx, layout, onLayout, footer }: Props): React.JSX.E
               onClick={ctx.onExport}
             >
               {ctx.project.render.batchCount > 1 ? `Export ${ctx.project.render.batchCount} videos…` : 'Export video…'}
-            </button>,
+            </button>
+            </>,
             '5 · Export'
           )}
         </aside>

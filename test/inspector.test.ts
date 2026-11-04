@@ -11,6 +11,7 @@ import {
   pickKind,
   resetInspectorView,
   searchEntries,
+  MOVED_TO_EXPORT,
   SECTION_KEYWORDS,
   togglePin
 } from '../src/shared/inspector'
@@ -87,7 +88,7 @@ test('every real kind maps to categories through the registry, each with its own
 test('preservation: every Properties section is reachable from the project view', () => {
   const r = createInspectorRegistry()
   const reachable = new Set(r.applicable('none', all).flatMap((c) => r.sectionsOf(c)))
-  for (const s of PANEL_SECTIONS.properties) assert.ok(reachable.has(s), `section ${s} is reachable`)
+  for (const s of PANEL_SECTIONS.properties) if (!MOVED_TO_EXPORT.includes(s)) assert.ok(reachable.has(s), `section ${s} is reachable`)
   // Every built-in category has a label, in the specified order.
   assert.deepEqual(BUILTIN_CATEGORIES.map((c) => c.label), ['General', 'Transform', 'Media & Timing', 'Layout', 'Effects', 'Color', 'Audio', 'Text', 'Background', 'Export'])
 })
@@ -97,13 +98,35 @@ const inventory = JSON.parse(readFileSync('docs/spec/2026-11-04-ui-inventory.jso
 
 test('preservation (UI-7b): every inventoried Properties section is reachable for every selection kind', () => {
   const r = createInspectorRegistry()
-  const inspectorSections = new Set(PANEL_SECTIONS.properties)
+  // UI-8: `exportSummary` is new and `output`/`batch` moved to the Export step and dialog (checked below).
+  const inspectorSections = new Set(PANEL_SECTIONS.properties.filter((s) => s !== 'exportSummary'))
   const invSections = new Set(inventory.sections.map((e) => e.id).filter((s) => inspectorSections.has(s)))
   assert.equal(invSections.size, inspectorSections.size, 'inventory covers every Inspector section')
   for (const kind of r.kinds()) {
     const reachable = new Set(r.applicable(kind, all).flatMap((c) => r.sectionsOf(c)))
-    for (const s of invSections) assert.ok(reachable.has(s), `section ${s} reachable for ${kind}`)
+    for (const s of invSections) if (!MOVED_TO_EXPORT.includes(s)) assert.ok(reachable.has(s), `section ${s} reachable for ${kind}`)
+    assert.ok(reachable.has('exportSummary'), `export summary reachable for ${kind}`)
   }
+})
+
+test('preservation (UI-8): every export control is reachable in the Export step and the export dialog; patch keys unchanged', () => {
+  const dir = 'src/renderer/src/components/'
+  const settings = readFileSync(dir + 'SettingsPanel.tsx', 'utf8')
+  const dialog = readFileSync(dir + 'ExportSetup.tsx', 'utf8')
+  const quick = readFileSync(dir + 'QuickView.tsx', 'utf8')
+  const sections = readFileSync(dir + 'montageSections.tsx', 'utf8')
+  // The controls and the render settings keys they write are the ones they always were.
+  for (const key of ['resolution', 'fps', 'quality', 'batchCount', 'shuffleEachRender']) assert.match(settings, new RegExp(`onChange\\(\\{ ${key}\\b|onChange\\(\\{ ${key}:|\\{ ${key} \\}\\)`), `SettingsPanel writes ${key}`)
+  // Quick step 5 holds Size/FPS/Quality (defs.output) and Several videos (defs.batch); the dialog holds the rest of the advanced controls.
+  assert.match(quick, /section: 'output'/)
+  assert.match(quick, /defs\.batch\.body/)
+  assert.doesNotMatch(quick.slice(quick.indexOf('id="quickAdvanced"'), quick.indexOf("defs.output,")), /defs\.batch/)
+  assert.match(dialog, /<BatchFields settings=\{s\}/)
+  for (const k of ['resolution', 'fps', 'quality', 'hdr', 'audioQuality']) assert.match(dialog, new RegExp(`onRender\\(\\{ ${k}\\b`), `dialog writes ${k}`)
+  // The Inspector keeps only a summary and a link; the full sections still exist for Quick and old pop-out windows.
+  assert.match(sections, /exportSummary: \{/)
+  assert.match(sections, /Open export settings…/)
+  assert.deepEqual(createInspectorRegistry().sectionsOf('export'), ['exportSummary'])
 })
 
 test('preservation (UI-7b): the inventoried control files still hold their controls', () => {

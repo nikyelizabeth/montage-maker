@@ -55,8 +55,12 @@ const BUILTIN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   audio: ['sound'],
   text: ['text'],
   background: ['layers'],
-  export: ['output', 'batch']
+  // UI-8: the controls (`output`, `batch`) live in the Export step and dialog; the Inspector keeps a summary and a link.
+  export: ['exportSummary']
 }
+
+/** Sections that moved out of the Inspector to the Export step / dialog (UI-8). Still sections of their own, never removed. */
+export const MOVED_TO_EXPORT: readonly string[] = ['output', 'batch']
 
 /** Words that find a section besides its title and summary. */
 export const SECTION_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
@@ -68,7 +72,8 @@ export const SECTION_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   sound: ['volume', 'gain', 'eq', 'music', 'loudness', 'mute'],
   lengths: ['duration', 'time', 'seconds', 'speed'],
   output: ['export', 'resolution', 'frame rate', 'fps', 'codec', 'format'],
-  batch: ['several videos', 'variations', 'many']
+  batch: ['several videos', 'variations', 'many'],
+  exportSummary: ['export', 'size', 'resolution', 'frame rate', 'fps', 'quality', 'codec', 'format', 'several videos', 'videos to make']
 }
 
 export interface InspectorRegistry {
