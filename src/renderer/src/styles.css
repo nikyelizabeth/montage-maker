@@ -6341,6 +6341,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .player-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center; }
 .player-media { max-width: 100%; max-height: 100%; width: 100%; height: 100%; background: #000; user-select: none; touch-action: none; }
+.player-busy { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; }
+.player-media::cue { font-size: calc(var(--cue-scale, 1.2) * 100%); color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); }
 .player-audio { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; }
 .player-art { font-size: 64px; opacity: 0.8; }
 .player-error { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding: 16px; color: #fff; max-width: 420px; }

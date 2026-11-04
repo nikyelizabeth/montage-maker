@@ -26,11 +26,23 @@ import {
   frameTimecode,
   stepInfo,
   AB_HELP,
+  EMPTY_TRACKS,
+  SUBTITLE_SIZES,
+  audioLabel,
+  cycleSubtitle,
+  pickDefaultAudio,
+  subtitleOptions,
+  subtitleScale,
+  trackMenuReason,
   stepSpeed,
   stepZoom,
   type FitMode,
   type PlayerItem,
-  type PlayerProbe
+  type PlayerProbe,
+  type PlayerTracks,
+  parseVtt,
+  type SubtitleCue,
+  type SubtitleSize
 } from '../../../shared/player'
 import { actionRefusal, markRange, rangeText, type PlayerActionId, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
 import { registerCommands } from '../store/commands'
@@ -84,6 +96,10 @@ const KEYS: { acc: Accelerator; id: string }[] = COMMANDS.filter((c) => c.id.sta
   })
 )
 
+/** The audio tracks some engines expose on a media element (absent in Chromium unless enabled). */
+type TrackList = { length: number; [i: number]: { enabled: boolean } }
+const engineAudioTracks = (el: HTMLMediaElement | null): TrackList | null => (el ? ((el as unknown as { audioTracks?: TrackList }).audioTracks ?? null) : null)
+
 /** Empties a media element so its decoder and file handle are freed now, not at garbage collection. */
 function release(el: HTMLMediaElement | HTMLImageElement | null): void {
   if (!el) return
@@ -136,6 +152,18 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const [menuOpen, setMenuOpen] = useState(false)
   const menuBox = useRef<HTMLDivElement>(null)
   const [frameNo, setFrameNo] = useState(false) // the clock readout shows the frame index instead of the timecode
+  // Audio / subtitle tracks (MP-3): the choices live for this session only and are never saved.
+  const [tracks, setTracks] = useState<PlayerTracks>(EMPTY_TRACKS)
+  const audioChoice = useRef(new Map<string, number>())
+  const [audioSel, setAudioSel] = useState<number | null>(null) // chosen stream index; null: the file's own sound
+  const [audioUrl, setAudioUrl] = useState<string | null>(null) // an extracted audio-only copy, played in sync with the (muted) video
+  const [subSel, setSubSel] = useState('off')
+  const [subCues, setSubCues] = useState<SubtitleCue[] | null>(null)
+  const [subSize, setSubSize] = useState<SubtitleSize>('M')
+  const [busy, setBusy] = useState<string | null>(null)
+  const audioEl = useRef<HTMLAudioElement | null>(null)
+  const pathNow = useRef('')
+  const trackSeq = useRef(0)
   const lastStep = useRef(0)
   const wantPlay = useRef(true)
   const triedAlt = useRef(false)
@@ -181,28 +209,161 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     setAbOn(false)
     setNote(null)
     setMenuOpen(false)
+    pathNow.current = item?.path ?? ''
+    trackSeq.current++
+    subSeq.current++
+    setTracks(EMPTY_TRACKS)
+    setAudioSel(null)
+    setAudioUrl(null)
+    setSubSel('off')
+    setSubCues(null)
+    setBusy(null)
     if (!item || isProtectedPath(item.path)) return
     let live = true
     void window.api.player
       .probe(item.path)
       .then((p) => live && setInfo(p))
       .catch(() => {})
+    // Tracks exist only for plain videos; protected items are never opened outside the protected viewer.
+    if (item.kind === 'video') {
+      const path = item.path
+      void window.api.player
+        .tracks(path)
+        .then((t) => {
+          if (!live) return
+          setTracks(t)
+          const want = audioChoice.current.get(path) ?? pickDefaultAudio(t.audio, navigator.languages)
+          if (t.audio.length > 1 && want !== null && want !== t.audio[0].index) void chooseRef.current(want, t, false)
+        })
+        .catch(() => {})
+    }
     return () => {
       live = false
     }
   }, [item?.path]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Switches the sound to another audio stream: the engine's own track list when it has one, else an extracted copy from main. */
+  const chooseAudio = async (idx: number, t: PlayerTracks = tracks, remember = true): Promise<void> => {
+    if (!item || item.kind !== 'video' || isProtectedPath(item.path)) return
+    const path = item.path
+    const seq = ++trackSeq.current
+    const pos = t.audio.findIndex((a) => a.index === idx)
+    if (pos < 0) return
+    if (remember) audioChoice.current.set(path, idx)
+    setAudioSel(idx)
+    const own = engineAudioTracks(media.current)
+    if (own && own.length === t.audio.length) {
+      for (let i = 0; i < own.length; i++) own[i].enabled = i === pos
+      setAudioUrl(null)
+      return
+    }
+    if (pos === 0) return setAudioUrl(null) // the file's first track is what the video element plays by itself
+    setBusy('Preparing the audio track…')
+    const r = await window.api.player.audioTrack(path, idx).catch(() => ({ ok: false as const, message: 'That audio track could not be prepared.' }))
+    if (seq !== trackSeq.current || pathNow.current !== path) return
+    setBusy(null)
+    if (r.ok) setAudioUrl(mediaUrl(r.file))
+    else {
+      audioChoice.current.delete(path)
+      setAudioSel(null)
+      setAudioUrl(null)
+      setNote({ ok: false, text: r.message })
+    }
+  }
+  const chooseRef = useRef(chooseAudio)
+  chooseRef.current = chooseAudio
+
+  /** Shows the subtitle option `id` (`off`, a text stream, or a sibling file); a missing or damaged one gives a message and playback goes on. */
+  const chooseSub = async (id: string): Promise<void> => {
+    if (!item || isProtectedPath(item.path)) return
+    const path = item.path
+    const seq = ++subSeq.current
+    setSubSel(id)
+    if (id === 'off') return setSubCues(null)
+    setBusy('Loading subtitles…')
+    const r = await window.api.player.subtitle(path, id).catch(() => ({ ok: false as const, message: 'Those subtitles could not be loaded. The video keeps playing.' }))
+    if (seq !== subSeq.current || pathNow.current !== path) return
+    setBusy(null)
+    const cues = r.ok ? parseVtt(r.vtt) : []
+    if (r.ok && cues.length) setSubCues(cues)
+    else {
+      setSubSel('off')
+      setSubCues(null)
+      setNote({ ok: false, text: r.ok ? 'Those subtitles hold no readable lines. The video keeps playing.' : r.message })
+    }
+  }
+  const subSeq = useRef(0)
+  const subRef = useRef(chooseSub)
+  subRef.current = chooseSub
+
+  // The cues go onto one text track of the video element (no file or URL is handed to the page, so the page's content policy is unchanged).
+  useEffect(() => {
+    const v = media.current
+    if (!subCues || !(v instanceof HTMLVideoElement)) return
+    const t = [...v.textTracks].find((x) => x.label === 'Subtitles') ?? v.addTextTrack('subtitles', 'Subtitles', 'en')
+    t.mode = 'hidden' // a disabled track has no cue list to clear
+    for (const c of [...(t.cues ?? [])]) t.removeCue(c)
+    for (const c of subCues) t.addCue(new VTTCue(c.start, c.end, c.text))
+    t.mode = 'showing'
+    return () => {
+      t.mode = 'hidden'
+      for (const c of [...(t.cues ?? [])]) t.removeCue(c)
+      t.mode = 'disabled'
+    }
+  }, [subCues, item?.path, alt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // With an extracted audio track the video is muted and a hidden audio element plays the sound, kept in step with the video.
+  useEffect(() => {
+    const v = media.current
+    const a = audioEl.current
+    if (!audioUrl || !a || !(v instanceof HTMLVideoElement)) return
+    const follow = (): void => {
+      a.playbackRate = v.playbackRate
+      if (Math.abs(a.currentTime - v.currentTime) > 0.3) a.currentTime = v.currentTime
+    }
+    const start = (): void => {
+      follow()
+      if (!v.paused && !v.seeking) void a.play().catch(() => {})
+    }
+    const stop = (): void => a.pause()
+    const seek = (): void => {
+      a.currentTime = v.currentTime
+    }
+    const events: [string, () => void][] = [['play', start], ['playing', start], ['pause', stop], ['waiting', stop], ['seeking', stop], ['seeked', () => { seek(); start() }], ['ratechange', follow], ['timeupdate', follow], ['ended', stop]]
+    for (const [n, f] of events) v.addEventListener(n, f)
+    a.currentTime = v.currentTime
+    a.addEventListener('canplay', start, { once: true })
+    start()
+    return () => {
+      for (const [n, f] of events) v.removeEventListener(n, f)
+      a.removeEventListener('canplay', start)
+      a.pause()
+    }
+  }, [audioUrl, stopped, item?.path]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const bindAudio = useCallback((e: HTMLAudioElement | null) => {
+    if (e) audioEl.current = e
+    else {
+      release(audioEl.current)
+      audioEl.current = null
+    }
+  }, [])
+
   useEffect(() => {
     const el = media.current
     if (!el) return
     el.volume = volume
-    el.muted = muted
+    el.muted = muted || !!audioUrl // the extracted track carries the sound instead
+    if (audioEl.current) {
+      audioEl.current.volume = volume
+      audioEl.current.muted = muted
+    }
     try {
       localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted }))
     } catch {
       /* a full or blocked store only means the volume is not remembered */
     }
-  }, [volume, muted, src])
+  }, [volume, muted, src, audioUrl])
 
   useEffect(() => {
     if (media.current) media.current.playbackRate = rate
@@ -423,6 +584,20 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setMarks({ a: null, b: null })
         setAbOn(false)
       },
+      audioTrack: () => {
+        const why = trackMenuReason('audio', tracks, !!item && isProtectedPath(item.path))
+        if (why || kind !== 'video') return setNote({ ok: false, text: why ?? 'Audio tracks are for videos.' })
+        const list = tracks.audio
+        const at = list.findIndex((a) => a.index === (audioSel ?? list[0].index))
+        void chooseRef.current(list[(at + 1) % list.length].index)
+      },
+      subtitles: () => {
+        const why = trackMenuReason('subtitles', tracks, !!item && isProtectedPath(item.path))
+        if (why || kind !== 'video') return setNote({ ok: false, text: why ?? 'Subtitles are for videos.' })
+        const next = cycleSubtitle(subtitleOptions(tracks), subSel)
+        if (next === null) return setNote({ ok: false, text: 'The subtitles in this file are picture-based and cannot be shown.' })
+        void subRef.current(next)
+      },
       repeatAll: () => setRepeatAll((r) => !r),
       shuffle: () => setShuffle((s) => !s),
       queue: () => setShowQueue((s) => !s),
@@ -478,7 +653,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel])
 
   const live = useRef(actions)
   live.current = actions
@@ -650,6 +825,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
             onLoadedMetadata={(e) => setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })}
             onError={failed}
+            style={{ ...mediaStyle, ['--cue-scale' as string]: subtitleScale(subSize) }}
           />
         ) : kind === 'audio' ? (
           <div className="player-audio">
@@ -680,6 +856,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             onError={failed}
           />
         )}
+        {audioUrl && kind === 'video' && <audio key={audioUrl} ref={bindAudio} src={audioUrl} preload="auto" hidden />}
+        {busy && <div className="player-busy muted" role="status">{busy}</div>}
         {stopped && !error && (
           <button className="player-resume" title="Play from the start" onClick={actions.playPause}>
             ▶ Stopped. Play
@@ -780,6 +958,34 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={marks.b !== null ? 'active' : ''} onClick={actions.markOut}>Out ]</button>
               {(marks.a !== null || marks.b !== null) && <button title="Clear the In and Out marks (Shift+X); this also switches A-B repeat off" aria-label="Clear marks" onClick={actions.clearMarks}>Clear</button>}
               <button title="A-B repeat (A): play the marked part over and over, from In to Out (or to the end with only an In). It takes over from Loop while on. Mark an In first (Shift+I)." aria-label="A-B repeat" aria-pressed={abActive} className={abActive ? 'active' : ''} onClick={actions.abRepeat}>A-B</button>
+              {kind === 'video' && tracks.audio.length > 1 && (
+                <select
+                  title="Audio track (Shift+A switches to the next). Your choice is kept for this item until the player closes."
+                  aria-label="Audio track"
+                  value={audioSel ?? tracks.audio[0].index}
+                  onChange={(e) => void chooseAudio(Number(e.target.value))}
+                >
+                  {tracks.audio.map((a, n) => (
+                    <option key={a.index} value={a.index}>{audioLabel(a, n)}</option>
+                  ))}
+                </select>
+              )}
+              {kind === 'video' && tracks.subtitles.length + tracks.external.length > 0 && (
+                <>
+                  <select title="Subtitles (T cycles). Picture-based subtitles are listed but can’t be shown." aria-label="Subtitles" value={subSel} onChange={(e) => void chooseSub(e.target.value)}>
+                    {subtitleOptions(tracks).map((o) => (
+                      <option key={o.id} value={o.id} disabled={o.disabled} title={o.tip}>{o.label}</option>
+                    ))}
+                  </select>
+                  {subCues && (
+                    <select title="Subtitle size" aria-label="Subtitle size" value={subSize} onChange={(e) => setSubSize(e.target.value as SubtitleSize)}>
+                      {SUBTITLE_SIZES.map((s) => (
+                        <option key={s} value={s}>Text {s}</option>
+                      ))}
+                    </select>
+                  )}
+                </>
+              )}
               <button title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
               <input type="range" className="player-volume" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
               <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={loop ? 'active' : ''} onClick={actions.loop}>🔁</button>

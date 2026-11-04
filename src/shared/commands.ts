@@ -191,6 +191,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('player.repeatAll', 'Player: repeat all', 'Playback', 'MediaPlayer.actions.repeatAll', 'Start the queue again from the first item when the last one ends', { shortcut: 'R', local: true, needs: ['unlocked'] }),
   def('player.shuffle', 'Player: shuffle', 'Playback', 'MediaPlayer.actions.shuffle', 'Play the queue in random order, every item once per round', { shortcut: 'Shift+S', local: true, needs: ['unlocked'] }),
   def('player.queue', 'Player: queue', 'Playback', 'MediaPlayer.actions.queue', 'Show or hide the queue list: jump to an item, reorder, remove or clear', { shortcut: 'Q', local: true, needs: ['unlocked'] }),
+  def('player.audioTrack', 'Player: next audio track', 'Playback', 'MediaPlayer.actions.audioTrack', 'Switch to the next audio track of the playing video (only when the file has more than one)', { shortcut: 'Shift+A', local: true, needs: ['unlocked'] }),
+  def('player.subtitles', 'Player: cycle subtitles', 'Playback', 'MediaPlayer.actions.subtitles', 'Switch to the next subtitle track or file, then off (only when subtitles exist)', { shortcut: 'T', local: true, needs: ['unlocked'] }),
   def('player.fullscreen', 'Player: fullscreen', 'Playback', 'MediaPlayer.actions.fullscreen', 'Show the player picture full screen', { shortcut: 'F', local: true, needs: ['unlocked'] }),
   def('player.fit', 'Player: fit / fill', 'Playback', 'MediaPlayer.actions.fit', 'Switch the picture between fit and fill', { shortcut: 'V', local: true, needs: ['unlocked'] }),
   def('player.zoomIn', 'Player: zoom in', 'Playback', 'MediaPlayer.actions.zoom(1)', 'Zoom the picture in (drag to pan)', { shortcut: '+', also: ['='], local: true, needs: ['unlocked'] }),

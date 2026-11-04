@@ -46,6 +46,217 @@ export interface PlayerProbe {
   folder: string | null
 }
 
+// ---- Audio and subtitle tracks (MP-3). Session-only: the choice is never stored. ----
+
+export interface AudioTrack {
+  /** The stream's index in the file (what ffmpeg maps). */
+  index: number
+  lang: string | null
+  title: string | null
+  codec: string
+  channels: number | null
+  isDefault: boolean
+}
+
+export interface SubtitleTrack {
+  index: number
+  lang: string | null
+  title: string | null
+  codec: string
+  /** Text subtitles can be converted to WebVTT; bitmap ones (DVD, Blu-ray) can't. */
+  text: boolean
+  isDefault: boolean
+}
+
+export interface PlayerTracks {
+  audio: AudioTrack[]
+  subtitles: SubtitleTrack[]
+  /** Sibling `.srt` / `.vtt` file names (same folder, same base name); never for protected items. */
+  external: string[]
+}
+
+export const EMPTY_TRACKS: PlayerTracks = { audio: [], subtitles: [], external: [] }
+
+const TEXT_SUBS = new Set(['subrip', 'srt', 'ass', 'ssa', 'mov_text', 'webvtt', 'text', 'subviewer', 'subviewer1', 'microdvd', 'jacosub', 'sami', 'realtext', 'stl', 'vplayer', 'pjs', 'mpl2', 'eia_608'])
+
+const cleanTag = (v: unknown, max = 80): string | null => {
+  if (typeof v !== 'string') return null
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max)
+  return t || null
+}
+
+/** Audio and subtitle streams from ffprobe's JSON (`-show_streams`). Anything malformed is skipped. */
+export function parseStreams(json: unknown): { audio: AudioTrack[]; subtitles: SubtitleTrack[] } {
+  const out = { audio: [] as AudioTrack[], subtitles: [] as SubtitleTrack[] }
+  const list = (json as { streams?: unknown } | null)?.streams
+  if (!Array.isArray(list)) return out
+  for (const s of list) {
+    if (!s || typeof s !== 'object') continue
+    const o = s as { index?: unknown; codec_type?: unknown; codec_name?: unknown; channels?: unknown; tags?: Record<string, unknown>; disposition?: Record<string, unknown> }
+    if (typeof o.index !== 'number' || !Number.isInteger(o.index) || o.index < 0) continue
+    const lang = cleanTag(o.tags?.language ?? o.tags?.LANGUAGE, 12)
+    const common = {
+      index: o.index,
+      lang: lang && lang !== 'und' ? lang.toLowerCase() : null,
+      title: cleanTag(o.tags?.title ?? o.tags?.TITLE),
+      codec: typeof o.codec_name === 'string' ? o.codec_name.slice(0, 40) : 'unknown',
+      isDefault: o.disposition?.default === 1
+    }
+    if (o.codec_type === 'audio') out.audio.push({ ...common, channels: typeof o.channels === 'number' && o.channels > 0 ? o.channels : null })
+    else if (o.codec_type === 'subtitle') out.subtitles.push({ ...common, text: TEXT_SUBS.has(common.codec) })
+  }
+  return out
+}
+
+const LANG_NAMES: Record<string, string> = {
+  eng: 'English', en: 'English', fre: 'French', fra: 'French', fr: 'French', ger: 'German', deu: 'German', de: 'German', spa: 'Spanish', es: 'Spanish',
+  ita: 'Italian', it: 'Italian', por: 'Portuguese', pt: 'Portuguese', jpn: 'Japanese', ja: 'Japanese', kor: 'Korean', ko: 'Korean', chi: 'Chinese', zho: 'Chinese',
+  zh: 'Chinese', rus: 'Russian', ru: 'Russian', dut: 'Dutch', nld: 'Dutch', nl: 'Dutch', swe: 'Swedish', sv: 'Swedish', pol: 'Polish', pl: 'Polish'
+}
+
+/** Two-letter and three-letter language codes meet in one form, so "en" matches "eng". */
+export function langKey(l: string | null | undefined): string | null {
+  const base = (l ?? '').toLowerCase().split(/[-_]/)[0]
+  const n = LANG_NAMES[base]
+  return n ? n.toLowerCase() : base || null
+}
+
+const channelText = (n: number | null): string => (n === 1 ? 'mono' : n === 2 ? 'stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : n ? `${n} ch` : '')
+
+/** "English · stereo · aac" / "Track 2". */
+export function audioLabel(t: AudioTrack, n: number): string {
+  const lang = t.lang ? (LANG_NAMES[t.lang] ?? t.lang.toUpperCase()) : null
+  const name = [lang, t.title && t.title !== lang ? t.title : null].filter(Boolean).join(' – ')
+  return [name || `Track ${n + 1}`, channelText(t.channels), t.codec].filter(Boolean).join(' · ')
+}
+
+export function subtitleLabel(t: SubtitleTrack, n: number): string {
+  const lang = t.lang ? (LANG_NAMES[t.lang] ?? t.lang.toUpperCase()) : null
+  const name = [lang, t.title && t.title !== lang ? t.title : null].filter(Boolean).join(' – ')
+  return name || `Subtitles ${n + 1}`
+}
+
+/** The audio track to start with: the first matching a preferred language, else the file's default, else the first. Returns its stream index. */
+export function pickDefaultAudio(tracks: AudioTrack[], preferred: readonly string[] = []): number | null {
+  if (!tracks.length) return null
+  for (const p of preferred) {
+    const k = langKey(p)
+    const hit = k && tracks.find((t) => langKey(t.lang) === k)
+    if (hit) return hit.index
+  }
+  return (tracks.find((t) => t.isDefault) ?? tracks[0]).index
+}
+
+/** One entry of the subtitle menu. `id` is `off`, `s:<stream index>` or `f:<file name>`. */
+export interface SubtitleOption {
+  id: string
+  label: string
+  disabled?: boolean
+  tip?: string
+}
+
+export const BITMAP_SUBS_TIP = 'Picture-based subtitles (DVD or Blu-ray) cannot be shown by this player.'
+
+export function subtitleOptions(t: PlayerTracks): SubtitleOption[] {
+  const opts: SubtitleOption[] = [{ id: 'off', label: 'Off' }]
+  t.subtitles.forEach((s, n) =>
+    opts.push(s.text ? { id: `s:${s.index}`, label: subtitleLabel(s, n) } : { id: `s:${s.index}`, label: `${subtitleLabel(s, n)} (not supported)`, disabled: true, tip: BITMAP_SUBS_TIP })
+  )
+  for (const f of t.external) opts.push({ id: `f:${f}`, label: `File: ${f}` })
+  return opts
+}
+
+/** The next usable subtitle option after `current` (Off included, unsupported ones skipped), wrapping. Null when there is nothing but Off. */
+export function cycleSubtitle(opts: SubtitleOption[], current: string): string | null {
+  const usable = opts.filter((o) => !o.disabled)
+  if (usable.length < 2) return null
+  const i = usable.findIndex((o) => o.id === current)
+  return usable[(i + 1) % usable.length].id
+}
+
+export type SubtitleRef = { kind: 'stream'; index: number } | { kind: 'file'; name: string }
+
+/** A subtitle option id as a request, or null when it is not one (Off included). */
+export function parseSubtitleRef(id: unknown): SubtitleRef | null {
+  if (typeof id !== 'string') return null
+  const s = /^s:(\d{1,4})$/.exec(id)
+  if (s) return { kind: 'stream', index: Number(s[1]) }
+  if (id.startsWith('f:')) {
+    const name = id.slice(2)
+    return isSubtitleFileName(name) ? { kind: 'file', name } : null
+  }
+  return null
+}
+
+/** A plain `.srt` / `.vtt` file name, no folders. */
+export const isSubtitleFileName = (n: string): boolean => n.length > 0 && n.length < 256 && !/[\\/:\u0000-\u001f]/.test(n) && /\.(srt|vtt)$/i.test(n)
+
+/** Sibling subtitle files of a media file: `name.srt`, `name.en.vtt` (same base name, same folder), sorted. */
+export function siblingSubtitles(mediaName: string, folderNames: readonly string[]): string[] {
+  const dot = mediaName.lastIndexOf('.')
+  const base = (dot > 0 ? mediaName.slice(0, dot) : mediaName).toLowerCase()
+  return folderNames
+    .filter((n) => {
+      if (!isSubtitleFileName(n)) return false
+      const stem = n.slice(0, n.lastIndexOf('.')).toLowerCase()
+      return stem === base || (stem.startsWith(`${base}.`) && stem.length - base.length <= 21)
+    })
+    .sort((a, b) => a.localeCompare(b))
+}
+
+export const MAX_SUBTITLE_BYTES = 2_000_000
+
+/** SubRip (or already WebVTT) text as WebVTT. Null when it holds no cue at all. */
+export function srtToVtt(text: string): string | null {
+  let t = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+  const isVtt = /^WEBVTT/.test(t)
+  if (!isVtt) t = t.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{1,3})/g, '$1.$2')
+  t = t.replace(/\{\\[^}]*\}/g, '') // ASS override tags such as {\an8}
+  if (!/\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3}\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3}/.test(t)) return null
+  return isVtt ? t : `WEBVTT\n\n${t.trim()}\n`
+}
+
+export interface SubtitleCue {
+  start: number
+  end: number
+  text: string
+}
+
+const stamp = (s: string): number | null => {
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/.exec(s.trim())
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000 : null
+}
+
+/** The cues of WebVTT text (what `srtToVtt` returns), in time order. Bad blocks are skipped; at most 20,000 cues. */
+export function parseVtt(vtt: string): SubtitleCue[] {
+  const cues: SubtitleCue[] = []
+  for (const block of vtt.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+    const lines = block.split('\n')
+    const at = lines.findIndex((l) => l.includes('-->'))
+    if (at < 0 || at > 1) continue // NOTE / STYLE / header blocks have no timing line
+    const m = /^(\S+)\s*-->\s*(\S+)/.exec(lines[at])
+    const start = m ? stamp(m[1]) : null
+    const end = m ? stamp(m[2]) : null
+    const text = lines.slice(at + 1).join('\n').trim()
+    if (start === null || end === null || end <= start || !text) continue
+    cues.push({ start, end, text })
+    if (cues.length >= 20_000) break
+  }
+  return cues.sort((a, b) => a.start - b.start)
+}
+
+export type SubtitleSize = 'S' | 'M' | 'L'
+export const SUBTITLE_SIZES: readonly SubtitleSize[] = ['S', 'M', 'L']
+/** Cue text size as a share of the picture height (CSS `::cue`, in em of the player's font). */
+export const subtitleScale = (s: SubtitleSize): number => (s === 'S' ? 0.85 : s === 'L' ? 1.6 : 1.2)
+
+/** The tooltip for the track menus when there is nothing to choose, or null when they should show. */
+export function trackMenuReason(kind: 'audio' | 'subtitles', t: PlayerTracks, protectedItem: boolean): string | null {
+  if (protectedItem) return 'Track selection is not available for protected items: their files are never opened outside the protected viewer.'
+  if (kind === 'audio') return t.audio.length > 1 ? null : 'This file has only one audio track.'
+  return t.subtitles.length + t.external.length > 0 ? null : 'No subtitles found in this file or next to it.'
+}
+
 /** 1.4 MB, 812 KB. */
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return ''
@@ -377,6 +588,8 @@ export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.info', 'player.detach', 'player.close',
   // Queue (MP-3).
   'player.repeatAll', 'player.shuffle', 'player.queue',
+  // Tracks (MP-3).
+  'player.audioTrack', 'player.subtitles',
   // Editing actions (MP-2), run by the editor through its usual operations.
   'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
   'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'
