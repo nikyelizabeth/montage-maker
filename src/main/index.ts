@@ -46,6 +46,7 @@ import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
+import { testOpenPath } from '../shared/testHooks'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
@@ -1851,6 +1852,8 @@ function registerIpc(): void {
     return { filePath: plan.to }
   })
   handle('project:open', async (): Promise<OpenedProject | LockedProjectFile | null> => {
+    const answered = testOpenPath(process.env, app.isPackaged)
+    if (answered) return openProjectFile(answered)
     const projects = (await ensureSettings())?.folders?.projects
     const res = await dialog.showOpenDialog(win!, {
       title: 'Open project',

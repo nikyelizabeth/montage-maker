@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { testHooksOn } from '../src/shared/testHooks'
+import { testHooksOn, testOpenPath } from '../src/shared/testHooks'
 
 test('test hooks need an unpackaged app, MM_TEST_HOOKS=1 and an isolated data folder', () => {
   assert.equal(testHooksOn({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'C:\\tmp\\x' }, false), true)
@@ -11,4 +11,13 @@ test('test hooks need an unpackaged app, MM_TEST_HOOKS=1 and an isolated data fo
 
 test('a packaged build ignores the test hooks whatever the environment says', () => {
   assert.equal(testHooksOn({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'C:\\tmp\\x' }, true), false)
+})
+
+test('the Open dialog answer is honoured only by an unpackaged hooks build, and only for a project file', () => {
+  const env = { MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'C:\\tmp\\x', MM_TEST_OPEN_PATH: 'C:\\tmp\\a.montage.json' }
+  assert.equal(testOpenPath(env, false), 'C:\\tmp\\a.montage.json')
+  assert.equal(testOpenPath(env, true), null)
+  assert.equal(testOpenPath({ ...env, MM_TEST_HOOKS: undefined }, false), null)
+  assert.equal(testOpenPath({ ...env, MM_TEST_OPEN_PATH: 'C:\\Windows\\system32\\evil.exe' }, false), null)
+  assert.equal(testOpenPath({ ...env, MM_TEST_OPEN_PATH: undefined }, false), null)
 })

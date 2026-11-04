@@ -260,14 +260,12 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
   g.beginPath()
   g.rect(x, y, w, h)
   g.clip()
-  if (p.alpha !== undefined) {
-    // The export blends whole cells, so the incoming cell's bars cover the outgoing picture too.
-    g.globalAlpha = p.alpha
-    fillCell(g, scale, background, x, y, w, h)
-  } else if (background.picture && !background.through) {
-    // A media background without show-through: the export pads cells with the colour, only gaps show it.
-    fillCell(g, scale, background, x, y, w, h)
-  }
+  // The export's panel stream is the whole cell: bars and empty panels are the background, laid opaque over any panel behind
+  // (H1: an empty panel, or the bars of a Fit picture, must hide an overlapped panel here too). With a media background
+  // the export pads cells with the colour (or its slice with show-through), so only gaps show the picture.
+  // The export also blends whole cells, so the incoming cell's bars cover the outgoing picture too (`alpha`).
+  if (p.alpha !== undefined) g.globalAlpha = p.alpha
+  fillCell(g, scale, background, x, y, w, h)
   g.translate(x, y)
   // The export flips the whole padded cell (after letterboxing).
   if (p.flip === 'h' || p.flip === 'hv') {
