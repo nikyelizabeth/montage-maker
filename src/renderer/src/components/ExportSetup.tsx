@@ -60,6 +60,8 @@ interface Props {
   protectedProject: boolean
   after: AfterExport
   onAfter: (v: AfterExport) => void
+  /** Opens Relink for missing files (closes this window first). */
+  onRelink?: (paths: string[]) => void
 }
 
 type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
@@ -224,7 +226,17 @@ export function ExportSetup(props: Props): React.JSX.Element {
       <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
         <h2 id="export-title">Export video</h2>
 
-        <ExportChecks project={project} onRender={onRender} />
+        <ExportChecks
+          project={project}
+          onRender={onRender}
+          onRelink={
+            props.onRelink &&
+            ((paths) => {
+              props.onRelink!(paths)
+              props.onClose()
+            })
+          }
+        />
 
         <section>
           <div className="row export-presets">

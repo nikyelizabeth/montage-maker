@@ -117,6 +117,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
         protectedProject={protectedProject}
         after={after}
         onAfter={setAfter}
+        onRelink={onRelink}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })

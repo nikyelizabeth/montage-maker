@@ -219,6 +219,14 @@ export function Header(p: Props): React.JSX.Element {
   }, [p.canRename])
 
   const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
+  const statusTip =
+    p.status === 'saving'
+      ? 'Saving the project…'
+      : p.status === 'unsaved'
+        ? p.filePath
+          ? 'Changes not saved to the file yet. Press Ctrl+S to save. A recovery copy is kept meanwhile.'
+          : 'Not saved to a file yet. Press Ctrl+S to choose where. A recovery copy is kept meanwhile.'
+        : 'All changes are saved to the project file.'
   // The name's width changes with the text, measured when the text changes (not on every render).
   useLayoutEffect(() => {
     const w = nameBox.current?.offsetWidth
@@ -390,7 +398,9 @@ export function Header(p: Props): React.JSX.Element {
                 {p.projectName}
               </button>
             )}
-            <span className="status-text">{statusText}</span>
+            <span className="status-text" title={statusTip} role="status">
+              {statusText}
+            </span>
           </div>
         )}
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
