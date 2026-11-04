@@ -64,6 +64,10 @@ export const MENU_MODEL: readonly TopMenu[] = [
     id: 'view',
     label: 'View',
     items: [
+      c('studio.video'),
+      c('studio.music'),
+      c('studio.combined'),
+      SEP,
       c('view.modeQuick'),
       c('view.modeAdvanced'),
       SEP,

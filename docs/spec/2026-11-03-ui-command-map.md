@@ -18,6 +18,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
+| View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
 | View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
 | View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |

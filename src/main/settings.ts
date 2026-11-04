@@ -20,16 +20,15 @@ import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
 import { parseStartupPref } from '../shared/startup'
+import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import {
   DEFAULT_LIBRARY_PREFS,
-  DEFAULT_MODE_LAYOUT,
   DEFAULT_RENDER_SETTINGS,
   DEFAULT_UI,
   MONITOR_MIN_DB,
   type AppSettings,
   type LibraryPrefs,
-  type ModeLayout,
   type UiPrefs
 } from '../shared/types'
 
@@ -42,22 +41,6 @@ export function defaultSettings(): AppSettings {
     convertPresets: [],
     convert: { ...DEFAULT_CONVERT },
     performance: { ...DEFAULT_PERFORMANCE }
-  }
-}
-
-const size = (v: unknown, fallback: number): number =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(2000, Math.max(120, Math.round(v))) : fallback
-
-function normalizeLayout(saved: Partial<ModeLayout> | undefined): ModeLayout {
-  const d = DEFAULT_MODE_LAYOUT
-  const sections: Record<string, boolean> = {}
-  for (const [k, v] of Object.entries(saved?.sections ?? {})) if (typeof v === 'boolean') sections[k] = v
-  return {
-    sections,
-    left: size(saved?.left, d.left),
-    right: size(saved?.right, d.right),
-    bottom: size(saved?.bottom, d.bottom),
-    hidden: { ...d.hidden, ...(saved?.hidden ?? {}) }
   }
 }
 
@@ -85,6 +68,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
     ...(parseStartupPref(saved?.launch) ? { launch: parseStartupPref(saved?.launch) } : {}),
     ...(parseWorkspaceMode(saved?.workspaceMode) !== DEFAULT_WORKSPACE_MODE ? { workspaceMode: parseWorkspaceMode(saved?.workspaceMode) } : {}),
+    ...(normalizeStudios(saved?.studios) ? { studios: normalizeStudios(saved?.studios) } : {}),
     ...(saved?.window && typeof saved.window === 'object'
       ? {
           window: {

@@ -63,7 +63,7 @@ export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', Menu
 }
 
 /** Checked rows that are one-of-a-set choices (rendered as radio items). */
-const RADIO_IDS: ReadonlySet<string> = new Set(['view.modeQuick', 'view.modeAdvanced'])
+const RADIO_IDS: ReadonlySet<string> = new Set(['view.modeQuick', 'view.modeAdvanced', 'studio.video', 'studio.music', 'studio.combined'])
 
 /** A handler App assigns each render; the stable binding registered at mount delegates to it. */
 export interface AppCommand {
@@ -78,6 +78,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'prefs.open',
+  'studio.video', 'studio.music', 'studio.combined',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'section.text', 'section.effects', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault',

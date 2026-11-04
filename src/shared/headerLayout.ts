@@ -24,6 +24,8 @@ export const HEADER_WIDTHS = {
   compactMenu: 64,
   nameMin: 90,
   lock: 76,
+  /** Workspace switcher (Video | Music | Combined), full segmented control or one dropdown button. */
+  studio: { full: 214, menu: 104 } as Record<'full' | 'menu', number>,
   tabs: 504,
   tabsWidth: { full: 504, compact: 408, menu: 120 } as Record<'full' | 'compact' | 'menu', number>,
   divider: 17,
@@ -63,11 +65,15 @@ export interface HeaderLayoutInput {
   reserveRight: number
   /** Contextual tool buttons in toolbar order with their measured widths (H8 fills this; empty until then). */
   tools: readonly ToolWidth[]
+  /** The Video | Music | Combined switcher is drawn on row 1 (SH-2). Unset: not drawn. */
+  studioSwitch?: boolean
 }
 
 export interface HeaderLayout {
   rows: 2 | 3
   menu: 'full' | 'compact'
+  /** The workspace switcher: the segmented control, one dropdown, or absent. */
+  studio: 'full' | 'menu' | 'none'
   /** Workspace tabs: normal, tight padding, or one "Workspace" dropdown. */
   tabs: 'full' | 'compact' | 'menu'
   showName: boolean
@@ -105,13 +111,39 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   const brand = W.brand + (inp.dev ? W.devBadge : 0)
   const name = Math.max(W.nameMin, inp.nameWidth)
   const fullMenus = inp.menus * W.menuButton
+  let studio: 'full' | 'menu' | 'none' = inp.studioSwitch ? 'full' : 'none'
+  const switcher = (): number => (studio === 'none' ? 0 : W.studio[studio] + W.gap)
   const row1 = (menus: number, withName: boolean): number =>
-    brand + W.gap + menus + W.gap + W.lock + (withName ? W.gap + name : 0) + inp.reserveRight
+    brand + W.gap + menus + W.gap + switcher() + W.lock + (withName ? W.gap + name : 0) + inp.reserveRight
   let menu: 'full' | 'compact' = 'full'
   let showName = true
-  if (row1(fullMenus, true) > inner) showName = false
-  if (row1(fullMenus, false) > inner) menu = 'compact'
-  if (menu === 'compact' && row1(W.compactMenu, true) <= inner) showName = true
+  const fit1 = (): void => {
+    menu = 'full'
+    showName = true
+    if (row1(fullMenus, true) > inner) showName = false
+    if (row1(fullMenus, false) > inner) menu = 'compact'
+    if (menu === 'compact' && row1(W.compactMenu, true) <= inner) showName = true
+  }
+  fit1()
+  // Give-way order on row 1 (the full menu bar was there before the switcher, so it outranks the switcher's width):
+  // 1 whole switcher + menu bar + name, 2 dropdown + menu bar + name, 3 whole switcher + menu bar, 4 dropdown + menu bar,
+  // and only then the existing rules (name hidden, compact menu) with the dropdown.
+  if (studio === 'full') {
+    const tries: ['full' | 'menu', boolean][] = [['full', true], ['menu', true], ['full', false], ['menu', false]]
+    let found = false
+    for (const [s, needName] of tries) {
+      studio = s
+      fit1()
+      if (menu === 'full' && (showName || !needName)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      studio = 'menu'
+      fit1()
+    }
+  }
 
   // ---- row 2
   const exists = rightItems(inp.workspace, inp.assistant)
@@ -178,5 +210,5 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
     }
     tools = keep
   }
-  return { rows, menu, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
+  return { rows, menu, studio, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }

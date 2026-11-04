@@ -5,6 +5,7 @@
  * reopen a project, or touch either side's data (docs/spec/2026-11-04-workspace-lifecycle.md).
  */
 import { hasMusicData, hasVideoData, type KindSource } from './projectKind'
+import type { UiPrefs } from './types'
 
 export type WorkspaceMode = 'video' | 'music' | 'combined'
 export const WORKSPACE_MODES: readonly WorkspaceMode[] = ['video', 'music', 'combined']
@@ -25,6 +26,17 @@ export function availableModes(flags: { musicStudio: boolean }): WorkspaceMode[]
 /** The mode a window ends up in when asked for `want`; one that isn't available leaves it where it is. */
 export function switchMode(current: WorkspaceMode, want: WorkspaceMode, flags: { musicStudio: boolean }): WorkspaceMode {
   return availableModes(flags).includes(want) ? want : current
+}
+
+/**
+ * Per-workspace layout (SH-2): leaving `from` saves the window's layout under it; entering `to` restores what `to` saved
+ * (a workspace never visited keeps the layout as it is). View state only; the project is never touched.
+ */
+export function switchStudioLayouts(ui: UiPrefs, from: WorkspaceMode, to: WorkspaceMode): UiPrefs {
+  if (from === to) return ui.workspaceMode === to ? ui : { ...ui, workspaceMode: to }
+  const studios = { ...ui.studios, [from]: { mode: ui.mode, quick: ui.quick, advanced: ui.advanced } }
+  const saved = studios[to]
+  return { ...ui, studios, workspaceMode: to, ...(saved ? { mode: saved.mode, quick: saved.quick, advanced: saved.advanced } : {}) }
 }
 
 export interface EmptyAction {

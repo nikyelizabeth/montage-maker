@@ -98,12 +98,28 @@ test('add, rename and delete respect the cap and keep ids', () => {
   assert.equal(deletePreset(list, 'id0').length, MAX_CUSTOM_PRESETS - 1)
 })
 
-test('built-ins: five, AI editing only when the assistant is allowed, found by id before custom ones', () => {
-  assert.equal(BUILTIN_PRESETS.length, 5)
+test('built-ins: AI editing only when the assistant is allowed, found by id before custom ones', () => {
+  assert.equal(BUILTIN_PRESETS.length, 8)
   assert.equal(builtinPresets(false).some((p) => p.name === 'AI editing'), false)
-  assert.equal(builtinPresets(true).length, 5)
+  assert.equal(builtinPresets(true).length, 6)
   assert.equal(findPreset('builtin-ai', [], false), undefined)
   assert.ok(findPreset('builtin-ai', [], true))
+})
+
+test('SH-2: Video Studio preset is offered; Music Studio and Combined Production are registered but hidden until the flag is on', () => {
+  const off = builtinPresets(true).map((p) => p.id)
+  assert.ok(off.includes('builtin-video-studio'))
+  assert.ok(!off.includes('builtin-music-studio') && !off.includes('builtin-combined-production'))
+  assert.equal(findPreset('builtin-music-studio', [], true), undefined)
+  const on = builtinPresets(true, { musicStudio: true }).map((p) => p.id)
+  assert.ok(on.includes('builtin-music-studio') && on.includes('builtin-combined-production'))
+  assert.ok(findPreset('builtin-combined-production', [], true, { musicStudio: true }))
+  // the video preset is the current default layout
+  const v = BUILTIN_PRESETS.find((p) => p.id === 'builtin-video-studio')!
+  assert.deepEqual(v.layout, BUILTIN_PRESETS.find((p) => p.id === 'builtin-editing')!.layout)
+  // built-in ids and names are reserved: a stored custom preset cannot take them
+  assert.deepEqual(parsePresets([{ id: 'builtin-music-studio', name: 'x' }]), [])
+  assert.notEqual(uniqueName('Music Studio', []), 'Music Studio')
 })
 
 test('layout capture and apply round trip; apply leaves unmentioned values alone', () => {

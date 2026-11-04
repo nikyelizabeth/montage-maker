@@ -26,9 +26,14 @@ export type NeedKey =
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
 
+/** Where a key is live (SH-2): everywhere, or only in one workspace's view. Bare keys (Space, S, Delete) belong to a workspace, never global. */
+export type ShortcutScope = 'global' | 'video' | 'music'
+
 export interface CommandDef {
   /** `area.verb`, unique. */
   id: string
+  /** Scope of this command's key. Unset: global. A scoped key may repeat in the other workspace's scope but never a global key. */
+  scope?: ShortcutScope
   label: string
   description: string
   category: CommandCategory
@@ -88,6 +93,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('workspace.split', 'Split/Trim', 'Tools', 'App.setView(split)', 'Go to the Split/Trim workspace', { needs: ['unlocked'] }),
   def('workspace.jobs', 'Background jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
+  // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
+  def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
+  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked'] }),
+  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
@@ -162,6 +171,8 @@ export interface CommandContext {
   projectEncrypted: boolean
   windowsOpen: boolean
   workspace: string
+  /** The window's workspace mode (Video / Music / Combined Studio, SH-2). Unset: video. */
+  studio?: 'video' | 'music' | 'combined'
   /** At least one timeline item is selected. */
   clipSelected?: boolean
   capabilities: { assistant: boolean; aiModels: boolean }
@@ -200,7 +211,8 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
         if (!ctx.projectProtected && !ctx.projectEncrypted) return hidden
         break
       case 'workspace:montage':
-        if (ctx.workspace !== 'montage') return hidden
+        // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
+        if (ctx.workspace !== 'montage' || ctx.studio === 'music') return hidden
         break
       case 'project-writable':
         if (ctx.projectLocked && enabled) {
@@ -257,7 +269,7 @@ export function shortcutGroups(platform: AccPlatform, list: readonly CommandDef[
 export function validateCommands(list: readonly CommandDef[] = COMMANDS): string[] {
   const problems: string[] = []
   const ids = new Set<string>()
-  const keys = new Map<string, string>()
+  const keys = new Map<string, { id: string; scope: ShortcutScope }[]>()
   for (const c of list) {
     if (!/^[a-z][A-Za-z]*\.[a-z][A-Za-z]*$/.test(c.id)) problems.push(`bad id ${c.id}`)
     if (ids.has(c.id)) problems.push(`duplicate id ${c.id}`)
@@ -269,11 +281,14 @@ export function validateCommands(list: readonly CommandDef[] = COMMANDS): string
         problems.push(`${c.id}: unparsable accelerator ${text}`)
         continue
       }
-      if (c.local) continue
+      // Component-local keys are the component's business, unless they declare a workspace scope (then they are checked too).
+      if (c.local && !c.scope) continue
+      const scope = c.scope ?? 'global'
       const k = acceleratorId(acc)
-      const other = keys.get(k)
-      if (other) problems.push(`${c.id} and ${other} share ${text}`)
-      keys.set(k, c.id)
+      const seen = keys.get(k) ?? []
+      // Same scope collides; a global key collides with every scope; video vs music may repeat (Combined resolves by focus).
+      for (const o of seen) if (o.scope === scope || o.scope === 'global' || scope === 'global') problems.push(`${c.id} and ${o.id} share ${text}`)
+      keys.set(k, [...seen, { id: c.id, scope }])
     }
   }
   return problems

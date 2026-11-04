@@ -5,6 +5,7 @@
  * Built-ins are code, not stored. Custom presets live in `window-state.json` (profile-owned, never read or written in a decoy session).
  */
 import type { ModeLayout } from './types'
+import type { WorkspaceMode } from './workspaceMode'
 import { parseKey, type Area, type Rect, type WindowKey } from './workspace'
 
 export type PresetMode = 'quick' | 'advanced'
@@ -32,6 +33,9 @@ export interface WorkspacePreset {
   windows: PresetWindow[]
   assistant?: boolean
   mixer?: boolean
+  /** Built-ins only (SH-2): the workspace this preset belongs to, and the flag that must be on before it is offered. */
+  studio?: WorkspaceMode
+  requires?: 'musicStudio'
 }
 
 export type PresetListResult = { ok: true; presets: WorkspacePreset[] } | { ok: false; error: string }
@@ -127,6 +131,11 @@ export function parsePresets(v: unknown): WorkspacePreset[] {
 const full = (display: PresetDisplay): PresetWindow['rel'] => ({ display, x: 0, y: 0, w: 1, h: 1 })
 
 export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
+  // Video / Montage Studio: the app's default layout (the Editing layout under the studio's own name).
+  { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  // DAW presets (1.6.5 and later): registered now, offered only once the flag is on. Their panels arrive with the DAW.
+  { id: 'builtin-music-studio', name: 'Music Studio', mode: 'advanced', studio: 'music', requires: 'musicStudio', layout: { sizes: { left: 300, right: 340, bottom: 320 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  { id: 'builtin-combined-production', name: 'Combined Production', mode: 'advanced', studio: 'combined', requires: 'musicStudio', layout: { sizes: { left: 380, right: 340, bottom: 280 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   {
     id: 'builtin-dual',
@@ -142,8 +151,9 @@ export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
 
 export const isBuiltinId = (id: string): boolean => BUILTIN_PRESETS.some((p) => p.id === id)
 
-/** Built-ins offered now: "AI editing" only when the assistant is allowed. */
-export const builtinPresets = (assistantAllowed: boolean): WorkspacePreset[] => BUILTIN_PRESETS.filter((p) => assistantAllowed || !p.assistant)
+/** Built-ins offered now: "AI editing" only when the assistant is allowed; the Music and Combined presets only when the DAW flag is on. */
+export const builtinPresets = (assistantAllowed: boolean, flags: { musicStudio: boolean } = { musicStudio: false }): WorkspacePreset[] =>
+  BUILTIN_PRESETS.filter((p) => (assistantAllowed || !p.assistant) && (!p.requires || flags[p.requires]))
 
 // ---- Capture and resolve -------------------------------------------------------------------------------------------------
 
@@ -295,6 +305,6 @@ export function renamePreset(list: readonly WorkspacePreset[], id: string, name:
 export const deletePreset = (list: readonly WorkspacePreset[], id: string): WorkspacePreset[] => list.filter((p) => p.id !== id)
 
 /** Built-ins (code) then custom ones; the id decides which a command targets. */
-export function findPreset(id: string, custom: readonly WorkspacePreset[], assistantAllowed: boolean): WorkspacePreset | undefined {
-  return builtinPresets(assistantAllowed).find((p) => p.id === id) ?? custom.find((p) => p.id === id)
+export function findPreset(id: string, custom: readonly WorkspacePreset[], assistantAllowed: boolean, flags?: { musicStudio: boolean }): WorkspacePreset | undefined {
+  return builtinPresets(assistantAllowed, flags).find((p) => p.id === id) ?? custom.find((p) => p.id === id)
 }

@@ -473,6 +473,13 @@ export interface ModeLayout {
   hidden: { left: boolean; right: boolean; bottom: boolean }
 }
 
+/** What one workspace (Video / Music / Combined Studio) remembers of the window layout, per profile (SH-2). View state only. */
+export interface StudioLayout {
+  mode: EditorMode
+  quick: ModeLayout
+  advanced: ModeLayout
+}
+
 /** Interface preferences. Kept out of projects and the undo history. */
 export interface UiPrefs {
   mode: EditorMode
@@ -510,6 +517,8 @@ export interface UiPrefs {
   launch?: StartupPref
   /** The workspace view (Video / Music / Combined Studio) the profile's main window was last in (SH-1b). A view only; never part of a project. Unset: video. */
   workspaceMode?: WorkspaceMode
+  /** Each workspace's own saved layout (panels, sizes, Quick/Advanced), restored when it is switched back to (SH-2). */
+  studios?: Partial<Record<WorkspaceMode, StudioLayout>>
 }
 
 export interface LibraryPrefs {

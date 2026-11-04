@@ -61,13 +61,15 @@ import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header, type View } from './components/Header'
 import { HubView } from './components/HubView'
-import { resolveLaunch } from '../../shared/startup'
+import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { availableModes, parseWorkspaceMode, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { StudioNotice } from './components/StudioNotice'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
-import { commandById, type CommandContext } from '../../shared/commands'
+import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -209,6 +211,8 @@ export default function App(): React.JSX.Element {
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
+  /** Studio the window shows when it is one that cannot be persisted (Music/Combined while the DAW flag is off). Null: the saved one. */
+  const [studioAsk, setStudioAsk] = useState<WorkspaceMode | null>(null)
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
@@ -257,6 +261,8 @@ export default function App(): React.JSX.Element {
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
   const isUnlocked = useCallback(() => unlockedRef.current, [])
+  const studioRef = useRef<WorkspaceMode>('video')
+  const getStudio = useCallback(() => studioRef.current, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -513,7 +519,7 @@ export default function App(): React.JSX.Element {
   )
 
   // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
-  useShortcuts(isUnlocked)
+  useShortcuts(isUnlocked, getStudio)
 
   useEffect(() => {
     let last = 0
@@ -1432,6 +1438,16 @@ export default function App(): React.JSX.Element {
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   const mode = settings.ui.mode
   const modeLayout = settings.ui[mode]
+  // Workspace (SH-2): a view of the one project. A switch changes this value and the window layout only, never the project.
+  const savedStudio = parseWorkspaceMode(settings.ui.workspaceMode)
+  const studio = studioAsk ?? savedStudio
+  studioRef.current = studio
+  const switchStudio = (want: WorkspaceMode): void => {
+    setStudioAsk(want)
+    // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
+    if (availableModes(FLAGS).includes(want)) setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want))
+  }
+  const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
@@ -1471,6 +1487,9 @@ export default function App(): React.JSX.Element {
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'prefs.open': { run: () => setShowPrefs(true) },
+    'studio.video': { run: () => switchStudio('video'), checked: () => studio === 'video' },
+    'studio.music': { run: () => switchStudio('music'), checked: () => studio === 'music' },
+    'studio.combined': { run: () => switchStudio('combined'), checked: () => studio === 'combined' },
     'workspace.montage': { run: () => setView('montage') },
     'workspace.library': { run: () => setView('library') },
     'workspace.convert': { run: () => setView('convert') },
@@ -1523,12 +1542,13 @@ export default function App(): React.JSX.Element {
     projectEncrypted: !!security.encrypted,
     windowsOpen: detached.length > 0 || monitors.length > 0,
     workspace: view,
+    studio,
     clipSelected,
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
   const presetItems: MenuItem[] = [
-    ...builtinPresets(assistantAllowed).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
+    ...builtinPresets(assistantAllowed, FLAGS).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
     ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
     ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
   ]
@@ -1650,6 +1670,8 @@ export default function App(): React.JSX.Element {
         onRedo={store.redo}
         menus={headerMenus}
         commandCtx={cmdCtx}
+        studio={studio}
+        flags={FLAGS}
         toolbar={settings.ui.toolbar}
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
@@ -1750,6 +1772,7 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
+      {view === 'montage' && !projectLock && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
       {view === 'montage' && projectLock && (
         <LockedProjectPanel
           onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
@@ -1759,6 +1782,7 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'montage' &&
         !projectLock &&
+        (studio === 'video' || studioView.state === 'ready') &&
         (mode === 'quick' ? (
           <QuickView
             ctx={ctx}

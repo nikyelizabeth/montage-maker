@@ -5,6 +5,8 @@ import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '
 import { commandById, commandState, type CommandContext } from '../../../shared/commands'
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
+import { navFor, type NavFlags } from '../../../shared/navModel'
+import { MODE_LABEL, WORKSPACE_MODES, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
@@ -13,6 +15,15 @@ import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
 export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+
+const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
+const STUDIO_TITLE: Record<WorkspaceMode, string> = {
+  video: 'Video Studio: build montages (Ctrl+Alt+1)',
+  music: 'Music Studio (Ctrl+Alt+2)',
+  combined: 'Combined Studio: video and music together (Ctrl+Alt+3)'
+}
+/** The destinations of the nav registry that are real views of this app. */
+const VIEW_IDS: readonly string[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
 
 const VIEW_LABELS: Record<View, { label: string; title: string }> = {
   home: { label: 'Home', title: 'New and recent projects, and the tools that need no project' },
@@ -57,6 +68,9 @@ interface Props {
   commandCtx: CommandContext
   /** Per-profile toolbar preference (tools the user hid). */
   toolbar?: ToolbarPrefs
+  /** The window's workspace (Video / Music / Combined Studio) and whether the DAW flag is on (SH-2). */
+  studio: WorkspaceMode
+  flags: NavFlags
   onExport: () => void
   /** The toolbar estimate was clicked: open the export dialog at the estimate details. */
   onEstimate: () => void
@@ -181,7 +195,8 @@ export function Header(p: Props): React.JSX.Element {
   const [width, setWidth] = useState(1280)
   const [nameWidth, setNameWidth] = useState(0)
   const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
-  const montage = p.view === 'montage'
+  // Export, Quick/Advanced and the estimate belong to the montage: not offered while the window shows Music Studio's notice.
+  const montage = p.view === 'montage' && p.studio !== 'music'
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -224,13 +239,14 @@ export function Header(p: Props): React.JSX.Element {
   }
   const layout = headerLayout({
     width,
-    workspace: p.view,
+    workspace: p.view === 'montage' && !montage ? 'library' : p.view,
     mode: p.mode,
     menus: menus.length,
     dev: chrome?.channel === 'dev',
     assistant: !!p.assistantShown,
     nameWidth,
     reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
+    studioSwitch: true,
     tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
   })
   const toolRow = (row: 2 | 3): React.JSX.Element | null => {
@@ -280,6 +296,52 @@ export function Header(p: Props): React.JSX.Element {
     const t = tools.find((x) => x.def.id === id)
     if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
   }
+  // Navigation follows the workspace: the destinations that are always there plus this studio's (SH-2).
+  // The view being shown always stays in the bar (the notice of a studio that has no content yet is shown in it).
+  const nav = navFor({ studio: p.studio, flags: p.flags, pinned: [p.view] })
+  const navViews = nav.tabs.filter((id): id is View => VIEW_IDS.includes(id))
+  const otherViews = nav.overflow.filter((id): id is View => VIEW_IDS.includes(id))
+  const viewItems = (ids: View[]): MenuItem[] =>
+    ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
+  const studioSwitch = (): React.JSX.Element =>
+    layout.studio === 'menu' ? (
+      <Menu
+        label={<>{STUDIO_SHORT[p.studio]} ▾</>}
+        ariaLabel="Studio"
+        title="Switch between Video, Music and Combined Studio"
+        items={WORKSPACE_MODES.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
+      />
+    ) : (
+      <div
+        className="mode-switch studio-switch"
+        role="radiogroup"
+        aria-label="Studio"
+        onKeyDown={(e) => {
+          if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+          e.preventDefault()
+          const i = WORKSPACE_MODES.indexOf(p.studio)
+          const next = WORKSPACE_MODES[(i + (e.key === 'ArrowRight' ? 1 : WORKSPACE_MODES.length - 1)) % WORKSPACE_MODES.length]
+          void runCommand(`studio.${next}`)
+          const group = e.currentTarget
+          requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-studio="${next}"]`)?.focus())
+        }}
+      >
+        {WORKSPACE_MODES.map((m) => (
+          <button
+            key={m}
+            role="radio"
+            data-studio={m}
+            tabIndex={p.studio === m ? 0 : -1}
+            aria-checked={p.studio === m}
+            className={p.studio === m ? 'active' : ''}
+            title={m !== 'video' && !p.flags.musicStudio ? `${MODE_LABEL[m]} arrives in 1.6.5` : STUDIO_TITLE[m]}
+            onClick={() => void runCommand(`studio.${m}`)}
+          >
+            {STUDIO_SHORT[m]}
+          </button>
+        ))}
+      </div>
+    )
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
   const estimate = montage ? (
@@ -312,6 +374,7 @@ export function Header(p: Props): React.JSX.Element {
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
+        {layout.studio !== 'none' && studioSwitch()}
         {showName && (
           <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
             {editing ? (
@@ -346,17 +409,11 @@ export function Header(p: Props): React.JSX.Element {
             label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
             ariaLabel="Workspace"
             title="Switch workspace"
-            items={(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => ({
-              label: VIEW_LABELS[v].label,
-              checked: p.view === v,
-              radio: true,
-              title: VIEW_LABELS[v].title,
-              onSelect: () => p.onView(v)
-            }))}
+            items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
           />
         ) : (
         <nav className={`view-tabs${layout.tabs === 'compact' ? ' compact' : ''}`} aria-label="Workspace">
-          {(['montage', 'library', 'convert', 'split', 'jobs', 'browser'] as View[]).map((v) => (
+          {navViews.map((v) => (
             <button
               key={v}
               className={p.view === v ? 'active' : ''}

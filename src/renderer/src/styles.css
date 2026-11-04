@@ -102,6 +102,7 @@
   }
   button:hover:not(:disabled),
   .mode-switch button.active,
+  .studio-switch button.active,
   .toggle.on {
     outline: 2px solid Highlight;
   }
@@ -249,7 +250,17 @@ h3:first-child {
 .header .view-tabs { margin: 0; }
 .header .view-tabs button { padding: 2px 12px; }
 /* UI-2: the active workspace tab (and Quick/Advanced half) is a filled accent pill with an underline; the inactive half of Quick|Advanced has its own 1 px border. */
-.header .view-tabs button.active { box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
+.header .view-tabs button.active { box-shadow: inset 0 -3px 0 var(--accent-2); background: var(--hover-strong); font-weight: 600; }
+/* SH-2: Video | Music | Combined switcher on row 1 (same segmented look as Quick | Advanced). */
+.header .studio-switch { padding: 1px; border-radius: 14px; flex: none; }
+.header .studio-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }
+.header .studio-switch button:not(.active):hover:not(:disabled) { background: var(--hover-strong); color: inherit; }
+.header .studio-switch button.active { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
+.header .studio-switch button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.studio-notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.studio-notice h2 { margin: 0; }
+.studio-notice p { margin: 0; max-width: 460px; color: var(--muted); }
+.studio-notice .studio-actions { display: flex; gap: 8px; margin-top: 8px; }
 .header .view-tabs button:not(.active):hover { background: var(--hover-strong); }
 .header .mode-switch { padding: 1px; border-radius: 14px; }
 .header .mode-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }
