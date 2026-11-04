@@ -5,6 +5,7 @@ Master plan after 1.6.1. Approved by the owner on 2026-11-04. Permanent referenc
 - [feature-inventory.csv](roadmap/feature-inventory.csv): every old and new feature (one row each) with status, evidence, new release/task, acceptance pointer, dependencies, security notes. **Look up a feature here first.**
 - [DIRECTIVE-2026-11-04.txt](roadmap/DIRECTIVE-2026-11-04.txt): the owner's requirements (section B = 1.6.2 UI cleanup; D = per-release requirements).
 - [DECISIONS-2026-11-04.txt](roadmap/DECISIONS-2026-11-04.txt): the owner's decisions and the 02:53 addendum.
+- [ADDENDUM-DAW-v2-2026-11-04.txt](roadmap/ADDENDUM-DAW-v2-2026-11-04.txt) and [DAW-TRACEABILITY-2026-11-04.md](roadmap/DAW-TRACEABILITY-2026-11-04.md): the owner's 03:40 PT DAW / adaptive-shell addendum (CSV rows SH-1..3, BR-1, DAW-B..G). It added DAW releases 1.6.5–1.6.9 and shifted every later release by +5 (final 1.6.25).
 - [ADDENDUM-PLAYER-2026-11-04.txt](roadmap/ADDENDUM-PLAYER-2026-11-04.txt): the owner's 03:03 PT integrated media player addendum (CSV rows MP-1..MP-4). It shifted every release from the old 1.6.4 onward by one; numbering in the table below is current, and other documents written earlier in the day (RECONCILIATION, DIRECTIVE, DECISIONS) may still use the pre-addendum numbers.
 
 If this file and the directive disagree about detail, the directive and the original task files in `planning/queue-hold/` win. Nothing may be silently dropped: a feature that moves is changed in the CSV, never deleted.
@@ -17,22 +18,42 @@ If this file and the directive disagree about detail, the directive and the orig
 | 1.6.2 | UI/UX refinement: themes/accents, header/menu polish, Inspector, Export step, Media cards/toolbar/virtualisation, Library, Quick Mode, empty states, accessibility baseline, QoL list, detached parity. **Plus the basic integrated media player** (MP-1 task 2112, MP-2 task 2114). Plan: `docs/spec/2026-11-04-ui-cleanup-plan.md`. |
 | 1.6.3 | Keyframes + easing, Ken Burns, speed/reverse/freeze, essential ripple/frame trim, blade/select-right, markers, Paste Attributes, Preview quality/proxy badge (old Q2), Project Notes, editing performance. Split if too large. |
 | 1.6.4 | **Advanced Media Player** (MP-3): playlists/queue, A/B repeat, frame-by-frame, subtitle/audio track selection, normalization, comparison viewing, send range to Timeline, saved size/position, exports/Jobs/Browser sources. |
-| 1.6.5 | Documents workspace + text editor. |
-| 1.6.6 | Live capture (livestream recordings open in the unified player, MP-4). |
-| 1.6.7 | AI Enhance foundation (enhancement controls reachable from the player, MP-4). |
-| 1.6.8 | Advanced AI Enhance. |
-| 1.6.9 | Connect: Explorer integration (Explorer "Open in Montage Maker player", MP-4). |
-| 1.6.10 | Connect: Chrome extension, watch folders. |
-| 1.6.11 | Local AI providers (Ollama, LM Studio), unless folded into 1.6.7 (only if low risk). |
-| 1.6.12 | Advanced timeline (roll/slip/slide, J/L, nesting, multiple timelines, tracks, shortcuts, history). |
-| 1.6.13 | Colour (incl. HDR care). |
-| 1.6.14 | Motion + Effects Library (incl. old W1 style presets). |
-| 1.6.15 | Audio + ElevenLabs (incl. beat sync, ducking). |
-| 1.6.16 | Captions, documents-to-script, fonts, templates. |
-| 1.6.17 | Compositing. |
-| 1.6.18 | Export/delivery. |
-| 1.6.19 | Project management + encrypted portable package. |
-| 1.6.20 | Performance, fullscreen/guides, full accessibility, multi-display, final regression. |
+| 1.6.5 | **DAW foundation** (DAW-B): engine ADR, native audio process + IPC, device setup/diagnostics, timebases, music project model, New Music Project enabled. |
+| 1.6.6 | **DAW recording, audio editing, mixer** (DAW-C). |
+| 1.6.7 | **DAW MIDI and instruments** (DAW-D). |
+| 1.6.8 | **DAW plugins (VST3) and precision editing** (DAW-E). |
+| 1.6.9 | **DAW mastering + music/video as one production** (DAW-F; cut-to-beat uses K7 criteria). |
+| 1.6.10 | Documents workspace + text editor. |
+| 1.6.11 | Live capture (livestream recordings open in the unified player, MP-4). |
+| 1.6.12 | AI Enhance foundation (enhancement controls reachable from the player, MP-4), plus local AI if low risk. |
+| 1.6.13 | Advanced AI Enhance. |
+| 1.6.14 | Connect: Explorer integration (Explorer "Open in Montage Maker player", MP-4). |
+| 1.6.15 | Connect: Chrome extension, watch folders. |
+| 1.6.16 | Local AI providers (Ollama, LM Studio), unless folded into 1.6.12, or advanced timeline part 1. |
+| 1.6.17 | Advanced timeline (roll/slip/slide, J/L, nesting, multiple timelines, tracks, shortcuts, history). |
+| 1.6.18 | Colour (incl. HDR care). |
+| 1.6.19 | Motion + Effects Library (incl. old W1 style presets). |
+| 1.6.20 | Audio + ElevenLabs (incl. beat sync, ducking), built on the DAW services (no second audio stack). |
+| 1.6.21 | Captions, documents-to-script, fonts, templates. |
+| 1.6.22 | Compositing. |
+| 1.6.23 | Export/delivery. |
+| 1.6.24 | Project management + encrypted portable package. |
+| 1.6.25 | Performance, fullscreen/guides, full accessibility, multi-display, final regression and coverage of every inventory row, held task and addendum line. |
+
+The DAW addendum (v2, 03:40 PT) shifted every release from the old 1.6.5 onward by +5 and added SH1/SH2/SH3/BR1 to 1.6.2 (see below). Older text in this file and in RECONCILIATION/DIRECTIVE/DECISIONS may still use earlier numbers; this table is current.
+
+## Three first-class workflows (DAW addendum v2)
+
+Music-only, Video-only and Combined (music + video) are equally valid starting states, not product silos or licence tiers. A user can move between them as a project evolves.
+
+- **Music-only:** Home → New Music Project → Music Studio. Needs no video project. Available when the engine ships (1.6.5); until then every music entry point is behind the `musicStudio` feature flag (off). Never ship empty or mock DAW screens.
+- **Video-only:** unchanged montage-first experience (Quick/Advanced). Must not require a DAW, and must not block on DAW plugins/devices or show an empty mixer.
+- **Combined:** synchronized Arrangement + video Preview/Timeline; explicit link/attach actions (live link / cached mix / frozen stem shown). Arrives in 1.6.9.
+- **Project model:** project kinds are capabilities on one shared container, `kinds: video | music | video+music`; an absent field means video, so old files are unchanged.
+- **1.6.2 work for this:** SH1 Home/project hub + per-profile startup preference (default for existing users stays "Restore last session"); SH2 context-aware navigation and workspace preset model (Music/Combined registered but hidden); SH3 internal music design primitives (track header, channel strip, meters, clip canvases; not exposed); UI7a Inspector selection-kind registry and UI13 docking registry gain DAW extension points; BR1 display name.
+- **Brand:** the outward-facing name is **Montage Mirage** (display strings only). appId, productName, install dir, userData paths, updater feed, installer file names, profile directories, crypto contexts and project formats stay unchanged, and an update from 1.6.1 must keep all data.
+- **DAW engine ADR (pending, 1.6.5):** JUCE / Tracktion Engine / others evaluated against current official licence terms (no copyleft binding the proprietary app; VST3 SDK MIT notices). Native out-of-process audio service over IPC; the audio thread never depends on the renderer or Preview clock. Any paid licence is recorded and bought later.
+- Traceability (requirement → work item → release): [DAW-TRACEABILITY-2026-11-04.md](roadmap/DAW-TRACEABILITY-2026-11-04.md). Source: [ADDENDUM-DAW-v2-2026-11-04.txt](roadmap/ADDENDUM-DAW-v2-2026-11-04.txt). CSV rows SH-1..3, BR-1, DAW-B..G, DAW-OVERLAP.
 | 1.7.x | Licensing, code signing, beta hardening, 1.0 transition. **Plan only**; nothing is purchased. |
 
 Why 1.6.2 first: the selection-aware Inspector is where keyframes, colour and audio controls will live; building them into the old long Properties stack would mean moving them twice.

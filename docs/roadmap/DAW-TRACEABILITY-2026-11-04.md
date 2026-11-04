@@ -1,0 +1,82 @@
+# DAW v2 addendum: traceability (2026-11-04)
+
+Source: `ADDENDUM-DAW-v2-2026-11-04.txt` (owner, 03:40 PT). This is the only DAW addendum the planner received; the "earlier DAW addendum" it mentions never arrived, so v2 is treated as complete. It is additive: every earlier roadmap item, inventory row and held task stays.
+
+## Engineering decisions (documented, reversible)
+
+1. **Project kinds are capabilities on one shared project container:** `kinds: video | music | video+music`. If the field is absent the project is video, so old files are unchanged.
+   - Why: no duplicate assets, one encryption and save format, nondestructive promotion in both directions.
+   - Music and video keep separate sub-documents with their own undo scopes.
+2. **No fake DAW UI.** Until the engine ships (1.6.5), every music entry point sits behind the `musicStudio` flag (off). Extension points and internal design primitives are built in 1.6.2.
+3. **Default startup for existing users stays "Restore last session".** Home shows when nothing is restored, and from File > Home.
+4. **Brand: Montage Mirage, display strings only.** All identifiers, paths, updater feed, installer names, profile directories and crypto contexts are unchanged.
+5. **The audio engine runs as a native out-of-process service with IPC.** The audio thread never depends on the renderer or the video Preview clock. The engine choice comes from an ADR in 1.6.5:
+   - licence terms are read from the official sources at the time;
+   - no copyleft that would bind the proprietary app;
+   - a paid licence, if needed, is recorded and bought later (owner decision 9).
+6. **Release placement.** The DAW goes right after the advanced player (1.6.4), as 1.6.5–1.6.9. It reuses the Library, Player, docking and Inspector work from 1.6.2–1.6.4. Everything later shifts by +5; the final release is now 1.6.25. No published version is affected.
+7. **The old audio features stay in 1.6.20**, with every acceptance line unchanged: A1–A4 (envelopes, noise reduction, voice-over, crossfades/SFX), K7 (beat sync), K8 (auto-ducking) and ElevenLabs. They are built on the shared DAW services, not a second audio stack. K7's criteria are also used in 1.6.9 for cut-to-beat.
+
+## Requirement → work item → release
+
+| Addendum section | Work item(s) | Release |
+|---|---|---|
+| 0A Home, startup choices, startup preference, restore, privacy | SH1 (2035) | 1.6.2 |
+| 0A/0C context-aware menus, toolbars, command palette, responsive navigation, universal places | SH2 (2037), UI2 (done) | 1.6.2 |
+| 0B project kinds and lifecycle (model) | SH1 | 1.6.2 |
+| 0B linking actions, live link / cached mix / frozen stem, clocks | DAW-F | 1.6.9 (clocks foundation in 1.6.5) |
+| 0C workspace presets: Music / Video / Combined | SH2 (model; Video live), DAW-B (Music), DAW-F (Combined) | 1.6.2 / 1.6.5 / 1.6.9 |
+| 0C Quick Music templates and guided flow | DAW-B/DAW-D planning tasks | 1.6.5–1.6.7 |
+| 0C Library and Player as shared services; no surprise project creation | SH1, MP1, MP2, UI6 | 1.6.2 |
+| 0C brand | BR1 (2167) | 1.6.2 |
+| 0D journeys 2, 5 | 1.6.2 QA (2170) | 1.6.2 |
+| 0D journey 1 | DAW-B partial, DAW-D complete | 1.6.5 / 1.6.7 |
+| 0D journeys 3, 4, 6, 7 | DAW-F QA | 1.6.9 |
+| 1.2 docking registry for DAW windows | UI13 (2160, appended) | 1.6.2 |
+| 1.3 Inspector selection-kind registry | UI7a (2040, appended) | 1.6.2 |
+| 1.6 track header, channel strip, meters, clip canvases, musical ruler | SH3 (2165), internal only | 1.6.2 |
+| 2A projects and arrangement | DAW-B, DAW-C | 1.6.5–1.6.6 |
+| 2B recording and devices | DAW-B (devices), DAW-C | 1.6.5–1.6.6 |
+| 2C MIDI | DAW-D | 1.6.7 |
+| 2D instruments and samples | DAW-D | 1.6.7 |
+| 2E mixer, effects, automation | DAW-C (base), DAW-E (automation, PDC) | 1.6.6 / 1.6.8 |
+| 2F plugin hosting | DAW-E | 1.6.8 |
+| 2G precision and vocal editing | DAW-C (edits), DAW-E (stretch, pitch, comping) | 1.6.6 / 1.6.8 |
+| 2H mixing, mastering, delivery | DAW-F | 1.6.9 |
+| 3 music + video as one production | DAW-F | 1.6.9 |
+| 4 architecture (engine ADR, IPC, real-time safety, cross-platform) | DAW-B | 1.6.5 |
+| 5 commercial (Free/Pro matrix, licences, SBOM, optional packs) | Each DAW gate; LIC-* | 1.6.5–1.6.9 / 1.7.x |
+| 6 workstreams A–G | A = 1.6.2; B–F = 1.6.5–1.6.9; G = every DAW gate + 1.6.25 | — |
+| 7 acceptance gates | DAW QA gates; final coverage in PLAN-1.6.25 | — |
+
+## Release map after this addendum
+
+| Release | Content |
+|---|---|
+| 1.6.1 | In release (GitHub outage retries) |
+| 1.6.2 | UI cleanup, basic player, Home/project types, context navigation, music primitives (internal), brand |
+| 1.6.3 | Essential editing |
+| 1.6.4 | Advanced player |
+| 1.6.5 | DAW foundation |
+| 1.6.6 | DAW recording, audio editing, mixer |
+| 1.6.7 | DAW MIDI and instruments |
+| 1.6.8 | DAW plugins and precision editing |
+| 1.6.9 | DAW mastering and music + video |
+| 1.6.10 | Documents |
+| 1.6.11 | Live capture |
+| 1.6.12 | AI Enhance foundation (+ local AI if low risk) |
+| 1.6.13 | AI Enhance advanced |
+| 1.6.14 | Connect: Explorer |
+| 1.6.15 | Connect: Chrome |
+| 1.6.16 | Local AI, or advanced timeline part 1 |
+| 1.6.17 | Advanced timeline |
+| 1.6.18 | Colour |
+| 1.6.19 | Motion and Effects Library |
+| 1.6.20 | Audio and ElevenLabs (on the DAW services) |
+| 1.6.21 | Captions and templates |
+| 1.6.22 | Compositing |
+| 1.6.23 | Export and delivery |
+| 1.6.24 | Project management |
+| 1.6.25 | Performance, accessibility and final coverage of every inventory row, held task and addendum line |
+
+Licensing and commercial work stays in 1.7.x.
