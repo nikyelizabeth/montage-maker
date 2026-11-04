@@ -2024,7 +2024,7 @@ function registerIpc(): void {
 
   handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
-      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha'].includes(r.kind))
+      .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha', 'alphaMotion'].includes(r.kind))
       .slice(0, 20000)
     if (priority === 'background') setWanted(e.sender.id, new Set(list.map((r) => r.path)))
     return requestProxies(list, priority === 'interactive' ? 'interactive' : 'background')

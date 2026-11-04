@@ -27,6 +27,7 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
 import { frameAt, isPlayRate, reverseSkipped } from '../../../shared/transport'
@@ -155,7 +156,7 @@ export class PreviewEngine {
         images: this.images,
         // Never a raw decode of a file that needs a proxy: the base colour shows until it is ready.
         url: (m) => (needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)),
-        ask: (m) => this.ask(m)
+        ask: (m) => this.ask(m, false)
       },
       redraw
     )
@@ -256,9 +257,9 @@ export class PreviewEngine {
     const seen = new Set<string>()
     for (const id of used) {
       const m = this.items.get(id)
-      if (!m || m.missing || !needsProxy(m) || seen.has(m.path)) continue
-      seen.add(m.path)
-      reqs.push({ path: m.path, kind: m.kind })
+      if (!m || m.missing || !needsProxy(m) || seen.has(panelProxyKey(m))) continue
+      seen.add(panelProxyKey(m))
+      reqs.push(panelProxyRequest(m))
     }
     // Background videos, GIFs and HEIC/TIFF photos, like panel media.
     for (const m of this.bg.usedFiles()) {
@@ -302,8 +303,8 @@ export class PreviewEngine {
    * The preview copy the editor holds for a file: its url, `false` when none can be made, `undefined` while not ready.
    * Panel monitors (D3.5) load only what the editor supplies from here (it is the single source of staged urls).
    */
-  proxyUrl(path: string): string | false | undefined {
-    return this.proxies.get(path)
+  proxyUrl(key: string): string | false | undefined {
+    return this.proxies.get(key)
   }
 
   /** Peak levels for the meters (since the last call). */
@@ -333,10 +334,13 @@ export class PreviewEngine {
     this.music.setNormalize(lufs === undefined ? 0 : normalizeGain(lufs, mix.normalize.target))
   }
 
-  private ask(m: MediaItem): void {
-    if (this.asked.has(m.path) || this.proxies.has(m.path)) return
-    this.asked.add(m.path)
-    this.askBatch.push({ path: m.path, kind: m.kind })
+  /** Asks for a file's preview copy: a panel clip's (transparent stand-in for GIFs) or, with `panel` false, the plain one. */
+  private ask(m: MediaItem, panel = true): void {
+    const req = panel ? panelProxyRequest(m) : { path: m.path, kind: m.kind }
+    const key = proxyKey(req)
+    if (this.asked.has(key) || this.proxies.has(key)) return
+    this.asked.add(key)
+    this.askBatch.push(req)
     if (this.askBatch.length === 1) {
       queueMicrotask(() => {
         const batch = this.askBatch
@@ -1024,7 +1028,7 @@ export class PreviewEngine {
   }
 
   private askLayer(m: MediaItem): void {
-    if (!m.alpha) return this.ask(m)
+    if (!m.alpha) return this.ask(m, false)
     const key = proxyKey({ path: m.path, kind: 'alpha' })
     if (this.asked.has(key)) return
     this.asked.add(key)
@@ -1084,7 +1088,7 @@ export class PreviewEngine {
     const shown = Math.max(0, Math.min(k, f.play - 1))
     if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
     const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
-    const url = this.proxies.get(item.path)
+    const url = this.proxies.get(panelProxyKey(item))
     const want: VideoWant | undefined = url
       ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
       : undefined
@@ -1292,7 +1296,7 @@ export class PreviewEngine {
     }
     const m = c?.sourceId ? this.items.get(c.sourceId) : undefined
     if (!c || !m || m.kind === 'image' || m.missing) return null
-    const url = this.proxies.get(m.path)
+    const url = this.proxies.get(panelProxyKey(m))
     return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration, c.in ?? 0) } : null
   }
 
@@ -1312,7 +1316,7 @@ export class PreviewEngine {
         for (; k < lane.clips.length && lane.clips[k].start < laneT + until; k++) {
           const m = lane.clips[k].sourceId ? this.items.get(lane.clips[k].sourceId!) : undefined
           if (!m || m.missing) continue
-          if (needsProxy(m) && !this.proxies.get(m.path)) this.ask(m)
+          if (needsProxy(m) && !this.proxies.get(panelProxyKey(m))) this.ask(m)
           if (m.kind === 'image' && photos < 4) {
             const url = needsProxy(m) ? this.proxies.get(m.path) : mediaUrl(m.path)
             const r = rects[i] ?? rects[0]
