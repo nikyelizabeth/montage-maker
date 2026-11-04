@@ -5075,7 +5075,12 @@ button.lib-place.locked:not(:disabled) {
 }
 .lib-card .thumb {
   height: auto;
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0; /* the picture must not push the name below the fixed card height (QA3b, DPR 2) */
+  overflow: hidden;
+}
+.lib-card > :not(.thumb) {
+  flex: none;
 }
 .vcell > .lib-card {
   display: flex;
