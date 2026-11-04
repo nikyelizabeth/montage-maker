@@ -83,6 +83,7 @@ export function openMonitor(rawRef: unknown, closeId?: unknown): OpenResult {
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   })
   wins.set(id, w)
+  w.on('page-title-updated', (e) => e.preventDefault()) // the title stays generic (S1 title audit); the page sets a scene label
   w.on('closed', () => {
     if (wins.get(id) === w) {
       wins.delete(id)
