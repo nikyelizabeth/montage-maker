@@ -1,5 +1,6 @@
 import { castDraft, current } from 'immer'
-import { addToPanel, movePanelItem, rebuildPanel, removeFromPanel, type PanelAdd } from '../../../shared/montage/panelAdd'
+import { addToPanel, movePanelItem, panelItems, rebuildPanel, removeFromPanel, type PanelAdd } from '../../../shared/montage/panelAdd'
+import { setPanelPool } from '../../../shared/montage/panelScope'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
 
@@ -33,6 +34,18 @@ export function rebuildPanelNow(panel: number, key?: string): void {
 
 export function removePanelItems(panel: number, ids: string[]): void {
   store.edit(`Take ${ids.length === 1 ? 'an item' : `${ids.length} items`} out of panel ${panel + 1}`, (d) => void removeFromPanel(d as Project, panel, ids))
+}
+
+/** "Panel uses": only its own media, or its own plus the shared (one undo step). */
+export function setPanelPoolNow(panel: number, mode: 'assigned' | 'auto'): void {
+  store.edit(mode === 'assigned' ? `Panel ${panel + 1} uses only its own media` : `Panel ${panel + 1} uses its own and the shared media`, (d) => void setPanelPool(d as Project, panel, mode))
+}
+
+/** Takes every item out of a panel's own media (they stay in the Library and the project); one undo step. */
+export function clearPanelPool(panel: number): number {
+  const ids = panelItems(store.getState().project.media, panel).map((m) => m.id)
+  if (ids.length) removePanelItems(panel, ids)
+  return ids.length
 }
 
 export function movePanelMedia(panel: number, id: string, dir: -1 | 1): void {

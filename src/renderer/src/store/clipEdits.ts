@@ -20,6 +20,7 @@ import {
 } from '../../../shared/montage/edit'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
+import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { MediaItem, Project } from '../../../shared/types'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
@@ -105,6 +106,27 @@ export function dropOnPanel(plan: DropPlan, items: MediaItem[], lengths: number[
     if (!out.length) return
     if (added.length) d.media = castDraft(store.getState().project.media.concat(added))
     settleEdits(a, d.render.fps)
+  })
+  if (out.length) setSelection(out.map(refKey), refKey(out[0]))
+  return out
+}
+
+/**
+ * "Add to this scene" (G6): the items become new clips in one panel of one scene (before the clip `before`, or
+ * filling the black end), as one undo step. `added` (Library items new to the project) join the project's media so
+ * the clips can play them; the panel's media pool and the other scenes are not touched. Returns the new clips.
+ */
+export function addToScene(scene: string, panel: string, before: string | null, items: MediaItem[], lengths: number[], added: MediaItem[] = []): ClipRef[] {
+  if (!items.length) return []
+  const name = items[0].title || items[0].name
+  let out: ClipRef[] = []
+  store.edit(`Add ${items.length > 1 ? plural(items.length, 'item') : name} to this scene only`, (d) => {
+    const lane = laneOf(d.arrangement as Arrangement, scene, panel)
+    if (!lane) return
+    out = addToSceneOnly(d.arrangement as Arrangement, scene, lane, before, items.map((item, i) => ({ item, seconds: lengths[i] ?? 0 })), d.render.fps)
+    if (!out.length) return
+    if (added.length) d.media = castDraft(store.getState().project.media.concat(added))
+    settleEdits(d.arrangement as Arrangement, d.render.fps)
   })
   if (out.length) setSelection(out.map(refKey), refKey(out[0]))
   return out

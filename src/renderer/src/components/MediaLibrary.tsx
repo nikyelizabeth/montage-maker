@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
+import { useMediaTabRequest } from '../store/panelMenu'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import type { Arrangement } from '../../../shared/montage/model'
@@ -217,6 +218,14 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   useEffect(() => {
     if (typeof tab === 'number' && tab >= n) setTab('all')
   }, [tab, n])
+  // "Show this panel's media in the Library" (panel menu): the list switches to that panel's tab.
+  const tabReq = useMediaTabRequest()
+  const seenTab = useRef(tabReq?.n ?? 0)
+  useEffect(() => {
+    if (!tabReq || tabReq.n === seenTab.current) return
+    seenTab.current = tabReq.n
+    if (tabReq.panel < n) setTab(tabReq.panel)
+  }, [tabReq, n])
 
   // Callbacks read the latest values through refs so memoized cards don't re-render on every change.
   const live = useRef({ media, selection, dragId })

@@ -5,6 +5,7 @@ import { boxAtPoint, CLICK_BOX } from '../../../shared/montage/textPlace'
 import { activePreview } from '../preview/active'
 import { selectLayer, targetFraction } from './layers'
 import { clearPanelEffects } from '../../../shared/montage/panelMenu'
+import type { MediaScope } from '../../../shared/montage/panelScope'
 import * as store from './project'
 import { addTextInPreview } from './texts'
 
@@ -36,7 +37,7 @@ export function addTextInPanel(sceneId: string, panelIndex: number): string {
 
 // ---- Asking the Preview / Effects section to show something for a panel ----
 
-export type PanelUiKind = 'replace' | 'addFiles' | 'effects' | 'card'
+export type PanelUiKind = 'replace' | 'sceneAdd' | 'addFiles' | 'effects' | 'card'
 export interface PanelUiRequest {
   kind: PanelUiKind
   scene: string
@@ -65,4 +66,39 @@ const subscribe = (l: () => void): (() => void) => {
 
 export function usePanelUiRequest(): PanelUiRequest | null {
   return useSyncExternalStore(subscribe, () => request)
+}
+
+// ---- The drop chooser's last choice, kept for the session (G6) ----
+
+let lastDrop: MediaScope | null = null
+export const lastDropScope = (): MediaScope | null => lastDrop
+export const rememberDropScope = (s: MediaScope): void => {
+  lastDrop = s
+}
+
+// ---- "Show this panel's media in the Library": the Media list's tab follows ----
+
+export interface MediaTabRequest {
+  /** Recipe panel number (0-based). */
+  panel: number
+  n: number
+}
+let tabRequest: MediaTabRequest | null = null
+let tabAsked = 0
+const tabListeners = new Set<() => void>()
+
+/** Asks the Media list to show the items assigned to a panel (its P tab). */
+export function requestMediaTab(panel: number): void {
+  tabRequest = { panel, n: ++tabAsked }
+  for (const l of tabListeners) l()
+}
+
+export function useMediaTabRequest(): MediaTabRequest | null {
+  return useSyncExternalStore(
+    (l) => {
+      tabListeners.add(l)
+      return () => tabListeners.delete(l)
+    },
+    () => tabRequest
+  )
 }

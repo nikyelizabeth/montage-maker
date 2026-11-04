@@ -42,6 +42,13 @@ import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../stor
 import { displayTitle, titleTip } from '../../../shared/titles'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
+import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
+import { draggedNow, droppedItems, endDrag } from '../store/dragPayload'
+import { useLibrary } from '../store/library'
+import { lastDropScope, rememberDropScope } from '../store/panelMenu'
+import { dropChoices, laneOf, SCOPE_LABEL, SCOPE_TIP } from '../../../shared/montage/panelScope'
+import { panelAddRefusal } from '../../../shared/montage/panelAdd'
+import { itemDuration } from '../../../shared/timeline'
 import { sceneAt } from '../../../shared/montage/resolve'
 
 const sepItem: MenuItem = { separator: true, label: '' }
@@ -83,6 +90,8 @@ interface Props {
   onAddMusic?: () => void
   /** The Storyboard outline was opened: the host may grow the pane to at least this many pixels. */
   onWantHeight?: (px: number) => void
+  /** Why a media item can't be used (missing, locked); items dropped on a panel row are checked with it. */
+  mediaProblem?: (m: MediaItem) => string | null
 }
 
 const NO_ROWS: number[] = []
@@ -303,7 +312,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -2774,6 +2783,56 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   // ---- Right-click: titles ----
+  // Media dropped on a panel row (G6): a chooser at the drop point says where it goes. Dropped on a clip the default is
+  // "Replace this clip"; on the row's label it is "Add to the whole panel"; the last choice is remembered for the session.
+  const lib = useLibrary()
+  const onDragOver = (e: React.DragEvent<HTMLDivElement>): void => {
+    if (!editable || !draggedNow(e.dataTransfer)) return
+    e.preventDefault()
+    const rect = scroller.current!.getBoundingClientRect()
+    e.dataTransfer.dropEffect = rowAt(e.clientY - rect.top) >= 0 ? 'copy' : 'none'
+  }
+  const onDrop = (e: React.DragEvent<HTMLDivElement>): void => {
+    const pl = droppedItems(e.dataTransfer)
+    if (!editable || !pl) return
+    e.preventDefault()
+    endDrag()
+    const rect = scroller.current!.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const row = rowAt(e.clientY - rect.top)
+    const a = project.arrangement
+    const onLabel = x < LABEL_W
+    const at = sceneAt(a, onLabel ? playhead.current : timeAt(x))
+    const cell = at && row >= 0 ? at.scene.panels.find((q) => q.index === row) : undefined
+    const lane = at && cell ? at.scene.panels.find((q) => q.id === (laneOf(a, at.scene.id, cell.id) ?? '')) : undefined
+    if (!at || !cell || !lane) return
+    const local = (onLabel ? playhead.current : timeAt(x)) - at.scene.start + lane.offset
+    const shown = lane.clips.find((c) => local >= c.start - 1e-9 && local < c.start + c.duration - 1e-9)
+    const use = resolveDragItems(pl, project, lib?.assets ?? [], mediaProblem)
+    if (!use.items.length) return setPanelNote(use.why ?? 'Nothing here can go into a panel')
+    const cfg = project.panels[lane.index]
+    const lengths = use.items.map((m) => itemDuration(m, project.render, cfg))
+    const target = { scene: at.scene.id, lane: lane.id, laneIndex: lane.index, clip: shown?.id ?? null, same: !!shown && shown.sourceId === use.items[0].id }
+    const panelWhy = at.scene.card ? 'An inserted scene has no panel media to add to' : panelAddRefusal(project, lane.index)
+    const items: MenuItem[] = dropChoices(onLabel ? 'row' : 'clip', lastDropScope()).map((s, i) => {
+      const why = s === 'panel' ? panelWhy : s === 'clip' && target.same ? 'Already in this clip' : s === 'scene' && !shown && laneFit(at.scene, lane).short <= 1e-6 ? 'This panel has no clip here and no black end to fill' : null
+      return {
+        label: `${s === 'clip' && !shown ? 'Fill this panel’s black end' : SCOPE_LABEL[s]}${i === 0 ? ' (default)' : ''}`,
+        disabled: !!why,
+        title: why ?? SCOPE_TIP[s],
+        onSelect: () => {
+          rememberDropScope(s)
+          if (!applyDropScope(s, target, use, lengths)) return
+          if (use.assets.length) {
+            void window.api.library.op({ op: 'touch', ids: use.assets.map((x) => x.id) })
+            void window.api.library.prioritize(use.assets.flatMap((x) => (x.prep === 'queued' ? [x.id] : [])))
+          }
+        }
+      }
+    })
+    setMenu({ x: e.clientX, y: e.clientY, items })
+  }
+
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
     e.preventDefault()
     const el = scroller.current!
@@ -3310,6 +3369,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
         >
           <div style={{ width: contentW, height: contentH }} />
         </div>

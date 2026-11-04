@@ -12,7 +12,11 @@ import type { MediaItem, Project } from '../../../shared/types'
 import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/textPlace'
 import { activePreview } from '../preview/active'
 import { capturePanel } from '../preview/capture'
-import { dropOnPanel, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { addToScene, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
+import { applyDropScope, resolveDragItems, type DragItems } from '../store/panelDropScope'
+import { dropChoices, poolSummary, SCOPE_LABEL, SCOPE_TIP, type MediaScope } from '../../../shared/montage/panelScope'
+import { panelAddRefusal } from '../../../shared/montage/panelAdd'
+import type { MenuItem } from './Menu'
 import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
 import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
@@ -29,7 +33,7 @@ import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
 import { addPanelToScene, duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
 import { AddPanelButton } from './AddPanelButton'
 import { usePanelMenu } from './PanelMenu'
-import { usePanelUiRequest } from '../store/panelMenu'
+import { lastDropScope, rememberDropScope, usePanelUiRequest } from '../store/panelMenu'
 import { useLayoutEdit } from './LayoutEdit'
 import { usePanelDirect } from './PanelDirect'
 import { showDirectHandles } from '../../../shared/montage/panelDirect'
@@ -122,6 +126,10 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const layerSel = useLayerSelection()
   const [card, setCard] = useState<Card | null>(null)
   const [replacing, setReplacing] = useState(false)
+  /** What choosing an item in the card's list does: replace the clip, or add to this scene only (G6). */
+  const [replaceScope, setReplaceScope] = useState<'clip' | 'scene'>('clip')
+  /** The "where does this go" chooser after a drop on a panel (G6): the plans for replacing and for adding to the scene. */
+  const [chooser, setChooser] = useState<{ x: number; y: number; replace: PlanUse; scene: PlanUse } | null>(null)
   const [query, setQuery] = useState('')
   const [note, setNote] = useState<string | null>(null)
   // A drag of media over the picture: the panel it would go into and what the drop does (spec §22).
@@ -262,8 +270,8 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const panelMenu = usePanelMenu(true)
   /** The right-click menu of an empty background: Split background (G5). */
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number; scope: string } | null>(null)
-  const pendingReplace = useRef(false)
-  const openNew = (r: { scene: string; index: number }, replace = false): void => {
+  const pendingReplace = useRef<MediaScope | false>(false)
+  const openNew = (r: { scene: string; index: number }, replace: MediaScope | false = false): void => {
     pendingOpen.current = { scene: r.scene, index: r.index }
     pendingReplace.current = replace
     setOpenTick((t) => t + 1)
@@ -277,7 +285,10 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     if (cell < 0) return
     pendingOpen.current = null
     openCell(si, cell)
-    if (pendingReplace.current) setReplacing(true)
+    if (pendingReplace.current) {
+      setReplaceScope(pendingReplace.current === 'scene' ? 'scene' : 'clip')
+      setReplacing(true)
+    }
     pendingReplace.current = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p, openTick])
@@ -288,7 +299,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     if (!uiReq || uiReq.n === seenUi.current) return
     seenUi.current = uiReq.n
     if (uiReq.kind === 'addFiles') actions.onAddToPanel?.(uiReq.index)
-    else if (uiReq.kind === 'replace' || uiReq.kind === 'card') openNew({ scene: uiReq.scene, index: uiReq.index }, uiReq.kind === 'replace')
+    else if (uiReq.kind === 'replace' || uiReq.kind === 'sceneAdd' || uiReq.kind === 'card') openNew({ scene: uiReq.scene, index: uiReq.index }, uiReq.kind === 'replace' ? 'clip' : uiReq.kind === 'sceneAdd' ? 'scene' : false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiReq])
   /** A right-click (or the menu key) on the picture at (fx, fy), 0..1: selects the panel there and opens its menu. */
@@ -396,42 +407,10 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
    * The items a drag carries, as project items: Library items become new project items (or the
    * project's existing item for them). Locked, missing and sound-only items are left out and counted.
    */
-  const resolveDrag = (pl: DragPayload): { items: MediaItem[]; added: MediaItem[]; assets: AssetView[]; skipped: number; why: string | null } => {
-    const items: MediaItem[] = []
-    const added: MediaItem[] = []
-    const assets: AssetView[] = []
-    let skipped = 0
-    let why: string | null = null
-    if (pl.kind === 'media') {
-      for (const id of pl.ids) {
-        const m = media.get(id)
-        const problem = m ? (actions.mediaProblem?.(m) ?? (m.missing ? 'Missing' : null)) : 'Removed'
-        if (!m || problem) {
-          skipped++
-          why ??= problem
-        } else items.push(m)
-      }
-      return { items, added, assets, skipped, why: why && `Can't be used here: ${why.toLowerCase()}` }
-    }
-    const byId = new Map((lib?.assets ?? []).map((a) => [a.id, a]))
-    for (const id of pl.ids) {
-      const a = byId.get(id)
-      const known = a?.src ? p.media.find((m) => m.assetId === a.id && m.path === a.src) : undefined
-      const m = known ?? (a ? assetToMedia(a) : null)
-      if (!a || !m || (known && actions.mediaProblem?.(known))) {
-        skipped++
-        continue
-      }
-      items.push(m)
-      assets.push(a)
-      if (!known) added.push(m)
-    }
-    // The Library's own message for items that can't go into a project.
-    return { items, added, assets, skipped, why: skipped ? 'Nothing there can be added (locked, or not a picture, video or sound).' : null }
-  }
+  const resolveDrag = (pl: DragPayload): DragItems => resolveDragItems(pl, p, lib?.assets ?? [], actions.mediaProblem)
 
   /** What dropping the dragged items at a client point would do, at the frame now showing. */
-  const planAt = (e: React.DragEvent, pl: DragPayload): (DropPlan & { use: ReturnType<typeof resolveDrag>; lengths: number[] }) | null => {
+  const planAt = (e: React.DragEvent, pl: DragPayload, insert = e.shiftKey): (DropPlan & { use: ReturnType<typeof resolveDrag>; lengths: number[] }) | null => {
     const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.layer-handles') ?? (e.currentTarget as HTMLElement)
     const r = el.getBoundingClientRect()
     if (!r.width || !r.height) return null
@@ -443,7 +422,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     const cfg = hits[0] ? p.panels[hits[0].lane.index] : undefined
     const lengths = use.items.map((m) => itemDuration(m, p.render, cfg))
     const sequence = p.arrangement.scenes.filter((s) => !s.card).length > 1
-    let plan = planDrop(hits, use.items, lengths, e.shiftKey, sequence)
+    let plan = planDrop(hits, use.items, lengths, insert, sequence)
     if (!use.items.length && use.why) plan = { ...plan, op: null, label: use.why }
     else if (plan.op && use.skipped) plan = { ...plan, label: `${plan.label} (${use.skipped.toLocaleString()} left out: locked, missing or sound only)` }
     return { ...plan, use, lengths }
@@ -471,20 +450,62 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       endDrag()
       const eng = activePreview()
       if (eng?.getState().playing) eng.pause()
-      const plan = planAt(e, pl)
-      if (!plan?.op) return
-      const n = plan.op === 'replace' || plan.op === 'add' ? 1 : plan.use.items.length
-      const made = dropOnPanel(plan, plan.use.items.slice(0, n), plan.lengths.slice(0, n), plan.use.added.slice(0, n).filter((m) => plan.use.items.slice(0, n).includes(m)))
+      // G6: the drop asks where the media goes (this clip, this scene only, the whole panel) at the drop point.
+      const replace = planAt(e, pl, false)
+      const scene = planAt(e, pl, true)
+      if (!replace || !scene || !(replace.op || scene.op)) return
       setCard(null)
-      if (!made.length) return
-      // Record the project's use of Library items, as adding them does.
-      const used = plan.use.assets.filter((_, i) => i < n)
-      if (used.length) {
-        void window.api.library.op({ op: 'touch', ids: used.map((a) => a.id) })
-        void window.api.library.prioritize(used.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
-      }
+      setChooser({ x: e.clientX, y: e.clientY, replace, scene })
     }
   }
+
+  type PlanUse = NonNullable<ReturnType<typeof planAt>>
+  /** Carries out a drop in the scope chosen (each is one undo step). */
+  const finishDrop = (scope: MediaScope, replace: PlanUse, scene: PlanUse): void => {
+    setChooser(null)
+    rememberDropScope(scope)
+    const hit = scene.hit ?? replace.hit
+    if (!hit) return
+    const t = { scene: scene.scene, lane: scene.lane, laneIndex: hit.lane.index, clip: scene.op === 'insert' ? scene.clip : null, same: !replace.op }
+    if (!applyDropScope(scope, t, scene.use, scene.lengths)) return
+    // Record the project's use of Library items, as adding them does.
+    const used = scene.use.assets
+    if (used.length) {
+      void window.api.library.op({ op: 'touch', ids: used.map((a) => a.id) })
+      void window.api.library.prioritize(used.flatMap((a) => (a.prep === 'queued' ? [a.id] : [])))
+    }
+  }
+
+  /** The chooser at the drop point: the default scope first, the others after; what can't be done says why. */
+  const chooserView = chooser && (
+    <ContextMenu
+      x={chooser.x}
+      y={chooser.y}
+      onClose={() => setChooser(null)}
+      items={dropChoices('clip', lastDropScope()).map((s, i): MenuItem => {
+        const hit = chooser.replace.hit ?? chooser.scene.hit
+        const plan = s === 'clip' ? chooser.replace : chooser.scene
+        const why =
+          s === 'panel'
+            ? !hit
+              ? 'Drop onto a panel'
+              : hit.scene.card
+                ? 'An inserted scene has no panel media to add to'
+                : panelAddRefusal(p, hit.lane.index)
+            : plan.op
+              ? null
+              : plan.label
+        const empty = !(chooser.replace.hit ?? chooser.scene.hit)?.clips.length
+        const name = s === 'clip' && empty ? 'Fill this panel’s black end' : SCOPE_LABEL[s]
+        return {
+          label: `${name}${i === 0 ? ' (default)' : ''}`,
+          disabled: !!why,
+          title: why ?? SCOPE_TIP[s],
+          onSelect: () => finishDrop(s, chooser.replace, chooser.scene)
+        }
+      })}
+    />
+  )
 
   const dropView = dropping && (
     <>
@@ -513,6 +534,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       {layoutEdit.view}
       {direct.view}
       {panelMenu.view}
+      {chooserView}
       {bgMenu && (
         <ContextMenu
           x={bgMenu.x}
@@ -649,13 +671,13 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             </button>
             {actions.onAddToPanel && !hit.scene.card && (
               <button
-                title={`Give panel ${panelNo} more files to draw its clips from: project media, files from disk, or (by right-click) Library items. Clips already placed stay unless you rebuild the panel.`}
+                title={`${SCOPE_TIP.panel} Project media, files from disk, or (by right-click) Library items. Now: ${poolSummary(p, hit.panel.index).text}.`}
                 onClick={() => {
                   setCard(null)
                   actions.onAddToPanel?.(hit.panel.index)
                 }}
               >
-                Add files to panel {panelNo}…
+                Add files to panel {panelNo}… <span className="muted small">(whole panel · {poolSummary(p, hit.panel.index).text})</span>
               </button>
             )}
             <AddPanelButton scene={hit.scene.id} compact onAdded={openNew} />
@@ -703,9 +725,21 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             <button
               aria-expanded={replacing}
               title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}
-              onClick={() => setReplacing(!replacing)}
+              onClick={() => {
+                setReplaceScope('clip')
+                setReplacing(!replacing)
+              }}
             >
               {empty ? 'Add media…' : 'Replace media…'} <span className="muted small">({clip ? 'this clip' : `panel ${panelNo} here`})</span>
+            </button>
+            <button
+              title={`${SCOPE_TIP.scene} The new clips go before the clip at the playhead, or fill the panel’s black end.`}
+              onClick={() => {
+                setReplaceScope('scene')
+                setReplacing(true)
+              }}
+            >
+              Add media… <span className="muted small">(this scene only)</span>
             </button>
             {clip && (
               <button
@@ -735,17 +769,25 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         )}
         {replacing && hit && (
           <div className="panel-card-replace">
+            <div className="row" role="radiogroup" aria-label="Where the chosen item goes">
+              {(['clip', 'scene'] as const).map((s) => (
+                <button key={s} role="radio" aria-checked={replaceScope === s} className={`chip ${replaceScope === s ? 'on' : ''}`} title={SCOPE_TIP[s]} onClick={() => setReplaceScope(s)}>
+                  {SCOPE_LABEL[s]}
+                </button>
+              ))}
+            </div>
             <input type="search" placeholder="Find in project media" aria-label="Find in project media" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
             {!p.media.length && <div className="small muted">The project has no media yet. Add some under Media first.</div>}
             <ul className="panel-card-list" aria-label="Project media">
               {candidates.slice(0, LIST_MAX).map(({ m, problem }) => (
                 <li key={m.id}>
                   <button
-                    disabled={!!problem || m.id === clip?.sourceId}
-                    title={problem ? `Can't be used: ${problem.toLowerCase()}` : m.id === clip?.sourceId ? 'Already in this clip' : `Use ${displayTitle(m)} here`}
+                    disabled={!!problem || (replaceScope === 'clip' && m.id === clip?.sourceId)}
+                    title={problem ? `Can't be used: ${problem.toLowerCase()}` : replaceScope === 'clip' && m.id === clip?.sourceId ? 'Already in this clip' : `${replaceScope === 'scene' ? 'Add' : 'Use'} ${displayTitle(m)} ${replaceScope === 'scene' ? 'to this scene only' : 'here'}`}
                     onClick={() => {
                       setReplacing(false)
-                      if (clip) replaceClipMedia(clip.ref, m)
+                      if (replaceScope === 'scene') addToScene(hit.scene.id, hit.lane.id, clip?.ref.clip ?? null, [m], [itemDuration(m, p.render, p.panels[hit.lane.index])])
+                      else if (clip) replaceClipMedia(clip.ref, m)
                       else fillEmptyPanel(hit.scene.id, hit.lane.id, m)
                       setCard(null)
                     }}
