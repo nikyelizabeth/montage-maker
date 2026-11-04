@@ -130,6 +130,7 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
+import { registerAudioIpc } from './audioIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -677,9 +678,10 @@ function createWindow(): void {
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
-  const gallery = testHooksOn(process.env, app.isPackaged) && galleryRequested(process.env)
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (gallery ? '?view=music-gallery' : ''))
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'), gallery ? { search: 'view=music-gallery' } : {})
+  // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
+  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : '') : ''
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (galleryView ? `?view=${galleryView}` : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), galleryView ? { search: `view=${galleryView}` } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
@@ -1508,6 +1510,7 @@ function registerIpc(): void {
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  registerAudioIpc(handle)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves

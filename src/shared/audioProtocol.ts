@@ -3,6 +3,8 @@
  * service validates the same rules. Frames: 4-byte little-endian length of (type byte + payload), 1 type byte
  * (0 = JSON control message, 1 = binary PCM, reserved), payload. Pure: no Node or Electron imports.
  */
+import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
+
 export const PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -15,16 +17,39 @@ export type AudioRequest =
   | { type: 'getState'; id: number }
   | { type: 'shutdown'; id: number }
   | { type: 'selfTest'; id: number }
+  // Device setup (DAW-B2)
+  | { type: 'listBackends'; id: number }
+  | { type: 'listDevices'; id: number; backend: BackendId }
+  | ({ type: 'openDevice'; id: number } & DeviceChoice)
+  | { type: 'closeDevice'; id: number }
+  | { type: 'getDeviceState'; id: number }
+  | { type: 'testTone'; id: number; on: boolean }
+  /** Test hook only: the service accepts it just when started with `--test-hooks`. Simulates removing/re-plugging the output. */
+  | { type: 'debugUnplug'; id: number; plugged: boolean }
 
 export type AudioReply =
   | { type: 'reply'; id: number; ok: true; result: Record<string, unknown> }
   | { type: 'reply'; id: number; ok: false; error: string }
 
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState'; data: Record<string, unknown> }
 export type AudioMessage = AudioRequest | AudioReply | AudioEvent
 
-const REQUEST_TYPES = new Set(['hello', 'ping', 'getState', 'shutdown', 'selfTest'])
-const EVENT_NAMES = new Set(['state', 'meters'])
+/** Request type -> the fields it may carry besides `type` and `id`. */
+const REQUEST_FIELDS: Record<string, readonly string[]> = {
+  hello: ['version'],
+  ping: [],
+  getState: [],
+  shutdown: [],
+  selfTest: [],
+  listBackends: [],
+  listDevices: ['backend'],
+  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames'],
+  closeDevice: [],
+  getDeviceState: [],
+  testTone: ['on'],
+  debugUnplug: ['plugged']
+}
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState'])
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -52,11 +77,19 @@ export function validateRequest(v: unknown): Checked<AudioRequest> {
   const o = checkObject(v)
   if (!o.ok) return o
   const m = o.value
-  if (typeof m['type'] !== 'string' || !REQUEST_TYPES.has(m['type'])) return bad('unknown request type')
+  if (typeof m['type'] !== 'string' || !Object.prototype.hasOwnProperty.call(REQUEST_FIELDS, m['type'])) return bad('unknown request type')
   if (!isId(m['id'])) return bad('bad id')
-  const allowed = m['type'] === 'hello' ? ['type', 'id', 'version'] : ['type', 'id']
+  const allowed = ['type', 'id', ...REQUEST_FIELDS[m['type']]!]
   if (Object.keys(m).some((k) => !allowed.includes(k))) return bad('unexpected field')
   if (m['type'] === 'hello' && (typeof m['version'] !== 'number' || !Number.isInteger(m['version']))) return bad('bad version')
+  if (m['type'] === 'listDevices' && !isBackendId(m['backend'])) return bad('unknown backend')
+  if (m['type'] === 'testTone' && typeof m['on'] !== 'boolean') return bad('bad tone flag')
+  if (m['type'] === 'debugUnplug' && typeof m['plugged'] !== 'boolean') return bad('bad plug flag')
+  if (m['type'] === 'openDevice') {
+    const { type: _t, id: _i, ...choice } = m
+    const c = validateChoice(choice)
+    if (!c.ok) return c
+  }
   return { ok: true, value: m as AudioRequest }
 }
 

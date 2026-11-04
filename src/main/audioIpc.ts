@@ -1,0 +1,85 @@
+/**
+ * IPC for Audio Device Setup (task DAW-B2). Editor window only (default delivery); refused unless the `musicStudio` flag or the
+ * test hooks are on, so a video-only install never starts the audio service or lists a device. Replies are `{ ok, ... }`.
+ */
+import { app } from 'electron'
+import fs from 'node:fs'
+import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { FLAGS } from '../shared/startup'
+import { testHooksOn } from '../shared/testHooks'
+import { DeviceController } from './audioDevices'
+import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
+import { broadcast } from './ipcGuard'
+import { readAppJson, writeAppJson } from './storage'
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const testHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
+const enabled = (): boolean => FLAGS.musicStudio || testHooks()
+const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this build.' }
+
+let ctlFor: AudioService | null = null
+let ctl: DeviceController | null = null
+
+function controller(): { c: DeviceController } | { error: string } {
+  if (!enabled()) return { error: NOT_ENABLED.error }
+  const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
+  if (!opts) return { error: 'The audio engine is not installed in this build.' }
+  const svc = getAudioService(() => ({
+    ...opts,
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : [])],
+    onEvent: (e) => {
+      if (e.name === 'deviceState') {
+        ctl?.handleEvent('deviceState', e.data)
+        broadcast('audio:state', ctl?.state)
+      } else if (e.name === 'meters') {
+        const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
+        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']) })
+      }
+    }
+  }))
+  if (svc !== ctlFor || !ctl) {
+    ctlFor = svc
+    ctl = new DeviceController(svc, 'JUCE native service')
+  }
+  return { c: ctl }
+}
+
+export function registerAudioIpc(handle: Handle): void {
+  const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+    const k = controller()
+    if ('error' in k) return { ok: false, error: k.error }
+    return fn(k.c, ...a)
+  }
+  handle('audio:backends', wrap((c) => c.backends(true)))
+  handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
+  handle('audio:open', wrap((c, choice) => c.open(choice)))
+  handle('audio:close', wrap((c) => c.close()))
+  handle('audio:tone', wrap((c, on) => c.tone(on)))
+  handle('audio:debugUnplug', wrap((c, plugged) => (testHooks() ? c.debugUnplug(plugged) : { ok: false, error: 'Not available.' })))
+  // Saved choice + what would be used now. Nothing is opened and the saved choice is never rewritten here.
+  handle(
+    'audio:setup',
+    wrap(async (c) => {
+      const saved = normalizeDevicePrefs(await readAppJson<unknown>('audiodevices').catch(() => null))
+      const r = await c.resolveSaved(saved)
+      if (!r.ok) return r
+      const backends = await c.backends()
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState() }
+    })
+  )
+  handle('audio:savePrefs', async (_e, choice: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    const v = normalizeDevicePrefs(choice)
+    if (!v) return { ok: false, error: 'That device choice is not valid.' }
+    await writeAppJson('audiodevices', v)
+    return { ok: true }
+  })
+  handle(
+    'audio:diagnostics',
+    wrap(async (c, backend) => {
+      const list = typeof backend === 'string' ? await c.devices(backend, false) : null
+      return { ok: true, text: await c.diagnostics(process.platform === 'win32' ? 'Windows' : process.platform, list && list.ok ? list.value : null, []) }
+    })
+  )
+}

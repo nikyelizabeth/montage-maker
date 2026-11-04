@@ -587,6 +587,23 @@ const api = {
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
   },
 
+  /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
+  audio: {
+    backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
+    devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
+    open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
+    close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
+    tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    /** Saved choice, what would be opened now (with fallback notices), and the live state. */
+    setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
+    savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),
+    diagnostics: (backend: string): Promise<unknown> => ipcRenderer.invoke('audio:diagnostics', backend),
+    /** Test hook (null reply unless the main process runs with the test hooks). */
+    debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
+    onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
+    onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb)
+  },
+
   /** Operation layer audit trail (editor only; content-free entries). */
   ops: {
     audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),

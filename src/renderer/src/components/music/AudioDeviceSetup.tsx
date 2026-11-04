@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  BACKEND_LABEL,
+  BUFFER_SIZES,
+  CLOSED_STATE,
+  DEFAULT_BUFFER_FRAMES,
+  DEFAULT_SAMPLE_RATE,
+  PLANNED_FEATURES,
+  PLATFORM_TABLE,
+  SAMPLE_RATES,
+  isBackendId,
+  latencyLabel,
+  normalizeDevicePrefs,
+  parseDeviceState,
+  type BackendId,
+  type BackendInfo,
+  type DeviceChoice,
+  type DeviceInfo,
+  type DeviceList,
+  type DeviceState
+} from '../../../../shared/audioDevices'
+import { LevelMeter } from './Strip'
+
+/**
+ * Audio Device Setup (task DAW-B2). A self-contained panel: it holds no window assumptions, so it can sit in a dialog now and
+ * in a detached panel when the docking registry takes it (Journey 6). It talks only to `window.api.audio`; main refuses every
+ * call unless the Music Studio flag or the test hooks are on. Devices are listed on demand, never at app startup.
+ */
+type Reply = { ok?: boolean; error?: string; [k: string]: unknown }
+const asReply = (v: unknown): Reply => (typeof v === 'object' && v !== null ? (v as Reply) : { ok: false, error: 'No answer from the audio engine.' })
+const toDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
+
+function parseList(v: unknown): DeviceList | null {
+  const r = asReply(v)
+  if (r.ok === false) return null
+  const val = (r['value'] ?? null) as DeviceList | null
+  return val && isBackendId(val.backend) ? val : null
+}
+
+const SUPPORT_LABEL = { tested: 'Tested', untested: 'Untested', 'not in this build': 'Not in this build' } as const
+
+export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element {
+  const [backends, setBackends] = useState<BackendInfo[]>([])
+  const [backend, setBackend] = useState<BackendId>('wasapi-shared')
+  const [list, setList] = useState<DeviceList | null>(null)
+  const [outputId, setOutputId] = useState('')
+  const [inputId, setInputId] = useState('')
+  const [sampleRate, setSampleRate] = useState(DEFAULT_SAMPLE_RATE)
+  const [bufferFrames, setBufferFrames] = useState(DEFAULT_BUFFER_FRAMES)
+  const [state, setState] = useState<DeviceState>({ ...CLOSED_STATE })
+  const [notices, setNotices] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [meters, setMeters] = useState({ outputPeak: 0, inputPeak: 0 })
+  const [diag, setDiag] = useState('')
+  const [copied, setCopied] = useState(false)
+  const seq = useRef(0)
+
+  const fetchList = useCallback(async (b: BackendId, refresh: boolean): Promise<DeviceList | null> => {
+    const r = asReply(await window.api.audio.devices(b, refresh))
+    if (r.ok === false) {
+      setError(String(r.error ?? 'Could not list devices.'))
+      return null
+    }
+    const l = parseList(r)
+    if (l) setList(l)
+    return l
+  }, [])
+
+  const loadDiag = useCallback(async (b: BackendId) => {
+    const r = asReply(await window.api.audio.diagnostics(b))
+    if (typeof r['text'] === 'string') setDiag(r['text'])
+  }, [])
+
+  // Open the dialog: saved choice (with fallback notices) and the live state. Nothing here runs at app startup.
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const r = asReply(await window.api.audio.setup())
+      if (!alive) return
+      if (r.ok === false) {
+        setError(String(r.error ?? 'The audio engine is not available.'))
+        setLoading(false)
+        return
+      }
+      const bs = (r['backends'] as BackendInfo[]) ?? []
+      setBackends(bs)
+      const resolved = r['resolved'] as { choice: DeviceChoice | null; notices: string[] } | undefined
+      const saved = normalizeDevicePrefs(r['saved'])
+      const live = parseDeviceState(r['state'])
+      setNotices(resolved?.notices ?? [])
+      const c = resolved?.choice ?? saved ?? null
+      const b = live.state === 'open' && live.backend ? live.backend : (c?.backend ?? bs.find((x) => x.available)?.id ?? 'wasapi-shared')
+      setBackend(b)
+      const l = await fetchList(b, false)
+      if (!alive) return
+      if (live.state === 'open') {
+        setState(live)
+        setOutputId(live.outputId ?? '')
+        setInputId(live.inputId ?? '')
+        setSampleRate(live.sampleRate || DEFAULT_SAMPLE_RATE)
+        setBufferFrames(live.bufferFrames || DEFAULT_BUFFER_FRAMES)
+      } else if (c && l) {
+        setOutputId(c.outputId)
+        setInputId(c.inputId ?? '')
+        setSampleRate(c.sampleRate)
+        setBufferFrames(c.bufferFrames)
+        // Open what was resolved (the saved device, or the system default when it is gone). The saved choice is not rewritten.
+        const o = asReply(await window.api.audio.open(c))
+        if (alive) {
+          if (o.ok === false) setError(String(o.error ?? ''))
+          else setState(parseDeviceState(o['value']))
+        }
+      } else if (l) {
+        const d = l.outputs.find((x) => x.isDefault) ?? l.outputs[0]
+        if (d) setOutputId(d.id)
+      }
+      setLoading(false)
+      void loadDiag(b)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [fetchList, loadDiag])
+
+  useEffect(() => {
+    const off1 = window.api.audio.onState((s) => {
+      const st = parseDeviceState(s)
+      setState(st)
+      if (st.state !== 'open') setMeters({ outputPeak: 0, inputPeak: 0 })
+    })
+    const off2 = window.api.audio.onMeters((m) => {
+      const o = m as { outputPeak?: number; inputPeak?: number }
+      setMeters({ outputPeak: Number(o.outputPeak) || 0, inputPeak: Number(o.inputPeak) || 0 })
+    })
+    return () => {
+      off1()
+      off2()
+    }
+  }, [])
+
+  const apply = useCallback(
+    async (c: DeviceChoice): Promise<void> => {
+      const mine = ++seq.current
+      setError('')
+      const r = asReply(await window.api.audio.open(c))
+      if (mine !== seq.current) return
+      if (r.ok === false) {
+        setError(String(r.error ?? 'Could not open the device.'))
+        setState({ ...CLOSED_STATE, reason: String(r.error ?? '').slice(0, 120) })
+        return
+      }
+      setState(parseDeviceState(r['value']))
+      setNotices([])
+      await window.api.audio.savePrefs(c) // only what the person picked is saved
+      void loadDiag(c.backend)
+    },
+    [loadDiag]
+  )
+
+  const choice = (over: Partial<DeviceChoice> = {}): DeviceChoice => ({
+    backend,
+    outputId,
+    ...(inputId ? { inputId } : {}),
+    sampleRate,
+    bufferFrames,
+    ...over
+  })
+
+  const onBackend = async (b: BackendId): Promise<void> => {
+    setBackend(b)
+    setError('')
+    const l = await fetchList(b, false)
+    if (!l) return
+    const d = l.outputs.find((x) => x.isDefault) ?? l.outputs[0]
+    setOutputId(d?.id ?? '')
+    setInputId('')
+    if (d) await apply({ backend: b, outputId: d.id, sampleRate, bufferFrames })
+  }
+  const onOutput = (id: string): void => {
+    setOutputId(id)
+    void apply(choice({ outputId: id }))
+  }
+  const onInput = (id: string): void => {
+    setInputId(id)
+    const c = choice()
+    if (id) c.inputId = id
+    else delete c.inputId
+    void apply(c)
+  }
+  const onRate = (n: number): void => {
+    setSampleRate(n)
+    void apply(choice({ sampleRate: n }))
+  }
+  const onBuffer = (n: number): void => {
+    setBufferFrames(n)
+    void apply(choice({ bufferFrames: n }))
+  }
+  const refresh = async (): Promise<void> => {
+    setError('')
+    const bs = asReply(await window.api.audio.backends())
+    if (bs.ok !== false && Array.isArray(bs['value'])) setBackends(bs['value'] as BackendInfo[])
+    await fetchList(backend, true)
+    void loadDiag(backend)
+  }
+  const tone = async (): Promise<void> => {
+    const r = asReply(await window.api.audio.tone(!state.tone))
+    if (r.ok === false) setError(String(r.error ?? 'Could not play the test tone.'))
+    else setState(parseDeviceState(r['value']))
+  }
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(diag)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setError('Could not copy. Select the text and press Ctrl+C.')
+    }
+  }
+
+  const out: DeviceInfo | undefined = list?.outputs.find((d) => d.id === outputId)
+  const rates = out && out.sampleRates.length ? SAMPLE_RATES.filter((r) => out.sampleRates.includes(r)) : SAMPLE_RATES
+  const buffers = out && out.bufferSizes.length ? BUFFER_SIZES.filter((b) => out.bufferSizes.includes(b)) : BUFFER_SIZES
+  const open = state.state === 'open'
+  const statusText =
+    state.state === 'open'
+      ? `Open: ${state.sampleRate} Hz, ${state.bufferFrames} frames`
+      : state.state === 'disconnected'
+        ? `Disconnected${state.reason ? `: ${state.reason}` : ''}. Plug it back in or choose another device.`
+        : `Closed${state.reason ? `: ${state.reason}` : ''}`
+
+  return (
+    <section className="mu-audio" aria-label="Audio Device Setup">
+      <header className="mu-audio-head">
+        <h2>Audio Device Setup</h2>
+        <button type="button" onClick={() => void refresh()} title="List the devices again">Refresh devices</button>
+      </header>
+
+      <div className={`mu-audio-status s-${state.state}`} role="status" aria-live="polite" data-testid="audio-status">
+        {loading ? 'Looking for audio devices…' : statusText}
+        {state.state === 'disconnected' && outputId && <button type="button" onClick={() => void apply(choice())}>Reconnect</button>}
+      </div>
+      {state.sampleRateChangedTo ? <p className="mu-audio-warn" role="note">The driver changed the sample rate to {state.sampleRateChangedTo} Hz.</p> : null}
+      {notices.map((n) => <p key={n} className="mu-audio-warn" role="note">{n}</p>)}
+      {error && <p className="mu-audio-error" role="alert">{error}</p>}
+
+      <div className="mu-audio-grid">
+        <label>Driver
+          <select value={backend} onChange={(e) => void onBackend(e.target.value as BackendId)}>
+            {(backends.length ? backends : [{ id: 'wasapi-shared' as const, label: BACKEND_LABEL['wasapi-shared'], available: true }]).map((b) => (
+              <option key={b.id} value={b.id} disabled={!b.available}>{b.label}{b.available ? '' : ` (${b.reason ?? 'not available'})`}</option>
+            ))}
+          </select>
+        </label>
+        <label>Output device
+          <select value={outputId} onChange={(e) => onOutput(e.target.value)} disabled={!list || list.outputs.length === 0}>
+            {!list || list.outputs.length === 0 ? <option value="">No output devices</option> : null}
+            {list?.outputs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? ' (system default)' : ''}</option>)}
+          </select>
+        </label>
+        <label>Input device (list only; monitor off)
+          <select value={inputId} onChange={(e) => onInput(e.target.value)} disabled={!list}>
+            <option value="">None</option>
+            {list?.inputs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? ' (system default)' : ''}</option>)}
+          </select>
+        </label>
+        <label>Sample rate
+          <select value={sampleRate} onChange={(e) => onRate(Number(e.target.value))}>
+            {rates.map((r) => <option key={r} value={r}>{r} Hz</option>)}
+          </select>
+        </label>
+        <label>Buffer size
+          <select value={bufferFrames} onChange={(e) => onBuffer(Number(e.target.value))}>
+            {buffers.map((b) => <option key={b} value={b}>{b} frames</option>)}
+          </select>
+        </label>
+      </div>
+
+      <dl className="mu-audio-facts">
+        <dt>Actual buffer</dt>
+        <dd data-testid="audio-buffer">
+          {open ? `${state.bufferFrames} frames` : '—'}
+          {open && state.bufferFrames !== bufferFrames ? <span className="mu-note"> (the driver chose this; shared mode fixes the buffer size)</span> : null}
+        </dd>
+        <dt>Reported output latency</dt><dd data-testid="audio-latency">{open ? latencyLabel(state.outputLatencyMs) : '—'}</dd>
+        <dt>Reported input latency</dt><dd>{open && state.inputId ? latencyLabel(state.inputLatencyMs) : '—'}</dd>
+        <dt>Round-trip latency</dt><dd>not measured</dd>
+        <dt>Dropouts (xruns)</dt><dd data-testid="audio-xruns">{open ? state.xruns : '—'}</dd>
+      </dl>
+
+      <div className="mu-audio-test">
+        <button type="button" onClick={() => void tone()} disabled={!open} aria-pressed={state.tone}>{state.tone ? 'Stop test tone' : 'Test tone'}</button>
+        <span className="mu-note">Low level, fades in and out, stops by itself after 3 seconds.</span>
+        <label className="mu-audio-meter">Output <LevelMeter kind="peak" db={toDb(meters.outputPeak)} label="Output" /></label>
+        <label className="mu-audio-meter">Input (monitor off) <LevelMeter kind="peak" db={toDb(meters.inputPeak)} label="Input" /></label>
+        {p.testHooks && (
+          <span className="mu-audio-hooks">
+            <button type="button" onClick={() => void window.api.audio.debugUnplug(false)}>Simulate unplug</button>
+            <button type="button" onClick={() => void window.api.audio.debugUnplug(true)}>Simulate replug</button>
+          </span>
+        )}
+      </div>
+
+      <h3>Not built yet</h3>
+      <ul className="mu-audio-planned">{PLANNED_FEATURES.map((f) => <li key={f}>{f}: planned</li>)}</ul>
+
+      <h3>Platform support</h3>
+      <table className="mu-audio-table">
+        <thead><tr><th scope="col">Platform</th><th scope="col">Driver</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+        <tbody>{PLATFORM_TABLE.map((r) => <tr key={`${r.platform}${r.backend}`}><td>{r.platform}</td><td>{r.backend}</td><td>{SUPPORT_LABEL[r.support]}</td><td>{r.note}</td></tr>)}</tbody>
+      </table>
+
+      <h3>Diagnostics</h3>
+      <textarea className="mu-audio-diag" readOnly rows={10} value={diag} aria-label="Diagnostics text" />
+      <div><button type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy diagnostics'}</button> <span className="mu-note">No file paths, project names or profile names.</span></div>
+    </section>
+  )
+}

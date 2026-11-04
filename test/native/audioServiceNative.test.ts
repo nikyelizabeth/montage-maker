@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { DeviceController } from '../../src/main/audioDevices'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions, type EngineStatus } from '../../src/main/audioService'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
@@ -54,6 +55,84 @@ test('native service: rejects a bad request with an error reply', { skip }, asyn
     const r = await svc.request({ type: 'bogus' } as never)
     assert.equal(r.ok, false)
     assert.equal((await svc.request({ type: 'ping' })).ok, true, 'service still healthy')
+  } finally {
+    await svc.stop()
+  }
+})
+
+// ---- DAW-B2 on real hardware (skips with "no device" when the machine has no output device) ----
+test('native service: backends, devices, open 44.1/48 kHz x 256/512, tone, latency, unplug simulation', { skip, timeout: 60000 }, async () => {
+  const events: { name: string; data: Record<string, unknown> }[] = []
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, eventCoalesceMs: 5, onEvent: (e) => events.push({ name: e.name, data: e.data }) })
+  const ctl = new DeviceController(svc, 'native')
+  try {
+    const b = await ctl.backends()
+    assert.ok(b.ok)
+    if (b.ok) {
+      assert.equal(b.value.find((x) => x.id === 'wasapi-shared')?.available, true)
+      assert.equal(b.value.find((x) => x.id === 'asio')?.available, false)
+      assert.match(b.value.find((x) => x.id === 'asio')?.reason ?? '', /not available in this build/)
+    }
+    const l = await ctl.devices('wasapi-shared')
+    assert.ok(l.ok)
+    assert.equal((await ctl.devices('asio')).ok, false)
+    if (!l.ok || l.value.outputs.length === 0) {
+      console.log('REAL DEVICE CHECKS: no device (no output device found)')
+      return
+    }
+    const out = l.value.outputs.find((d) => d.isDefault) ?? l.value.outputs[0]!
+    console.log(`REAL DEVICE: ${out.name}; rates ${out.sampleRates.join('/')}; buffers ${out.bufferSizes.join('/')}`)
+    const ls = new Map<string, string>()
+    for (const sr of [44100, 48000]) {
+      for (const bf of [256, 512]) {
+        const r = await ctl.open({ backend: 'wasapi-shared', outputId: out.id, sampleRate: sr, bufferFrames: bf })
+        if (!r.ok) {
+          ls.set(`${sr}/${bf}`, `refused: ${r.error}`)
+          continue
+        }
+        ls.set(`${sr}/${bf}`, `open ${r.value.sampleRate} Hz, ${r.value.bufferFrames} frames, out latency ${r.value.outputLatencyMs ?? 'n/a'} ms`)
+      }
+    }
+    for (const [k, v] of ls) console.log(`REAL DEVICE ${k}: ${v}`)
+    const o = await ctl.open({ backend: 'wasapi-shared', outputId: out.id, sampleRate: 48000, bufferFrames: 256 })
+    if (!o.ok) {
+      console.log(`REAL DEVICE CHECKS: could not open default at 48000/256: ${o.error}`)
+      return
+    }
+    assert.equal(o.value.state, 'open')
+    // The tone plays inside the service while nobody talks to it for ~3 s (stands in for a busy renderer): meters keep coming.
+    events.length = 0
+    assert.ok((await ctl.tone(true)).ok)
+    await sleep(2500)
+    const meters = events.filter((e) => e.name === 'meters')
+    assert.ok(meters.length > 5, `meter events kept flowing (${meters.length})`)
+    assert.ok(meters.some((m) => Number(m.data['outputPeak']) > 0.01), 'output level moved while the tone played')
+    await sleep(1500)
+    assert.equal((await ctl.refreshState()).tone, false, 'tone stopped by itself')
+    // simulated unplug: stops cleanly, event arrives, service alive; replug reopens
+    events.length = 0
+    assert.ok((await ctl.debugUnplug(false)).ok)
+    await sleep(300)
+    assert.ok(events.some((e) => e.name === 'deviceState' && e.data['state'] === 'disconnected'))
+    assert.equal((await svc.request({ type: 'ping' })).ok, true)
+    assert.ok((await ctl.debugUnplug(true)).ok)
+    for (let i = 0; i < 50 && (await ctl.refreshState()).state !== 'open'; i++) await sleep(100)
+    assert.equal(ctl.state.state, 'open', 'replug resumed without a restart')
+  } finally {
+    await svc.stop()
+  }
+})
+
+test('native service: the unplug hook is refused without --test-hooks; bad open is an explicit error', { skip }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000 })
+  const ctl = new DeviceController(svc, 'native')
+  try {
+    const r = await ctl.debugUnplug(false)
+    assert.ok(!r.ok && /test hooks are off/.test(r.error))
+    const bad = await ctl.open({ backend: 'wasapi-shared', outputId: 'No such device', sampleRate: 48000, bufferFrames: 256 })
+    assert.ok(!bad.ok && /not found/.test(bad.error))
+    const asio = await ctl.open({ backend: 'asio', outputId: 'x', sampleRate: 48000, bufferFrames: 256 })
+    assert.ok(!asio.ok && /not available/.test(asio.error))
   } finally {
     await svc.stop()
   }

@@ -34,6 +34,22 @@ sock.on('data', (d) => {
   }
 })
 
+const testHooks = process.argv.includes('--test-hooks')
+const FAKE_OUT = [
+  { id: 'Fake Speakers', name: 'Fake Speakers', isDefault: true, channels: 2, sampleRates: [44100, 48000], bufferSizes: [128, 256, 512] },
+  { id: 'Fake Headphones', name: 'Fake Headphones', isDefault: false, channels: 2, sampleRates: [48000], bufferSizes: [256, 512] }
+]
+const FAKE_IN = [{ id: 'Fake Mic', name: 'Fake Mic', isDefault: true, channels: 1, sampleRates: [], bufferSizes: [] }]
+let dev = null
+let unplugged = false
+const ok = (m, result) => sock.write(frame({ type: 'reply', id: m.id, ok: true, result }))
+const err = (m, error) => sock.write(frame({ type: 'reply', id: m.id, ok: false, error }))
+const devState = () =>
+  dev
+    ? { state: dev.state, backend: 'wasapi-shared', outputId: dev.outputId, ...(dev.inputId ? { inputId: dev.inputId } : {}), sampleRate: dev.sampleRate, bufferFrames: dev.bufferFrames, xruns: 0, outputLatencyMs: (dev.bufferFrames / dev.sampleRate) * 1000, tone: dev.tone, ...(dev.state === 'disconnected' ? { reason: 'device removed (simulated)' } : {}) }
+    : { state: 'closed', sampleRate: 0, bufferFrames: 0, xruns: 0, tone: false }
+const push = () => sock.write(frame({ type: 'event', name: 'deviceState', data: devState() }))
+
 function handle(m) {
   if (mode === 'silent') return
   if (mode === 'hangafterhello' && hello) return
@@ -53,6 +69,50 @@ function handle(m) {
       break
     case 'selfTest':
       sock.write(frame({ type: 'reply', id: m.id, ok: true, result: { tone: 'none (stub)' } }))
+      break
+    // ---- fake device backend (DAW-B2 tests): two outputs, one input; no sound. It stands in for 'wasapi-shared'. ----
+    case 'listBackends':
+      ok(m, { backends: [
+        { id: 'wasapi-shared', label: 'WASAPI (shared)', available: true },
+        { id: 'asio', label: 'ASIO', available: false, reason: 'not available in this build: the Steinberg ASIO licence agreement is not signed' }
+      ] })
+      break
+    case 'listDevices':
+      if (m.backend !== 'wasapi-shared') return err(m, 'not available in this build')
+      ok(m, { backend: m.backend, outputs: FAKE_OUT.filter((d) => !(unplugged && d.id === dev?.outputId)), inputs: FAKE_IN })
+      break
+    case 'openDevice': {
+      if (m.backend !== 'wasapi-shared') return err(m, 'not available in this build')
+      if (!FAKE_OUT.some((d) => d.id === m.outputId)) return err(m, 'output device not found')
+      if (m.inputId && !FAKE_IN.some((d) => d.id === m.inputId)) return err(m, 'input device not found')
+      if (m.sampleRate === 96000) return err(m, 'the device does not support 96000 Hz')
+      dev = { outputId: m.outputId, inputId: m.inputId, sampleRate: m.sampleRate, bufferFrames: m.bufferFrames, state: 'open', tone: false }
+      unplugged = false
+      ok(m, devState())
+      push()
+      break
+    }
+    case 'closeDevice':
+      dev = null
+      ok(m, devState())
+      push()
+      break
+    case 'getDeviceState':
+      ok(m, devState())
+      break
+    case 'testTone':
+      if (!dev || dev.state !== 'open') return err(m, 'no device is open')
+      dev.tone = m.on
+      ok(m, devState())
+      push()
+      break
+    case 'debugUnplug':
+      if (!testHooks) return err(m, 'test hooks are off')
+      unplugged = !m.plugged
+      if (dev) dev.state = unplugged ? 'disconnected' : 'open'
+      if (dev && dev.state === 'disconnected') dev.tone = false
+      ok(m, devState())
+      push()
       break
     case 'shutdown':
       sock.write(frame({ type: 'reply', id: m.id, ok: true, result: {} }), () => process.exit(0))
