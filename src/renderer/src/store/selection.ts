@@ -38,6 +38,9 @@ export function setSelection(keys: Iterable<string>, anchor: string | null = sel
   router?.(next)
 }
 
+/** In-app check hook (same pattern as `__mmOps`): select clips by key instead of by pixel clicks. */
+if (typeof window !== 'undefined') (window as unknown as { __mmSel?: unknown }).__mmSel = { set: (keys: string[]) => setSelection(keys, keys[0] ?? null), get: () => [...sel.keys] }
+
 export const clearSelection = (): void => {
   if (sel.keys.size || sel.anchor) setSelection([], null)
 }
