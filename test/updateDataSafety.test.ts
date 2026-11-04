@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { DATA_MIGRATIONS, DATA_VERSION, readDataVersion, runDataMigrations, VERSION_FILE, type DataMigration } from '../src/main/dataMigration'
 import { createUpdateChecker } from '../src/main/updateCheck'
-import { cleanPrefs, isLocalTestFeed, RELEASE_SOURCE, whatsNewPlan, type UpdatePrefs } from '../src/shared/updates'
+import { cleanPrefs, isLocalTestFeed, RELEASE_SOURCE, testSaveAsPath, whatsNewPlan, type UpdatePrefs } from '../src/shared/updates'
 // @ts-expect-error plain .mjs build script
 import { findTokens, scanPaths } from '../scripts/check-no-tokens.mjs'
 
@@ -184,6 +184,14 @@ test('update sources are HTTPS: the release source is GitHub, a local test feed 
   assert.equal(isLocalTestFeed('http://example.com/feed/', false), false)
   assert.equal(isLocalTestFeed('https://example.com/feed/', false), false)
   assert.equal(isLocalTestFeed(undefined, false), false)
+})
+
+test('test-only Save As hook: needs MM_TEST_HOOKS=1, a project path, and is ignored by a packaged build', () => {
+  const env = { MM_TEST_HOOKS: '1', MM_TEST_SAVEAS_PATH: 'C:\\tmp\\x.montage.json' }
+  assert.equal(testSaveAsPath(env, false), 'C:\\tmp\\x.montage.json')
+  assert.equal(testSaveAsPath(env, true), null, 'packaged builds ignore it')
+  assert.equal(testSaveAsPath({ MM_TEST_SAVEAS_PATH: env.MM_TEST_SAVEAS_PATH }, false), null, 'off without MM_TEST_HOOKS')
+  assert.equal(testSaveAsPath({ MM_TEST_HOOKS: '1', MM_TEST_SAVEAS_PATH: 'C:\\tmp\\x.txt' }, false), null, 'only project files')
 })
 
 test('token check: finds real token formats, ignores the variable name, never prints the token', () => {

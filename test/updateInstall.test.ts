@@ -54,6 +54,7 @@ interface Env {
   jobsRunning?: boolean
   libraryBusy?: boolean
   others?: { count: number; jobsRunning: number; unsaved?: number }
+  duringFlush?: () => void
 }
 
 const AVAILABLE = { isUpdateAvailable: true, updateInfo: { version: '1.3.0', releaseNotes: 'Notes' } }
@@ -75,7 +76,11 @@ async function ready(env: Env = {}) {
     updater: () => updater,
     newCancel: () => ({ cancel: () => undefined }),
     work: () => ({ jobsRunning: !!env.jobsRunning, libraryBusy: !!env.libraryBusy }),
-    beforeInstall: async () => void calls.push('flush'),
+    beforeInstall: async () => {
+      calls.push('flush')
+      env.duringFlush?.()
+    },
+    shutDown: async () => void calls.push('shutdown'),
     others: async () => env.others ?? { count: 0, jobsRunning: 0, unsaved: 0 },
     closeOthers: async () => void calls.push('closeOthers'),
     loadPrefs: async () => store,
@@ -92,7 +97,17 @@ test('§4 save succeeded, nothing else pending: installs after the recovery flus
   const t = await ready()
   const r = await t.c.install(false)
   assert.equal(r.ok, true)
-  assert.deepEqual(t.calls, ['download', 'flush', 'install'])
+  // The app's whole shut-down runs before the installer starts (electron-updater launches the installer first, then quits).
+  assert.deepEqual(t.calls, ['download', 'flush', 'shutdown', 'install'])
+})
+
+test('§6 a job started in another profile during the autosave still blocks (others are looked at again)', async () => {
+  const env: Env = { others: { count: 1, jobsRunning: 0, unsaved: 0 } }
+  env.duringFlush = () => void (env.others = { count: 1, jobsRunning: 1, unsaved: 0 })
+  const t = await ready(env)
+  const r = await t.c.install(false, true)
+  assert.deepEqual([r.ok, r.blockers], [false, ['jobs']])
+  assert.ok(!t.calls.includes('install') && !t.calls.includes('shutdown'))
 })
 
 test('§4 failed or cancelled save: the project is still unsaved, so there is no restart', async () => {
@@ -126,7 +141,7 @@ test('§6 another profile: running jobs or unsaved work block; idle profiles nee
   assert.ok(!t.calls.includes('install'))
   const go = await t.c.install(false, true)
   assert.equal(go.ok, true)
-  assert.deepEqual(t.calls, ['download', 'flush', 'closeOthers', 'install'])
+  assert.deepEqual(t.calls, ['download', 'flush', 'closeOthers', 'shutdown', 'install'])
 })
 
 test('§6 Install When I Close: this update only, not saved, and never while other profiles are open', async () => {

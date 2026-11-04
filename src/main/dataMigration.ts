@@ -96,15 +96,19 @@ export async function restoreBackup(dir: string, backupDir: string): Promise<str
   try {
     const m = JSON.parse(await readFile(path.join(backupDir, 'manifest.json'), 'utf8')) as BackupManifest
     if (!m || m.version !== 1 || !Array.isArray(m.files)) return 'The backup list is unreadable.'
+    // Every backed-up file is read and checked first, so a damaged backup changes nothing (all or nothing).
+    const saved = new Map<string, Buffer>()
+    for (const f of m.files) {
+      safeName(dir, f.name)
+      if (!f.existed) continue
+      const bytes = await readFile(path.join(backupDir, f.name))
+      if (sha(bytes) !== f.sha256) return `${f.name} in the backup is damaged.`
+      saved.set(f.name, bytes)
+    }
     for (const f of m.files) {
       const live = safeName(dir, f.name)
-      if (!f.existed) {
-        await rm(live, { force: true })
-        continue
-      }
-      const saved = await readFile(path.join(backupDir, f.name))
-      if (sha(saved) !== f.sha256) return `${f.name} in the backup is damaged.`
-      await writeAtomic(live, saved)
+      if (!f.existed) await rm(live, { force: true })
+      else await writeAtomic(live, saved.get(f.name)!)
     }
     return null
   } catch (e) {
@@ -154,6 +158,8 @@ export async function runDataMigrations(o: DataMigrationOptions): Promise<DataMi
       await fault('after-run')
       const bad = await mig.verify(o.dir)
       if (bad) throw new Error(bad)
+      // Inside the try: a full disk here must restore the files too, not escape ("never throws").
+      await writeVersion(o.dir, version + 1)
     } catch (err) {
       const error = (err as Error).message || String(err)
       const restoreErr = dirForThis ? await restoreBackup(o.dir, dirForThis) : 'no backup was made for this step'
@@ -161,7 +167,6 @@ export async function runDataMigrations(o: DataMigrationOptions): Promise<DataMi
       return { status: 'failed', from: version, error, ...(dirForThis ? { backupDir: dirForThis } : {}), restored, message: recoveryMessage(error, dirForThis, restored) }
     }
     version += 1
-    await writeVersion(o.dir, version)
   }
   if (version !== start || !existsSync(path.join(o.dir, VERSION_FILE))) await writeVersion(o.dir, version).catch(() => {})
   return version === start ? { status: 'current', version } : { status: 'migrated', from: start, to: version, ...(backupDir ? { backupDir } : {}) }

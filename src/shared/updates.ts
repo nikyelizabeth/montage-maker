@@ -15,6 +15,16 @@ export const RELEASE_SOURCE = { provider: 'github', owner: 'nikyelizabeth', repo
  */
 export const isLocalTestFeed = (url: string | undefined, packaged: boolean): url is string => !packaged && !!url && /^http:\/\/127\.0\.0\.1:\d+\//.test(url)
 
+/**
+ * Test-only: lets a check script answer the Save As dialog (which a script cannot click). Honoured only by a build run from a
+ * development folder with MM_TEST_HOOKS=1, and only for a *.montage.json path; an installed build always shows the real dialog.
+ */
+export const testSaveAsPath = (env: Record<string, string | undefined>, packaged: boolean): string | null => {
+  if (packaged || env['MM_TEST_HOOKS'] !== '1') return null
+  const p = env['MM_TEST_SAVEAS_PATH']
+  return p && /\.montage\.json$/i.test(p) ? p : null
+}
+
 export const RELEASES_URL =`https://github.com/${RELEASE_SOURCE.owner}/${RELEASE_SOURCE.repo}/releases`
 
 export type BuildChannel = 'stable' | 'dev'

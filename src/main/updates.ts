@@ -51,6 +51,7 @@ export interface UpdateHooks {
   beforeInstall: () => Promise<void>
   others?: () => Promise<{ count: number; jobsRunning: number }>
   closeOthers?: () => Promise<unknown>
+  shutDown?: () => Promise<void>
   acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
 }
 
@@ -70,6 +71,7 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
     beforeInstall: h.beforeInstall,
     others: h.others,
     closeOthers: h.closeOthers,
+    shutDown: h.shutDown,
     acquireOwner: h.acquireOwner
   })
   return checker

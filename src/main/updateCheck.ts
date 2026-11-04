@@ -65,6 +65,11 @@ export interface CheckerDeps {
   others?: () => Promise<{ count: number; jobsRunning: number; unsaved?: number }>
   /** Asks the other processes to close (each through its own pipe); resolves when done or after the wait. */
   closeOthers?: () => Promise<unknown>
+  /**
+   * Runs the app's whole shut-down (flush, key wipe, staging clean-up) BEFORE the installer is started: electron-updater
+   * spawns the installer first and quits afterwards, so cleanup left to the quit could be cut off by the installer.
+   */
+  shutDown?: () => Promise<void>
   /** One updater owner per installation: null when another process holds it (then this one neither checks nor downloads). */
   acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
 }
@@ -289,7 +294,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     async install(unsavedWork, confirmOthers = false) {
       if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }
       const none = { count: 0, jobsRunning: 0, unsaved: 0 }
-      const others = d.others ? await d.others().catch(() => none) : none
+      let others = d.others ? await d.others().catch(() => none) : none
       const blockersNow = (): ReturnType<typeof installBlockers> => {
         const b = installBlockers({ ...d.work(), unsavedWork, othersUnsaved: (others.unsaved ?? 0) > 0 })
         // Another process running jobs blocks the restart the same way a local job does.
@@ -301,11 +306,16 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       if (others.count > 0 && !confirmOthers) return { ok: false, blockers: [], view: view(), others }
       await d.beforeInstall().catch(() => {})
       // Re-checked after the autosave: a job may have started while the window was writing.
+      // Other profiles are looked at again too: one may have started a job or edited a project during the autosave.
+      if (d.others) others = await d.others().catch(() => others)
       const again = blockersNow()
       if (again.length) return { ok: false, blockers: again, view: view() }
       // Closed through their own pipes; one that doesn't close in time is left to the installer's own prompt.
       if (others.count > 0) await d.closeOthers?.().catch(() => {})
-      d.updater().quitAndInstall(false, true)
+      await d.shutDown?.().catch(() => {})
+      // Silent: the NSIS installer is an assisted (not one-click) one, so a non-silent update would stop at its wizard and wait
+      // for the user (found in the installed-build test) instead of restarting the app. isForceRunAfter only counts when silent.
+      d.updater().quitAndInstall(true, true)
       return { ok: true, blockers: [], view: view() } satisfies InstallResult
     },
     async setSettings(patch) {

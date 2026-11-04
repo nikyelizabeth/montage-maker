@@ -45,7 +45,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
-import { RELEASES_URL } from '../shared/updates'
+import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
@@ -469,6 +469,7 @@ const updates = initUpdates({
   },
   work: () => ({ jobsRunning: jobsRunning(), libraryBusy: libraryBusy() }),
   beforeInstall: () => flushWindow(),
+  shutDown: () => shutDown(),
   others: async () => {
     const o = await runRegistry.others()
     return { count: o.length, jobsRunning: othersRunningJobs(o), unsaved: othersUnsaved(o) }
@@ -1804,6 +1805,7 @@ function registerIpc(): void {
     const protection = !plain && opts.protection ? projectRecord(opts.protection) : null
     if (protection && !keyring.isUnlocked(protection.id, 'project')) throw new Error('This project is locked. Unlock it first.')
     let file = !plain && opts.filePath ? str(opts.filePath) : null
+    if (!file && !plain) file = testSaveAsPath(process.env, app.isPackaged)
     if (!file) {
       const projects = (await ensureSettings())?.folders?.projects
       const named = typeof opts.name === 'string' && !projectNameProblem(opts.name) ? `${opts.name.trim()}.montage.json` : 'My Montage.montage.json'
