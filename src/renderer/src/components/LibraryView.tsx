@@ -33,6 +33,7 @@ import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
 import { playFromList } from '../store/player'
+import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
@@ -334,6 +335,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const list = useMemo(() => (similar.length ? [...exact, ...similar] : exact), [exact, similar])
   const selection = useSelection(list)
 
+  // "Show in Library" from the media player: select the item (clearing search and filters if they hide it) and scroll to it.
+  const revealReq = useRevealRequest('library')
+  const revealed = useRef(0)
+  const revealReset = useRef(0)
+  useEffect(() => {
+    if (!revealReq || picker || revealReq.n === revealed.current) return
+    if (list.some((a) => a.id === revealReq.id)) {
+      revealed.current = revealReq.n
+      selection.set([revealReq.id])
+    } else if (revealReset.current !== revealReq.n) {
+      revealReset.current = revealReq.n
+      setQuery((q) => ({ ...DEFAULT_QUERY, sort: q.sort, desc: q.desc }))
+    }
+  }, [revealReq, list, picker]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (revealReq) clearReveal(revealReq) }, [revealReq])
+
   // What's on screen first: preparation does the top of the current list before the rest.
   useEffect(() => {
     if (picker) return
@@ -431,7 +448,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         if (picker) return
         // Double-click plays the item in the media player (MP-1); the next and previous items are its neighbours in this list.
         // "Show in File Explorer" stays a separate command in the right-click menu.
-        playFromList(live.current.list.map((x) => ({ path: x.path, title: assetTitle(x) })), a)
+        // `src` is the file, or the protected reference of an encrypted item (its `path` is null); a locked item has none.
+        playFromList(live.current.list.map((x) => ({ path: x.src, title: assetTitle(x) })), { path: a.src })
       }
     }),
     [op, picker, canPanel, onAddToProject]
@@ -850,6 +868,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             items={entries}
             minCardWidth={prefs.thumb}
             cardHeight={Math.round(prefs.thumb * 0.62) + 52}
+            reveal={revealReq && { key: revealReq.id, n: revealReq.n }}
             getKey={(e) => e.id}
             fullRow={(e) => e.type === 'head'}
             renderCard={(e) =>
@@ -881,6 +900,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               cardHeight={prefs.view === 'table' ? 30 : 24}
               gap={2}
               overscan={10}
+              reveal={revealReq && { key: revealReq.id, n: revealReq.n }}
               getKey={(e) => e.id}
               fullRow={(e) => e.type === 'head'}
               renderCard={(e) =>

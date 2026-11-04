@@ -4,9 +4,11 @@
  * or settings access) and destroyed by `closeViews()` when the app locks, so a protected item can never stay on screen.
  */
 import { BrowserWindow, screen } from 'electron'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
-import { parsePlayerQueue, type PlayerItem } from '../shared/player'
+import { parsePlayerQueue, type PlayerItem, type PlayerProbe } from '../shared/player'
+import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActions'
 import { clampBounds } from '../shared/workspace'
 import { windowBackground } from './appearanceState'
 import { probeMedia } from './ffmpeg'
@@ -72,17 +74,76 @@ export function closePlayerWindow(): void {
   for (const w of registry.windows('player')) if (!w.isDestroyed()) w.destroy()
   win = null
   pending = null
+  settleAll('Montage Maker locked.')
+}
+
+// ---- Editing actions (MP-2) ----
+// The player window edits nothing. It asks, main validates and forwards to the editor window, which runs the action through
+// its usual operations and answers. The answer (a short sentence) goes back to the player.
+const waiting = new Map<number, (r: PlayerActionResult) => void>()
+let seq = 0
+/** Actions whose result is in the editor window: bring it forward so the user sees it. */
+const SHOWS_IN_EDITOR: ReadonlySet<string> = new Set(['assignToPanel', 'openInSplit', 'showInLibrary', 'showInProjectMedia'])
+
+function settleAll(message: string): void {
+  for (const done of [...waiting.values()]) done({ ok: false, message })
+}
+
+export function requestPlayerAction(raw: unknown): Promise<PlayerActionResult> {
+  const req = parsePlayerAction(raw)
+  const ed = registry.editorId()
+  if (!req) return Promise.resolve({ ok: false, message: 'That request was not understood.' })
+  if (!hooks || hooks.isLocked() || ed === null) return Promise.resolve({ ok: false, message: 'Montage Maker is locked.' })
+  return new Promise((resolve) => {
+    const id = ++seq
+    const timer = setTimeout(() => {
+      waiting.delete(id)
+      resolve({ ok: false, message: 'The editor did not answer.' })
+    }, 60_000)
+    waiting.set(id, (r) => {
+      clearTimeout(timer)
+      waiting.delete(id)
+      if (r.ok && SHOWS_IN_EDITOR.has(req.action)) {
+        const w = hooks?.editor()
+        if (w && !w.isDestroyed()) {
+          if (w.isMinimized()) w.restore()
+          w.focus()
+        }
+      }
+      resolve(r)
+    })
+    sendTo(ed, 'player:act', { id, req })
+  })
+}
+
+/** The editor's answer to a forwarded action. */
+export function playerActionDone(id: unknown, result: unknown): void {
+  if (typeof id !== 'number') return
+  const r = result as Partial<PlayerActionResult> | null
+  waiting.get(id)?.({ ok: r?.ok === true, message: typeof r?.message === 'string' ? r.message.slice(0, 400) : '' })
 }
 
 /**
  * Facts for the info panel. Protected items are not probed: that would decrypt the whole file to disk, so the page shows
  * what the decoder reports instead.
  */
-export async function probeForPlayer(file: unknown): Promise<{ width: number; height: number; duration: number | null; videoCodec: string | null; audioCodec: string | null; fps: number | null; alpha: boolean } | null> {
+export async function probeForPlayer(file: unknown): Promise<PlayerProbe | null> {
   if (typeof file !== 'string' || !file || file.length > 4096 || isProtectedPath(file) || file.endsWith('.mmenc') || hooks?.isLocked()) return null
   try {
     const p = await probeMedia(file)
-    return { width: p.width, height: p.height, duration: p.duration, videoCodec: p.videoCodec, audioCodec: p.audioCodec, fps: p.fps ?? null, alpha: p.alpha }
+    const st = await stat(file).catch(() => null)
+    return {
+      width: p.width,
+      height: p.height,
+      duration: p.duration,
+      videoCodec: p.videoCodec,
+      audioCodec: p.audioCodec,
+      fps: p.fps ?? null,
+      alpha: p.alpha,
+      size: st ? st.size : null,
+      modified: st ? Math.round(st.mtimeMs) : null,
+      folder: path.dirname(file)
+    }
   } catch {
     return null
   }

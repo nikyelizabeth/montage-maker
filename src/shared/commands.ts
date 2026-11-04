@@ -175,7 +175,19 @@ export const COMMANDS: readonly CommandDef[] = [
   def('player.zoomOut', 'Player: zoom out', 'Playback', 'MediaPlayer.actions.zoom(-1)', 'Zoom the picture out', { shortcut: '-', local: true, needs: ['unlocked'] }),
   def('player.info', 'Player: media info', 'Playback', 'MediaPlayer.actions.info', 'Show or hide resolution, codec, frame rate and duration', { shortcut: 'I', local: true, needs: ['unlocked'] }),
   def('player.detach', 'Player: open in its own window', 'Playback', 'MediaPlayer.actions.detach', 'Move the player into a separate window', { local: true, needs: ['unlocked'] }),
-  def('player.close', 'Player: close', 'Playback', 'MediaPlayer.actions.close', 'Close the media player', { shortcut: 'Escape', local: true, needs: ['unlocked'] })
+  def('player.close', 'Player: close', 'Playback', 'MediaPlayer.actions.close', 'Close the media player', { shortcut: 'Escape', local: true, needs: ['unlocked'] }),
+  // Player editing actions (MP-2): the player asks the editor, which runs them through its usual operations (one undo step each).
+  def('player.markIn', 'Player: mark In', 'Playback', 'MediaPlayer.actions.markIn', 'Mark the start of a range at the current position (used by Open in Split / Trim)', { shortcut: 'Shift+I', local: true, needs: ['unlocked'] }),
+  def('player.markOut', 'Player: mark Out', 'Playback', 'MediaPlayer.actions.markOut', 'Mark the end of a range at the current position (used by Open in Split / Trim)', { shortcut: 'Shift+O', local: true, needs: ['unlocked'] }),
+  def('player.addToProject', 'Player: add to project', 'Media', 'MediaPlayer.actions.addToProject', 'Add the shown item to the open project (one undo step)', { local: true, needs: ['unlocked'] }),
+  def('player.assignToPanel', 'Player: assign to selected panel', 'Media', 'MediaPlayer.actions.assignToPanel', 'Give the shown item to the panel of the selected timeline clip: this clip, this scene or the whole panel', { local: true, needs: ['unlocked'] }),
+  def('player.openInSplit', 'Player: open in Split / Trim', 'Media', 'MediaPlayer.actions.openInSplit', 'Open the shown video or sound in Split / Trim, with the marked In/Out range if there is one', { local: true, needs: ['unlocked'] }),
+  def('player.captureFrame', 'Player: capture frame', 'Media', 'MediaPlayer.actions.captureFrame', 'Keep the shown frame as the captured picture (used for Library thumbnails)', { shortcut: 'C', local: true, needs: ['unlocked'] }),
+  def('player.setThumbnail', 'Player: set as thumbnail', 'Media', 'MediaPlayer.actions.setThumbnail', 'Use the shown frame as this Library item’s thumbnail (the file itself is not changed)', { local: true, needs: ['unlocked'] }),
+  def('player.addToLibrary', 'Player: add to Library', 'Media', 'MediaPlayer.actions.addToLibrary', 'Add the shown file to the Library (linked, not copied; the file is not changed)', { local: true, needs: ['unlocked'] }),
+  def('player.showInLibrary', 'Player: show in Library', 'Media', 'MediaPlayer.actions.showInLibrary', 'Go to the shown item in the Library', { local: true, needs: ['unlocked'] }),
+  def('player.showInProjectMedia', 'Player: show in Project Media', 'Media', 'MediaPlayer.actions.showInProjectMedia', 'Go to the shown item in the project’s media list', { local: true, needs: ['unlocked'] }),
+  def('player.properties', 'Player: media properties', 'Media', 'MediaPlayer.actions.properties', 'Show the file’s name, size, format, resolution, codecs and duration', { local: true, needs: ['unlocked'] })
 ]
 
 const BY_ID: ReadonlyMap<string, CommandDef> = new Map(COMMANDS.map((c) => [c.id, c]))

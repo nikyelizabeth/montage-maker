@@ -29,6 +29,35 @@ export interface PlayerItem {
   kind: PlayerKind
 }
 
+/** What the info / properties panel shows about a plain file (never read for protected items). */
+export interface PlayerProbe {
+  width: number
+  height: number
+  duration: number | null
+  videoCodec: string | null
+  audioCodec: string | null
+  fps: number | null
+  alpha: boolean
+  /** File facts, from the file system. */
+  size: number | null
+  modified: number | null
+  folder: string | null
+}
+
+/** 1.4 MB, 812 KB. */
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return ''
+  if (n < 1024) return `${n} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let v = n / 1024
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${units[i]}`
+}
+
 export const MAX_QUEUE = 500
 
 export const baseName = (p: string): string => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
@@ -135,5 +164,8 @@ export function describeMediaError(code: number | undefined, kind: PlayerKind, p
 export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.playPause', 'player.stop', 'player.next', 'player.previous', 'player.seekBack', 'player.seekForward', 'player.stepBack', 'player.stepForward',
   'player.slower', 'player.faster', 'player.mute', 'player.volumeUp', 'player.volumeDown', 'player.loop', 'player.fullscreen', 'player.fit', 'player.zoomIn', 'player.zoomOut',
-  'player.info', 'player.detach', 'player.close'
+  'player.info', 'player.detach', 'player.close',
+  // Editing actions (MP-2), run by the editor through its usual operations.
+  'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
+  'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'
 ]

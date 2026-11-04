@@ -130,6 +130,8 @@ import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
+import { ContextMenu } from './components/ContextMenu'
+import type { PlayerHost } from './store/playerActions'
 import { openPlayer } from './store/player'
 import { playerQueueOf } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
@@ -994,6 +996,31 @@ export default function App(): React.JSX.Element {
     setMedia('Assign to panels', (m) => assignItems(m, new Set(assign.ids), targets, mode))
     setAssign(null)
   }
+
+  // Player editing actions (MP-2): what the editor offers the media player. Each runs an operation the app already has.
+  const [scopeMenu, setScopeMenu] = useState<{ items: MenuItem[] } | null>(null)
+  const playerHost = useMemo<PlayerHost>(
+    () => ({
+      notice: setNotice,
+      setView: (v) => setView(v),
+      projectLocked: () => !!projectLockRef.current,
+      addAssets: (assets) => addAssets(assets),
+      addFile: (path) => importPaths([path], false),
+      chooseScope: (choices, pick) =>
+        setScopeMenu({
+          items: choices.map((c) => ({
+            label: c.label,
+            title: c.title,
+            disabled: c.disabled,
+            onSelect: () => {
+              setScopeMenu(null)
+              pick(c.scope)
+            }
+          }))
+        })
+    }),
+    [addAssets, importPaths]
+  )
 
   const autoCrossfade = project.render.audioMix?.autoCrossfade ?? 0
   const timeline = useMemo(() => montageTimeline(project.arrangement, media, autoCrossfade), [project.arrangement, media, autoCrossfade])
@@ -2072,7 +2099,10 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock unlocked={unlocked} />
+      <PlayerDock unlocked={unlocked} host={playerHost} />
+      {scopeMenu && unlocked && (
+        <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
+      )}
       {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard

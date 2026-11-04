@@ -88,3 +88,18 @@ The source-media player (`MediaPlayer.tsx`, docked or detached) plays originals 
 | `player.playPause`, `player.stop`, `player.next`, `player.previous`, `player.seekBack`, `player.seekForward`, `player.stepBack`, `player.stepForward` | `MediaPlayer.actions.*` |
 | `player.slower`, `player.faster`, `player.mute`, `player.volumeUp`, `player.volumeDown`, `player.loop` | `MediaPlayer.actions.*` |
 | `player.fullscreen`, `player.fit`, `player.zoomIn`, `player.zoomOut`, `player.info`, `player.detach`, `player.close` | `MediaPlayer.actions.*` |
+
+### Player editing actions (MP-2, 1.6.2)
+
+The player edits nothing itself. Each action below is a request to the editor window (`store/playerActions.ts`; from the detached window over `player:act`, validated by `shared/playerActions.ts`), which runs it through the app's existing operations: one undo step each, the original file never changed. `markIn`/`markOut` only set the range shown in the player (not saved anywhere).
+
+| Command ids | Runs |
+| --- | --- |
+| `player.markIn`, `player.markOut`, `player.properties` | player-local (range marks; file facts panel) |
+| `player.addToProject` | Library item → `App.addAssets`; other file → the scan/import handler (`importPaths`), "Add files" |
+| `player.assignToPanel` | media-scope chooser (clip / scene / whole panel) → `applyDropScope` on the selected timeline clip's panel |
+| `player.openInSplit` | `openSplitFile` + the marked range as an extract (Split / Trim workspace) |
+| `player.captureFrame` | `holdCapture` (the held frame the Library thumbnail dialog offers) |
+| `player.setThumbnail` | `window.api.setThumbnail` for a Library item |
+| `player.addToLibrary` | `window.api.library.import` (linked) |
+| `player.showInLibrary`, `player.showInProjectMedia` | switch workspace + `store/revealRequest.ts` |

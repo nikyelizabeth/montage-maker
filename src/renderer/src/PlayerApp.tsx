@@ -43,7 +43,14 @@ function PlayerApp(): React.JSX.Element {
   if (!q) return <div className="player-empty">Loading…</div>
   return (
     <div className="player-window">
-      <MediaPlayer items={q.items} index={q.index} onIndex={(i) => setQ((cur) => (cur ? { ...cur, index: i } : cur))} onClose={() => window.close()} detached />
+      <MediaPlayer
+        items={q.items}
+        index={q.index}
+        onIndex={(i) => setQ((cur) => (cur ? { ...cur, index: i } : cur))}
+        onClose={() => window.close()}
+        onAction={(req) => window.api.player.act(req).catch(() => ({ ok: false, message: 'The editor could not be reached.' }))}
+        detached
+      />
     </div>
   )
 }

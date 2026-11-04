@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
 import { useMediaTabRequest } from '../store/panelMenu'
+import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { setLibraryCount } from '../store/inspectorKind'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
@@ -232,6 +233,25 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   }
 
   const selection = useSelection(shown)
+
+  // "Show in Project Media" from the media player: select the item (clearing the tab and filter if they hide it) and scroll to it.
+  const revealReq = useRevealRequest('project')
+  const revealed = useRef(0)
+  const revealReset = useRef(0)
+  const revealKey = revealReq ? (rows.find((r) => r.kind === 'item' && r.id === revealReq.id) as { rowKey: string } | undefined)?.rowKey : undefined
+  useEffect(() => {
+    if (!revealReq || revealReq.n === revealed.current) return
+    if (shown.some((m) => m.id === revealReq.id)) {
+      revealed.current = revealReq.n
+      selection.set([revealReq.id])
+    } else if (revealReset.current !== revealReq.n && media.some((m) => m.id === revealReq.id)) {
+      revealReset.current = revealReq.n
+      setTab('all')
+      setFilter(EMPTY_FILTER)
+    }
+  }, [revealReq, shown]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (revealReq) clearReveal(revealReq) }, [revealReq])
+
   // The Inspector shows "Library item" while items are selected here (docked Library only; a pop-out Library has no editor link).
   useEffect(() => setLibraryCount(selection.count), [selection.count])
   // The Inspector's "Media item" section edits these items (same window only).
@@ -657,6 +677,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           style={{ '--thumb-h': `${metrics.thumbH}px` } as React.CSSProperties}
           minCardWidth={metrics.minWidth}
           cardHeight={metrics.cardH}
+          reveal={revealReq && revealKey ? { key: revealKey, n: revealReq.n } : null}
           getKey={(r) => (r.kind === 'header' ? `h:${r.key}` : r.rowKey)}
           fullRow={(r) => r.kind === 'header'}
           renderCard={(r) => {

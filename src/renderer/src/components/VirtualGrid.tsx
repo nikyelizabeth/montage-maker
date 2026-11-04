@@ -14,6 +14,8 @@ interface Props<T> {
   /** Items that take a whole row of their own (e.g. group headings), `fullRowHeight` tall. */
   fullRow?: (item: T) => boolean
   fullRowHeight?: number
+  /** Scrolls the item with this key into view when `n` changes ("Show in Library"). */
+  reveal?: { key: string; n: number } | null
 }
 
 interface Row {
@@ -36,7 +38,8 @@ export function VirtualGrid<T>({
   className,
   style,
   fullRow,
-  fullRowHeight = 28
+  fullRowHeight = 28,
+  reveal
 }: Props<T>): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -99,6 +102,17 @@ export function VirtualGrid<T>({
       </div>
     )
   }
+
+  // Bring a requested item into view (centred), once the grid has a size.
+  const shownReveal = useRef(0)
+  useEffect(() => {
+    if (!reveal || reveal.n === shownReveal.current || !size.height) return
+    const i = items.findIndex((x) => getKey(x) === reveal.key)
+    if (i < 0) return
+    shownReveal.current = reveal.n
+    const top = rows ? (rows.find((r) => i >= r.start && i < r.end)?.top ?? 0) : Math.floor(i / cols) * rowHeight
+    ref.current?.scrollTo({ top: Math.max(0, top - Math.max(0, (size.height - cardHeight) / 2)) })
+  }, [reveal, items, size.height, rows, cols, rowHeight, cardHeight, getKey])
 
   let total: number
   if (rows) {

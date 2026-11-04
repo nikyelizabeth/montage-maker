@@ -115,9 +115,10 @@ export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'repli
 
 /**
  * The detached media player (MP-1) plays one queue of files. It may fetch that queue, read the theme, look for an existing
- * preview copy and probe the file it plays. It cannot read or change the project, the Library, keys or settings.
+ * preview copy and probe the file it plays. It cannot read or change the project, the Library, keys or settings. Its editing
+ * actions (MP-2) are requests: `player:act` is validated by main and forwarded to the editor window, which does the work.
  */
-export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'appearance:get', 'preview:peekProxy'])
+export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:act', 'appearance:get', 'preview:peekProxy'])
 
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true

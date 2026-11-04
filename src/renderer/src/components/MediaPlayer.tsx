@@ -5,17 +5,21 @@ import { isProtectedPath } from '../../../shared/library'
 import {
   PLAYER_COMMAND_IDS,
   SPEEDS,
+  baseName,
   clamp,
   clampPan,
   describeMediaError,
+  formatBytes,
   formatClock,
   neighbour,
   seekTarget,
   stepSpeed,
   stepZoom,
   type FitMode,
-  type PlayerItem
+  type PlayerItem,
+  type PlayerProbe
 } from '../../../shared/player'
+import { actionRefusal, markRange, rangeText, type PlayerActionId, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
 import { registerCommands } from '../store/commands'
 import { mediaUrl } from '../util'
 
@@ -27,17 +31,24 @@ interface Props {
   /** Docked only: move into its own window. */
   onDetach?: () => void
   detached?: boolean
+  /** Editing actions (MP-2): asks the editor to run one (it answers with a sentence). The player itself edits nothing. */
+  onAction?: (req: PlayerActionRequest) => Promise<PlayerActionResult>
 }
 
-interface Info {
-  width: number
-  height: number
-  duration: number | null
-  videoCodec: string | null
-  audioCodec: string | null
-  fps: number | null
-  alpha: boolean
-}
+type Info = PlayerProbe
+
+/** The actions menu, in order: what each does is in its tooltip (and in the command's description). */
+const MENU: { id: PlayerActionId | 'properties'; label: string; tip: string }[] = [
+  { id: 'addToProject', label: 'Add to project', tip: 'Add this item to the open project (one undo step). The file is not changed.' },
+  { id: 'assignToPanel', label: 'Assign to selected panel…', tip: 'Give this item to the panel of the selected timeline clip: this clip, this scene or the whole panel (one undo step).' },
+  { id: 'openInSplit', label: 'Open in Split / Trim', tip: 'Open this video or sound in Split / Trim. With an In and Out marked, that range is set as the piece to cut.' },
+  { id: 'captureFrame', label: 'Capture frame', tip: 'Keep the shown frame as the captured picture (C). Use it for a Library thumbnail.' },
+  { id: 'setThumbnail', label: 'Set as thumbnail', tip: 'Use the shown frame as this Library item’s thumbnail. The file itself is not changed.' },
+  { id: 'addToLibrary', label: 'Add to Library', tip: 'Add this file to the Library, linked: it stays where it is and is not changed.' },
+  { id: 'showInLibrary', label: 'Show in Library', tip: 'Go to this item in the Library.' },
+  { id: 'showInProjectMedia', label: 'Show in Project Media', tip: 'Go to this item in the open project’s media list.' },
+  { id: 'properties', label: 'Media properties', tip: 'Name, size, format, resolution, codecs and duration.' }
+]
 
 const VOLUME_KEY = 'mm-player-volume'
 
@@ -71,7 +82,7 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
  * decrypts protected Library items only in an unlocked session) and never touches the montage Preview or project playhead.
  */
-export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached }: Props): React.JSX.Element {
+export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached, onAction }: Props): React.JSX.Element {
   const item = items[index]
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
@@ -92,6 +103,11 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
   const [info, setInfo] = useState<Info | null>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   const [full, setFull] = useState(false)
+  // Editing actions (MP-2): the marked range (player-only, never saved), the last answer, and the open actions menu.
+  const [marks, setMarks] = useState<{ a: number | null; b: number | null }>({ a: null, b: null })
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuBox = useRef<HTMLDivElement>(null)
   const wantPlay = useRef(true)
   const triedAlt = useRef(false)
 
@@ -131,6 +147,9 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
     setSize(null)
     setZoom(1)
     setPan({ x: 0, y: 0 })
+    setMarks({ a: null, b: null })
+    setNote(null)
+    setMenuOpen(false)
     if (!item || isProtectedPath(item.path)) return
     let live = true
     void window.api.player
@@ -193,6 +212,65 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
     if (el.ended) el.currentTime = 0
     void el.play().catch(() => {})
   }, [stopped])
+
+  // The note fades after a while; a newer one replaces it.
+  useEffect(() => {
+    if (!note) return
+    const t = window.setTimeout(() => setNote(null), 9000)
+    return () => window.clearTimeout(t)
+  }, [note])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const away = (e: PointerEvent): void => {
+      if (!menuBox.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [menuOpen])
+
+  const knownDuration = duration || info?.duration || 0
+  const marked = marks.a !== null && marks.b !== null && marks.b > marks.a ? markRange(marks.a, marks.b, knownDuration) : null
+
+  /** The shown picture as a PNG (the picture only; nothing of the player is on it). Null when there is none to take. */
+  const grab = useCallback(async (): Promise<Uint8Array | null> => {
+    const src = media.current instanceof HTMLVideoElement ? media.current : img.current
+    if (!src) return null
+    const w = src instanceof HTMLVideoElement ? src.videoWidth : src.naturalWidth
+    const h = src instanceof HTMLVideoElement ? src.videoHeight : src.naturalHeight
+    if (!w || !h) return null
+    const cv = document.createElement('canvas')
+    cv.width = w
+    cv.height = h
+    cv.getContext('2d')!.drawImage(src, 0, 0, w, h)
+    const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/png'))
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null
+  }, [])
+
+  /** Asks the editor to run an action on the shown item and shows its answer. */
+  const ask = useCallback(
+    async (action: PlayerActionId, extra: Partial<PlayerActionRequest> = {}): Promise<void> => {
+      if (!item || !onAction) return
+      const why = actionRefusal(action, item.kind, isProtectedPath(item.path))
+      if (why) return setNote({ ok: false, text: why })
+      setMenuOpen(false)
+      try {
+        let png: Uint8Array | undefined
+        let at: number | undefined
+        if (action === 'captureFrame' || action === 'setThumbnail') {
+          const got = await grab()
+          if (!got) return setNote({ ok: false, text: 'There is no picture to take yet. Wait for it to load, or play to a frame first.' })
+          png = got
+          at = media.current ? media.current.currentTime : undefined
+        }
+        const r = await onAction({ action, path: item.path, title: item.title, kind: item.kind, ...(png ? { png, at } : {}), ...extra })
+        setNote({ ok: r.ok, text: r.message })
+      } catch (err) {
+        setNote({ ok: false, text: (err as Error).message || 'That did not work.' })
+      }
+    },
+    [item, onAction, grab]
+  )
 
   const actions = useMemo(() => {
     const el = (): HTMLVideoElement | HTMLAudioElement | null => media.current
@@ -270,9 +348,33 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
       },
       info: () => setShowInfo((s) => !s),
       detach: () => onDetach?.(),
-      close: () => (document.fullscreenElement ? void document.exitFullscreen() : onClose())
+      close: () => (document.fullscreenElement ? void document.exitFullscreen() : menuOpen ? setMenuOpen(false) : onClose()),
+      // Editing actions (MP-2). Marks only set the range shown here; the editor does the editing.
+      // (The position is read now, not inside the state updater, which React runs later.)
+      markIn: () => {
+        const m = el()
+        const at = m ? m.currentTime : 0
+        if (m && timed) setMarks((x) => ({ ...x, a: at }))
+      },
+      markOut: () => {
+        const m = el()
+        const at = m ? m.currentTime : 0
+        if (m && timed) setMarks((x) => ({ ...x, b: at }))
+      },
+      addToProject: () => void ask('addToProject'),
+      assignToPanel: () => void ask('assignToPanel'),
+      openInSplit: () => void ask('openInSplit', { range: marked }),
+      captureFrame: () => void ask('captureFrame'),
+      setThumbnail: () => void ask('setThumbnail'),
+      addToLibrary: () => void ask('addToLibrary'),
+      showInLibrary: () => void ask('showInLibrary'),
+      showInProjectMedia: () => void ask('showInProjectMedia'),
+      properties: () => {
+        setMenuOpen(false)
+        setShowInfo(true)
+      }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen])
 
   const live = useRef(actions)
   live.current = actions
@@ -348,6 +450,31 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
             ⧉ Detach
           </button>
         )}
+        {onAction && (
+          <div className="player-actions" ref={menuBox}>
+            <button
+              className="link small"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="Use this item: add it to the project, a panel, the Library, Split / Trim; capture a frame; set a thumbnail. Nothing changes the file."
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              ⋯ Actions
+            </button>
+            {menuOpen && (
+              <div className="player-menu" role="menu" aria-label="Player actions">
+                {MENU.map((m) => {
+                  const why = m.id === 'properties' ? null : actionRefusal(m.id, item.kind, isProtectedPath(item.path))
+                  return (
+                    <button key={m.id} role="menuitem" disabled={!!why} title={why ?? m.tip} data-action={m.id} onClick={() => (actions as Record<string, () => void>)[m.id]()}>
+                      {m.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
       </div>
@@ -364,6 +491,7 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
             ref={bindMedia}
             {...common}
             src={sources}
+            crossOrigin="anonymous"
             autoPlay={wantPlay.current}
             loop={loop}
             playsInline
@@ -407,6 +535,7 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
             ref={bindImg}
             {...common}
             src={src}
+            crossOrigin="anonymous"
             alt=""
             onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             onError={failed}
@@ -419,6 +548,12 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
         )}
         {showInfo && (
           <dl className="player-info" aria-label="Media information">
+            <dt>Name</dt>
+            <dd>{item.title}</dd>
+            {!isProtectedPath(item.path) && baseName(item.path) !== item.title && (<><dt>File</dt><dd>{baseName(item.path)}</dd></>)}
+            {info?.folder && !isProtectedPath(item.path) && (<><dt>Folder</dt><dd title={info.folder}>{info.folder}</dd></>)}
+            {info?.size != null && (<><dt>File size</dt><dd>{formatBytes(info.size)}</dd></>)}
+            {info?.modified != null && (<><dt>Modified</dt><dd>{new Date(info.modified).toLocaleString()}</dd></>)}
             <dt>Type</dt>
             <dd>{kind === 'image' ? 'Picture' : kind === 'gif' ? 'GIF' : kind === 'audio' ? 'Audio' : 'Video'}{isProtectedPath(item.path) ? ' · protected' : ''}</dd>
             {natural && natural.w > 0 && (<><dt>Resolution</dt><dd>{natural.w} × {natural.h}</dd></>)}
@@ -471,6 +606,8 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
                   <option key={s} value={s}>{s}×</option>
                 ))}
               </select>
+              <button title="Mark In at this position (Shift+I). With an Out, Open in Split / Trim uses the range." aria-label="Mark In" className={marks.a !== null ? 'active' : ''} onClick={actions.markIn}>[ In</button>
+              <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={marks.b !== null ? 'active' : ''} onClick={actions.markOut}>Out ]</button>
               <button title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
               <input type="range" className="player-volume" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
               <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={loop ? 'active' : ''} onClick={actions.loop}>🔁</button>
@@ -487,6 +624,23 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
           )}
         </div>
       </div>
+      {(marks.a !== null || marks.b !== null || note) && (
+        <div className="player-notes">
+          {(marks.a !== null || marks.b !== null) && (
+            <span className="player-range" data-testid="player-range" title="The marked range. Open in Split / Trim uses it.">
+              {marked
+                ? `Range ${rangeText(marked)}`
+                : `In ${marks.a !== null ? formatClock(marks.a) : '–'} · Out ${marks.b !== null ? formatClock(marks.b) : '–'}${marks.a !== null && marks.b !== null ? ' (Out must be after In)' : ''}`}
+              <button className="link small" aria-label="Clear marks" title="Clear In and Out" onClick={() => setMarks({ a: null, b: null })}>✕</button>
+            </span>
+          )}
+          {note && (
+            <span className={`player-note ${note.ok ? '' : 'bad'}`} role="status" data-testid="player-note">
+              {note.text}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
