@@ -19,7 +19,12 @@ const item = (i: number): MediaItem => ({
   panels: []
 })
 
-export function scenePlans(over: Partial<RenderSettings>, templates: string[], panels: number): { project: Project; plans: SceneGraphPlan[]; files: Map<number, string>[] } {
+export function scenePlans(
+  over: Partial<RenderSettings>,
+  templates: string[],
+  panels: number,
+  decorate?: (p: Project) => Project
+): { project: Project; plans: SceneGraphPlan[]; files: Map<number, string>[] } {
   const media = Array.from({ length: 12 }, (_, i) => item(i))
   const render: RenderSettings = {
     ...DEFAULT_RENDER_SETTINGS,
@@ -29,7 +34,8 @@ export function scenePlans(over: Partial<RenderSettings>, templates: string[], p
     ...over
   }
   const r = { media, audio: [], render, panels: normalizePanels([], render.layout), seed: 5 }
-  const project: Project = { version: 4, ...r, arrangement: generateArrangement(r) }
+  const plain: Project = { version: 4, ...r, arrangement: generateArrangement(r) }
+  const project = decorate ? decorate(plain) : plain
   const byId = new Map(media.map((m) => [m.id, m]))
   const plans: SceneGraphPlan[] = []
   const files: Map<number, string>[] = []

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { markersCsv, markersText, markerTime, MARKER_COLORS, MARKER_NAME_MAX, sortedMarkers, type Marker } from '../../../shared/montage/markers'
 import { addMarkerAt, markersOf, playheadNow, removeMarker, setMarker } from '../store/markerEdits'
 import { activePreview } from '../preview/active'
+import { useProjectState } from '../store/project'
 
 interface Props {
   markers: Marker[]
@@ -24,7 +25,9 @@ export function MarkersPanel({ markers, editable, onClose, onNote }: Props): Rea
   const say = (bad: string | null): void => {
     if (bad) onNote(bad)
   }
+  const { protection } = useProjectState()
   const save = async (kind: 'csv' | 'txt'): Promise<void> => {
+    if (protection !== null && !window.confirm('This project is protected. A marker list file is NOT encrypted. Save it anyway?')) return
     const text = kind === 'csv' ? markersCsv(markersOf()) : markersText(markersOf())
     const file = await window.api.saveMarkerList(kind, text).catch(() => null)
     if (file) onNote(`Marker list saved: ${file}`)
