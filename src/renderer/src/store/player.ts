@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { enqueueItems, playableItems, queueFrom, type PlayerItem } from '../../../shared/player'
+import { queueForOutputs } from '../../../shared/playerSources'
 
 /**
  * The docked media player's queue (MP-1). Nothing is stored on disk: no history, no "recent" list, so there is nothing to
@@ -25,6 +26,14 @@ export function openPlayer(q: PlayerQueue | null): void {
 export function playFromList(all: { path?: string | null; title?: string }[], clicked: { path?: string | null }): boolean {
   if (!clicked.path) return false
   const q = queueFrom(all, clicked.path)
+  if (!q) return false
+  openPlayer(q)
+  return true
+}
+
+/** Plays a finished job's output (export, extract, convert, download …) in the player; false when nothing in it is playable. */
+export function playOutputs(outputs: readonly string[], clicked?: string): boolean {
+  const q = queueForOutputs(outputs, clicked)
   if (!q) return false
   openPlayer(q)
   return true

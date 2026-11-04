@@ -12,6 +12,8 @@ import type { JobProblem, JobSummary } from '../../../shared/jobs'
 import { folderPath, isProtectedPath } from '../../../shared/library'
 import { formatBytes } from '../../../shared/jobCleanup'
 import { useLibrary } from '../store/library'
+import { playOutputs } from '../store/player'
+import { queueForOutputs } from '../../../shared/playerSources'
 import { encoderLabel, MODE_LABELS, type Budget, type PerfMode, type PerformanceSettings } from '../../../shared/perf'
 
 interface Props {
@@ -267,6 +269,11 @@ const JobRow = memo(function JobRow({
               Play {o.split(/[\\/]/).pop()}
             </button>
           ))}
+        {!active && !gone && queueForOutputs(job.outputs) && (
+          <button title="Plays this job’s output files in the Montage Maker player. A file that was moved or deleted shows a message there." onClick={() => playOutputs(job.outputs)}>
+            Play output
+          </button>
+        )}
         {(job.type === 'render' || job.type === 'split') && playable.length > 12 && (
           <span className="muted small">and {(playable.length - 12).toLocaleString()} more in the folder</span>
         )}

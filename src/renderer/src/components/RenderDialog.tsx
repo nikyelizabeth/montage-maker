@@ -17,6 +17,7 @@ import { defaultTarget, libraryChoice, type OutputTarget } from './OutputDestina
 import { useLibrary } from '../store/library'
 import { openThumbnailDialog } from '../store/thumbDialog'
 import { canEmbedCover } from '../../../shared/thumbCrop'
+import { playOutputs } from '../store/player'
 
 interface Props {
   project: Project
@@ -343,6 +344,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
                         <>
                           <span title={o}>{o}</span>
                           <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
+                          <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => playOutputs(job.outputs, o)}>Play in player</button>
                           <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
                           {canEmbedCover(o) && (
                             <button title="Write a cover picture into this finished video (MP4, M4V, MOV, MKV). Players and websites decide for themselves whether they show it." onClick={() => openThumbnailDialog({ target: { kind: 'export', file: o } })}>Set cover…</button>
