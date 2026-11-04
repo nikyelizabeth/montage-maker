@@ -42,6 +42,7 @@ import { BackgroundPainter } from './backgrounds'
 import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
+import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -1251,7 +1252,10 @@ export class PreviewEngine {
       const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
       // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
       const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
-      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...extra }
+      // Picture keyframes (K1d): the same sampler as the export, at the clip-local time of the frame shown.
+      const vk = it ? visualKeyframes(shot.clip?.kf) : undefined
+      const kf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic

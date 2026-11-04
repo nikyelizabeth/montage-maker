@@ -6,6 +6,7 @@ import { barBlurRadius, combineFlips, croppedSize, panelFrameAt, panelFraming, r
 import type { MonitorMedia } from '../../../shared/monitors'
 import type { MediaItem, Project } from '../../../shared/types'
 import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
+import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
 import { ImageCache, VideoPool } from './decoders'
 
 export type MonitorQuality = 1 | 0.5 | 0.25
@@ -112,6 +113,9 @@ export class MonitorPainter {
       blur: p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(cell.w, cell.h)) : 0,
       crop: clip.crop
     }
+    // Picture keyframes (K1d), sampled as the docked Preview does.
+    const vk = visualKeyframes(clip.kf)
+    if (vk) base.kf = visualAt(vk, pf.k / fps)
     let exact: boolean
     if (item.kind === 'image') {
       this.shown = ''

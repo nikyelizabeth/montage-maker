@@ -71,6 +71,8 @@ export interface PanelFrame {
   sourceTime: number
   /** In the clip's trailing hold, frozen on its last played frame. */
   holding: boolean
+  /** Frame of the clip shown (0 .. last played frame): clip-local time for keyframes. */
+  k: number
 }
 
 /**
@@ -95,7 +97,7 @@ export function panelFrameAt(
   const it = clip.sourceId ? item(clip.sourceId) : undefined
   const moving = it && it.kind !== 'image'
   const sourceTime = decodeTime(k, fps, moving ? it.naturalDuration : null, moving ? (clip.in ?? 0) : 0)
-  return { clip, clipIndex, sourceTime, holding: frame - f.f0 >= f.play }
+  return { clip, clipIndex, sourceTime, holding: frame - f.f0 >= f.play, k }
 }
 
 /**
