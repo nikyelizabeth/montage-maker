@@ -68,6 +68,7 @@ export function initWorkspaceWindows(h: Hooks): void {
   hooks = h
   file = path.join(app.getPath('userData'), 'windows.json')
   const reclamp = (): void => {
+    reclampEditor()
     for (const [key, w] of wins) {
       if (w.isDestroyed() || w.isMaximized() || w.isFullScreen()) continue
       const fitted = clampBounds(w.getBounds(), areas(), open.windows().find((s) => windowKey(s.panel, s.section) === key)?.displayId)
@@ -276,8 +277,23 @@ function persistState(): void {
   writes = writes.then(() => writeAtomic(stateFile(), text)).catch(() => {})
 }
 
+let editorWin: BrowserWindow | null = null
+
+/** A display was removed or changed: the editor window (when windowed) is pulled back onto a visible work area. */
+function reclampEditor(): void {
+  const w = editorWin
+  if (!w || w.isDestroyed() || w.isMaximized() || w.isFullScreen() || w.isMinimized()) return
+  const b = w.getBounds()
+  const fitted = clampBounds(b, areas(), screen.getDisplayMatching(b).id)
+  if (fitted.x !== b.x || fitted.y !== b.y || fitted.width !== b.width || fitted.height !== b.height) w.setBounds(fitted)
+}
+
 /** Records where the editor is: on moved/resized, fullscreen and maximize changes and close; move/resize debounced as a fallback. */
 export function trackEditor(w: BrowserWindow): void {
+  editorWin = w
+  w.on('closed', () => {
+    if (editorWin === w) editorWin = null
+  })
   const snapshot = (): void => {
     if (w.isDestroyed() || w.isMinimized()) return
     const maximized = w.isMaximized()

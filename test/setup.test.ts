@@ -43,6 +43,19 @@ test('a draft made from the settings applies back without changing them', () => 
   assert.deepEqual(setupChanges(d, d), [])
 })
 
+test('the window-opening choice is applied to ui.window.startup, kept beside other window prefs, and listed in the summary', () => {
+  const s = settings()
+  s.ui = { ...s.ui, window: { startup: 'last', autoPlace: true } }
+  const d = draftFrom(s, DEFAULT_AUTO_LOCK)
+  assert.equal(d.startup, 'last')
+  const chosen = { ...d, startup: 'maximized' as const }
+  const out = applyDraft(s, chosen)
+  assert.deepEqual(out.ui.window, { startup: 'maximized', autoPlace: true })
+  assert.deepEqual(setupChanges(d, chosen), ['Window opens: Always maximized'])
+  assert.equal(cleanDraft({ startup: 'bogus' }, d).startup, 'last')
+  assert.ok(setupOverview(chosen).some(([k, v]) => k === 'Window opens' && v === 'Always maximized'))
+})
+
 test('applying a draft changes defaults only, never the Library folder', () => {
   const s = { ...settings(), libraryDir: 'E:\\Lib' }
   const d = { ...draftFrom(s, DEFAULT_AUTO_LOCK), outputDir: 'F:\\Out', convertDir: 'F:\\Conv', favorites: ['G:\\Photos'], fps: 60, collision: 'replace' as const, zoom: 1.25 }

@@ -4,6 +4,14 @@ import { MODE_LABELS, type OutputQuality, type PerfMode } from './perf'
 import { isValidResolution } from './outputLimits'
 import type { AppSettings, Resolution, UiPrefs } from './types'
 import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from './help'
+import { STARTUP_MODES, type StartupMode } from './windowState'
+
+export const STARTUP_LABELS: Record<StartupMode, string> = {
+  last: 'As I left it (fullscreen, maximized or windowed)',
+  fullscreen: 'Always fullscreen',
+  maximized: 'Always maximized',
+  windowed: 'Always windowed'
+}
 
 /**
  * First-run setup. Its progress is kept in the settings so an interrupted setup continues where it
@@ -28,6 +36,8 @@ export type MotionPref = 'system' | 'reduce' | 'full'
 
 export interface SetupDraft {
   startMode: UiPrefs['startMode']
+  /** How the main window opens (fullscreen / maximized / windowed / as left); `UiPrefs.window.startup`. */
+  startup: StartupMode
   outputDir: string
   /** null: inside the output folder, as before ("Converted", "Split"). */
   convertDir: string | null
@@ -93,6 +103,7 @@ export function cleanDraft(raw: unknown, base: SetupDraft): SetupDraft {
   const lock = (d.autoLock ?? {}) as Partial<AutoLock>
   return {
     startMode: pick(d.startMode, ['last', 'quick', 'advanced'] as const, base.startMode),
+    startup: pick(d.startup, STARTUP_MODES, base.startup),
     outputDir: text(d.outputDir) ?? base.outputDir,
     convertDir: d.convertDir === null ? null : (text(d.convertDir) ?? base.convertDir),
     splitDir: d.splitDir === null ? null : (text(d.splitDir) ?? base.splitDir),
@@ -152,6 +163,7 @@ export function startupPrompt(s: SetupState | undefined): 'setup' | 'intro' | nu
 export function draftFrom(s: AppSettings, autoLock: AutoLock): SetupDraft {
   return {
     startMode: s.ui.startMode,
+    startup: s.ui.window?.startup ?? 'last',
     outputDir: s.outputDir,
     convertDir: s.folders?.convert ?? null,
     splitDir: s.folders?.split ?? null,
@@ -193,6 +205,7 @@ export function applyDraft(s: AppSettings, d: SetupDraft): AppSettings {
     ui: {
       ...s.ui,
       startMode: d.startMode,
+      window: { ...s.ui.window, startup: d.startup },
       zoom: d.zoom,
       motion: d.motion,
       tips: d.tips === 'off' ? { show: false, delayMs: s.ui.tips?.delayMs ?? DEFAULT_TOOLTIPS.delayMs } : { show: true, delayMs: d.tips }
@@ -281,6 +294,7 @@ export function setupChanges(before: SetupDraft, d: SetupDraft): string[] {
   const out: string[] = []
   const folder = (v: string | null, fallback: string): string => v ?? fallback
   if (d.startMode !== before.startMode) out.push(`Start in: ${d.startMode === 'last' ? 'the mode used last' : d.startMode === 'quick' ? 'Quick Mode' : 'Advanced Mode'}`)
+  if (d.startup !== before.startup) out.push(`Window opens: ${STARTUP_LABELS[d.startup]}`)
   if (d.outputDir !== before.outputDir) out.push(`Exports: ${d.outputDir}`)
   if (d.convertDir !== before.convertDir) out.push(`Conversions: ${folder(d.convertDir, 'the output folder › Converted')}`)
   if (d.splitDir !== before.splitDir) out.push(`Split / Trim: ${folder(d.splitDir, 'the output folder › Split')}`)
@@ -307,6 +321,7 @@ export function setupOverview(d: SetupDraft): Array<[string, string]> {
   const off = (v: string | null, fallback: string): string => v ?? fallback
   return [
     ['Start in', d.startMode === 'last' ? 'The mode used last' : d.startMode === 'quick' ? 'Quick Mode' : 'Advanced Mode'],
+    ['Window opens', STARTUP_LABELS[d.startup]],
     ['Exports', d.outputDir],
     ['Conversions', off(d.convertDir, `${d.outputDir}\\Converted`)],
     ['Split / Trim', off(d.splitDir, `${d.outputDir}\\Split`)],
