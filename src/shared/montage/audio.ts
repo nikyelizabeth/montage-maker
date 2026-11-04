@@ -183,6 +183,11 @@ function newMusicId(clips: MusicClip[]): string {
   return `m${n}`
 }
 
+/** Adds a piece of a track (`in`, `duration` of its source) at the end of the music. */
+export function appendMusicRange(clips: MusicClip[], sourceId: string, inPoint: number, duration: number): MusicClip[] {
+  return [...clips, { id: newMusicId(clips), sourceId, in: inPoint, duration }]
+}
+
 /** Splits the clip playing at output time `t`. */
 export function splitMusic(clips: MusicClip[], autoCrossfade: number, t: number): MusicClip[] | null {
   const tl = musicTimeline(clips, autoCrossfade)

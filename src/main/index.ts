@@ -37,7 +37,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
-import { initPlayerWindow, openPlayerWindow, playerActionDone, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -45,7 +45,7 @@ import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -990,8 +990,17 @@ function registerIpc(): void {
   handle('player:detach', (_e, q: unknown) => openPlayerWindow(q))
   handle('player:take', () => takePlayerQueue())
   handle('player:probe', (_e, file: unknown) => probeForPlayer(file))
+  // Audio / subtitle tracks (MP-3): plain files only; the detached window may ask only about its own queue.
+  handle('player:tracks', (e, file: unknown) => playerTracks(file, e.sender.id === registry.editorId()))
+  handle('player:audioTrack', (e, file: unknown, index: unknown) => playerAudioTrack(file, index, e.sender.id === registry.editorId()))
+  handle('player:loudness', (e, file: unknown) => playerLoudness(file, e.sender.id === registry.editorId()))
+  handle('player:loudnessCancel', () => cancelLoudness())
+  handle('player:resetWindow', () => resetPlayerWindow())
+  handle('player:subtitle',(e, file: unknown, id: unknown) => playerSubtitle(file, id, e.sender.id === registry.editorId()))
+  handle('player:enqueue', (_e, items: unknown, where: unknown) => enqueueInPlayerWindow(items, where))
+  handle('player:sync', (_e, q: unknown) => syncPlayerQueue(q))
   // Editing actions (MP-2): the detached player asks, the editor window runs them and answers.
-  handle('player:act', (_e, req: unknown) => requestPlayerAction(req))
+  handle('player:act', (e, req: unknown) => requestPlayerAction(req, e.sender.id))
   handle('player:actDone', (_e, id: unknown, result: unknown) => playerActionDone(id, result))
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
@@ -2575,7 +2584,7 @@ app.whenReady().then(async () => {
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
-  initPlayerWindow({ editor: () => win ?? null, isLocked })
+  initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

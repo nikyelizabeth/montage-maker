@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
 import { commandById } from '../src/shared/commands'
 import { PLAYER_COMMAND_IDS, formatBytes } from '../src/shared/player'
-import { PLAYER_ACTIONS, actionRefusal, markRange, parsePlayerAction, rangeText } from '../src/shared/playerActions'
+import { PLAYER_ACTIONS, actionRefusal, markRange, parsePlayerAction, rangeText, rangeToClipTrim } from '../src/shared/playerActions'
 import { mayInvoke, maySend } from '../src/main/windows'
 
 const png = new Uint8Array([137, 80, 78, 71])
@@ -11,7 +11,7 @@ const base = { path: 'C:\\clips\\a.mp4', title: 'a.mp4', kind: 'video' }
 
 test('parsePlayerAction accepts each action with what it needs and refuses the rest', () => {
   for (const action of PLAYER_ACTIONS) {
-    const raw = action === 'captureFrame' || action === 'setThumbnail' ? { ...base, action, png } : { ...base, action }
+    const raw = action === 'captureFrame' || action === 'setThumbnail' ? { ...base, action, png } : action === 'sendRangeToTimeline' ? { ...base, action, range: { start: 1, end: 2 } } : { ...base, action }
     assert.equal(parsePlayerAction(raw)?.action, action, action)
   }
   assert.equal(parsePlayerAction({ ...base, action: 'captureFrame' }), null, 'a capture without a picture')
@@ -26,6 +26,20 @@ test('parsePlayerAction accepts each action with what it needs and refuses the r
   assert.equal(parsePlayerAction({ ...base, action: 'openInSplit', range: { start: 0, end: NaN } }), null)
   assert.equal(parsePlayerAction({ ...base, action: 'setThumbnail', png: new Uint8Array(0) }), null)
   assert.ok(parsePlayerAction({ action: 'showInLibrary', path: 'mmlib:0b7e5c2a-1111-4222-8333-444455556666.mp4', title: 'x' }), 'protected references are accepted (the editor decides)')
+})
+
+test('sendRangeToTimeline needs a range for video and sound, not for a picture; the range maps to whole frames inside the media', () => {
+  assert.equal(parsePlayerAction({ ...base, action: 'sendRangeToTimeline' }), null)
+  assert.equal(parsePlayerAction({ ...base, action: 'sendRangeToTimeline', path: 'C:\\a.mp3', range: { start: 1, end: 2 } })?.kind, 'audio')
+  assert.equal(parsePlayerAction({ ...base, action: 'sendRangeToTimeline', path: 'C:\\a.png' })?.action, 'sendRangeToTimeline')
+  assert.equal(actionRefusal('sendRangeToTimeline', 'video', true), null)
+  assert.deepEqual(rangeToClipTrim({ start: 2, end: 5 }, 30, 60), { in: 2, duration: 3 })
+  const t = rangeToClipTrim({ start: 1.016, end: 2.5 }, 25, 60)!
+  assert.ok(Math.abs(t.in - 1.016) <= 1 / 25 && Math.abs(t.in + t.duration - 2.5) <= 1 / 25)
+  assert.deepEqual(rangeToClipTrim({ start: 58, end: 90 }, 30, 60), { in: 58, duration: 2 }, 'kept inside the media')
+  assert.equal(rangeToClipTrim({ start: 70, end: 90 }, 30, 60), null)
+  assert.equal(rangeToClipTrim({ start: 1, end: 1.001 }, 30, 60), null, 'less than a frame is nothing')
+  assert.equal(rangeToClipTrim({ start: 1, end: 2 }, 0), null)
 })
 
 test('Mark In / Out make a range kept inside the media', () => {
@@ -52,7 +66,7 @@ test('actions say why they cannot be used on this kind of item', () => {
 test('every action has a registered command, handler and menu row; Mark In / Out and properties are player commands too', () => {
   const src = readSource(new URL('../src/renderer/src/components/MediaPlayer.tsx', import.meta.url))
   for (const a of PLAYER_ACTIONS) {
-    const id = `player.${a}`
+    const id = a === 'sendRangeToTimeline' ? 'player.sendRange' : `player.${a}`
     assert.ok(commandById(id), id)
     assert.ok(PLAYER_COMMAND_IDS.includes(id), id)
     assert.ok(commandById(id)!.handler.startsWith('MediaPlayer.actions.'), id)

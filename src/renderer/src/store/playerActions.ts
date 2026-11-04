@@ -1,12 +1,15 @@
 import { isProtectedPath, type AssetView } from '../../../shared/library'
-import { locate } from '../../../shared/montage/edit'
+import { locate, rangeTarget } from '../../../shared/montage/edit'
 import { dropChoices, SCOPE_LABEL, SCOPE_TIP, scopeRefusal, type MediaScope } from '../../../shared/montage/panelScope'
 import { itemDuration } from '../../../shared/timeline'
 import type { MediaItem } from '../../../shared/types'
-import { frameLabel, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
+import { frameLabel, rangeText, rangeToClipTrim, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
 import { holdCapture } from '../preview/capture'
+import { activePreview } from '../preview/active'
 import { refreshThumb } from '../components/Thumb'
-import { librarySnapshot, assetToMedia } from './library'
+import { addTrimmedClip } from './clipEdits'
+import { addMusicRange } from './music'
+import { librarySnapshot, assetToMedia, assetToTrack } from './library'
 import { lastDropScope, rememberDropScope } from './panelMenu'
 import { applyDropScope } from './panelDropScope'
 import * as store from './project'
@@ -31,6 +34,8 @@ export interface PlayerHost {
   chooseScope: (items: { label: string; title: string; disabled: boolean; scope: MediaScope }[], pick: (s: MediaScope) => void) => void
 }
 
+const playheadNow = (): number => activePreview()?.now() ?? 0
+
 let host: PlayerHost | null = null
 export const setPlayerHost = (h: PlayerHost | null): void => {
   host = h
@@ -54,6 +59,8 @@ export async function runPlayerAction(req: PlayerActionRequest): Promise<PlayerA
       return assignToPanel(h, req)
     case 'openInSplit':
       return openInSplit(h, req)
+    case 'sendRangeToTimeline':
+      return sendRange(h, req)
     case 'captureFrame': {
       const prot = isProtectedPath(req.path)
       holdCapture(req.png!, prot, prot ? 'A frame from a protected item' : frameLabel(req.title, req.at, req.kind))
@@ -142,6 +149,56 @@ function assignToPanel(h: PlayerHost, req: PlayerActionRequest): PlayerActionRes
     h.notice(`Gave it to panel ${at.panel.index + 1}: ${SCOPE_LABEL[scope].toLowerCase()}.`)
   })
   return ok('Choose where it goes (in the editor window).')
+}
+
+/**
+ * The marked range as one clip on the timeline (MP-3): the selected clip's panel (else the panel under the playhead), at the
+ * playhead or the end. Sound goes to the end of the music. The original is untouched; protected items stay references.
+ */
+function sendRange(h: PlayerHost, req: PlayerActionRequest): PlayerActionResult {
+  if (h.projectLocked()) return no('The project is locked. Unlock it (Montage tab) first.')
+  const p = store.getState().project
+  const timed = req.kind === 'video' || req.kind === 'audio'
+  if (timed && !req.range) return no('Mark an In and an Out first (I and O, or Shift+I / Shift+O), then send the range.')
+  const fps = p.render.fps
+  if (req.kind === 'audio') {
+    const trim = rangeToClipTrim(req.range!, fps)
+    if (!trim) return no('The marked range is empty.')
+    const known = p.audio.find((t) => samePath(t.path, req.path))
+    const asset = known ? undefined : assetFor(req.path)
+    const track = known ?? (asset ? assetToTrack(asset) : null)
+    if (!track) return no(isProtectedPath(req.path) ? 'This protected item is locked, so it can’t be added.' : 'Add this file to the project first (Add to project), then send its range.')
+    const range = rangeToClipTrim(req.range!, fps, track.duration > 0 ? track.duration : undefined)
+    if (!range) return no('The marked range is outside the sound.')
+    if (!addMusicRange(track, !known, range.in, range.duration)) return no('Nothing changed.')
+    if (asset) void window.api.library.op({ op: 'touch', ids: [asset.id] })
+    return ok(`Sent ${rangeText({ start: range.in, end: range.in + range.duration })} to the end of the music (selected there).`)
+  }
+  const known = p.media.find((m) => samePath(m.path, req.path))
+  const asset = known ? undefined : assetFor(req.path)
+  const item: MediaItem | null = known ?? (asset ? assetToMedia(asset) : null)
+  if (!item) return no(isProtectedPath(req.path) ? 'This protected item is locked, so it can’t be added.' : 'Add this file to the project first (Add to project), then send its range.')
+  const where = rangeTarget(p.arrangement, playheadNow(), selectedRefs()[0] ?? null)
+  if (!where) return no('The timeline has no panel to put it in yet.')
+  let from = 0
+  let seconds: number
+  if (timed) {
+    const range = rangeToClipTrim(req.range!, fps, item.naturalDuration)
+    if (!range) return no('The marked range is outside the video.')
+    from = range.in
+    seconds = range.duration
+  } else {
+    const trim = req.range ? rangeToClipTrim(req.range, fps) : null
+    const lane = p.arrangement.scenes.find((s) => s.id === where.scene)?.panels.find((q) => q.id === where.panel)
+    seconds = trim ? trim.duration : itemDuration(item, p.render, p.panels[lane?.index ?? 0])
+  }
+  const made = addTrimmedClip(where, item, from, seconds, known ? [] : [item])
+  if (!made) return no('Nothing changed.')
+  if (asset) {
+    void window.api.library.op({ op: 'touch', ids: [asset.id] })
+    void window.api.library.prioritize(asset.prep === 'queued' ? [asset.id] : [])
+  }
+  return ok(timed ? `Sent ${rangeText({ start: from, end: from + seconds })} to the timeline (selected there).` : 'Sent to the timeline (selected there).')
 }
 
 async function openInSplit(h: PlayerHost, req: PlayerActionRequest): Promise<PlayerActionResult> {

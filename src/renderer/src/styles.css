@@ -6340,7 +6340,24 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .player-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .player-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center; }
+/* Compare (MP-3). Outside a compare the wrapper has no box, so the single-item player is laid out exactly as before. */
+.cmp-none { display: contents; }
+.cmp-pane { position: absolute; top: 0; bottom: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #000; }
+.cmp-wipe .cmp-pane { left: 0; right: 0; }
+.cmp-side .cmp-a { left: 0; width: 50%; }
+.cmp-side .cmp-b { left: 50%; width: 50%; border-left: 2px solid var(--accent); }
+.cmp-label { position: absolute; top: 6px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; font-size: 12px; color: #fff; background: rgba(0, 0, 0, 0.65); border-radius: 4px; pointer-events: none; z-index: 3; }
+.cmp-label-a { left: 6px; }
+.cmp-label-b { right: 6px; }
+.cmp-divider { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; z-index: 4; cursor: ew-resize; display: flex; align-items: center; justify-content: center; color: #fff; touch-action: none; }
+.cmp-divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--accent); }
+.cmp-divider > span { position: relative; background: var(--accent); border-radius: 10px; padding: 2px 3px; font-size: 12px; }
+.cmp-divider:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.player-compare { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 10px; border-top: 1px solid var(--border); font-size: 12px; }
+.player-compare-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .player-media { max-width: 100%; max-height: 100%; width: 100%; height: 100%; background: #000; user-select: none; touch-action: none; }
+.player-busy { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; }
+.player-media::cue { font-size: calc(var(--cue-scale, 1.2) * 100%); color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); }
 .player-audio { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; }
 .player-art { font-size: 64px; opacity: 0.8; }
 .player-error { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; padding: 16px; color: #fff; max-width: 420px; }
@@ -6353,6 +6370,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 8px; border-top: 1px solid var(--border); }
 .player-seek { display: flex; align-items: center; gap: 8px; }
 .player-seek input[type=range] { flex: 1; min-width: 0; }
+.player-seekbox { position: relative; flex: 1; display: flex; min-width: 0; }
+.player-seekbox input[type=range] { width: 100%; position: relative; }
+.player-abrange { position: absolute; top: 50%; height: 8px; margin-top: -4px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; opacity: .6; pointer-events: none; box-sizing: border-box; }
+.player-abrange.on { opacity: 1; background: var(--accent); }
 .player-time { font-variant-numeric: tabular-nums; font-size: 12px; min-width: 38px; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }
@@ -6367,7 +6388,17 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-notes { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px 6px; font-size: 12px; border-top: 1px solid var(--border); }
 .player-range { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .player-note.bad { color: var(--danger); }
-.player.is-full .player-bar, .player.is-full .player-head, .player.is-full .player-notes { display: none; }
+.player.is-full .player-bar, .player.is-full .player-head, .player.is-full .player-notes, .player.is-full .player-queue { display: none; }
+.player-queue { flex: none; max-height: 34%; min-height: 90px; display: flex; flex-direction: column; border-top: 1px solid var(--border); font-size: 12px; }
+.player-queue-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; }
+.player-queue-head strong { flex: 1; font-weight: 600; }
+.player-queue ol { list-style: none; margin: 0; padding: 0 4px 4px; overflow-y: auto; }
+.player-queue li { display: flex; align-items: center; gap: 4px; border-radius: 5px; }
+.player-queue li.current { background: var(--accent-soft); font-weight: 600; }
+.player-queue li.over { outline: 2px dashed var(--accent); }
+.player-queue li .q-jump { flex: 1; min-width: 0; display: flex; gap: 6px; text-align: left; padding: 3px 6px; background: transparent; border: 0; color: var(--text); cursor: pointer; }
+.player-queue li .q-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-queue li .q-x { padding: 1px 6px; background: transparent; border: 0; color: var(--muted); }
 .player-stage:fullscreen { background: #000; }
 .player button:focus-visible, .player input:focus-visible, .player select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 

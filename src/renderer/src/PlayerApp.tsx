@@ -24,6 +24,11 @@ function PlayerApp(): React.JSX.Element {
     return window.api.player.onQueue(setQ)
   }, [])
 
+  // The main process keeps a copy of the queue (to accept "Add to queue" from the editor and to allow probes of queued files only).
+  useEffect(() => {
+    if (q) void window.api.player.sync(q).catch(() => {})
+  }, [q])
+
   useEffect(
     () =>
       window.api.library.onLocked(() => {
@@ -48,6 +53,7 @@ function PlayerApp(): React.JSX.Element {
         items={q.items}
         index={q.index}
         onIndex={(i) => setQ((cur) => (cur ? { ...cur, index: i } : cur))}
+        onQueue={(nq) => (nq ? setQ(nq) : window.close())}
         onClose={() => window.close()}
         onAction={(req) => window.api.player.act(req).catch(() => ({ ok: false, message: 'The editor could not be reached.' }))}
         detached

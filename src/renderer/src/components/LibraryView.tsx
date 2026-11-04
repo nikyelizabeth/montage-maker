@@ -34,7 +34,7 @@ import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { EmptyState } from './EmptyState'
 import { LIBRARY_NONE, libraryFirstModel } from '../../../shared/emptyStates'
 import { clearLastImport, refreshLibrary, useImports, useLibrary, useLibraryUnavailable } from '../store/library'
-import { playFromList } from '../store/player'
+import { enqueuePlayer, playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
@@ -1015,6 +1015,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           y={ctxMenu.y}
           onClose={() => setCtxMenu(null)}
           items={[
+            ...(picker
+              ? []
+              : (['next', 'end'] as const).map((where) => ({
+                  label: where === 'next' ? 'Play next' : 'Add to player queue',
+                  disabled: !ctxMenu.assets.some((a) => a.src),
+                  title: where === 'next' ? 'Play after the current item in the media player' : 'Add to the end of the media player’s queue',
+                  onSelect: () => void enqueuePlayer(ctxMenu.assets.map((a) => ({ path: a.src, title: assetTitle(a) })), where).then(onNotice)
+                }))),
             ...(onAddToProject && !picker
               ? [{ label: 'Add to project', title: 'Add these items to the open project', onSelect: () => onAddToProject(ctxMenu.assets) }]
               : []),

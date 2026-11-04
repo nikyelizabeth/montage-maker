@@ -29,7 +29,7 @@ import { DEFAULT_VIEW_PREFS, MEDIA_VIEWS, normalizeViewPrefs, SIZE_MAX, SIZE_MIN
 import { patchSelectedMedia } from './MediaItemFields'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
-import { playFromList } from '../store/player'
+import { enqueuePlayer, playFromList } from '../store/player'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
@@ -355,6 +355,12 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         title: many ? 'Select one item to play it' : 'Play or view this item in the media player (also: double-click)',
         onSelect: () => chosen[0] && handlers.play(chosen[0].id)
       },
+      ...(['next', 'end'] as const).map((where) => ({
+        label: where === 'next' ? 'Play next' : 'Add to player queue',
+        disabled: !chosen.some((m) => !m.missing),
+        title: where === 'next' ? 'Play after the current item in the media player' : 'Add to the end of the media player’s queue',
+        onSelect: () => void enqueuePlayer(chosen.filter((m) => !m.missing).map((m) => ({ path: m.path, title: displayTitle(m) })), where)
+      })),
       { label: '', separator: true },
       ...panels,
       { label: '', separator: true },

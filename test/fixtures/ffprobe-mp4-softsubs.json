@@ -1,0 +1,11 @@
+{
+  "streams": [
+    { "index": 0, "codec_name": "h264", "codec_type": "video" },
+    { "index": 1, "codec_name": "aac", "codec_type": "audio", "channels": 2, "tags": { "language": "eng" } },
+    { "index": 2, "codec_name": "mov_text", "codec_type": "subtitle", "tags": { "language": "eng", "title": "Captions\u0007" } },
+    { "index": 3, "codec_name": "mov_text", "codec_type": "subtitle", "tags": { "language": "ger" } },
+    { "garbage": true },
+    null,
+    { "index": -1, "codec_type": "audio" }
+  ]
+}

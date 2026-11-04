@@ -1,8 +1,8 @@
 import { current, castDraft } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { audioMix, musicClips, musicTimeline, removeMusic, setMusicFields, splitMusic, trimMusic } from '../../../shared/montage/audio'
+import { appendMusicRange, audioMix, musicClips, musicTimeline, removeMusic, setMusicFields, splitMusic, trimMusic } from '../../../shared/montage/audio'
 import type { MusicClip } from '../../../shared/montage/model'
-import type { Project } from '../../../shared/types'
+import type { AudioTrack, Project } from '../../../shared/types'
 import * as store from './project'
 
 /** The selected piece of music on the timeline's music row (one at a time). */
@@ -54,6 +54,21 @@ function editMusic(label: string, fn: (clips: MusicClip[], p: Project) => MusicC
     coalesce ? { coalesce, sticky: true } : {}
   )
   return changed
+}
+
+/** "Send range to timeline" for sound (MP-3): a piece of a track (new to the project or not) at the end of the music; one undo step. Returns its clip id. */
+export function addMusicRange(track: AudioTrack, newTrack: boolean, inPoint: number, duration: number): string | null {
+  let id: string | null = null
+  store.edit('Send music range to the timeline', (d) => {
+    const p = current(d) as Project
+    const base = musicClips(p, p.arrangement)
+    const next = appendMusicRange(base, track.id, inPoint, duration)
+    if (newTrack) d.audio = castDraft(p.audio.concat(track))
+    d.arrangement.music = castDraft(next)
+    id = next[next.length - 1].id
+  })
+  if (id) selectMusic(id)
+  return id
 }
 
 export function splitMusicAt(t: number): boolean {
