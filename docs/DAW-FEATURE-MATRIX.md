@@ -10,12 +10,12 @@ Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothin
 | Engine | Engine ADR, licences, boundary | implemented (document only) | 1.6.5 | DAW-B0 | `docs/spec/2026-11-04-daw-engine-adr.md` | n/a |
 | Engine | Native audio service + IPC + restart | planned | 1.6.5 | DAW-B1 | none | none / Windows, macOS, Linux unverified |
 | Engine | Real-time command queue and graph | planned | 1.6.5 | DAW-B3 | none | none / all unverified |
-| Engine | Timebases, tempo map, sample/frame conversion (section 3) | planned | 1.6.5 | DAW-B4 | none | none / all unverified |
+| Engine | Timebases, tempo map, sample/frame conversion (section 3) | partial: TypeScript model + shared fixtures done (`src/shared/music/timebase.ts`, `test/fixtures/timebase/`, `test/timebase.test.ts`); native C++ port pending toolchain | 1.6.5 | DAW-B4 | `test/timebase.test.ts` | TS fixtures pass; native unverified |
 | A | Music-only / video-only / combined entry points as equal | planned | 1.6.5 (music-only partial) | DAW-B5, B6, B9, B10 | none | none / all unverified |
 | A | Create, open, save, duplicate, version, archive, back up, restore, relink music projects | planned | 1.6.5 (create/save/open); rest later | DAW-B5, B6; later | none | none / all unverified |
 | A | Multi-track arrangement (audio, MIDI/instrument, drum, folder, group, aux/return, master, reference, video tracks) | planned | later | later | none | none / all unverified |
 | A | Musical and absolute rulers, grid, snapping, selection, regions, markers, loops, punch ranges, sections, templates, color labels | planned | later | later | none | none / all unverified |
-| A | Tempo changes, time/key signatures, ramps, tap tempo, count-in, click, pre-roll, anchoring modes | planned | 1.6.5 (tempo map only) | DAW-B4; later | none | none / all unverified |
+| A | Tempo changes, time/key signatures, ramps, tap tempo, count-in, click, pre-roll, anchoring modes | partial: tempo map, step/ramp tempo, signature changes, key as metadata, musical/absolute anchoring done in TS; tap tempo, count-in, click, pre-roll planned (1.6.6) | 1.6.5 (tempo map only) | DAW-B4; later | `test/timebase.test.ts` | TS only |
 | A | Clip edits: drag, trim, split, slip, stretch, fades, duplicate, consolidate, bounce, reverse, gain, pitch, grouping, ripple, undo/redo | planned | later | later | none | none / all unverified |
 | A | Clip launcher / session view, scenes, loops, deterministic arrangement recording | planned | later | later | none | none / all unverified |
 | B | Multichannel interfaces, input assignment, arm, monitoring, metering, latency indicators | planned | 1.6.6 | later | none | none / all unverified |

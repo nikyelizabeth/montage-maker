@@ -1,0 +1,24 @@
+{
+  "doc": "Frame/timecode fixtures. fps is rational num/den. df = drop-frame.",
+  "timecode": [
+    { "fps": [30000, 1001], "df": true, "frame": 0, "tc": "00:00:00;00" },
+    { "fps": [30000, 1001], "df": true, "frame": 1799, "tc": "00:00:59;29" },
+    { "fps": [30000, 1001], "df": true, "frame": 1800, "tc": "00:01:00;02" },
+    { "fps": [30000, 1001], "df": true, "frame": 17982, "tc": "00:10:00;00" },
+    { "fps": [30000, 1001], "df": true, "frame": 107892, "tc": "01:00:00;00" },
+    { "fps": [30000, 1001], "df": false, "frame": 108000, "tc": "01:00:00:00" },
+    { "fps": [60000, 1001], "df": true, "frame": 3600, "tc": "00:01:00;04" },
+    { "fps": [24000, 1001], "df": false, "frame": 24, "tc": "00:00:01:00" },
+    { "fps": [24, 1], "df": false, "frame": 86400, "tc": "01:00:00:00" },
+    { "fps": [25, 1], "df": false, "frame": 90000, "tc": "01:00:00:00" },
+    { "fps": [50, 1], "df": false, "frame": 180000, "tc": "01:00:00:00" },
+    { "fps": [60, 1], "df": false, "frame": 216000, "tc": "01:00:00:00" }
+  ],
+  "samples": [
+    { "sr": 48000, "fps": [24000, 1001], "frame": 1, "sample": 2002 },
+    { "sr": 48000, "fps": [30000, 1001], "frame": 1, "sample": 1602 },
+    { "sr": 48000, "fps": [25, 1], "frame": 25, "sample": 48000 },
+    { "sr": 44100, "fps": [30, 1], "frame": 30, "sample": 44100 },
+    { "sr": 96000, "fps": [60000, 1001], "frame": 60000, "sample": 96096000 }
+  ]
+}
