@@ -1442,6 +1442,18 @@ function registerIpc(): void {
     await writeFile(res.filePath, Buffer.from(image))
     return res.filePath
   })
+  handle('markers:saveList', async (_e, kind: unknown, text: unknown) => {
+    const csv = kind === 'csv'
+    if (typeof text !== 'string' || text.length > 2_000_000) throw new Error('That list is too large.')
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save the marker list',
+      defaultPath: path.join(app.getPath('documents'), csv ? 'Markers.csv' : 'Markers.txt'),
+      filters: csv ? [{ name: 'CSV list', extensions: ['csv'] }] : [{ name: 'Text list', extensions: ['txt'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, csv ? `﻿${text}` : text, 'utf8')
+    return res.filePath
+  })
   handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
   handle('media:findStillGifs', (_e, paths: string[]) => findStillGifs(Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []))
   handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {

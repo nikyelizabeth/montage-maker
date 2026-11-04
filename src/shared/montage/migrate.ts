@@ -22,6 +22,7 @@ import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframes'
+import { cleanMarkers } from './markers'
 
 export const PROJECT_VERSION = 4
 
@@ -105,6 +106,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   else arrangement = generateArrangement(base)
   const fixed = normalizeBackgrounds(render, arrangement)
   arrangement = normalizeKeyframes(normalizePanelBgs(normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement)))))
+  if (arrangement.markers !== undefined) {
+    const markers = cleanMarkers(arrangement.markers)
+    arrangement = { ...arrangement }
+    if (markers) arrangement.markers = markers
+    else delete arrangement.markers
+  }
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires

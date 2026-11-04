@@ -11,7 +11,7 @@ const RESERVED = new Set(['__proto__', 'prototype', 'constructor'])
 function checkValue(v: unknown, s: Spec, name: string): string | null {
   switch (s.t) {
     case 'str':
-      if (typeof v !== 'string' || !v.length && !s.oneOf) return `${name} must be text.`
+      if (typeof v !== 'string' || (!v.length && !s.oneOf && !s.empty)) return `${name} must be text.`
       if (s.max !== undefined && v.length > s.max) return `${name} is too long.`
       return s.oneOf && !s.oneOf.includes(v) ? `${name} must be one of: ${s.oneOf.join(', ')}.` : null
     case 'num':

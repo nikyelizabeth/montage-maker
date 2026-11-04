@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
+import { chapterMetadata } from '../shared/montage/markers'
 import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
@@ -2026,6 +2027,21 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     if (stats && sceneCount === 1) stats.workBytes = await dirBytes(work)
     if (split) await finishParts()
     else {
+      // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
+      const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
+      if (chapters) {
+        const meta = path.join(work, 'chapters.txt')
+        const chaptered = partFile(part)
+        try {
+          await writeFile(meta, chapters)
+          await runFfmpeg(['-i', part, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(fmt), chaptered], { signal })
+          await rename(chaptered, part)
+        } catch (err) {
+          await rm(chaptered, { force: true }).catch(() => {})
+          if (signal.aborted) throw err
+          hooks.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
+        }
+      }
       if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
       await rename(part, outFile)
     }

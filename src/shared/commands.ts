@@ -155,6 +155,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.addMarker', 'Add marker', 'Timeline', 'TimelineView.editKey(M)', 'Add a marker at the playhead (shown on the ruler, saved in the project, exported as chapters)', { shortcut: 'M', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.nextMarker', 'Next marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Right)', 'Move the playhead to the next marker', { shortcut: 'Alt+Shift+Right', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.prevMarker', 'Previous marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Left)', 'Move the playhead to the previous marker', { shortcut: 'Alt+Shift+Left', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.markers', 'Markers…', 'Timeline', 'TimelineView.markersPanel', 'List the markers: jump to one, rename, recolour, remove, export chapters list as CSV or text', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'K', local: true, needs: ['unlocked', 'workspace:montage'] }),
   // Media player (MP-1): plays source files; separate from the montage Preview. Opening it is a global command; the keys below are live only while it is open.
   def('player.openFile', 'Play a file…', 'Media', 'App.openPlayerFile', 'Choose a video, audio file, GIF or picture and play it in the media player (no project needed)', { needs: ['unlocked'] }),

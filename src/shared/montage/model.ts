@@ -3,6 +3,7 @@ import type { EffectScopes, EffectState, FilterStep } from './effects'
 import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
 import type { KeyframeMap } from './keyframes'
+import type { Marker } from './markers'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -217,6 +218,8 @@ export interface Arrangement {
   fx?: EffectState
   /** What panels show when a scene is stretched past their clips (unset: 'more'). Kept when the arrangement is regenerated. */
   stretchFill?: StretchFill
+  /** Timeline markers (K10). Kept when the arrangement is regenerated. */
+  markers?: Marker[]
 }
 
 /** Stretched scenes: more media from the panel's sources, its own clips again, its last picture held, or the background. */

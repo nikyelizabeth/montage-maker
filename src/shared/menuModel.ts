@@ -58,7 +58,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'timeline',
     label: 'Timeline',
-    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('view.expandSections'), c('view.collapseSections')]
+    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), SEP, c('view.expandSections'), c('view.collapseSections')]
   },
   { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete'), SEP, c('timeline.addKeyframe')] },
   {

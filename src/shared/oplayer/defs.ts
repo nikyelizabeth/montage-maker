@@ -7,6 +7,7 @@ import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer,
 import type { EffectScopes } from '../montage/effects'
 import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
+import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -716,7 +717,8 @@ const defs: OpDef[] = [
   },
   ...backgroundDefs(),
   ...keyframeDefs(),
-  ...kenBurnsDefs()
+  ...kenBurnsDefs(),
+  ...markerDefs()
 ]
 
 /** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
@@ -1111,6 +1113,85 @@ function kenBurnsDefs(): OpDef[] {
         const list = hits(d, a) as Hit[]
         for (const h of list) put(d, h, null)
         return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+/** Timeline markers (K10): add, change (rename, recolour, move, range, note) and remove. */
+function markerDefs(): OpDef[] {
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
+  const NAME = { t: 'str', max: MARKER_NAME_MAX, optional: true, empty: true } as const
+  const NOTE = { t: 'str', max: MARKER_NOTE_MAX, optional: true, empty: true } as const
+  const COLOR = { t: 'str', max: 7, optional: true } as const
+  const list = (p: Project | Draft<Project>): Marker[] | undefined => arr(p).markers
+  const find = (p: Project | Draft<Project>, id: unknown): Marker | undefined => list(p)?.find((m) => m.id === id)
+  const round3 = (n: number): number => Math.round(n * 1000) / 1000
+  const rangeBad = (t: number, end: unknown): string | null => (end !== undefined && !((end as number) > t) ? 'The end of a range must be after its start.' : null)
+  const colorBad = (c: unknown): string | null => (c !== undefined && !markerHex(c) ? 'The colour must be like #ff8800.' : null)
+  return [
+    {
+      name: 'marker.add',
+      destructive: false,
+      description: 'Add a timeline marker at `t` seconds (montage time) with an optional name, colour (#rrggbb), note and range end (`end`, after `t`). Markers are exported as chapters.',
+      target: 'project',
+      params: { t: T, name: NAME, color: COLOR, note: NOTE, end: END },
+      risk: () => 'safe',
+      check: (p, a) => ((list(p)?.length ?? 0) >= MAX_MARKERS ? `A project can have at most ${MAX_MARKERS} markers.` : (rangeBad(a.t as number, a.end) ?? colorBad(a.color))),
+      apply: (d, a) => {
+        const a2 = arr(d)
+        const note = cleanMarkerText(a.note, MARKER_NOTE_MAX)
+        const m: Marker = { id: newMarkerId(a2.markers), t: round3(a.t as number), ...(a.end !== undefined ? { end: round3(a.end as number) } : {}), name: cleanMarkerText(a.name, MARKER_NAME_MAX), color: ((a.color as string | undefined) ?? MARKER_DEFAULT_COLOR).toLowerCase(), ...(note ? { note } : {}) }
+        ;(a2.markers ??= []).push(m)
+        return { ...fx(1, 0, 0, 'Adds a marker'), facts: [`Marker at ${markerTime(m.t)}`] }
+      }
+    },
+    {
+      name: 'marker.set',
+      destructive: false,
+      description: 'Change a marker: `t` (move), `end` (make it a range), `clearEnd` (make it a point again), `name`, `color`, `note` (empty clears).',
+      target: 'project',
+      params: { id: ID, t: { t: 'num', min: 0, max: 86_400, optional: true }, end: END, clearEnd: { t: 'bool', optional: true }, name: NAME, color: COLOR, note: NOTE },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = find(p, a.id)
+        if (!m) return 'That marker is not there.'
+        if (a.end !== undefined && a.clearEnd) return 'Give either end or clearEnd, not both.'
+        const t = (a.t as number | undefined) ?? m.t
+        return rangeBad(t, a.end ?? (a.clearEnd || a.t === undefined ? undefined : m.end)) ?? colorBad(a.color)
+      },
+      apply: (d, a) => {
+        const m = find(d, a.id)!
+        const before = m.t
+        if (a.t !== undefined) m.t = round3(a.t as number)
+        if (a.end !== undefined) m.end = round3(a.end as number)
+        if (a.clearEnd) delete m.end
+        // A move keeps the length of a range, unless the end was given.
+        if (a.t !== undefined && a.end === undefined && m.end !== undefined && !a.clearEnd) m.end = round3(m.end + (m.t - before))
+        if (a.name !== undefined) m.name = cleanMarkerText(a.name, MARKER_NAME_MAX)
+        if (a.color !== undefined) m.color = (a.color as string).toLowerCase()
+        if (a.note !== undefined) {
+          const note = cleanMarkerText(a.note, MARKER_NOTE_MAX)
+          if (note) m.note = note
+          else delete m.note
+        }
+        return { ...fx(0, 0, 1, 'Changes a marker'), facts: a.t !== undefined ? [`Marker: ${markerTime(before)} -> ${markerTime(m.t)}`] : undefined }
+      }
+    },
+    {
+      name: 'marker.remove',
+      destructive: false,
+      description: 'Remove a timeline marker.',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => (find(p, a.id) ? null : 'That marker is not there.'),
+      apply: (d, a) => {
+        const a2 = arr(d)
+        a2.markers = a2.markers!.filter((m) => m.id !== a.id)
+        if (!a2.markers.length) delete a2.markers
+        return fx(0, 1, 0, 'Removes a marker')
       }
     }
   ]

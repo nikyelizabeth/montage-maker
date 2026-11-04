@@ -49,6 +49,9 @@ import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
 import { KeyframeLane } from './KeyframeLane'
 import { addKeyForLastEdited } from '../store/keyframeEdits'
+import { addMarkerAt, gotoMarker, moveMarker, removeMarker, setMarker } from '../store/markerEdits'
+import { markerSnapPoints, markerTime, MARKER_COLORS, snapTime as snapToPoints, type Marker } from '../../../shared/montage/markers'
+import { MarkersPanel } from './MarkersPanel'
 import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
 import { draggedNow, droppedItems, endDrag } from '../store/dragPayload'
 import { useLibrary } from '../store/library'
@@ -304,6 +307,8 @@ type Drag =
   | { kind: 'stretch'; start: StretchStart; scene: string; x: number; moved: boolean; snapAt: number | null; click: () => void; zoom: number | null }
   /** An overlay bar in the Overlays band: the layer and its row at drag start, and the edge (null: the whole bar). */
   | { kind: 'layer'; id: string; layer: Layer; row: LayerRow; edge: 'start' | 'end' | null; x: number; moved: boolean; snapAt: number | null }
+  /** A timeline marker dragged along the ruler (K10): its id, the start time at press, and where it would land. */
+  | { kind: 'marker'; id: string; from: number; to: number; x: number; moved: boolean }
 
 /** A press in the text band: the text as it was, and what is dragged (the whole text or one item, an edge or the body). */
 interface TextPress {
@@ -385,6 +390,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const matchPlace = usePopoverPlace<HTMLButtonElement, HTMLSpanElement>(matchOpen)
   const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [markersOpen, setMarkersOpen] = useState(false)
   const panelMenu = usePanelMenu(editable)
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -938,6 +944,43 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.stroke()
       c.fillText(tickLabel(t, step), x + 3, RULER_H / 2 - 1)
     }
+    // Markers (K10): a flag on the ruler (a bar for a range) and a thin line down the picture rows; the dragged one follows the pointer.
+    c.save()
+    c.beginPath()
+    c.rect(LABEL_W, 0, g.w - LABEL_W, headerH)
+    c.clip()
+    for (const m of a.markers ?? []) {
+      const dragged = d?.kind === 'marker' && d.id === m.id && d.moved
+      const mt = dragged ? d.to : m.t
+      const me = m.end !== undefined ? m.end + (mt - m.t) : undefined
+      if ((me ?? mt) < t0 || mt > t1) continue
+      const x = X(mt)
+      c.fillStyle = m.color
+      if (me !== undefined) {
+        c.globalAlpha = 0.45
+        c.fillRect(x, RULER_H - 4, Math.max(2, (me - mt) * pps), 4)
+        c.globalAlpha = 1
+      }
+      c.beginPath()
+      c.moveTo(x - 4, RULER_H - 9)
+      c.lineTo(x + 4, RULER_H - 9)
+      c.lineTo(x, RULER_H)
+      c.closePath()
+      c.fill()
+      c.globalAlpha = dragged ? 0.9 : 0.35
+      c.fillRect(Math.round(x) - 0.5, RULER_H, 1, g.h - RULER_H)
+      c.globalAlpha = 1
+      if (m.name && pps * 1 > 40) {
+        c.font = '9px system-ui, sans-serif'
+        const w = Math.min(90, c.measureText(m.name).width + 4)
+        c.fillStyle = col.panel
+        c.fillRect(x + 5, 1, w, 9)
+        c.fillStyle = m.color
+        c.fillText(fitText(c, m.name, 86), x + 7, 6)
+        c.font = '10px system-ui, sans-serif'
+      }
+    }
+    c.restore()
     // Scene row
     if (showScenes) {
       const y = RULER_H
@@ -1765,6 +1808,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
     }
     consider(playhead.current)
+    for (const v of markerSnapPoints(a.markers)) consider(v)
     for (const s of a.scenes) {
       consider(s.start)
       consider(s.start + s.duration)
@@ -2381,6 +2425,46 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     setMenu({ ...at, items })
   }
 
+  /** The marker whose flag is under x on the ruler (the nearest within a few pixels). */
+  const markerAt = (x: number): Marker | null => {
+    let best: Marker | null = null
+    let dist = 7
+    for (const m of a.markers ?? []) {
+      const d = Math.abs(xOf(m.t) - x)
+      if (d <= dist) {
+        dist = d
+        best = m
+      }
+    }
+    return best
+  }
+  /** Where a dragged marker lands: snapped to other markers, scene starts and the playhead within a few pixels. */
+  const markerLanding = (id: string, t: number): number => {
+    const points = [...markerSnapPoints(a.markers, id), playhead.current, ...a.scenes.map((s) => s.start), a.duration]
+    return Math.max(0, Math.round(snapToPoints(t, points, 6 / pps) * 1000) / 1000)
+  }
+  const markerMenu = (m: Marker | null, t: number, at: { x: number; y: number }, ask: (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void) => void): void => {
+    const say = (bad: string | null): void => {
+      if (bad) setPanelNote(bad)
+    }
+    const items: MenuItem[] = []
+    if (!m) {
+      if (editable) items.push({ label: `Add marker here (${markerTime(t)})`, onSelect: () => say(addMarkerAt(t)) })
+      items.push({ label: 'Markers…', onSelect: () => setMarkersOpen(true) })
+      setMenu({ ...at, items })
+      return
+    }
+    items.push({ label: 'Jump here', onSelect: () => seek(m.t) })
+    if (editable) {
+      items.push({ label: 'Rename…', onSelect: () => ask('Marker name', m.name, 'Marker', 'Shown on the ruler and as the chapter title.', (v) => say(setMarker(m.id, { name: v }, 'Rename marker'))) })
+      items.push({ label: 'Note…', onSelect: () => ask('Marker note', m.note ?? '', 'Note', 'Kept in the project and in the exported list.', (v) => say(setMarker(m.id, { note: v }, 'Marker note'))) })
+      for (const c of MARKER_COLORS) if (c !== m.color) items.push({ label: `Colour ${c}`, onSelect: () => say(setMarker(m.id, { color: c }, 'Marker colour')) })
+      items.push({ label: 'Range to the playhead', onSelect: () => say(setMarker(m.id, { end: playhead.current }, 'Marker range')) })
+      if (m.end !== undefined) items.push({ label: 'Make it a point', onSelect: () => say(setMarker(m.id, { clearEnd: true }, 'Marker range')) })
+      items.push({ label: 'Delete marker', onSelect: () => say(removeMarker(m.id)) })
+    }
+    setMenu({ ...at, items })
+  }
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
     const el = scroller.current!
@@ -2419,6 +2503,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         return
       }
       selectMusic(null)
+    }
+    if (y < RULER_H && x > LABEL_W) {
+      const mk = markerAt(x)
+      if (mk) {
+        el.setPointerCapture(e.pointerId)
+        drag.current = { kind: 'marker', id: mk.id, from: mk.t, to: mk.t, x, moved: false }
+        return
+      }
     }
     if (y < RULER_H || (inMusic(y) && x > LABEL_W)) {
       drag.current = { kind: 'scrub' }
@@ -2603,8 +2695,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const r = rowAt(y)
     const join = x > LABEL_W ? joinNear(x, y, r) : null
     if (y < RULER_H) {
-      cursor = 'col-resize'
-      tip = 'Click or drag to move the playhead'
+      const mk = x > LABEL_W ? markerAt(x) : null
+      cursor = mk ? 'grab' : 'col-resize'
+      tip = mk ? `Marker${mk.name ? ` “${mk.name}”` : ''} at ${markerTime(mk.t)}${mk.note ? ` · ${mk.note}` : ''}. Click to jump${editable ? ', drag to move, right-click to edit' : ''}.` : 'Click or drag to move the playhead'
     } else if (inTexts(y)) {
       ;({ cursor, tip } = textHover(x, y))
     } else if (inOverlays(y)) {
@@ -2692,7 +2785,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const el = scroller.current!
     if (d.kind !== 'scrub' && (x < LABEL_W + 20 || x > el.clientWidth - 20)) el.scrollLeft += x < LABEL_W + 20 ? -12 : 12
     if (d.kind === 'scrub') seek(timeAt(x))
-    else if (d.kind === 'press') {
+    else if (d.kind === 'marker') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      d.to = markerLanding(d.id, timeAt(x))
+      requestDraw()
+    } else if (d.kind === 'press') {
       if (Math.hypot(x - d.x, y - d.y) < DRAG_PX) return
       const keys = getSelection().keys
       const refs = keys.has(d.block.key) ? allRefs(a).filter((r) => keys.has(refKey(r))) : [d.block.ref!]
@@ -2783,7 +2881,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (!d) return
     const { x, y } = local(e)
-    if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
+    if (d.kind === 'marker') {
+      if (d.moved && editable) {
+        const bad = moveMarker(d.id, d.to)
+        if (bad) setPanelNote(bad)
+      } else seek(d.from)
+      requestDraw()
+    } else if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
     else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
     else if (d.kind === 'bgshift' && !d.moved) openBackground(d.target)
     else if (d.kind === 'stretch') {
@@ -2858,6 +2962,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const at = { x: e.clientX, y: e.clientY }
     const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
       setPrompt({ ...at, heading, value, placeholder, hint, onApply })
+    if (y < RULER_H && x > LABEL_W) return markerMenu(markerAt(x), timeAt(x), at, ask)
     if (inTexts(y)) return textMenu(x, y, at, ask)
     if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
@@ -3030,6 +3135,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
+    } else if (k === 'm' && !ctrl) {
+      const bad = addMarkerAt(playhead.current)
+      if (bad) setPanelNote(bad)
     } else if (k === 'k' && !ctrl && (getSelection().keys.size === 1 || getMusicSelection())) {
       const bad = addKeyForLastEdited(playhead.current)
       if (bad) setPanelNote(bad)
@@ -3050,6 +3158,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.selectAll': () => void editKey('a', true),
     'timeline.addKeyframe': () => void editKey('k', false),
+    'timeline.addMarker': () => void editKey('m', false),
+    'timeline.nextMarker': () => void gotoMarker(1, playhead.current),
+    'timeline.prevMarker': () => void gotoMarker(-1, playhead.current),
+    'timeline.markers': () => setMarkersOpen(true),
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
     'timeline.zoomFit': () => setZoom(null)
@@ -3064,7 +3176,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
-    else if (!editable) return
+    else if (e.altKey && e.shiftKey && (k === 'arrowright' || k === 'arrowleft')) {
+      gotoMarker(k === 'arrowright' ? 1 : -1, playhead.current)
+      e.preventDefault()
+    } else if (!editable) return
     else if (editKey(k, ctrl)) {
       /* handled */
     } else if (k === 'escape') clearSelection()
@@ -3454,6 +3569,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {panelMenu.view}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
+      {markersOpen && <MarkersPanel markers={a.markers ?? []} editable={editable} onClose={() => setMarkersOpen(false)} onNote={setPanelNote} />}
       {removeAsk !== null && (
         <ConfirmDialog
           title={`Remove panel ${removeAsk + 1}?`}
