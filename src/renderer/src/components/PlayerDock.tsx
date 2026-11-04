@@ -9,7 +9,7 @@ import { MediaPlayer } from './MediaPlayer'
  * forgets its queue, when the app locks or a protected folder locks. It is also where the editor answers the player's editing
  * actions (MP-2), whether they come from this docked player or from the detached window.
  */
-export function PlayerDock({ unlocked, host }: { unlocked: boolean; host: PlayerHost }): React.JSX.Element | null {
+export function PlayerDock({ unlocked, host, exportBusy }: { unlocked: boolean; host: PlayerHost; exportBusy?: boolean }): React.JSX.Element | null {
   const q = usePlayerQueue()
   useEffect(() => {
     if (!unlocked) closePlayer()
@@ -39,6 +39,7 @@ export function PlayerDock({ unlocked, host }: { unlocked: boolean; host: Player
         onQueue={setPlayerQueue}
         onClose={closePlayer}
         onAction={runPlayerAction}
+        exportBusy={exportBusy}
         onDetach={() =>
           void window.api.player.detach(q).then((ok) => {
             if (ok) closePlayer()

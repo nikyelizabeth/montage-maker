@@ -2116,7 +2116,7 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock unlocked={unlocked} host={playerHost} />
+      <PlayerDock unlocked={unlocked} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
       {scopeMenu && unlocked && (
         <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
       )}

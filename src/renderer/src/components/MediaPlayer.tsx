@@ -48,9 +48,22 @@ import {
   type SubtitleSize
 } from '../../../shared/player'
 import { actionRefusal, markRange, rangeText, type PlayerActionId, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
+import {
+  compareCandidates,
+  compareRefusal,
+  getSessionWipe,
+  nudgeWipe,
+  setSessionWipe,
+  sizeNote,
+  wipeFromPointer,
+  wipeGeometry,
+  type CompareAudio,
+  type CompareLayout
+} from '../../../shared/playerCompare'
 import { registerCommands } from '../store/commands'
 import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
+import { PlayerCompareSide } from './PlayerCompareSide'
 
 interface Props {
   items: PlayerItem[]
@@ -64,6 +77,8 @@ interface Props {
   detached?: boolean
   /** Editing actions (MP-2): asks the editor to run one (it answers with a sentence). The player itself edits nothing. */
   onAction?: (req: PlayerActionRequest) => Promise<PlayerActionResult>
+  /** An export is running (docked player only): a compared video uses its existing preview copy to keep the load low. */
+  exportBusy?: boolean
 }
 
 type Info = PlayerProbe
@@ -118,7 +133,7 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
  * decrypts protected Library items only in an unlocked session) and never touches the montage Preview or project playhead.
  */
-export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach, detached, onAction }: Props): React.JSX.Element {
+export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach, detached, onAction, exportBusy }: Props): React.JSX.Element {
   const item = items[index]
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
@@ -175,6 +190,14 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const [subCues, setSubCues] = useState<SubtitleCue[] | null>(null)
   const [subSize, setSubSize] = useState<SubtitleSize>('M')
   const [busy, setBusy] = useState<string | null>(null)
+  // Compare (MP-3): a second item shown with this one. Player-only and never saved; the wipe position lasts for the session.
+  const [cmp, setCmp] = useState<{ b: PlayerItem; layout: CompareLayout; audio: CompareAudio } | null>(null)
+  const [wipe, setWipe] = useState(getSessionWipe)
+  const [pickOpen, setPickOpen] = useState(false)
+  const [bSize, setBSize] = useState<{ w: number; h: number } | null>(null)
+  const cmpRef = useRef(cmp)
+  cmpRef.current = cmp
+  const getA = useCallback(() => media.current, [])
   const audioEl = useRef<HTMLAudioElement | null>(null)
   const pathNow = useRef('')
   const trackSeq = useRef(0)
@@ -367,17 +390,18 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     const el = media.current
     if (!el) return
     el.volume = volume
-    el.muted = muted || !!audioUrl // the extracted track carries the sound instead
+    const hearB = cmp?.audio === 'b' // comparing with the sound switched to B
+    el.muted = muted || !!audioUrl || hearB // the extracted track carries the sound instead
     if (audioEl.current) {
       audioEl.current.volume = volume
-      audioEl.current.muted = muted
+      audioEl.current.muted = muted || hearB
     }
     try {
       localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted }))
     } catch {
       /* a full or blocked store only means the volume is not remembered */
     }
-  }, [volume, muted, src, audioUrl])
+  }, [volume, muted, src, audioUrl, cmp?.audio])
 
   useEffect(() => {
     if (media.current) media.current.playbackRate = rate
@@ -660,6 +684,26 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         if (!timed) return setNote({ ok: false, text: 'Volume normalization is for videos and sounds.' })
         setNormalize((n) => !n)
       },
+      // Compare (MP-3): leaves when on; otherwise asks which queued item to compare with. Nothing is saved or written.
+      compare: () => {
+        if (cmp) {
+          setCmp(null)
+          setBSize(null)
+          return setPickOpen(false)
+        }
+        const why = compareRefusal(item)
+        if (why) return setNote({ ok: false, text: why })
+        if (!compareCandidates(items, index).length) return setNote({ ok: false, text: 'Add a second video, GIF or picture to the queue first (Add to queue in the Library or Project Media), then compare.' })
+        setPickOpen((o) => !o)
+      },
+      compareLayout: () => {
+        if (!cmp) return setNote({ ok: false, text: 'Start a comparison first (Compare, Shift+C).' })
+        setCmp({ ...cmp, layout: cmp.layout === 'wipe' ? 'side' : 'wipe' })
+      },
+      compareAudio: () => {
+        if (!cmp) return setNote({ ok: false, text: 'Start a comparison first (Compare, Shift+C).' })
+        setCmp({ ...cmp, audio: cmp.audio === 'a' ? 'b' : 'a' })
+      },
       repeatAll: () => setRepeatAll((r) => !r),
       shuffle: () => setShuffle((s) => !s),
       queue: () => setShowQueue((s) => !s),
@@ -689,7 +733,16 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       },
       info: () => setShowInfo((s) => !s),
       detach: () => onDetach?.(),
-      close: () => (document.fullscreenElement ? void document.exitFullscreen() : menuOpen ? setMenuOpen(false) : onClose()),
+      close: () => {
+        if (document.fullscreenElement) return void document.exitFullscreen()
+        if (menuOpen) return setMenuOpen(false)
+        if (pickOpen) return setPickOpen(false)
+        if (cmp) {
+          setCmp(null) // Esc first leaves the comparison, back to the single view of A
+          return setBSize(null)
+        }
+        onClose()
+      },
       // Editing actions (MP-2). Marks only set the range shown here; the editor does the editing.
       // (The position is read now, not inside the state updater, which React runs later.)
       markIn: () => {
@@ -715,7 +768,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel, cmp, item, items, index, pickOpen])
 
   const live = useRef(actions)
   live.current = actions
@@ -729,6 +782,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       return
     }
     setPlaying(false)
+    if (cmpRef.current) return // comparing: the pair stays put (both hold their last frame) instead of moving the queue on
     actions.advance()
   }
 
@@ -740,10 +794,18 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   // Pictures and GIFs move on by themselves after the chosen time (a queue of one only when repeating all).
   useEffect(() => {
-    if (!slide || timed || error || !item || (items.length < 2 && !repeatAll)) return
+    if (!slide || timed || error || !item || cmp || (items.length < 2 && !repeatAll)) return
     const t = window.setTimeout(() => live.current.advance(), slide * 1000)
     return () => window.clearTimeout(t)
-  }, [slide, timed, error, item?.path, cycle, items.length, repeatAll]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slide, timed, error, item?.path, cycle, items.length, repeatAll, !!cmp]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // B left the queue (removed, or dropped when its protected folder locked): leave compare, which releases B's decoder.
+  useEffect(() => {
+    if (cmp && (!items.some((x) => x.path === cmp.b.path) || item?.path === cmp.b.path || kind === 'audio')) {
+      setCmp(null)
+      setBSize(null)
+    }
+  }, [items, cmp, item?.path, kind])
 
   // Queue editing. The playing item stays the playing item through a move; removing it moves on to the next.
   const q = { items, index }
@@ -764,6 +826,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range'))
       if (typing) return
+      // The wipe divider owns Left/Right while it has the focus (they nudge it instead of seeking).
+      if (t?.dataset?.wipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
       const hit = KEYS.find((k) => matchesEvent(k.acc, e, 'win32'))
       if (!hit) return
       if (hit.id === 'player.detach' && detached) return
@@ -790,7 +854,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const drag = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null)
   const box = (): { w: number; h: number } => {
     const r = stage.current?.getBoundingClientRect()
-    return { w: r?.width ?? 0, h: r?.height ?? 0 }
+    const side = cmpRef.current?.layout === 'side' // each picture has half the stage
+    return { w: (r?.width ?? 0) / (side ? 2 : 1), h: r?.height ?? 0 }
   }
 
   if (!item) return <div className="player-empty">Nothing to play.</div>
@@ -823,6 +888,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     }
   }
 
+  const compareNote = cmp ? sizeNote(natural, bSize) : null
   const sources = stopped ? undefined : src
   return (
     <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''}`} role="region" aria-label="Media player">
@@ -862,7 +928,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
       </div>
-      <div ref={stage} className="player-stage" onDoubleClick={actions.fullscreen}>
+      <div ref={stage} className={`player-stage${cmp ? ` cmp cmp-${cmp.layout}` : ''}`} onDoubleClick={actions.fullscreen}>
+        <div className={cmp ? 'cmp-pane cmp-a' : 'cmp-none'} data-testid={cmp ? 'compare-a' : undefined}>
         {error ? (
           <div className="player-error" role="alert">
             <strong>Can’t play this item</strong>
@@ -918,6 +985,68 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             onError={failed}
           />
         )}
+        </div>
+        {cmp && (
+          <>
+            <div className="cmp-pane cmp-b" style={cmp.layout === 'wipe' ? { clipPath: wipeGeometry(wipe).clip } : undefined}>
+              <PlayerCompareSide
+                key={cmp.b.path}
+                item={cmp.b}
+                getA={getA}
+                fps={fps}
+                volume={volume}
+                silent={muted || cmp.audio !== 'b'}
+                lowLoad={!!exportBusy}
+                mediaProps={common}
+                onSize={setBSize}
+              />
+            </div>
+            <span className="cmp-label cmp-label-a" data-testid="compare-label-a" title={item.title}>A · {item.title}</span>
+            <span className="cmp-label cmp-label-b" data-testid="compare-label-b" title={cmp.b.title}>B · {cmp.b.title}</span>
+            {cmp.layout === 'wipe' && (
+              <div
+                className="cmp-divider"
+                data-wipe="1"
+                data-testid="compare-divider"
+                role="slider"
+                tabIndex={0}
+                aria-label="Wipe divider between A and B"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(wipe * 100)}
+                title="Drag to wipe between A (left) and B (right). Left / Right nudge it; hold Shift for fine steps."
+                style={{ left: `${wipeGeometry(wipe).percent}%` }}
+                onPointerDown={(e) => {
+                  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+                  e.currentTarget.dataset.drag = '1'
+                  e.stopPropagation()
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.dataset.drag !== '1') return
+                  const r = stage.current?.getBoundingClientRect()
+                  if (!r) return
+                  const p = wipeFromPointer(e.clientX, r.left, r.width)
+                  setWipe(p)
+                  setSessionWipe(p)
+                }}
+                onPointerUp={(e) => {
+                  delete e.currentTarget.dataset.drag
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const p = nudgeWipe(wipe, e.key === 'ArrowLeft' ? -1 : 1, e.shiftKey)
+                  setWipe(p)
+                  setSessionWipe(p)
+                }}
+              >
+                <span aria-hidden>⇹</span>
+              </div>
+            )}
+          </>
+        )}
         {audioUrl && kind === 'video' && <audio key={audioUrl} ref={bindAudio} src={audioUrl} preload="auto" hidden />}
         {busy && <div className="player-busy muted" role="status">{busy}</div>}
         {stopped && !error && (
@@ -944,6 +1073,42 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           </dl>
         )}
       </div>
+      {(cmp || pickOpen) && (
+        <div className="player-compare" role="group" aria-label="Compare">
+          {pickOpen && (
+            <div className="player-compare-pick" role="menu" aria-label="Compare with">
+              <span className="muted">Compare “{item.title}” with:</span>
+              {compareCandidates(items, index).map(({ item: c }) => (
+                <button
+                  key={c.path}
+                  role="menuitem"
+                  data-testid="compare-pick"
+                  title={`Show ${c.title} next to ${item.title}`}
+                  onClick={() => {
+                    setCmp({ b: c, layout: cmp?.layout ?? 'wipe', audio: 'a' })
+                    setBSize(null)
+                    setWipe(getSessionWipe())
+                    setPickOpen(false)
+                  }}
+                >
+                  {c.kind === 'video' ? '🎬' : '🖼'} {c.title}
+                </button>
+              ))}
+              <button className="link small" onClick={() => setPickOpen(false)}>Cancel</button>
+            </div>
+          )}
+          {cmp && !pickOpen && (
+            <>
+              <strong>Compare</strong>
+              <button aria-pressed={cmp.layout === 'side'} className={cmp.layout === 'side' ? 'active' : ''} title="Show A and B next to each other (Shift+L switches)" onClick={() => setCmp({ ...cmp, layout: 'side' })}>Side by side</button>
+              <button aria-pressed={cmp.layout === 'wipe'} className={cmp.layout === 'wipe' ? 'active' : ''} title="Show A and B in one picture with a draggable divider (Shift+L switches)" onClick={() => setCmp({ ...cmp, layout: 'wipe' })}>Wipe</button>
+              <button aria-pressed={cmp.audio === 'b'} title="Which sound you hear: A or B (Shift+B)" onClick={actions.compareAudio}>Sound: {cmp.audio.toUpperCase()}</button>
+              <button title="Choose another item for B" onClick={() => setPickOpen(true)}>Change B…</button>
+              <button title="Leave the comparison and go back to A alone (Esc)" onClick={actions.compare}>Exit compare</button>
+            </>
+          )}
+        </div>
+      )}
       <div className="player-bar">
         <div className="player-seek">
           {timed ? (
@@ -1069,6 +1234,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               <button title="Zoom out (-)" aria-label="Zoom out" disabled={zoom <= 1} onClick={actions.zoomOut}>−</button>
               <span className="player-zoom muted">{Math.round(zoom * 100)}%</span>
               <button title="Zoom in (+). Drag the picture to pan." aria-label="Zoom in" disabled={zoom >= 8} onClick={actions.zoomIn}>+</button>
+              <button title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." aria-label="Compare" aria-pressed={!!cmp} className={cmp ? 'active' : ''} onClick={actions.compare}>Compare</button>
               <button title="Fullscreen (F or double-click the picture)" aria-label="Fullscreen" onClick={actions.fullscreen}>⛶</button>
             </>
           )}
@@ -1142,8 +1308,9 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           </ol>
         </div>
       )}
-      {(marks.a !== null || marks.b !== null || note) && (
+      {(marks.a !== null || marks.b !== null || note || compareNote) && (
         <div className="player-notes">
+          {compareNote && <span className="player-note" data-testid="compare-size-note">{compareNote}</span>}
           {(marks.a !== null || marks.b !== null) && (
             <span className="player-range" data-testid="player-range" title="The marked range. Open in Split / Trim uses it.">
               {marked

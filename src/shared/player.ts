@@ -609,6 +609,8 @@ export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.repeatAll', 'player.shuffle', 'player.queue',
   // Tracks (MP-3).
   'player.audioTrack', 'player.subtitles', 'player.normalize',
+  // Comparison (MP-3).
+  'player.compare', 'player.compareLayout', 'player.compareAudio',
   // Editing actions (MP-2), run by the editor through its usual operations.
   'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
   'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'
