@@ -50,6 +50,8 @@ import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
 import { KeyframeLane } from './KeyframeLane'
 import { addKeyForLastEdited } from '../store/keyframeEdits'
+import { PasteAttributesDialog } from './PasteAttributesDialog'
+import { copyAttributes, getCopied, openPasteDialog, usePasteDialog } from '../store/pasteAttributes'
 import { addMarkerAt, gotoMarker, moveMarker, removeMarker, setMarker } from '../store/markerEdits'
 import { markerSnapPoints, markerTime, MARKER_COLORS, snapTime as snapToPoints, type Marker } from '../../../shared/montage/markers'
 import { MarkersPanel } from './MarkersPanel'
@@ -392,6 +394,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [markersOpen, setMarkersOpen] = useState(false)
+  const pasteOpen = usePasteDialog()
   const [blade, setBlade] = useState(false)
   const panelMenu = usePanelMenu(editable)
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
@@ -3132,6 +3135,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               else setSelectedLength(s)
             })
         },
+        { separator: true, label: '' },
+        { label: 'Copy Attributes', title: 'Remember this clip’s settings to paste onto other clips (Ctrl+Alt+C)', shortcut: 'Ctrl+Alt+C', disabled: refs.length !== 1, onSelect: () => copyAttrs() },
+        { label: 'Paste Attributes…', title: 'Choose which copied attributes to apply to the selected clips (Ctrl+Alt+V)', shortcut: 'Ctrl+Alt+V', disabled: !getCopied(), onSelect: () => pasteAttrs() },
+        { separator: true, label: '' },
         { label: 'Ripple delete', title: 'Remove the clip(s) and close the gap: the scene gets shorter and everything after it moves back (Shift+Delete)', shortcut: 'Shift+Delete', onSelect: () => rippleDeleteSelected() }
       )
     const clipRef = b.ref
@@ -3179,6 +3186,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else return false
     return true
   }
+  /** Paste Attributes (ED-PA): copy the selected clip's settings / open the paste dialog for the selected clips. */
+  const copyAttrs = (): void => {
+    if (!editable) return
+    const bad = copyAttributes()
+    setPanelNote(bad ?? 'Attributes copied. Select other clips and choose Edit > Paste Attributes.')
+  }
+  const pasteAttrs = (): void => {
+    if (!editable) return
+    const bad = openPasteDialog()
+    if (bad) setPanelNote(bad)
+  }
   // Menu bindings (H6): registered while the timeline is on screen, delegating to the latest closures; the menu row is left out otherwise.
   const menuActs = useRef<Record<string, () => void>>({})
   menuActs.current = {
@@ -3193,6 +3211,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.delete': () => void editKey('delete', false),
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.selectAll': () => void editKey('a', true),
+    'timeline.copyAttributes': () => copyAttrs(),
+    'timeline.pasteAttributes': () => pasteAttrs(),
     'timeline.addKeyframe': () => void editKey('k', false),
     'timeline.addMarker': () => void editKey('m', false),
     'timeline.nextMarker': () => void gotoMarker(1, playhead.current),
@@ -3220,6 +3240,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
       // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
       nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+    } else if (ctrl && e.altKey && (k === 'c' || k === 'v')) {
+      if (k === 'c') copyAttrs()
+      else pasteAttrs()
+      e.preventDefault()
     } else if (editKey(k, ctrl, e.shiftKey)) {
       /* handled */
     } else if (k === 'escape' && blade) setBlade(false)
@@ -3625,6 +3649,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {panelMenu.view}
       {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
+      {pasteOpen && <PasteAttributesDialog onNote={setPanelNote} />}
       {markersOpen && <MarkersPanel markers={a.markers ?? []} editable={editable} onClose={() => setMarkersOpen(false)} onNote={setPanelNote} />}
       {removeAsk !== null && (
         <ConfirmDialog

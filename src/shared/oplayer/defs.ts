@@ -8,6 +8,7 @@ import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer,
 import type { EffectScopes } from '../montage/effects'
 import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
+import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
@@ -732,7 +733,8 @@ const defs: OpDef[] = [
   ...backgroundDefs(),
   ...keyframeDefs(),
   ...kenBurnsDefs(),
-  ...markerDefs()
+  ...markerDefs(),
+  ...pasteDefs()
 ]
 
 /** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
@@ -899,6 +901,36 @@ function backgroundDefs(): OpDef[] {
         const done = splitLayers(list.length ? list : [colorLayer(base)], (a.index as number | undefined) ?? 0, areas, base)
         save(d, a.scope, done.list)
         return { ...fx(Math.max(0, done.list.length - list.length), 0, 1, 'Splits the background into areas'), facts: [`Background areas: ${areas.length}`] }
+      }
+    }
+  ]
+}
+
+/** Paste Attributes (ED-PA): see `pasteAttributes.ts`. One op for any number of targets, so one undo step. */
+function pasteDefs(): OpDef[] {
+  const env = (p: Project | Draft<Project>) => ({ arrangement: arr(p), media: p.media, fps: p.render.fps })
+  return [
+    {
+      name: 'attributes.paste',
+      destructive: false,
+      description:
+        'Paste Attributes: copy chosen attributes of one item onto many items of the same kind, in one step. `kind` is clip, panel or text. `source` names the item (clip: "scene/panel/clip", panel: "scene/panel", text: its id); `targets` the items to change (same form). `groups` lists what to copy: transform (position, scale, rotation, crop), opacity, effects, audio (videos), speed (videos), textStyle (texts), keyframes (all animation). Only groups the source has are used; targets that cannot take any chosen group are skipped and left unchanged. Keyframe times follow each target\'s own start.',
+      target: 'project',
+      params: { kind: { t: 'str', oneOf: ATTR_KINDS }, source: ID, targets: { t: 'strs', max: 200 }, groups: { t: 'strs', max: 20 } },
+      risk: (a) => bigger((a.targets as string[] | undefined)?.length ?? 0),
+      check: (p, a) => {
+        const plan = planPaste(env(p), a.kind as AttrKind, a.source as string, a.targets as string[], a.groups as string[])
+        if ('error' in plan) return plan.error
+        if (plan.targets.length) return null
+        return plan.skipped[0] ? `Nothing can be pasted: ${plan.skipped[0].why}` : 'Choose at least one target.'
+      },
+      apply: (d, a) => {
+        const kind = a.kind as AttrKind
+        const e = env(d)
+        const plan = planPaste(e, kind, a.source as string, a.targets as string[], a.groups as string[])
+        if ('error' in plan) throw new Error(plan.error)
+        const n = pasteAttributes(e, kind, a.source as string, plan)
+        return { ...fx(0, 0, n, `Pastes attributes onto ${n} item(s)`), ...(plan.skipped.length ? { facts: [`Skipped: ${plan.skipped.length}`] } : {}) }
       }
     }
   ]

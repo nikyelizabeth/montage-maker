@@ -51,6 +51,9 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('timeline.delete'),
       c('timeline.selectAll'),
       SEP,
+      c('timeline.copyAttributes'),
+      c('timeline.pasteAttributes'),
+      SEP,
       c('prefs.open')
     ]
   },
