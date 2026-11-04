@@ -441,7 +441,6 @@ export function Header(p: Props): React.JSX.Element {
         )}
         {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
-      {layout.toolsRow === 3 && layout.tools.length > 0 && <div className="header-row3">{toolRow(3)}</div>}
     </header>
   )
 }

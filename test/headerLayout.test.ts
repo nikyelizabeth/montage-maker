@@ -34,12 +34,14 @@ test('wide windows keep everything on two rows', () => {
   }
 })
 
-test('tools that do not fit beside the tabs move to a third row instead of hiding', () => {
+test('tools that do not fit beside the tabs go into More from the right; never a third row (header <= 56 px)', () => {
   const l = headerLayout(base({ width: 1280, tools: tools(8, 90) }))
-  assert.equal(l.rows, 3)
-  assert.equal(l.toolsRow, 3)
-  assert.equal(l.tools.length, 8)
-  assert.deepEqual(l.toolsOverflow, [])
+  assert.equal(l.rows, 2)
+  assert.equal(l.toolsRow, 2)
+  assert.ok(l.toolsOverflow.length > 0)
+  assert.equal(l.tools.length + l.toolsOverflow.length, 8)
+  // order kept: what stays is a prefix, what leaves is the tail
+  assert.deepEqual([...l.tools, ...l.toolsOverflow], tools(8).map((t) => t.id))
 })
 
 test('narrow windows: right items give way in order, essentials stay', () => {
@@ -59,7 +61,7 @@ test('row 2 never overflows at 640/800/1100/1280/1920 CSS px, in every workspace
     for (const width of [550, 640, 800, 1100, 1280, 1920]) {
       const l = headerLayout(base({ width, workspace, tools: tools(6) }))
       const right = l.right.reduce((a, k) => a + W.right[k] + W.gap, 0) + (l.rightOverflow.length || l.toolsOverflow.length ? W.more + W.gap : 0)
-      const row2 = W.tabsWidth[l.tabs] + W.gap + right + (l.toolsRow === 2 ? l.tools.length * (70 + W.gap) + W.divider : 0)
+      const row2 = W.tabsWidth[l.tabs] + W.gap + right + (l.tools.length ? l.tools.length * (70 + W.gap) + W.divider : 0)
       assert.ok(row2 <= width - W.padding, `${workspace} @${width}: ${row2} > ${width - W.padding}`)
     }
   const at640 = headerLayout(base({ width: 640 }))
@@ -77,13 +79,11 @@ test('row 1: the name goes first, then the menus become one compact button; Lock
   assert.equal(small.menu, 'compact')
 })
 
-test('tools overflow into More only when row 3 cannot hold them', () => {
+test('many tools at 800: some stay, the rest are all in More, nothing is lost', () => {
   const l = headerLayout(base({ width: 800, tools: tools(14, 90) }))
-  assert.equal(l.rows, 3)
-  assert.ok(l.toolsOverflow.length > 0)
+  assert.equal(l.rows, 2)
   assert.equal(l.tools.length + l.toolsOverflow.length, 14)
-  const used = l.tools.length * (90 + HEADER_WIDTHS.gap) + HEADER_WIDTHS.more
-  assert.ok(used <= 800 - HEADER_WIDTHS.padding)
+  assert.ok(l.toolsOverflow.length > 0)
 })
 
 test('every workspace at 800/1000/1280/1920 gives a sane result', () => {
