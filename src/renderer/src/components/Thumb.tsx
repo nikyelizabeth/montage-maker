@@ -4,6 +4,7 @@ import { hoverController, hoverSource, type HoverSource, type HoverTarget } from
 import { isProtectedPath } from '../../../shared/library'
 import type { MediaKind } from '../../../shared/types'
 import { mediaUrl } from '../util'
+import { thumbQueue } from '../thumbQueue'
 
 /** Recently resolved thumbnail URLs (just strings; the images themselves are released on unmount). */
 const cache = new Map<string, string | null>()
@@ -67,20 +68,21 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file
       return
     }
     setSrc(undefined)
-    let alive = true
-    // Skip cards that only flash past while scrolling quickly.
+    let cancel: (() => void) | null = null
+    // Skip cards that only flash past while scrolling quickly; the rest wait in a bounded, cancellable queue.
     const t = window.setTimeout(() => {
-      window.api
-        .thumbnail(file)
-        .then((p) => {
+      cancel = thumbQueue.enqueue(
+        () => window.api.thumbnail(file),
+        (p) => {
           const url = p ? mediaUrl(p) : null
           remember(ck, url)
-          if (alive) setSrc(url)
-        })
-        .catch(() => alive && setSrc(null))
+          setSrc(url)
+        },
+        () => setSrc(null)
+      )
     }, 120)
     return () => {
-      alive = false
+      cancel?.()
       window.clearTimeout(t)
     }
   }, [file, ck, missing, locks])
