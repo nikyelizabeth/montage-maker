@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs'
 import { readSource } from './helpers/source'
 import path from 'node:path'
 import { NEUTRAL_ASSISTANT_ASK, NEUTRAL_ASSISTANT_STATUS } from '../src/shared/ai'
+import { blankBrowserSnapshot } from '../src/shared/browser'
 import { DECOY_PASS, DECOY_REPLIES, decoyAllows } from '../src/main/decoy'
 
 const dir = path.join(import.meta.dirname, '..', 'src', 'main')
@@ -32,6 +33,17 @@ test('every channel a decoy session can reach is a registered one and the list s
     }
   }
   assert.equal(decoyAllows('some:newChannel'), false, 'a channel added later is refused until it is listed')
+})
+
+test('the Browser a decoy session falls back to is one blank tab with no data (not a loading screen)', () => {
+  const s = blankBrowserSnapshot()
+  assert.equal(s.state.locked, false)
+  assert.equal(s.state.tabs.length, 1)
+  assert.equal(s.state.tabs[0]!.url, '')
+  assert.equal(s.state.active, s.state.tabs[0]!.id)
+  assert.ok(s.data)
+  assert.equal(s.data.bookmarks.length, 0)
+  assert.equal(s.data.historyCount, 0)
 })
 
 test('what the decoy gets back is blank', () => {

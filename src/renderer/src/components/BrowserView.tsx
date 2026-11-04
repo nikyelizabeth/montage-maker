@@ -7,7 +7,7 @@ import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { barVisible, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
+import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
 
@@ -619,7 +619,8 @@ export function BrowserView(): React.JSX.Element {
 
   useEffect(() => {
     let live = true
-    void window.api.browser.get().then((s) => live && setSnap(s))
+    // A refused read (decoy session) shows an ordinary blank Browser, not a loading screen.
+    void window.api.browser.get().then((s) => live && setSnap(s), () => live && setSnap(blankBrowserSnapshot()))
     const off = window.api.browser.onState((s) => setSnap(s))
     // Choices from the page's right-click menu that need this panel: a message, or the media dialog.
     const offMenu = window.api.browser.onMenu((e) => {

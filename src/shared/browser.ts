@@ -564,7 +564,20 @@ export interface BrowserWindowInfo {
   private?: boolean
 }
 
-export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null, windowId: 1, windows: [], private: false })
+/**
+ * What the Browser shows when main refuses to answer (a decoy session): one blank tab, no bookmarks, no history.
+ * Built in the renderer so the decoy channel list stays closed.
+ */
+export function blankBrowserSnapshot(): BrowserSnapshot {
+  const { session: _s, history: _h, windows: _w, ...data } = normalizeData({})
+  const tab: TabView = { id: 1, title: '', url: '', loading: false, canBack: false, canForward: false, error: null, blocked: [], denied: [], logins: [], media: { count: 0, rev: 0, scanning: false }, savePrompt: null }
+  return {
+    state: { locked: false, canProtect: false, tabs: [tab], active: 1, windowId: 1, windows: [{ id: 1, label: 'Browser', tabs: 1 }], private: false },
+    data: { ...data, historyCount: 0 }
+  }
+}
+
+export const LOCKED_STATE =(canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null, windowId: 1, windows: [], private: false })
 
 /** What the renderer gets with every state push: the tabs, and (unless locked) the stored data without history entries. */
 export interface BrowserSnapshot {

@@ -33,7 +33,7 @@ import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { EmptyState } from './EmptyState'
 import { LIBRARY_NONE, libraryFirstModel } from '../../../shared/emptyStates'
-import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
+import { clearLastImport, refreshLibrary, useImports, useLibrary, useLibraryUnavailable } from '../store/library'
 import { playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
@@ -128,6 +128,7 @@ interface PromptState {
 
 export function LibraryView({ prefs, onPrefs, onAddToProject, panelCount, onAddToPanel, onNotice, picker, projectFiles, onUseOneFile, favorites = [] }: Props): React.JSX.Element {
   const lib = useLibrary()
+  const unavailable = useLibraryUnavailable()
   const { running, last } = useImports()
   const [promptState, setPrompt] = useState<PromptState | null>(null)
   setPromptState = setPrompt
@@ -148,6 +149,7 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, panelCount, onAddT
     if (!last.failed) clearLastImport()
   }, [last, onNotice, picker])
 
+  if (!lib && unavailable) return <div className="library-ws library-empty"><p className="muted">Nothing in the Library yet.</p></div>
   if (!lib) return <div className="library-ws loading">Loading the Library…</div>
   if (!lib.exists) return <NoLibrary lib={lib} />
   return (
