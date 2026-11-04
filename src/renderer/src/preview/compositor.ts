@@ -75,6 +75,11 @@ export interface PanelPaint {
    * border is drawn over it, inside the cell, as the export's ring stream and alpha mask do.
    */
   edges?: PanelEdges
+  /**
+   * The panel's own background (G4): laid under its picture, over the scene colour, at opacity `a`: a `color`, or a
+   * `frame` covering the cell (none yet: only the scene colour shows, as the export's base colour does for a missing file).
+   */
+  bg?: { a: number; color?: string; frame?: Frame | null }
 }
 
 /** The rounded rectangle of a cell as a path in export pixels (the current transform scales it). */
@@ -316,6 +321,29 @@ function paintShaped(g: CanvasRenderingContext2D, scale: number, background: Bac
   g.restore()
 }
 
+/**
+ * A panel's own background (G4): the scene colour (the export lays the background over it, not over a show-through
+ * picture), then the colour or the file's picture covering the cell at the background's opacity. In the cell's
+ * coordinates (the caller has set the scale transform and the clip).
+ */
+function paintPanelBg(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint, outer: number): void {
+  const { x, y, w, h } = p.rect
+  const bg = p.bg!
+  g.fillStyle = background.color
+  g.fillRect(x, y, w, h)
+  const alpha = shownAlpha(bg.a)
+  if (alpha <= 0) return
+  g.globalAlpha = outer * alpha
+  if (bg.frame) {
+    const f = fitRect(bg.frame.w, bg.frame.h, w, h, 'cover', 0.5, 0.5)
+    g.drawImage(bg.frame.source, f.sx, f.sy, f.sw, f.sh, x + f.dx, y + f.dy, f.dw, f.dh)
+  } else if (bg.color) {
+    g.fillStyle = bg.color
+    g.fillRect(x, y, w, h)
+  }
+  g.globalAlpha = outer
+}
+
 function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Backdrop, p: PanelPaint): void {
   const { x, y, w, h } = p.rect
   g.save()
@@ -328,7 +356,8 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
   // the export pads cells with the colour (or its slice with show-through), so only gaps show the picture.
   // The export also blends whole cells, so the incoming cell's bars cover the outgoing picture too (`alpha`).
   if (p.alpha !== undefined) g.globalAlpha = p.alpha
-  fillCell(g, scale, background, x, y, w, h)
+  if (p.bg) paintPanelBg(g, scale, background, p, p.alpha ?? 1)
+  else fillCell(g, scale, background, x, y, w, h)
   g.translate(x, y)
   // The export flips the whole padded cell (after letterboxing).
   if (p.flip === 'h' || p.flip === 'hv') {

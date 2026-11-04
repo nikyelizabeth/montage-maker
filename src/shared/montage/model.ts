@@ -126,6 +126,8 @@ export interface ScenePanel {
   border?: { w: number; color: string; a?: number }
   radius?: number
   shadow?: { dx: number; dy: number; blur: number; color: string; a?: number }
+  /** What shows behind this panel's picture in this scene (G4, see `panelBackground.ts`): a colour or a file of `layerMedia`; unset: the montage background. */
+  bg?: { color?: string; media?: string; a?: number }
 }
 
 export interface Scene {

@@ -10,6 +10,7 @@ import { isOutputKey, type Arrangement, type ClipInstance, type Recipe, type Sce
 import { laneOpacity } from './panelOpacity'
 import { laneZ } from './panelLook'
 import { laneEdges } from './panelEdges'
+import { laneBg } from './panelBackground'
 import { keepCards, keepOrder } from './scenes'
 
 /**
@@ -167,7 +168,8 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
     passLength: p.passLength,
     ...laneOpacity(p),
     ...laneZ(p),
-    ...laneEdges(p)
+    ...laneEdges(p),
+    ...laneBg(p)
   }))
   return {
     lanes,

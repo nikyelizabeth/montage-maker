@@ -5,6 +5,7 @@ import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer,
 import type { EffectScopes } from '../montage/effects'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
+import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { parseResolution } from '../montage/layouts'
@@ -475,6 +476,51 @@ const defs: OpDef[] = [
       setEdges(panel, edgesPatch(panel, a))
       arr(d).edited = true
       return fx(0, 0, 1, 'Changes the border, corners or shadow of a panel')
+    }
+  },
+  {
+    name: 'panel.setBackground',
+    destructive: false,
+    description:
+      'Change the background behind one panel\'s picture in one scene (`panel` is the scene panel id): it shows in the bars of a Fit picture and in an empty panel. `kind` is "none" (the montage background shows, the default), "color" (`color` #rrggbb) or "media" (`media` is the id of a picture, GIF or video in the project\'s extra media; a video loops, muted). `opacity` 0-1 lays it over the scene colour. Fields not given stay as they are.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      kind: { t: 'str', oneOf: ['none', 'color', 'media'], optional: true },
+      color: { t: 'str', max: 7, optional: true },
+      media: { t: 'str', max: 200, optional: true },
+      opacity: { t: 'num', min: 0, max: 1, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (!s) return 'That scene is not in the project.'
+      if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+      if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      if (a.color !== undefined && !cleanColor(a.color)) return 'color must be a colour like #ff8800.'
+      if (a.media !== undefined && !(p.layerMedia ?? []).some((m) => m.id === a.media)) return 'That file is not in the project\'s extra media.'
+      return null
+    },
+    apply: (d, a) => {
+      const panel = sceneOf(d as Project, a.scene)?.panels.find((x) => x.id === a.panel)
+      if (!panel) return fx(0, 0, 0, 'No change')
+      setPanelBg(panel, bgPatch(panel, a))
+      arr(d).edited = true
+      return fx(0, 0, 1, 'Changes the background of a panel')
+    }
+  },
+  {
+    name: 'panel.copyBackground',
+    destructive: false,
+    description: 'Give the other panels the background of one panel (`panel` is the scene panel id): `to` is "scene" (every panel of that scene) or "project" (every panel of every scene). Scenes the app keeps fixed are skipped.',
+    target: 'project',
+    params: { scene: ID, panel: ID, to: { t: 'str', oneOf: ['scene', 'project'] } },
+    risk: (a) => (a.to === 'project' ? 'review' : 'safe'),
+    check: (p, a) => (sceneOf(p, a.scene)?.panels.some((x) => x.id === a.panel) ? null : 'That panel is not in this scene.'),
+    apply: (d, a) => {
+      const n = copyPanelBg(arr(d), a.scene as string, a.panel as string, a.to as 'scene' | 'project')
+      return fx(0, 0, n, `Copies the panel background to ${n} panel(s)`)
     }
   },
   {

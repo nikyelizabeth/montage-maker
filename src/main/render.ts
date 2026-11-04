@@ -45,7 +45,8 @@ import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/monta
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
 import { BLACK, clipFit, ffColor, framedGraph, joinGraph, onSliceGraph, plainStack, sliceGraph, sliceInput, type Fx, type Look, type SlicePad } from './graphs'
 import { sceneGraph } from './sceneGraph'
-import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, slicePadAt, stackLayers, type BgPiece, type BgPlan } from './bgSegments'
+import { bgAlpha, panelBgItem } from '../shared/montage/panelBackground'
+import { bgOverlayLayers, bgPieceJob, bgPiecesToMake, planBackground, planPanelBackground, slicePadAt, stackLayers, type BgPiece, type BgPlan } from './bgSegments'
 import type { Clip, Lane, Timeline } from '../shared/timeline'
 import type { HdrSettings } from '../shared/color'
 import { CUT, type AudioTrack, type Flip, type MediaItem, type PanelConfig, type Project, type RenderProgress, type RenderSettings } from '../shared/types'
@@ -106,6 +107,8 @@ interface ScenePlan {
   lanes: LanePlan[]
   /** Its background segment, when the background is not a single colour (`planBackground`). */
   bg?: BgPlan
+  /** Panel backgrounds (G4): panel number -> a segment the size of the panel's cell, padding its picture. */
+  pbg: Map<number, BgPlan>
 }
 
 export interface BatchHooks {
@@ -229,13 +232,23 @@ function planScene(
   const bg = background ? planBackground(scene, { W, H, fps: F, base, media, signatures, colors, tag, cache }) : undefined
   // Show-through (plan §2.3): colour bars and fillers become slices of the background segment; blurred bars stay (Q4).
   const through = !!bg && showsThrough(scene, s.effects?.background)
+  // Panel backgrounds (G4): each panel with one gets a segment the size of its cell (colour, picture or looping video).
+  const pbg = new Map<number, BgPlan>()
+  if (background)
+    timeline.lanes.forEach((l, i) => {
+      if (!l.bg) return
+      const r = rects[i] ?? rects[0]
+      const plan = planPanelBackground(panelBgItem(scene.id, String(l.panel), l.bg, f0, f1), bgAlpha(l.bg), scene, { W: r.w, H: r.h, fps: F, base, media, signatures, colors, tag, cache })
+      if (plan) pbg.set(l.panel, plan)
+    })
   const looks = timeline.lanes.map((l, i) => lookFor(rects[i] ?? rects[0], s, project.panels[l.panel], base))
   const laneIndex = new Map(timeline.lanes.map((l, i) => [l.panel, i]))
   const owner = new Map<number, number>()
   timeline.lanes.forEach((l, i) => {
     const src = l.mirrorOf === null ? undefined : laneIndex.get(l.mirrorOf)
     // A slice-padded stream carries its own panel's background, so mirrors there get their own streams.
-    owner.set(l.panel, !through && src !== undefined && sameLook(looks[src], looks[i]) ? l.mirrorOf! : l.panel)
+    // (Same for panels with their own background: a mirror and its source pad with their own.)
+    owner.set(l.panel, !through && src !== undefined && sameLook(looks[src], looks[i]) && !pbg.has(l.panel) && !pbg.has(l.mirrorOf!) ? l.mirrorOf! : l.panel)
   })
   const lanes: LanePlan[] = []
   timeline.lanes.forEach((lane, i) => {
@@ -248,6 +261,12 @@ function planScene(
     const segments: Segment[] = []
     /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
     const padFor = (clip: Clip, at: number, count: number): SlicePad | undefined => {
+      // The panel's own background (G4) pads its picture, replacing the montage background there.
+      const own = pbg.get(lane.panel)
+      if (own) {
+        if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
+        return slicePadAt(own, { x: 0, y: 0 }, FLIPS[lane.flip], at - off, count)
+      }
       if (!through || !bg) return undefined
       if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
       return slicePadAt(bg, rect, FLIPS[lane.flip], at - off, count)
@@ -293,7 +312,7 @@ function planScene(
     }
     lanes.push({ scene: index, lane, segments, frames: segments.reduce((n, g) => n + g.frames, 0) })
   })
-  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, ...(bg ? { bg } : {}) }
+  return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, pbg, ...(bg ? { bg } : {}) }
 }
 
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
@@ -389,7 +408,9 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
 async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const s = project.render
   const F = s.fps
-  const [W, H] = parseResolution(s.resolution)
+  // The picture's own size: the frame, or the cell of a panel background.
+  const W = p.w
+  const H = p.h
   const part = `${p.file.slice(0, -4)}.part.mp4`
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const m = p.media
@@ -902,7 +923,10 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
 
   // Background segments: pieces neither cached nor made by an earlier output (handles of new transitions included).
   const bgPlans = new Map<string, BgPlan>()
-  for (const sc of scenes) if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
+  for (const sc of scenes) {
+    if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
+    for (const pl of sc.pbg.values()) if (!bgPlans.has(pl.key)) bgPlans.set(pl.key, pl)
+  }
   const backgrounds = { segments: 0, fresh: 0, mpf: 0, srcMpf: 0, stills: 0, filterMpf: 0, joinMpf: 0, presetMpf: 0, padMpf: 0, stackMpf: 0 }
   for (const pl of bgPlans.values()) backgrounds.segments += pl.pieces.length
   backgrounds.padMpf = padMpf
@@ -1573,7 +1597,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Background pieces still to encode for scenes whose finished background segment isn't cached. */
   const backgroundTodo = async (scenes: ScenePlan[]): Promise<BgPiece[]> => {
     const plans: BgPlan[] = []
-    for (const sc of scenes) if (sc.bg && !(await cachedFile(sc.bg.file)) && !plans.some((p) => p.key === sc.bg!.key)) plans.push(sc.bg)
+    for (const sc of scenes) {
+      for (const pl of [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()]) if (!(await cachedFile(pl.file)) && !plans.some((p) => p.key === pl.key)) plans.push(pl)
+    }
     const ready = new Set<string>()
     const look = async (pl: BgPlan): Promise<void> => {
       for (const p of pl.pieces) {

@@ -34,6 +34,9 @@ export interface BgPiece {
   key: string
   file: string
   item: BgItem
+  /** Size of the picture (the frame, or a panel's cell for a panel background). */
+  w: number
+  h: number
   /** The file shown, or null for a colour (`color`). */
   media: MediaItem | null
   /** Colour items: their colour. Media: the base colour (bars of `fit`, after a trimmed end). */
@@ -108,7 +111,7 @@ function piece(it: BgItem, from: number, count: number, ctx: BgContext): BgPiece
   const sdrIn = needsConversion(found) ? found : undefined
   if (sdrIn) parts.push(segmentKeyPart(sdrIn))
   const key = hash(parts)
-  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), item: it, media, color, from, count, lead, start, ...(sdrIn ? { sdrIn } : {}) }
+  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), item: it, w: ctx.W, h: ctx.H, media, color, from, count, lead, start, ...(sdrIn ? { sdrIn } : {}) }
 }
 
 /**
@@ -140,8 +143,18 @@ function planStack(scene: Scene, layers: BgLayer[], ctx: BgContext): BgPlan | un
   const key = hash(['bgstack', BG_VERSION, ctx.W, ctx.H, ctx.fps, BG_CRF, ctx.tag, frames, ctx.base, ...subs.map((l) => [l.plan.key, alpha8(l.opacity), l.blend])])
   const file = path.join(ctx.cache, `bg_${key}.mp4`)
   const first = layers[0].items[0]
-  const comp: BgPiece = { key, file, item: first, media: null, color: ctx.base, from: S0, count: frames, lead: 0, start: 0, comp: { layers: subs } }
+  const comp: BgPiece = { key, file, item: first, w: ctx.W, h: ctx.H, media: null, color: ctx.base, from: S0, count: frames, lead: 0, start: 0, comp: { layers: subs } }
   return { key, file, frames, pieces: [comp] }
+}
+
+/**
+ * A panel's own background (G4) as a segment the size of the panel (`ctx.W` x `ctx.H` are the panel's cell), exactly
+ * the scene's frames: a colour or a file (`panelBgItem`). Below full opacity it is laid over the scene's base colour
+ * with the layer machinery (`planStack`), so the panel's bars are that mix.
+ */
+export function planPanelBackground(item: BgItem, opacity: number, scene: Scene, ctx: BgContext): BgPlan | undefined {
+  if (alpha8(opacity) === 255) return planItems([item], scene, ctx)
+  return planStack(scene, [{ items: [item], opacity, blend: 'normal' }], ctx)
 }
 
 function planItems(items: BgItem[], scene: Scene, ctx: BgContext): BgPlan | undefined {

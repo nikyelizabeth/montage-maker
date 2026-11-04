@@ -54,6 +54,8 @@ export interface Lane {
   /** Stacking position in the scene (see `panelLook.ts`); unset: list order. */
   z?: number
   /** Border, rounded corners and shadow of the panel in the scene (see `panelLook.ts`); unset: none. */
+  /** Background behind the panel's picture in the scene (see `panelBackground.ts`); unset: the montage background. */
+  bg?: { color?: string; media?: string; a?: number }
   edges?: { border?: { w: number; color: string; a?: number }; radius?: number; shadow?: { dx: number; dy: number; blur: number; color: string; a?: number } }
 }
 

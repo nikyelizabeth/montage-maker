@@ -9,7 +9,8 @@ import type { FitMode } from '../../../shared/types'
 import { addPreset } from '../store/layers'
 import { removeSelected } from '../store/clipEdits'
 import { renamePanel } from '../store/panelNames'
-import { copyPanelEdges, deleteScenePanel, setPanelEdges, setPanelOpacity } from '../store/panelEdits'
+import { copyPanelBackground, copyPanelEdges, deleteScenePanel, pickPanelBackgroundFile, setPanelBackground, setPanelEdges, setPanelOpacity } from '../store/panelEdits'
+import { bgOf } from '../../../shared/montage/panelBackground'
 import { edgesOf } from '../../../shared/montage/panelEdges'
 import type { Restack } from '../../../shared/montage/panelLook'
 import { duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
@@ -128,6 +129,7 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
       ]
     },
     edgesMenu(st, editable),
+    backgroundMenu(st, editable),
     {
       label: st.effects.length ? `Effects on this panel (${st.effects.length})` : 'Effects on this panel (none)',
       items: [
@@ -208,6 +210,28 @@ function edgesMenu(st: PanelMenuState, editable: boolean): MenuItem {
       sep,
       { label: 'Colours, opacity, shadow settings…', title: 'Open the panel’s card with every border, corner and shadow field', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
       { label: 'Apply to all panels', disabled: !editable || !(e.border || e.radius || e.shadow), title: 'Give every other panel of this scene this panel’s border, corners and shadow', onSelect: () => void copyPanelEdges(st.sceneId, st.panelId, 'scene') }
+    ]
+  }
+}
+
+const BG_COLORS: [string, string][] = [['Black', '#000000'], ['White', '#ffffff'], ['Dark grey', '#333333'], ['Navy', '#1a2a5a']]
+
+/** The panel's own background in this scene (G4): presets here, colour, file and opacity in the panel card. */
+function backgroundMenu(st: PanelMenuState, editable: boolean): MenuItem {
+  const no = st.index + 1
+  const panel = getState().project.arrangement.scenes.find((s) => s.id === st.sceneId)?.panels.find((q) => q.id === st.panelId)
+  const b = bgOf(panel)
+  const mark = (on: boolean): string => (on ? '✓ ' : '   ')
+  const run = (args: Record<string, unknown>, label: string): void => void setPanelBackground(st.sceneId, st.panelId, args, label)
+  return {
+    label: b ? `Background · ${b.media ? 'picture or video' : b.color}` : 'Background',
+    items: [
+      { label: `${mark(!b)}None (montage background)`, disabled: !editable, onSelect: () => run({ kind: 'none' }, `Panel ${no} background off`) },
+      ...BG_COLORS.map(([label, c]) => ({ label: `${mark(!!b && !b.media && b.color === c)}Colour: ${label}`, disabled: !editable, onSelect: () => run({ kind: 'color', color: c }, `Panel ${no} background ${label.toLowerCase()}`) })),
+      { label: 'Picture or video…', disabled: !editable, title: 'Pick a file to show behind this panel’s picture', onSelect: () => void pickPanelBackgroundFile(st.sceneId, st.panelId) },
+      sep,
+      { label: 'Colour, file, opacity…', title: 'Open the panel’s card with every background field', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
+      { label: 'Apply to all panels', disabled: !editable || !b, title: 'Give every other panel of this scene this panel’s background', onSelect: () => void copyPanelBackground(st.sceneId, st.panelId, 'scene') }
     ]
   }
 }
