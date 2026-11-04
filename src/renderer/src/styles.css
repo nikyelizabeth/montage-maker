@@ -1216,10 +1216,22 @@ button.link:hover {
   display: grid;
   place-content: center;
 }
-/* Tall dialogs (the media format dialog) stay inside small windows, such as a pop-out Browser, and scroll. */
-.media-dialog-backdrop .modal {
-  max-height: calc(100vh - 24px);
-  max-width: calc(100vw - 24px);
+/* The media format dialog is a sheet inside the Browser area only (not app-wide), so other workspaces stay usable. It fits small windows and scrolls. */
+.browser-view {
+  position: relative;
+}
+.browser-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.65);
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+}
+.browser-sheet .modal {
+  max-height: calc(100% - 24px);
+  max-width: calc(100% - 24px);
   overflow: auto;
   box-sizing: border-box;
 }

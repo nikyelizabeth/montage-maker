@@ -28,7 +28,7 @@ function savedMemory(): unknown {
 /**
  * Media chosen from the Browser's right-click menu, or "Extract & Convert selected" in the media sidebar: the first-use notice,
  * then (for Library / Convert) the destination and, for Convert, the format with its quality, size, name and range. The download
- * itself is `mediaPick`. It is a fixed-position dialog drawn above the page area (the page is hidden while it is open).
+ * itself is `mediaPick`. It is a sheet inside the Browser area only (not an app-wide modal): the rest of the app stays usable while it is open, and the page is hidden only inside the Browser.
  */
 export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogRequest; act: Act; onClose: () => void }): React.JSX.Element {
   const lib = useLibrary()
@@ -105,8 +105,8 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
   const detail = [ev.kinds.length === 1 ? ev.kinds[0] : null, ev.size ? mb(ev.size) : null, ev.duration ? formatTime(ev.duration) : null].filter(Boolean).join(' · ')
 
   return (
-    <div className="modal-backdrop media-dialog-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="bmd-title" data-testid="media-dialog">
+    <div className="browser-sheet" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
+      <div className="modal" role="dialog" aria-modal="false" aria-labelledby="bmd-title" data-testid="media-dialog">
         <h2 id="bmd-title">{TITLES[ev.mode]}</h2>
         <p className="muted small" title={ev.title} data-testid="media-dialog-source">
           {ev.title.length > 80 ? `${ev.title.slice(0, 80)}…` : ev.title}

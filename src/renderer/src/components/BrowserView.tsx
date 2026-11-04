@@ -18,7 +18,7 @@ const ASK = 'Some sites (for example ones that use passkeys or refuse embedded b
 function useCovered(): boolean {
   const [covered, setCovered] = useState(false)
   useEffect(() => {
-    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .menu[role="menu"], .lock-screen'))
+    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .browser-sheet, .menu[role="menu"], .lock-screen'))
     check()
     const mo = new MutationObserver(check)
     mo.observe(document.body, { childList: true, subtree: true })
