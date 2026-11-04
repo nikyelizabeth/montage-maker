@@ -83,7 +83,8 @@ const par = (e: string): string => `(${e})`
  * Unkeyed properties are numbers. `fps` turns the frame number into clip-local seconds.
  */
 export function perspectiveOptions(kf: KeyframeMap, W: number, H: number, fps: number): string {
-  const tv = `(in/${num(fps)})`
+  // `perspective` counts `in` from 1 (frame_count_out + 1), unlike `N`: subtract 1 so frame 0 is clip time 0 as in the Preview.
+  const tv = `((in-1)/${num(fps)})`
   const P = {} as Record<(typeof VISUAL_KF_PROPS)[number], string>
   for (const p of VISUAL_KF_PROPS) P[p] = par(kf[p]?.length ? kfExpr(kf[p] as Keyframe[], tv) : num(VISUAL_DEFAULT[p]))
   const rot = kf.rotation?.length ? `${P.rotation}*PI/180` : num((VISUAL_DEFAULT.rotation * Math.PI) / 180)
@@ -108,23 +109,27 @@ export function perspectiveOptions(kf: KeyframeMap, W: number, H: number, fps: n
 /**
  * The filters (a chain part ending in a comma) that follow the framed cell picture. The picture has the cell's size, even
  * sizes, `fps` frames per second counted from the clip's first frame. `background` is the cell colour (#rrggbb).
- * The result is opaque yuv420p. Returns '' when no visual property is keyed.
+ * The result is opaque yuv420p (yuva420p when `transparent`). Returns '' when no visual property is keyed.
  */
 export function visualChain(kf: KeyframeMap | undefined, W: number, H: number, fps: number, background: string, transparent = false): string {
   const v = visualKeyframes(kf)
   if (!v) return ''
   const geometry = ['x', 'y', 'scale', 'rotation', 'cropX', 'cropY', 'cropW', 'cropH'].some((p) => v[p as KfProp]?.length)
   const tv = `(N/${num(fps)})`
-  const col = `color=c=${transparent ? 'black@0' : `0x${background.replace('#', '')}`}:s=${W}x${H}:r=${num(fps)},format=rgba`
-  let pic = 'format=rgba'
+  // The whole chain stays in YUV (the framed cell picture already is yuv420p): an rgba detour is two lossy swscale
+  // conversions that shifted every colour by about 3 levels against an un-keyed clip (KP).
+  // Worked in 10 bit: `perspective` and `blend` truncate, which at 8 bit left the picture about 1-2 levels darker.
+  const col = `color=c=${transparent ? 'black@0' : `0x${background.replace('#', '')}`}:s=${W}x${H}:r=${num(fps)},format=${transparent ? 'yuva420p10le' : 'yuv420p10le'}`
+  const back = `format=${transparent ? 'yuva420p' : 'yuv420p'},`
+  let pic = 'format=yuva420p10le'
   if (geometry) {
-    pic += `,pad=${W + 2 * MARGIN}:${H + 2 * MARGIN}:${MARGIN}:${MARGIN}:color=black@0`
+    pic += `,pad=${W + 2 * MARGIN}:${H + 2 * MARGIN}:${MARGIN}:${MARGIN}:color=${transparent ? 'black' : `0x${background.replace('#', '')}`}@0`
     pic += `,perspective=${perspectiveOptions(v, W, H, fps)}:sense=destination:eval=frame:interpolation=linear,crop=${W}:${H}:${MARGIN}:${MARGIN}`
   }
   // The moved picture (transparent where it does not reach) over the cell colour; opacity blends that with the plain colour.
-  if (!v.opacity?.length) return `${pic}[kp];${col}[kc];[kc][kp]overlay=format=auto:shortest=1,`
+  if (!v.opacity?.length) return `${pic}[kp];${col}[kc];[kc][kp]overlay=format=auto:shortest=1,${back}`
   const op = kfExpr(v.opacity, tv)
-  return `${pic}[kp];${col},split[kc][kd];[kc][kp]overlay=format=auto:shortest=1[ko];[kd][ko]blend=all_expr='A+(B-A)*(${op})':shortest=1,`
+  return `${pic}[kp];${col},split[kc][kd];[kc][kp]overlay=format=auto:shortest=1[ko];[kd][ko]blend=all_expr='A+(B-A)*(${op})':shortest=1,${back}`
 }
 
 export { KF_PROPS }

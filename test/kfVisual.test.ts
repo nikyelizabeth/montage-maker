@@ -36,7 +36,7 @@ test('only the picture keys count; no keys, no filters', () => {
 test('expressions: keyed properties are expressions, unkeyed ones numbers, every corner is built', () => {
   const o = perspectiveOptions(visualKeyframes(KF)!, W, H, FPS)
   for (const c of ['x0', 'y0', 'x1', 'y1', 'x2', 'y2', 'x3', 'y3']) assert.ok(o.includes(`${c}='`), c)
-  assert.ok(o.includes('(in/25)') && o.includes('lt('))
+  assert.ok(o.includes('((in-1)/25)') && o.includes('lt('))
   const still = perspectiveOptions({ x: [{ t: 0, v: 0.25, e: lin }] }, W, H, FPS)
   assert.ok(!still.includes('lt(') && still.includes('0.25'))
 })
@@ -85,6 +85,16 @@ test('real render: a clip that moves, scales and rotates lands on the sampler re
   }
   // It really moves: the rectangle is not the same at the start and the end.
   assert.notDeepEqual(bbox(frames[0]), bbox(frames[24]))
+})
+
+test('real render: frame n is sampled at n / fps exactly (perspective counts `in` from 1)', () => {
+  const kf: KeyframeMap = { x: [{ t: 0, v: 0, e: lin }, { t: 1, v: 0.5, e: lin }] }
+  const frames = render(kf)
+  for (const n of [0, 5, 10, 20]) {
+    const want = visualAt(kf, n / FPS).x * W
+    const got = bbox(frames[n]).x0
+    assert.ok(Math.abs(got - want) <= 1, `frame ${n}: expected x0 ${want.toFixed(1)}, got ${got}`)
+  }
 })
 
 test('real render: opacity fades the picture against the cell colour', () => {

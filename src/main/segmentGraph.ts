@@ -18,7 +18,7 @@ export const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip',
 export const SEGMENT_VERSION = 2
 export const SEGMENT_CRF = 18
 /** Bump when the visual-keyframe transform (`kfVisual.ts`) changes. */
-export const KFV_VERSION = 1
+export const KFV_VERSION = 2
 /** Bump when the speed/reverse/freeze time mapping (`timeRemap`) changes. */
 export const REMAP_VERSION = 1
 
