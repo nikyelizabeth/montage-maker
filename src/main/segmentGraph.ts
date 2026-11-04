@@ -7,6 +7,7 @@ import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
+import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
 import { BLACK, clipFit, framedGraph, keepsAlpha, seeThroughClip, type Fx, type Look, type SlicePad } from './graphs'
 import { graphicsToOutput, HDR_PIX, needsConversion, segmentKeyPart, shrinkForTonemap, toOutput, toSdr, type ColorInfo } from './hdr'
 
@@ -15,6 +16,8 @@ export const FLIPS: Record<Flip, string> = { none: '', h: ',hflip', v: ',vflip',
 /** Bump when segment encoding changes so old cache entries aren't reused. */
 export const SEGMENT_VERSION = 2
 export const SEGMENT_CRF = 18
+/** Bump when the visual-keyframe transform (`kfVisual.ts`) changes. */
+export const KFV_VERSION = 1
 
 /** FFmpeg crop for a clip's crop rectangle (even sizes for 4:2:0), or ''. */
 export function cropFilter(clip: Clip): string {
@@ -69,6 +72,9 @@ export function segmentKey(
   if (clip.item && clip.flip && clip.flip !== 'none') extra.push(`flip:${clip.flip}`)
   if (clip.item && (clip.dynamic || !originalLook(segmentSteps(clip)))) extra.push(`fx:${FILTER_PIPELINE}`)
   if (clip.item && clip.dynamic) extra.push(`dyn:${JSON.stringify(clip.dynamic)}`)
+  // Visual keyframes (K1c): the keys and the transform's version decide the picture.
+  const vk = clip.item ? visualKeyframes(clip.kf) : undefined
+  if (vk) extra.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)
   const hdr = clip.item ? segmentKeyPart(color) : ''
   if (hdr) extra.push(hdr)
   const parts = [
@@ -139,7 +145,7 @@ export function hdrNative(
   padded = false
 ): boolean {
   if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return false
-  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16)) return false
+  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16) || visualKeyframes(clip.kf)) return false
   const coloredBars = clipFit(clip, look) === 'contain' && look.letterbox !== 'blur' && !padded && look.background !== BLACK
   return !coloredBars
 }
@@ -148,6 +154,7 @@ export function hdrNative(
 export function hdrLimit(clip: Clip, look: Look, color: ColorInfo | undefined, hdr: HdrSettings | null | undefined): string | null {
   if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return null
   if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16)) return 'effects'
+  if (visualKeyframes(clip.kf)) return 'keyframes'
   return hdrNative(clip, look, color, hdr) ? null : 'coloured bars'
 }
 
@@ -163,7 +170,11 @@ export function segmentPicture(
   const steps = segmentSteps(clip)
   const d = clip.dynamic
   // Flashing filters count output frames from the clip's first one: the frame rate is set first, and a still repeats.
-  const dyn = d ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${fps}*TB),` : `fps=${fps},`) : ''
+  // Visual keyframes read the clip-local frame number, so they count from the first frame too.
+  const vk = visualKeyframes(clip.kf)
+  const dyn = d || vk ? (item.kind === 'image' ? `loop=loop=${seg.play}:size=1,setpts=N/(${fps}*TB),` : `fps=${fps},`) : ''
+  // After the framed cell picture: the keyed move/scale/rotation/crop/opacity. Transparent canvas where the picture goes on a show-through background.
+  const vis = (transparent: boolean): string => (vk ? `,${visualChain(clip.kf, look.cw, look.ch, fps, look.background, transparent).slice(0, -1)}` : '')
   if (hdr) {
     const native = hdrNative(clip, look, seg.color, hdr, !!seg.pad)
     const tail = `setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)}`
@@ -175,10 +186,10 @@ export function segmentPicture(
     }
     // SDR route: exactly today's 8-bit chain, then one conversion into the output signal.
     const pre8 = `${sdrPrefix(clip, look, seg.color)}${dyn}`
-    return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre8, !!seg.pad)},${tail},format=yuv420p,${graphicsToOutput(hdr)}`
+    return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre8, !!seg.pad)}${vis(false)},${tail},format=yuv420p,${graphicsToOutput(hdr)}`
   }
   const pre = `${sdrPrefix(clip, look, seg.color)}${dyn}`
   const keep = keepsAlpha(clip, !!seg.pad)
   // Play `play` frames, then hold the last frame; `-frames:v` makes the length exact.
-  return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad, undefined, keep)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=${keep ? 'yuva420p' : 'yuv420p'}`
+  return `${frameGraph(clip, look, fx, !d && originalLook(steps), pre, !!seg.pad, undefined, keep)}${vis(keep)},setsar=1,fps=${fps},trim=end_frame=${seg.play},tpad=stop_mode=clone:stop=-1${rangeFilters(seg)},format=${keep ? 'yuva420p' : 'yuv420p'}`
 }
