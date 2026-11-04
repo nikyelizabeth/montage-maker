@@ -1,0 +1,123 @@
+I approve the revised Montage Maker roadmap, with the following decisions and conditions:
+
+**1. Revised release order — APPROVED.**
+
+Approve the proposed order, including Q2 moving to 1.6.3, W1 moving to 1.6.13, and the E1/Q4 release splits, provided the feature-preservation inventory confirms that no functionality, acceptance criteria, or previously approved work has been lost.
+
+Prioritize UI/UX improvements, core editing functionality, Documents, livestream capture, AI Enhance, Connect, and the other planned systems according to the revised roadmap.
+
+**2. Release automation**
+
+Continue implementing tasks, running tests, performing QA, and preparing releases automatically.
+
+However, ask for my approval before publishing or installing each new stable release. You do not need my approval between ordinary implementation tasks.
+
+Do not publish releases with unresolved critical or high-severity data-loss, security, or rendering bugs.
+
+**3. Version numbering — APPROVED.**
+
+Retire the unpublished 1.6.31–1.6.39 numbering and replace it with the clearer revised sequential release schedule.
+
+Do not change previously published version numbers or break updater compatibility.
+
+**4. Release splitting — APPROVED.**
+
+Split major releases when necessary rather than forcing too many features into one release.
+
+I prefer smaller, thoroughly tested releases over large releases containing incomplete functionality.
+
+You may introduce additional releases if a feature requires substantial development or QA. Preserve all planned functionality.
+
+**5. Montage Maker Connect**
+
+Make Connect an optional component available through the main Montage Maker installer, rather than requiring a completely separate installer initially.
+
+Users should be able to enable or disable Explorer integration.
+
+The Chrome extension should be a separate optional installation.
+
+Connect must support secure authentication to encrypted profiles and destinations including individual Libraries, nested folders, and projects.
+
+**6. Local AI integration**
+
+Yes, move Ollama and LM Studio support into 1.6.6 if the dependencies and workload permit.
+
+If it introduces significant risk or delays more important functionality, retain it as a separate release.
+
+Do not sacrifice security, reliability, or AI editing permissions to combine tasks.
+
+**7. Chrome extension distribution**
+
+Start with unpacked/developer installation for private testing.
+
+Plan Chrome Web Store distribution for the eventual public release.
+
+Design the extension and native messaging integration so it can transition to the official distribution method without major rework.
+
+Keep permissions minimal and never expose profile credentials or encryption keys.
+
+**8. ElevenLabs**
+
+Confirmed: ElevenLabs must be entirely optional and use each user's own API key.
+
+Do not bundle a shared API key or create ongoing API costs for Montage Maker without an explicitly approved billing system.
+
+Clearly explain to users that ElevenLabs may charge for API usage.
+
+**9. Code signing and licensing**
+
+Plan the code-signing requirements and commercial licensing/payment architecture now, but do not purchase certificates or subscribe to paid services yet.
+
+Code signing should be completed before a commercial public release.
+
+Preserve the planned Free/Pro licensing, account-based entitlements, device approval, and account recovery systems.
+
+**10. UI screenshots**
+
+I want the 1.6.2 UI cleanup to specifically address the screenshots I've shared showing the current Library, Project Media, Quick Mode, detached Properties, and new menu system.
+
+The new header and menu system should be refined, not rebuilt unnecessarily.
+
+Prioritize:
+
+- Reducing excessive scrolling and clutter in Properties.
+- A contextual Inspector based on what is selected.
+- Cleaner Media cards with less repetitive controls.
+- Better Library folder navigation, search, organization, and batch actions.
+- A genuinely simple, guided Quick Mode.
+- Better empty states, including drag-and-drop instructions.
+- More readable menu text, tooltips, and control labels.
+- Consistent sizing, spacing, and responsive toolbars.
+- Clearer active workspace and selected-item states.
+- Preservation of all existing functionality, including Advanced settings when switching to Quick Mode.
+
+Also retain the Light, Dark, Follow System, and customizable accent-color features.
+
+**Important roadmap preservation requirements**
+
+Keep the original plan backup and held task queue until the revised roadmap has been reconciled and verified.
+
+I want every original feature through 1.6.39 and every feature from our consolidated requirements accounted for in the new roadmap.
+
+Do not silently remove, merge away, downgrade, or forget features.
+
+Keep the feature inventory and old-to-new release mapping as permanent planning references.
+
+Preserve all existing data protection, encrypted profiles, project compatibility, AI functionality, and other completed features.
+
+**Next steps**
+
+1. Finish the current 1.6.1 QA and resolve any release blockers.
+2. Prepare 1.6.1 for my approval before publication.
+3. Finalize the revised roadmap and feature-preservation mapping.
+4. Safely replace the held queue with the reconciled new task queue.
+5. Begin 1.6.2 after 1.6.1 is approved and released.
+6. Continue automatically through implementation and QA stages, stopping for my approval before each stable publication.
+
+Keep the development process efficient, maintain good testing coverage, and prioritize real application usability and reliability.
+
+My overall goal is a powerful, polished, secure multimedia production application—not simply the largest possible feature list.
+
+Please confirm these decisions, identify any conflicts, and preserve the current work before proceeding.
+
+ADDENDUM 2026-11-04 02:53 PT (owner): "do not wait for my approval on future releases continue to release them yourself". This replaces decision 2 (approval before publication): releases publish automatically after their QA gate. Still: never publish with unresolved critical/high data-loss, security or rendering bugs.
