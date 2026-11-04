@@ -929,6 +929,19 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                     </button>
                   )
                 })}
+                {detached && (
+                  <button
+                    role="menuitem"
+                    data-action="resetWindow"
+                    title="Forget the saved size and position of this window and return to the default"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      void window.api.player.resetWindow()
+                    }}
+                  >
+                    Reset player window
+                  </button>
+                )}
               </div>
             )}
           </div>

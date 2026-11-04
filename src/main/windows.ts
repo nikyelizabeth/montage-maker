@@ -118,7 +118,7 @@ export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'repli
  * preview copy and probe the file it plays. It cannot read or change the project, the Library, keys or settings. Its editing
  * actions (MP-2) are requests: `player:act` is validated by main and forwarded to the editor window, which does the work.
  */
-export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:sync', 'player:act', 'player:tracks', 'player:audioTrack', 'player:loudness', 'player:loudnessCancel','player:subtitle', 'appearance:get', 'preview:peekProxy'])
+export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:sync', 'player:act', 'player:tracks', 'player:audioTrack', 'player:loudness', 'player:loudnessCancel', 'player:resetWindow', 'player:subtitle', 'appearance:get', 'preview:peekProxy'])
 
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true

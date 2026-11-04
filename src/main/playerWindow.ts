@@ -3,9 +3,9 @@
  * registered with the `player` role (read the queue, theme, an existing preview copy and a file probe; no project, Library
  * or settings access) and destroyed by `closeViews()` when the app locks, so a protected item can never stay on screen.
  */
-import { BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
@@ -28,7 +28,9 @@ import {
 } from '../shared/player'
 import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActions'
 import { parseLoudness } from '../shared/mediaIndex'
-import { clampBounds } from '../shared/workspace'
+import { parsePlayerBounds, restoreBounds, serializePlayerBounds, type SavedPlayerBounds } from '../shared/playerBounds'
+import { normalBoundsOf, type DisplayInfo } from '../shared/windowState'
+import { writeAtomic } from './atomic'
 import { windowBackground } from './appearanceState'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { createAppWindow, onViewsClosed, registry, sendTo } from './ipcGuard'
@@ -38,11 +40,84 @@ import { proxiesDir } from './storage'
 interface Hooks {
   editor: () => BrowserWindow | null
   isLocked: () => boolean
+  /** False in a guest or decoy session: the window position is neither read nor written there. */
+  persist: () => boolean
 }
 
 let hooks: Hooks | null = null
 let win: BrowserWindow | null = null
 let pending: { items: PlayerItem[]; index: number } | null = null
+
+// ---- Saved window bounds (MP-3h) ----
+// `player-window.json` in this profile's data folder: numbers and flags only, nothing about the media. Debounced on move/resize,
+// written on close. A test hook can pretend the displays are different (MONTAGE_TEST_DISPLAYS, JSON array of DisplayInfo).
+const boundsFile = (): string => path.join(app.getPath('userData'), 'player-window.json')
+let boundsWrites: Promise<void> = Promise.resolve()
+
+function displayInfos(): DisplayInfo[] {
+  const fake = process.env['MONTAGE_TEST_DISPLAYS']
+  if (fake && process.env['MONTAGE_USER_DATA']) {
+    try {
+      const list = JSON.parse(fake) as DisplayInfo[]
+      if (Array.isArray(list) && list.length) return list
+    } catch {
+      /* real displays */
+    }
+  }
+  const primary = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea, size: { w: d.size.width, h: d.size.height }, scale: d.scaleFactor, primary: d.id === primary }))
+}
+
+function readSaved(): SavedPlayerBounds | null {
+  try {
+    return parsePlayerBounds(readFileSync(boundsFile(), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+function trackBounds(w: BrowserWindow): void {
+  if (!hooks?.persist()) return
+  let timer: NodeJS.Timeout | null = null
+  let normal: SavedPlayerBounds['bounds'] | null = null
+  const now = (): void => {
+    if (w.isDestroyed() || w.isMinimized() || !hooks?.persist() || hooks.isLocked()) return
+    const maximized = w.isMaximized()
+    const fullscreen = w.isFullScreen()
+    const b = w.getBounds()
+    normal = normalBoundsOf(normal ?? undefined, b, maximized, fullscreen, false, w.getNormalBounds())
+    const d = screen.getDisplayMatching(b)
+    const text = serializePlayerBounds({ bounds: normal, maximized, fullscreen, displayId: d.id, display: { w: d.size.width, h: d.size.height, scale: d.scaleFactor } })
+    boundsWrites = boundsWrites.then(() => writeAtomic(boundsFile(), text)).catch(() => {})
+  }
+  const later = (): void => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(now, 400)
+  }
+  w.on('move', later)
+  w.on('resize', later)
+  for (const ev of ['moved', 'resized', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) w.on(ev as 'maximize', now)
+  w.on('close', () => {
+    if (timer) clearTimeout(timer)
+    now()
+  })
+}
+
+/** "Reset player window": forgets the saved bounds and puts an open window back to the default place and size. */
+export function resetPlayerWindow(): boolean {
+  if (!hooks || hooks.isLocked()) return false
+  boundsWrites = boundsWrites.then(() => rm(boundsFile(), { force: true })).catch(() => {})
+  const w = win
+  if (w && !w.isDestroyed()) {
+    if (w.isFullScreen()) w.setFullScreen(false)
+    if (w.isMaximized()) w.unmaximize()
+    const ed = hooks.editor()
+    const infos = displayInfos()
+    const area = ed && !ed.isDestroyed() ? screen.getDisplayMatching(ed.getBounds()).workArea : (infos[0]?.workArea ?? { x: 0, y: 0, width: 1280, height: 720 })
+    w.setBounds(restoreBounds(null, infos, area).bounds)
+  }
+  return true
+}
 
 export const initPlayerWindow = (h: Hooks): void => {
   hooks = h
@@ -65,11 +140,11 @@ export function openPlayerWindow(raw: unknown): boolean {
     return true
   }
   const ed = hooks.editor()
-  const list = screen.getAllDisplays().map((x) => ({ id: x.id, workArea: x.workArea }))
-  const area = ed && !ed.isDestroyed() ? screen.getDisplayMatching(ed.getBounds()).workArea : (list[0]?.workArea ?? { x: 0, y: 0, width: 1280, height: 720 })
-  const bounds = clampBounds({ x: area.x + 120, y: area.y + 100, width: 900, height: 600 }, list)
+  const infos = displayInfos()
+  const area = ed && !ed.isDestroyed() ? screen.getDisplayMatching(ed.getBounds()).workArea : (infos[0]?.workArea ?? { x: 0, y: 0, width: 1280, height: 720 })
+  const plan = restoreBounds(hooks.persist() ? readSaved() : null, infos, area)
   const w = createAppWindow('player', {
-    ...bounds,
+    ...plan.bounds,
     minWidth: 420,
     minHeight: 300,
     backgroundColor: windowBackground(),
@@ -78,6 +153,9 @@ export function openPlayerWindow(raw: unknown): boolean {
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   })
   win = w
+  if (plan.maximize) w.maximize()
+  if (plan.fullscreen) w.setFullScreen(true)
+  trackBounds(w)
   w.on('page-title-updated', (e) => e.preventDefault()) // the title stays generic: never a file name
   w.on('closed', () => {
     if (win === w) {

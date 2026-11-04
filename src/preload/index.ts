@@ -562,6 +562,8 @@ const api = {
     audioTrack: (file: string, index: number): Promise<{ ok: true; file: string } | { ok: false; message: string }> => ipcRenderer.invoke('player:audioTrack', file, index),
     loudness: (file: string): Promise<{ ok: true; lufs: number | null; peak: number | null } | { ok: false; message: string }> => ipcRenderer.invoke('player:loudness', file),
     loudnessCancel: (): Promise<void> => ipcRenderer.invoke('player:loudnessCancel'),
+    /** Player window: forget the saved size/position and return to the default. */
+    resetWindow: (): Promise<boolean> => ipcRenderer.invoke('player:resetWindow'),
     subtitle: (file: string, id: string): Promise<{ ok: true; vtt: string } | { ok: false; message: string }> => ipcRenderer.invoke('player:subtitle', file, id),
     /** Queue (MP-3). Editor: add items to the open player window's queue (false when no window is open). */
     enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<boolean> => ipcRenderer.invoke('player:enqueue', items, where),

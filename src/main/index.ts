@@ -37,7 +37,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
-import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -995,6 +995,7 @@ function registerIpc(): void {
   handle('player:audioTrack', (e, file: unknown, index: unknown) => playerAudioTrack(file, index, e.sender.id === registry.editorId()))
   handle('player:loudness', (e, file: unknown) => playerLoudness(file, e.sender.id === registry.editorId()))
   handle('player:loudnessCancel', () => cancelLoudness())
+  handle('player:resetWindow', () => resetPlayerWindow())
   handle('player:subtitle',(e, file: unknown, id: unknown) => playerSubtitle(file, id, e.sender.id === registry.editorId()))
   handle('player:enqueue', (_e, items: unknown, where: unknown) => enqueueInPlayerWindow(items, where))
   handle('player:sync', (_e, q: unknown) => syncPlayerQueue(q))
@@ -2583,7 +2584,7 @@ app.whenReady().then(async () => {
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
-  initPlayerWindow({ editor: () => win ?? null, isLocked })
+  initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())
