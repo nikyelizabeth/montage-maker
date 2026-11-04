@@ -9,7 +9,7 @@ import { renderDefaults } from '../../shared/montage/renderDefaults'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
-import { asStillImageItem } from '../../shared/stillGif'
+import { asStillImageItem, unsupportedImageNote } from '../../shared/stillGif'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -773,7 +773,8 @@ export default function App(): React.JSX.Element {
       setAdded(ids.length || newAudio.length ? { media: ids, audio: newAudio, open: false } : null)
       const parts = [`${s.cancelled ? 'Stopped. ' : ''}Added ${s.added.toLocaleString()} media and ${s.audio.toLocaleString()} audio files`]
       if (s.skippedCount) parts.push(`skipped ${s.skippedCount.toLocaleString()} unsupported or unreadable`)
-      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : ''))
+      const unsupported = unsupportedImageNote(s.skipped)
+      setNotice(parts.join(', ') + (target && ids.length ? `, to panel ${target.panel + 1}` : '') + (unsupported ? `. ${unsupported}.` : ''))
       if (!target && layoutRef.current > 1 && ids.length > 0) {
         setAssign({ ids, title: `Add ${ids.length.toLocaleString()} new items to panels` })
       }

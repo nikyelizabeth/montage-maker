@@ -14,7 +14,8 @@ import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
-import { imageMeta, needsImagePipe, pipeStill } from './images'
+import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
+import { webpAnimation } from './animatedWebp'
 import { mapLimit } from './limits'
 import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
@@ -2081,8 +2082,13 @@ export async function checkInputs(
       const kind = classify(p)
       try {
         if (kind === 'image') {
+          const a = path.extname(p).toLowerCase() === '.webp' ? await webpAnimation(await sharpInput(p)) : null
+          if (a) {
+            await putMeta(p, { size, mtime, kind: 'gif', frames: a.frames, duration: a.duration, width: a.width, height: a.height, orientation: 1, hasAudio: false, hasAlpha: a.hasAlpha, colorV: COLOR_VERSION })
+            return
+          }
           const m = await imageMeta(p)
-          await putMeta(p, { size, mtime, kind, duration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, hasAlpha: m.hasAlpha })
+          await putMeta(p, { size, mtime, kind, duration: null, width: m.width, height: m.height, orientation: m.orientation, hasAudio: false, hasAlpha: m.hasAlpha, ...(path.extname(p).toLowerCase() === '.webp' ? { frames: 1 } : {}) })
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
