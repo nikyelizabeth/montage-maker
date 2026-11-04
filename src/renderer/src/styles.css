@@ -5649,6 +5649,20 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   border-color: var(--accent);
   color: var(--accent-2);
 }
+/* Private Browsing: a badge on the toolbar and a tinted tab strip so the window is never mistaken for a normal one */
+.browser-private-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--panel-2);
+  color: var(--accent-2);
+  border: 1px solid var(--accent);
+}
+.browser-view.private .browser-tabs {
+  background: var(--panel-2);
+  border-bottom: 2px solid var(--accent);
+}
 .browser-bookmarks {
   position: relative;
   display: flex;
@@ -5806,7 +5820,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   width: 48px;
   height: 48px;
   flex: none;
-  object-fit: cover;
+  /* contain, not cover: a wide or tall picture is shown whole, not cropped to a square */
+  object-fit: contain;
   border-radius: 4px;
   background: var(--bg);
 }

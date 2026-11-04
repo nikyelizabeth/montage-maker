@@ -74,7 +74,7 @@ export interface AppCommand {
 
 /** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
 export const APP_COMMAND_IDS: readonly string[] = [
-  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.saveUnencrypted', 'file.export',
+  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.saveUnencrypted', 'file.export',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'prefs.open',

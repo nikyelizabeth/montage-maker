@@ -19,6 +19,8 @@ const MARK = 'x-mm-job'
 interface Ctx {
   page: string
   jar: JarCookie[]
+  /** The job came from a Private Browsing window: cookies are read from that window's session. */
+  private: boolean
 }
 const ctxs = new Map<string, Ctx>()
 const byRequest = new Map<number, Ctx>()
@@ -82,7 +84,7 @@ function harden(ses: Session): void {
       else if (l !== 'cookie' && l !== 'referer') h[k] = String(v)
     }
     const ctx = ctxs.get(id)
-    const browser = extractionSession()
+    const browser = ctx ? extractionSession(ctx.private) : null
     if (!ctx || !browser) return cb({ cancel: true })
     byRequest.set(d.id, ctx)
     if (byRequest.size > 500) byRequest.delete(byRequest.keys().next().value as number)
@@ -155,10 +157,10 @@ export async function isPinned(url: string): Promise<boolean> {
  * One request. `headers` are request-specific (Range, Accept...). Redirects are followed by the network stack; each hop gets
  * its own cookies and passes the guard (and the pinned proxy when direct).
  */
-export async function extractFetch(jobId: string, page: string, url: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
-  if (!extractionSession()) throw new Error('locked')
+export async function extractFetch(jobId: string, page: string, url: string, headers: Record<string, string>, signal: AbortSignal, priv = false): Promise<Response> {
+  if (!extractionSession(priv)) throw new Error('locked')
   let ctx = ctxs.get(jobId)
-  if (!ctx || ctx.page !== page) ctxs.set(jobId, (ctx = { page, jar: ctx?.jar ?? [] }))
+  if (!ctx || ctx.page !== page) ctxs.set(jobId, (ctx = { page, jar: ctx?.jar ?? [], private: priv }))
   if (ctxs.size > 200) ctxs.delete(ctxs.keys().next().value as string)
   const ses = (await isPinned(url)) ? await pinnedSession() : await systemSession()
   return ses.fetch(url, { headers: { ...headers, 'X-MM-Job': jobId }, credentials: 'omit', cache: 'no-store', signal })

@@ -59,7 +59,13 @@ export interface BrowserPrefs {
   extractCompat: 'standard' | 'enhanced'
   /** View > "Show bookmarks bar". The bar is also hidden while no bookmark is set to show on it. */
   showBar: boolean
+  /** How many days a history entry is kept (0: until cleared). Applies only while `saveHistory` is on. */
+  historyDays: number
 }
+
+/** The retention choices offered for history (days; 0 = keep until cleared). */
+export const HISTORY_RETENTION: readonly number[] = [7, 30, 90, 365, 0]
+export const DEFAULT_HISTORY_DAYS = 90
 
 export const defaultPrefs = (): BrowserPrefs => ({
   homepage: DEFAULT_HOMEPAGE,
@@ -74,7 +80,8 @@ export const defaultPrefs = (): BrowserPrefs => ({
   offerPasswords: true,
   extractNotice: false,
   extractCompat: 'standard',
-  showBar: true
+  showBar: true,
+  historyDays: DEFAULT_HISTORY_DAYS
 })
 
 export interface Bookmark {
@@ -265,7 +272,8 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     offerPasswords: o['offerPasswords'] !== false,
     extractNotice: o['extractNotice'] === true,
     extractCompat: o['extractCompat'] === 'enhanced' ? 'enhanced' : 'standard',
-    showBar: o['showBar'] !== false
+    showBar: o['showBar'] !== false,
+    historyDays: HISTORY_RETENTION.includes(o['historyDays'] as number) ? (o['historyDays'] as number) : DEFAULT_HISTORY_DAYS
   }
 }
 
@@ -426,6 +434,54 @@ export function addHistory(list: readonly HistoryEntry[], e: HistoryEntry): Hist
   return next.slice(-MAX_HISTORY)
 }
 
+/** Entries older than the retention (0 = no limit) are dropped. */
+export function pruneHistory(list: readonly HistoryEntry[], days: number, now: number): HistoryEntry[] {
+  if (!days || days <= 0) return [...list]
+  const cut = now - days * 86_400_000
+  return list.filter((h) => h.at >= cut)
+}
+
+/** Case-insensitive match on title or address; newest first. */
+export function searchHistory(list: readonly HistoryEntry[], query: string): HistoryEntry[] {
+  const q = query.trim().toLowerCase()
+  const hits = q ? list.filter((h) => h.title.toLowerCase().includes(q) || h.url.toLowerCase().includes(q)) : [...list]
+  return hits.sort((a, b) => b.at - a.at)
+}
+
+/** One entry removed (an entry is its address and time). */
+export function removeHistoryEntry(list: readonly HistoryEntry[], url: string, at: number): HistoryEntry[] {
+  return list.filter((h) => !(h.url === url && h.at === at))
+}
+
+export type HistoryRange = 'hour' | 'day' | 'week' | 'all'
+export const HISTORY_RANGES: readonly HistoryRange[] = ['hour', 'day', 'week', 'all']
+const RANGE_MS: Record<Exclude<HistoryRange, 'all'>, number> = { hour: 3_600_000, day: 86_400_000, week: 7 * 86_400_000 }
+
+/** Removes the entries of the last hour / day / week, or all of them. */
+export function clearHistoryRange(list: readonly HistoryEntry[], range: HistoryRange, now: number): HistoryEntry[] {
+  if (range === 'all') return []
+  const cut = now - RANGE_MS[range]
+  return list.filter((h) => h.at < cut)
+}
+
+/** Groups newest-first entries by local calendar day: "Today", "Yesterday", then the date. */
+export function groupHistoryByDay(list: readonly HistoryEntry[], now: number): { day: string; entries: HistoryEntry[] }[] {
+  const start = (t: number): number => {
+    const d = new Date(t)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  }
+  const today = start(now)
+  const out: { day: string; entries: HistoryEntry[] }[] = []
+  for (const h of list) {
+    const s = start(h.at)
+    const day = s === today ? 'Today' : s === start(today - 1) ? 'Yesterday' : new Date(s).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+    const last = out[out.length - 1]
+    if (last && last.day === day) last.entries.push(h)
+    else out.push({ day, entries: [h] })
+  }
+  return out
+}
+
 // --- File ------------------------------------------------------------------------------------------------------------
 
 /** Reads `browser.json`; anything unexpected is dropped (known fields, valid addresses, real folder references). */
@@ -496,6 +552,8 @@ export interface BrowserState {
   /** Which Browser window this is (1 = the main one, docked or popped out) and every open window, for "Move to window". */
   windowId: number
   windows: BrowserWindowInfo[]
+  /** This window is a Private Browsing window (its own in-memory session; no history, nothing kept). */
+  private: boolean
 }
 
 /** One open Browser window as the tab menu lists it. */
@@ -503,9 +561,10 @@ export interface BrowserWindowInfo {
   id: number
   label: string
   tabs: number
+  private?: boolean
 }
 
-export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null, windowId: 1, windows: [] })
+export const LOCKED_STATE = (canProtect: boolean): BrowserState => ({ locked: true, canProtect, tabs: [], active: null, windowId: 1, windows: [], private: false })
 
 /** What the renderer gets with every state push: the tabs, and (unless locked) the stored data without history entries. */
 export interface BrowserSnapshot {

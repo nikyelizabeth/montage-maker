@@ -56,7 +56,7 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
-import { BrowserView } from './components/BrowserView'
+import { BrowserView, requestBrowserPanel } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header, type View } from './components/Header'
@@ -1459,6 +1459,14 @@ export default function App(): React.JSX.Element {
     'file.home': { run: () => setView('home') },
     'file.new': { run: newProject },
     'file.open': { run: openProject },
+    'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
+    'browser.history': {
+      run: () => {
+        setView('browser')
+        requestBrowserPanel('history')
+      }
+    },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.save': { run: () => void saveProject('save') },
     'file.saveAs': { run: () => void saveProject('saveAs') },

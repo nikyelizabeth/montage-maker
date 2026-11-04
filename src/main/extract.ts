@@ -118,6 +118,8 @@ interface XJob {
   lockPaused?: 'browser' | 'library'
   page: string
   pageTitle: string
+  /** Started from a Private Browsing window (memory only; a job resumed after a restart uses the normal session). */
+  private?: boolean
   opts: ExtractOptions
   /** The mode chosen in the Browser settings when the extraction started; it applies to the whole job. */
   compat: Compat
@@ -231,7 +233,7 @@ async function requestOnce(job: XJob, url: string, headers: Record<string, strin
   let timedOut = false
   const timer = setTimeout(() => ((timedOut = true), ctl.abort()), rulesOf(job).headerMs)
   try {
-    const res = await extractFetch(job.id, job.page, url, headers, ctl.signal)
+    const res = await extractFetch(job.id, job.page, url, headers, ctl.signal, job.private === true)
     ck(signal)
     if (res.headers.get('x-mm-refused')) {
       await res.body?.cancel().catch(() => {})
@@ -1203,6 +1205,7 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
     createdAt: Date.now(),
     page: sel.pageUrl,
     pageTitle: sel.pageTitle,
+    ...(sel.private ? { private: true } : {}),
     opts,
     compat: extractCompatMode(),
     units,

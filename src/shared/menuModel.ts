@@ -29,6 +29,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.open'),
       { dynamic: 'recent' },
       c('file.newBrowserWindow'),
+      c('browser.newPrivateWindow'),
       SEP,
       c('file.save'),
       c('file.saveAs'),

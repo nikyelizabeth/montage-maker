@@ -7,9 +7,16 @@ import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { barVisible, DEFAULT_HOMEPAGE, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
+import { barVisible, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 
-type Panel = null | 'bookmarks' | 'settings' | 'media'
+type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
+
+/** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
+let pendingPanel: Panel = null
+export function requestBrowserPanel(p: Exclude<Panel, null>): void {
+  pendingPanel = p
+  window.dispatchEvent(new CustomEvent('mm-browser-panel', { detail: p }))
+}
 type Reply = { ok: boolean; error?: string }
 
 const ASK = 'Some sites (for example ones that use passkeys or refuse embedded browsers) will not let you sign in here. Use "Open in external browser" for those.'
@@ -330,6 +337,70 @@ function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffe
   )
 }
 
+/** The browsing history of this profile: by day, searchable; open, delete one entry, clear a range. Never lists private visits (there are none). */
+function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onOpen: (url: string) => void }): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null)
+  const [keep, setKeep] = useState(true)
+  const [sure, setSure] = useState<HistoryRange | null>(null)
+  const load = useCallback(() => void act('historyList', { query }).then((r) => { setEntries((r['entries'] as HistoryEntry[]) ?? []); setKeep(r['keep'] !== false) }), [act, query])
+  useEffect(() => {
+    const t = setTimeout(load, 120)
+    return () => clearTimeout(t)
+  }, [load])
+  const groups = useMemo(() => groupHistoryByDay(entries ?? [], Date.now()), [entries])
+  const RANGE_LABEL: Record<HistoryRange, string> = { hour: 'Last hour', day: 'Last 24 hours', week: 'Last 7 days', all: 'All time' }
+  return (
+    <aside className="browser-side" aria-label="Browsing history" data-testid="browser-history">
+      <h3>History</h3>
+      {isPrivate ? (
+        <p className="muted small">Private Browsing keeps no history. Close this private window to wipe everything it held.</p>
+      ) : (
+        <>
+          <input type="search" value={query} placeholder="Search history" aria-label="Search history" onChange={(e) => setQuery(e.target.value)} />
+          {!keep && <p className="muted small">History is off (Settings). Nothing new is being saved.</p>}
+          <div className="row wrap">
+            {HISTORY_RANGES.map((r) => (
+              <button
+                key={r}
+                className={sure === r ? 'danger' : ''}
+                title={`Delete history: ${RANGE_LABEL[r].toLowerCase()}`}
+                onClick={() => {
+                  if (sure !== r) return setSure(r)
+                  setSure(null)
+                  void act('historyClear', { range: r }).then(load)
+                }}
+              >
+                {sure === r ? 'Click again to confirm' : `Clear: ${RANGE_LABEL[r]}`}
+              </button>
+            ))}
+          </div>
+          {entries !== null && groups.length === 0 && <p className="muted small">{query ? 'Nothing matches.' : 'No history yet.'}</p>}
+          {groups.map((g) => (
+            <section key={g.day}>
+              <h4>{g.day}</h4>
+              <ul className="browser-sites">
+                {g.entries.map((h) => (
+                  <li key={`${h.at}:${h.url}`} className="row">
+                    <button className="link" title={h.url} onClick={() => onOpen(h.url)}>
+                      {h.title || siteOf(h.url) || h.url}
+                    </button>
+                    <span className="muted small">{new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="spacer" />
+                    <button className="link small" aria-label="Delete this entry" onClick={() => void act('historyDelete', { url: h.url, at: h.at }).then(load)}>
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+    </aside>
+  )
+}
+
 /** Websites that hold cookies (remembered sign-ins), with sign-out per site. */
 function SignIns({ act }: { act: Act }): React.JSX.Element {
   const [sites, setSites] = useState<{ site: string; count: number }[] | null>(null)
@@ -454,6 +525,17 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       <label className="check">
         <input type="checkbox" checked={p.saveHistory} onChange={(e) => set({ saveHistory: e.target.checked })} /> Keep browsing history between sessions ({d.historyCount} saved)
       </label>
+      <label className="field">
+        <span>Keep history for</span>
+        <select data-testid="browser-history-days" value={p.historyDays} disabled={!p.saveHistory} onChange={(e) => set({ historyDays: Number(e.target.value) })}>
+          {HISTORY_RETENTION.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? 'Until I clear it' : n === 365 ? '1 year' : `${n} days`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted small">History is stored with the rest of this profile's data (encrypted when the profile is). Private Browsing windows never add to it.</p>
       <label className="check">
         <input type="checkbox" checked={p.rememberSignIns} onChange={(e) => set({ rememberSignIns: e.target.checked })} /> Stay signed in to websites (keep cookies and site data)
       </label>
@@ -523,6 +605,19 @@ export function BrowserView(): React.JSX.Element {
   const covered = useCovered()
 
   useEffect(() => {
+    if (pendingPanel) {
+      setPanel(pendingPanel)
+      pendingPanel = null
+    }
+    const on = (e: Event): void => {
+      setPanel((e as CustomEvent<Panel>).detail)
+      pendingPanel = null
+    }
+    window.addEventListener('mm-browser-panel', on)
+    return () => window.removeEventListener('mm-browser-panel', on)
+  }, [])
+
+  useEffect(() => {
     let live = true
     void window.api.browser.get().then((s) => live && setSnap(s))
     const off = window.api.browser.onState((s) => setSnap(s))
@@ -589,15 +684,31 @@ export function BrowserView(): React.JSX.Element {
     { label: 'Move to new window', onSelect: () => void act('moveTab', { id, to: 'new' }) },
     { label: 'Move to window', disabled: !others.length, items: others.map((w) => ({ label: w.label, onSelect: () => void act('moveTab', { id, to: w.id }) })) }
   ]
+  const isPrivate = state.private
   const windowItems: MenuItem[] = [
     { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
+    { label: 'New private window', shortcut: 'Ctrl+Shift+N', onSelect: () => void act('newPrivateWindow', {}) },
+    { label: isPrivate ? 'Turn off Private Browsing (closes this window)' : 'Turn on Private Browsing', onSelect: () => void act('togglePrivate', {}) },
+    { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
     { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
   ]
   const MIME = 'application/x-mm-browser-tab'
   return (
     <div
-      className="browser-view"
+      className={`browser-view${isPrivate ? ' private' : ''}`}
+      data-private={isPrivate ? 'true' : undefined}
       onKeyDown={(e) => {
+        if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'h') {
+          e.preventDefault()
+          setPanel((cur) => (cur === 'history' ? null : 'history'))
+          return
+        }
+        if (e.ctrlKey && !e.altKey && e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+          e.preventDefault()
+          e.stopPropagation()
+          void act('newPrivateWindow', {})
+          return
+        }
         // Ctrl+N while the Browser has focus opens a new Browser window instead of the editor's "New project".
         if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'n') {
           e.preventDefault()
@@ -663,6 +774,11 @@ export function BrowserView(): React.JSX.Element {
       </div>
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
       <div className="browser-bar">
+        {isPrivate && (
+          <span className="browser-private-badge" data-testid="browser-private-badge" title="Private Browsing: nothing from this window is kept. Closing it wipes its cookies and site data.">
+            Private
+          </span>
+        )}
         <button disabled={!tab?.canBack} title="Back" aria-label="Back" onClick={() => void act('back', { id: tab?.id })}>
           ◀
         </button>
@@ -721,6 +837,18 @@ export function BrowserView(): React.JSX.Element {
         </button>
         <button className={panel === 'media' ? 'active' : ''} disabled={!tab?.url} title="List the video, audio and images found on this page" onClick={() => setPanel(panel === 'media' ? null : 'media')}>
           Media{tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}
+        </button>
+        <button className={panel === 'history' ? 'active' : ''} title="Browsing history (Ctrl+H)" onClick={() => setPanel(panel === 'history' ? null : 'history')}>
+          History
+        </button>
+        <button
+          className={isPrivate ? 'active' : ''}
+          aria-pressed={isPrivate}
+          data-testid="browser-private-toggle"
+          title={isPrivate ? 'Private Browsing is on in this window. Click to turn it off (closes this window and wipes it).' : 'Turn on Private Browsing (opens a private window; nothing is kept).'}
+          onClick={() => void act('togglePrivate', {})}
+        >
+          Private
         </button>
         <button className={panel === 'settings' ? 'active' : ''} title="Homepage, popups, history and sign-in settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
           Settings
@@ -827,6 +955,7 @@ export function BrowserView(): React.JSX.Element {
         </div>
         {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
         {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
+        {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
         {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
       </div>
     </div>

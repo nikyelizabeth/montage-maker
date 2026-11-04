@@ -24,7 +24,7 @@ test('dispatch table matches the old App.tsx handlers (Windows)', () => {
     [ev('o', { ctrl: true }), 'file.open'],
     [ev('s', { ctrl: true }), 'file.save'],
     [ev('S', { ctrl: true, shift: true }), 'file.saveAs'],
-    [ev('n', { ctrl: true, shift: true }), null],
+    [ev('n', { ctrl: true, shift: true }), 'browser.newPrivateWindow'], // BW2: was unbound
     [ev('s', { ctrl: true, alt: true }), null],
     [ev('z'), null],
     [ev('F2'), null] // TopBar owns rename

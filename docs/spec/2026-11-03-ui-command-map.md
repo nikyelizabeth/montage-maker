@@ -11,6 +11,9 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Home | `file.home` | `App.setHub(true)` (SH-1: the Home / Project Hub; no project is closed) |
 | File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
+| Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
+| Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |
 | File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
