@@ -2025,8 +2025,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     }
     const r0 = Date.now()
     if (stats && sceneCount === 1) stats.workBytes = await dirBytes(work)
-    if (split) await finishParts()
-    else {
+    if (split) {
+      await finishParts()
+      if (arrangement.markers?.length) hooks.onWarning?.('Chapters are not written when the export is split into equal parts.')
+    } else {
       // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
       const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
       if (chapters) {

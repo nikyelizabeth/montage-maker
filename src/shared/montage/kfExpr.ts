@@ -58,20 +58,22 @@ export function kfExpr(keys: readonly Keyframe[], tvar = 't'): string {
   if (ks.length === 0) return '0'
   if (ks.length === 1 || ks.every((k) => k.v === ks[0].v)) return n(ks[0].v)
   const last = ks[ks.length - 1]
-  let expr = n(last.v)
-  for (let i = ks.length - 2; i >= 0; i--) {
+  const segment = (i: number): string => {
     const a = ks[i]
     const b = ks[i + 1]
     const span = b.t - a.t
-    let seg: string
-    if (a.v === b.v || a.e.k === 'hold' || span <= 0) seg = n(a.v)
-    else {
-      const u = `((${tvar}-${n(a.t)})/${n(span)})`
-      seg = `${n(a.v)}+(${n(b.v - a.v)})*${easeExpr(a.e.k, u)}`
-    }
-    expr = `if(lt(${tvar},${n(b.t)}),${seg},${expr})`
+    if (a.v === b.v || a.e.k === 'hold' || span <= 0) return n(a.v)
+    const u = `((${tvar}-${n(a.t)})/${n(span)})`
+    return `${n(a.v)}+(${n(b.v - a.v)})*${easeExpr(a.e.k, u)}`
   }
-  return `if(lt(${tvar},${n(ks[0].t)}),${n(ks[0].v)},${expr})`
+  // Segments [lo, hi) as a balanced tree: FFmpeg's expression parser nests at most ~100 deep, and a linear if() chain of a
+  // long property (100+ keys, or a few bezier segments of 24 pieces each) is refused. Depth here is log2(segments).
+  const tree = (lo: number, hi: number): string => {
+    if (hi - lo === 1) return segment(lo)
+    const mid = (lo + hi) >> 1
+    return `if(lt(${tvar},${n(ks[mid].t)}),${tree(lo, mid)},${tree(mid, hi)})`
+  }
+  return `if(lt(${tvar},${n(ks[0].t)}),${n(ks[0].v)},if(lt(${tvar},${n(last.t)}),${tree(0, ks.length - 1)},${n(last.v)}))`
 }
 
 /** The `volume` filter of a dB envelope on top of a static gain already applied (eval per frame), or ''. */
