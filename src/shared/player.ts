@@ -37,6 +37,8 @@ export interface PlayerProbe {
   videoCodec: string | null
   audioCodec: string | null
   fps: number | null
+  /** The average and declared frame rates differ: stepping is approximate. */
+  vfr?: boolean
   alpha: boolean
   /** File facts, from the file system. */
   size: number | null
@@ -246,6 +248,61 @@ export function seekTarget(t: number, duration: number): number {
 export const snapToFrame = (t: number, fps: number): number => {
   const f = Number.isFinite(fps) && fps > 0 ? fps : 30
   return Math.round(t * f) / f
+}
+
+// ---- Frame stepping (MP-3). Nothing is stored. ----
+
+/** Used for stepping only when the probe could not state a frame rate. */
+export const FALLBACK_FPS = 30
+
+const validFps = (fps: number | null | undefined): fps is number => typeof fps === 'number' && Number.isFinite(fps) && fps > 0 && fps < 1000
+
+/** The frame number at `t` (the nearest frame boundary). */
+export const frameIndex = (t: number, fps: number | null | undefined): number => {
+  const f = validFps(fps) ? fps : FALLBACK_FPS
+  return Number.isFinite(t) && t > 0 ? Math.round(t * f) : 0
+}
+
+/**
+ * One frame forward (dir 1) or back (-1) from `t`, always landing on a frame boundary (index / fps), so many steps never drift.
+ * A time between frames first goes to the next boundary in the direction of travel. The result stays inside 0 .. last frame
+ * (a known `duration` bounds it; the last frame starts one frame before the end).
+ */
+export function frameStep(t: number, dir: 1 | -1, fps: number | null | undefined, duration: number): number {
+  const f = validFps(fps) ? fps : FALLBACK_FPS
+  const start = Number.isFinite(t) && t > 0 ? t : 0
+  const exact = start * f
+  const near = Math.round(exact)
+  const idx = Math.abs(exact - near) < 1e-3 ? near + dir : dir > 0 ? Math.ceil(exact) : Math.floor(exact)
+  const last = Number.isFinite(duration) && duration > 0 ? Math.max(0, Math.ceil(duration * f - 1e-3) - 1) : Infinity
+  return Math.min(Math.max(idx, 0), last) / f
+}
+
+/** Whether the average and the declared frame rates differ enough to call the source variable-frame-rate. */
+export function isVfr(avg: number | null | undefined, declared: number | null | undefined): boolean {
+  if (!validFps(avg) || !validFps(declared)) return false
+  return Math.abs(avg - declared) / Math.max(avg, declared) > 0.01
+}
+
+/** 00:00:01:12 (hours:minutes:seconds:frames) at the item's frame rate. */
+export function frameTimecode(t: number, fps: number | null | undefined): string {
+  const f = validFps(fps) ? fps : FALLBACK_FPS
+  const per = Math.max(1, Math.round(f))
+  const total = frameIndex(t, f)
+  const fr = total % per
+  const s = Math.floor(total / per)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(fr)}`
+}
+
+/** Whether frame stepping works for this item, and what the tooltip says either way. */
+export function stepInfo(kind: PlayerKind, fps: number | null | undefined, vfr: boolean): { ok: boolean; tip: string } {
+  if (kind === 'audio') return { ok: false, tip: 'Frame stepping is for video: a sound has no frames.' }
+  if (kind === 'image') return { ok: false, tip: 'Frame stepping is for video: a picture has a single frame.' }
+  if (kind === 'gif') return { ok: false, tip: 'Frame stepping is not available for GIF and animated WebP: the player cannot seek inside the picture. Open it in the editor to see its frames.' }
+  const unknown = !validFps(fps)
+  const base = unknown ? 'Step one frame (, back and . forward). The frame rate is unknown, so 30 fps is assumed.' : 'Step one frame (, back and . forward).'
+  return { ok: true, tip: vfr ? `${base} Approximate: this video’s frame rate varies, so a step can be off by a frame.` : `${base} Seeking is accurate to about one frame.` }
 }
 
 /**

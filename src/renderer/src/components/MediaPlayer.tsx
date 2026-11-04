@@ -21,6 +21,10 @@ import {
   seekTarget,
   abLoopTarget,
   abRange,
+  frameIndex,
+  frameStep,
+  frameTimecode,
+  stepInfo,
   AB_HELP,
   stepSpeed,
   stepZoom,
@@ -131,6 +135,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuBox = useRef<HTMLDivElement>(null)
+  const [frameNo, setFrameNo] = useState(false) // the clock readout shows the frame index instead of the timecode
+  const lastStep = useRef(0)
   const wantPlay = useRef(true)
   const triedAlt = useRef(false)
 
@@ -138,6 +144,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const timed = kind === 'video' || kind === 'audio'
   const src = item ? (alt ?? mediaUrl(item.path)) : ''
   const fps = info?.fps ?? 30
+  const step = stepInfo(kind, info?.fps, info?.vfr === true)
 
   // The elements are keyed per item, so each is unmounted with its item; these stable ref callbacks free the decoder and file
   // handle then (React alone would keep them until garbage collection).
@@ -362,6 +369,13 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       const m = el()
       if (m) m.currentTime = seekTarget(m.currentTime + d, m.duration)
     }
+    // One frame at the probed rate, landing on a frame boundary; playback pauses first (MP-3).
+    const stepBy = (dir: 1 | -1): void => {
+      const m = el()
+      if (!m || kind !== 'video') return
+      m.pause()
+      m.currentTime = frameStep(m.currentTime, dir, info?.fps, m.duration)
+    }
     const vol = (d: number): void => setVol((v) => ({ volume: clamp(Math.round((v.volume + d) * 100) / 100, 0, 1), muted: false }))
     return {
       playPause: () => {
@@ -383,20 +397,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       previous: () => goto(-1),
       seekBack: () => seekBy(-5),
       seekForward: () => seekBy(5),
-      stepBack: () => {
-        const m = el()
-        if (m && kind === 'video') {
-          m.pause()
-          seekBy(-1 / fps)
-        }
-      },
-      stepForward: () => {
-        const m = el()
-        if (m && kind === 'video') {
-          m.pause()
-          seekBy(1 / fps)
-        }
-      },
+      stepBack: () => stepBy(-1),
+      stepForward: () => stepBy(1),
       slower: () => setRate((r) => stepSpeed(r, -1)),
       faster: () => setRate((r) => stepSpeed(r, 1)),
       mute: () => setVol((v) => ({ ...v, muted: !v.muted })),
@@ -476,7 +478,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b])
 
   const live = useRef(actions)
   live.current = actions
@@ -528,6 +530,16 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       const hit = KEYS.find((k) => matchesEvent(k.acc, e, 'win32'))
       if (!hit) return
       if (hit.id === 'player.detach' && detached) return
+      // Holding , or . repeats the step, throttled and never queued behind a seek that is still running.
+      if (hit.id === 'player.stepBack' || hit.id === 'player.stepForward') {
+        const now = performance.now()
+        if (e.repeat && (now - lastStep.current < 60 || media.current?.seeking)) {
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        lastStep.current = now
+      }
       // A key the player owns while it is open: the Preview and the timeline must not also react to it.
       e.preventDefault()
       e.stopPropagation()
@@ -697,6 +709,16 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           {timed ? (
             <>
               <span className="player-time">{formatClock(time)}</span>
+              {kind === 'video' && (
+                <button
+                  className="link small player-frame"
+                  title={frameNo ? 'Frame number. Click to show the timecode (hours:minutes:seconds:frames) instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
+                  aria-label="Frame readout"
+                  onClick={() => setFrameNo((v) => !v)}
+                >
+                  {frameNo ? `Frame ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
+                </button>
+              )}
               <div className="player-seekbox">
               {ab && dur > 0 && (
                 <span
@@ -728,6 +750,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         </div>
         <div className="player-controls">
           <button title="Previous item (Page Up or P)" aria-label="Previous item" disabled={shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1)} onClick={actions.previous}>⏮</button>
+          <button title={step.tip} aria-label="Previous frame" disabled={!step.ok} onClick={actions.stepBack}>◀|</button>
+          <button title={step.tip} aria-label="Next frame" disabled={!step.ok} onClick={actions.stepForward}>|▶</button>
           {timed && (
             <>
               <button className="primary" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={actions.playPause}>{playing ? '⏸' : '▶'}</button>

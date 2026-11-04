@@ -10,6 +10,7 @@ import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hd
 import { localArgs, localFile } from './protectedPaths'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
+import { isVfr } from '../shared/player'
 
 // Binaries can't execute from inside an asar archive.
 const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
@@ -152,6 +153,8 @@ export interface ProbeInfo {
   created?: string | null
   /** Average frame rate of the video stream, when stated (player info, MP-1). */
   fps?: number | null
+  /** Average and declared frame rates differ (variable frame rate; player frame stepping is approximate). */
+  vfr?: boolean
   /** The video's colour description (null: no video stream). */
   color: ColorInfo | null
 }
@@ -226,6 +229,7 @@ async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo
     audioBits: audio ? audioBits(audio) : null,
     pixFmt: (video?.pix_fmt as string | undefined) ?? null,
     fps: rateOf(video?.avg_frame_rate) ?? rateOf(video?.r_frame_rate),
+    vfr: isVfr(rateOf(video?.avg_frame_rate), rateOf(video?.r_frame_rate)),
     rotation,
     created: (data.format?.tags?.creation_time as string | undefined) ?? (video?.tags as { creation_time?: string } | undefined)?.creation_time ?? null,
     alpha: !!video && (ALPHA_FMT.test(String(video.pix_fmt ?? '')) || (video.tags as { alpha_mode?: string; ALPHA_MODE?: string } | undefined)?.alpha_mode === '1' || (video.tags as { ALPHA_MODE?: string } | undefined)?.ALPHA_MODE === '1')

@@ -178,6 +178,7 @@ export async function probeForPlayer(file: unknown): Promise<PlayerProbe | null>
       videoCodec: p.videoCodec,
       audioCodec: p.audioCodec,
       fps: p.fps ?? null,
+      vfr: p.vfr === true,
       alpha: p.alpha,
       size: st ? st.size : null,
       modified: st ? Math.round(st.mtimeMs) : null,
