@@ -49,6 +49,30 @@ Source: `ADDENDUM-DAW-v2-2026-11-04.txt` (owner, 03:40 PT). This is the only DAW
 | 6 workstreams A–G | A = 1.6.2; B–F = 1.6.5–1.6.9; G = every DAW gate + 1.6.25 | — |
 | 7 acceptance gates | DAW QA gates; final coverage in PLAN-1.6.25 | — |
 
+## 1.6.5 DAW foundation: task files (planned 2026-11-04)
+
+Queue files in `planning/queue/` (planning/ is not versioned; this table is the permanent record). Status of each requirement is tracked in `docs/DAW-FEATURE-MATRIX.md` (created by 3210).
+
+| Task file | Id | Covers (addendum section) |
+|---|---|---|
+| `3210-DAW-B0-engine-adr.md` | DAW-B0 | 4 engine evaluation, licences (JUCE, Tracktion, VST3/ASIO SDK, others), copyleft rule, paid-licence prerequisites (owner decision 9), 5 Free/Pro and SBOM/notices, 7 feature matrix, engine boundary and security rules |
+| `3220-DAW-B1-audio-service-ipc.md` | DAW-B1 | 4 native out-of-process service, typed validated IPC, crash/restart, headless tests, packaging and cross-platform build plan; 0B video-only works without the engine |
+| `3230-DAW-B2-devices-diagnostics.md` | DAW-B2 | 2B device setup and diagnostics (ASIO/WASAPI first; CoreAudio/ALSA/JACK/PipeWire planned, untested), disconnect recovery |
+| `3240-DAW-B3-rt-command-queue-graph.md` | DAW-B3 | 4 real-time safe command queue, snapshots, underrun reporting, minimal graph, sample-accurate start, restart rebuild |
+| `3250-DAW-B4-timebases-tempo-map.md` | DAW-B4 | 0B clocks; 2A tempo map, time signatures, anchoring modes; 3 transport/timebase contract (samples, bars/beats/ticks, frames/timecode, offsets); deterministic fixtures |
+| `3260-DAW-B5-music-project-model.md` | DAW-B5 | 0B project model on SH1b, no asset duplication, undo scopes, autosave/recovery, migrations, unknown-data preservation |
+| `3270-DAW-B6-new-music-project.md` | DAW-B6 | 0A/0C New Music Project, starter arrangement, device status, startup preference; journey 1 (start) |
+| `3280-DAW-B7-audio-tracks-playback.md` | DAW-B7 | 2A audio clips, waveform cache, playback; 4/security protected media with no plaintext temp; journey 1 (play) |
+| `3285-DAW-B8-offline-wav-render.md` | DAW-B8 | 2H offline render WAV (deterministic, equals real time); jobs; protected destinations; other formats planned for 1.6.9 |
+| `3290-DAW-B9-music-studio-workspace.md` | DAW-B9 | 0C Music Studio preset, 1.2 docking, 1.3 Inspector kinds, 1.6 SH3 primitives in use; Arrangement, Transport, Mixer-lite; shortcut scope |
+| `3295-DAW-B10-journey1-partial.md` | DAW-B10 | 0D journey 1 (create, play, render, reopen), failure drills, flag decision, video-only regression (journey 2) |
+| `3297-QA-1.6.5.md` | QA gate | 7 criteria that apply; journeys 1, 2, 5, 6, 7 slices; release blockers; platform tested vs unverified |
+| `3298-prep-1.6.5.md`, `3299-R-release-1.6.5.md` | prep, release | Version 1.6.5, automatic release after the gate |
+
+Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copied into the acceptance criteria of 3250, 3260, 3270, 3280, 3285, 3290 and 3295.
+
+Not in 1.6.5 (stays `planned` in the matrix): recording, takes and comping, clip split/slip/stretch (1.6.6, DAW-C); MIDI and instruments (1.6.7); VST3 and plugin scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video, journeys 3 and 4 (1.6.9). Size: 11 task files (two are small: the docs-only ADR and the journey test) plus 3 gates; if 3290 or 3295 return partial, move them to a follow-on release by renumbering only unpublished later PLAN files.
+
 ## Release map after this addendum
 
 | Release | Content |
