@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
 import { useMediaTabRequest } from '../store/panelMenu'
+import { setLibraryCount } from '../store/inspectorKind'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings, type ScanProgress } from '../../../shared/types'
 import { displayTitle, titleTip } from '../../../shared/titles'
 import type { Arrangement } from '../../../shared/montage/model'
@@ -214,6 +215,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   }
 
   const selection = useSelection(shown)
+  // The Inspector shows "Library item" while items are selected here (docked Library only; a pop-out Library has no editor link).
+  useEffect(() => setLibraryCount(selection.count), [selection.count])
 
   useEffect(() => {
     if (typeof tab === 'number' && tab >= n) setTab('all')

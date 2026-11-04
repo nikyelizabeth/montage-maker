@@ -77,6 +77,8 @@ export interface UiState {
   timelineView: TimelineViewState
   /** Inspector view state (open sections, pins, search, scroll) of this profile, shared by docked and detached Inspectors. */
   inspector: InspectorPrefs
+  /** What the Inspector shows (clip, panel, scene, text, overlay, audio, background, library, none); derived by the editor. */
+  kind: string
 }
 
 export const emptyUi = (): UiState => ({
@@ -91,7 +93,8 @@ export const emptyUi = (): UiState => ({
   loudness: { running: false, error: null, measured: {} },
   performance: null,
   timelineView: defaultTimelineView(),
-  inspector: normalizeInspector(undefined)
+  inspector: normalizeInspector(undefined),
+  kind: 'none'
 })
 
 /** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */

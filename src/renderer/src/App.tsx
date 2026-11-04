@@ -1,6 +1,7 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getSelection, subscribeSelection } from './store/selection'
+import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
@@ -1412,6 +1413,8 @@ export default function App(): React.JSX.Element {
   ) as UiPresets
   useEffect(() => uiSync.current?.set({ scenes: selectedScenes }), [selectedScenes])
   useEffect(() => uiSync.current?.set({ panel: selectedPanel }), [selectedPanel])
+  const inspectorKind = useDeriveInspectorKind(selectedScenes.length)
+  useEffect(() => uiSync.current?.set({ kind: inspectorKind }), [inspectorKind])
   useEffect(() => uiSync.current?.set({ presets: presetLists }), [presetLists])
   useEffect(() => uiSync.current?.set({ scan }), [scan])
   useEffect(() => uiSync.current?.set({ inspector: normalizeInspector(settings?.ui.inspector) }), [settings?.ui.inspector])
@@ -1625,7 +1628,10 @@ export default function App(): React.JSX.Element {
         projectKey={doc.filePath}
         focus={focusPreview}
         onFocus={setFocusPreview}
-        onPanelSettings={setSelectedPanel}
+        onPanelSettings={(i) => {
+          setSelectedPanel(i)
+          focusPanel()
+        }}
         onAddToPanel={(panel) => openPanelAdd(panel)}
         mediaProblem={mediaProblem}
       />

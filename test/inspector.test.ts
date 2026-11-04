@@ -5,8 +5,10 @@ import {
   BUILTIN_CATEGORIES,
   createInspectorRegistry,
   kindOfSelection,
+  noteRecent,
   normalizeInspector,
   pickCategory,
+  pickKind,
   resetInspectorView,
   searchEntries,
   SECTION_KEYWORDS,
@@ -20,7 +22,7 @@ test('categories per selection kind (all sections available)', () => {
   const r = createInspectorRegistry()
   const cats = (k: string): string[] => r.applicable(k, all)
   // Categories with no section yet (Transform, Color) stay hidden until a section registers.
-  assert.deepEqual(cats('clip'), ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'])
+  assert.deepEqual(cats('clip'), ['general', 'effects', 'timing', 'audio', 'layout', 'background', 'text', 'export'])
   assert.deepEqual(cats('panel'), ['general', 'layout', 'background', 'effects', 'audio', 'timing', 'text', 'export'])
   assert.deepEqual(cats('scene'), ['general', 'layout', 'timing', 'background', 'effects', 'audio', 'text', 'export'])
   assert.deepEqual(cats('text'), ['general', 'text', 'effects', 'layout', 'timing', 'background', 'audio', 'export'])
@@ -39,6 +41,47 @@ test('an unknown kind shows the project; no section means only General', () => {
 test('selection from the timeline: clips -> clip, otherwise the project', () => {
   assert.equal(kindOfSelection(0), 'none')
   assert.equal(kindOfSelection(3), 'clip')
+})
+
+test('overlay kind (UI-7d) opens on its Background (Overlays) category and keeps every section reachable', () => {
+  const r = createInspectorRegistry()
+  assert.deepEqual(r.applicable('overlay', all), ['general', 'background', 'effects', 'timing', 'layout', 'text', 'audio', 'export'])
+  assert.equal(r.kindLabel('overlay'), 'Overlay')
+  for (const k of ['clip', 'panel', 'scene', 'text', 'overlay', 'audio', 'background', 'library', 'none']) assert.ok(r.kinds().includes(k), `kind ${k} registered`)
+})
+
+test('kind resolution (UI-7d): the most recent active selection wins, then priority, then the project', () => {
+  assert.equal(pickKind({}), 'none')
+  assert.equal(pickKind({ clip: true }), 'clip')
+  assert.equal(pickKind({ library: true, panel: true, scene: true }), 'panel')
+  assert.equal(pickKind({ text: true, overlay: true, audio: true }), 'audio')
+  assert.equal(pickKind({ clip: true, panel: true }, ['panel', 'clip']), 'clip')
+  assert.equal(pickKind({ clip: true, panel: true }, ['clip', 'panel']), 'panel')
+  // The newest is no longer active: the next most recent active one.
+  assert.equal(pickKind({ clip: true }, ['clip', 'panel']), 'clip')
+  assert.equal(pickKind({ scene: false, library: false }, ['scene']), 'none')
+})
+
+test('recency (UI-7d): newly active kinds go last; inactive ones drop out', () => {
+  let recent = noteRecent([], {}, { clip: true })
+  assert.deepEqual(recent, ['clip'])
+  recent = noteRecent(recent, { clip: true }, { clip: true, scene: true })
+  assert.deepEqual(recent, ['clip', 'scene'])
+  recent = noteRecent(recent, { clip: true, scene: true }, { scene: true })
+  assert.deepEqual(recent, ['scene'])
+  assert.equal(pickKind({ scene: true }, recent), 'scene')
+  recent = noteRecent(recent, { scene: true }, {})
+  assert.deepEqual(recent, [])
+})
+
+test('every real kind maps to categories through the registry, each with its own General overview (UI-7d)', () => {
+  const r = createInspectorRegistry()
+  const expect: Record<string, string> = { clip: 'effects', panel: 'layout', scene: 'layout', text: 'text', overlay: 'background', audio: 'timing', background: 'background', library: 'timing' }
+  for (const [k, first] of Object.entries(expect)) {
+    const cats = r.applicable(k, all)
+    assert.equal(cats[0], 'general', `${k} starts with General`)
+    assert.equal(cats[1], first, `${k} second category`)
+  }
 })
 
 test('preservation: every Properties section is reachable from the project view', () => {

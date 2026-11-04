@@ -16,6 +16,7 @@ import type { Budget } from '../../../shared/perf'
 import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type AutoLayout, type FitMode, type LayoutPreset, type RenderSettings } from '../../../shared/types'
 import { InfoTip } from './InfoTip'
 import { AddPanelButton } from './AddPanelButton'
+import { InspectorGroup } from './InspectorGroup'
 import { LayoutDesigner } from './LayoutDesigner'
 import { requestLayoutEdit } from '../store/sceneLayout'
 import { useAdvancedMode } from '../store/editorMode'
@@ -259,7 +260,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
         </>
       )}
 
-      <h3>Spacing and framing</h3>
+      <InspectorGroup title="Spacing and framing" heading openFor={[]}>
       <div className="field">
         <span>Gap</span>
         <input
@@ -303,6 +304,7 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           </select>
         </div>
       )}
+      </InspectorGroup>
 
       <AddPanelButton />
 

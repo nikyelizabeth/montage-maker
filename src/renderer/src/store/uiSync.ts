@@ -24,7 +24,7 @@ export interface UiSyncOptions {
 
 export interface UiSync {
   /** The state App owns; published when it changed. */
-  set: (patch: Partial<Pick<UiState, 'scenes' | 'panel' | 'presets' | 'scan' | 'jobs' | 'performance' | 'inspector'>>) => void
+  set: (patch: Partial<Pick<UiState, 'scenes' | 'panel' | 'presets' | 'scan' | 'jobs' | 'performance' | 'inspector' | 'kind'>>) => void
   setViews: (n: number) => void
   /** The full state for one view that just opened or asked again. */
   snapshotTo: (viewId: number) => void

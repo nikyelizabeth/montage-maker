@@ -5935,4 +5935,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .inspector-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .inspector-overview ul { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 3px; }
 .inspector-empty { padding: 8px; }
+.inspector-group { border: 1px solid var(--border); border-radius: 6px; margin: 4px 0; padding: 0 8px; }
+.inspector-group > summary { cursor: pointer; padding: 5px 0; font-size: 12px; font-weight: 600; }
+.inspector-group[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .inspector-pin[aria-pressed=true] { color: var(--accent-2); }

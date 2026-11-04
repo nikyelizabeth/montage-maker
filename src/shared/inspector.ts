@@ -35,12 +35,14 @@ export interface KindDef {
 /** The built-in kinds. Music kinds are NOT here: they register themselves when their screens exist. */
 const BUILTIN_KINDS: Readonly<Record<string, KindDef>> = {
   // Every kind ends with the remaining categories, so no existing control becomes unreachable for any selection (UI-7b).
-  clip: { label: 'Clip', categories: ['general', 'transform', 'timing', 'effects', 'color', 'audio', 'layout', 'background', 'text', 'export'] },
+  // A clip's own controls (title, length, flip, filter, transition, crop) are in Effects, so it comes first (UI-7d).
+  clip: { label: 'Clip', categories: ['general', 'effects', 'transform', 'timing', 'color', 'audio', 'layout', 'background', 'text', 'export'] },
   panel: { label: 'Panel', categories: ['general', 'layout', 'background', 'effects', 'audio', 'timing', 'text', 'export'] },
   scene: { label: 'Scene', categories: ['general', 'layout', 'timing', 'background', 'effects', 'audio', 'text', 'export'] },
   text: { label: 'Text', categories: ['general', 'transform', 'text', 'effects', 'color', 'layout', 'timing', 'background', 'audio', 'export'] },
   audio: { label: 'Audio', categories: ['general', 'timing', 'audio', 'layout', 'effects', 'background', 'text', 'export'] },
   background: { label: 'Background layer', categories: ['general', 'background', 'effects', 'color', 'layout', 'timing', 'text', 'audio', 'export'] },
+  overlay: { label: 'Overlay', categories: ['general', 'background', 'transform', 'effects', 'color', 'timing', 'layout', 'text', 'audio', 'export'] },
   library: { label: 'Library item', categories: ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'] },
   none: { label: 'Project', categories: ['general', 'layout', 'timing', 'text', 'background', 'effects', 'audio', 'export'] }
 }
@@ -119,6 +121,28 @@ export const inspectorRegistry: InspectorRegistry = createInspectorRegistry()
 
 /** What the timeline selection means for the Inspector: clips selected -> `clip`, otherwise the project. */
 export const kindOfSelection = (clipKeys: number): InspectorKind => (clipKeys > 0 ? 'clip' : 'none')
+
+/** Which kinds currently have something selected (true = yes). */
+export type KindSignals = Readonly<Partial<Record<InspectorKind, boolean>>>
+
+/** Used when several kinds are active and no recency is known: the more specific thing wins. */
+export const KIND_PRIORITY: readonly InspectorKind[] = ['clip', 'audio', 'text', 'overlay', 'background', 'panel', 'scene', 'library']
+
+/**
+ * The kind the Inspector shows: the most recently activated kind that is still active (`recent`, oldest first),
+ * else the first active in KIND_PRIORITY, else `none` (the project).
+ */
+export function pickKind(active: KindSignals, recent: readonly InspectorKind[] = []): InspectorKind {
+  for (let i = recent.length - 1; i >= 0; i--) if (active[recent[i]!]) return recent[i]!
+  return KIND_PRIORITY.find((k) => active[k]) ?? 'none'
+}
+
+/** Records which signals just became active (appended last, once each), for pickKind's `recent`. */
+export function noteRecent(recent: readonly InspectorKind[], prev: KindSignals, next: KindSignals): InspectorKind[] {
+  let out = recent.filter((k) => next[k])
+  for (const k of KIND_PRIORITY) if (next[k] && !prev[k]) out = [...out.filter((x) => x !== k), k]
+  return out
+}
 
 // ----- search -----
 

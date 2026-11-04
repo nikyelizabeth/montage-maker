@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   inspectorRegistry,
-  kindOfSelection,
   normalizeInspector,
   pickCategory,
   resetInspectorView,
@@ -11,9 +10,10 @@ import {
   type InspectorPrefs
 } from '../../../shared/inspector'
 import { INSPECTOR_SHOW, type InspectorShowDetail } from '../inspectorBus'
-import { useSelection } from '../store/selection'
+import { useInspectorKindValue } from '../store/inspectorKind'
 import type { SectionDef } from './montageSections'
 import { Section } from './Section'
+import { InInspector } from './InspectorGroup'
 
 const PINNED = '@pinned'
 const SAVE_DELAY = 300
@@ -41,8 +41,7 @@ interface Props {
  * the detached Inspector, so docking, undocking or changing the selection never loses them.
  */
 export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences }: Props): React.JSX.Element {
-  const selection = useSelection()
-  const kind = kindOfSelection(selection.keys.size)
+  const kind = useInspectorKindValue()
   const reg = inspectorRegistry
   const [local, setLocal] = useState<InspectorPrefs>(() => normalizeInspector(prefs))
   const cur = useRef(local)
@@ -143,6 +142,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
 
   const overview = category === 'general' && !searching
   return (
+    <InInspector.Provider value={true}>
     <div className="inspector" data-kind={kind}>
       <div className="inspector-head">
         <input
@@ -247,6 +247,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
         {!overview && shown.length === 0 && <p className="muted inspector-empty">{searching ? `Nothing matches “${local.search.trim()}”.` : 'Nothing to show for this category yet.'}</p>}
       </div>
     </div>
+    </InInspector.Provider>
   )
 }
 

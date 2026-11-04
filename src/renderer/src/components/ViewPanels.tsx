@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { setInspectorKind } from '../store/inspectorKind'
 import { montageTimeline } from '../../../shared/montage/generate'
 import { shuffle } from '../../../shared/timeline'
 import { PANEL_SECTIONS, windowKey, type PanelId } from '../../../shared/workspace'
@@ -88,6 +89,7 @@ function SectionList({ ctx, ids, only }: { ctx: MontageCtx; ids: readonly string
 function DetachedInspector({ ctx, ids }: { ctx: MontageCtx; ids: readonly string[] }): React.JSX.Element {
   const ui = useUi()
   const defs = montageSections(ctx, true)
+  useEffect(() => setInspectorKind(ui.kind), [ui.kind])
   return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
 }
 

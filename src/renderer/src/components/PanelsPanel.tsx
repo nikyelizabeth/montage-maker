@@ -15,7 +15,13 @@ import type {
 } from '../../../shared/types'
 import { framingSummary, LayoutPanel, maxPanelsShown } from './LayoutPanel'
 import { PanelVisibilityAtPlayhead } from './PanelVisibility'
+import { InspectorGroup } from './InspectorGroup'
 
+// In the Inspector the long Layout section folds into three groups; which start open depends on what is selected (UI-7d).
+const LAYOUT_OPEN = ['scene', 'none']
+const PANELS_OPEN: string[] = []
+const EDITOR_OPEN = ['panel']
+const LOOK_OPEN: string[] = []
 interface Props {
   settings: RenderSettings
   panels: PanelConfig[]
@@ -154,8 +160,11 @@ export function PanelsPanel({
 
   return (
     <div className="panels">
-      <LayoutPanel settings={s} presets={presets} onSettings={onSettings} onPresets={onPresets} />
+      <InspectorGroup title="Layout and spacing" hint="The layout, spacing and framing of the whole montage" openFor={LAYOUT_OPEN}>
+        <LayoutPanel settings={s} presets={presets} onSettings={onSettings} onPresets={onPresets} />
+      </InspectorGroup>
 
+      <InspectorGroup title="Panels and switching" hint="Pick a panel; how panels switch and end" openFor={PANELS_OPEN}>
       <h3>Panels</h3>
       {auto ? (
         <div className="panel-pick" role="group" aria-label="Panels">
@@ -248,7 +257,9 @@ export function PanelsPanel({
           )}
         </>
       )}
+      </InspectorGroup>
 
+      <InspectorGroup title={`Settings of ${panelLabel(selected, p)}`} hint="What this panel plays, its lengths, flip and framing" openFor={EDITOR_OPEN}>
       <div className="panel-editor">
         <h3 data-panel-settings>{panelLabel(selected, p)}</h3>
         <input
@@ -262,7 +273,9 @@ export function PanelsPanel({
           onBlur={(e) => e.currentTarget.value.trim() !== (p.name ?? '') && renamePanel(selected, e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <PanelVisibilityAtPlayhead index={selected} />
+        <InspectorGroup title="Visibility and look" hint="Opacity, border, corners, shadow, background and hiding of this panel in the scene at the playhead" openFor={LOOK_OPEN}>
+          <PanelVisibilityAtPlayhead index={selected} />
+        </InspectorGroup>
         {s.layout > 1 && !auto && (
           <select
             value={p.source}
@@ -428,6 +441,7 @@ export function PanelsPanel({
         )}
         <p className="hint">Blank lengths use the global Item length settings. Per-item lengths on cards still win.</p>
       </div>
+      </InspectorGroup>
     </div>
   )
 }
