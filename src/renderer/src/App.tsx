@@ -61,6 +61,7 @@ import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExp
 import { TopBar, type View } from './components/TopBar'
 import type { MenuItem } from './components/Menu'
 import { registerCommands } from './store/commands'
+import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, LEGACY_MENUS, resolveMenu, type AppCommand } from './store/menuItems'
 import { commandById, type CommandContext } from '../../shared/commands'
 import { QuickView } from './components/QuickView'
@@ -241,6 +242,7 @@ export default function App(): React.JSX.Element {
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
   const unlockedRef = useRef(false)
+  const isUnlocked = useCallback(() => unlockedRef.current, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionTimer = useRef<number | undefined>(undefined)
@@ -487,21 +489,8 @@ export default function App(): React.JSX.Element {
     []
   )
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!e.ctrlKey || e.altKey) return
-      const el = e.target as HTMLElement | null
-      // Text fields keep their own undo.
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
-      const k = e.key.toLowerCase()
-      if (k === 'z' && !e.shiftKey) store.undo()
-      else if (k === 'y' || (k === 'z' && e.shiftKey)) store.redo()
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
+  useShortcuts(isUnlocked)
 
   useEffect(() => {
     let last = 0
@@ -521,16 +510,6 @@ export default function App(): React.JSX.Element {
     else void window.api.security.lock()
   }, [security?.mode])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'l' && !security?.locked && unlockedRef.current) {
-        e.preventDefault()
-        lockNow()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [lockNow, security?.locked])
 
   useEffect(() => {
     if (!notice) return
@@ -1278,28 +1257,6 @@ export default function App(): React.JSX.Element {
     },
     [setMode]
   )
-
-  const commands = useRef({ newProject, openProject, saveProject })
-  commands.current = { newProject, openProject, saveProject }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey && unlockedRef.current) {
-        e.preventDefault()
-        setShowTutorial((v) => !v)
-        return
-      }
-      if (!e.ctrlKey || e.altKey || !unlockedRef.current) return
-      const k = e.key.toLowerCase()
-      const c = commands.current
-      if (k === 'n' && !e.shiftKey) c.newProject()
-      else if (k === 'o' && !e.shiftKey) c.openProject()
-      else if (k === 's') void c.saveProject(e.shiftKey ? 'saveAs' : 'save')
-      else return
-      e.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
   // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
