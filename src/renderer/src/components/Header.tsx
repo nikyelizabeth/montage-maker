@@ -12,9 +12,10 @@ import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
-export type View = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 
 const VIEW_LABELS: Record<View, { label: string; title: string }> = {
+  home: { label: 'Home', title: 'New and recent projects, and the tools that need no project' },
   montage: { label: 'Montage', title: 'Build a montage' },
   library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
   convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },

@@ -13,6 +13,8 @@ import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
 import type { Appearance } from './appearance'
 import type { MediaOrderPrefs } from './mediaOrder'
+import type { ProjectKind } from './projectKind'
+import type { StartupPref } from './startup'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -503,6 +505,8 @@ export interface UiPrefs {
   toolbar?: { hidden: string[] }
   /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
   window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
+  /** What the app shows at launch (SH-1; unset: restore the last session, as before). Profile-owned. */
+  launch?: StartupPref
 }
 
 export interface LibraryPrefs {
@@ -642,6 +646,8 @@ export interface Project {
    * over the file. Older versions ignore it.
    */
   requires?: string[]
+  /** Kinds of work held (`shared/projectKind.ts`). Absent means video; only written for Music / Combined projects. */
+  kinds?: ProjectKind[]
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
 }

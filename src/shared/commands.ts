@@ -57,6 +57,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // File (App.tsx projectItems)
   def('file.new', 'New project', 'File', 'App.newProject', 'Start an empty project', { shortcut: 'Mod+N', needs: ['unlocked'] }),
   def('file.open', 'Open…', 'File', 'App.openProject', 'Open a saved project', { shortcut: 'Mod+O', needs: ['unlocked'] }),
+  def('file.home', 'Home', 'File', 'App.setHub(true)', 'Show Home: new and recent projects, Library and the other tools', { needs: ['unlocked'] }),
   def('file.newBrowserWindow', 'New Browser window', 'File', 'window.api.browser.do(newWindow)', 'Open another Browser window', { needs: ['unlocked'] }),
   def('file.save', 'Save', 'File', 'App.saveProject(save)', 'Save the project', { shortcut: 'Mod+S', needs: ['unlocked', 'project-writable'] }),
   def('file.saveAs', 'Save as…', 'File', 'App.saveProject(saveAs)', 'Save the project under a new name', { shortcut: 'Mod+Shift+S', needs: ['unlocked', 'project-writable'] }),

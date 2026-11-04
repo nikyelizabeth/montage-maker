@@ -11,6 +11,7 @@ import {
   type RenderSettings,
   type SessionData
 } from '../types'
+import { parseKinds } from '../projectKind'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -106,12 +107,14 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires
+  const kinds = parseKinds((raw as Partial<Project>).kinds)
   return {
     version: 4,
     ...base,
     render: fixed.render,
     arrangement,
     ...(Array.isArray(requires) && requires.length ? { requires: requires.filter((f) => typeof f === 'string') } : {}),
+    ...(kinds ? { kinds } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
   }

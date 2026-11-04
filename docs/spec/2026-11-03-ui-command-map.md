@@ -8,6 +8,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 |---|---|---|---|
 | File | New project | `file.new` | `App.newProject` (Ctrl+N) |
 | File | Open… | `file.open` | `App.openProject` (Ctrl+O) |
+| File | Home | `file.home` | `App.setHub(true)` (SH-1: the Home / Project Hub; no project is closed) |
 | File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |

@@ -24,6 +24,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
     id: 'file',
     label: 'File',
     items: [
+      c('file.home'),
       c('file.new'),
       c('file.open'),
       { dynamic: 'recent' },

@@ -60,8 +60,10 @@ import { BrowserView } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header, type View } from './components/Header'
+import { HubView } from './components/HubView'
+import { resolveLaunch } from '../../shared/startup'
 import type { MenuItem } from './components/Menu'
-import { registerCommands } from './store/commands'
+import { registerCommands, runCommand } from './store/commands'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
@@ -462,9 +464,12 @@ export default function App(): React.JSX.Element {
       setSessionLoaded(true)
       void window.api.getSession().then((s) => {
         if (projectLoaded.current) return
+        // SH-1: the profile's launch preference decides between Home and the restored session / chosen workspace.
+        const launch = resolveLaunch(settings.ui.launch, !!s)
         if (s && 'lockedProject' in s) lockWorkspace(s.lockedProject.recovery)
         else if (s) restoreSession(s)
         else store.load(store.emptyProject(settings.render), null)
+        setView(launch.hub ? 'home' : launch.view)
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -757,6 +762,7 @@ export default function App(): React.JSX.Element {
         return false
       }
       loadProject(r)
+      setView((v) => (v === 'home' ? 'montage' : v))
       return true
     },
     [loadProject]
@@ -1106,6 +1112,7 @@ export default function App(): React.JSX.Element {
         setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
+        setView((v) => (v === 'home' ? 'montage' : v))
         if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
       }),
     [guard]
@@ -1433,6 +1440,7 @@ export default function App(): React.JSX.Element {
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
+    'file.home': { run: () => setView('home') },
     'file.new': { run: newProject },
     'file.open': { run: openProject },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
@@ -1652,6 +1660,16 @@ export default function App(): React.JSX.Element {
         onLock={lockNow}
       />
 
+      {view === 'home' && (
+        <HubView
+          onCommand={(id) => void runCommand(id)}
+          recent={settings.ui.recent}
+          covers={recentCovers}
+          onOpenRecent={openRecent}
+          continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
+          onContinue={() => setView('montage')}
+        />
+      )}
       {view === 'convert' && (
         <ConvertView
           media={media}
@@ -2018,7 +2036,7 @@ export default function App(): React.JSX.Element {
       )}
       {showTutorial && (
         <TutorialPanel
-          view={view}
+          view={view === 'home' ? 'montage' : view}
           mode={mode}
           onTour={startTour}
           onDemo={() => void openDemo()}

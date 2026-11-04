@@ -11,7 +11,7 @@
  */
 import type { EditorMode } from './types'
 
-export type HeaderWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+export type HeaderWorkspace = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 export type RightItem = 'undo' | 'mode' | 'estimate' | 'export' | 'assistant'
 
 /** Static widths in CSS px at zoom 1 (labels as drawn by Header.tsx). */
