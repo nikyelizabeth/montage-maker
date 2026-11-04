@@ -11,5 +11,7 @@ Companion to `2026-11-03-ui-plan.md` (kept separate so the reviewed plan stays a
 - `DetachedRail` (`components/DetachedRail.tsx`) is used for regions (vertical 24 px rail, or horizontal strip for the bottom and for the short-row `strip` mode) and for detached sections (`row`: a 24 px header-only row replacing the section; the section's own body is not mounted). Focus = new `workspace.focus(key)` (`workspace:focus`, `focusWindow` in `workspaceWindows.ts`: exact-key check, refused while locked, restores a minimised window; editor-only channel by default, test in `windows.test.ts`).
 - Scroll memory: `renderer/src/scrollMemory.ts` (`createScrollMemory`), applied to the Library, Preview and Properties region bodies in `AdvancedView`; the Timeline and the sections keep their own state as before.
 - The `Detached` block in `PopOut.tsx` is no longer used by `AdvancedView`; it is still used by the other views (kept).
+## P3 (task 3)
+- Whole-page views (Jobs, Browser) use `DetachedRail` with `banner` (one 24 px line at the top). The Library view has no detach path in `App.tsx`, so it has no banner. The old `Detached` block in `PopOut.tsx` is now unused.
 
 - **Detached regions before P2** render a small "X (window)" button that docks back (`AdvancedView.detachedRail`); the full `DetachedRail` (Focus, Dock, section rows) is P2. The old full-height `<Detached/>` is no longer used for regions (still used for sections).

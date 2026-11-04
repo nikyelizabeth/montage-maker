@@ -2529,6 +2529,11 @@ input.narrow {
   border: 1px solid var(--border);
   border-radius: 4px;
 }
+.detached-rail.banner {
+  align-self: stretch;
+  border-radius: 0;
+  border-width: 0 0 1px 0;
+}
 .detached-rail.vertical {
   flex-direction: column;
   width: 24px;

@@ -121,7 +121,7 @@ import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
 import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './store/renderEdits'
-import { Detached } from './components/PopOut'
+import { DetachedRail } from './components/DetachedRail'
 import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
@@ -1696,14 +1696,11 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'browser' &&
         (detached.includes('browser') ? (
-          <div className="panel-detached">
-            <p>The Browser is in its own window.</p>
-            <button onClick={() => void window.api.workspace.dock('browser')}>Dock it back</button>
-          </div>
+          <DetachedRail id="browser" title="Browser" direction="horizontal" banner />
         ) : (
           <BrowserView />
         ))}
-      {view === 'jobs' && detached.includes('jobs') && <Detached id="jobs" what="Jobs" />}
+      {view === 'jobs' && detached.includes('jobs') && <DetachedRail id="jobs" title="Jobs" direction="horizontal" banner />}
       {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
       {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
         <JobsPanel
