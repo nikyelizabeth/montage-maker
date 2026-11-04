@@ -330,6 +330,19 @@ export async function stopAudioService(): Promise<void> {
   await s?.stop().catch(() => {})
 }
 
+/** Dev build output of `npm run build:native`. */
+export const devServiceBinaryPath = (repoRoot: string): string =>
+  path.join(repoRoot, 'native', 'audio-service', 'build', 'Release', process.platform === 'win32' ? 'mm-audio-service.exe' : 'mm-audio-service')
+
+/**
+ * Options for the real native service, or null when the binary is absent (the app then runs without audio; video is unaffected).
+ * The stub fixture is never returned from here: it exists only in tests that say so.
+ */
+export function nativeServiceOptions(candidates: string[], exists: (p: string) => boolean): AudioServiceOptions | null {
+  const command = candidates.find(exists)
+  return command ? { command, args: ['--headless'] } : null
+}
+
 /** Path of the service binary inside the packaged app (electron-builder `extraResources`, see docs/DAW-AUDIO-SERVICE.md). */
 export function serviceBinaryPath(resourcesPath: string): string {
   return path.join(resourcesPath, 'audio-service', process.platform === 'win32' ? 'mm-audio-service.exe' : 'mm-audio-service')

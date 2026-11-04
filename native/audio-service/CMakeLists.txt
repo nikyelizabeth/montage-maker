@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.22)
+project(mm_audio_service VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# JUCE 9.0.5 is vendored (native/third_party/JUCE); Starter tier, see docs/THIRD-PARTY-AUDIO.md.
+add_subdirectory(../third_party/JUCE JUCE EXCLUDE_FROM_ALL)
+
+juce_add_console_app(mm_audio_service
+    PRODUCT_NAME "mm-audio-service")
+
+target_sources(mm_audio_service PRIVATE src/Main.cpp)
+
+target_compile_definitions(mm_audio_service PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_WASAPI=1
+    JUCE_DIRECTSOUND=0
+    JUCE_ASIO=0
+    JUCE_USE_MP3AUDIOFORMAT=0)
+
+target_link_libraries(mm_audio_service PRIVATE
+    juce::juce_core
+    juce::juce_events
+    juce::juce_audio_basics
+    juce::juce_audio_devices
+    juce::juce_recommended_config_flags)
+
+# Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
+set_target_properties(mm_audio_service PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-audio-service")

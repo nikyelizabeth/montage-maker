@@ -1,6 +1,6 @@
 # DAW audio service: supervisor, protocol, packaging (task DAW-B1a, 1.6.5)
 
-Status: **supervisor + protocol done and tested against a Node STUB. The native service (`native/audio-service/`) is NOT built.** It waits for the toolchain (CMake + MSVC) and for permission to run it in unattended mode. The stub (`test/fixtures/audio-service-stub.mjs`) is never the engine.
+Status: **supervisor + protocol (B1a) and the native service (B1b) exist.** `native/audio-service/` (C++17, JUCE 9.0.5) builds with `npm run build:native` and speaks protocol v1: hello, ping, getState (WASAPI device names and defaults), selfTest (enumeration only, no tone), shutdown. It opens no audio device yet (device setup is DAW-B2). `npm run test:native` runs the real binary (start, ping, devices, clean shutdown, restart after kill); `npm test` still uses the labelled Node stub (`test/fixtures/audio-service-stub.mjs`), which is never the engine. `nativeServiceOptions()` in `audioService.ts` returns the real binary's options (arg `--headless`) or null when it is absent. Nothing in the app starts the service yet; `musicStudio` stays off.
 
 ## Pieces
 - `src/shared/audioProtocol.ts`: version 1, frames = u32 LE length (type byte + payload), type 0 JSON (max 64 KiB), type 1 binary PCM (reserved, max 4 MiB). Validators reject unknown types/fields, bad ids, NaN/Infinity, deep nesting.
@@ -9,7 +9,7 @@ Status: **supervisor + protocol done and tested against a Node STUB. The native 
 
 ## Open for the native binary
 - Pipe ACL (current user only) is not yet set explicitly; the native side should create/verify it, or main switches to creating the pipe with a restrictive security descriptor. Decide with the C++ task.
-- The native side must implement the same validators (shared JSON schema or generated header, still to pick).
+- The native side re-implements the validators by hand in `Main.cpp` (same rules as `validateRequest`; shared schema still to pick). It accepts only a pipe name starting `\\.\pipe\mm-audio-`.
 - Start by hand (once built): `mm-audio-service.exe --headless --pipe \\.\pipe\<name>`; the pipe must be created by a listener first (the supervisor, or a test script).
 
 ## Packaging plan (planned, untested)

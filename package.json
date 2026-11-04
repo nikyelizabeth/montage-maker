@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/*.test.ts",
+    "build:native": "node scripts/build-native.mjs",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts",
     "dist": "node scripts/dist.mjs dev",
     "dist:stable": "node scripts/dist.mjs stable"
   },
