@@ -4,6 +4,7 @@ import { BLEND_MODES, type BackgroundRule } from '../montage/background'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
+import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { parseResolution } from '../montage/layouts'
@@ -38,6 +39,16 @@ const fx = (added: number, removed: number, changed: number, note: string): Effe
 const refsOf = (a: Args): ClipRef[] => a.refs as ClipRef[]
 const sceneOf = (p: Project, id: unknown): Scene | undefined => arr(p).scenes.find((s) => s.id === id)
 const ownerLocks = (s: Scene | undefined, verb: 'remove' | 'move' | 'edit'): boolean => !!s?.card?.owner?.lock.includes(verb)
+/** Why panel.setEdges can't run (null: it can). */
+function edgesRefusal(p: Project, a: Args): string | null {
+  const s = sceneOf(p, a.scene)
+  if (!s) return 'That scene is not in the project.'
+  if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+  if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+  for (const k of ['borderColor', 'shadowColor']) if (a[k] !== undefined && !cleanColor(a[k])) return `${k} must be a colour like #ff8800.`
+  return null
+}
+
 const bigger = (n: number): Risk => (n > MANY ? 'review' : 'safe')
 
 function protectedBlock(ctx: OpsContext, assetId: string): string | null {
@@ -434,6 +445,49 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       restackPanel(d as Project, a.scene as string, a.panel as string, a.how as Restack)
       return fx(0, 0, 1, 'Changes the stacking order of a panel')
+    }
+  },
+  {
+    name: 'panel.setEdges',
+    destructive: false,
+    description:
+      'Change the border, rounded corners and shadow of one panel in one scene (`panel` is the scene panel id; sizes are pixels at the output size). Border: `borderW` (0 removes it), `borderColor` (#rrggbb), `borderOpacity` 0-1. `radius` rounds the corners (0 = square; the picture and border are clipped). Shadow: `shadow` false removes it; `shadowX`, `shadowY` (offset), `shadowBlur`, `shadowColor`, `shadowOpacity` set it (giving any of them turns it on). Fields not given stay as they are.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      borderW: { t: 'num', min: 0, max: MAX_BORDER, int: true, optional: true },
+      borderColor: { t: 'str', max: 7, optional: true },
+      borderOpacity: { t: 'num', min: 0, max: 1, optional: true },
+      radius: { t: 'num', min: 0, max: MAX_RADIUS, int: true, optional: true },
+      shadow: { t: 'bool', optional: true },
+      shadowX: { t: 'num', min: -MAX_SHADOW_OFFSET, max: MAX_SHADOW_OFFSET, int: true, optional: true },
+      shadowY: { t: 'num', min: -MAX_SHADOW_OFFSET, max: MAX_SHADOW_OFFSET, int: true, optional: true },
+      shadowBlur: { t: 'num', min: 0, max: MAX_SHADOW_BLUR, int: true, optional: true },
+      shadowColor: { t: 'str', max: 7, optional: true },
+      shadowOpacity: { t: 'num', min: 0, max: 1, optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => edgesRefusal(p, a),
+    apply: (d, a) => {
+      const panel = sceneOf(d as Project, a.scene)?.panels.find((x) => x.id === a.panel)
+      if (!panel) return fx(0, 0, 0, 'No change')
+      setEdges(panel, edgesPatch(panel, a))
+      arr(d).edited = true
+      return fx(0, 0, 1, 'Changes the border, corners or shadow of a panel')
+    }
+  },
+  {
+    name: 'panel.copyEdges',
+    destructive: false,
+    description: 'Give the other panels the border, rounded corners and shadow of one panel (`panel` is the scene panel id): `to` is "scene" (every panel of that scene) or "project" (every panel of every scene). Scenes the app keeps fixed are skipped.',
+    target: 'project',
+    params: { scene: ID, panel: ID, to: { t: 'str', oneOf: ['scene', 'project'] } },
+    risk: (a) => (a.to === 'project' ? 'review' : 'safe'),
+    check: (p, a) => (sceneOf(p, a.scene)?.panels.some((x) => x.id === a.panel) ? null : 'That panel is not in this scene.'),
+    apply: (d, a) => {
+      const n = copyEdges(arr(d), a.scene as string, a.panel as string, a.to as 'scene' | 'project')
+      return fx(0, 0, n, `Copies the panel look to ${n} panel(s)`)
     }
   },
   {

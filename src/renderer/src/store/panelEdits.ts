@@ -4,6 +4,9 @@ import { deletePanel as deletePanelIn, type DeletePlan, type DeleteScope } from 
 import { cleanOpacity } from '../../../shared/montage/panelOpacity'
 import { parseResolution } from '../../../shared/montage/layouts'
 import type { PanelConfig } from '../../../shared/types'
+import { copyEdges, edgesPatch, setEdges } from '../../../shared/montage/panelEdges'
+import { OPS_VERSION } from '../../../shared/oplayer/types'
+import { applyProjectOps } from './ops'
 import * as store from './project'
 
 /**
@@ -35,6 +38,35 @@ export function setPanelOpacity(sceneId: string, panelId: string, opacity: numbe
     },
     opts.coalesce ? { coalesce: opts.coalesce, sticky: !!opts.sticky } : {}
   )
+}
+
+/**
+ * Border, rounded corners and shadow of a scene panel (G3) through the op layer (`panel.setEdges`), one undo
+ * step; edits that share a `group` (a slider or colour drag) merge into one. `args` are the op's fields.
+ */
+export function setPanelEdges(sceneId: string, panelId: string, args: Record<string, unknown>, label: string, group?: string): string | null {
+  if (store.isViewWindow()) {
+    store.edit(label, (d) => {
+      const panel = (d.arrangement as unknown as Arrangement).scenes.find((s) => s.id === sceneId)?.panels.find((p) => p.id === panelId)
+      if (!panel) return
+      setEdges(panel, edgesPatch(panel, args))
+      ;(d.arrangement as unknown as Arrangement).edited = true
+    })
+    return null
+  }
+  const r = applyProjectOps({ v: OPS_VERSION, label, ops: [{ id: 'o1', op: 'panel.setEdges', args: { scene: sceneId, panel: panelId, ...args } }] }, 'user', undefined, group)
+  return r.ok ? null : r.error
+}
+
+/** Gives the other panels of this scene (or of every scene) this panel's border, corners and shadow as one undo step. */
+export function copyPanelEdges(sceneId: string, panelId: string, to: 'scene' | 'project'): string | null {
+  const label = to === 'scene' ? 'Apply panel border to all panels of the scene' : 'Apply panel border to all panels'
+  if (store.isViewWindow()) {
+    store.edit(label, (d) => void copyEdges(d.arrangement as unknown as Arrangement, sceneId, panelId, to))
+    return null
+  }
+  const r = applyProjectOps({ v: OPS_VERSION, label, ops: [{ id: 'o1', op: 'panel.copyEdges', args: { scene: sceneId, panel: panelId, to } }] }, 'user')
+  return r.ok ? null : r.error
 }
 
 /** Deletes a panel from this scene (or every scene using its layout) as one undo step; returns what went. */

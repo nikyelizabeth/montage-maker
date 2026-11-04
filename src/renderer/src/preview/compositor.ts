@@ -3,6 +3,7 @@ import { COMPOSITE } from '../../../shared/montage/blendOps'
 import { strengthOf } from '../../../shared/montage/filters'
 import type { PxRect } from '../../../shared/montage/layouts'
 import { shownAlpha } from '../../../shared/montage/panelOpacity'
+import { edgeAlpha, effBorderWidth, effRadius, type PanelEdges } from '../../../shared/montage/panelEdges'
 import { fitRect } from '../../../shared/montage/resolve'
 import type { FilterName, FitMode, Flip } from '../../../shared/types'
 import type { Frame } from './decoders'
@@ -68,6 +69,51 @@ export interface PanelPaint {
    * overlay does with a constant alpha.
    */
   opacity?: number
+  /**
+   * Border, rounded corners and shadow of the panel (G3). The panel's paints (consecutive, same `rect`) share one
+   * `edges` object: the shadow goes behind them once, the picture is clipped to the rounded rectangle and the
+   * border is drawn over it, inside the cell, as the export's ring stream and alpha mask do.
+   */
+  edges?: PanelEdges
+}
+
+/** The rounded rectangle of a cell as a path in export pixels (the current transform scales it). */
+function cellPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number | undefined): void {
+  const r = effRadius(radius, w, h)
+  if (r > 0) g.roundRect(x, y, w, h, r)
+  else g.rect(x, y, w, h)
+}
+
+/** The shadow behind a panel: its rounded rectangle, offset, blurred like the export's two box passes. */
+function paintShadow(g: CanvasRenderingContext2D, scale: number, rect: PxRect, e: PanelEdges): void {
+  const s = e.shadow
+  if (!s) return
+  g.save()
+  g.setTransform(scale, 0, 0, scale, 0, 0)
+  g.globalAlpha = shownAlpha(edgeAlpha(s))
+  g.fillStyle = s.color
+  if (s.blur > 0) g.filter = `blur(${(blurSigma(s.blur) * scale).toFixed(2)}px)`
+  g.beginPath()
+  cellPath(g, rect.x + s.dx, rect.y + s.dy, rect.w, rect.h, e.radius)
+  g.fill()
+  g.restore()
+}
+
+/** The border: the ring between the rounded cell and the cell inset by the border width, over the picture. */
+function paintBorder(g: CanvasRenderingContext2D, scale: number, rect: PxRect, e: PanelEdges): void {
+  const b = e.border
+  const bw = effBorderWidth(b, rect.w, rect.h)
+  if (!b || bw <= 0) return
+  const r = effRadius(e.radius, rect.w, rect.h)
+  g.save()
+  g.setTransform(scale, 0, 0, scale, 0, 0)
+  g.globalAlpha = shownAlpha(edgeAlpha(b))
+  g.fillStyle = b.color
+  g.beginPath()
+  cellPath(g, rect.x, rect.y, rect.w, rect.h, r)
+  cellPath(g, rect.x + bw, rect.y + bw, rect.w - 2 * bw, rect.h - 2 * bw, Math.max(0, r - bw))
+  g.fill('evenodd')
+  g.restore()
 }
 
 /** The part of the frame a panel draws from, in frame pixels. */
@@ -174,14 +220,21 @@ export function paint(g: CanvasRenderingContext2D, scale: number, background: st
   g.imageSmoothingQuality = 'high'
   for (let k = 0; k < panels.length; ) {
     const p = panels[k]
-    if (p.opacity === undefined) {
+    if (p.opacity === undefined && !p.edges) {
       paintOne(g, scale, b, p)
       k++
       continue
     }
     let e = k + 1
-    while (e < panels.length && panels[e].rect === p.rect && panels[e].opacity === p.opacity) e++
-    paintSeeThrough(g, scale, b, panels.slice(k, e), p.opacity)
+    while (e < panels.length && panels[e].rect === p.rect && panels[e].opacity === p.opacity && panels[e].edges === p.edges) e++
+    const group = panels.slice(k, e)
+    // The shadow goes on first, behind the panel (and over the panels drawn before it).
+    if (p.edges?.shadow) paintShadow(g, scale, p.rect, p.edges)
+    if (p.opacity !== undefined) paintSeeThrough(g, scale, b, group, p.opacity)
+    else {
+      for (const q of group) paintOne(g, scale, b, q)
+      if (p.edges?.border) paintBorder(g, scale, p.rect, p.edges)
+    }
     k = e
   }
 }
@@ -216,6 +269,8 @@ function paintSeeThrough(g: CanvasRenderingContext2D, scale: number, b: Backdrop
   l.imageSmoothingEnabled = true
   l.imageSmoothingQuality = 'high'
   for (const p of paints) paintOne(l, scale, b, p)
+  // The border is part of the faded picture.
+  if (paints[0].edges?.border) paintBorder(l, scale, paints[0].rect, paints[0].edges)
   g.save()
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = shownAlpha(opacity)
@@ -244,6 +299,14 @@ function paintShaped(g: CanvasRenderingContext2D, scale: number, background: Bac
   const out = transitionGL()?.run(c, c.width, c.height, r, l.canvas, c.width, c.height, r, r.w, r.h, f)
   g.save()
   g.setTransform(1, 0, 0, 1, 0, 0)
+  // Rounded corners (G3): the mixed cell is clipped to the rounded rectangle.
+  if (p.edges?.radius) {
+    g.beginPath()
+    g.setTransform(scale, 0, 0, scale, 0, 0)
+    cellPath(g, x, y, w, h, p.edges.radius)
+    g.clip()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+  }
   // Without WebGL2 a crossfade stands in.
   if (out) g.drawImage(out.canvas, out.x, out.y, out.w, out.h, r.x, r.y, r.w, r.h)
   else {
@@ -258,7 +321,7 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
   g.save()
   g.setTransform(scale, 0, 0, scale, 0, 0)
   g.beginPath()
-  g.rect(x, y, w, h)
+  cellPath(g, x, y, w, h, p.edges?.radius)
   g.clip()
   // The export's panel stream is the whole cell: bars and empty panels are the background, laid opaque over any panel behind
   // (H1: an empty panel, or the bars of a Fit picture, must hide an overlapped panel here too). With a media background

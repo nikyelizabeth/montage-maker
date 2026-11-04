@@ -18,6 +18,7 @@ import { clampPanels, gridForCount, panelCount } from './layouts'
 import type { Arrangement, ClipInstance, Scene } from './model'
 import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
+import { normalizeEdges } from './panelEdges'
 
 export const PROJECT_VERSION = 4
 
@@ -100,7 +101,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   else if (raw.version === 3 && validArrangement(stored)) arrangement = upgradeEffects(stored, render)
   else arrangement = generateArrangement(base)
   const fixed = normalizeBackgrounds(render, arrangement)
-  arrangement = normalizeStacking(normalizeOpacities(fixed.arrangement))
+  arrangement = normalizeEdges(normalizeStacking(normalizeOpacities(fixed.arrangement)))
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires

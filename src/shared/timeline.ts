@@ -53,6 +53,8 @@ export interface Lane {
   opacity?: number
   /** Stacking position in the scene (see `panelLook.ts`); unset: list order. */
   z?: number
+  /** Border, rounded corners and shadow of the panel in the scene (see `panelLook.ts`); unset: none. */
+  edges?: { border?: { w: number; color: string; a?: number }; radius?: number; shadow?: { dx: number; dy: number; blur: number; color: string; a?: number } }
 }
 
 export interface Timeline {

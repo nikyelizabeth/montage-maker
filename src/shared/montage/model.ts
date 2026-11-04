@@ -122,6 +122,10 @@ export interface ScenePanel {
   opacity?: number
   /** Stacking position in this scene (higher is in front); unset: the panel's place in the list (see `panelLook.ts`). */
   z?: number
+  /** Border, corner radius and shadow of this panel in this scene, px at output size (see `panelLook.ts`); unset: none. */
+  border?: { w: number; color: string; a?: number }
+  radius?: number
+  shadow?: { dx: number; dy: number; blur: number; color: string; a?: number }
 }
 
 export interface Scene {

@@ -23,14 +23,14 @@ export const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? '
  * centres the lanes it is given, so a scene with a hidden panel (left out of `lanes`) or a
  * see-through one goes through the overlay path, which puts each panel at its own rectangle.
  */
-export function plainStack(o: { mediaBackground: boolean; plainGrid: boolean; background: string; rects: { w: number; h: number }[]; lanes: Pick<Lane, 'opacity' | 'z'>[]; panels: number }): boolean {
+export function plainStack(o: { mediaBackground: boolean; plainGrid: boolean; background: string; rects: { w: number; h: number }[]; lanes: Pick<Lane, 'opacity' | 'z' | 'edges'>[]; panels: number }): boolean {
   const r = o.rects
   return (
     !o.mediaBackground &&
     o.plainGrid &&
     o.background === BLACK &&
     r.every((x) => x.w === r[0].w && x.h === r[0].h) &&
-    o.lanes.every((l) => l.opacity === undefined && l.z === undefined) &&
+    o.lanes.every((l) => l.opacity === undefined && l.z === undefined && l.edges === undefined) &&
     o.lanes.length === o.panels
   )
 }

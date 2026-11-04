@@ -5,6 +5,7 @@ import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
 import { drawOrder } from '../../../shared/montage/panelLook'
+import { laneEdges } from '../../../shared/montage/panelEdges'
 import {
   barBlurRadius,
   clipFrames,
@@ -1109,6 +1110,9 @@ export class PreviewEngine {
       this.panelPaints(scene, sceneIndex, panel, i, rects[i] ?? rects[0], localFrame, frac, playing, mode, paints, videos, () => (exact = false))
       // A see-through panel: its paints are drawn on their own and laid over what is behind them.
       if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+      // Border, rounded corners, shadow (G3): one shared object per panel so the compositor groups its paints.
+      const edges = laneEdges(panel).edges
+      if (edges) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], edges }
     })
     return { paints, exact, videos }
   }

@@ -9,7 +9,8 @@ import type { FitMode } from '../../../shared/types'
 import { addPreset } from '../store/layers'
 import { removeSelected } from '../store/clipEdits'
 import { renamePanel } from '../store/panelNames'
-import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
+import { copyPanelEdges, deleteScenePanel, setPanelEdges, setPanelOpacity } from '../store/panelEdits'
+import { edgesOf } from '../../../shared/montage/panelEdges'
 import type { Restack } from '../../../shared/montage/panelLook'
 import { duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
 import { addTextInPanel, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
@@ -126,6 +127,7 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
         }))
       ]
     },
+    edgesMenu(st, editable),
     {
       label: st.effects.length ? `Effects on this panel (${st.effects.length})` : 'Effects on this panel (none)',
       items: [
@@ -181,6 +183,33 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
     sep,
     { label: `Delete panel ${no}…`, disabled: !editable || !!st.delete, title: why(st.delete), onSelect: ask.remove }
   ]
+}
+
+const BORDER_PRESETS: [string, number][] = [['None', 0], ['Thin (2 px)', 2], ['Medium (6 px)', 6], ['Thick (12 px)', 12]]
+const RADIUS_PRESETS: [string, number][] = [['Square', 0], ['Slightly rounded (12 px)', 12], ['Rounded (32 px)', 32], ['Very rounded (80 px)', 80]]
+
+/** Border, corners and shadow of the panel in this scene (G3): presets here, every field in the panel card. */
+function edgesMenu(st: PanelMenuState, editable: boolean): MenuItem {
+  const no = st.index + 1
+  const panel = getState().project.arrangement.scenes.find((s) => s.id === st.sceneId)?.panels.find((q) => q.id === st.panelId)
+  const e = edgesOf(panel)
+  const mark = (on: boolean): string => (on ? '✓ ' : '   ')
+  const run = (args: Record<string, unknown>, label: string): void => void setPanelEdges(st.sceneId, st.panelId, args, label)
+  const summary = [e.border ? `${e.border.w} px border` : '', e.radius ? `radius ${e.radius}` : '', e.shadow ? 'shadow' : ''].filter(Boolean).join(', ')
+  return {
+    label: summary ? `Border & corners · ${summary}` : 'Border & corners',
+    items: [
+      ...BORDER_PRESETS.map(([label, w]) => ({ label: `${mark((e.border?.w ?? 0) === w)}Border: ${label}`, disabled: !editable, onSelect: () => run({ borderW: w }, `Panel ${no} border ${w} px`) })),
+      sep,
+      ...RADIUS_PRESETS.map(([label, r]) => ({ label: `${mark((e.radius ?? 0) === r)}Corners: ${label}`, disabled: !editable, onSelect: () => run({ radius: r }, `Panel ${no} corners ${r} px`) })),
+      sep,
+      { label: `${mark(!e.shadow)}Shadow: Off`, disabled: !editable, onSelect: () => run({ shadow: false }, `Panel ${no} shadow off`) },
+      { label: `${mark(!!e.shadow)}Shadow: On`, disabled: !editable, onSelect: () => run({ shadow: true }, `Panel ${no} shadow on`) },
+      sep,
+      { label: 'Colours, opacity, shadow settings…', title: 'Open the panel’s card with every border, corner and shadow field', onSelect: () => requestPanelUi('card', st.sceneId, st.index, st.panelId) },
+      { label: 'Apply to all panels', disabled: !editable || !(e.border || e.radius || e.shadow), title: 'Give every other panel of this scene this panel’s border, corners and shadow', onSelect: () => void copyPanelEdges(st.sceneId, st.panelId, 'scene') }
+    ]
+  }
 }
 
 /** Opens panel menus: `open(point, target)`; render `view` once. Right-click selects the panel first (the caller does that). */
