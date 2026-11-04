@@ -51,6 +51,8 @@ export interface Lane {
   passLength: number
   /** The panel's opacity in its scene, 0..1, only when below fully shown (see `panelOpacity.ts`). */
   opacity?: number
+  /** Stacking position in the scene (see `panelLook.ts`); unset: list order. */
+  z?: number
 }
 
 export interface Timeline {

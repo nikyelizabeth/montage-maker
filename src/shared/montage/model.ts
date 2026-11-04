@@ -120,6 +120,8 @@ export interface ScenePanel {
    * background shows through). Its texts, overlays and sound are not affected. Older builds ignore it.
    */
   opacity?: number
+  /** Stacking position in this scene (higher is in front); unset: the panel's place in the list (see `panelLook.ts`). */
+  z?: number
 }
 
 export interface Scene {

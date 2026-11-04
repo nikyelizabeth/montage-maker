@@ -9,6 +9,7 @@ import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { parseResolution } from '../montage/layouts'
 import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
 import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
+import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -419,6 +420,20 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       duplicatePanel(d as Project, a.panel as number)
       return fx(1, 0, 0, 'Duplicates 1 panel')
+    }
+  },
+  {
+    name: 'panel.restack',
+    destructive: false,
+    description:
+      'Change which overlapping panel of one scene is in front: `how` is "forward" or "backward" (past the next overlapping panel) or "front" or "back" (past all overlapping ones). `panel` is the scene panel id. Only that scene changes; texts and overlays stay above all panels.',
+    target: 'project',
+    params: { scene: ID, panel: ID, how: { t: 'str', oneOf: ['forward', 'backward', 'front', 'back'] } },
+    risk: () => 'safe',
+    check: (p, a) => restackWhy(p, a.scene as string, a.panel as string, a.how as Restack) ?? null,
+    apply: (d, a) => {
+      restackPanel(d as Project, a.scene as string, a.panel as string, a.how as Restack)
+      return fx(0, 0, 1, 'Changes the stacking order of a panel')
     }
   },
   {

@@ -4,6 +4,7 @@ import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeSca
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { drawOrder } from '../../../shared/montage/panelLook'
 import {
   barBlurRadius,
   clipFrames,
@@ -1096,7 +1097,9 @@ export class PreviewEngine {
     const videos = new Set<number>()
     let exact = true
     const paints: PanelPaint[] = []
-    scene.panels.forEach((panel, i) => {
+    // Back to front in the scene's stacking order (the export orders its lanes the same way).
+    drawOrder(scene.panels).forEach((i) => {
+      const panel = scene.panels[i]
       // A hidden panel isn't decoded or drawn (as in the export); the background shows there.
       if (isHidden(panel)) {
         this.videos.idle(i)

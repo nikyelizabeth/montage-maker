@@ -32,6 +32,7 @@ import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
@@ -217,8 +218,10 @@ function planScene(
   // Hidden panels (opacity 0) aren't decoded or composed; their timing is the scene's anyway.
   const all = sceneTimeline(arrangement, byId, index)
   const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
-  const timeline = { ...all, lanes: shown.lanes }
-  const rects = shown.rects
+  // Stacking order (G2): lanes and their rectangles back to front, as the Preview draws them.
+  const stacked = inDrawOrder(shown.lanes, shown.rects)
+  const timeline = { ...all, lanes: stacked.items }
+  const rects = stacked.parallel
   const base = sceneBaseColor(scene, s.background)
   const { f0, f1 } = sceneFrames(scene, F)
   const media = new Map((project.layerMedia ?? []).map((m) => [m.id, m]))

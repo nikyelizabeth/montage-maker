@@ -10,7 +10,8 @@ import { addPreset } from '../store/layers'
 import { removeSelected } from '../store/clipEdits'
 import { renamePanel } from '../store/panelNames'
 import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
-import { duplicatePanelNow, duplicateWhy } from '../store/panelStructure'
+import type { Restack } from '../../../shared/montage/panelLook'
+import { duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
 import { addTextInPanel, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
 import { getState } from '../store/project'
 import { editPanel } from '../store/renderEdits'
@@ -154,6 +155,25 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
           title: !editable ? 'Editing is done in the main window' : st.inserted ? 'Panels of inserted scenes can’t be duplicated' : duplicateWhy(st.index) ?? `Copy panel ${no} with its media, clips and effects as panel ${getState().project.render.layout + 1}`,
           onSelect: () => void duplicatePanelNow(st.index)
         },
+        sep,
+        ...(
+          [
+            ['forward', 'Bring forward', 'Ctrl+]'],
+            ['backward', 'Send backward', 'Ctrl+['],
+            ['front', 'Bring to front', 'Ctrl+Shift+]'],
+            ['back', 'Send to back', 'Ctrl+Shift+[']
+          ] as [Restack, string, string][]
+        ).map(([how, label, keys]) => {
+          const reason = restackReason(st.sceneId, st.panelId, how)
+          return {
+            label,
+            shortcut: keys,
+            disabled: !editable || !!st.resize || !!reason,
+            title: !editable || st.resize ? (st.resize ?? 'Editing is done in the main window') : (reason ?? `Change which overlapping panel of this scene is in front (${keys})`),
+            onSelect: () => void restackNow(st.sceneId, st.panelId, how)
+          }
+        }),
+        sep,
         ...(t.arrange ?? [])
       ]
     },

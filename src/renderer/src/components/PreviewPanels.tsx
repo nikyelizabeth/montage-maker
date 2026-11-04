@@ -22,7 +22,7 @@ import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
 import { openPanelMonitor } from '../store/monitors'
 import { rawRects } from '../../../shared/montage/layoutEdit'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
-import { addPanelToScene, duplicatePanelNow, duplicateWhy } from '../store/panelStructure'
+import { addPanelToScene, duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
 import { AddPanelButton } from './AddPanelButton'
 import { usePanelMenu } from './PanelMenu'
 import { usePanelUiRequest } from '../store/panelMenu'
@@ -327,6 +327,18 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   }
 
   const onKey = (e: React.KeyboardEvent): void => {
+    // Ctrl+] / Ctrl+[ : the selected panel forward / backward in its scene's stacking order (Shift: to the front / back).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+      const cur = currentCell()
+      const scene = cur && effectiveArrangement(p).scenes[cur.sceneIndex]
+      const panel = scene?.panels[cur!.cell]
+      if (!scene || !panel) return
+      e.preventDefault()
+      const how = e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward'
+      const r = restackNow(scene.id, panel.id, how)
+      setDrawNote(r.message)
+      return
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft']
     const a = effectiveArrangement(p)
@@ -652,6 +664,15 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             >
               Duplicate panel <span className="muted small">(panel {panelNo})</span>
             </button>
+            {(['forward', 'backward'] as const).map((how) => {
+              const why = restackReason(hit.scene.id, hit.panel.id, how)
+              const keys = how === 'forward' ? 'Ctrl+]' : 'Ctrl+['
+              return (
+                <button key={how} disabled={!!why} title={why ?? `Change which overlapping panel is in front in this scene (${keys}; Shift: all the way)`} onClick={() => setNote(restackNow(hit.scene.id, hit.panel.id, how).message)}>
+                  {how === 'forward' ? 'Bring forward' : 'Send backward'}
+                </button>
+              )
+            })}
             <button
               aria-expanded={replacing}
               title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}
