@@ -91,7 +91,7 @@ test('only the Browser tabs have a native right-click menu (app windows never do
   const dir = path.join(process.cwd(), 'src', 'main')
   const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readFileSync(path.join(dir, f), 'utf8')))
   assert.deepEqual(users, ['browser.ts'])
-  const src = readFileSync(path.join(dir, 'browser.ts'), 'utf8')
+  const src = readFileSync(path.join(dir, 'browser.ts'), 'utf8').replace(/\r\n/g, '\n') // a clean Windows checkout has CRLF
   // It is attached in wire(), to a tab's own web contents, and refuses to open while locked.
   assert.match(src, /wc\.on\('context-menu'/)
   assert.match(src, /if \(locked \|\| hooks\?\.appLocked\(\)[^\n]*\) return\n  const click/)
