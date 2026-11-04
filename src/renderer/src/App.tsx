@@ -133,8 +133,8 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
 import { ContextMenu } from './components/ContextMenu'
 import type { PlayerHost } from './store/playerActions'
-import { openPlayer } from './store/player'
-import { playerQueueOf } from '../../shared/player'
+import { openLauncher, openPlayer } from './store/player'
+import { playerQueueOf, queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
@@ -1544,6 +1544,7 @@ export default function App(): React.JSX.Element {
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
+    'player.open': { run: () => openLauncher() },
     'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },
@@ -2116,7 +2117,23 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock unlocked={unlocked} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
+      <PlayerDock
+        unlocked={unlocked}
+        host={playerHost}
+        exportBusy={jobs.some((j) => j.status === 'running')}
+        onFromLibrary={() =>
+          setPicker({
+            title: 'Open in the player',
+            multiple: true,
+            accept: (a) => !!a.src,
+            onPick: (assets) => {
+              setPicker(null)
+              openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
+            },
+            onCancel: () => setPicker(null)
+          })
+        }
+      />
       {scopeMenu && unlocked && (
         <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
       )}

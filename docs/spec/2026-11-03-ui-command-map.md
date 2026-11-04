@@ -87,6 +87,7 @@ The source-media player (`MediaPlayer.tsx`, docked or detached) plays originals 
 | Command ids | Handler |
 | --- | --- |
 | `player.openFile` | `App.openPlayerFile` (pick a file, open the player; no project needed) |
+| `player.open` | `App.openMediaPlayer` (Home tile / Command Search: the player's start panel with Open file(s), Open from Library and session-only recents; no project needed) |
 | `player.playPause`, `player.stop`, `player.next`, `player.previous`, `player.seekBack`, `player.seekForward`, `player.stepBack`, `player.stepForward` | `MediaPlayer.actions.*` |
 | `player.slower`, `player.faster`, `player.mute`, `player.volumeUp`, `player.volumeDown`, `player.loop`, `player.abRepeat`, `player.clearMarks`, `player.repeatAll`, `player.shuffle`, `player.queue`, `player.audioTrack`, `player.subtitles`, `player.normalize`, `player.compare`, `player.compareLayout`, `player.compareAudio` | `MediaPlayer.actions.*` |
 | `player.fullscreen`, `player.fit`, `player.zoomIn`, `player.zoomOut`, `player.info`, `player.detach`, `player.close` | `MediaPlayer.actions.*` |

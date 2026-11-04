@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { enqueueItems, playableItems, queueFrom, type PlayerItem } from '../../../shared/player'
 import { queueForOutputs } from '../../../shared/playerSources'
+import { addPlayerRecents, dropProtectedRecents } from '../../../shared/playerRecents'
+import { isProtectedPath } from '../../../shared/library'
 
 /**
- * The docked media player's queue (MP-1). Nothing is stored on disk: no history, no "recent" list, so there is nothing to
- * clear on lock beyond closing the player. The montage Preview, its clock and the project playhead are never involved.
+ * The docked media player's queue (MP-1). Nothing is stored on disk. The start panel's recents (HM-1) live in memory only,
+ * hold no protected items, and are forgotten on lock. The montage Preview, its clock and the project playhead are never involved.
  */
 export interface PlayerQueue {
   items: PlayerItem[]
@@ -12,13 +14,39 @@ export interface PlayerQueue {
 }
 
 let state: PlayerQueue | null = null
+/** HM-1: the player was opened from Home / Command Search with nothing to play yet (shows Open file(s), Library, recents). */
+let launcher = false
+let recents: PlayerItem[] = []
 const subs = new Set<() => void>()
 const emit = (): void => subs.forEach((fn) => fn())
 
 export const getPlayer = (): PlayerQueue | null => state
+export const getLauncher = (): boolean => launcher && !state
+export const getRecents = (): PlayerItem[] => recents
 
 export function openPlayer(q: PlayerQueue | null): void {
   state = q && q.items.length ? { items: q.items, index: Math.min(Math.max(q.index, 0), q.items.length - 1) } : null
+  if (state) {
+    launcher = false
+    recents = addPlayerRecents(recents, state.items, isProtectedPath)
+  }
+  emit()
+}
+
+/** Shows the player's start panel (no project needed). */
+export function openLauncher(): void {
+  launcher = true
+  emit()
+}
+export function closeLauncher(): void {
+  if (!launcher) return
+  launcher = false
+  emit()
+}
+/** Forgets the recents and the start panel (the app locked). */
+export function forgetPlayerRecents(): void {
+  launcher = false
+  recents = []
   emit()
 }
 
@@ -75,13 +103,19 @@ export function setPlayerIndex(i: number): void {
 
 /** Closes the player and forgets the queue (also called when the app or a protected folder locks). */
 export function closePlayer(): void {
-  if (!state) return
+  if (!state && !launcher) return
   state = null
+  launcher = false
   emit()
 }
 
 /** Drops protected items; closes the player if nothing else is left. */
 export function dropProtectedFromPlayer(isProtected: (p: string) => boolean): void {
+  const kept = dropProtectedRecents(recents, isProtected)
+  if (kept.length !== recents.length) {
+    recents = kept
+    emit()
+  }
   if (!state) return
   if (isProtected(state.items[state.index].path)) return closePlayer()
   const items = state.items.filter((x) => !isProtected(x.path))
@@ -97,3 +131,5 @@ const subscribe = (fn: () => void): (() => void) => {
 }
 
 export const usePlayerQueue = (): PlayerQueue | null => useSyncExternalStore(subscribe, getPlayer)
+export const usePlayerLauncher = (): boolean => useSyncExternalStore(subscribe, getLauncher)
+export const usePlayerRecents = (): PlayerItem[] => useSyncExternalStore(subscribe, getRecents)

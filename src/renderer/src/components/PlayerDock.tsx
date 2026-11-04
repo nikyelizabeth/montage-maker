@@ -1,6 +1,17 @@
 import { useEffect } from 'react'
 import { isProtectedPath } from '../../../shared/library'
-import { closePlayer, dropProtectedFromPlayer, setPlayerIndex, setPlayerQueue, usePlayerQueue } from '../store/player'
+import { playerQueueOf, queueFrom } from '../../../shared/player'
+import {
+  closePlayer,
+  dropProtectedFromPlayer,
+  forgetPlayerRecents,
+  openPlayer,
+  setPlayerIndex,
+  setPlayerQueue,
+  usePlayerLauncher,
+  usePlayerQueue,
+  usePlayerRecents
+} from '../store/player'
 import { runPlayerAction, setPlayerHost, type PlayerHost } from '../store/playerActions'
 import { MediaPlayer } from './MediaPlayer'
 
@@ -9,10 +20,26 @@ import { MediaPlayer } from './MediaPlayer'
  * forgets its queue, when the app locks or a protected folder locks. It is also where the editor answers the player's editing
  * actions (MP-2), whether they come from this docked player or from the detached window.
  */
-export function PlayerDock({ unlocked, host, exportBusy }: { unlocked: boolean; host: PlayerHost; exportBusy?: boolean }): React.JSX.Element | null {
+export function PlayerDock({
+  unlocked,
+  host,
+  exportBusy,
+  onFromLibrary
+}: {
+  unlocked: boolean
+  host: PlayerHost
+  exportBusy?: boolean
+  /** Opens the Library picker; the App answers it with openPlayer. */
+  onFromLibrary?: () => void
+}): React.JSX.Element | null {
   const q = usePlayerQueue()
+  const launcher = usePlayerLauncher()
+  const recents = usePlayerRecents()
   useEffect(() => {
-    if (!unlocked) closePlayer()
+    if (!unlocked) {
+      closePlayer()
+      forgetPlayerRecents()
+    }
   }, [unlocked])
   useEffect(() => window.api.library.onLocked(() => dropProtectedFromPlayer(isProtectedPath)), [])
   useEffect(() => {
@@ -29,6 +56,53 @@ export function PlayerDock({ unlocked, host, exportBusy }: { unlocked: boolean; 
       }),
     []
   )
+  if (!q && launcher && unlocked) {
+    return (
+      <div className="player-dock player-launcher" role="dialog" aria-label="Media Player" onKeyDown={(e) => e.key === 'Escape' && closePlayer()}>
+        <div className="player">
+          <div className="player-head">
+            <span className="player-title">Media Player</span>
+            <button type="button" title="Close the player" aria-label="Close the player" onClick={closePlayer}>
+              ✕
+            </button>
+          </div>
+          <div className="player-launch-body">
+            <div className="player-launch-actions">
+              <button
+                type="button"
+                className="primary"
+                autoFocus
+                data-player="open-files"
+                title="Choose videos, sounds, GIFs or pictures to play. No project is created."
+                onClick={() => void window.api.pickFiles('media').then((paths) => openPlayer(playerQueueOf(paths)))}
+              >
+                Open file(s)…
+              </button>
+              {onFromLibrary && (
+                <button type="button" data-player="open-library" title="Pick items from the Library to play" onClick={onFromLibrary}>
+                  Open from Library…
+                </button>
+              )}
+            </div>
+            <h3>Recent</h3>
+            {recents.length === 0 ? (
+              <p className="muted small">Nothing played yet in this session.</p>
+            ) : (
+              <ul className="player-recents">
+                {recents.map((x) => (
+                  <li key={x.path}>
+                    <button type="button" data-player="recent" title={x.path} onClick={() => openPlayer(queueFrom(recents, x.path))}>
+                      {x.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
   if (!q || !unlocked) return null
   return (
     <div className="player-dock">

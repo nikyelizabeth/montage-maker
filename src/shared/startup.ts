@@ -91,6 +91,7 @@ export function hubTiles(flags: HubFlags): HubTile[] {
     { id: 'browser', label: 'Browser', hint: 'Browse the web in an isolated window', group: 'tools', command: 'workspace.browser' },
     { id: 'convert', label: 'Convert', hint: 'Convert files to MP4 and other formats', group: 'tools', command: 'workspace.convert' },
     { id: 'split', label: 'Split / Trim', hint: 'Cut a video or sound file into parts', group: 'tools', command: 'workspace.split' },
+    { id: 'player', label: 'Media Player', hint: 'Play videos, sounds and pictures, no project needed', group: 'tools', command: 'player.open' },
     { id: 'jobs', label: 'Jobs', hint: 'Queued, running and finished jobs', group: 'tools', command: 'workspace.jobs' }
   )
   return tiles
