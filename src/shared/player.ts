@@ -117,6 +117,123 @@ export function neighbour(index: number, count: number, dir: -1 | 1): number | n
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi)
 
+// ---- Queue management (MP-3). Session-only: nothing here is stored. ----
+
+export interface PlayerQueueState {
+  items: PlayerItem[]
+  index: number
+}
+
+/** The wanted items as player items (unplayable types and missing paths are skipped). */
+export function playableItems(all: { path?: string | null; title?: string }[]): PlayerItem[] {
+  const out: PlayerItem[] = []
+  for (const a of all) {
+    if (!a.path) continue
+    const kind = playerKind(a.path)
+    if (kind) out.push({ path: a.path, title: a.title || baseName(a.path), kind })
+  }
+  return out
+}
+
+/** Adds items at the end ("Add to queue") or right after the current one ("Play next"). The cap holds; the current item stays current. */
+export function enqueueItems(q: PlayerQueueState | null, add: PlayerItem[], where: 'end' | 'next'): { queue: PlayerQueueState | null; added: number } {
+  if (!add.length) return { queue: q, added: 0 }
+  if (!q || !q.items.length) {
+    const items = add.slice(0, MAX_QUEUE)
+    return { queue: { items, index: 0 }, added: items.length }
+  }
+  const room = Math.max(0, MAX_QUEUE - q.items.length)
+  const take = add.slice(0, room)
+  if (!take.length) return { queue: q, added: 0 }
+  const at = where === 'next' ? q.index + 1 : q.items.length
+  const items = [...q.items.slice(0, at), ...take, ...q.items.slice(at)]
+  return { queue: { items, index: q.index }, added: take.length }
+}
+
+/** Moves one item; the playing item stays the playing item. */
+export function moveQueueItem(q: PlayerQueueState, from: number, to: number): PlayerQueueState {
+  const n = q.items.length
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= n || to < 0 || to >= n || from === to) return q
+  const items = q.items.slice()
+  const [m] = items.splice(from, 1)
+  items.splice(to, 0, m)
+  let index = q.index
+  if (q.index === from) index = to
+  else if (from < q.index && to >= q.index) index = q.index - 1
+  else if (from > q.index && to <= q.index) index = q.index + 1
+  return { items, index }
+}
+
+/** Removes one item. Removing the playing item makes the one after it current (or the last). Null when nothing is left. */
+export function removeQueueItem(q: PlayerQueueState, i: number): PlayerQueueState | null {
+  if (!Number.isInteger(i) || i < 0 || i >= q.items.length) return q
+  const items = q.items.filter((_, k) => k !== i)
+  if (!items.length) return null
+  const index = i < q.index ? q.index - 1 : Math.min(q.index, items.length - 1)
+  return { items, index }
+}
+
+/** Clears what is queued except the item that is playing. */
+export const clearQueueExceptCurrent = (q: PlayerQueueState): PlayerQueueState => ({ items: [q.items[q.index]], index: 0 })
+
+export type RepeatMode = 'off' | 'all'
+
+/** A random choice from `0..count-1` using `rng` (0 <= rng() < 1). */
+const pick = (count: number, rng: () => number): number => Math.min(count - 1, Math.floor(rng() * count))
+
+/**
+ * The item that follows `index` when an item ends (or Next is pressed with shuffle on). Without shuffle: the next one, or the first when
+ * repeating all, or null at the end. With shuffle: a random item not yet played in this round (`played` holds the indexes already
+ * heard, including the current one); when all were heard, repeat-all starts a new round, otherwise null. Returns the new played set.
+ */
+export function nextInQueue(
+  index: number,
+  count: number,
+  opts: { repeat: RepeatMode; shuffle: boolean; played?: ReadonlySet<number>; rng?: () => number }
+): { index: number | null; played: Set<number> } {
+  const rng = opts.rng ?? Math.random
+  const played = new Set(opts.played ?? [])
+  played.add(index)
+  if (count <= 0) return { index: null, played }
+  if (!opts.shuffle) {
+    const n = neighbour(index, count, 1)
+    if (n !== null) return { index: n, played: new Set([n]) }
+    return opts.repeat === 'all' ? { index: 0, played: new Set([0]) } : { index: null, played }
+  }
+  let left: number[] = []
+  for (let i = 0; i < count; i++) if (!played.has(i)) left.push(i)
+  if (!left.length) {
+    if (opts.repeat !== 'all') return { index: null, played }
+    left = Array.from({ length: count }, (_, i) => i).filter((i) => count === 1 || i !== index)
+    const n = left[pick(left.length, rng)]
+    return { index: n, played: new Set([n]) }
+  }
+  const n = left[pick(left.length, rng)]
+  played.add(n)
+  return { index: n, played }
+}
+
+/** The item before `index` (no shuffle: the previous one, wrapping to the last when repeating all). Null at the start otherwise. */
+export function previousInQueue(index: number, count: number, repeat: RepeatMode): number | null {
+  const n = neighbour(index, count, -1)
+  if (n !== null) return n
+  return repeat === 'all' && count > 1 ? count - 1 : null
+}
+
+/** Seconds a picture or GIF stays before the queue moves on; null = stays until the user moves on. */
+export const SLIDE_SECONDS: readonly (number | null)[] = [null, 3, 5, 10, 30]
+export const DEFAULT_SLIDE_SECONDS = 5
+
+/** What the detached window may send back: the same items in any order, fewer of them (never new ones). */
+export function parseQueueSync(raw: unknown, current: PlayerQueueState | null): PlayerQueueState | null {
+  const q = parsePlayerQueue(raw)
+  if (!q || !current) return null
+  const known = new Set(current.items.map((i) => i.path))
+  const items = q.items.filter((i) => known.has(i.path))
+  if (!items.length) return null
+  return { items, index: Math.min(q.index, items.length - 1) }
+}
+
 /** A seek position kept inside the media (NaN and Infinity, which streams report, count as unknown: 0). */
 export function seekTarget(t: number, duration: number): number {
   if (!Number.isFinite(t)) return 0
@@ -165,6 +282,8 @@ export const PLAYER_COMMAND_IDS: readonly string[] = [
   'player.playPause', 'player.stop', 'player.next', 'player.previous', 'player.seekBack', 'player.seekForward', 'player.stepBack', 'player.stepForward',
   'player.slower', 'player.faster', 'player.mute', 'player.volumeUp', 'player.volumeDown', 'player.loop', 'player.fullscreen', 'player.fit', 'player.zoomIn', 'player.zoomOut',
   'player.info', 'player.detach', 'player.close',
+  // Queue (MP-3).
+  'player.repeatAll', 'player.shuffle', 'player.queue',
   // Editing actions (MP-2), run by the editor through its usual operations.
   'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
   'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'

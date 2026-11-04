@@ -6367,7 +6367,17 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-notes { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 10px 6px; font-size: 12px; border-top: 1px solid var(--border); }
 .player-range { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .player-note.bad { color: var(--danger); }
-.player.is-full .player-bar, .player.is-full .player-head, .player.is-full .player-notes { display: none; }
+.player.is-full .player-bar, .player.is-full .player-head, .player.is-full .player-notes, .player.is-full .player-queue { display: none; }
+.player-queue { flex: none; max-height: 34%; min-height: 90px; display: flex; flex-direction: column; border-top: 1px solid var(--border); font-size: 12px; }
+.player-queue-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; }
+.player-queue-head strong { flex: 1; font-weight: 600; }
+.player-queue ol { list-style: none; margin: 0; padding: 0 4px 4px; overflow-y: auto; }
+.player-queue li { display: flex; align-items: center; gap: 4px; border-radius: 5px; }
+.player-queue li.current { background: var(--accent-soft); font-weight: 600; }
+.player-queue li.over { outline: 2px dashed var(--accent); }
+.player-queue li .q-jump { flex: 1; min-width: 0; display: flex; gap: 6px; text-align: left; padding: 3px 6px; background: transparent; border: 0; color: var(--text); cursor: pointer; }
+.player-queue li .q-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-queue li .q-x { padding: 1px 6px; background: transparent; border: 0; color: var(--muted); }
 .player-stage:fullscreen { background: #000; }
 .player button:focus-visible, .player input:focus-visible, .player select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 

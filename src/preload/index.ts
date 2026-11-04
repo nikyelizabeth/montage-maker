@@ -558,6 +558,10 @@ const api = {
     detach: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<boolean> => ipcRenderer.invoke('player:detach', q),
     take: (): Promise<{ items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number } | null> => ipcRenderer.invoke('player:take'),
     probe: (file: string): Promise<PlayerProbe | null> => ipcRenderer.invoke('player:probe', file),
+    /** Queue (MP-3). Editor: add items to the open player window's queue (false when no window is open). */
+    enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<boolean> => ipcRenderer.invoke('player:enqueue', items, where),
+    /** Player window: reports its queue after the user reordered or removed items (never adds new ones). */
+    sync: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<void> => ipcRenderer.invoke('player:sync', q),
     onQueue: (cb: (q: { items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number }) => void): (() => void) => listen('player:queue', cb),
     /** Editing actions (MP-2): the detached player asks; the editor window runs it and answers with a sentence. */
     act: (req: PlayerActionRequest): Promise<PlayerActionResult> => ipcRenderer.invoke('player:act', req),

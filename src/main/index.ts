@@ -37,7 +37,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
-import { initPlayerWindow, openPlayerWindow, playerActionDone, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { enqueueInPlayerWindow, initPlayerWindow, openPlayerWindow, syncPlayerQueue, playerActionDone, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -990,6 +990,8 @@ function registerIpc(): void {
   handle('player:detach', (_e, q: unknown) => openPlayerWindow(q))
   handle('player:take', () => takePlayerQueue())
   handle('player:probe', (_e, file: unknown) => probeForPlayer(file))
+  handle('player:enqueue', (_e, items: unknown, where: unknown) => enqueueInPlayerWindow(items, where))
+  handle('player:sync', (_e, q: unknown) => syncPlayerQueue(q))
   // Editing actions (MP-2): the detached player asks, the editor window runs them and answers.
   handle('player:act', (_e, req: unknown) => requestPlayerAction(req))
   handle('player:actDone', (_e, id: unknown, result: unknown) => playerActionDone(id, result))

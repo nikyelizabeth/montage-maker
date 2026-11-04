@@ -8,7 +8,7 @@ import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
 import { isProtectedPath } from '../shared/library'
-import { parsePlayerQueue, type PlayerItem, type PlayerProbe } from '../shared/player'
+import { enqueueItems, parsePlayerQueue, parseQueueSync, type PlayerItem, type PlayerProbe } from '../shared/player'
 import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActions'
 import { clampBounds } from '../shared/workspace'
 import { windowBackground } from './appearanceState'
@@ -69,6 +69,23 @@ export function openPlayerWindow(raw: unknown): boolean {
   if (dev) void w.loadURL(`${dev.replace(/\/$/, '')}/?view=player`)
   else void w.loadFile(path.join(__dirname, '../renderer/index.html'), { search: 'view=player' })
   return true
+}
+
+/** Editor: "Add to queue" / "Play next" while the player is in its own window. False when there is no window (the editor's own player takes it). */
+export function enqueueInPlayerWindow(rawItems: unknown, rawWhere: unknown): boolean {
+  if (!hooks || hooks.isLocked() || !win || win.isDestroyed() || !pending || !Array.isArray(rawItems)) return false
+  const add = parsePlayerQueue({ items: rawItems, index: 0 })
+  if (!add) return false
+  pending = enqueueItems(pending, add.items, rawWhere === 'next' ? 'next' : 'end').queue ?? pending
+  sendTo(win.webContents.id, 'player:queue', pending)
+  return true
+}
+
+/** Player window: its queue after a reorder/remove/jump. Only items already in the queue are accepted (the window can't add files). */
+export function syncPlayerQueue(raw: unknown): void {
+  if (!hooks || hooks.isLocked()) return
+  const q = parseQueueSync(raw, pending)
+  if (q) pending = q
 }
 
 export function closePlayerWindow(): void {

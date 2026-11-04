@@ -11,7 +11,13 @@ import {
   describeMediaError,
   formatBytes,
   formatClock,
-  neighbour,
+  SLIDE_SECONDS,
+  DEFAULT_SLIDE_SECONDS,
+  clearQueueExceptCurrent,
+  moveQueueItem,
+  nextInQueue,
+  previousInQueue,
+  removeQueueItem,
   seekTarget,
   stepSpeed,
   stepZoom,
@@ -27,6 +33,8 @@ interface Props {
   items: PlayerItem[]
   index: number
   onIndex: (i: number) => void
+  /** Queue edits (reorder, remove, clear). Null closes the player. */
+  onQueue: (q: { items: PlayerItem[]; index: number } | null) => void
   onClose: () => void
   /** Docked only: move into its own window. */
   onDetach?: () => void
@@ -82,7 +90,7 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
  * decrypts protected Library items only in an unlocked session) and never touches the montage Preview or project playhead.
  */
-export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached, onAction }: Props): React.JSX.Element {
+export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach, detached, onAction }: Props): React.JSX.Element {
   const item = items[index]
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
@@ -93,6 +101,17 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
   const [duration, setDuration] = useState(0)
   const [rate, setRate] = useState(1)
   const [loop, setLoop] = useState(false)
+  // Queue (MP-3): session-only, nothing is saved.
+  const [repeatAll, setRepeatAll] = useState(false)
+  const [shuffle, setShuffle] = useState(false)
+  const [showQueue, setShowQueue] = useState(false)
+  const [slide, setSlide] = useState<number | null>(null) // seconds a picture stays; off until chosen
+  const [cycle, setCycle] = useState(0) // bumped when the same picture starts again
+  const [overRow, setOverRow] = useState<number | null>(null)
+  const played = useRef<Set<number>>(new Set())
+  const history = useRef<number[]>([])
+  const dragFrom = useRef<number | null>(null)
+  const jumpRef = useRef<(n: number) => void>(() => {})
   const [{ volume, muted }, setVol] = useState(storedVolume)
   const [fit, setFit] = useState<FitMode>('fit')
   const [zoom, setZoom] = useState(1)
@@ -274,9 +293,43 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
 
   const actions = useMemo(() => {
     const el = (): HTMLVideoElement | HTMLAudioElement | null => media.current
+    const repeat = repeatAll ? 'all' : 'off'
+    const count = items.length
+    const jump = (n: number): void => {
+      history.current = [...history.current.slice(-200), index]
+      played.current.add(n)
+      onIndex(n)
+    }
+    jumpRef.current = jump
+    /** Next item (Next button, or an item ending). Returns false at the end of the queue. */
+    const advance = (): boolean => {
+      const r = nextInQueue(index, count, { repeat, shuffle, played: played.current })
+      played.current = r.played
+      if (r.index === null) return false
+      if (r.index === index) {
+        // The only item, repeating: start it again.
+        const m = el()
+        if (m) {
+          m.currentTime = 0
+          void m.play().catch(() => {})
+        }
+        setCycle((c) => c + 1)
+      } else jump(r.index)
+      return true
+    }
     const goto = (dir: -1 | 1): void => {
-      const n = neighbour(index, items.length, dir)
-      if (n !== null) onIndex(n)
+      if (dir > 0) return void advance()
+      if (shuffle) {
+        const back = history.current[history.current.length - 1]
+        if (back !== undefined && back < count) {
+          history.current = history.current.slice(0, -1)
+          played.current.add(back)
+          onIndex(back)
+        }
+        return
+      }
+      const n = previousInQueue(index, count, repeat)
+      if (n !== null) jump(n)
     }
     const seekBy = (d: number): void => {
       const m = el()
@@ -323,6 +376,10 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
       volumeUp: () => vol(0.1),
       volumeDown: () => vol(-0.1),
       loop: () => setLoop((l) => !l),
+      repeatAll: () => setRepeatAll((r) => !r),
+      shuffle: () => setShuffle((s) => !s),
+      queue: () => setShowQueue((s) => !s),
+      advance: () => void advance(),
       fullscreen: () => {
         if (document.fullscreenElement) void document.exitFullscreen()
         else void stage.current?.requestFullscreen().catch(() => {})
@@ -374,10 +431,31 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
         setShowInfo(true)
       }
     }
-  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen])
+  }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, fps, timed, ask, marked, menuOpen, repeatAll, shuffle])
 
   const live = useRef(actions)
   live.current = actions
+
+  // A new order or a different list: the shuffle round and the way back start over from the current item.
+  useEffect(() => {
+    played.current = new Set([index])
+    history.current = []
+  }, [items]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pictures and GIFs move on by themselves after the chosen time (a queue of one only when repeating all).
+  useEffect(() => {
+    if (!slide || timed || error || !item || (items.length < 2 && !repeatAll)) return
+    const t = window.setTimeout(() => live.current.advance(), slide * 1000)
+    return () => window.clearTimeout(t)
+  }, [slide, timed, error, item?.path, cycle, items.length, repeatAll]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Queue editing. The playing item stays the playing item through a move; removing it moves on to the next.
+  const q = { items, index }
+  const queueOps = {
+    move: (from: number, to: number): void => onQueue(moveQueueItem(q, from, to)),
+    remove: (i: number): void => onQueue(removeQueueItem(q, i)),
+    clear: (): void => onQueue(clearQueueExceptCurrent(q))
+  }
 
   // The same actions answer to Command Search, and to the keys of the registry while the player is open.
   useEffect(() => {
@@ -500,8 +578,7 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
             onPause={() => setPlaying(false)}
             onEnded={() => {
               setPlaying(false)
-              const n = neighbour(index, items.length, 1)
-              if (n !== null) onIndex(n)
+              actions.advance()
             }}
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
             onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
@@ -521,8 +598,7 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
               onPause={() => setPlaying(false)}
               onEnded={() => {
                 setPlaying(false)
-                const n = neighbour(index, items.length, 1)
-                if (n !== null) onIndex(n)
+                actions.advance()
               }}
               onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
               onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
@@ -591,14 +667,24 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
           )}
         </div>
         <div className="player-controls">
-          <button title="Previous item (Page Up or P)" aria-label="Previous item" disabled={index <= 0} onClick={actions.previous}>⏮</button>
+          <button title="Previous item (Page Up or P)" aria-label="Previous item" disabled={shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1)} onClick={actions.previous}>⏮</button>
           {timed && (
             <>
               <button className="primary" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={actions.playPause}>{playing ? '⏸' : '▶'}</button>
               <button title="Stop: back to the start and free the file (X)" aria-label="Stop" onClick={actions.stop}>⏹</button>
             </>
           )}
-          <button title="Next item (Page Down or N)" aria-label="Next item" disabled={index >= items.length - 1} onClick={actions.next}>⏭</button>
+          <button title="Next item (Page Down or N)" aria-label="Next item" disabled={shuffle || repeatAll ? items.length < 2 : index >= items.length - 1} onClick={actions.next}>⏭</button>
+          <button title="Repeat all: start the queue again after the last item (R)" aria-label="Repeat all" aria-pressed={repeatAll} className={repeatAll ? 'active' : ''} onClick={actions.repeatAll}>🔁 All</button>
+          <button title="Shuffle: play the items in random order, each once per round (Shift+S)" aria-label="Shuffle" aria-pressed={shuffle} className={shuffle ? 'active' : ''} onClick={actions.shuffle}>🔀</button>
+          <button title="Show or hide the queue list (Q)" aria-label="Queue" aria-pressed={showQueue} className={showQueue ? 'active' : ''} onClick={actions.queue}>☰ Queue</button>
+          {!timed && (
+            <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
+              {SLIDE_SECONDS.map((s) => (
+                <option key={s ?? 'off'} value={s ?? ''}>{s === null ? 'Stay' : `${s} s${s === DEFAULT_SLIDE_SECONDS ? ' (usual)' : ''}`}</option>
+              ))}
+            </select>
+          )}
           {timed && (
             <>
               <select title="Playback speed ([ slower, ] faster)" aria-label="Speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>
@@ -624,6 +710,74 @@ export function MediaPlayer({ items, index, onIndex, onClose, onDetach, detached
           )}
         </div>
       </div>
+      {showQueue && (
+        <div className="player-queue" role="region" aria-label="Queue">
+          <div className="player-queue-head">
+            <strong>Queue · {items.length} {items.length === 1 ? 'item' : 'items'}</strong>
+            <button className="link small" title="Remove everything except the playing item" disabled={items.length < 2} onClick={queueOps.clear}>Clear</button>
+            <button className="link small" title="Hide the queue (Q)" aria-label="Hide queue" onClick={actions.queue}>✕</button>
+          </div>
+          <ol>
+            {items.map((it, i) => (
+              <li
+                key={`${i}|${it.path}`}
+                className={`${i === index ? 'current' : ''} ${overRow === i ? 'over' : ''}`}
+                draggable
+                data-testid="queue-row"
+                onDragStart={(e) => {
+                  dragFrom.current = i
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', String(i))
+                }}
+                onDragOver={(e) => {
+                  if (dragFrom.current === null) return
+                  e.preventDefault()
+                  setOverRow(i)
+                }}
+                onDragLeave={() => setOverRow((o) => (o === i ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const from = dragFrom.current
+                  dragFrom.current = null
+                  setOverRow(null)
+                  if (from !== null) queueOps.move(from, i)
+                }}
+                onDragEnd={() => {
+                  dragFrom.current = null
+                  setOverRow(null)
+                }}
+              >
+                <button
+                  className="q-jump"
+                  aria-current={i === index ? 'true' : undefined}
+                  title={`${it.title}: play this item. Alt+Up / Alt+Down move it, Delete removes it.`}
+                  onClick={() => jumpRef.current(i)}
+                  onKeyDown={(e) => {
+                    const row = e.currentTarget
+                    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const to = i + (e.key === 'ArrowUp' ? -1 : 1)
+                      queueOps.move(i, to)
+                      // keep the keyboard focus on the moved row
+                      setTimeout(() => row.closest('ol')?.querySelectorAll<HTMLElement>('.q-jump')[clamp(to, 0, items.length - 1)]?.focus(), 0)
+                    } else if (e.key === 'Delete') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      queueOps.remove(i)
+                    }
+                  }}
+                >
+                  <span className="muted">{i + 1}</span>
+                  <span className="q-title">{it.title}</span>
+                  <span className="muted">{it.kind === 'video' ? '🎬' : it.kind === 'audio' ? '🎵' : '🖼'}</span>
+                </button>
+                <button className="q-x" aria-label={`Remove ${it.title} from the queue`} title="Remove from the queue" onClick={() => queueOps.remove(i)}>✕</button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {(marks.a !== null || marks.b !== null || note) && (
         <div className="player-notes">
           {(marks.a !== null || marks.b !== null) && (

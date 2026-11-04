@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { queueFrom, type PlayerItem } from '../../../shared/player'
+import { enqueueItems, playableItems, queueFrom, type PlayerItem } from '../../../shared/player'
 
 /**
  * The docked media player's queue (MP-1). Nothing is stored on disk: no history, no "recent" list, so there is nothing to
@@ -29,6 +29,30 @@ export function playFromList(all: { path?: string | null; title?: string }[], cl
   openPlayer(q)
   return true
 }
+
+/**
+ * "Add to queue" / "Play next" (MP-3). Goes to the docked player's queue; with none docked, to the detached window when one is
+ * open; otherwise it starts the docked player with these items. Returns a short sentence for the caller to show.
+ */
+export async function enqueuePlayer(all: { path?: string | null; title?: string }[], where: 'end' | 'next'): Promise<string> {
+  const items = playableItems(all)
+  if (!items.length) return 'Nothing playable to add.'
+  if (!state && (await window.api.player.enqueue(items, where).catch(() => false))) return where === 'next' ? 'Will play next in the player window.' : 'Added to the queue in the player window.'
+  const r = enqueueItems(state, items, where)
+  if (!r.added) return 'The queue is full (500 items).'
+  const fresh = !state
+  state = r.queue
+  emit()
+  if (fresh) return 'Started the player with this item.'
+  return `${r.added === 1 ? 'Added 1 item' : `Added ${r.added} items`} ${where === 'next' ? 'to play next' : 'to the end of the queue'}${r.added < items.length ? ' (the queue is full, the rest were left out)' : ''}.`
+}
+
+/** Replaces the queue after the player reordered, removed or cleared items. */
+export function setPlayerQueue(q: PlayerQueue | null): void {
+  state = q && q.items.length ? { items: q.items, index: clampIndex(q) } : null
+  emit()
+}
+const clampIndex = (q: PlayerQueue): number => Math.min(Math.max(q.index, 0), q.items.length - 1)
 
 export function setPlayerIndex(i: number): void {
   if (!state || i < 0 || i >= state.items.length || i === state.index) return

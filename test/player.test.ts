@@ -17,6 +17,102 @@ import {
   stepZoom
 } from '../src/shared/player'
 import { WindowRegistry, mayInvoke, maySend } from '../src/main/windows'
+import { MAX_QUEUE, clearQueueExceptCurrent, enqueueItems, moveQueueItem, nextInQueue, parseQueueSync, playableItems, previousInQueue, removeQueueItem, type PlayerQueueState } from '../src/shared/player'
+
+const mk = (n: number): PlayerQueueState => ({
+  items: Array.from({ length: n }, (_, i) => ({ path: `C:\\m\\${i}.mp4`, title: `t${i}`, kind: 'video' as const })),
+  index: 0
+})
+const titles = (q: PlayerQueueState | null): string[] => (q ? q.items.map((x) => x.title) : [])
+
+test('MP-3 enqueue: end and play-next keep the current item; the cap holds', () => {
+  const q = { ...mk(3), index: 1 }
+  const add = playableItems([{ path: 'C:\\n\\a.mp3', title: 'a' }, { path: 'C:\\n\\b.exe' }, { path: null }])
+  assert.equal(add.length, 1)
+  const end = enqueueItems(q, add, 'end')
+  assert.deepEqual(titles(end.queue), ['t0', 't1', 't2', 'a'])
+  assert.equal(end.queue!.index, 1)
+  const next = enqueueItems(q, add, 'next')
+  assert.deepEqual(titles(next.queue), ['t0', 't1', 'a', 't2'])
+  assert.equal(next.queue!.index, 1)
+  assert.equal(enqueueItems(null, add, 'end').queue!.items.length, 1)
+  const full = mk(MAX_QUEUE)
+  assert.equal(enqueueItems(full, add, 'end').added, 0)
+  assert.equal(enqueueItems(mk(MAX_QUEUE - 1), [...add, ...add], 'end').added, 1)
+})
+
+test('MP-3 move and remove keep the playing item playing', () => {
+  const q = { ...mk(4), index: 1 }
+  assert.deepEqual(moveQueueItem(q, 1, 3).index, 3) // the playing one moved
+  assert.deepEqual(titles(moveQueueItem(q, 1, 3)), ['t0', 't2', 't3', 't1'])
+  assert.equal(moveQueueItem(q, 0, 2).index, 0) // one from before to after: playing shifts up
+  assert.equal(moveQueueItem(q, 3, 0).index, 2) // one from after to before: playing shifts down
+  assert.equal(moveQueueItem(q, 0, 0), q)
+  assert.equal(moveQueueItem(q, -1, 2), q)
+  assert.equal(moveQueueItem(q, 0, 9), q)
+  const r = removeQueueItem(q, 0)!
+  assert.equal(r.index, 0)
+  assert.equal(r.items[r.index].title, 't1')
+  assert.equal(removeQueueItem(q, 1)!.items[1].title, 't2') // removing the playing one moves on to the next
+  assert.equal(removeQueueItem({ ...mk(3), index: 2 }, 2)!.index, 1) // last one: falls back to the new last
+  assert.equal(removeQueueItem(mk(1), 0), null)
+  assert.deepEqual(titles(clearQueueExceptCurrent(q)), ['t1'])
+})
+
+test('MP-3 next/previous: repeat off stops at the ends, repeat all wraps', () => {
+  assert.equal(nextInQueue(2, 3, { repeat: 'off', shuffle: false }).index, null)
+  assert.equal(nextInQueue(0, 3, { repeat: 'off', shuffle: false }).index, 1)
+  assert.equal(nextInQueue(2, 3, { repeat: 'all', shuffle: false }).index, 0)
+  assert.equal(nextInQueue(0, 1, { repeat: 'all', shuffle: false }).index, 0)
+  assert.equal(nextInQueue(0, 0, { repeat: 'all', shuffle: false }).index, null)
+  assert.equal(previousInQueue(0, 3, 'off'), null)
+  assert.equal(previousInQueue(0, 3, 'all'), 2)
+  assert.equal(previousInQueue(0, 1, 'all'), null)
+  assert.equal(previousInQueue(2, 3, 'off'), 1)
+})
+
+test('MP-3 shuffle plays every item once per round, then stops or starts a new round', () => {
+  let seed = 7
+  const rng = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (const repeat of ['off', 'all'] as const) {
+    let index = 2
+    let played = new Set<number>()
+    const seen = [index]
+    for (let k = 0; k < 4; k++) {
+      const r = nextInQueue(index, 5, { repeat, shuffle: true, played, rng })
+      assert.notEqual(r.index, null)
+      assert.ok(!seen.includes(r.index!), 'no repeat inside a round')
+      seen.push(r.index!)
+      index = r.index!
+      played = r.played
+    }
+    assert.deepEqual([...seen].sort(), [0, 1, 2, 3, 4])
+    const end = nextInQueue(index, 5, { repeat, shuffle: true, played, rng })
+    if (repeat === 'off') assert.equal(end.index, null)
+    else {
+      assert.notEqual(end.index, null)
+      assert.notEqual(end.index, index) // a new round does not start with the item that just played
+      assert.equal(end.played.size, 1)
+    }
+  }
+  assert.equal(nextInQueue(0, 1, { repeat: 'all', shuffle: true }).index, 0)
+})
+
+test('MP-3 the player window can reorder and remove but never add files', () => {
+  const cur = { ...mk(3), index: 0 }
+  const ok = parseQueueSync({ items: [cur.items[2], cur.items[0]], index: 1 }, cur)!
+  assert.deepEqual(titles(ok), ['t2', 't0'])
+  const sneaky = parseQueueSync({ items: [{ path: 'C:\\secret\\x.mp4', title: 'x' }, cur.items[1]], index: 0 }, cur)!
+  assert.deepEqual(titles(sneaky), ['t1'])
+  assert.equal(parseQueueSync({ items: [{ path: 'C:\\secret\\x.mp4' }], index: 0 }, cur), null)
+  assert.equal(parseQueueSync({ items: cur.items, index: 0 }, null), null)
+})
+
+test('MP-3 queue commands exist with keys, run in the player, and the window may sync but not enqueue', () => {
+  for (const id of ['player.repeatAll', 'player.shuffle', 'player.queue']) assert.ok(PLAYER_COMMAND_IDS.includes(id) && commandById(id)!.shortcut, id)
+  assert.ok(mayInvoke('player', 'player:sync'))
+  assert.ok(!mayInvoke('player', 'player:enqueue'))
+})
 
 test('playerKind covers video, audio, GIF, animated WebP/stills; unknown types are refused', () => {
   assert.equal(playerKind('C:\\a\\clip.MP4'), 'video')

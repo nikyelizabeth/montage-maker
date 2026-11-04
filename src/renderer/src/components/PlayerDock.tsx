@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { isProtectedPath } from '../../../shared/library'
-import { closePlayer, dropProtectedFromPlayer, setPlayerIndex, usePlayerQueue } from '../store/player'
+import { closePlayer, dropProtectedFromPlayer, setPlayerIndex, setPlayerQueue, usePlayerQueue } from '../store/player'
 import { runPlayerAction, setPlayerHost, type PlayerHost } from '../store/playerActions'
 import { MediaPlayer } from './MediaPlayer'
 
@@ -36,6 +36,7 @@ export function PlayerDock({ unlocked, host }: { unlocked: boolean; host: Player
         items={q.items}
         index={q.index}
         onIndex={setPlayerIndex}
+        onQueue={setPlayerQueue}
         onClose={closePlayer}
         onAction={runPlayerAction}
         onDetach={() =>
