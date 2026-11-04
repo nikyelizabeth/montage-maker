@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
+import { BRAND_NAME } from '../../../shared/brand'
 import type { EditorMode, Project } from '../../../shared/types'
 import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
 import { commandById, commandState, type CommandContext } from '../../../shared/commands'
@@ -373,7 +374,7 @@ export function Header(p: Props): React.JSX.Element {
       <div className="header-row1">
         <div className="brand">
           <Icon name="logo" />
-          Montage Maker
+          {BRAND_NAME}
           {chrome?.channel === 'dev' && (
             <span className="dev-badge" title="Development build">
               DEV

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { browserHostTitle, NEUTRAL_BROWSER_TITLE } from '../src/shared/browserTitle'
 
 test('page title shows only when nothing is concealed and privacy is off', () => {
-  assert.equal(browserHostTitle({ pageTitle: 'News', concealed: false, neutral: false }), 'News · Montage Maker')
+  assert.equal(browserHostTitle({ pageTitle: 'News', concealed: false, neutral: false }), 'News · Montage Mirage')
 })
 
 test('locked, decoy or privacy-on windows use the neutral title', () => {

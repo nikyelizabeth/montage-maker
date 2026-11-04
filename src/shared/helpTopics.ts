@@ -609,7 +609,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Saving media from a page',
         points: [
-          'Only download media you have the right to save. Montage Maker saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
+          'Only download media you have the right to save. Montage Mirage saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
           'Open "Media on this page", tick items, and choose Download selected or Extract & Convert selected. "Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
           'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
           'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
@@ -689,13 +689,13 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'What a profile is',
         text: [
-          'Each profile has its own settings, projects, Library, locks and keys, in its own data folder. Nothing is set up until you choose Settings → Profile… → Set up profiles…; before that, Montage Maker works exactly as it did. Setting up first makes a small backup of your existing profile\'s critical files and keeps them in a folder you are shown.'
+          'Each profile has its own settings, projects, Library, locks and keys, in its own data folder. Nothing is set up until you choose Settings → Profile… → Set up profiles…; before that, Montage Mirage works exactly as it did. Setting up first makes a small backup of your existing profile\'s critical files and keeps them in a folder you are shown.'
         ]
       },
       {
         heading: 'Using profiles',
         points: [
-          'Once profiles exist, Montage Maker opens a picker that lists the visible profiles, last used first. Choosing one opens it; that profile asks for its own PIN or password.',
+          'Once profiles exist, Montage Mirage opens a picker that lists the visible profiles, last used first. Choosing one opens it; that profile asks for its own PIN or password.',
           'Settings → Profile… → Sign out… returns to the picker. If jobs are running you choose to keep them running or pause them and lock. Jobs on protected items pause by default; keeping them running is a warned choice.',
           'Settings → Profile… → Manage profiles… creates, renames and deletes profiles, sets names, pictures and usernames, and grants or removes administrators. An administrator can delete another profile but cannot open or decrypt it. A profile needs a PIN or password before it can add, grant or remove anything.',
           'Heavy jobs (export, conversion, split) run one at a time across all profiles, so a second profile\'s export waits and says so in the estimate. At most 4 profiles run at once.'
@@ -827,12 +827,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
-        heading: 'Updating Montage Maker',
+        heading: 'Updating Montage Mirage',
         points: [
           'Settings → About and updates… shows your version and checks the public release page. When a newer version is published, Download update fetches it; nothing installs until you choose Restart to install and confirm.',
           'Each download is checked against the checksum published with the release, and a file that doesn’t match is discarded. Builds aren’t code-signed yet, so that check plus the HTTPS release source is what protects the download.',
           'Restarting waits while a job is running, the Library is importing or moving files, or the open project has unsaved changes: finish, pause or cancel the job, or save the project, then try again. Your projects, Library, keys and settings are kept.',
-          '“Also install it when I next close Montage Maker” is off unless you tick it, and applies to that downloaded update only.'
+          '“Also install it when I next close Montage Mirage” is off unless you tick it, and applies to that downloaded update only.'
         ]
       },
       {
@@ -846,7 +846,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Where files go',
         points: [
-          'Exports go to a Montage Maker folder in Videos unless you choose another; conversions and splits go to its Converted and Split folders. Settings → Setup… can change these.',
+          'Exports go to a “Montage Maker” folder in Videos unless you choose another; conversions and splits go to its Converted and Split folders. Settings → Setup… can change these.',
           'Settings → Storage and cache… shows and clears caches. The work folder can\'t be moved in this version.'
         ]
       },

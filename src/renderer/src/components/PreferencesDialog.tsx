@@ -113,7 +113,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         </p>
         <h3>Window and workspace</h3>
         <label className="field">
-          <span>When Montage Maker starts</span>
+          <span>When Montage Mirage starts</span>
           <select
             data-testid="startup-pref"
             value={ui.window?.startup ?? 'last'}
@@ -233,7 +233,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
               return (
                 <tr key={k}>
                   <td>{KIND_LABEL[k]}</td>
-                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Maker is not in front" /></td>
+                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
                   <td><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} title="A short beep" /></td>
                   <td><input type="checkbox" checked={d.openFolder} onChange={(e) => set({ openFolder: e.target.checked })} title="Shows the first finished file in its folder" /></td>
                   <td><input type="checkbox" checked={d.openLibrary} onChange={(e) => set({ openLibrary: e.target.checked })} title="Switches to the Library when the job added files to it" /></td>

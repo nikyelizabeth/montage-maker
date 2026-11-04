@@ -8,7 +8,7 @@ import { BLOCKER_TEXT, SAVE_DIALOG, discardDialogKey, installBlockers, saveDialo
 
 test('§4 dialog text is exactly as specified', () => {
   assert.equal(SAVE_DIALOG.title, 'Save your project before updating?')
-  assert.equal(SAVE_DIALOG.text, 'Montage Maker needs to restart to install the update.')
+  assert.equal(SAVE_DIALOG.text, 'Montage Mirage needs to restart to install the update.')
   assert.equal(SAVE_DIALOG.save, 'Save Project & Update')
   assert.equal(SAVE_DIALOG.cancel, 'Cancel')
   assert.equal(SAVE_DIALOG.saveAs, 'Save As…')

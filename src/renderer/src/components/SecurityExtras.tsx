@@ -173,7 +173,7 @@ export function DecoyTab({ state, auth, run, setMessage }: ExtraProps): React.JS
   return (
     <>
       <p className="muted">
-        A decoy PIN or password opens Montage Maker to a blank, empty project instead of your real work. Your Library, projects, recent files, jobs and settings stay locked and hidden.
+        A decoy PIN or password opens Montage Mirage to a blank, empty project instead of your real work. Your Library, projects, recent files, jobs and settings stay locked and hidden.
       </p>
       <p className="hint">
         This is a privacy screen, not a guarantee against someone who can inspect your computer closely. Leaving it needs a real sign-in (lock the app, then enter your real PIN or password). Using the decoy is recorded in the Activity list. Entering it counts toward the wrong-tries limit.

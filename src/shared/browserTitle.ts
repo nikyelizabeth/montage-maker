@@ -1,6 +1,8 @@
 /** Title of an extra Browser window (taskbar, Alt+Tab). Pure so the privacy rule is tested. */
-export const NEUTRAL_BROWSER_TITLE = 'Browser · Montage Maker'
-export const PRIVATE_BROWSER_TITLE = 'Private · Browser · Montage Maker'
+import { BRAND_NAME } from './brand'
+
+export const NEUTRAL_BROWSER_TITLE = `Browser · ${BRAND_NAME}`
+export const PRIVATE_BROWSER_TITLE = `Private · Browser · ${BRAND_NAME}`
 
 export interface BrowserTitleInput {
   /** The page's title (may be empty). */
@@ -16,5 +18,5 @@ export interface BrowserTitleInput {
 export function browserHostTitle(i: BrowserTitleInput): string {
   if (i.private) return PRIVATE_BROWSER_TITLE
   if (i.concealed || i.neutral || !i.pageTitle.trim()) return NEUTRAL_BROWSER_TITLE
-  return `${i.pageTitle.trim()} · Montage Maker`.slice(0, 120)
+  return `${i.pageTitle.trim()} · ${BRAND_NAME}`.slice(0, 120)
 }

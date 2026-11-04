@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
+import { BRAND_NAME } from '../../../shared/brand'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -30,8 +31,8 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
     <div className="lock-screen home-page">
       <div className="home-box">
         <div className="home-title">
-          <div className="brand">Montage Maker</div>
-          <p className="muted">Choose who's using Montage Maker</p>
+          <div className="brand">{BRAND_NAME}</div>
+          <p className="muted">Choose who's using {BRAND_NAME}</p>
         </div>
         <ul className="home-tiles" aria-label="Users">
           <li>
@@ -39,7 +40,7 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
               className="home-tile"
               autoFocus
               data-tile="me"
-              title={hasLock ? `Unlock as ${name}` : `Open Montage Maker as ${name}`}
+              title={hasLock ? `Unlock as ${name}` : `Open ${BRAND_NAME} as ${name}`}
               onClick={onOpen}
             >
               <ProfileAvatar name={name} size="large" />
@@ -129,7 +130,7 @@ export function NamePrompt({ onSave }: { onSave: (name: string) => Promise<strin
         }}
       >
         <h2 id="name-title">What should we call you?</h2>
-        <p className="muted">Montage Maker now opens on a home page with your name. It stays on this computer.</p>
+        <p className="muted">{BRAND_NAME} now opens on a home page with your name. It stays on this computer.</p>
         <DisplayNameInput value={value} onChange={setValue} autoFocus showProblem={tried} />
         {error && <div className="lock-error">{error}</div>}
         <div className="modal-actions">
@@ -179,7 +180,7 @@ export function ProfileDialog({
       <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
           <h2 id="profile-title">Guest</h2>
-          <p>You are using a guest session. Nothing in it is kept: signing out or closing Montage Maker deletes it.</p>
+          <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
           <div className="modal-actions">
             <button type="button" onClick={onClose}>
               Close
@@ -224,7 +225,7 @@ export function ProfileDialog({
               setSetupBusy(true)
               const r = await window.api.profile.setup()
               setSetupBusy(false)
-              setSetupNote(r.ok ? `Profiles are set up. A safety copy is in ${r.backupDir}. Restart Montage Maker to use them.` : r.error)
+              setSetupNote(r.ok ? `Profiles are set up. A safety copy is in ${r.backupDir}. Restart ${BRAND_NAME} to use them.` : r.error)
             }}
           >
             Set up profiles…

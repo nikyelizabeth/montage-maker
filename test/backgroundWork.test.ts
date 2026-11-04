@@ -56,8 +56,8 @@ test('quit/sleep only when idle and clean', () => {
 })
 
 test('tray and notification text never carry names or counts when locked', () => {
-  assert.equal(trayText([j('a', 'running')], true, false), 'Montage Maker')
-  assert.equal(trayText([j('a', 'running')], false, true), 'Montage Maker')
+  assert.equal(trayText([j('a', 'running')], true, false), 'Montage Mirage')
+  assert.equal(trayText([j('a', 'running')], false, true), 'Montage Mirage')
   assert.match(trayText([j('a', 'running'), j('b', 'queued')], false, false), /2 jobs/)
   assert.equal(doneText('done', 'render', true).body, 'A job finished.')
   assert.equal(doneText('failed', 'extract', false).body.startsWith('Download failed'), true)

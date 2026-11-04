@@ -1,5 +1,6 @@
 /** D11: background work settings and the pure rules around them (no Electron here, so they are unit-tested). */
 import type { JobSummary } from './jobs'
+import { BRAND_NAME } from './brand'
 
 export type JobKind = 'render' | 'convert' | 'split' | 'extract'
 export const JOB_KINDS: readonly JobKind[] = ['render', 'convert', 'split', 'extract']
@@ -145,16 +146,16 @@ export function countdownMayFinish(list: Brief[], decoy: boolean, resumed: boole
 }
 
 export function trayText(list: Brief[], locked: boolean, decoy: boolean): string {
-  if (locked || decoy) return 'Montage Maker'
+  if (locked || decoy) return BRAND_NAME
   const n = activeCount(list)
-  return n ? `Montage Maker: ${n} job${n === 1 ? '' : 's'} running` : 'Montage Maker'
+  return n ? `${BRAND_NAME}: ${n} job${n === 1 ? '' : 's'} running` : BRAND_NAME
 }
 
 /** Notification texts are fixed strings (never a title or path) unless the details are public. */
 export function doneText(status: 'done' | 'failed' | 'cancelled', type: JobSummary['type'], neutral: boolean): { title: string; body: string } {
-  if (neutral) return { title: 'Montage Maker', body: status === 'done' ? 'A job finished.' : 'A job failed.' }
+  if (neutral) return { title: BRAND_NAME, body: status === 'done' ? 'A job finished.' : 'A job failed.' }
   const what = { render: 'Export', convert: 'Conversion', split: 'Split / Trim', extract: 'Download' }[kindOf(type)]
-  return { title: 'Montage Maker', body: status === 'done' ? `${what} finished.` : `${what} failed. Open the Jobs tab for details.` }
+  return { title: BRAND_NAME, body: status === 'done' ? `${what} finished.` : `${what} failed. Open the Jobs tab for details.` }
 }
 
 /** What the window shows about hiding and the one-time finish action. */

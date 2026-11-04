@@ -105,7 +105,7 @@ export const BLOCKER_TEXT: Record<InstallBlocker, string> = {
 /** What the "Save your project before updating?" dialog says (requirements §4, word for word). */
 export const SAVE_DIALOG = {
   title: 'Save your project before updating?',
-  text: 'Montage Maker needs to restart to install the update.',
+  text: 'Montage Mirage needs to restart to install the update.',
   save: 'Save Project & Update',
   cancel: 'Cancel',
   saveAs: 'Save As…',

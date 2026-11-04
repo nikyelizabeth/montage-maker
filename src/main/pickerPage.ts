@@ -46,7 +46,7 @@ button:hover{background:var(--acc2);border-color:var(--acc2)}
 
 /** The username form: a plain GET form to `mm-user://go` that the main process intercepts; nothing leaves the process. */
 export function userFormHtml(error: string | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Maker</title>${STYLE}</head><body><h1>Sign in with a username</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}</head><body><h1>Sign in with a username</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
 }
 
 export const ADD_START_URL = 'mm-add://start'
@@ -56,7 +56,7 @@ export const ADMIN_SCHEME = 'mm-addadmin://'
 
 /** The sign-up form for "Anyone can create an account": a plain GET form read in will-navigate, like the username form. */
 export function signupFormHtml(error: string | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-new:"><title>Montage Maker</title>${STYLE}</head><body><h1>Create an account</h1><form method="get" action="${NEW_GO_URL}" autocomplete="off"><input name="n" placeholder="Your name" maxlength="40" autofocus autocomplete="off" spellcheck="false"><button type="submit">Create account</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto">The account is an ordinary one: its own projects and settings, no administrator rights.</p><p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-new:"><title>Montage Mirage</title>${STYLE}</head><body><h1>Create an account</h1><form method="get" action="${NEW_GO_URL}" autocomplete="off"><input name="n" placeholder="Your name" maxlength="40" autofocus autocomplete="off" spellcheck="false"><button type="submit">Create account</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto">The account is an ordinary one: its own projects and settings, no administrator rights.</p><p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
 }
 
 /** "+ Add account" while only administrators may add: choose an administrator; they approve with their own PIN after signing in. */
@@ -71,7 +71,7 @@ export function adminChoiceHtml(admins: ReadonlyArray<{ entry: VisibleEntry; ind
   const body = admins.length
     ? `<p class="auto">Only an administrator can add an account. Choose an administrator: they sign in, then Add profile opens and asks for their PIN or password.</p><div class="grid">${cards}</div>`
     : '<p class="auto">Only an administrator can add an account, and no administrator is shown in the list. Use “Sign in with a username” if the administrator is off the list.</p>'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Maker</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
 ${CARD_CSS}
 </style></head><body><h1>Add an account</h1>${body}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
@@ -99,10 +99,10 @@ export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: bo
   const guestCard = opts.guest ? `<a class="card" id="guest-account" href="${GUEST_URL}"><span class="ini">G</span><span class="nm">Guest</span><span class="sub">Nothing is kept</span></a>` : ''
   const cards = profiles + guestCard + addCard
   const auto = (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '') + `<p class="auto"><a href="${USER_FORM_URL}">Sign in with a username</a></p>`
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Maker</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
 ${CARD_CSS}
-</style></head><body><h1>Who is using Montage Maker?</h1><div class="grid">${cards}</div>${auto}</body></html>`
+</style></head><body><h1>Who is using Montage Mirage?</h1><div class="grid">${cards}</div>${auto}</body></html>`
 }
 
 export type PickerAction =

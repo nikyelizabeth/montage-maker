@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { BRAND_NAME } from '../../shared/brand'
 import { isProtectedPath } from '../../shared/library'
 import type { PlayerItem } from '../../shared/player'
 import { MediaPlayer } from './components/MediaPlayer'
@@ -56,7 +57,7 @@ function PlayerApp(): React.JSX.Element {
 }
 
 export function mountPlayer(): void {
-  document.title = 'Player · Montage Maker'
+  document.title = `Player · ${BRAND_NAME}`
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <PlayerApp />

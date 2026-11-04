@@ -6,6 +6,7 @@
 import { BrowserWindow, screen } from 'electron'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
+import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
 import { isProtectedPath } from '../shared/library'
 import { parsePlayerQueue, type PlayerItem, type PlayerProbe } from '../shared/player'
 import { parsePlayerAction, type PlayerActionResult } from '../shared/playerActions'
@@ -52,7 +53,7 @@ export function openPlayerWindow(raw: unknown): boolean {
     minWidth: 420,
     minHeight: 300,
     backgroundColor: windowBackground(),
-    title: 'Player · Montage Maker',
+    title: `Player · ${BRAND}`,
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
   })

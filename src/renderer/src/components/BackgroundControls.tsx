@@ -56,7 +56,7 @@ export function BackgroundControls({ jobs, compact }: { jobs: JobSummary[]; comp
           When all jobs finish
           <select value={st.armed} onChange={(e) => void window.api.background.arm(e.target.value as 'nothing' | 'quit' | 'sleep')}>
             <option value="nothing">Do nothing</option>
-            <option value="quit">Quit Montage Maker</option>
+            <option value="quit">Quit Montage Mirage</option>
             <option value="sleep">Put the computer to sleep</option>
           </select>
         </label>

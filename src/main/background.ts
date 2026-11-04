@@ -6,6 +6,7 @@
  */
 import { BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, shell, type NativeImage } from 'electron'
 import { execFile } from 'node:child_process'
+import { BRAND_NAME } from '../shared/brand'
 import {
   activeCount,
   canHide,
@@ -145,11 +146,11 @@ export function refreshTray(): void {
   tray.setToolTip(trayText(list(), D().isLocked(), D().inDecoy()))
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show Montage Maker', click: () => restoreApp() },
+      { label: `Show ${BRAND_NAME}`, click: () => restoreApp() },
       { label: 'Show progress', enabled: !locked, click: () => restoreApp(true) },
       { type: 'separator' },
       { label: 'Lock', enabled: !locked && D().lockConfigured(), click: () => void lockWithAsk() },
-      { label: 'Quit Montage Maker', click: () => void quitWithAsk() }
+      { label: `Quit ${BRAND_NAME}`, click: () => void quitWithAsk() }
     ])
   )
 }
@@ -217,7 +218,7 @@ async function askClose(note?: string): Promise<void> {
     const w = D().editor()
     const opts = {
       type: 'question' as const,
-      title: 'Montage Maker',
+      title: BRAND_NAME,
       message: 'Work is still running.',
       detail: `${note ? note + '\n\n' : ''}Keep working in the background (the app hides to the system tray), or quit and stop it? Stopped jobs are saved and can be resumed next time.`,
       buttons: ['Keep working in the background', 'Quit and stop jobs', 'Cancel'],
@@ -240,7 +241,7 @@ export async function confirmLock(): Promise<boolean> {
   const w = D().editor()
   const opts = {
     type: 'question' as const,
-    title: 'Montage Maker',
+    title: BRAND_NAME,
     message: 'Protected jobs are running.',
     detail: 'Locking pauses jobs that use protected files or projects. They resume after you unlock. Jobs that need no keys keep running.',
     buttons: ['Pause them and lock', 'Cancel'],
@@ -260,7 +261,7 @@ async function quitWithAsk(): Promise<void> {
   if (activeCount(list()) > 0) {
     const r = await dialog.showMessageBox({
       type: 'question',
-      title: 'Montage Maker',
+      title: BRAND_NAME,
       message: 'Work is still running.',
       detail: 'Quitting stops it. Stopped jobs are saved and can be resumed next time.',
       buttons: ['Quit and stop jobs', 'Cancel'],
@@ -348,7 +349,7 @@ export function jobsChanged(all: JobSummary[]): void {
     if (d.action !== 'nothing') {
       startCountdown(d.action)
     } else if (d.why) {
-      if (!D().inDecoy() && canNotify()) new Notification({ title: 'Montage Maker', body: d.why, silent: true }).show()
+      if (!D().inDecoy() && canNotify()) new Notification({ title: BRAND_NAME, body: d.why, silent: true }).show()
       stretch.then = 'nothing'
       armed = 'nothing'
     }
@@ -371,11 +372,11 @@ export function arm(action: FinishAction): void {
 // ---- quit / sleep countdown ---------------------------------------------------------------------------------------
 
 const countdownHtml = (action: FinishAction, seconds: number): string => {
-  const what = action === 'sleep' ? 'put the computer to sleep' : 'quit Montage Maker'
+  const what = action === 'sleep' ? 'put the computer to sleep' : `quit ${BRAND_NAME}`
   const s = Math.max(0, Math.round(seconds))
-  const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Montage Maker</title>
+  const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>${BRAND_NAME}</title>
 <style>body{font:14px Segoe UI,sans-serif;margin:0;padding:16px;background:#14171d;color:#e8ebf0}h1{font-size:15px;margin:0 0 8px}p{margin:6px 0}a{display:inline-block;margin-top:12px;padding:7px 18px;background:#3e78dc;color:#fff;text-decoration:none;border-radius:4px}</style>
-<h1>All jobs have finished</h1><p>Montage Maker will ${what} in <b id="n">${s}</b> seconds.</p><a href="mm-cancel:now" id="c">Cancel</a>
+<h1>All jobs have finished</h1><p>${BRAND_NAME} will ${what} in <b id="n">${s}</b> seconds.</p><a href="mm-cancel:now" id="c">Cancel</a>
 <script>var end=Date.now()+${s}*1000;setInterval(function(){document.getElementById('n').textContent=Math.max(0,Math.round((end-Date.now())/1000))},250)</script>`
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(page)
 }
@@ -396,7 +397,7 @@ function startCountdown(action: FinishAction): void {
       skipTaskbar: false,
       show: false,
       autoHideMenuBar: true,
-      title: 'Montage Maker',
+      title: BRAND_NAME,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, partition: 'mm-countdown', devTools: false }
     })
     win.setAlwaysOnTop(true, 'screen-saver')
@@ -432,7 +433,7 @@ function cancelCountdown(notifyUser: boolean, why?: string): void {
   armed = 'nothing'
   stretch = freshStretch()
   if (c.win && !c.win.isDestroyed()) c.win.destroy()
-  if (notifyUser && !quitting && !D().inDecoy() && why && canNotify()) new Notification({ title: 'Montage Maker', body: why, silent: true }).show()
+  if (notifyUser && !quitting && !D().inDecoy() && why && canNotify()) new Notification({ title: BRAND_NAME, body: why, silent: true }).show()
   emitState()
 }
 

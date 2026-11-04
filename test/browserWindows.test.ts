@@ -186,7 +186,7 @@ test('browser.ts: every Browser call is tied to the window it came from, and win
   assert.match(src, /throw new Error\('This window does not host the Browser\.'\)/)
   assert.doesNotMatch(src, /new BrowserWindow\(/)
   const ws = readSource('src/main/workspaceWindows.ts')
-  assert.match(ws, /createAppWindow\('workspace', \{[^]*?title: 'Browser · Montage Maker'/)
+  assert.match(ws, /createAppWindow\('workspace', \{[^]*?title: `Browser · \$\{BRAND\}`/)
   // Pages never get a preload; the extra window's own renderer does (it is the app's page, not a web page).
   assert.match(ws, /view=browser&bw=1/)
 })

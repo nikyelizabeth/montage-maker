@@ -114,7 +114,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
         </p>
         {notice ? (
           <>
-            <p className="small">Only download media you have the right to save. Montage Maker saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or &quot;no download&quot; protections.</p>
+            <p className="small">Only download media you have the right to save. Montage Mirage saves files and standard streams a page itself offers; it does not bypass copy protection (DRM), paywalls or &quot;no download&quot; protections.</p>
             <div className="row">
               <button ref={setFirst} className="primary" disabled={busy} onClick={accept}>
                 I understand

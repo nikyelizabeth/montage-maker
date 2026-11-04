@@ -35,7 +35,7 @@ export const PRIVACY_LABELS: Record<PrivacyKey, { title: string; note: string }>
   encryptAppFiles: { title: 'Encrypt the app’s files', note: 'Settings, project list and job history are stored encrypted.' },
   outputsOutOfNames: { title: 'Keep Library and exports out of name-labelled folders', note: 'Nothing on disk carries this profile’s name.' },
   noWindowsRecents: { title: 'No Windows recent files or jump lists', note: 'Windows is not told which projects were opened.' },
-  noNamesInNotifications: { title: 'No names in notifications and the tray', note: 'Messages only say “Montage Maker”.' }
+  noNamesInNotifications: { title: 'No names in notifications and the tray', note: 'Messages only say “Montage Mirage”.' }
 }
 
 export const defaultPrivacy = (): PrivacyOptions => ({ passwordOnly: false, encryptAppFiles: false, outputsOutOfNames: false, noWindowsRecents: false, noNamesInNotifications: false })

@@ -50,7 +50,8 @@ import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
+import { BRAND_NAME } from '../shared/brand'
+import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { testHooksOn, testOpenPath } from '../shared/testHooks'
@@ -623,7 +624,7 @@ function tellWindowState(): void {
 
 /** macOS only (no-op elsewhere): rebuilt on every lock change so the locked menu is minimal. */
 function refreshAppMenu(): void {
-  installAppMenu({ appName: app.name, editor: () => win ?? null, locked: () => isLocked() })
+  installAppMenu({ appName: BRAND_NAME, editor: () => win ?? null, locked: () => isLocked() })
 }
 
 function createWindow(): void {
@@ -635,7 +636,7 @@ function createWindow(): void {
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
     backgroundColor: windowBackground(),
-    title: APP_TITLE,
+    title: DISPLAY_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),

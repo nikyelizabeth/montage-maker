@@ -19,7 +19,7 @@ type Mode =
   | { k: 'delete-hidden' }
 
 const HIDDEN_NOTE =
-  'A hidden profile is not in the list and has no name on disk. It is found only by typing its username and password in the profile picker. This keeps it from a casual look; it does not stop someone who uses this Windows account while it is open, a Windows administrator, or someone who examines the computer closely (the profile’s folder, and the fact that Montage Maker runs, can still be noticed). Different Windows logins are the real separation.'
+  'A hidden profile is not in the list and has no name on disk. It is found only by typing its username and password in the profile picker. This keeps it from a casual look; it does not stop someone who uses this Windows account while it is open, a Windows administrator, or someone who examines the computer closely (the profile’s folder, and the fact that Montage Mirage runs, can still be noticed). Different Windows logins are the real separation.'
 
 /** Profile Manager (plan 3.4): add, rename, administrators, remove. Operations that need approval ask for the PIN or password. */
 export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => void; startAdd?: boolean }): React.JSX.Element {
@@ -124,7 +124,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
         </label>
         <div className="field">
           <span>Where its data goes</span>
-          <div>{parent || 'Inside Montage Maker’s own data folder (default)'}</div>
+          <div>{parent || 'Inside Montage Mirage’s own data folder (default)'}</div>
           <button
             type="button"
             onClick={async () => {
@@ -167,7 +167,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
           </label>
           <p className="hint">
             A guest opens without a PIN in an empty temporary space: no Library, projects, Browser sessions or settings of anyone else, no app lock, no administrator rights, and no
-            view of other profiles. When the guest signs out or the app closes, everything in that space is deleted. Files a guest saved to a folder outside Montage Maker stay there.
+            view of other profiles. When the guest signs out or the app closes, everything in that space is deleted. Files a guest saved to a folder outside Montage Mirage stay there.
           </p>
         </fieldset>
         {authField}
@@ -249,7 +249,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
         <ul>{s.deletes.map((t) => <li key={t}>{t}</li>)}</ul>
         <p>This is kept:</p>
         <ul>{s.keeps.map((t) => <li key={t}>{t}</li>)}</ul>
-        <p>Montage Maker closes and returns to the profile list.</p>
+        <p>Montage Mirage closes and returns to the profile list.</p>
         {hasLock && authField}
       </>
     )
@@ -399,7 +399,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
     body = (
       <>
         <h3>Delete this hidden profile?</h3>
-        <p>Its projects, Library and settings are deleted from this computer. Confirm with its username and password. Montage Maker closes afterwards.</p>
+        <p>Its projects, Library and settings are deleted from this computer. Confirm with its username and password. Montage Mirage closes afterwards.</p>
         <label className="field">
           <span>Username</span>
           <input value={username} autoFocus autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
