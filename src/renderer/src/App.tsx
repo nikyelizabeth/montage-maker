@@ -1425,6 +1425,7 @@ export default function App(): React.JSX.Element {
     'workspace.jobs': { run: () => setView('jobs') },
     'workspace.browser': { run: () => setView('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
+    'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
     'view.expandSections': { run: () => setAllSections(true) },
     'view.collapseSections': { run: () => setAllSections(false) },
     'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },

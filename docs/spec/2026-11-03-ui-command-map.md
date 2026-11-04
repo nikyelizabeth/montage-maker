@@ -19,6 +19,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
 | View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
+| View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |
 | View | Mixer | `view.mixer` | TopBar `onMixer`: `setMixerOpen` or `workspace.popOut('mixer')` |
 | View | Expand / Collapse all sections | `view.expandSections`, `view.collapseSections` | `setAllSections` |
 | View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |

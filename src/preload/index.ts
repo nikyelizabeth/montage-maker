@@ -4,6 +4,7 @@ import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } f
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
+import type { WindowInfo, WindowState } from '../shared/chrome'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
@@ -93,7 +94,16 @@ const api = {
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
   chooseOutputDir: (): Promise<string | null> => ipcRenderer.invoke('settings:chooseOutputDir'),
   /** Interface scale of this window (1: 100%). */
-  setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
+  setZoom: (factor: number): void => {
+    webFrame.setZoomFactor(factor)
+    void ipcRenderer.invoke('window:zoom', factor).catch(() => {})
+  },
+  /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
+  window: {
+    info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
+    toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),
+    onState: (cb: (s: WindowState) => void): (() => void) => listen('window:state', cb)
+  },
   /** Generates (once) the demo project's sample media and returns its folder. */
   demo: {
     prepare: (): Promise<{ dir: string; files: string[] }> => ipcRenderer.invoke('demo:prepare')

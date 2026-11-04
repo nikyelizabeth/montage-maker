@@ -23,6 +23,14 @@ No visible change. Added `shared/theme.ts` (`THEME`, `THEME_CSS_VAR`, `WINDOW_BA
 - **Smaller menu model than section 4.** `MENU_MODEL` lists only commands whose handler exists at App level today (File, Edit, View, AI, Tools, Security, Window, Help). Trim, Timeline, Clip, Playback and Media menus are empty and therefore not in the model; their items are "omitted: reason" in `2026-11-03-ui-command-map.md` and arrive with H6/H7. Component-local keys (preview, timeline) are registered with `local: true` (help/search only, no global binding, excluded from the accelerator-collision test).
 - `commandState` needs are a closed list (`NeedKey`); `checked` is supplied by the caller in `CommandContext.checked`, not derived here. The store (`store/commands.ts`) refuses unknown ids; binding happens in H2b.
 
+## H4a (task 10)
+- **Header height:** the Windows overlay is `CHROME_H = 49` (the current TopBar height, measured in H1), not 28: the 28 px row only exists after H5, which lowers `CHROME_H`. Pop-out strips use `STRIP_H = 32` (not 24) because the pop-out head still carries Undo/Redo/Dock back buttons.
+- **Roles:** only `editor` and `workspace` (pop-outs, extra Browser windows) get the integrated bar; `monitor` windows and the hidden worker keep the OS frame (monitors have no header to drag). Linux is integrated only with `MM_CHROME=integrated`; macOS gets nothing until H4b.
+- **Pop-outs learn about the overlay from `navigator.windowControlsOverlay.visible`**, not IPC; only the editor reads `window:info` (build channel for the DEV badge, `integrated`, state).
+- **Channels:** `window:state` (editor delivery, booleans), `window:info`, `window:fullscreen`, `window:zoom` (handle, editor sender checked; also allowed in a decoy session so a decoy window looks the same; the decoy channel cap in `test/decoy.test.ts` went 24 -> 27 for them). `view.fullscreen` (F11) added to the registry, command map and View menu model.
+- **Zoom:** the header height in CSS px stays 49 at every zoom and the overlay follows (`setTitleBarOverlay`, `overlayHeight`); measured at 150 % and 200 %.
+- **Not done here (still H4a-adjacent):** exit-fullscreen is a TopBar button until H5; the right-edge reserve uses `env(titlebar-area-*)`; double-click-maximize and real drag are not testable by CDP.
+
 ## H3b (task 9)
 - **`MenuBar` is built but not mounted**: the old `TopBar` dropdowns stay until H5/H6 replace the header (plan: "no layout change yet"), so mounting it now would show duplicate menus. It takes already-resolved `{ id, label, items }[]` (from `MENU_MODEL` + `resolveMenu`); H5/H6 wire it. Consequently no in-app check of the bar was possible.
 - Pure additions to `shared/menuNav.ts`: `assignMnemonics` (explicit `&X` wins, else first free letter), `mnemonicIndex`, `stripMnemonicMarker`, `stepBar`. Alt tapped alone or F10 focuses the bar; Alt+letter opens that menu; hover switches menus only while one is open; `Popup.onSibling` is wired for Left/Right.

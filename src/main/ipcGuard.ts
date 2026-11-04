@@ -5,6 +5,7 @@
  * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
  */
 import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
 import { decoyAllows } from './decoy'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
 
@@ -31,9 +32,31 @@ function tellViews(): void {
   broadcast('replica:views', registry.windows('workspace').length + registry.windows('monitor').length)
 }
 
+const chromeMode = (): ChromeMode => parseChromeMode(process.env['MM_CHROME'])
+
+/** Whether a window of this role draws its own title bar (editor and pop-outs on Windows). */
+export const integratedChrome = (role: WindowRole): boolean => isIntegrated(process.platform, role, chromeMode())
+
+/**
+ * The one place that builds a BrowserWindow: adds the integrated title bar (`shared/chrome.ts`) and removes the default
+ * menu (its Alt bar and accelerators: reload, devtools, zoom, Ctrl+W). If the chrome options are rejected the window is
+ * created with the OS frame instead.
+ */
+function newWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
+  const chrome = chromeOptions(role, process.platform, chromeMode())
+  let w: BrowserWindow
+  try {
+    w = new BrowserWindow({ ...options, ...chrome })
+  } catch {
+    w = new BrowserWindow(options)
+  }
+  if (process.platform !== 'darwin') w.removeMenu()
+  return w
+}
+
 /** Registered before it loads anything; new windows and navigation away from the app are refused. */
 export function createAppWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
-  const w = new BrowserWindow(options)
+  const w = newWindow(role, options)
   const id = w.webContents.id
   registry.register(id, role, w)
   w.once('closed', () => {

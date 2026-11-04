@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { JobSummary } from '../../../shared/jobs'
 import type { EditorMode, Project } from '../../../shared/types'
 import { Menu, type MenuItem } from './Menu'
+import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
@@ -161,6 +162,7 @@ const MORE_WIDTH = 44
 
 export function TopBar(p: Props): React.JSX.Element {
   const bar = useRef<HTMLElement>(null)
+  const chrome = useWindowChrome()
   const widths = useRef<Partial<Record<Collapsible, number>>>({})
   const [hidden, setHidden] = useState<Set<Collapsible>>(new Set())
   const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
@@ -241,6 +243,11 @@ export function TopBar(p: Props): React.JSX.Element {
       {show('brand') && (
         <div className="brand" data-ov="brand">
           Montage Maker
+          {chrome?.channel === 'dev' && (
+            <span className="dev-badge" title="Development build">
+              DEV
+            </span>
+          )}
         </div>
       )}
       <span data-fixed>
@@ -398,6 +405,11 @@ export function TopBar(p: Props): React.JSX.Element {
         </button>
       )}
       {hidden.size > 0 && <Menu label="⋯" ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
+      {chrome?.fullscreen && (
+        <button className="exit-fullscreen" data-fixed title="Leave fullscreen (F11)" onClick={() => void window.api.window.toggleFullscreen()}>
+          Exit fullscreen
+        </button>
+      )}
     </header>
   )
 }

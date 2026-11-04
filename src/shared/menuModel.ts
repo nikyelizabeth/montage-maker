@@ -48,6 +48,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('view.focusPreview'),
       c('view.mixer'),
+      c('view.fullscreen'),
       SEP,
       c('view.expandSections'),
       c('view.collapseSections'),

@@ -3,7 +3,7 @@
  * engine keeps the real key out of memory, and this list keeps every other message from reaching real data.
  * Channels in DECOY_REPLIES answer with neutral blank data instead of the real thing.
  */
-export const DECOY_PASS = new Set<string>(['security:get', 'security:lock', 'security:activity', 'profile:get'])
+export const DECOY_PASS = new Set<string>(['security:get', 'security:lock', 'security:activity', 'profile:get', 'window:info', 'window:fullscreen', 'window:zoom'])
 
 /** Neutral answers served in place of the real handler. `settings:get` is supplied by the caller (it needs the defaults). */
 export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {

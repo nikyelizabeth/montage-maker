@@ -21,6 +21,8 @@ import {
   app,
   BrowserWindow,
   dialog,
+  Menu,
+  nativeTheme,
   powerMonitor,
   protocol,
   safeStorage,
@@ -39,7 +41,8 @@ import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -603,6 +606,15 @@ async function lockProjects(ids: string[]): Promise<void> {
   broadcast('project:locked', ids)
 }
 
+function windowState(): WindowState {
+  const w = win && !win.isDestroyed() ? win : null
+  return { fullscreen: w?.isFullScreen() ?? false, maximized: w?.isMaximized() ?? false, focused: w?.isFocused() ?? false }
+}
+/** Booleans only, editor only (`DELIVERY`). */
+function tellWindowState(): void {
+  broadcast('window:state', windowState())
+}
+
 function createWindow(): void {
   win = createAppWindow('editor', {
     width: 1440,
@@ -622,6 +634,13 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
+  win.on('enter-full-screen', tellWindowState)
+  win.on('leave-full-screen', tellWindowState)
+  win.on('maximize', tellWindowState)
+  win.on('unmaximize', tellWindowState)
+  win.on('focus', tellWindowState)
+  win.on('blur', tellWindowState)
   win.on('minimize', () => {
     if (lockOnMinimizeEnabled()) lock()
   })
@@ -895,6 +914,29 @@ function registerIpc(): void {
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
   handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
+  handle(
+    'window:fullscreen',
+    (e) => {
+      // The editor window only; a pop-out's request is refused by the role table, and this checks the sender again.
+      if (!win || win.isDestroyed() || e.sender !== win.webContents) return false
+      win.setFullScreen(!win.isFullScreen())
+      return true
+    },
+    true
+  )
+  // The header scales with the interface zoom; the native caption buttons do not, so their height follows it.
+  handle(
+    'window:zoom',
+    (e, factor: unknown) => {
+      if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof factor !== 'number' || !integratedChrome('editor')) return false
+      const c = chromeOptions('editor', process.platform, parseChromeMode(process.env['MM_CHROME']), factor).titleBarOverlay
+      if (!c) return false
+      win.setTitleBarOverlay({ height: c.height })
+      return true
+    },
+    true
+  )
   handle('workspace:focus', (_e, panel: unknown) => focusWindow(panel))
   handle('workspace:dockAll', () => {
     closeMonitors()
@@ -2454,6 +2496,10 @@ app.whenReady().then(async () => {
     dropWanted(id)
   })
   setDecoyGate(inDecoy)
+  // Dark native parts (dialogs, context menus, scrollbars). No default application menu on Windows/Linux: the in-window menu
+  // bar owns Alt/F10, and the default reload/devtools/zoom accelerators must not exist (macOS gets its native menu in H4b).
+  nativeTheme.themeSource = 'dark'
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   registerIpc()
   registerReplicaRelay()
   initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth })

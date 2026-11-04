@@ -22,7 +22,8 @@ test('every channel a decoy session can reach is a registered one and the list s
   assert.ok(all.size > 100, `found ${all.size} channels`)
   const allowed = [...all].filter((c) => decoyAllows(c))
   for (const c of [...DECOY_PASS, ...Object.keys(DECOY_REPLIES), 'settings:get']) assert.ok(all.has(c), `${c} is not a registered channel`)
-  assert.ok(allowed.length <= 24, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
+  // 24 + the three window-chrome channels (window:info / fullscreen / zoom: booleans and a number, no profile data), so the decoy window looks like a real one.
+  assert.ok(allowed.length <= 27, `decoy reaches ${allowed.length} channels: ${allowed.join(', ')}`)
   // Nothing that touches files, projects, jobs' contents, the Library, the Browser or security settings.
   for (const c of all) {
     if (/^(library:(?!snapshot)|project:|browser:|media:|jobs:(?!list)|export|render|split|convert|shell:|fonts:|text:|workspace:|monitor:|storage:|cover:|security:(?!get|lock|activity))/.test(c)) {

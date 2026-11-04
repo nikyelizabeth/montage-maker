@@ -73,6 +73,11 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   const shared = useShared()
   useEffect(() => startViewMode(), [])
   useEffect(() => startViewUi(), [])
+  // The pop-out's title strip is the window's drag region when the window draws its own caption buttons.
+  useEffect(() => {
+    const o = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean } }).windowControlsOverlay
+    if (o?.visible) document.documentElement.dataset['chrome'] = 'integrated'
+  }, [])
   // An extra Browser window (G7) has its own pages; it is not the Browser panel docked back.
   const extraBrowser = panel === 'browser' && new URLSearchParams(window.location.search).has('bw')
   const known = isPanel(panel)

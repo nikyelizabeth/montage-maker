@@ -5334,6 +5334,27 @@ button.lib-place.locked:not(:disabled) {
 /* Detached workspace windows (D3.4) */
 .view-window { display: flex; flex-direction: column; height: 100vh; background: var(--bg, #0f1115); color: inherit; }
 .view-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
+/*
+ * Integrated title bar (shared/chrome.ts; html[data-chrome] is set when the window draws its own caption buttons).
+ * The bars are the drag region, every interactive element is no-drag, and the right edge is kept clear of the native
+ * caption buttons with env(titlebar-area-*) (zero when there is no overlay). Heights match the overlay (CHROME_H, STRIP_H).
+ */
+html[data-chrome='integrated'] .topbar,
+html[data-chrome='integrated'] .view-head {
+  -webkit-app-region: drag;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
+}
+html[data-chrome='integrated'] .topbar { height: 49px; }
+html[data-chrome='integrated'] .view-head { height: 32px; }
+html[data-chrome='integrated'] .topbar :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [data-fixed], [data-ov]:not(.brand)),
+html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
+  -webkit-app-region: no-drag;
+}
+.dev-badge { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; vertical-align: middle; background: var(--accent); color: #fff; -webkit-text-fill-color: #fff; }
+.exit-fullscreen { padding: 4px 10px; }
 .view-head .view-project { flex: 1; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-body { flex: 1; min-height: 0; overflow: auto; }
 /* The timeline's absolutely positioned scroller needs a definite height: give it the whole body. */
