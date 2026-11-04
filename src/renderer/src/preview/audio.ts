@@ -274,12 +274,15 @@ export class AudioMixer {
       d.el.src = url
     }
     d.el.loop = e.loop !== null
+    // Clip speed (K4): the element plays faster or slower with its pitch kept (as the export's atempo).
+    d.el.preservesPitch = true
+    d.el.playbackRate = e.rate ?? 1
     d.el.currentTime = at
   }
 
   /** Where in its source event `e` is at output time `t`. */
   private sourceTime(e: AudioEvent, t: number): number {
-    const s = e.in + Math.max(0, t - e.at)
+    const s = e.in + Math.max(0, t - e.at) * (e.rate ?? 1)
     return e.loop ? s % e.loop : s
   }
 
@@ -335,6 +338,7 @@ export class AudioMixer {
   private play(d: Deck, e: AudioEvent, t: number, playing: boolean, music: boolean): boolean {
     const el = d.el
     const want = this.sourceTime(e, t)
+    if (el.playbackRate !== (e.rate ?? 1)) el.playbackRate = e.rate ?? 1
     this.setDeckEq(d, e.eq)
     d.gain.gain.setTargetAtTime(e.gain * fadeGain(e.fades, t - e.at) * eventKfGain(e, t - e.at), this.ctx.currentTime, 0.01)
     // A file can decode slightly shorter than its probed length: silence rather than restart it.

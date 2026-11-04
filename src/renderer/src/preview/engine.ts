@@ -23,6 +23,7 @@ import {
   sourcePanel
 } from '../../../shared/montage/resolve'
 import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../../../shared/montage/transitions'
+import { isRemapped, remapTime } from '../../../shared/montage/speed'
 import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
@@ -1088,10 +1089,20 @@ export class PreviewEngine {
     if (!item || item.missing) return { clip, clipIndex: ci, holding }
     const shown = Math.max(0, Math.min(k, f.play - 1))
     if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
-    const sourceTime = decodeTime(Math.min(Math.max(0, k), f.play - 1), fps, item.naturalDuration, clip.in ?? 0)
+    const kk = Math.min(Math.max(0, k), f.play - 1)
+    // Speed, reverse and freeze (K4): the same mapped source time as the export; such a clip is seeked per frame, never played natively.
+    const mapped = isRemapped(clip)
+    const sourceTime = mapped ? remapTime(clip, kk, f.play, fps, item.naturalDuration ?? null) : decodeTime(kk, fps, item.naturalDuration, clip.in ?? 0)
     const url = this.proxies.get(panelProxyKey(item))
     const want: VideoWant | undefined = url
-      ? { clip: clip.id, url, time: sourceTime, now: playing ? sourceTime - 0.5 / fps + frac / fps : undefined, period: item.naturalDuration ?? undefined }
+      ? {
+          clip: clip.id,
+          url,
+          time: sourceTime,
+          now: playing && !mapped ? sourceTime - 0.5 / fps + frac / fps : undefined,
+          period: item.naturalDuration ?? undefined,
+          ...(mapped ? { mapped: true } : {})
+        }
       : undefined
     return { clip, clipIndex: ci, item, holding, want, url, k: shown }
   }
@@ -1301,7 +1312,9 @@ export class PreviewEngine {
     const m = c?.sourceId ? this.items.get(c.sourceId) : undefined
     if (!c || !m || m.kind === 'image' || m.missing) return null
     const url = this.proxies.get(panelProxyKey(m))
-    return url ? { clip: c.id, url, time: decodeTime(0, this.project!.render.fps, m.naturalDuration, c.in ?? 0) } : null
+    const fps = this.project!.render.fps
+    const first = isRemapped(c) ? remapTime(c, 0, clipFrames(c, fps).play, fps, m.naturalDuration ?? null) : decodeTime(0, fps, m.naturalDuration, c.in ?? 0)
+    return url ? { clip: c.id, url, time: first, ...(isRemapped(c) ? { mapped: true } : {}) } : null
   }
 
   /** Requests proxies and decodes photos for the next few seconds of every panel, into the next scene too. */

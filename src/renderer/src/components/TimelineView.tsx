@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
+import { speedBadge } from '../../../shared/montage/speed'
 import { withAlpha } from '../../../shared/appearance'
 import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
@@ -753,7 +754,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         }
         if (w > 44 && rowH >= 18) {
           c.fillStyle = '#000'
-          const marks = `${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+          const badge = speedBadge(b.clip)
+          const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
           c.save()
           c.beginPath()
           c.rect(x + 3, y, w - 6, rowH)
@@ -2664,7 +2666,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         cursor = near ? 'ew-resize' : editable && b.ref ? 'grab' : 'default'
         tip = [
           b.item ? titleTip(b.item, c) : 'Black',
-          `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}`,
+          `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}${speedBadge(c) ? ` · ${speedBadge(c)}` : ''}`,
           c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
           c.dynamic ? `Flashing filters (${c.dynamic.options.length} looks)` : '',
           c.flip ? `Flipped (${c.flip})` : '',

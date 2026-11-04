@@ -6,6 +6,7 @@ import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
 import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
 import type { Scoped } from './effects'
+import { clipAudible, clipSpeed } from './speed'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
 
 /**
@@ -72,7 +73,7 @@ function hash(s: string): string {
  * gain or limiter, which come after normalization). The preview only uses a measurement whose key matches.
  */
 export function loudnessKey(events: AudioEvent[], mix: AudioMix, duration: number): string {
-  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null, ...(e.kfDb ? [e.kfDb] : [])])
+  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null, ...(e.kfDb ? [e.kfDb] : []), ...(e.rate ? [e.rate] : [])])
   return hash(JSON.stringify([ev, activeBands(mix.eq), Math.round(duration * 1000)]))
 }
 
@@ -103,6 +104,8 @@ export interface AudioEvent {
   eq?: EqBand[]
   /** Volume keyframes in dB, times from this event's start, added to `gain` (K1). Unset: not animated. */
   kfDb?: Keyframe[]
+  /** Source seconds played per output second (clip speed, K4; pitch kept). Unset: 1. `in` is the source start; the event uses `duration × rate` of source. */
+  rate?: number
 }
 
 /** The linear gain of an event's volume keyframes at `local` seconds from its start (1 when not animated). Same curve as the export's `volumeEnvelopeFilter`. */
@@ -330,6 +333,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         lane.clips.forEach((clip, ci) => {
           const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
+          // Reversed and frozen clips are silent, and a clip can leave its sound out (K4).
+          if (!clipAudible(clip)) return
           const { f0, frames, play } = clipFrames(clip, F)
           const w0 = Math.max(f0, offF)
           const w1 = Math.min(f0 + play, offF + sceneLen)
@@ -344,7 +349,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           if (tail > 0) fades.push({ type: 'out', start: (f0 + frames - tail - w0) / F, length: tail / F })
           if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
           if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
-          const inPoint = (clip.in ?? 0) + (w0 - f0) / F
+          const rate = clipSpeed(clip)
+          const inPoint = (clip.in ?? 0) + ((w0 - f0) / F) * rate
           const natural = item.naturalDuration ?? null
           const base: AudioEvent = {
             channel: `panel:${p.index}`,
@@ -353,9 +359,10 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
             at,
             in: natural && natural > 0 ? inPoint % natural : inPoint,
             duration,
-            loop: natural && natural > 0 && inPoint + duration > natural + 1e-3 ? natural : null,
+            loop: natural && natural > 0 && inPoint + duration * rate > natural + 1e-3 ? natural : null,
             gain,
-            fades
+            fades,
+            ...(rate !== 1 ? { rate } : {})
           }
           const eq = chainEq(clip.eq, cfg?.eq)
           if (eq) base.eq = eq
@@ -372,7 +379,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           const pieces = subtract(taken, at, at + duration)
           pieces.forEach(([x, y], k) => {
             const shift = x - at
-            let src = base.in + shift
+            let src = base.in + shift * rate
             if (base.loop) src %= base.loop
             const f = fades.map((d) => ({ ...d, start: d.start - shift }))
             const kfK = base.kfDb && shift ? volumeKeys({ volume: base.kfDb }, shift) : base.kfDb

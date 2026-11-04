@@ -8,7 +8,9 @@ import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
-import { applyFields, applyToRefs, applyToSource, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
+import type { SpeedChange } from '../../../shared/montage/edit'
+import { applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
@@ -424,6 +426,86 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       <InspectorGroup title="Pan and zoom" hint="Ken Burns: a slow move across a photo" openFor={NONE_OPEN}>
         <KenBurnsFields refs={scopeRefs(scope)} />
       </InspectorGroup>
+
+      {videos.length > 0 && (
+        <InspectorGroup title="Speed" hint="Slow motion, fast forward, reverse and freeze frame" openFor={NONE_OPEN}>
+          <SpeedFields scope={scope} videos={videos} playhead={kfNow} />
+        </InspectorGroup>
+      )}
+    </div>
+  )
+}
+
+/** Speed (0.25×–4×), reverse, sound and freeze frame for the video clips of the chosen scope (K4). */
+function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipInstance[]; playhead: number }): React.JSX.Element {
+  const [ripple, setRipple] = useState(true)
+  const [custom, setCustom] = useState('')
+  const [freezeFor, setFreezeFor] = useState(2)
+  const [note, setNote] = useState<string | null>(null)
+  const speed = common(videos, (c) => String(clipSpeed(c)))
+  const rev = common(videos, (c) => String(!!c.reverse))
+  const muted = common(videos, (c) => String(!!c.muteAudio))
+  const frozen = videos.every((c) => c.freeze)
+  const run = (change: SpeedChange, label: string): void => {
+    const r = applySpeed(scope, change, ripple, label)
+    setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a freeze frame, a photo, or a reversed clip that would use more than ${MAX_REVERSE_SOURCE} s of video).` : null)
+  }
+  return (
+    <div>
+      <div className="row" role="group" aria-label="Speed presets">
+        {SPEED_PRESETS.map((p) => (
+          <button key={p} className={speed === String(p) ? 'primary' : ''} disabled={frozen} onClick={() => run({ speed: p }, 'Clip speed')} title={p === 1 ? 'Normal speed' : `Play at ${p}× speed`}>
+            {p}×
+          </button>
+        ))}
+      </div>
+      <label className="field">
+        <span>Custom speed</span>
+        <input
+          type="number"
+          min={SPEED_MIN}
+          max={SPEED_MAX}
+          step={0.05}
+          value={custom || (speed === MIXED ? '' : speed)}
+          placeholder="0.25 to 4"
+          disabled={frozen}
+          onChange={(e) => setCustom(e.target.value)}
+          onBlur={() => {
+            const v = Number(custom)
+            if (custom && Number.isFinite(v)) run({ speed: clampSpeed(v) }, 'Clip speed')
+            setCustom('')
+          }}
+          title="Any speed from 0.25× (slow motion) to 4× (fast)"
+        />
+        <span className="value">×</span>
+      </label>
+      <label className="field check" title="On: the clip gets shorter or longer to match its new speed and the clips after it move. Off: the clip keeps its length and uses more or less of the video.">
+        <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
+        <span>Change the clip's length with the speed</span>
+      </label>
+      <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
+        <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
+        <span>Reverse</span>
+      </label>
+      <label className="field check" title="Leaves this clip's own sound out of the montage">
+        <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />
+        <span>Mute this clip's sound</span>
+      </label>
+      <p className="muted small">Sound follows the speed with its pitch kept (it is the sound's tempo that changes). Reversed clips and freeze frames are silent.</p>
+      <div className="row">
+        <label className="field">
+          <span>Freeze for</span>
+          <input type="number" min={0.1} max={600} step={0.5} value={freezeFor} onChange={(e) => setFreezeFor(Math.max(0.1, Number(e.target.value) || 2))} />
+          <span className="value">s</span>
+        </label>
+        <button
+          onClick={() => setNote(freezeAt(playhead, freezeFor) ? null : 'Put the playhead on a video clip first.')}
+          title="Splits the clip at the playhead and inserts a still of that frame for the time given"
+        >
+          Freeze frame at playhead
+        </button>
+      </div>
+      {note && <p className="muted small">{note}</p>}
     </div>
   )
 }

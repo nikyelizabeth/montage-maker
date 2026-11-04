@@ -147,6 +147,8 @@ export interface VideoWant {
   now?: number
   /** Loop length of the media (its natural duration), when it repeats within the clip. */
   period?: number
+  /** The clip's speed, direction or freeze remaps time (K4): the element is seeked to each frame, never played natively. */
+  mapped?: boolean
 }
 
 /** Largest drift seen while playing (seconds), corrective seeks, and how many samples were taken. */
@@ -282,7 +284,7 @@ export class VideoPool {
     const wrap = (d: number): number => (P > 0 ? d - P * Math.round(d / P) : d)
     const drift = wrap(el.currentTime - want.time)
     // Above MAX_NATIVE_RATE the element does not play: it is paused and seeked to each frame like a scrub.
-    if (playing && !holding && this.dir > 0 && this.rate <= MAX_NATIVE_RATE) {
+    if (playing && !holding && !want.mapped && this.dir > 0 && this.rate <= MAX_NATIVE_RATE) {
       if (el.playbackRate !== this.rate) el.playbackRate = this.rate
       if (el.loop !== P > 0) el.loop = P > 0
       if (want.now !== undefined && !el.paused && !el.seeking && cur.target === null) {

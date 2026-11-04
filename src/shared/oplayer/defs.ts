@@ -1,5 +1,6 @@
 import type { Draft } from 'immer'
-import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
@@ -199,10 +200,15 @@ const defs: OpDef[] = [
   {
     name: 'clip.set',
     destructive: false,
-    description: 'Change a clip: mirror, volume (dB), its own title, filter or the transition into it.',
+    description:
+      'Change a clip: mirror, volume (dB), its own title, filter or the transition into it; speed (0.25 to 4, videos; the sound keeps its pitch), reverse (silent), muteAudio. With `ripple` (default true) a new speed changes the clip length (later clips follow); with ripple false the length stays.',
     target: 'project',
     params: {
       ref: { t: 'ref' },
+      speed: { t: 'num', min: SPEED_MIN, max: SPEED_MAX, optional: true },
+      reverse: { t: 'bool', optional: true },
+      muteAudio: { t: 'bool', optional: true },
+      ripple: { t: 'bool', optional: true },
       flip: { t: 'str', oneOf: ['none', 'h', 'v', 'hv'], optional: true },
       gain: { t: 'num', min: -60, max: 24, optional: true },
       gainBy: DELTA(84),
@@ -211,9 +217,21 @@ const defs: OpDef[] = [
       transition: { t: 'obj', of: { kind: { t: 'str', oneOf: TRANSITIONS }, duration: { t: 'num', min: 0, max: 10 } }, optional: true }
     },
     risk: () => 'safe',
-    check: (p, a) => (a.gain !== undefined && a.gainBy !== undefined ? 'Give either gain or gainBy, one of them.' : clipsCheck(p, [a.ref as ClipRef], 'edit')),
+    check: (p, a) => {
+      if (a.gain !== undefined && a.gainBy !== undefined) return 'Give either gain or gainBy, one of them.'
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      if (a.speed === undefined && a.reverse === undefined) return null
+      const l = locate(arr(p), a.ref as ClipRef)!
+      return speedRefusal(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined }, p.media.find((m) => m.id === l.clip.sourceId) as never)
+    },
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
+      const lenBefore = l.clip.duration
+      if (a.speed !== undefined || a.reverse !== undefined || a.muteAudio !== undefined) {
+        setClipSpeed(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined, muteAudio: a.muteAudio as boolean | undefined }, a.ripple !== false, d.render.fps)
+        if (l.clip.duration !== lenBefore) settleEdits(arr(d), d.render.fps)
+      }
       const gainNow = l.clip.gain ?? 0
       const gain = a.gain !== undefined || a.gainBy !== undefined ? resolve(a, 'gain', 'gainBy', gainNow, -60, 24) : undefined
       setClipFields(l.clip, {
@@ -223,7 +241,34 @@ const defs: OpDef[] = [
         ...(a.filter !== undefined ? { filter: a.filter as never } : {}),
         ...(a.transition !== undefined ? { transition: a.transition as never } : {})
       })
-      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(gain !== undefined && gain !== gainNow ? { facts: [`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`] } : {}) }
+      const facts: string[] = []
+      if (gain !== undefined && gain !== gainNow) facts.push(`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`)
+      if (l.clip.duration !== lenBefore) facts.push(`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`)
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(facts.length ? { facts } : {}) }
+    }
+  },
+  {
+    name: 'clip.freeze',
+    destructive: false,
+    description: 'Freeze frame: show the frame of a video clip at `at` (seconds into its panel lane) as a still for `seconds` (the clip is split there; later clips move later). The freeze is silent.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, at: SEC, seconds: { t: 'num', min: 0.04, max: 600 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      const l = locate(arr(p), a.ref as ClipRef)!
+      const item = p.media.find((m) => m.id === l.clip.sourceId)
+      if (!item || item.kind !== 'video') return 'A freeze frame needs a video clip.'
+      return l.clip.freeze ? 'That clip is already a freeze frame.' : null
+    },
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const made = freezeFrameAt(arr(d), a.ref as ClipRef, a.at as number, a.seconds as number, d.render.fps, item as never)
+      if (!made) throw new Error('Could not freeze that frame.')
+      settleEdits(arr(d), d.render.fps)
+      return fx(1, 0, 0, 'Adds a freeze frame')
     }
   },
   {

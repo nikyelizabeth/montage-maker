@@ -37,6 +37,11 @@ export interface Clip {
   transition?: Transition
   /** The clip's picture keyframes (position, scale, rotation, opacity, crop; times from the clip's start; see `kfVisual.ts`). */
   kf?: KeyframeMap
+  /** Speed, reverse, freeze and sound of the clip (see `montage/speed.ts`). */
+  speed?: number
+  reverse?: boolean
+  freeze?: boolean
+  muteAudio?: boolean
 }
 
 export interface Lane {

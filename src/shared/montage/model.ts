@@ -77,6 +77,14 @@ export interface ClipInstance {
   eq?: Eq | null
   /** Keyframes (times from the clip's start; see `keyframes.ts`). Older builds ignore them. */
   kf?: KeyframeMap
+  /** Playback speed 0.25..4 (unset: 1; see `speed.ts`). Older builds play at normal speed. */
+  speed?: number
+  /** Plays the used stretch of the video backwards (silent). */
+  reverse?: boolean
+  /** A freeze frame: the single frame at `in`, shown for the clip's whole length (silent). */
+  freeze?: boolean
+  /** The clip's own sound is left out. */
+  muteAudio?: boolean
 }
 
 /**

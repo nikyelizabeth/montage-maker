@@ -40,6 +40,7 @@ import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../s
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
 import { clipFrames, panelFraming, sceneFrames } from '../shared/montage/resolve'
+import { sourceSpan } from '../shared/montage/speed'
 import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/transitions'
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
@@ -363,7 +364,8 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
     graph = hdrOf(s) ? `[0:v]format=yuv420p,${graphicsToOutput(hdrOf(s)!)}[v]` : '[0:v]format=yuv420p[v]'
   } else {
-    const playSeconds = seg.play / F + 1
+    // Source seconds the segment reads: more or less than the output's with a clip speed, one frame for a freeze.
+    const playSeconds = sourceSpan(seg.clip, seg.play / F, item.naturalDuration ?? null) + 1
     const start = inPoint(seg.clip)
     const seek = start ? ['-ss', sec(start)] : []
     if (item.kind === 'image' && needsImagePipe(item.path, item.orientation)) {

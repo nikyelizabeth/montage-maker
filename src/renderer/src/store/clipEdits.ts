@@ -3,6 +3,7 @@ import {
   allRefs,
   duplicateClips,
   fillPanel,
+  freezeFrameAt,
   insertClips,
   locate,
   moveClips,
@@ -11,12 +12,15 @@ import {
   replaceClipSource,
   setClipDuration,
   setClipFields,
+  setClipSpeed,
   settleEdits,
+  speedRefusal,
   splitClip,
   trimClipStart,
   type ClipFields,
   type ClipRef,
-  type MoveTarget
+  type MoveTarget,
+  type SpeedChange
 } from '../../../shared/montage/edit'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
@@ -170,6 +174,58 @@ export function splitAt(t: number): number {
       const l = locate(d as Arrangement, r)
       if (!l) continue
       if (splitClip(d as Arrangement, r, local + l.panel.offset, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)) made++
+    }
+  })
+  return made
+}
+
+/**
+ * Speed, reverse and sound of the clips in a scope (videos only; one undo step). Clips that can't take the change (a photo,
+ * a freeze frame, a reversed clip that would use too much video) are skipped; returns how many changed and a note when some were skipped.
+ */
+export function applySpeed(scope: Scope, change: SpeedChange, ripple: boolean, label: string): { changed: number; skipped: number } {
+  const refs = scopeRefs(scope)
+  let changed = 0
+  let skipped = 0
+  editClips(`${label} (${plural(refs.length, 'clip')})`, (a, items, fps) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      if (!l) continue
+      const item = l.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      const only: SpeedChange = { muteAudio: change.muteAudio }
+      const wants = change.speed !== undefined || change.reverse !== undefined
+      if (wants && speedRefusal(l.clip, change, item)) {
+        skipped++
+        // Sound can still change on a clip that can't take the speed.
+        if (change.muteAudio !== undefined && item?.kind === 'video') setClipSpeed(l.clip, only, ripple, fps)
+        continue
+      }
+      if (item?.kind !== 'video' && change.muteAudio === undefined) {
+        skipped++
+        continue
+      }
+      setClipSpeed(l.clip, change, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/** Freeze frame at the playhead: for each video clip under it (the selected ones when any), a still of that frame for `seconds`. Returns how many were made. */
+export function freezeAt(t: number, seconds: number): number {
+  const a = store.getState().project.arrangement
+  const scene = a.scenes.find((s) => t >= s.start - 1e-9 && t < s.start + s.duration - 1e-9)
+  if (!scene) return 0
+  const local = t - scene.start
+  const under = allRefs(a, (s, p, c) => s.id === scene.id && c.start < local + p.offset + 1e-9 && c.start + c.duration > local + p.offset + 1e-9)
+  const keys = getSelection().keys
+  const chosen = under.some((r) => keys.has(refKey(r))) ? under.filter((r) => keys.has(refKey(r))) : under
+  let made = 0
+  editClips(`Freeze frame (${plural(chosen.length, 'clip')})`, (d, items, fps) => {
+    for (const r of chosen) {
+      const l = locate(d as Arrangement, r)
+      if (!l) continue
+      if (freezeFrameAt(d as Arrangement, r, local + l.panel.offset, seconds, fps, l.clip.sourceId ? items.get(l.clip.sourceId) : undefined)) made++
     }
   })
   return made
