@@ -6,6 +6,7 @@ import { mapLimit } from './limits'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
 import { scheduler } from './scheduler'
+import { volumeEnvelopeFilter } from '../shared/montage/kfExpr'
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent, type Fade, type Loudness } from '../shared/montage/audio'
 import { activeBands, ffmpegBand } from '../shared/montage/eq'
 import type { Arrangement } from '../shared/montage/model'
@@ -51,6 +52,7 @@ function eventChain(e: AudioEvent, input: number, label: string): string {
     `atrim=end_sample=${samples}`,
     ...(e.eq ?? []).map(ffmpegBand),
     `volume=${num(e.gain)}:precision=float`,
+    ...(e.kfDb?.length ? [volumeEnvelopeFilter(e.kfDb)] : []),
     ...fades,
     `adelay=delays=${Math.max(0, Math.round(e.at * RATE))}S:all=1`
   ].join(',') + label

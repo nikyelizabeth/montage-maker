@@ -6,6 +6,7 @@ import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
 import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
 import type { Scoped } from './effects'
+import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -71,7 +72,7 @@ function hash(s: string): string {
  * gain or limiter, which come after normalization). The preview only uses a measurement whose key matches.
  */
 export function loudnessKey(events: AudioEvent[], mix: AudioMix, duration: number): string {
-  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null])
+  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null, ...(e.kfDb ? [e.kfDb] : [])])
   return hash(JSON.stringify([ev, activeBands(mix.eq), Math.round(duration * 1000)]))
 }
 
@@ -100,6 +101,18 @@ export interface AudioEvent {
   fades: Fade[]
   /** EQ bands in order (the clip's, then its panel's or track's), applied before the gain and fades. */
   eq?: EqBand[]
+  /** Volume keyframes in dB, times from this event's start, added to `gain` (K1). Unset: not animated. */
+  kfDb?: Keyframe[]
+}
+
+/** The linear gain of an event's volume keyframes at `local` seconds from its start (1 when not animated). Same curve as the export's `volumeEnvelopeFilter`. */
+export const eventKfGain = (e: Pick<AudioEvent, 'kfDb'>, local: number): number => (e.kfDb?.length ? Math.pow(10, sampleKeys(e.kfDb, local, 0) / 20) : 1)
+
+/** The volume keys of an item starting `shift` seconds before its event does (undefined when none). */
+function volumeKeys(kf: KeyframeMap | undefined, shift: number): Keyframe[] | undefined {
+  if (!kf?.volume?.length) return undefined
+  const moved = shift ? shiftKeyframes({ volume: kf.volume }, shift) : { volume: kf.volume }
+  return moved?.volume
 }
 
 export function fadeGain(fades: Fade[], t: number): number {
@@ -346,6 +359,9 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           }
           const eq = chainEq(clip.eq, cfg?.eq)
           if (eq) base.eq = eq
+          // The clip's volume keys run from the clip's start; the event may begin later (panel offset).
+          const kfDb = volumeKeys(clip.kf, (w0 - f0) / F)
+          if (kfDb) base.kfDb = kfDb
           if (!mix.sharedOnce) {
             events.push({ ...base, fades: withEnd(at, duration, fades) })
             return
@@ -359,7 +375,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
             let src = base.in + shift
             if (base.loop) src %= base.loop
             const f = fades.map((d) => ({ ...d, start: d.start - shift }))
-            events.push({ ...base, key: k ? `${base.key}#${k}` : base.key, at: x, in: src, duration: y - x, fades: withEnd(x, y - x, f) })
+            const kfK = base.kfDb && shift ? volumeKeys({ volume: base.kfDb }, shift) : base.kfDb
+            events.push({ ...base, ...(kfK ? { kfDb: kfK } : {}), key: k ? `${base.key}#${k}` : base.key, at: x, in: src, duration: y - x, fades: withEnd(x, y - x, f) })
           })
           take(taken, at, at + duration)
         })
@@ -397,7 +414,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         loop: null,
         gain,
         fades: withEnd(at, duration, fades),
-        ...(eq ? { eq } : {})
+        ...(eq ? { eq } : {}),
+        ...(c.kf?.volume?.length ? { kfDb: c.kf.volume } : {})
       })
     })
   }

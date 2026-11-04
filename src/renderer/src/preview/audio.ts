@@ -1,4 +1,4 @@
-import { dbToGain, fadeGain, type AudioEvent } from '../../../shared/montage/audio'
+import { dbToGain, eventKfGain, fadeGain, type AudioEvent } from '../../../shared/montage/audio'
 import { activeBands, eqOutputDb, webAudioBand } from '../../../shared/montage/eq'
 import type { AudioMix, EqBand } from '../../../shared/types'
 import type { SyncStats } from './decoders'
@@ -336,7 +336,7 @@ export class AudioMixer {
     const el = d.el
     const want = this.sourceTime(e, t)
     this.setDeckEq(d, e.eq)
-    d.gain.gain.setTargetAtTime(e.gain * fadeGain(e.fades, t - e.at), this.ctx.currentTime, 0.01)
+    d.gain.gain.setTargetAtTime(e.gain * fadeGain(e.fades, t - e.at) * eventKfGain(e, t - e.at), this.ctx.currentTime, 0.01)
     // A file can decode slightly shorter than its probed length: silence rather than restart it.
     if (!e.loop && (el.ended || (el.duration > 0 && want >= el.duration - 0.005))) {
       if (!el.paused) el.pause()
