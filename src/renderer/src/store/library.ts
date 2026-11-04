@@ -29,7 +29,13 @@ export async function refreshLibrary(): Promise<void> {
     do {
       again = false
       const gen = generation
-      const next = await window.api.library.snapshot().catch(() => null)
+      // A rejected read is a real error (keep "Loading", retry on the next change); only an answered null means decoy/locked.
+      let failed = false
+      const next = await window.api.library.snapshot().catch(() => {
+        failed = true
+        return null
+      })
+      if (failed) break
       // Read again after a forget (a lock): a locked app refuses, so nothing stale is kept.
       if (next && gen !== generation) {
         again = true

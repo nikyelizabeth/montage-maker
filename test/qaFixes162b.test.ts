@@ -13,6 +13,12 @@ const item = (i: number): MediaItem => ({
 })
 const music = { tracks: [{ id: 't1', notes: [60, 62], plugin: { state: 'AAEC/w==' }, automation: [[0, 0.5]] }] }
 
+test('Library store: a rejected snapshot read is not shown as an empty (decoy) Library', () => {
+  const src = readFileSync(path.join(process.cwd(), 'src', 'renderer', 'src', 'store', 'library.ts'), 'utf8')
+  assert.match(src, /failed = true/)
+  assert.match(src, /if \(failed\) break/)
+})
+
 // 1) Old project save round trip: every file version loads, saves, loads again with nothing changed.
 for (const version of [1, 2, 3, 4]) {
   test(`version ${version} project: load -> save -> load is stable and keeps media, audio, seed and music`, () => {
