@@ -4793,9 +4793,77 @@ button.lib-place.locked:not(:disabled) {
   min-width: 0;
 }
 .lib-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.lib-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.lib-fold {
+  width: 16px;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.lib-ficon {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--muted);
+}
+.lib-ficon.protected,
+.lib-ficon.separate {
+  color: var(--accent);
+}
+.lib-ficon-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  font-size: 8px;
+  line-height: 1;
+}
+.lib-actionbar {
   flex-wrap: wrap;
   gap: 6px 8px;
   margin-bottom: 8px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+.lib-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 32px 16px;
+}
+.lib-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border-radius: 8px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.lib-details dt {
+  color: var(--muted);
+}
+.lib-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .lib-toolbar input[type='search'] {
   width: 220px;

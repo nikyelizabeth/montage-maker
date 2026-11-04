@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_QUERY,
   PREP_POLICIES,
@@ -25,7 +25,7 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
-import { LIBRARY_BANNER, breadcrumbs, sourceBadge } from '../../../shared/libraryUi'
+import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge } from '../../../shared/libraryUi'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
@@ -364,6 +364,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     return [...main, { type: 'head' as const, id: 'head:similar', label: 'Similar items', count: similar.length }, ...similar.map((a) => ({ type: 'asset' as const, id: a.id, a }))]
   }, [exact, similar, prefs.groupBy, query.sort, place.type, lib.folders])
 
+  const filtered = !!words || query.kinds.length > 0 || query.status !== 'all' || query.protection !== 'all' || !!query.tag || query.favorites
+  const empty = emptyState({ totalAssets: lib.assets.length, place, filtered })
+  const allFav = selection.count > 0 && sel().every((a) => a.favorite)
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
   const folderId = place.type === 'folder' ? place.id : null
@@ -785,41 +788,61 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               </button>
             </>
           ) : (
-            <>
-              {onAddToProject && (
-                <button
-                  disabled={!selection.count}
-                  title={
-                    selection.count
-                      ? 'Add the selected items to the open project (the Library title shows unless the project gives its own)'
-                      : 'Select one or more items first'
-                  }
-                  onClick={() => {
-                    const items = sel()
-                    onAddToProject(items)
-                    void op({ op: 'touch', ids: items.map((a) => a.id) })
-                  }}
-                >
-                  Add to project
-                </button>
-              )}
-              <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
-                Find duplicates…
-              </button>
-              <Menu label="Selected ▾" title="Favourites, tags, titles, folders, collections and removal" items={selectionItems} align="right" />
-            </>
+            <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
+              Find duplicates…
+            </button>
           )}
         </div>
+        {!picker && selection.count > 0 && (
+          <div className="lib-actionbar row" role="toolbar" aria-label={`Actions for ${selection.count.toLocaleString()} selected`} data-testid="lib-actionbar">
+            <strong className="small">{selection.count.toLocaleString()} selected</strong>
+            {onAddToProject && (
+              <button
+                title="Add the selected items to the open project (the Library title shows unless the project gives its own)"
+                onClick={() => {
+                  const items = sel()
+                  onAddToProject(items)
+                  void op({ op: 'touch', ids: items.map((a) => a.id) })
+                }}
+              >
+                Add to project
+              </button>
+            )}
+            <button
+              title={allFav ? 'Take the selected items out of the favourites' : 'Mark the selected items as favourites (★)'}
+              onClick={() => void op({ op: 'setFavorite', ids: selection.ids(), favorite: !allFav })}
+            >
+              {allFav ? '★ Unfavourite' : '☆ Favourite'}
+            </button>
+            <button
+              title="Add one or more tags to every selected item (used by search and the tag filter)"
+              onClick={async () => {
+                const t = await askText('Tags to add (separate with commas)')
+                if (t) void op({ op: 'addTags', ids: selection.ids(), tags: t.split(',') })
+              }}
+            >
+              Tag…
+            </button>
+            <Menu
+              label="Move to ▾"
+              title="Move the selected items to a folder. A folder protected differently asks first."
+              items={[
+                { label: 'No folder (unfiled)', onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: null }) },
+                ...lib.folders.map((f) => ({ label: folderPath(lib.folders, f.id).map((x) => x.name).join(' / '), onSelect: () => void op({ op: 'moveAssets', ids: selection.ids(), folderId: f.id }) }))
+              ]}
+            />
+            <button className="danger-btn" title="Asks first. Files outside the Library stay where they are; copies inside it go to its “removed” folder until you empty it." onClick={() => setRemoveAsk(sel())}>
+              Remove…
+            </button>
+            <Menu label="More ▾" title="Collections, titles, thumbnails, copies, analysis and everything else for the selection" items={selectionItems} align="right" />
+          </div>
+        )}
         {list.length === 0 ? (
-          <div className="empty">
-            {lib.assets.length === 0 ? (
-              <>
-                Drop photos, GIFs, videos, sound files or whole folders here, or use Import.
-                <br />
-                <span className="muted">You'll be asked whether to leave the files where they are or copy them into the Library.</span>
-              </>
-            ) : (
-              'Nothing here matches.'
+          <div className="empty lib-empty" data-testid="lib-empty">
+            <strong>{empty.title}</strong>
+            <span className="muted">{empty.hint}</span>
+            {empty.title === 'No results' && (
+              <button onClick={() => setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))}>Clear search and filters</button>
             )}
           </div>
         ) : prefs.view === 'grid' ? (
@@ -869,6 +892,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               }
             />
           </div>
+        )}
+        {!picker && selection.count === 1 && sel()[0] && (
+          <dl className="lib-details small" data-testid="lib-details" aria-label="Item details">
+            <dt>Title</dt>
+            <dd>{assetTitle(sel()[0])}</dd>
+            {assetDetails(
+              sel()[0],
+              lib.collections.filter((c) => c.assetIds.includes(sel()[0].id)).map((c) => c.name),
+              lib.recent.some((r) => r.assetId === sel()[0].id)
+            ).map((r) => (
+              <Fragment key={r.label}>
+                <dt>{r.label}</dt>
+                <dd>{r.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
         )}
         {!picker && <PrepLine lib={lib} onShowAttention={() => setQuery((q) => ({ ...q, status: 'attention' }))} />}
         {!picker && <StorageLine lib={lib} onNotice={onNotice} />}
@@ -1012,6 +1051,19 @@ function placeTitle(lib: LibrarySnapshot, p: LibraryPlace): string {
   }
 }
 
+/** One folder glyph for every folder; protected ones carry a small lock badge (separate-password ones a key). */
+function FolderIcon({ kind }: { kind: 'plain' | 'protected' | 'separate' | 'locked' }): React.JSX.Element {
+  const label = { plain: 'Folder', protected: 'Protected folder', separate: 'Folder with its own password', locked: 'Locked folder' }[kind]
+  return (
+    <span className={`lib-ficon ${kind}`} role="img" aria-label={label}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+        <path d="M1.5 4a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor" opacity="0.85" />
+      </svg>
+      {kind !== 'plain' && <span className="lib-ficon-badge" aria-hidden>{kind === 'separate' ? '🔑' : '🔒'}</span>}
+    </span>
+  )
+}
+
 function Sidebar({
   lib,
   place,
@@ -1032,6 +1084,33 @@ function Sidebar({
   onNewProtected?: (parent: NewProtectedParent) => void
 }): React.JSX.Element {
   const [dropOn, setDropOn] = useState<string | null>(null)
+  // Folders the user folded away (remembered for this window only; nothing about it is stored with the Library).
+  const [folded, setFolded] = useState<Set<string>>(() => new Set())
+  const toggleFold = (id: string, to?: boolean): void =>
+    setFolded((s) => {
+      const n = new Set(s)
+      if (to === undefined ? n.has(id) : !to) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  // Arrow keys move between the places; Left/Right fold or unfold a folder (data-fold-id on its row).
+  const onTreeKey = (e: React.KeyboardEvent<HTMLElement>): void => {
+    const el = e.target as HTMLElement
+    if (!el.closest('.lib-place')) return
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button.lib-place:not(:disabled)')]
+    const i = all.indexOf(el.closest('.lib-place') as HTMLElement)
+    const row = el.closest<HTMLElement>('[data-fold-id]')
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+    } else if (e.key === 'ArrowLeft' && row?.dataset.foldId) {
+      e.preventDefault()
+      toggleFold(row.dataset.foldId, false)
+    } else if (e.key === 'ArrowRight' && row?.dataset.foldId) {
+      e.preventDefault()
+      toggleFold(row.dataset.foldId, true)
+    }
+  }
   const children = useMemo(() => {
     const m = new Map<string | null, Folder[]>()
     for (const f of lib.folders) m.set(f.parent ?? null, [...(m.get(f.parent ?? null) ?? []), f])
@@ -1039,7 +1118,10 @@ function Sidebar({
     return m
   }, [lib.folders])
   const counts = useMemo(() => {
-    const c = { fav: 0, exports: 0, unfiled: 0 }
+    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0 }
+    // Recents count only items that are visible now (an item in a locked area is not in lib.assets).
+    const ids = new Set(lib.assets.map((a) => a.id))
+    c.recent = new Set(lib.recent.filter((r) => ids.has(r.assetId)).map((r) => r.assetId)).size
     for (const a of lib.assets) {
       if (a.favorite) c.fav++
       if (a.origin !== 'import') c.exports++
@@ -1073,7 +1155,7 @@ function Sidebar({
     }
   })
 
-  const item = (p: LibraryPlace, label: string, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string, pic?: AssetView): React.JSX.Element => (
+  const item = (p: LibraryPlace, label: React.ReactNode, count: number | null, extra?: React.HTMLAttributes<HTMLElement>, tip?: string, pic?: AssetView): React.JSX.Element => (
     <button
       key={placeKey(p)}
       className={`lib-place ${key === placeKey(p) ? 'active' : ''} ${dropOn === placeKey(p) ? 'drop-on' : ''}`}
@@ -1105,15 +1187,31 @@ function Sidebar({
         // A locked protected folder: only its neutral label is known.
         <div key={f.id} style={{ paddingLeft: depth * 12 }}>
           <button className="lib-place locked" title={lockedTip(f.domain)} onClick={() => onArea?.('unlock', f.domain!)} disabled={!onArea}>
-            <span className="lib-place-label">🔒 {f.name}</span>
+            <FolderIcon kind="locked" />
+            <span className="lib-place-label">{f.name}</span>
           </button>
         </div>
       ) : (
       <div key={f.id} style={{ paddingLeft: depth * 12 }}>
-        <div className="lib-folder-row">
+        <div className="lib-folder-row" data-fold-id={children.get(f.id)?.length ? f.id : undefined}>
+          {children.get(f.id)?.length ? (
+            <button
+              className="lib-fold"
+              aria-label={`${folded.has(f.id) ? 'Expand' : 'Collapse'} folder ${f.name}`}
+              aria-expanded={!folded.has(f.id)}
+              tabIndex={-1}
+              onClick={() => toggleFold(f.id)}
+            >
+              {folded.has(f.id) ? '▸' : '▾'}
+            </button>
+          ) : (
+            <span className="lib-fold" aria-hidden />
+          )}
           {item(
             { type: 'folder', id: f.id, deep: true },
-            `${separate(f) ? '🔑' : f.domain ? '🔐' : '📁'} ${f.name}`,
+            <>
+              <FolderIcon kind={separate(f) ? 'separate' : f.domain ? 'protected' : 'plain'} /> {f.name}
+            </>,
             null,
             dropProps(`folder:${f.id}`, (ids) => void op({ op: 'moveAssets', ids, folderId: f.id })),
             separate(f)
@@ -1178,13 +1276,13 @@ function Sidebar({
             ]}
           />
         </div>
-        {tree(f.id, depth + 1)}
+        {!folded.has(f.id) && tree(f.id, depth + 1)}
       </div>
       )
     )
 
   return (
-    <nav className="lib-side" aria-label="Library places">
+    <nav className="lib-side" aria-label="Library places" onKeyDown={onTreeKey}>
       {item({ type: 'all' }, 'All media', lib.assets.length, undefined, 'Show every unlocked item in the Library, in any folder')}
       {item(
         { type: 'favorites' },
@@ -1193,7 +1291,7 @@ function Sidebar({
         dropProps('favorites', (ids) => void op({ op: 'setFavorite', ids, favorite: true })),
         'Show items marked as favourites. Drop items here to mark them as favourites.'
       )}
-      {item({ type: 'recent' }, 'Recently used', lib.recent.length, undefined, 'Show items recently added to a project, most recent first')}
+      {item({ type: 'recent' }, 'Recently used', counts.recent, undefined, 'Show items recently added to a project, most recent first')}
       {item({ type: 'exports' }, 'Finished exports', counts.exports, undefined, 'Videos made by Export (listed here automatically; the files stay where they were saved)')}
       {item(
         { type: 'unfiled' },
@@ -1221,7 +1319,8 @@ function Sidebar({
         .filter((l) => (!l.folderId || !lib.folders.some((f) => f.id === l.folderId)) && !(l.parent && lockedDomains.has(l.parent)) && l.id !== lib.protection.areas.find((a) => a.kind === 'shared')?.id)
         .map((l) => (
           <button key={l.id} className="lib-place locked" title={lockedTip(l.id)} onClick={() => onArea?.('unlock', l.id)} disabled={!onArea}>
-            <span className="lib-place-label">🔒 {l.label}</span>
+            <FolderIcon kind="locked" />
+            <span className="lib-place-label">{l.label}</span>
           </button>
         ))}
       {protection}
@@ -1283,7 +1382,8 @@ function Toolbar({
   const set = (patch: Partial<LibraryQuery>): void => setQuery((q) => ({ ...q, ...patch }))
   const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
   return (
-    <div className="lib-toolbar row">
+    <div className="lib-toolbar" role="toolbar" aria-label="Search, filter, sort and view">
+      <div className="lib-toolbar-row" aria-label="Search and filters" role="group">
       <input
         type="search"
         placeholder="Search titles, file names and tags"
@@ -1326,7 +1426,8 @@ function Toolbar({
       <label className="check small" title="Show only items marked as favourites (★). Filters this view only.">
         <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
       </label>
-      <div className="topbar-spacer" />
+      </div>
+      <div className="lib-toolbar-row" aria-label="Sort, group and view" role="group">
       <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => { const sort = e.target.value as LibrarySort; onPrefs({ ...prefs, sort, desc: defaultLibraryDesc(sort) }) }}>
         {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
           <option key={s} value={s}>
@@ -1368,6 +1469,7 @@ function Toolbar({
           onChange={(e) => onPrefs({ ...prefs, thumb: Number(e.target.value) })}
         />
       )}
+      </div>
     </div>
   )
 }

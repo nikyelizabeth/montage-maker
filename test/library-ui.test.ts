@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LIBRARY_BANNER, breadcrumbs, sourceBadge } from '../src/shared/libraryUi'
-import type { Folder } from '../src/shared/library'
+import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge } from '../src/shared/libraryUi'
+import type { AssetView, Folder } from '../src/shared/library'
 
 const f = (id: string, name: string, parent: string | null): Folder => ({ id, name, parent, protection: 'inherit', domain: null, createdAt: '2026-01-01' }) as Folder
 
@@ -22,6 +22,28 @@ test('breadcrumbs follow the folder path', () => {
   assert.deepEqual(breadcrumbs(folders, { type: 'all' }).map((c) => c.label), ['Library'])
   assert.deepEqual(breadcrumbs(folders, { type: 'favorites' }).map((c) => c.label), ['Library', 'Favourites'])
   assert.ok(LIBRARY_BANNER.includes('Project media only points here'))
+})
+
+test('empty states differ for empty Library, empty folder and no results', () => {
+  const lib = emptyState({ totalAssets: 0, place: { type: 'all' }, filtered: false })
+  const folder = emptyState({ totalAssets: 5, place: { type: 'folder', id: '1', deep: false }, filtered: false })
+  const none = emptyState({ totalAssets: 5, place: { type: 'folder', id: '1', deep: false }, filtered: true })
+  assert.equal(lib.title, 'Your Library is empty')
+  assert.equal(folder.title, 'This folder is empty')
+  assert.equal(none.title, 'No results')
+  assert.equal(new Set([lib.title, folder.title, none.title]).size, 3)
+})
+
+test('details show the path only for linked files, never for encrypted copies', () => {
+  const base = { originalName: 'a.jpg', tags: ['x', 'y'], plainCopy: false } as unknown as AssetView
+  const linked = assetDetails({ ...base, storage: { type: 'reference', path: 'D:\\a.jpg' }, path: 'D:\\a.jpg' } as AssetView, ['Trip'], true)
+  assert.ok(linked.some((r) => r.label === 'Path' && r.value === 'D:\\a.jpg'))
+  assert.ok(linked.some((r) => r.label === 'Used' && /Trip/.test(r.value)))
+  const enc = assetDetails({ ...base, storage: { type: 'object', object: 'o', encrypted: true }, path: null } as AssetView, [], false)
+  assert.ok(!enc.some((r) => r.label === 'Path'))
+  assert.ok(!/[A-Za-z]:\\/.test(JSON.stringify(enc)))
+  const copied = assetDetails({ ...base, storage: { type: 'object', object: 'o', encrypted: false }, path: 'C:\\lib\\o' } as AssetView, [], false)
+  assert.ok(!copied.some((r) => r.label === 'Path'))
 })
 
 test('breadcrumbs never reveal folders missing from the visible list (locked/hidden)', () => {
