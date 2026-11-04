@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import path from 'node:path'
 import { NEUTRAL_ASSISTANT_ASK, NEUTRAL_ASSISTANT_STATUS } from '../src/shared/ai'
 import { DECOY_PASS, DECOY_REPLIES, decoyAllows } from '../src/main/decoy'
@@ -12,7 +13,7 @@ const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).f
 function registered(): Set<string> {
   const out = new Set<string>()
   for (const f of files(dir)) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/\b(?:handle|guardedHandle|guardedOn)\(\s*'([a-zA-Z:.]+)'/g)) out.add(m[1]!)
+    for (const m of readSource(f).matchAll(/\b(?:handle|guardedHandle|guardedOn)\(\s*'([a-zA-Z:.]+)'/g)) out.add(m[1]!)
   }
   return out
 }

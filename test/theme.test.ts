@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { THEME, THEME_CSS_VAR, WINDOW_BACKGROUND, type ThemeKey } from '../src/shared/theme'
 
-const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
+const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
 const root = /:root\s*\{([^}]*)\}/.exec(css)![1]
 
 test('every theme constant equals the :root custom property in styles.css', () => {
@@ -22,7 +22,7 @@ test('every colour custom property in :root has a theme constant', () => {
 test('window background is the page background, and no main file keeps the literal', () => {
   assert.equal(WINDOW_BACKGROUND, THEME.bg)
   for (const f of ['index.ts', 'monitorWindows.ts', 'workspaceWindows.ts', 'pickerPage.ts']) {
-    const src = readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
+    const src = readSource(new URL(`../src/main/${f}`, import.meta.url))
     assert.ok(!src.includes('#0f1115'), f)
   }
 })

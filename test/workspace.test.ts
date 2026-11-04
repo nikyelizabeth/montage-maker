@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { clampBounds, mayRestore, mayWrite, MIN_SIZE, openRule, OpenPanels, PANEL_SECTIONS, PANELS, parseKey, parseLayout, serializeLayout, windowKey, type Area, type SavedWindow } from '../src/shared/workspace'
 
 const left: Area = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
@@ -61,10 +61,10 @@ test('one window per panel; the detached list follows the panel order', () => {
 })
 
 test('main wiring: layout saved before windows close, never from the window manager when locked', () => {
-  const idx = readFileSync('src/main/index.ts', 'utf8')
+  const idx = readSource('src/main/index.ts')
   assert.match(idx, /shutdown \?\?= \(async \(\) => \{\s+void saveLayout\(\)[^\n]*\s+closeViews\(\)/)
   assert.match(idx, /win\.on\('close', \(\) => void saveLayout\(\)\)/)
-  const ww = readFileSync('src/main/workspaceWindows.ts', 'utf8')
+  const ww = readSource('src/main/workspaceWindows.ts')
   assert.match(ww, /createAppWindow\('workspace'/)
   assert.match(ww, /mayWrite\(session\(true\)\)/)
 })
@@ -107,9 +107,9 @@ test('layout files keep sections and drop unknown ones', () => {
 })
 
 test('main wiring: sections are windows with a section in the url; the window is made by the registry', () => {
-  const ww = readFileSync('src/main/workspaceWindows.ts', 'utf8')
+  const ww = readSource('src/main/workspaceWindows.ts')
   assert.match(ww, /view=\$\{panel\}\$\{section \? `&section=\$\{section\}` : ''\}/)
   assert.match(ww, /openRule\(/)
-  const ui = readFileSync('src/renderer/src/components/AdvancedView.tsx', 'utf8')
+  const ui = readSource('src/renderer/src/components/AdvancedView.tsx')
   assert.match(ui, /PANEL_SECTIONS/)
 })

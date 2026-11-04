@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import path from 'node:path'
 import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
 import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
@@ -89,9 +90,9 @@ test('no menu while locked; edit items depend on the click', () => {
 
 test('only the Browser tabs have a native right-click menu (app windows never do)', () => {
   const dir = path.join(process.cwd(), 'src', 'main')
-  const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readFileSync(path.join(dir, f), 'utf8')))
+  const users = readdirSync(dir).filter((f) => f.endsWith('.ts') && /['"]context-menu['"]/.test(readSource(path.join(dir, f))))
   assert.deepEqual(users, ['browser.ts'])
-  const src = readFileSync(path.join(dir, 'browser.ts'), 'utf8').replace(/\r\n/g, '\n') // a clean Windows checkout has CRLF
+  const src = readSource(path.join(dir, 'browser.ts'))
   // It is attached in wire(), to a tab's own web contents, and refuses to open while locked.
   assert.match(src, /wc\.on\('context-menu'/)
   assert.match(src, /if \(locked \|\| hooks\?\.appLocked\(\)[^\n]*\) return\n  const click/)

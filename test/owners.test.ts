@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { PlaybackOwners, WantedOwners } from '../src/main/owners'
 
 test('playback is on while any window reports it', () => {
@@ -58,7 +58,7 @@ test('a window replaces only its own wishes', () => {
 })
 
 test('the main process wires owners and the lock path', () => {
-  const src = readFileSync('src/main/index.ts', 'utf8')
+  const src = readSource('src/main/index.ts')
   assert.match(src, /setPlaybackActive\(!!on, e\.sender\.id\)/)
   assert.match(src, /setWanted\(e\.sender\.id,/)
   assert.match(src, /onWindowGone\(\(id\) => \{\s*releasePlayback\(id\)\s*dropWanted\(id\)/)
@@ -70,6 +70,6 @@ test('the main process wires owners and the lock path', () => {
   assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)
   // The app lock forgets what windows reported.
   assert.match(src, /releasePlayback\(\)\s*dropWanted\(\)/)
-  const sec = readFileSync('src/main/security.ts', 'utf8')
+  const sec = readSource('src/main/security.ts')
   assert.match(sec, /locked = true\s*hooks\?\.beforeLock\?\.\(\)\s*forgetKey\(\)/)
 })

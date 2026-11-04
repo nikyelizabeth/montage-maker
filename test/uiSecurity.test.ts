@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { readSource } from './helpers/source'
 import { COMMANDS, commandState, type CommandContext } from '../src/shared/commands'
 import { searchCommands } from '../src/shared/commandSearch'
 import { mayRestore, mayWrite } from '../src/shared/workspace'
@@ -22,7 +23,7 @@ const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({
   ...over
 })
 
-const src = (p: string): string => readFileSync(path.join(process.cwd(), p), 'utf8')
+const src = (p: string): string => readSource(path.join(process.cwd(), p))
 
 test('lock screen: no command is visible, the palette is empty (any project state, any capabilities)', () => {
   for (const projectLocked of [false, true])

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import path from 'node:path'
 import { DELIVERY, WindowRegistry, deliveryOf, isAppUrl, type Sender } from '../src/main/windows'
 
@@ -75,7 +76,7 @@ test('everything but the editor is listed for closing', () => {
 })
 
 test('every channel the main process sends has a delivery entry', () => {
-  const src = readFileSync('src/main/index.ts', 'utf8')
+  const src = readSource('src/main/index.ts')
   const sent = [...src.matchAll(/broadcast\('([^']+)'/g)].map((m) => m[1])
   assert.ok(sent.length >= 10)
   for (const c of sent) assert.ok(c in DELIVERY, `${c} has no delivery entry (it would go to the editor only)`)
@@ -88,7 +89,7 @@ function mainSources(): { file: string; text: string }[] {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name)
       if (e.isDirectory()) walk(p)
-      else if (p.endsWith('.ts')) out.push({ file: p.replace(/\\/g, '/'), text: readFileSync(p, 'utf8') })
+      else if (p.endsWith('.ts')) out.push({ file: p.replace(/\\/g, '/'), text: readSource(p) })
     }
   }
   walk('src/main')
@@ -113,7 +114,7 @@ test('web pages: only browser.ts makes WebContentsViews, and none gets a preload
     if (file.endsWith('/browser.ts')) continue
     assert.doesNotMatch(text, /new WebContentsView\(/, `${file} makes a web view; only browser.ts may (isolated session, no preload)`)
   }
-  const src = readFileSync('src/main/browser.ts', 'utf8')
+  const src = readSource('src/main/browser.ts')
   const prefs = src.slice(src.indexOf('new WebContentsView('), src.indexOf('const tab: Tab'))
   assert.doesNotMatch(prefs, /preload:/)
   assert.match(prefs, /sandbox: true/)

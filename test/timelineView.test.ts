@@ -55,7 +55,8 @@ test('missing fields take defaults; out-of-range or oversized input is refused',
 })
 
 test('collapsing groups is view-only: no export, render or project code reads the timeline view state', async () => {
-  const { readdirSync, readFileSync, statSync } = await import('node:fs')
+  const { readdirSync, statSync } = await import('node:fs')
+  const { readSource } = await import('./helpers/source')
   const { join } = await import('node:path')
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((n) => {
@@ -65,7 +66,7 @@ test('collapsing groups is view-only: no export, render or project code reads th
   const files = [...walk('src/main'), ...walk('src/shared/montage'), ...walk('src/shared/oplayer')]
   assert.ok(files.length > 20)
   for (const f of files) {
-    const s = readFileSync(f, 'utf8')
+    const s = readSource(f)
     assert.ok(!/collapsedGroups|timelineView/.test(s), `${f} must not read the timeline view state`)
   }
 })

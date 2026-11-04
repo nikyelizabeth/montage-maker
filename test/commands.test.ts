@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { COMMANDS, commandById, commandState, isCommandId, shortcutGroups, validateCommands, type CommandContext } from '../src/shared/commands'
 import { MENU_MODEL, menuCommandIds, unresolvedMenuIds } from '../src/shared/menuModel'
 import { registerCommand, runCommand, clearCommands, hasBinding } from '../src/renderer/src/store/commands'
@@ -80,7 +80,7 @@ test('shortcut list is generated from the registry, formatted per platform, with
 })
 
 test('the command map document lists every command id', () => {
-  const doc = readFileSync(new URL('../docs/spec/2026-11-03-ui-command-map.md', import.meta.url), 'utf8')
+  const doc = readSource(new URL('../docs/spec/2026-11-03-ui-command-map.md', import.meta.url))
   for (const c of COMMANDS) assert.ok(doc.includes('`' + c.id + '`'), `${c.id} missing from the command map`)
 })
 

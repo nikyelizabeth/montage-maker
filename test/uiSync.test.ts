@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { applyUi, COMMANDS, emptyUi, parseUiIntent } from '../src/shared/uiSync'
 
 test('a view may set only the selection, the scenes and the panel, and only well formed values', () => {
@@ -59,12 +59,12 @@ test('a view applies the editor’s patches; the full state is every key', () =>
 })
 
 test('wiring: the editor parses and runs every intent itself; a view never publishes', () => {
-  const editor = readFileSync('src/renderer/src/store/uiSync.ts', 'utf8')
+  const editor = readSource('src/renderer/src/store/uiSync.ts')
   assert.match(editor, /parseUiIntent\(raw\)/, 'every intent is parsed before it runs')
   assert.match(editor, /exists\.has\(k\)/, 'a view cannot select clips that do not exist')
-  const view = readFileSync('src/renderer/src/store/viewUi.ts', 'utf8')
+  const view = readSource('src/renderer/src/store/viewUi.ts')
   assert.ok(!/api\.ui\.publish|snapshotTo/.test(view), 'a view never publishes state')
-  const relay = readFileSync('src/main/replicaRelay.ts', 'utf8')
+  const relay = readSource('src/main/replicaRelay.ts')
   assert.match(relay, /guardedOn\('ui:publish'[\s\S]*?roleOf\(e\.sender\.id\) !== 'editor'\) return/)
   assert.match(relay, /guardedOn\('ui:intent'[\s\S]*?=== 'workspace'/)
 })

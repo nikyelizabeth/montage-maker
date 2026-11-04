@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { MAX_TABS, MAX_TABS_ALL, MAX_WINDOWS, normalizeData, normalizeSavedWindows, emptyData } from '../src/shared/browser'
 import {
   activateTab,
@@ -179,13 +179,13 @@ test('IPC: extra Browser windows are Browser-only renderers; pages and unknown s
 })
 
 test('browser.ts: every Browser call is tied to the window it came from, and windows are made through the guard', () => {
-  const src = readFileSync('src/main/browser.ts', 'utf8').replace(/\r\n/g, '\n')
+  const src = readSource('src/main/browser.ts')
   // The sender must be a Browser window (the main host or an extra one); the editor may only open a new window.
   assert.match(src, /const w = windowOfSender\(e\.sender\.id\)/)
   assert.match(src, /action === 'newWindow' && registry\.roleOf\(e\.sender\.id\) === 'editor'/)
   assert.match(src, /throw new Error\('This window does not host the Browser\.'\)/)
   assert.doesNotMatch(src, /new BrowserWindow\(/)
-  const ws = readFileSync('src/main/workspaceWindows.ts', 'utf8')
+  const ws = readSource('src/main/workspaceWindows.ts')
   assert.match(ws, /createAppWindow\('workspace', \{[^]*?title: 'Browser · Montage Maker'/)
   // Pages never get a preload; the extra window's own renderer does (it is the app's page, not a web page).
   assert.match(ws, /view=browser&bw=1/)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readSource } from './helpers/source'
 import { test } from 'node:test'
 import { FAILURE_CODES, describeFailure } from '../src/shared/extractCompat'
 import { fileNameFor, parseHls, redact } from '../src/shared/extract'
@@ -42,14 +42,14 @@ test('no message, name, record or provenance built from an address carries its t
 })
 
 test('the extractor never writes an address into a message, log or note', () => {
-  const text = readFileSync(new URL('../src/main/extract.ts', import.meta.url), 'utf8')
+  const text = readSource(new URL('../src/main/extract.ts', import.meta.url))
   assert.ok(!/console\.|logger|log\(/.test(text), 'no logging in the extractor')
   // Template strings may name an address only through redact().
   for (const m of text.matchAll(/`[^`]*\$\{([^}]*)\}[^`]*`/g)) {
     const expr = m[1]!
     assert.ok(!/\burl\b|\.url\b|\.href\b|\.search\b/i.test(expr) || /redact\(/.test(expr), `address interpolated: ${expr}`)
   }
-  const jobs = readFileSync(new URL('../src/shared/jobs.ts', import.meta.url), 'utf8')
+  const jobs = readSource(new URL('../src/shared/jobs.ts', import.meta.url))
   assert.ok(!/ExtractProgress[\s\S]{0,900}\burl\b/.test(jobs.slice(jobs.indexOf('interface ExtractProgress'), jobs.indexOf('interface JobSummary'))), 'progress shown in the UI holds no address')
 })
 

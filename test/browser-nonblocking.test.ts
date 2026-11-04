@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { readSource } from './helpers/source'
 
-const src = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+const src = (p: string): string => readSource(new URL(`../${p}`, import.meta.url))
 
 test('the media dialog is a Browser-area sheet, not an app-wide modal', () => {
   const dlg = src('src/renderer/src/components/BrowserMediaDialog.tsx')
