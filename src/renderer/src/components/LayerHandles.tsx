@@ -38,6 +38,11 @@ interface Props {
    * hands it to `onDraw`; Esc, or `onEnd`, leaves. A click draws nothing.
    */
   panelDraw?: { rects: PxRect[]; onDraw: (r: PxRect) => void; onEnd: () => void }
+  /**
+   * The selected panel's direct move: `bodyAt` says whether a point (0..1) is on it; `bodyDown` takes a press
+   * there (a drag moves the panel; without one `click` runs) and returns true when it did.
+   */
+  direct?: { bodyAt: (fx: number, fy: number) => boolean; bodyDown: (e: React.PointerEvent, click: () => void) => boolean }
   /** Drawn under the selected box (selected panels' outlines). */
   children?: React.ReactNode
 }
@@ -86,7 +91,7 @@ const PANEL_SNAP_PX = 8
  * first, as they're drawn on top) to select one of them or the clip underneath. Starting a move
  * or resize pauses playback on the current frame. Optional title- and action-safe guides.
  */
-export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, onContext, adding = false, onDraw, onAddingEnd, panelDraw, children }: Props): React.JSX.Element | null {
+export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoublePoint, onContext, adding = false, onDraw, onAddingEnd, panelDraw, direct, children }: Props): React.JSX.Element | null {
   const sel = useLayerSelection()
   const safe = useSafeAreas()
   const root = useRef<HTMLDivElement>(null)
@@ -289,11 +294,27 @@ export function LayerHandles({ project: p, time, canvas, onPoint, onKey, onDoubl
       drawing.current = { x0: e.clientX, y0: e.clientY, moved: false }
       return
     }
+    // A press on the selected panel (nothing drawn over the point, no Alt): a drag moves it, a click picks as before.
+    const a = e.altKey ? null : fracAt(e.clientX, e.clientY)
+    if (a && direct?.bodyAt(a.fx, a.fy) && !coversAt(a.fx, a.fy).length) {
+      const { clientX, clientY } = e
+      if (direct.bodyDown(e, () => pickAt(clientX, clientY, false))) return
+    }
     pickAt(e.clientX, e.clientY, e.altKey)
   }
   const drawMove = (e: React.PointerEvent): void => {
     const d = drawing.current
-    if (!d) return
+    if (!d) {
+      // The move cursor over the selected panel's body.
+      const el = root.current
+      if (el && direct && !adding && !panelDraw && !(e.buttons & 1)) {
+        const a = fracAt(e.clientX, e.clientY)
+        const over = !!a && direct.bodyAt(a.fx, a.fy) && !coversAt(a.fx, a.fy).length
+        const want = over ? 'move' : ''
+        if (el.style.cursor !== want) el.style.cursor = want
+      }
+      return
+    }
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAW_CLICK_PX) return
     d.moved = true
     const a = fracAt(d.x0, d.y0)

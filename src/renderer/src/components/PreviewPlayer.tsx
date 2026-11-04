@@ -256,6 +256,8 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     onAddToPanel,
     mediaProblem,
     onDrawPanel: () => startDrawing(),
+    playing: !!s?.playing,
+    drawing: drawingPanel,
     onLeaveFocus: () => {
       if (document.fullscreenElement) void document.exitFullscreen()
       if (focus) onFocus(false)
@@ -345,6 +347,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           onKey={panels.onKey}
           onDoublePoint={panels.onDoublePoint}
           onContext={panels.onContext}
+          direct={panels.direct}
           adding={adding}
           onDraw={(a, b) => {
             setAdding(false)

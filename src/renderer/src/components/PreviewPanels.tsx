@@ -27,6 +27,8 @@ import { AddPanelButton } from './AddPanelButton'
 import { usePanelMenu } from './PanelMenu'
 import { usePanelUiRequest } from '../store/panelMenu'
 import { useLayoutEdit } from './LayoutEdit'
+import { usePanelDirect } from './PanelDirect'
+import { showDirectHandles } from '../../../shared/montage/panelDirect'
 import { PanelVisibility } from './PanelVisibility'
 import { addTextInPreview, arrangeText, removeText, resetTextPosition, type PreviewTextTarget } from '../store/texts'
 import { clearSelection, getSelection, revealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -64,6 +66,10 @@ export interface PanelActions {
   onLeaveFocus?: () => void
   /** Turns on "Draw panel" (drag a rectangle on the picture) and whether it is on. */
   onDrawPanel?: () => void
+  /** Playback is running (the panel handles hide). */
+  playing?: boolean
+  /** "Draw panel" is on (the panel handles hide). */
+  drawing?: boolean
 }
 
 const SAME_SPOT = 0.006
@@ -350,6 +356,19 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     card.hits.every((h) => p.arrangement.scenes.some((s) => s.id === h.scene.id)) &&
     (pick.kind === 'cover' ? layerSel === pick.cover.id : pick.clip < 0 ? !sel.keys.size : sel.keys.has(pick.hit.clips[pick.clip]?.key ?? ''))
 
+  // The selected panel gets its resize handles right away (paused, no other mode on).
+  const selPanel = cardLive && pick!.kind === 'clip' ? { sceneId: pick!.hit.scene.id, cell: pick!.hit.cell } : null
+  const direct = usePanelDirect(
+    p,
+    selPanel,
+    showDirectHandles({
+      pick: selPanel ? 'clip' : cardLive ? 'cover' : null,
+      playing: !!actions.playing,
+      busy: !!actions.drawing || framing.active || layoutEdit.active,
+      sceneShowing: !!selPanel && scenesAt(p.arrangement, fps, F).some((s) => p.arrangement.scenes[s.index]?.id === selPanel.sceneId)
+    })
+  )
+
   /**
    * The items a drag carries, as project items: Library items become new project items (or the
    * project's existing item for them). Locked, missing and sound-only items are left out and counted.
@@ -469,6 +488,7 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
         </div>
       )}
       {layoutEdit.view}
+      {direct.view}
       {panelMenu.view}
       {drawNote && (
         <div className="preview-badge" role="status" onPointerDown={() => setDrawNote(null)}>
@@ -753,5 +773,5 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return out
   }
 
-  return { onPoint, onDoublePoint, onContext, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active, sceneNow, openNew, drawRects, drawDone, setDrawNote }
+  return { onPoint, onDoublePoint, onContext, onKey, addText, outline, card: cardView, cardOpen: cardLive, dropHandlers, framing: framing.active || layoutEdit.active, direct: { bodyAt: direct.bodyAt, bodyDown: direct.bodyDown }, sceneNow, openNew, drawRects, drawDone, setDrawNote }
 }
