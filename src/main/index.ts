@@ -325,6 +325,7 @@ import {
 } from './storage'
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession } from '../shared/montage/migrate'
+import { withDerivedKinds } from '../shared/projectKind'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -569,7 +570,8 @@ async function noteLibraryUse(file: string, project: Project, protectedProject =
 }
 
 /** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
-async function writeProjectTo(file: string, project: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+async function writeProjectTo(file: string, saved: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
+  const project = withDerivedKinds(saved) // the content description is recomputed on every save (never trusted from the window)
   if (existsSync(file)) {
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)

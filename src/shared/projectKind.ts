@@ -1,41 +1,63 @@
 /**
- * Project kind (SH-1): which kinds of work a project container holds. A capability of the shared
- * project file, not a second format. Absent means `['video']`, so every file written before this
- * existed loads, behaves and saves exactly as before; the field is written only when it is not the
- * default (a Music or Combined project, which need the DAW engine release).
+ * Content description of a project (SH-1, reworked by SH-1b). There are no project types: one
+ * project holds OPTIONAL video data (the montage fields) and OPTIONAL music data (`Project.music`,
+ * an opaque section owned by the DAW releases). `kinds` is only a DERIVED description of what the
+ * project actually contains. It is recomputed from content on every load and save, is never read
+ * to allow or block a workflow, and an absent field means "video" (every file written before this
+ * existed). Files written by SH-1 with a hand-set `kinds` are re-derived, so a stale value cannot stick.
  */
 export type ProjectKind = 'video' | 'music'
 export type ProjectKinds = readonly ProjectKind[]
 
 export const DEFAULT_KINDS: ProjectKinds = ['video']
-const KNOWN: readonly string[] = ['video', 'music']
 
-/** The kinds a raw `kinds` value names: known ones only, in order `video`, `music`, no repeats; undefined when it says nothing usable or just the default. */
-export function parseKinds(raw: unknown): ProjectKind[] | undefined {
-  if (!Array.isArray(raw)) return undefined
-  const has = (k: string): boolean => raw.includes(k) && KNOWN.includes(k)
-  const out: ProjectKind[] = []
-  if (has('video')) out.push('video')
-  if (has('music')) out.push('music')
-  if (out.length === 0) return undefined
-  return isDefaultKinds(out) ? undefined : out
+/** The part of a project the description looks at. */
+export interface KindSource {
+  media?: readonly unknown[]
+  audio?: readonly unknown[]
+  layerMedia?: readonly unknown[]
+  arrangement?: { scenes?: readonly unknown[] }
+  music?: unknown
 }
 
-export function isDefaultKinds(k: ProjectKinds | undefined): boolean {
-  return !k || (k.length === 1 && k[0] === 'video')
+/** The opaque music section, if it is a plain object (the only shape stored). */
+export function musicSection(raw: unknown): Record<string, unknown> | undefined {
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined
 }
 
-/** The kinds of a project (absent: video). */
+/** True when the project holds music data (a section with anything in it). */
+export function hasMusicData(p: Pick<KindSource, 'music'>): boolean {
+  const m = musicSection(p.music)
+  return !!m && Object.keys(m).length > 0
+}
+
+/** True when the project holds video data: media, soundtrack, layer media or arranged scenes. */
+export function hasVideoData(p: KindSource): boolean {
+  if (p.media?.length || p.audio?.length || p.layerMedia?.length) return true
+  // An empty project still has a blank arrangement; only scenes with a title card or a clip count.
+  return !!p.arrangement?.scenes?.some((s) => {
+    const sc = s as { card?: unknown; panels?: { clips?: unknown[] }[] }
+    return !!sc.card || !!sc.panels?.some((pn) => pn.clips?.length)
+  })
+}
+
+/**
+ * The content description: `['music']` only for music data with no video data, `['video','music']`
+ * for both, and undefined (the default, stored as absent) otherwise, including an empty project.
+ */
+export function deriveKinds(p: KindSource): ProjectKind[] | undefined {
+  if (!hasMusicData(p)) return undefined
+  return hasVideoData(p) ? ['video', 'music'] : ['music']
+}
+
+/** A project with `kinds` recomputed from its content (the default is stored as absent). Pure; other fields are untouched. */
+export function withDerivedKinds<T extends KindSource & { kinds?: ProjectKinds }>(p: T): T {
+  const { kinds: _old, ...rest } = p
+  const k = deriveKinds(p)
+  return (k ? { ...rest, kinds: k } : rest) as T
+}
+
+/** The description of a project (absent: video). */
 export function kindsOf(p: { kinds?: ProjectKinds }): ProjectKinds {
   return p.kinds && p.kinds.length ? p.kinds : DEFAULT_KINDS
-}
-
-export const isVideoProject = (p: { kinds?: ProjectKinds }): boolean => kindsOf(p).includes('video')
-export const isMusicProject = (p: { kinds?: ProjectKinds }): boolean => kindsOf(p).includes('music')
-
-/** The project with its kinds changed on purpose; the default is stored as "absent". */
-export function withKinds<T extends { kinds?: ProjectKinds }>(p: T, kinds: ProjectKinds): T {
-  const { kinds: _old, ...rest } = p
-  const k = parseKinds(kinds)
-  return (k ? { ...rest, kinds: k } : rest) as T
 }

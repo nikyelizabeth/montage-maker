@@ -80,3 +80,15 @@ Source: `ADDENDUM-DAW-v2-2026-11-04.txt` (owner, 03:40 PT). This is the only DAW
 | 1.6.25 | Performance, accessibility and final coverage of every inventory row, held task and addendum line |
 
 Licensing and commercial work stays in 1.7.x.
+
+## Owner addendum 03:50 PT: one project, multiple workspaces
+`ADDENDUM-WORKSPACES-2026-11-04.txt`. This supersedes decision 1 above: there is no rigid kind. Any `kinds` field is derived from content and never blocks a workflow.
+
+| Point | Work item |
+|---|---|
+| 1, 2, 6 | SH2 (2037) switcher and per-workspace layouts; UI13 (2160) layouts with detached windows and monitors |
+| 3, 4, 5, 7, 11, 12 | SH1b (2036) model, derived kind, empty states, save/undo/autosave, migrations |
+| 8 | DAW 1.6.5 (timebases) and 1.6.9 (Combined sync) |
+| 9 | SH1 / SH1b no-project mode |
+| 10 | SH1b lifecycle spec (`docs/spec/2026-11-04-workspace-lifecycle.md`); recording parts in DAW 1.6.6 / 1.6.9 |
+| 13 | All of the above, built on SH1 rather than rebuilt; QA checks in 2170 |

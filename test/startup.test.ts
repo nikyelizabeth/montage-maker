@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COMMANDS, commandById } from '../src/shared/commands'
-import { isLegacyProject, normalizeProject } from '../src/shared/montage/migrate'
+import { isLegacyProject, normalizeProject, normalizeSession } from '../src/shared/montage/migrate'
 import { MENU_MODEL } from '../src/shared/menuModel'
-import { isMusicProject, isVideoProject, kindsOf, parseKinds, withKinds } from '../src/shared/projectKind'
+import { hasMusicData, hasVideoData, kindsOf, withDerivedKinds } from '../src/shared/projectKind'
 import { DEFAULT_STARTUP, FLAGS, hubRecents, hubTiles, parseStartupPref, resolveLaunch } from '../src/shared/startup'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem } from '../src/shared/types'
 
@@ -25,7 +25,7 @@ test('every older project version loads as a video project and saves without a k
     assert.equal(p.version, 4, name)
     assert.equal('kinds' in p, false, `${name}: kinds is not added`)
     assert.deepEqual(kindsOf(p), ['video'])
-    assert.ok(isVideoProject(p) && !isMusicProject(p))
+    assert.ok(hasVideoData(p) && !hasMusicData(p))
     // A second pass changes nothing (round trip).
     const again = normalizeProject(JSON.parse(JSON.stringify(p)))
     assert.deepEqual(again, p, `${name}: round trip`)
@@ -38,29 +38,57 @@ test('the current version round-trips unchanged and is not legacy', () => {
   assert.equal(isLegacyProject(fixtures['v3']), true)
 })
 
-test('kinds survive a save and load; the default is stored as absent', () => {
-  const base = normalizeProject(fixtures['v4'] as never)
-  for (const kinds of [['music'], ['video', 'music']] as const) {
-    const p = withKinds(base, kinds)
-    assert.deepEqual(p.kinds, kinds)
-    const loaded = normalizeProject(JSON.parse(JSON.stringify(p)))
-    assert.deepEqual(loaded.kinds, kinds)
-    assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(loaded))), loaded)
-  }
-  assert.equal('kinds' in withKinds(withKinds(base, ['music']), ['video']), false)
+// A placeholder music section: stands in for tracks, MIDI, instruments, plugin state and automation.
+const musicFixture = {
+  tempoMap: [{ bar: 1, bpm: 120.5 }],
+  tracks: [{ id: 't1', kind: 'midi', notes: [{ p: 60, t: 0, d: 0.5 }], plugin: { state: 'AAEC/w==', params: { cutoff: 0.31 } }, automation: [{ param: 'cutoff', pts: [[0, 0.1], [4, 0.9]] }] }],
+  odd: { nested: [1, 2, { x: null }], text: 'ünïcode ✓' }
+}
+
+test('kinds is derived from content, never trusted from the file', () => {
+  const v4 = fixtures['v4'] as object
+  const p = (extra: object): ReturnType<typeof normalizeProject> => normalizeProject({ ...v4, ...extra } as never)
+  // SH1-written files: a hand-set kinds field is replaced by what the content says
+  assert.equal('kinds' in p({ kinds: ['music'] }), false, 'video content, no music data: default')
+  assert.equal('kinds' in p({ kinds: ['video', 'music'] }), false)
+  assert.equal('kinds' in p({ kinds: ['nonsense'] }), false)
+  assert.deepEqual(p({ music: musicFixture }).kinds, ['video', 'music'])
+  const empty = { ...v4, media: [], audio: [] }
+  assert.deepEqual(normalizeProject({ ...empty, kinds: ['video'], music: musicFixture } as never).kinds, ['music'], 'music data and no video data')
+  assert.equal('kinds' in normalizeProject({ ...empty, kinds: ['music'] } as never), false, 'a music claim with no music data is dropped')
+  assert.equal('music' in p({ music: {} }), false, 'an empty section is not stored')
+  assert.equal('music' in p({ music: [1, 2] }), false)
+  // a second pass changes nothing
+  const a = p({ music: musicFixture })
+  assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(a))), a)
 })
 
-test('kinds parsing ignores junk and orders video before music', () => {
-  assert.equal(parseKinds(undefined), undefined)
-  assert.equal(parseKinds('music'), undefined)
-  assert.equal(parseKinds([]), undefined)
-  assert.equal(parseKinds(['video']), undefined)
-  assert.equal(parseKinds(['video', 'video']), undefined)
-  assert.equal(parseKinds(['audio', 3]), undefined)
-  assert.deepEqual(parseKinds(['music', 'video', 'music', 'bogus']), ['video', 'music'])
-  assert.deepEqual(parseKinds(['music']), ['music'])
-  const junk = normalizeProject({ ...(fixtures['v4'] as object), kinds: ['nonsense'] } as never)
-  assert.equal('kinds' in junk, false)
+test('the music section survives load, save and a video-only edit byte-for-byte', () => {
+  const loaded = normalizeProject({ ...(fixtures['v4'] as object), music: musicFixture } as never)
+  assert.equal(JSON.stringify(loaded.music), JSON.stringify(musicFixture))
+  // a "Video Studio" edit (add media) leaves the music section identical
+  const edited = withDerivedKinds({ ...loaded, media: [...loaded.media, item(9)] })
+  assert.equal(JSON.stringify(edited.music), JSON.stringify(musicFixture))
+  // save -> load round trip
+  const again = normalizeProject(JSON.parse(JSON.stringify(withDerivedKinds(edited))))
+  assert.equal(JSON.stringify(again.music), JSON.stringify(musicFixture))
+  // the loaded copy is independent of the file's object
+  assert.notEqual(loaded.music, musicFixture)
+})
+
+test('autosave and recovery (session) keep the music section', () => {
+  const p = normalizeProject({ ...(fixtures['v4'] as object), music: musicFixture } as never)
+  const s = normalizeSession(JSON.parse(JSON.stringify({ version: 3, project: p, filePath: null, dirty: true })), DEFAULT_RENDER_SETTINGS)
+  assert.equal(JSON.stringify(s?.project.music), JSON.stringify(musicFixture))
+})
+
+test('saving recomputes kinds from the content', () => {
+  const loaded = normalizeProject({ ...(fixtures['v4'] as object), media: [], audio: [], music: musicFixture } as never)
+  assert.deepEqual(loaded.kinds, ['music'])
+  const withVideo = withDerivedKinds({ ...loaded, media: [item(1)] })
+  assert.deepEqual(withVideo.kinds, ['video', 'music'])
+  const noMusic = withDerivedKinds({ ...withVideo, music: undefined })
+  assert.equal('kinds' in noMusic, false)
 })
 
 test('startup preference matrix', () => {

@@ -20,6 +20,7 @@ import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
 import { parseStartupPref } from '../shared/startup'
+import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -83,6 +84,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
     ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
     ...(parseStartupPref(saved?.launch) ? { launch: parseStartupPref(saved?.launch) } : {}),
+    ...(parseWorkspaceMode(saved?.workspaceMode) !== DEFAULT_WORKSPACE_MODE ? { workspaceMode: parseWorkspaceMode(saved?.workspaceMode) } : {}),
     ...(saved?.window && typeof saved.window === 'object'
       ? {
           window: {

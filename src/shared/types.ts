@@ -15,6 +15,7 @@ import type { Appearance } from './appearance'
 import type { MediaOrderPrefs } from './mediaOrder'
 import type { ProjectKind } from './projectKind'
 import type { StartupPref } from './startup'
+import type { WorkspaceMode } from './workspaceMode'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -507,6 +508,8 @@ export interface UiPrefs {
   window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
   /** What the app shows at launch (SH-1; unset: restore the last session, as before). Profile-owned. */
   launch?: StartupPref
+  /** The workspace view (Video / Music / Combined Studio) the profile's main window was last in (SH-1b). A view only; never part of a project. Unset: video. */
+  workspaceMode?: WorkspaceMode
 }
 
 export interface LibraryPrefs {
@@ -646,8 +649,14 @@ export interface Project {
    * over the file. Older versions ignore it.
    */
   requires?: string[]
-  /** Kinds of work held (`shared/projectKind.ts`). Absent means video; only written for Music / Combined projects. */
+  /** DERIVED description of the content (`shared/projectKind.ts`), recomputed on load and save; never gates anything. Absent means video. */
   kinds?: ProjectKind[]
+  /**
+   * Optional music data (tracks, MIDI, instruments, plugin state, automation). Owned by the DAW
+   * releases; until then it is an opaque section that every load, save, undo and workspace switch
+   * keeps byte-for-byte.
+   */
+  music?: Record<string, unknown>
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
 }

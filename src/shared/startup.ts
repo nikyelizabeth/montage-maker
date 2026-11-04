@@ -5,6 +5,8 @@
  * renderer, after unlock, from the profile's own settings).
  */
 
+import type { WorkspaceMode } from './workspaceMode'
+
 /** Per-profile choice. `restore` is the default so existing users keep today's behaviour. */
 export type StartupMode = 'home' | 'restore' | 'workspace'
 export type StartupWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
@@ -56,6 +58,12 @@ export interface HubTile {
   group: HubGroup
   /** Command id run by the tile (src/shared/commands.ts). */
   command: string
+  /**
+   * For "New" tiles: the workspace the new project OPENS IN. Every New tile makes the same kind of
+   * project (one container, empty); only the starting view differs, and any view can be switched
+   * to later without changing the project (shared/workspaceMode.ts).
+   */
+  startIn?: WorkspaceMode
 }
 
 export interface HubFlags {
@@ -69,13 +77,13 @@ export const FLAGS: HubFlags = { musicStudio: false }
 /** The Hub's tiles. Music tiles exist only behind the flag; nothing here is a placeholder. */
 export function hubTiles(flags: HubFlags): HubTile[] {
   const tiles: HubTile[] = [
-    { id: 'new-video', label: 'New Video / Montage Project', hint: 'Start an empty montage project', group: 'start', command: 'file.new' },
+    { id: 'new-video', label: 'New Video / Montage Project', hint: 'Start a project in Video Studio', group: 'start', command: 'file.new', startIn: 'video' },
     { id: 'open', label: 'Open Project…', hint: 'Open a saved project', group: 'start', command: 'file.open' }
   ]
   if (flags.musicStudio) {
     tiles.push(
-      { id: 'new-music', label: 'New Music Project', hint: 'Start an empty music project', group: 'start', command: 'file.newMusic' },
-      { id: 'new-combined', label: 'New Combined Project', hint: 'Video and music in one project', group: 'start', command: 'file.newCombined' }
+      { id: 'new-music', label: 'New Music Project', hint: 'Start a project in Music Studio', group: 'start', command: 'file.newMusic', startIn: 'music' },
+      { id: 'new-combined', label: 'New Combined Project', hint: 'Start a project in Combined Studio', group: 'start', command: 'file.newCombined', startIn: 'combined' }
     )
   }
   tiles.push(
