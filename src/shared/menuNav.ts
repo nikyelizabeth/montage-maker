@@ -46,6 +46,47 @@ export function typeaheadIndex(rows: readonly NavRow[], from: number, typed: str
   return -1
 }
 
+/**
+ * Mnemonic letter per top-level label (lower case, '' when none). An explicit `&F` marker wins; otherwise the first letter or
+ * digit of the label that no earlier menu uses. Two menus never share a letter, so Alt+letter is unambiguous.
+ */
+export function assignMnemonics(labels: readonly string[]): string[] {
+  const taken = new Set<string>()
+  const out: string[] = labels.map(() => '')
+  const isKey = (c: string): boolean => /^[a-z0-9]$/.test(c)
+  labels.forEach((l, i) => {
+    const m = /&([^&])/.exec(l)
+    if (m && isKey(m[1].toLowerCase()) && !taken.has(m[1].toLowerCase())) {
+      out[i] = m[1].toLowerCase()
+      taken.add(out[i])
+    }
+  })
+  labels.forEach((l, i) => {
+    if (out[i]) return
+    for (const ch of norm(l)) {
+      if (isKey(ch) && !taken.has(ch)) {
+        out[i] = ch
+        taken.add(ch)
+        return
+      }
+    }
+  })
+  return out
+}
+
+/** Index of the menu whose mnemonic is `key`, or -1. */
+export const mnemonicIndex = (mnemonics: readonly string[], key: string): number => (key.length === 1 ? mnemonics.indexOf(key.toLowerCase()) : -1)
+
+/** Display label without the `&` marker. */
+export const stripMnemonicMarker = (label: string): string => label.replace(/&(.)/g, '$1')
+
+/** Next/previous top-level menu, wrapping; `from` -1 gives the first (dir 1) or last (dir -1). */
+export function stepBar(count: number, from: number, dir: 1 | -1): number {
+  if (count <= 0) return -1
+  if (from < 0) return dir === 1 ? 0 : count - 1
+  return (((from + dir) % count) + count) % count
+}
+
 export type NavAction =
   | { type: 'focus'; index: number }
   | { type: 'openSub'; index: number }

@@ -23,6 +23,11 @@ No visible change. Added `shared/theme.ts` (`THEME`, `THEME_CSS_VAR`, `WINDOW_BA
 - **Smaller menu model than section 4.** `MENU_MODEL` lists only commands whose handler exists at App level today (File, Edit, View, AI, Tools, Security, Window, Help). Trim, Timeline, Clip, Playback and Media menus are empty and therefore not in the model; their items are "omitted: reason" in `2026-11-03-ui-command-map.md` and arrive with H6/H7. Component-local keys (preview, timeline) are registered with `local: true` (help/search only, no global binding, excluded from the accelerator-collision test).
 - `commandState` needs are a closed list (`NeedKey`); `checked` is supplied by the caller in `CommandContext.checked`, not derived here. The store (`store/commands.ts`) refuses unknown ids; binding happens in H2b.
 
+## H3b (task 9)
+- **`MenuBar` is built but not mounted**: the old `TopBar` dropdowns stay until H5/H6 replace the header (plan: "no layout change yet"), so mounting it now would show duplicate menus. It takes already-resolved `{ id, label, items }[]` (from `MENU_MODEL` + `resolveMenu`); H5/H6 wire it. Consequently no in-app check of the bar was possible.
+- Pure additions to `shared/menuNav.ts`: `assignMnemonics` (explicit `&X` wins, else first free letter), `mnemonicIndex`, `stripMnemonicMarker`, `stepBar`. Alt tapped alone or F10 focuses the bar; Alt+letter opens that menu; hover switches menus only while one is open; `Popup.onSibling` is wired for Left/Right.
+- Alt handling is one capture-phase window listener; the native-menu Alt behaviour is removed separately in H4a.
+
 ## H3a (task 8)
 - **Flyouts replace inline groups** in both `Menu` (was: non-clickable group header with indented children) and `ContextMenu` (was: click-to-expand inline). Hover or Right opens a flyout; a flyout with only disabled rows (empty Open recent) keeps focus on the parent row.
 - **`Menu` and `ContextMenu` keep their props**, so the ~10 other callers are untouched; `ContextMenu` closes on blur of the window as well as outside click/Escape. `placePopover` gained an optional `align: 'right'`; `placeFlyout` is new (right, flips left, clamps).

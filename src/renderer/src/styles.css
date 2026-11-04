@@ -2054,6 +2054,39 @@ input.narrow {
 .toolbar-estimate:focus-within .estimate-tip {
   display: flex;
 }
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  -webkit-app-region: no-drag;
+}
+.menubar-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  padding: 2px 8px;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.menubar-btn:hover,
+.menubar-btn[aria-expanded='true'],
+.menubar-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+.menubar-btn:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+.menubar-btn u {
+  text-decoration: none;
+}
+.menubar:not(:focus-within) .menubar-btn u {
+  text-decoration: none;
+}
+.menubar:focus-within .menubar-btn u {
+  text-decoration: underline;
+}
 .menu {
   position: fixed;
   z-index: 200;

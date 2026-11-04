@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { firstIndex, lastIndex, navKey, stepIndex, typeaheadIndex, type NavRow } from '../src/shared/menuNav'
+import { assignMnemonics, firstIndex, lastIndex, mnemonicIndex, navKey, stepBar, stepIndex, stripMnemonicMarker, typeaheadIndex, type NavRow } from '../src/shared/menuNav'
+
+test('assignMnemonics: unique letters, explicit marker wins, later labels fall back to another letter', () => {
+  assert.deepEqual(assignMnemonics(['File', 'Edit', 'View', 'AI', 'Tools', 'Security', 'Window', 'Help']), ['f', 'e', 'v', 'a', 't', 's', 'w', 'h'])
+  assert.deepEqual(assignMnemonics(['Window', 'Wa&rp', 'Wide']), ['w', 'r', 'i'])
+  assert.deepEqual(assignMnemonics(['&Edit', 'Exit']), ['e', 'x'])
+  assert.deepEqual(assignMnemonics(['aa', 'a']), ['a', ''])
+})
+
+test('mnemonicIndex and stripMnemonicMarker', () => {
+  const m = assignMnemonics(['File', 'Edit'])
+  assert.equal(mnemonicIndex(m, 'E'), 1)
+  assert.equal(mnemonicIndex(m, 'z'), -1)
+  assert.equal(mnemonicIndex(m, 'Enter'), -1)
+  assert.equal(stripMnemonicMarker('Wa&rp'), 'Warp')
+})
+
+test('stepBar wraps and handles nothing focused', () => {
+  assert.equal(stepBar(3, 2, 1), 0)
+  assert.equal(stepBar(3, 0, -1), 2)
+  assert.equal(stepBar(3, -1, 1), 0)
+  assert.equal(stepBar(3, -1, -1), 2)
+  assert.equal(stepBar(0, -1, 1), -1)
+})
 
 const rows: NavRow[] = [
   { label: 'New project' },
