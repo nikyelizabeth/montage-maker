@@ -38,7 +38,7 @@ If this file and the directive disagree about detail, the directive and the orig
 | 1.6.22 | Compositing. |
 | 1.6.23 | Export/delivery. |
 | 1.6.24 | Project management + encrypted portable package. |
-| 1.6.25 | Performance, fullscreen/guides, full accessibility, multi-display, final regression and coverage of every inventory row, held task and addendum line. |
+| 1.6.25 | Performance, fullscreen/guides, full accessibility, multi-display, final regression and coverage of every inventory row, held task and addendum line. Carried from 1.6.3: scrub p95 ~180 ms (target 100) and whole-timeline edit step ~17/s (target 30) on the heavy project; see docs/spec/2026-11-04-editing-performance-targets.md. |
 
 The DAW addendum (v2, 03:40 PT) shifted every release from the old 1.6.5 onward by +5 and added SH1/SH2/SH3/BR1 to 1.6.2 (see below). Older text in this file and in RECONCILIATION/DIRECTIVE/DECISIONS may still use earlier numbers; this table is current.
 
