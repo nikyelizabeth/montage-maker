@@ -33,6 +33,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Media | Import files…, Import folder… | `media.importFiles`, `media.importFolder` | `App.importPaths(pickFiles / pickFolder)`, the same call as MediaLibrary's Add buttons (adds to this project's media) |
 | Media | Open Library | `workspace.library` | `setView` (also under View) |
 | Security | Sign out… | `security.signOut` | `guard('to sign out', setShowSignOut)`, the same path as the Profile dialog's button; main re-checks |
+| Help | Command Search… | `search.open` | `CommandSearch` palette (Ctrl/Cmd+Shift+P), static registry only; excluded from its own results |
 | Help | Keyboard shortcuts | `help.shortcuts` | `ShortcutsDialog`, a read-only list from `shortcutGroups` (static registry only) |
 | Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
 | Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |

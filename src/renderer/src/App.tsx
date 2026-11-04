@@ -89,6 +89,7 @@ import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
@@ -234,6 +235,7 @@ export default function App(): React.JSX.Element {
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
   const [guest, setGuest] = useState<boolean | null>(null)
@@ -1426,6 +1428,7 @@ export default function App(): React.JSX.Element {
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
+    'search.open': { run: () => setShowSearch(true) },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'prefs.open': { run: () => setShowPrefs(true) },
@@ -1927,6 +1930,7 @@ export default function App(): React.JSX.Element {
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
       {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
       {showSetup && security && (
         <SetupWizard
