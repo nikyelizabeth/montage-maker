@@ -683,7 +683,7 @@ export default function App(): React.JSX.Element {
       }
       setUi((ui) => ({ ...ui, mode: r.mode, [r.mode]: applyLayout(ui[r.mode], r.layout) }))
       setMixerOpen(r.mixer)
-      if (r.assistant) setShowAssistant(true)
+      setShowAssistant(r.assistant) // like the mixer: a layout without the assistant closes it
       if (r.notes.length) setNotice(r.notes.join(' '))
     },
     [assistantAllowed, setUi]
