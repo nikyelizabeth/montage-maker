@@ -27,6 +27,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |
 | View | Mixer | `view.mixer` | TopBar `onMixer`: `setMixerOpen` or `workspace.popOut('mixer')` |
 | Toolbar (H8) | Text, Effects | `section.text`, `section.effects` | opens that Properties section (`setModeLayout({ sections })`, both modes); toolbar only, no menu row |
+| Command Search (ED-NOTES) | Project notes | `section.notes` | opens the Notes section of Properties (planning text saved with the project); Command Search only, no menu row |
 | View | Expand / Collapse all sections | `view.expandSections`, `view.collapseSections` | `setAllSections` |
 | View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |
 | AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |

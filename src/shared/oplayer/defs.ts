@@ -9,6 +9,7 @@ import type { EffectScopes } from '../montage/effects'
 import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
+import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
@@ -734,6 +735,20 @@ const defs: OpDef[] = [
   ...keyframeDefs(),
   ...kenBurnsDefs(),
   ...markerDefs(),
+  {
+    name: 'project.notes.set',
+    destructive: false,
+    description: 'Replace the project notes (free planning text saved with the project, never exported into the video). Empty text clears them. Send the whole new text.',
+    target: 'project',
+    params: { text: { t: 'str', max: NOTES_MAX, empty: true } },
+    risk: () => 'safe',
+    apply: (d, a) => {
+      const text = cleanNotes(a.text)
+      if (text) d.notes = text
+      else delete d.notes
+      return fx(0, 0, 1, text ? 'Changes the project notes' : 'Clears the project notes')
+    }
+  },
   ...pasteDefs()
 ]
 

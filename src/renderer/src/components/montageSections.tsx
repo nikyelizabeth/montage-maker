@@ -22,6 +22,8 @@ import {
 import { mixSummary, MixFields, transitionWarnings } from './SoundAndTransitions'
 import { montageNotes, Summary } from './Summary'
 import { formatTime } from '../../../shared/timeline'
+import { notesSummary } from '../../../shared/montage/notes'
+import { NotesPanel } from './NotesPanel'
 
 /** Everything the montage workspace shows, whichever mode lays it out. */
 import { MediaItemFields } from './MediaItemFields'
@@ -70,7 +72,7 @@ export interface SectionDef {
 }
 
 /** Every collapsible section id in either mode (for Expand all / Collapse all). */
-export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'exportSummary', 'quickAdvanced']
+export const SECTION_IDS = ['media', 'layout', 'lengths', 'music', 'overview', 'clips', 'layers', 'text', 'effects', 'sound', 'output', 'batch', 'exportSummary', 'notes', 'quickAdvanced']
 
 /** Montage-wide effects, plus how many scenes, panels and clips set their own. */
 function effectsSummary(p: Project): string {
@@ -207,6 +209,14 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
       info: 'Picture size, frame rate and quality of the exported video. Changing these never reshuffles the montage.',
       body: <OutputFields settings={s} onChange={ctx.onRender} advanced={advanced} />,
       open: { quick: true, advanced: true }
+    },
+    notes: {
+      id: 'notes',
+      title: 'Notes',
+      summary: notesSummary(p.notes),
+      info: 'Free planning and production notes saved with the project (encrypted when it is protected). They are not part of the exported video. Copy or save them as a .txt file when you want them elsewhere.',
+      body: <NotesPanel />,
+      open: { quick: false, advanced: false }
     },
     // UI-8: the Inspector shows only this summary; Size, FPS, Quality and Several videos are in the Export step / dialog.
     exportSummary: {

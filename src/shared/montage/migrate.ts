@@ -23,6 +23,7 @@ import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframes'
 import { cleanMarkers } from './markers'
+import { cleanNotes } from './notes'
 
 export const PROJECT_VERSION = 4
 
@@ -118,6 +119,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   // The music section is opaque here: kept byte-for-byte (a deep copy of the parsed JSON), never read or changed.
   const musicRaw = musicSection((raw as Partial<Project>).music)
   const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
+  const notes = cleanNotes((raw as Partial<Project>).notes)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
@@ -128,7 +130,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...(kinds ? { kinds } : {}),
     ...(music ? { music } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
-    ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {})
+    ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {}),
+    ...(notes ? { notes } : {})
   }
 }
 

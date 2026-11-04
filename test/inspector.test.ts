@@ -99,13 +99,15 @@ const inventory = JSON.parse(readFileSync('docs/spec/2026-11-04-ui-inventory.jso
 test('preservation (UI-7b): every inventoried Properties section is reachable for every selection kind', () => {
   const r = createInspectorRegistry()
   // UI-8: `exportSummary` is new and `output`/`batch` moved to the Export step and dialog (checked below).
-  const inspectorSections = new Set(PANEL_SECTIONS.properties.filter((s) => s !== 'exportSummary'))
+  // ED-NOTES: `notes` is new too (not in the old inventory); it must be reachable for every kind.
+  const inspectorSections = new Set(PANEL_SECTIONS.properties.filter((s) => s !== 'exportSummary' && s !== 'notes'))
   const invSections = new Set(inventory.sections.map((e) => e.id).filter((s) => inspectorSections.has(s)))
   assert.equal(invSections.size, inspectorSections.size, 'inventory covers every Inspector section')
   for (const kind of r.kinds()) {
     const reachable = new Set(r.applicable(kind, all).flatMap((c) => r.sectionsOf(c)))
     for (const s of invSections) if (!MOVED_TO_EXPORT.includes(s)) assert.ok(reachable.has(s), `section ${s} reachable for ${kind}`)
     assert.ok(reachable.has('exportSummary'), `export summary reachable for ${kind}`)
+    assert.ok(reachable.has('notes'), `notes reachable for ${kind}`)
   }
 })
 

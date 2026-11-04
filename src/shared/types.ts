@@ -673,6 +673,8 @@ export interface Project {
   music?: Record<string, unknown>
   /** Font files imported for texts (installed fonts are used by name and aren't listed). */
   fonts?: ImportedFont[]
+  /** Free-text planning/production notes (`shared/montage/notes.ts`). Absent when empty; never exported into the video. */
+  notes?: string
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */
