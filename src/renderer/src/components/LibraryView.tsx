@@ -31,6 +31,8 @@ import { formatTime } from '../../../shared/timeline'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
+import { EmptyState } from './EmptyState'
+import { LIBRARY_NONE, libraryFirstModel } from '../../../shared/emptyStates'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
 import { playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
@@ -194,25 +196,11 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   return (
     <div className="library-ws library-empty">
       <div className="library-intro">
-        <h2>Library</h2>
-        <p>
-          The Library keeps media for reuse in any project: folders, collections, favourites, titles and finished exports. Files can stay where
-          they are (the Library just remembers them) or be copied into the Library folder. Everything stays on this computer.
-        </p>
-        <p className="muted">
-          Nothing is imported, copied or moved until you choose to. The Library folder is only created when you click Create.
-        </p>
-        <div className="field">
-          <span>Library folder</span>
-          <code className="path">{lib.root}</code>
-          {lib.free != null && <span className="muted small">{formatBytes(lib.free)} free on this drive</span>}
-        </div>
-        <div className="row">
-          <button
-            className="primary"
-            disabled={busy}
-            title={busy ? 'Creating the Library folder…' : 'Create an empty Library in the folder shown above. Nothing is imported yet.'}
-            onClick={async () => {
+        <EmptyState
+          model={LIBRARY_NONE}
+          disabled={busy}
+          handlers={{
+            'library.create': async () => {
               setBusy(true)
               try {
                 await window.api.library.create()
@@ -220,21 +208,20 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
               } finally {
                 setBusy(false)
               }
-            }}
-          >
-            Create the Library here
-          </button>
-          <button
-            disabled={busy}
-            title="Pick another folder. If it already holds a Library, that Library is opened."
-            onClick={async () => {
+            },
+            'library.chooseDir': async () => {
               await window.api.library.chooseDir()
               await refreshLibrary()
-            }}
-          >
-            Choose another folder…
-          </button>
-        </div>
+            }
+          }}
+        >
+          <div className="field">
+            <span>Library folder</span>
+            <code className="path">{lib.root}</code>
+            {lib.free != null && <span className="muted small">{formatBytes(lib.free)} free on this drive</span>}
+          </div>
+          <p className="muted small">Files can stay where they are (the Library just remembers them) or be copied in. Everything stays on this computer.</p>
+        </EmptyState>
       </div>
     </div>
   )
@@ -857,10 +844,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         )}
         {list.length === 0 ? (
           <div className="empty lib-empty" data-testid="lib-empty">
-            <strong>{empty.title}</strong>
-            <span className="muted">{empty.hint}</span>
-            {empty.title === 'No results' && (
-              <button onClick={() => setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))}>Clear search and filters</button>
+            {lib.assets.length === 0 ? (
+              <EmptyState
+                model={libraryFirstModel(empty.title, empty.hint)}
+                handlers={{
+                  'library.importFiles': async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false }),
+                  'library.importFolder': async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })
+                }}
+              />
+            ) : (
+              <>
+                <strong>{empty.title}</strong>
+                <span className="muted">{empty.hint}</span>
+                {empty.title === 'No results' && (
+                  <button onClick={() => setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))}>Clear search and filters</button>
+                )}
+              </>
             )}
           </div>
         ) : prefs.view === 'grid' ? (

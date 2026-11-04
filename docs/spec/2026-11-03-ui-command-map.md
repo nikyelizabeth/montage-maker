@@ -36,6 +36,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
 | Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |
 | Media | Import files…, Import folder… | `media.importFiles`, `media.importFolder` | `App.importPaths(pickFiles / pickFolder)`, the same call as MediaLibrary's Add buttons (adds to this project's media) |
+| (empty states, Command Search) | Add from Library… | `media.fromLibrary` | `App.setPicker(media)`, the same picker as MediaLibrary's From Library… button; offered by the empty Timeline (UI-10) |
 | Media | Open Library | `workspace.library` | `setView` (also under View) |
 | Security | Sign out… | `security.signOut` | `guard('to sign out', setShowSignOut)`, the same path as the Profile dialog's button; main re-checks |
 | Help | Command Search… | `search.open` | `CommandSearch` palette (Ctrl/Cmd+Shift+P), static registry only; excluded from its own results |

@@ -68,6 +68,7 @@ import { availableModes, parseWorkspaceMode, switchStudioLayouts, workspaceView,
 import { StudioNotice } from './components/StudioNotice'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
+import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
@@ -1387,6 +1388,10 @@ export default function App(): React.JSX.Element {
               }
         )
         break
+      case 'command':
+        // A pop-out's empty state asks the editor to run one of the few commands it offers.
+        if (typeof args === 'string' && EMPTY_STATE_COMMANDS.includes(args)) void runCommand(args)
+        break
       case 'cancelScan':
         if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
         break
@@ -1529,6 +1534,7 @@ export default function App(): React.JSX.Element {
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
     'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },

@@ -123,6 +123,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
   def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable'] }),
   def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable'] }),
+  def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable'] }),
   // AI
   def('ai.openAssistant', 'Assistant', 'AI', 'App.setShowAssistant', 'Open or close the assistant', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)

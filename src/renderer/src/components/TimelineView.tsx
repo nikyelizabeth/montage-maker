@@ -33,6 +33,8 @@ import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, split
 import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
+import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
+import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands } from '../store/commands'
@@ -3382,6 +3384,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         />
       )}
       <div className="tl-body">
+        {editable && project.media.length === 0 && (
+          <div className="tl-empty-overlay">
+            <EmptyState model={TIMELINE_EMPTY} compact />
+          </div>
+        )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
         <div
           ref={scroller}
