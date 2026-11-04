@@ -7,7 +7,7 @@ import { commandById, commandState, type CommandContext } from '../../../shared/
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
 import { navFor, type NavFlags } from '../../../shared/navModel'
-import { MODE_LABEL, WORKSPACE_MODES, type WorkspaceMode } from '../../../shared/workspaceMode'
+import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
@@ -312,13 +312,15 @@ export function Header(p: Props): React.JSX.Element {
   const otherViews = nav.overflow.filter((id): id is View => VIEW_IDS.includes(id))
   const viewItems = (ids: View[]): MenuItem[] =>
     ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
+  // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
+  const modes = availableModes(p.flags)
   const studioSwitch = (): React.JSX.Element =>
     layout.studio === 'menu' ? (
       <Menu
         label={<>{STUDIO_SHORT[p.studio]} ▾</>}
         ariaLabel="Studio"
         title="Switch between Video, Music and Combined Studio"
-        items={WORKSPACE_MODES.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
+        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
       />
     ) : (
       <div
@@ -328,14 +330,14 @@ export function Header(p: Props): React.JSX.Element {
         onKeyDown={(e) => {
           if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
           e.preventDefault()
-          const i = WORKSPACE_MODES.indexOf(p.studio)
-          const next = WORKSPACE_MODES[(i + (e.key === 'ArrowRight' ? 1 : WORKSPACE_MODES.length - 1)) % WORKSPACE_MODES.length]
+          const i = modes.indexOf(p.studio)
+          const next = modes[(i + (e.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length]
           void runCommand(`studio.${next}`)
           const group = e.currentTarget
           requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-studio="${next}"]`)?.focus())
         }}
       >
-        {WORKSPACE_MODES.map((m) => (
+        {modes.map((m) => (
           <button
             key={m}
             role="radio"

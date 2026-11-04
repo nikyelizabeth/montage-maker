@@ -1607,6 +1607,7 @@ export default function App(): React.JSX.Element {
     workspace: view,
     studio,
     clipSelected,
+    musicStudio: FLAGS.musicStudio,
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.

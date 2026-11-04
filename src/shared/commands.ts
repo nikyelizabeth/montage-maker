@@ -14,6 +14,7 @@ export type CommandCategory = 'File' | 'Edit' | 'View' | 'Playback' | 'Timeline'
 /** Closed list of context requirements, evaluated by `commandState`. */
 export type NeedKey =
   | 'unlocked' //            the app is not on the lock screen
+  | 'music-studio' //        the `musicStudio` flag is on (hidden everywhere while it is off)
   | 'project-writable' //     the open project is not locked with its own password (disabled when it is)
   | 'project-locked' //       only while the project is locked
   | 'project-protected' //    has a project password and is unlocked
@@ -98,8 +99,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
-  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked'] }),
-  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked'] }),
+  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
+  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
@@ -214,6 +215,8 @@ export interface CommandContext {
   studio?: 'video' | 'music' | 'combined'
   /** At least one timeline item is selected. */
   clipSelected?: boolean
+  /** The `musicStudio` feature flag. Unset: off, so every `music-studio` command is hidden. */
+  musicStudio?: boolean
   capabilities: { assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -236,6 +239,9 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
     switch (need) {
       case 'unlocked':
         if (ctx.locked) return hidden
+        break
+      case 'music-studio':
+        if (!ctx.musicStudio) return hidden
         break
       case 'project-locked':
         if (!ctx.projectLocked) return hidden

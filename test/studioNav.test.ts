@@ -97,9 +97,12 @@ test('studio commands: registered, global keys (so they work in any workspace), 
   for (const m of ['video', 'music', 'combined']) {
     const c = commandById(`studio.${m}`)!
     assert.ok(c.shortcut && !c.local && !c.scope, m)
-    const base: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'jobs', capabilities: { assistant: true, aiModels: true } }
+    const base: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'jobs', musicStudio: true, capabilities: { assistant: true, aiModels: true } }
     assert.equal(commandState(c, base).visible, true, 'also with no montage open')
     assert.equal(commandState(c, { ...base, locked: true }).visible, false)
+    // flag off (QA-1.6.2): no menu row, palette entry or key for Music / Combined; Video stays
+    assert.equal(commandState(c, { ...base, musicStudio: false }).visible, m === 'video', m)
+    assert.equal(commandState(c, { ...base, musicStudio: undefined }).visible, m === 'video', m)
   }
   assert.ok(menuCommandIds(MENU_MODEL).includes('studio.music'))
   assert.equal(commandForKey({ key: '2', ctrlKey: true, altKey: true, shiftKey: false, metaKey: false }, 'win32', { ...ok, studio: 'music' }), 'studio.music')
