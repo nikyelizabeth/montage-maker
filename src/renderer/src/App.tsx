@@ -134,6 +134,8 @@ import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
+import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
+import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
 /** Undo labels for settings changes. */
@@ -227,6 +229,9 @@ export default function App(): React.JSX.Element {
       .then(setAssistantStatus)
       .catch(() => setAssistantStatus(null))
   }, [])
+  // Workspace presets (W3): the profile's custom layouts (names and numbers only), loaded once the app is unlocked.
+  const [presets, setPresets] = useState<WorkspacePreset[]>([])
+  const [presetDialog, setPresetDialog] = useState<'save' | 'manage' | null>(null)
   const [demoBusy, setDemoBusy] = useState(false)
   const [tour, setTour] = useState<{ id: TourId; run: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -659,6 +664,26 @@ export default function App(): React.JSX.Element {
   const setModeLayout = useCallback(
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
+  )
+  const assistantAllowed = assistantStatus !== null && assistantStatus.state !== 'unavailable'
+  const settingsLoaded = !!settings
+  useEffect(() => {
+    if (settingsLoaded) void window.api.workspace.presets().then(setPresets).catch(() => setPresets([]))
+  }, [settingsLoaded])
+  /** One call applies a preset: main moves the windows and returns the layout part, which goes through the same settings store as the splitters. */
+  const applyPresetById = useCallback(
+    async (id: string): Promise<void> => {
+      const r = await window.api.workspace.presetApply(id, assistantAllowed)
+      if (!r.ok) {
+        setNotice(r.error)
+        return
+      }
+      setUi((ui) => ({ ...ui, mode: r.mode, [r.mode]: applyLayout(ui[r.mode], r.layout) }))
+      setMixerOpen(r.mixer)
+      if (r.assistant) setShowAssistant(true)
+      if (r.notes.length) setNotice(r.notes.join(' '))
+    },
+    [assistantAllowed, setUi]
   )
 
   // The project's render settings become the defaults for the next new project.
@@ -1456,6 +1481,15 @@ export default function App(): React.JSX.Element {
     'window.arrange': { run: () => void window.api.workspace.arrange() },
     'window.resetPositions': { run: () => void window.api.workspace.resetPositions() },
     'window.reset': { run: () => void window.api.workspace.reset() },
+    'window.savePreset': { run: () => setPresetDialog('save') },
+    'window.managePresets': { run: () => setPresetDialog('manage') },
+    'window.restoreDefault': {
+      run: async () => {
+        await window.api.workspace.reset()
+        setUi((ui) => ({ ...ui, mode: 'advanced', advanced: DEFAULT_MODE_LAYOUT }))
+        setMixerOpen(false)
+      }
+    },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
       label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
@@ -1479,7 +1513,12 @@ export default function App(): React.JSX.Element {
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
-  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems } }) })).filter((m) => m.items.length > 0)
+  const presetItems: MenuItem[] = [
+    ...builtinPresets(assistantAllowed).map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) })),
+    ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
+    ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
+  ]
+  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems, presets: presetItems } }) })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -1931,6 +1970,31 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {presetDialog && unlocked && (
+        <WorkspacePresetDialog
+          kind={presetDialog}
+          presets={presets}
+          assistantAllowed={assistantAllowed}
+          onClose={() => setPresetDialog(null)}
+          onApply={(id) => void applyPresetById(id)}
+          onSave={async (name) => {
+            const r = await window.api.workspace.presetSave({ name, mode: mode, layout: layoutOf(modeLayout), mixer: mixerOpen, assistant: showAssistant })
+            if (!r.ok) return r.error
+            setPresets(r.presets)
+            return null
+          }}
+          onRename={async (id, name) => {
+            const r = await window.api.workspace.presetRename(id, name)
+            if (!r.ok) return r.error
+            setPresets(r.presets)
+            return null
+          }}
+          onDelete={async (id) => {
+            const r = await window.api.workspace.presetDelete(id)
+            if (r.ok) setPresets(r.presets)
+          }}
+        />
+      )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
       {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}

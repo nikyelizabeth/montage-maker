@@ -4,6 +4,7 @@
  * Nothing here is project data: only numbers and flags.
  */
 import type { Rect } from './workspace'
+import { parsePresets, type WorkspacePreset } from './workspacePreset'
 
 export type StartupMode = 'last' | 'fullscreen' | 'maximized' | 'windowed'
 export const STARTUP_MODES: readonly StartupMode[] = ['last', 'fullscreen', 'maximized', 'windowed']
@@ -39,6 +40,8 @@ export interface WindowState {
   /** The first-run (fullscreen) opening has happened. */
   firstRunDone: boolean
   main?: MainWindowState
+  /** Custom workspace presets (profile-owned; at most 24). */
+  presets?: WorkspacePreset[]
 }
 
 export interface StartupPlan {
@@ -65,9 +68,10 @@ export function parseWindowState(text: string): WindowState {
     raw = JSON.parse(text.replace(/^﻿/, ''))
   } catch {
     return { version: 1, firstRunDone: false }
-  }
-  const o = (raw ?? {}) as Record<string, unknown>
+  }  const o = (raw ?? {}) as Record<string, unknown>
   const out: WindowState = { version: 1, firstRunDone: o['firstRunDone'] === true }
+  const presets = parsePresets(o['presets'])
+  if (presets.length) out.presets = presets
   const m = (o['main'] ?? null) as Record<string, unknown> | null
   const bounds = m ? parseRect(m['bounds']) : null
   const normalBounds = m ? (parseRect(m['normalBounds']) ?? bounds) : null

@@ -75,7 +75,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('view.expandSections'),
       c('view.collapseSections'),
-      c('view.restoreWorkspace')
+      c('view.restoreWorkspace'),
+      { dynamic: 'presets' }
     ]
   },
   {
@@ -130,7 +131,19 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'window',
     label: 'Window',
-    items: [c('window.dockAll'), c('window.monitorsAtOnce'), c('window.rememberPopouts'), SEP, c('window.arrange'), c('window.resetPositions'), c('window.reset')]
+    items: [
+      c('window.dockAll'),
+      c('window.monitorsAtOnce'),
+      c('window.rememberPopouts'),
+      SEP,
+      c('window.arrange'),
+      c('window.resetPositions'),
+      c('window.reset'),
+      SEP,
+      c('window.savePreset'),
+      c('window.managePresets'),
+      c('window.restoreDefault')
+    ]
   },
   {
     id: 'help',

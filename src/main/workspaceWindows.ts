@@ -39,6 +39,22 @@ import {
   type WindowKey
 } from '../shared/workspace'
 import { ARRANGE_ORDER, PANEL_SIZE, placeWindow } from '../shared/windowPlacement'
+import {
+  addPreset,
+  captureWindows,
+  cleanPresetName,
+  deletePreset,
+  findPreset,
+  MAX_CUSTOM_PRESETS,
+  newPresetId,
+  parsePresets,
+  renamePreset,
+  resolvePreset,
+  type OpenWindowInfo,
+  type PresetApplyResult,
+  type PresetListResult,
+  type WorkspacePreset
+} from '../shared/workspacePreset'
 import { WINDOW_BACKGROUND } from '../shared/theme'
 import { broadcast, createAppWindow } from './ipcGuard'
 
@@ -370,7 +386,7 @@ export function trackEditor(w: BrowserWindow): void {
     const bounds = w.getBounds()
     normal = normalBoundsOf(normal, bounds, maximized, fullscreen, false, w.getNormalBounds())
     const d = screen.getDisplayMatching(bounds)
-    winState = { version: 1, firstRunDone: true, main: { bounds, normalBounds: normal, maximized, fullscreen, displayId: d.id, display: { w: d.size.width, h: d.size.height, scale: d.scaleFactor } } }
+    winState = { ...winState, version: 1, firstRunDone: true, main: { bounds, normalBounds: normal, maximized, fullscreen, displayId: d.id, display: { w: d.size.width, h: d.size.height, scale: d.scaleFactor } } }
   }
   const now = (): void => {
     snapshot()
@@ -390,6 +406,103 @@ export function trackEditor(w: BrowserWindow): void {
   })
   // The first-run flag is written once the window is up (the opening mode is already in effect).
   w.webContents.once('did-finish-load', now)
+}
+
+// ---- Workspace presets (plan section 8) ------------------------------------------------------------------------------------
+// Custom presets live in `window-state.json` (profile-owned). A decoy session never reads or writes them: it keeps its own
+// in-memory list, which starts empty and is gone with the session. Locked sessions can do nothing.
+
+let decoyPresets: WorkspacePreset[] = []
+
+const presetsReady = (): boolean => !!hooks && !hooks.isLocked()
+
+const customPresets = (): WorkspacePreset[] => (hooks?.isDecoy?.() ? decoyPresets : (winState.presets ?? []))
+
+function storePresets(list: WorkspacePreset[]): void {
+  if (hooks?.isDecoy?.()) {
+    decoyPresets = list
+    return
+  }
+  const next = { ...winState }
+  if (list.length) next.presets = list
+  else delete next.presets
+  winState = next
+  persistState()
+}
+
+/** The assistant part of built-ins follows the same rule as the AI menu (the caller knows; main re-checks nothing sensitive here). */
+export function listPresets(): WorkspacePreset[] {
+  return presetsReady() ? customPresets() : []
+}
+
+export interface PresetSaveInput {
+  name: unknown
+  mode: unknown
+  layout: unknown
+  mixer: unknown
+  assistant: unknown
+}
+
+type PresetResult = PresetListResult
+
+/** Saves the current layout (from the editor) and the windows open now (read here) under a new name. */
+export function savePreset(input: PresetSaveInput): PresetResult {
+  if (!presetsReady()) return { ok: false, error: 'Not available.' }
+  const list = customPresets()
+  if (list.length >= MAX_CUSTOM_PRESETS) return { ok: false, error: `You can keep up to ${MAX_CUSTOM_PRESETS} layouts. Delete one first.` }
+  const name = cleanPresetName(input.name)
+  if (!name) return { ok: false, error: 'Give the layout a name.' }
+  const parsed = parsePresets([{ id: 'tmp', name, mode: input.mode, layout: input.layout, mixer: input.mixer === true, assistant: input.assistant === true, windows: [] }])[0]
+  if (!parsed) return { ok: false, error: 'That layout could not be saved.' }
+  const list2 = displays()
+  const open2: OpenWindowInfo[] = open.windows().map((s) => ({ key: windowKey(s.panel, s.section), bounds: s.bounds, maximized: s.maximized }))
+  const windows = captureWindows(open2, list2, parentInfo()?.displayId ?? list2.find((d) => d.primary)?.id ?? 0)
+  const next = addPreset(list, { mode: parsed.mode, layout: parsed.layout, windows, ...(parsed.assistant ? { assistant: true } : {}), ...(parsed.mixer ? { mixer: true } : {}) }, name, newPresetId(list))
+  if (!next) return { ok: false, error: 'That layout could not be saved.' }
+  storePresets(next)
+  return { ok: true, presets: next }
+}
+
+export function renamePresetById(id: unknown, name: unknown): PresetResult {
+  if (!presetsReady() || typeof id !== 'string') return { ok: false, error: 'Not available.' }
+  const next = renamePreset(customPresets(), id, cleanPresetName(name))
+  if (!next) return { ok: false, error: 'That name could not be used.' }
+  storePresets(next)
+  return { ok: true, presets: next }
+}
+
+export function deletePresetById(id: unknown): PresetResult {
+  if (!presetsReady() || typeof id !== 'string') return { ok: false, error: 'Not available.' }
+  const next = deletePreset(customPresets(), id)
+  storePresets(next)
+  return { ok: true, presets: next }
+}
+
+/** Moves windows to the preset's arrangement: windows not in it are docked, listed ones opened or moved. Layout goes back to the editor. */
+export function applyPreset(id: unknown, assistantAllowed: boolean): PresetApplyResult {
+  if (!presetsReady() || typeof id !== 'string') return { ok: false, error: 'Not available.' }
+  const preset = findPreset(id, customPresets(), assistantAllowed === true)
+  if (!preset) return { ok: false, error: 'That layout no longer exists.' }
+  const list = displays()
+  const r = resolvePreset(preset, list, parentInfo()?.displayId ?? list.find((d) => d.primary)?.id ?? 0)
+  const wanted = new Set(r.windows.map((w) => w.key))
+  for (const [key, w] of [...wins]) if (!wanted.has(key) && !w.isDestroyed()) w.close()
+  for (const rw of r.windows) {
+    const k = parseKey(rw.key)
+    if (!k) continue
+    const existing = wins.get(rw.key)
+    if (existing && !existing.isDestroyed()) {
+      if (rw.bounds) {
+        if (existing.isMaximized()) existing.unmaximize()
+        existing.setBounds(clampBounds(rw.bounds, areas()))
+        if (rw.maximized) existing.maximize()
+      }
+      continue
+    }
+    const from: SavedWindow | undefined = rw.bounds ? { panel: k.panel, ...(k.section ? { section: k.section } : {}), bounds: rw.bounds, maximized: rw.maximized, displayId: null } : undefined
+    popOut(rw.key, from)
+  }
+  return { ok: true, mode: preset.mode, layout: preset.layout, mixer: preset.mixer === true, assistant: preset.assistant === true, notes: r.notes }
 }
 
 /** Closing a workspace window docks the panel back: the editor holds all state, so nothing is lost. */

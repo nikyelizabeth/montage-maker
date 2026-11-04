@@ -80,7 +80,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'edit.undo', 'edit.redo', 'prefs.open',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'section.text', 'section.effects', 'view.modeQuick', 'view.modeAdvanced',
-  'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts',
+  'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault',
   'perf.open', 'storage.open', 'ai.openAssistant',
   'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.about'
 ]
@@ -104,7 +104,7 @@ export function resolveMenu(nodes: readonly MenuNode[], opts: ResolveOptions): M
     if ('separator' in n) out.push({ separator: true, label: '' })
     else if ('dynamic' in n) {
       const items = opts.dynamic?.[n.dynamic]
-      if (items) out.push({ label: n.dynamic === 'recent' ? 'Open recent' : n.dynamic, items })
+      if (items) out.push({ label: n.dynamic === 'recent' ? 'Open recent' : n.dynamic === 'presets' ? 'Workspace presets' : n.dynamic, items })
     } else if ('submenu' in n) {
       const items = resolveMenu(n.items, opts)
       if (items.length) out.push({ label: n.submenu, items })

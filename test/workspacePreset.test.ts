@@ -1,0 +1,127 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  addPreset,
+  applyLayout,
+  builtinPresets,
+  captureWindows,
+  cleanPresetName,
+  deletePreset,
+  findPreset,
+  layoutOf,
+  MAX_CUSTOM_PRESETS,
+  parsePresets,
+  renamePreset,
+  resolvePreset,
+  uniqueName,
+  BUILTIN_PRESETS,
+  type DisplayArea,
+  type WorkspacePreset
+} from '../src/shared/workspacePreset'
+import { DEFAULT_MODE_LAYOUT } from '../src/shared/types'
+import { parseWindowState, serializeWindowState } from '../src/shared/windowState'
+
+const d1: DisplayArea = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, primary: true }
+const d2: DisplayArea = { id: 2, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } }
+const base = { mode: 'advanced' as const, layout: {}, windows: [] }
+
+test('capture then resolve returns the same rectangle on the same displays', () => {
+  const win = { key: 'timeline', bounds: { x: 100, y: 600, width: 960, height: 400 }, maximized: false }
+  const w = captureWindows([win], [d1, d2], 1)
+  assert.equal(w[0]!.rel.display, 'same')
+  const r = resolvePreset({ id: 'x', name: 'x', ...base, windows: w }, [d1, d2], 1)
+  assert.deepEqual(r.windows[0]!.bounds, win.bounds)
+  assert.deepEqual(r.notes, [])
+})
+
+test('a window on another display resolves onto that display, scaled to its size', () => {
+  const w = captureWindows([{ key: 'preview', bounds: { x: 1920, y: 0, width: 2560, height: 1400 }, maximized: true }], [d1, d2], 1)
+  assert.equal(w[0]!.rel.display, 'other')
+  const r = resolvePreset({ id: 'x', name: 'x', ...base, windows: w }, [d1, d2], 1)
+  assert.deepEqual(r.windows[0]!.bounds, d2.workArea)
+  assert.equal(r.windows[0]!.maximized, true)
+})
+
+test('a missing display falls back to automatic placement with a note', () => {
+  const p = BUILTIN_PRESETS.find((x) => x.id === 'builtin-dual')!
+  const r = resolvePreset(p, [d1], 1)
+  assert.equal(r.windows[0]!.bounds, null)
+  assert.equal(r.notes.length, 1)
+})
+
+test('the editor on the secondary display: primary and other swap sides', () => {
+  const p: WorkspacePreset = { id: 'x', name: 'x', ...base, windows: [{ key: 'jobs', rel: { display: 'primary', x: 0, y: 0, w: 0.5, h: 0.5 } }] }
+  const r = resolvePreset(p, [d1, d2], 2)
+  assert.deepEqual(r.windows[0]!.bounds, { x: 0, y: 0, width: 960, height: 520 })
+})
+
+test('parsePresets cleans names, drops bad entries and caps the list', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: `id${i}`, name: `P${i}`, mode: 'advanced', layout: {}, windows: [] }))
+  assert.equal(parsePresets(many).length, MAX_CUSTOM_PRESETS)
+  const out = parsePresets([
+    { id: 'a', name: '  Spaced \n name  ', mode: 'quick', layout: { sizes: { left: 99999, right: 'x' }, hidden: { left: true, bad: 1 } }, windows: [{ key: 'nope', rel: {} }, { key: 'timeline', rel: { display: 'same', x: 5, y: -1, w: 0.5, h: 9 } }] },
+    { id: 'a', name: 'dup', mode: 'quick' },
+    { id: 'builtin-editing', name: 'clash' },
+    { id: 'b!', name: 'bad id' },
+    { id: 'c', name: '   ' },
+    null,
+    'x'
+  ])
+  assert.equal(out.length, 1)
+  assert.equal(out[0]!.name, 'Spaced name')
+  assert.equal(out[0]!.layout.sizes!.left, 900)
+  assert.equal(out[0]!.layout.sizes!.right, undefined)
+  assert.deepEqual(out[0]!.layout.hidden, { left: true })
+  assert.equal(out[0]!.windows.length, 1)
+  assert.ok(out[0]!.windows[0]!.rel.x <= 0.5 && out[0]!.windows[0]!.rel.y === 0 && out[0]!.windows[0]!.rel.h === 1)
+  assert.deepEqual(parsePresets('x'), [])
+})
+
+test('names: 40 characters, no control text, unique against built-ins and others', () => {
+  assert.equal(cleanPresetName('a'.repeat(60)).length, 40)
+  assert.equal(cleanPresetName(5), '')
+  assert.equal(uniqueName('editing', []), 'editing 2')
+  const list = parsePresets([{ id: 'a', name: 'Mine', mode: 'advanced' }])
+  assert.equal(uniqueName('Mine', list), 'Mine 2')
+  assert.equal(uniqueName('Mine', list, 'a'), 'Mine')
+  assert.ok(uniqueName('x'.repeat(40), parsePresets([{ id: 'a', name: 'x'.repeat(40), mode: 'advanced' }])).length <= 40)
+})
+
+test('add, rename and delete respect the cap and keep ids', () => {
+  let list: WorkspacePreset[] = []
+  for (let i = 0; i < MAX_CUSTOM_PRESETS; i++) list = addPreset(list, base, `L${i}`, `id${i}`)!
+  assert.equal(list.length, MAX_CUSTOM_PRESETS)
+  assert.equal(addPreset(list, base, 'one more', 'zz'), null)
+  assert.equal(addPreset([], base, '   ', 'zz'), null)
+  assert.equal(renamePreset(list, 'id0', 'Renamed')![0]!.name, 'Renamed')
+  assert.equal(renamePreset(list, 'nope', 'x'), null)
+  assert.equal(deletePreset(list, 'id0').length, MAX_CUSTOM_PRESETS - 1)
+})
+
+test('built-ins: five, AI editing only when the assistant is allowed, found by id before custom ones', () => {
+  assert.equal(BUILTIN_PRESETS.length, 5)
+  assert.equal(builtinPresets(false).some((p) => p.name === 'AI editing'), false)
+  assert.equal(builtinPresets(true).length, 5)
+  assert.equal(findPreset('builtin-ai', [], false), undefined)
+  assert.ok(findPreset('builtin-ai', [], true))
+})
+
+test('layout capture and apply round trip; apply leaves unmentioned values alone', () => {
+  const m = { ...DEFAULT_MODE_LAYOUT, left: 500, sections: { text: true } }
+  assert.deepEqual(applyLayout(DEFAULT_MODE_LAYOUT, layoutOf(m)), m)
+  const media = BUILTIN_PRESETS.find((p) => p.id === 'builtin-media')!
+  const a = applyLayout({ ...DEFAULT_MODE_LAYOUT, sections: { text: true } }, media.layout)
+  assert.equal(a.left, 640)
+  assert.equal(a.right, DEFAULT_MODE_LAYOUT.right)
+  assert.deepEqual(a.hidden, { left: false, right: true, bottom: true })
+  assert.deepEqual(a.sections, { text: true })
+})
+
+test('window-state keeps presets through a round trip and ignores garbage', () => {
+  const presets = parsePresets([{ id: 'a', name: 'Mine', mode: 'advanced', windows: [{ key: 'mixer', rel: { display: 'same', x: 0, y: 0, w: 0.4, h: 0.4 } }] }])
+  const back = parseWindowState(serializeWindowState({ version: 1, firstRunDone: true, presets }))
+  assert.deepEqual(back.presets, presets)
+  assert.equal(parseWindowState(JSON.stringify({ version: 1, presets: 'junk' })).presets, undefined)
+  // a stored preset holds no path-like or project text: only the fields of the type
+  assert.deepEqual(Object.keys(back.presets![0]!).sort(), ['id', 'layout', 'mode', 'name', 'windows'])
+})

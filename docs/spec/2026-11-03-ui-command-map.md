@@ -40,6 +40,9 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Window | Arrange detached windows | `window.arrange` | `workspace.arrange` |
 | Window | Reset detached window positions | `window.resetPositions` | `workspace.resetPositions` |
 | Window | Reset workspace | `window.reset` | `workspace.reset` |
+| Window | Save workspace layout… | `window.savePreset` | `App.setPresetDialog(save)` |
+| Window | Manage presets… | `window.managePresets` | `App.setPresetDialog(manage)` |
+| Window | Restore default workspace | `window.restoreDefault` | `App.applyPreset(builtin-editing)+workspace.reset` |
 | Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
 | Help | Setup… | `help.setup` | `setShowSetup` |
 | Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |

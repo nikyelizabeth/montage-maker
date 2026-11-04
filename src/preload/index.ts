@@ -1,6 +1,7 @@
 import type { BackgroundState } from '../shared/background'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
+import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
@@ -530,6 +531,12 @@ const api = {
     arrange: (): Promise<boolean> => ipcRenderer.invoke('workspace:arrange'),
     resetPositions: (): Promise<boolean> => ipcRenderer.invoke('workspace:resetPositions'),
     state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),
+    /** Workspace presets (W3): the profile's custom layouts; built-ins are code in the renderer. */
+    presets: (): Promise<WorkspacePreset[]> => ipcRenderer.invoke('workspace:presets'),
+    presetSave: (input: { name: string; mode: string; layout: unknown; mixer: boolean; assistant: boolean }): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetSave', input),
+    presetRename: (id: string, name: string): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetRename', id, name),
+    presetDelete: (id: string): Promise<PresetListResult> => ipcRenderer.invoke('workspace:presetDelete', id),
+    presetApply: (id: string, assistantAllowed: boolean): Promise<PresetApplyResult> => ipcRenderer.invoke('workspace:presetApply', id, assistantAllowed),
     /** The editor loaded a project (open: it has a file or content): windows of the previous one close. */
     projectLoaded: (open: boolean): Promise<void> => ipcRenderer.invoke('workspace:projectLoaded', open),
     onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)

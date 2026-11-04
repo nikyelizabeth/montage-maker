@@ -100,6 +100,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.arrange', 'Arrange detached windows', 'Window', 'workspace.arrange', 'Place every open pop-out window by the automatic placement rules', { needs: ['unlocked', 'windows-open'] }),
   def('window.resetPositions', 'Reset detached window positions', 'Window', 'workspace.resetPositions', 'Bring every pop-out window back onto a visible display', { needs: ['unlocked', 'windows-open'] }),
   def('window.reset','Reset workspace', 'Window', 'workspace.reset', 'Dock all windows and forget where they were', { needs: ['unlocked'] }),
+  def('window.savePreset', 'Save workspace layout…', 'Window', 'App.setPresetDialog(save)', 'Save the panel layout and pop-out windows under a name', { needs: ['unlocked'] }),
+  def('window.managePresets', 'Manage presets…', 'Window', 'App.setPresetDialog(manage)', 'Apply, rename or delete saved workspace layouts', { needs: ['unlocked'] }),
+  def('window.restoreDefault', 'Restore default workspace', 'Window', 'App.applyPreset(builtin-editing)+workspace.reset', 'Back to the Editing layout with every window docked', { needs: ['unlocked'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),

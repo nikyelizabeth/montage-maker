@@ -5758,3 +5758,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .bg-layer.active { border-color: var(--accent, #7c5cff); background: rgba(124, 92, 255, 0.1); }
 .bg-layer .slider { flex: 1 1 140px; min-width: 120px; }
 .bg-layer-fields { margin-top: 6px; }
+.preset-list { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.preset-row { display: flex; gap: 6px; align-items: center; }
+.preset-row form { display: flex; gap: 6px; align-items: center; flex: 1; }
+.preset-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
