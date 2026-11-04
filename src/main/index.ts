@@ -34,6 +34,7 @@ import { WINDOW_BACKGROUND } from '../shared/theme'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
+import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
@@ -613,6 +614,11 @@ function windowState(): WindowState {
 /** Booleans only, editor only (`DELIVERY`). */
 function tellWindowState(): void {
   broadcast('window:state', windowState())
+}
+
+/** macOS only (no-op elsewhere): rebuilt on every lock change so the locked menu is minimal. */
+function refreshAppMenu(): void {
+  installAppMenu({ appName: app.name, editor: () => win ?? null, locked: () => isLocked() })
 }
 
 function createWindow(): void {
@@ -2328,6 +2334,7 @@ app.whenReady().then(async () => {
     onChange: (state) => {
       broadcast('security:changed', state)
       refreshTray()
+      refreshAppMenu()
       if (state.locked) interruptCountdown()
       if (state.locked || inDecoy()) {
         settings = null
@@ -2500,6 +2507,7 @@ app.whenReady().then(async () => {
   // bar owns Alt/F10, and the default reload/devtools/zoom accelerators must not exist (macOS gets its native menu in H4b).
   nativeTheme.themeSource = 'dark'
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+  else refreshAppMenu()
   registerIpc()
   registerReplicaRelay()
   initBrowser({ editor: () => panelWindow('browser') ?? win ?? null, rememberWindows: () => settings?.ui.rememberPopouts !== false, appLocked: isLocked, lockConfigured, verify: verifyAuth })

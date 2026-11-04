@@ -102,7 +102,9 @@ const api = {
   window: {
     info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
     toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),
-    onState: (cb: (s: WindowState) => void): (() => void) => listen('window:state', cb)
+    onState: (cb: (s: WindowState) => void): (() => void) => listen('window:state', cb),
+    /** A command chosen in the macOS native menu (never fires elsewhere). */
+    onMenuCommand: (cb: (id: string) => void): (() => void) => listen('menu:command', cb)
   },
   /** Generates (once) the demo project's sample media and returns its folder. */
   demo: {

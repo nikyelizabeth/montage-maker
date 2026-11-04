@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { commandForKey } from '../../shared/shortcuts'
 import type { AccPlatform } from '../../shared/accelerator'
+import { isCommandId } from '../../shared/commands'
 import { runCommand } from './store/commands'
 
 function platformOf(): AccPlatform {
@@ -21,6 +22,13 @@ export function useShortcuts(isUnlocked: () => boolean): void {
       void runCommand(id)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // macOS native menu (H4b): same closed list and lock rule as a key press.
+    const offMenu = window.api.window.onMenuCommand((id) => {
+      if (isCommandId(id) && isUnlocked()) void runCommand(id)
+    })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      offMenu()
+    }
   }, [isUnlocked])
 }
