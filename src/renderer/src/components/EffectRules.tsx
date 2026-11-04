@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FILTER_HELP } from '../../../shared/montage/filters'
 import type { Effective, FilterPick, FilterRule, FilterStep, OverlayRule, Scoped, ScopeLevel, ScopeMode, TransitionPick, TransitionRule } from '../../../shared/montage/effects'
 import { OVERLAY_PRESETS } from '../../../shared/montage/overlayPresets'
+import { effectScopeLabel, MARKER_TEXT, canResetToInherited, scopeMarker } from '../../../shared/scopeLabels'
 import { FILTER_LABELS, type FilterName, type FilterPreset, type Transition } from '../../../shared/types'
 import { activePreview, useActivePreview } from '../preview/active'
 import { EffectSample } from './EffectSample'
@@ -85,6 +86,8 @@ export interface ScopeCardProps<T> {
   children: (rule: T, set: (r: T, coalesce?: boolean) => void) => React.ReactNode
   /** Label of Off (transitions: "Hard cut"). */
   offLabel?: string
+  /** Clips selected (clip level), for the scope label. */
+  count?: number
 }
 
 /**
@@ -93,7 +96,7 @@ export interface ScopeCardProps<T> {
  * editor when it overrides.
  */
 export function ScopeCard<T>(props: ScopeCardProps<T>): React.JSX.Element {
-  const { title, help, level, own, effective, inherited, text, fresh, onChange, children, offLabel = 'Off' } = props
+  const { title, help, level, own, effective, inherited, text, fresh, onChange, children, offLabel = 'Off', count } = props
   const project = level === 'project'
   const mixed = own === 'mixed'
   const mode: ScopeMode | 'mixed' = mixed ? 'mixed' : (own?.mode ?? (project ? 'off' : 'inherit'))
@@ -116,6 +119,12 @@ export function ScopeCard<T>(props: ScopeCardProps<T>): React.JSX.Element {
         {title} <InfoTip topic={title}>{help}</InfoTip>
       </legend>
       <div className="scope-head">
+        <span className="fx-badge scope-label" title="Which part of the montage this setting changes">
+          {effectScopeLabel(level, count)}
+        </span>
+        <span className={`fx-badge marker-${scopeMarker(level, own)}`} title={MARKER_TEXT[scopeMarker(level, own)]}>
+          {MARKER_TEXT[scopeMarker(level, own)]}
+        </span>
         <span className={`fx-badge src-${src ?? 'mixed'}`} title={src ? `The setting that applies comes from: ${SOURCE_LABELS[src]}` : 'The selected clips get their settings from different places'}>
           {src ? (src === level ? 'Set here' : `From ${SOURCE_LABELS[src].toLowerCase()}`) : 'Mixed'}
         </span>
@@ -132,11 +141,11 @@ export function ScopeCard<T>(props: ScopeCardProps<T>): React.JSX.Element {
         {!project && (
           <button
             type="button"
-            disabled={own === undefined}
+            disabled={!canResetToInherited(level, own)}
             title={own === undefined ? 'Nothing to reset: this scope has no rule of its own' : 'Forget this scope’s own rule and inherit again'}
             onClick={() => onChange(null)}
           >
-            Reset
+            Reset to inherited
           </button>
         )}
       </div>

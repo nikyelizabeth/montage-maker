@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
+import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
@@ -151,6 +152,9 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         />
       )}
 
+      <p className="muted small scope-line">
+        <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span> Photo length and Flip change the clips chosen in “Apply to”.
+      </p>
       <label className="field">
         <span>Photo length (s)</span>
         <input
@@ -199,6 +203,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         title={CATEGORY_TITLES.filter}
         help={CATEGORY_HELP.filter}
         level="clip"
+        count={clips.length}
         {...cards.filter}
         text={filterRuleText}
         fresh={freshFilter}
@@ -211,6 +216,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         title="Transition into the clip"
         help={CATEGORY_HELP.transition}
         level="clip"
+        count={clips.length}
         {...cards.transition}
         text={transitionRuleText}
         fresh={freshTransition}
@@ -224,6 +230,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         title={CATEGORY_TITLES.overlay}
         help={CATEGORY_HELP.overlay}
         level="clip"
+        count={clips.length}
         {...cards.overlay}
         text={overlayRuleText}
         fresh={() => ({ pick: 'single', options: [[{ preset: { kind: 'circles' }, blend: 'screen' }]] })}
