@@ -48,35 +48,52 @@ export function fileIo(d: FileIoDeps): ChatIo {
     if (!k) throw new Error('The assistant chats are locked.')
     return subKey(k, PURPOSE)
   }
+  const decrypt = (buf: Buffer): unknown => {
+    const k = subkey()
+    try {
+      return JSON.parse(decryptBuffer(k, buf).toString('utf8')) as unknown
+    } finally {
+      k.fill(0)
+    }
+  }
+  const encrypt = (f: unknown): Buffer => {
+    const k = subkey()
+    try {
+      return encryptBuffer(k, Buffer.from(JSON.stringify(f), 'utf8'))
+    } finally {
+      k.fill(0)
+    }
+  }
+  /** Writes `next` over the file, reads it back with `back` and checks it holds the same chats. Throws (the old file is then still in place or was just replaced by the same data) when it does not. */
+  const replaceVerified = async (next: Buffer, back: (b: Buffer) => unknown, expect: unknown): Promise<void> => {
+    await writeAtomic(d.file, next)
+    const again = await readFile(d.file)
+    if (JSON.stringify(back(again)) !== JSON.stringify(expect)) throw new Error('The assistant chats could not be verified after re-sealing.')
+  }
   return {
     async read() {
       const buf = await readFile(d.file).catch(() => null)
       if (!buf) return null
       if (isEncryptedBuffer(buf)) {
-        const k = subkey()
-        try {
-          return JSON.parse(decryptBuffer(k, buf).toString('utf8')) as unknown
-        } finally {
-          k.fill(0)
-        }
+        const chats = decrypt(buf)
+        // Encryption was turned off: the chats are re-sealed for the Windows account (needs the data key, held now),
+        // checked, and only then is the encrypted copy replaced. A failure keeps the encrypted file as it was.
+        if (!d.encrypted()) await replaceVerified(sealJson(chats), (b) => unsealJson<unknown>(b), chats)
+        return chats
       }
-      // A plain-sealed file read while the app is encrypted is an old or foreign file: not used.
-      // It is removed so plaintext chats do not stay on disk once encryption is on (Z1).
+      const plain = unsealJson<unknown>(buf)
+      // A plain-sealed file read while the app is encrypted holds chats from before encryption was turned on: they are
+      // re-sealed with the data key and read back before the plain copy is replaced (never deleted unread). While the
+      // app is locked there is no key, so this throws and the file stays untouched.
       if (d.encrypted()) {
-        await rm(d.file, { force: true }).catch(() => undefined)
-        return null
+        if (plain === null || plain === undefined) return null
+        await replaceVerified(encrypt(plain), (b) => decrypt(b), plain)
       }
-      return unsealJson<unknown>(buf)
+      return plain
     },
     async write(f) {
-      if (d.encrypted()) {
-        const k = subkey()
-        try {
-          await writeAtomic(d.file, encryptBuffer(k, Buffer.from(JSON.stringify(f), 'utf8')))
-        } finally {
-          k.fill(0)
-        }
-      } else await writeAtomic(d.file, sealJson(f))
+      if (d.encrypted()) await writeAtomic(d.file, encrypt(f))
+      else await writeAtomic(d.file, sealJson(f))
     },
     remove: () => rm(d.file, { force: true })
   }

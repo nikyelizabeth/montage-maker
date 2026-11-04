@@ -130,6 +130,7 @@ const api = {
   embedCover: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<void> => ipcRenderer.invoke('cover:embed', file, image, sourceProtected),
   saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   findMissing: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findMissing', paths),
+  findStillGifs: (paths: string[]): Promise<string[]> => ipcRenderer.invoke('media:findStillGifs', paths),
   relink: (items: { id: string; path: string; size?: number }[]): Promise<RelinkMatch[] | null> =>
     ipcRenderer.invoke('media:relink', items),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),

@@ -21,7 +21,17 @@ export function gifDuration(duration: number | null | undefined, frames: number 
   return typeof frames === 'number' && frames > 1 ? frames / GIF_FALLBACK_FPS : null
 }
 
-/** ffmpeg input for a picture file; a .gif is forced through the still-image reader with the GIF decoder. */
+/**
+ * ffmpeg input for a picture file; a .gif is forced through the still-image reader with the GIF decoder.
+ * `-pattern_type none` makes the reader take the name literally (a `%` or `[` in it is not a pattern).
+ */
 export function stillImageInput(file: string, fps: number): string[] {
-  return /\.gif$/i.test(file) ? ['-f', 'image2', '-c:v', 'gif', '-framerate', String(fps), '-i', file] : ['-framerate', String(fps), '-i', file]
+  return /\.gif$/i.test(file)
+    ? ['-f', 'image2', '-pattern_type', 'none', '-c:v', 'gif', '-framerate', String(fps), '-i', file]
+    : ['-framerate', String(fps), '-i', file]
+}
+
+/** A saved gif item that is really a still picture (one frame): the same item as a plain image. */
+export function asStillImageItem<T extends { kind: string; naturalDuration: number | null }>(m: T): T {
+  return m.kind === 'gif' ? { ...m, kind: 'image', naturalDuration: null } : m
 }

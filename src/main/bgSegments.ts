@@ -265,7 +265,7 @@ export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { 
   return toHdr({ ...job, inputs: [...job.inputs, ...o.inputs], graph })
 }
 
-const FF_BLEND: Record<BlendMode, string> = { normal: 'normal', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'addition' }
+export const FF_BLEND: Record<BlendMode, string> = { normal: 'normal', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'addition' }
 
 /**
  * Layers laid bottom-up over the base colour, in RGB: each step is `blend` with the layer's mode

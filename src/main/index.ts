@@ -50,7 +50,7 @@ import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
 import type { DupItem } from '../shared/mediaDuplicates'
-import { findMissing, relink, scanPaths } from './scan'
+import { findMissing, findStillGifs, relink, scanPaths } from './scan'
 import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { frameStrip } from './frameStrip'
@@ -1351,6 +1351,7 @@ function registerIpc(): void {
     return res.filePath
   })
   handle('media:findMissing', (_e, paths: string[]) => findMissing(paths))
+  handle('media:findStillGifs', (_e, paths: string[]) => findStillGifs(Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : []))
   handle('media:relink', async (_e, items: { id: string; path: string; size?: number }[]) => {
     const res = await dialog.showOpenDialog(win!, { title: 'Find missing files in…', properties: ['openDirectory'] })
     if (res.canceled || !res.filePaths[0]) return null

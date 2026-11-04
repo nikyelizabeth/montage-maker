@@ -227,6 +227,33 @@ export function addBookmark(list: readonly Bookmark[], b: { id: string; title: s
   return [...list, { id: b.id, title: cleanTitle(b.title, u.url), url: u.url, folder, showOnBar: b.showOnBar === true }]
 }
 
+/** What `addBookmark` really did, from the list before and after. */
+export type BookmarkOutcome = 'added' | 'bar-changed' | 'already' | 'limit' | 'invalid'
+
+export function bookmarkOutcome(before: readonly Bookmark[], after: readonly Bookmark[], url: string): BookmarkOutcome {
+  const u = checkUrl(url)
+  if (!u.ok) return 'invalid'
+  if (after.length > before.length) return 'added'
+  const was = before.find((b) => b.url === u.url)
+  if (!was) return 'limit'
+  return after.find((b) => b.url === u.url)?.showOnBar !== was.showOnBar ? 'bar-changed' : 'already'
+}
+
+/** The sentence shown after "Bookmark this" (page, link or image menu entries). */
+export function bookmarkMessage(outcome: BookmarkOutcome, onBar: boolean): string {
+  switch (outcome) {
+    case 'added':
+    case 'bar-changed':
+      return onBar ? 'Bookmarked on the bookmarks bar.' : 'Bookmarked in the bookmarks list.'
+    case 'already':
+      return 'Already bookmarked.'
+    case 'limit':
+      return 'Bookmark limit reached. Remove some bookmarks to add more.'
+    case 'invalid':
+      return 'That address cannot be bookmarked.'
+  }
+}
+
 /** The bookmarks shown on the bar, in bar order (their order in the list). */
 export const barBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => b.showOnBar)
 

@@ -255,6 +255,21 @@ export async function findMissing(paths: string[]): Promise<string[]> {
   return missing
 }
 
+/**
+ * Which of these GIF files are single-frame stills (items saved before stills were told apart keep
+ * kind 'gif'). Answers from the metadata cache; unknown files are probed once.
+ */
+export async function findStillGifs(paths: string[], signal: AbortSignal = new AbortController().signal): Promise<string[]> {
+  const stills: string[] = []
+  const files = paths.filter((p) => !isProtectedPath(p))
+  for (let i = 0; i < files.length; i += 16) {
+    const batch = files.slice(i, i + 16)
+    const metas = await Promise.all(batch.map((p) => probeFile(p, 'gif', signal).catch(() => null)))
+    metas.forEach((r, j) => r && !r.meta.failed && r.meta.kind === 'image' && stills.push(batch[j]))
+  }
+  return stills
+}
+
 /** Matches missing files to files under `folder`: same name and size first, then a unique name. */
 export async function relink(
   items: { id: string; path: string; size?: number }[],

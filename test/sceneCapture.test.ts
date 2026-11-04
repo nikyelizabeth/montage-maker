@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sceneCaptureKey, sceneCaptureProtected, sceneMidTime } from '../src/shared/sceneCapture'
+import { sceneCaptureKey, sceneCaptureProtected, sceneKeyComputations, sceneMidTime } from '../src/shared/sceneCapture'
 import type { Project } from '../src/shared/types'
 import type { Scene } from '../src/shared/montage/model'
 
@@ -92,4 +92,27 @@ test('background media counts for the flag and the key', () => {
   const p2 = project([bgScene])
   p2.media[2] = { ...p2.media[2], path: 'mmlib:other' }
   assert.notEqual(sceneCaptureKey(p1, bgScene), sceneCaptureKey(p2, bgScene))
+})
+
+test('200 scenes: keys are memoised per scene and stay cheap', () => {
+  const scenes = Array.from({ length: 200 }, (_, i) => scene(`s${i}`, i * 2, 2, i % 2 ? 'a' : 'b'))
+  const p = project(scenes)
+  const before = sceneKeyComputations()
+  const first = scenes.map((s) => sceneCaptureKey(p, s))
+  assert.equal(sceneKeyComputations() - before, 200)
+  // Many re-renders with nothing changed: no recomputation, small time.
+  const t0 = performance.now()
+  for (let r = 0; r < 50; r++) for (let i = 0; i < scenes.length; i++) assert.equal(sceneCaptureKey(p, scenes[i]), first[i])
+  const ms = performance.now() - t0
+  assert.equal(sceneKeyComputations() - before, 200)
+  assert.ok(ms < 250, `10000 memoised keys took ${ms}ms`)
+  // Editing one scene (new object) recomputes only that scene.
+  const edited = { ...scenes[5], duration: 3 } as Scene
+  const p2 = project(scenes.map((s, i) => (i === 5 ? edited : s)), { media: p.media, render: p.render, panels: p.panels })
+  p2.arrangement = { ...p2.arrangement, layers: p.arrangement.layers, texts: p.arrangement.texts }
+  scenes.forEach((s, i) => sceneCaptureKey(p2, i === 5 ? edited : s))
+  assert.equal(sceneKeyComputations() - before, 201)
+  // A render-setting change invalidates all.
+  const p3 = { ...p2, render: { ...p2.render, fps: 24 } } as Project
+  assert.notEqual(sceneCaptureKey(p3, scenes[0]), first[0])
 })

@@ -8,6 +8,7 @@ import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { maxPanelsShown } from './components/LayoutPanel'
 import { shuffle } from '../../shared/timeline'
+import { asStillImageItem } from '../../shared/stillGif'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
@@ -392,10 +393,13 @@ export default function App(): React.JSX.Element {
       })
       return changed ? next : list
     }
+    // Items saved as animated GIFs before single-frame GIFs became stills: turned into pictures now.
+    const gifs = m.filter((x) => x.kind === 'gif' && !missing.has(x.path)).map((x) => x.path)
+    const stills = new Set(gifs.length ? await window.api.findStillGifs(gifs).catch(() => []) : [])
     store.edit(
       'Check for missing files',
       (d) => {
-        d.media = castDraft(mark(store.getState().project.media))
+        d.media = castDraft(mark(store.getState().project.media).map((x) => (x.kind === 'gif' && stills.has(x.path) ? asStillImageItem(x) : x)))
         d.audio = castDraft(mark(store.getState().project.audio))
       },
       { record: false, silent: true }

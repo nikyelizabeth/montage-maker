@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { addBookmark, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
+import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
 import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
 import { itemFromAddress, kindOfAddress } from '../src/shared/pageMedia'
 
@@ -151,6 +151,26 @@ test('adding with a bar choice; the same address only changes its bar setting', 
   l = addBookmark(l, { id: '3', title: 'Two', url: 'https://two.com/' }, [])
   assert.equal(l[1]?.showOnBar, false)
   assert.equal(addBookmark(l, { id: '4', title: 'x', url: 'javascript:1', showOnBar: true }, []).length, 2)
+})
+
+test('the menu reports what really happened: added, moved on the bar, already there, limit, invalid', () => {
+  const add = (l: Bookmark[], url: string, bar: boolean): Bookmark[] => addBookmark(l, { id: url, title: 't', url, showOnBar: bar }, [])
+  const l0: Bookmark[] = []
+  const l1 = add(l0, 'https://one.com/', false)
+  assert.equal(bookmarkOutcome(l0, l1, 'https://one.com/'), 'added')
+  assert.equal(bookmarkMessage('added', false), 'Bookmarked in the bookmarks list.')
+  assert.equal(bookmarkMessage('added', true), 'Bookmarked on the bookmarks bar.')
+  const l2 = add(l1, 'https://one.com/', false)
+  assert.equal(bookmarkOutcome(l1, l2, 'https://one.com/'), 'already')
+  assert.equal(bookmarkMessage('already', false), 'Already bookmarked.')
+  const l3 = add(l1, 'https://one.com/', true)
+  assert.equal(bookmarkOutcome(l1, l3, 'https://one.com/'), 'bar-changed')
+  assert.equal(bookmarkOutcome(l1, add(l1, 'javascript:1', false), 'javascript:1'), 'invalid')
+  const full = Array.from({ length: MAX_BOOKMARKS }, (_, i) => bm(`b${i}`, false))
+  const over = add(full, 'https://new.example/', false)
+  assert.equal(over.length, MAX_BOOKMARKS)
+  assert.equal(bookmarkOutcome(full, over, 'https://new.example/'), 'limit')
+  assert.match(bookmarkMessage('limit', false), /limit reached/)
 })
 
 test('bar order is list order; showing puts it last, hiding removes it from the bar', () => {

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { isEncryptedBuffer } from '../src/main/crypto'
 import { Assistant } from '../src/main/ai/assistant'
 import { ChatStore, fileIo, type ChatIo } from '../src/main/ai/chatStore'
 import {
@@ -245,15 +246,32 @@ test('Z1: parallel appends keep both; a reset during a slow write leaves memory 
   assert.equal(reads, 2)
 })
 
-test('Z1: a plain-sealed chat file is removed once encryption is on', async () => {
+test('turning encryption on re-seals existing chats (verified), never deletes them; off migrates back', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'mm-chats-z1-'))
   try {
     const file = path.join(dir, 'assistant-chats.bin')
+    const key = Buffer.alloc(32, 3)
     const plain = new ChatStore({ io: () => fileIo({ file, key: () => null, encrypted: () => false }) })
-    await plain.append(await plain.create(), { user: 'old plain question', assistant: 'x' })
-    const enc = fileIo({ file, key: () => Buffer.alloc(32, 3), encrypted: () => true })
-    assert.equal(await enc.read(), null)
-    await assert.rejects(() => readFile(file), 'the plaintext file is gone')
+    const id = await plain.create()
+    await plain.append(id, { user: 'old plain question', assistant: 'x' })
+    const before = await readFile(file)
+    // Locked while encryption is on: nothing readable, nothing lost.
+    await assert.rejects(() => fileIo({ file, key: () => null, encrypted: () => true }).read())
+    assert.deepEqual(await readFile(file), before)
+    // Unlocked: the chats are migrated, the file is now encrypted, and the question is still there.
+    const on = new ChatStore({ io: () => fileIo({ file, key: () => key, encrypted: () => true }) })
+    assert.equal((await on.get(id))?.messages.some((m) => /old plain question/.test(JSON.stringify(m))), true)
+    const sealed = await readFile(file)
+    assert.equal(sealed.includes(Buffer.from('old plain question')), false, 'no plaintext on disk')
+    assert.equal(isEncryptedBuffer(sealed), true)
+    // A fresh store reads the encrypted file.
+    const again = new ChatStore({ io: () => fileIo({ file, key: () => key, encrypted: () => true }) })
+    assert.ok(await again.get(id))
+    // Encryption turned off with the key still held: migrated back, nothing lost.
+    const off = new ChatStore({ io: () => fileIo({ file, key: () => key, encrypted: () => false }) })
+    assert.ok(await off.get(id))
+    assert.equal(isEncryptedBuffer(await readFile(file)), false)
+    assert.ok(await new ChatStore({ io: () => fileIo({ file, key: () => null, encrypted: () => false }) }).get(id))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

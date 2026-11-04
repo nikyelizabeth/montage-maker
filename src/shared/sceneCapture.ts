@@ -49,7 +49,41 @@ function sceneTouches(scene: Scene): (t: { scene?: string; start: number; span?:
   }
 }
 
+interface KeyMemo {
+  refs: unknown[]
+  key: string
+}
+const keyMemo = new WeakMap<Scene, KeyMemo>()
+let keyComputations = 0
+/** Test hook: how many keys were really computed (not served from the memo). */
+export const sceneKeyComputations = (): number => keyComputations
+
+/**
+ * Memoised per scene object: the key is recomputed only when the scene or one of the project parts it
+ * reads is a different object (the store replaces objects on edit), so a long Storyboard stays cheap.
+ */
 export function sceneCaptureKey(project: Project, scene: Scene): string {
+  const a = project.arrangement
+  const refs = [
+    project.render,
+    project.panels,
+    a.fx,
+    a.stretchFill,
+    a.layers,
+    a.texts,
+    project.fonts,
+    project.media,
+    project.layerMedia
+  ]
+  const hit = keyMemo.get(scene)
+  if (hit && hit.refs.length === refs.length && hit.refs.every((r, i) => r === refs[i])) return hit.key
+  const key = computeSceneCaptureKey(project, scene)
+  keyMemo.set(scene, { refs, key })
+  return key
+}
+
+function computeSceneCaptureKey(project: Project, scene: Scene): string {
+  keyComputations++
   const a = project.arrangement
   const touches = sceneTouches(scene)
   const ids = sceneMediaIds(scene, project)

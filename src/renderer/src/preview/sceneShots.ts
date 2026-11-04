@@ -20,6 +20,16 @@ interface Want {
   scene: Scene
   key: string
   users: number
+  /** On screen right now (set by the picture's element); on-screen scenes are captured first. */
+  visible: boolean
+}
+
+/** A scene's picture element scrolled into or out of view. */
+export function setSceneShotVisible(id: string, visible: boolean): void {
+  const w = wants.get(id)
+  if (!w || w.visible === visible) return
+  w.visible = visible
+  if (visible) pump()
 }
 
 const MAX_SHOTS = 400
@@ -78,7 +88,9 @@ async function takeOne(w: Want): Promise<Shot | null> {
 
 function pump(): void {
   if (running || timer) return
-  const next = [...wants.entries()].find(([id, w]) => shots.get(id)?.key !== w.key)
+  // Mounted scenes that are on screen go first, then the rest (mounted but scrolled away).
+  const todo = [...wants.entries()].filter(([id, w]) => shots.get(id)?.key !== w.key)
+  const next = todo.find(([, w]) => w.visible) ?? todo[0]
   if (!next) return
   const [id, w] = next
   running = true
@@ -110,7 +122,7 @@ function want(project: Project, scene: Scene): () => void {
     w.scene = scene
     w.key = key
     w.users++
-  } else wants.set(scene.id, { project, scene, key, users: 1 })
+  } else wants.set(scene.id, { project, scene, key, users: 1, visible: false })
   // An edited scene's old picture stays as a placeholder until the new one is ready.
   pump()
   return () => {

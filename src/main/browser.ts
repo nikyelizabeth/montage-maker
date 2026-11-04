@@ -13,6 +13,8 @@ import { randomUUID } from 'node:crypto'
 import {
   addBlocked,
   addBookmark,
+  bookmarkMessage,
+  bookmarkOutcome,
   addFolder,
   addHistory,
   checkHomepage,
@@ -752,10 +754,14 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
   const page = checkUrl(click.pageUrl)
   const src = checkUrl(click.srcUrl)
   const bookmark = (url: string, title: string, onBar: boolean): void => {
-    d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title, url, showOnBar: onBar }, d.folders)
-    touch()
-    push()
-    say(onBar ? 'Bookmarked on the bookmarks bar.' : 'Bookmarked in the bookmarks list.')
+    const next = addBookmark(d.bookmarks, { id: randomUUID(), title, url, showOnBar: onBar }, d.folders)
+    const outcome = bookmarkOutcome(d.bookmarks, next, url)
+    d.bookmarks = next
+    if (outcome === 'added' || outcome === 'bar-changed') {
+      touch()
+      push()
+    }
+    say(bookmarkMessage(outcome, onBar))
   }
   const media = (mode: 'download' | 'library' | 'convert', fromLink: boolean): void => {
     const item = menuItemFor(tab, click, fromLink)
