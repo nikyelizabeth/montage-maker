@@ -32,6 +32,7 @@ import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { clearLastImport, refreshLibrary, useImports, useLibrary } from '../store/library'
+import { playFromList } from '../store/player'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
 import { formatBytes } from './StorageDialog'
 import { InfoTip } from './InfoTip'
@@ -425,7 +426,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       },
       open: (a: AssetView) => {
         if (picker) return
-        if (a.path) void window.api.showItem(a.path)
+        // Double-click plays the item in the media player (MP-1); the next and previous items are its neighbours in this list.
+        // "Show in File Explorer" stays a separate command in the right-click menu.
+        playFromList(live.current.list.map((x) => ({ path: x.path, title: assetTitle(x) })), a)
       }
     }),
     [op, picker, canPanel, onAddToProject]
@@ -574,6 +577,15 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       ? [{ label: 'Take out of this collection', title: 'The files stay in the Library', onSelect: () => void op({ op: 'removeFromCollection', id: place.id, assetIds: selection.ids() }) }]
       : []),
     { separator: true, label: '' },
+    {
+      label: 'Play in media player',
+      disabled: selection.count !== 1 || !sel()[0]?.path,
+      title: selection.count !== 1 ? 'Select exactly one item to play it' : 'Play or view this item in the media player (also: double-click)',
+      onSelect: () => {
+        const a = sel()[0]
+        if (a) handlers.open(a)
+      }
+    },
     {
       label: 'Show in Explorer',
       disabled: selection.count !== 1 || !sel()[0]?.path,

@@ -60,7 +60,7 @@ test('H6 menus: selection-dependent rows are disabled without a selection; other
 
 test('H7 menus: Media, Security sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library'])
+  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library', 'player.openFile'])
   assert.ok(menu('security').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)

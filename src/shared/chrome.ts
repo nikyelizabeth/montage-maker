@@ -5,7 +5,7 @@
 import { windowColors, type ResolvedTheme } from './appearance'
 
 export type ChromePlatform = 'win32' | 'darwin' | 'linux' | (string & {})
-export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'worker'
+export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
 /** `MM_CHROME`: `native` forces the OS frame, `integrated` forces the in-window title bar. Anything else = automatic. */
 export type ChromeMode = 'native' | 'integrated' | 'auto'
 

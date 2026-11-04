@@ -549,6 +549,13 @@ const api = {
     onState: (cb: (panels: string[]) => void): (() => void) => listen('workspace:state', cb)
   },
 
+  /** Media player (MP-1). `detach` is editor-only; the player window reads its queue with `take` and probes plain files. */
+  player: {
+    detach: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<boolean> => ipcRenderer.invoke('player:detach', q),
+    take: (): Promise<{ items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number } | null> => ipcRenderer.invoke('player:take'),
+    probe: (file: string): Promise<{ width: number; height: number; duration: number | null; videoCodec: string | null; audioCodec: string | null; fps: number | null; alpha: boolean } | null> => ipcRenderer.invoke('player:probe', file),
+    onQueue: (cb: (q: { items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number }) => void): (() => void) => listen('player:queue', cb)
+  },
   /** Panel monitors (D3.5). Opening and closing are editor-only; a monitor only receives the editor's clock and media urls. */
   monitor: {
     open: (ref: MonitorRef, closeId?: string): Promise<{ result: 'opened' | 'focused' | 'refused' } | { result: 'full'; max: number; open: string[] }> => ipcRenderer.invoke('monitor:open', ref, closeId),

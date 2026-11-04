@@ -37,6 +37,7 @@ import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
+import { initPlayerWindow, openPlayerWindow, probeForPlayer, takePlayerQueue } from './playerWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -980,6 +981,10 @@ function registerIpc(): void {
   handle('monitor:open', (_e, ref: unknown, closeId?: unknown) => openMonitor(ref, closeId))
   handle('monitor:close', (_e, id: unknown) => closeMonitor(id))
   handle('monitor:state', () => openMonitors())
+  // Detached media player (MP-1): the editor hands it a queue; the window reads it back, probes plain files, and is destroyed on lock.
+  handle('player:detach', (_e, q: unknown) => openPlayerWindow(q))
+  handle('player:take', () => takePlayerQueue())
+  handle('player:probe', (_e, file: unknown) => probeForPlayer(file))
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())
   handle('setup:pickFolder', async (_e, title: string, current: string | null) => {
@@ -2539,6 +2544,7 @@ app.whenReady().then(async () => {
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
+  initPlayerWindow({ editor: () => win ?? null, isLocked })
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

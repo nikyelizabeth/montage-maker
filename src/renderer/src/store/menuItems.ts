@@ -76,7 +76,7 @@ export interface AppCommand {
 export const APP_COMMAND_IDS: readonly string[] = [
   'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.saveUnencrypted', 'file.export',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
-  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'help.shortcuts', 'search.open',
+  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'player.openFile', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'prefs.open',
   'studio.video', 'studio.music', 'studio.combined',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',

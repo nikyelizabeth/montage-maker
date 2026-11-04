@@ -89,7 +89,7 @@ export function closeOtherWindows(): void {
 
 /** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
 export function closeViews(): void {
-  for (const role of ['workspace', 'monitor'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+  for (const role of ['workspace', 'monitor', 'player'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
 }
 
 /** Sends to the windows the channel's delivery names (the editor only unless listed in `DELIVERY`). */

@@ -152,7 +152,30 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.selectAll', 'Select all', 'Timeline', 'TimelineView.editKey(Mod+A)', 'Select every item', { shortcut: 'Mod+A', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] })
+  def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  // Media player (MP-1): plays source files; separate from the montage Preview. Opening it is a global command; the keys below are live only while it is open.
+  def('player.openFile', 'Play a file…', 'Media', 'App.openPlayerFile', 'Choose a video, audio file, GIF or picture and play it in the media player (no project needed)', { needs: ['unlocked'] }),
+  def('player.playPause', 'Player: play / pause', 'Playback', 'MediaPlayer.actions.playPause', 'Start or pause the media player', { shortcut: 'Space', also: ['K'], local: true, needs: ['unlocked'] }),
+  def('player.stop', 'Player: stop', 'Playback', 'MediaPlayer.actions.stop', 'Stop the media player and go back to the start', { shortcut: 'X', local: true, needs: ['unlocked'] }),
+  def('player.next', 'Player: next item', 'Playback', 'MediaPlayer.actions.next', 'Play the next item in the player', { shortcut: 'PageDown', also: ['N'], local: true, needs: ['unlocked'] }),
+  def('player.previous', 'Player: previous item', 'Playback', 'MediaPlayer.actions.previous', 'Play the previous item in the player', { shortcut: 'PageUp', also: ['P'], local: true, needs: ['unlocked'] }),
+  def('player.seekBack', 'Player: back 5 seconds', 'Playback', 'MediaPlayer.actions.seek(-5)', 'Jump five seconds back', { shortcut: 'ArrowLeft', local: true, needs: ['unlocked'] }),
+  def('player.seekForward', 'Player: forward 5 seconds', 'Playback', 'MediaPlayer.actions.seek(5)', 'Jump five seconds forward', { shortcut: 'ArrowRight', local: true, needs: ['unlocked'] }),
+  def('player.stepBack', 'Player: previous frame', 'Playback', 'MediaPlayer.actions.step(-1)', 'Step one frame back (video)', { shortcut: ',', local: true, needs: ['unlocked'] }),
+  def('player.stepForward', 'Player: next frame', 'Playback', 'MediaPlayer.actions.step(1)', 'Step one frame forward (video)', { shortcut: '.', local: true, needs: ['unlocked'] }),
+  def('player.slower', 'Player: slower', 'Playback', 'MediaPlayer.actions.speed(-1)', 'Play slower', { shortcut: '[', local: true, needs: ['unlocked'] }),
+  def('player.faster', 'Player: faster', 'Playback', 'MediaPlayer.actions.speed(1)', 'Play faster', { shortcut: ']', local: true, needs: ['unlocked'] }),
+  def('player.mute', 'Player: mute', 'Playback', 'MediaPlayer.actions.mute', 'Mute or unmute the player', { shortcut: 'M', local: true, needs: ['unlocked'] }),
+  def('player.volumeUp', 'Player: volume up', 'Playback', 'MediaPlayer.actions.volume(+)', 'Raise the player volume', { shortcut: 'ArrowUp', local: true, needs: ['unlocked'] }),
+  def('player.volumeDown', 'Player: volume down', 'Playback', 'MediaPlayer.actions.volume(-)', 'Lower the player volume', { shortcut: 'ArrowDown', local: true, needs: ['unlocked'] }),
+  def('player.loop', 'Player: loop', 'Playback', 'MediaPlayer.actions.loop', 'Repeat the current item', { shortcut: 'L', local: true, needs: ['unlocked'] }),
+  def('player.fullscreen', 'Player: fullscreen', 'Playback', 'MediaPlayer.actions.fullscreen', 'Show the player picture full screen', { shortcut: 'F', local: true, needs: ['unlocked'] }),
+  def('player.fit', 'Player: fit / fill', 'Playback', 'MediaPlayer.actions.fit', 'Switch the picture between fit and fill', { shortcut: 'V', local: true, needs: ['unlocked'] }),
+  def('player.zoomIn', 'Player: zoom in', 'Playback', 'MediaPlayer.actions.zoom(1)', 'Zoom the picture in (drag to pan)', { shortcut: '+', also: ['='], local: true, needs: ['unlocked'] }),
+  def('player.zoomOut', 'Player: zoom out', 'Playback', 'MediaPlayer.actions.zoom(-1)', 'Zoom the picture out', { shortcut: '-', local: true, needs: ['unlocked'] }),
+  def('player.info', 'Player: media info', 'Playback', 'MediaPlayer.actions.info', 'Show or hide resolution, codec, frame rate and duration', { shortcut: 'I', local: true, needs: ['unlocked'] }),
+  def('player.detach', 'Player: open in its own window', 'Playback', 'MediaPlayer.actions.detach', 'Move the player into a separate window', { local: true, needs: ['unlocked'] }),
+  def('player.close', 'Player: close', 'Playback', 'MediaPlayer.actions.close', 'Close the media player', { shortcut: 'Escape', local: true, needs: ['unlocked'] })
 ]
 
 const BY_ID: ReadonlyMap<string, CommandDef> = new Map(COMMANDS.map((c) => [c.id, c]))

@@ -28,6 +28,7 @@ import { DEFAULT_VIEW_PREFS, MEDIA_VIEWS, normalizeViewPrefs, SIZE_MAX, SIZE_MIN
 import { patchSelectedMedia } from './MediaItemFields'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
+import { playFromList } from '../store/player'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
@@ -263,14 +264,20 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   }, [tabReq, n])
 
   // Callbacks read the latest values through refs so memoized cards don't re-render on every change.
-  const live = useRef({ media, selection, dragId })
-  live.current = { media, selection, dragId }
+  const live = useRef({ media, selection, dragId, shown: visible })
+  live.current = { media, selection, dragId, shown: visible }
   const handlers = useMemo(
     () => ({
       patch: (id: string, p: Partial<MediaItem>) => onChange((list) => list.map((m) => (m.id === id ? { ...m, ...p } : m))),
       rename: (id: string, text: string) => renameMedia(new Map([[id, text]])),
       remove: (id: string) => onChange((list) => list.filter((m) => m.id !== id)),
       click: (e: React.MouseEvent, id: string) => live.current.selection.click(e, id),
+      // Double-click plays the item in the media player (MP-1); the items shown here are its next/previous. It had no other double-click action.
+      play: (id: string) => {
+        const list = live.current.shown
+        const m = list.find((x) => x.id === id)
+        if (m && !m.missing) playFromList(list.map((x) => ({ path: x.path, title: displayTitle(x) })), m)
+      },
       dragStart: (e: React.DragEvent, id: string) => {
         setDragId(id)
         // The ids also travel with the drag, so the preview can take them (spec §22).
@@ -322,6 +329,13 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     ]
     const natural = !many && chosen[0]?.naturalDuration != null ? chosen[0].naturalDuration : null
     const items: MenuItem[] = [
+      {
+        label: 'Play in media player',
+        disabled: many || !chosen[0] || !!chosen[0].missing,
+        title: many ? 'Select one item to play it' : 'Play or view this item in the media player (also: double-click)',
+        onSelect: () => chosen[0] && handlers.play(chosen[0].id)
+      },
+      { label: '', separator: true },
       ...panels,
       { label: '', separator: true },
       { label: many ? 'Filter for selected…' : 'Filter…', title: `Colour filter for ${who} only; 'global' follows the montage's filter settings`, items: filters },
@@ -709,6 +723,7 @@ interface CardProps {
     rename: (id: string, text: string) => void
     remove: (id: string) => void
     click: (e: React.MouseEvent, id: string) => void
+    play: (id: string) => void
     dragStart: (e: React.DragEvent, id: string) => void
     dragEnd: () => void
     drop: (id: string) => void
@@ -738,7 +753,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
     >
       <div
         className="thumb"
-        title="Click to select; Ctrl+click or Shift+click to select several. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)}>
+        title="Click to select; Ctrl+click or Shift+click to select several. Double-click to play it in the media player. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)} onDoubleClick={() => h.play(item.id)}>
         <Thumb file={item.path} kind={item.kind} missing={item.missing} preview hdr={!!item.hdr} />
         <span className={`badge ${item.kind}`} title={item.hdr ? `HDR video (${item.hdr === 'pq' ? 'HDR10 / PQ' : 'HLG'})` : undefined}>
           {item.kind === 'image' ? 'photo' : item.kind}

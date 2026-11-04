@@ -7,7 +7,7 @@
  * registered here, a sub-frame, or a page that is not the app's own is never trusted.
  */
 
-export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'worker'
+export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
 
 /** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
 export type Delivery = 'editor' | 'all' | 'views'
@@ -113,9 +113,16 @@ export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:don
 /** Messages a view may send: a request for a snapshot, and edit/undo/redo intents (the editor decides; D3.3b). */
 export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'replica:intent', 'ui:intent', 'ui:focusEditor'])
 
+/**
+ * The detached media player (MP-1) plays one queue of files. It may fetch that queue, read the theme, look for an existing
+ * preview copy and probe the file it plays. It cannot read or change the project, the Library, keys or settings.
+ */
+export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'appearance:get', 'preview:peekProxy'])
+
 export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
   if (role === 'editor') return true
   if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
+  if (role === 'player') return PLAYER_INVOKE.has(channel)
   return false
 }
 
@@ -186,6 +193,8 @@ export class WindowRegistry<W> {
     const out: W[] = []
     if (delivery !== 'views') for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
     if (delivery === 'all' || delivery === 'views') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
+    // The player follows the theme and the lock messages, and nothing else.
+    if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'player') out.push(e.win)
     return out
   }
 

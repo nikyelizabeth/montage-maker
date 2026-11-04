@@ -77,3 +77,14 @@ H6 menus: Edit = Undo/Redo (labels from `undoLabel`/`redoLabel`), Duplicate, Rem
 | Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | not planned |
 | Help: Getting started, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists | not planned |
 | AI Enhance, AI Upscaling, Cloud providers | Not built | not planned |
+
+## Media player (MP-1, 1.6.2)
+
+The source-media player (`MediaPlayer.tsx`, docked or detached) plays originals and never touches the montage Preview. `player.openFile` is global (Media menu, Command Search); the other keys are component-local and live only while the player is open, registered by the player.
+
+| Command ids | Handler |
+| --- | --- |
+| `player.openFile` | `App.openPlayerFile` (pick a file, open the player; no project needed) |
+| `player.playPause`, `player.stop`, `player.next`, `player.previous`, `player.seekBack`, `player.seekForward`, `player.stepBack`, `player.stepForward` | `MediaPlayer.actions.*` |
+| `player.slower`, `player.faster`, `player.mute`, `player.volumeUp`, `player.volumeDown`, `player.loop` | `MediaPlayer.actions.*` |
+| `player.fullscreen`, `player.fit`, `player.zoomIn`, `player.zoomOut`, `player.info`, `player.detach`, `player.close` | `MediaPlayer.actions.*` |

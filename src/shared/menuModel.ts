@@ -101,7 +101,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('playback.normal')
     ]
   },
-  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library')] },
+  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library'), c('player.openFile')] },
   { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
   {
     id: 'tools',
