@@ -93,7 +93,9 @@ test('Z1: two quick asks: the second is busy, only one dialog opens', async () =
   const second = await c.ask('two', undefined)
   assert.equal(second.ok, false)
   assert.equal(!second.ok && second.code, 'busy')
-  await new Promise((r) => setTimeout(r, 20))
+  // wait until the first ask has really opened its dialog (a fixed delay raced under load)
+  for (let i = 0; i < 400 && dialogs === 0; i++) await new Promise((r) => setTimeout(r, 10))
+  assert.equal(dialogs, 1)
   release(false)
   await first
   assert.equal(dialogs, 1)

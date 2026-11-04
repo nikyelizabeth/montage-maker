@@ -13,7 +13,7 @@ const CHEAP = { alg: 'argon2id', v: 19, m: 64, t: 1, p: 1 } as const
 
 /** Real shapes: app lock (vault + backup + log), plain profile, settings, jobs, library manifest; some bytes are not text. */
 const FIXTURE: Record<string, string | Buffer> = {
-  'vault.json': JSON.stringify({ version: 3, wraps: { pin: 'abc' }, recovery: 'def' }),
+  'vault.json': JSON.stringify({ version: 3, wraps: { pin: 'pin-wrap-secret-marker-abc' }, recovery: 'recovery-secret-marker-def' }),
   'vault.json.bak': JSON.stringify({ version: 3, wraps: { pin: 'old' } }),
   'profile.json': JSON.stringify({ version: 1, profile: { displayName: 'Nick', autoOpen: false } }),
   'security-log.bin': Buffer.from([0, 1, 2, 3, 250, 251, 252]),
@@ -283,7 +283,7 @@ test('the registry holds no profile secrets: an admin\'s registry has no vault o
       } catch {
         continue
       }
-      for (const marker of ['abc', 'def', 'encrypted-settings-bytes', 'wraps']) assert.equal(bytes.includes(marker), false, `${f} must not contain ${marker}`)
+      for (const marker of ['pin-wrap-secret-marker-abc', 'recovery-secret-marker-def', 'encrypted-settings-bytes', 'wraps']) assert.equal(bytes.includes(marker), false, `${f} must not contain ${marker}`)
     }
   } finally {
     await t.done()
