@@ -88,6 +88,7 @@ const MENU: { id: PlayerActionId | 'properties'; label: string; tip: string }[] 
   { id: 'addToProject', label: 'Add to project', tip: 'Add this item to the open project (one undo step). The file is not changed.' },
   { id: 'assignToPanel', label: 'Assign to selected panel…', tip: 'Give this item to the panel of the selected timeline clip: this clip, this scene or the whole panel (one undo step).' },
   { id: 'openInSplit', label: 'Open in Split / Trim', tip: 'Open this video or sound in Split / Trim. With an In and Out marked, that range is set as the piece to cut.' },
+  { id: 'sendRangeToTimeline', label: 'Send range to timeline', tip: 'Add the marked In/Out range to the timeline as one clip (one undo step). Mark an In and an Out first. The file is not changed.' },
   { id: 'captureFrame', label: 'Capture frame', tip: 'Keep the shown frame as the captured picture (C). Use it for a Library thumbnail.' },
   { id: 'setThumbnail', label: 'Set as thumbnail', tip: 'Use the shown frame as this Library item’s thumbnail. The file itself is not changed.' },
   { id: 'addToLibrary', label: 'Add to Library', tip: 'Add this file to the Library, linked: it stays where it is and is not changed.' },
@@ -758,6 +759,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       addToProject: () => void ask('addToProject'),
       assignToPanel: () => void ask('assignToPanel'),
       openInSplit: () => void ask('openInSplit', { range: marked }),
+      sendRangeToTimeline: () => sendRange(),
+      sendRange: () => sendRange(),
       captureFrame: () => void ask('captureFrame'),
       setThumbnail: () => void ask('setThumbnail'),
       addToLibrary: () => void ask('addToLibrary'),
@@ -769,6 +772,11 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       }
     }
   }, [index, items.length, onIndex, onClose, onDetach, play, stopped, kind, info?.fps, timed, ask, marked, menuOpen, repeatAll, shuffle, abOn, abValid, marks.a, marks.b, tracks, audioSel, subSel, cmp, item, items, index, pickOpen])
+
+  function sendRange(): void {
+    if ((kind === 'video' || kind === 'audio') && !marked) return setNote({ ok: false, text: 'Mark an In and an Out first (Shift+I and Shift+O), then send the range. The whole item is “Add to project”.' })
+    void ask('sendRangeToTimeline', { range: marked })
+  }
 
   const live = useRef(actions)
   live.current = actions

@@ -484,20 +484,39 @@ export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item
  * `before` of a panel, or at its end. Later clips move later (`settleEdits` re-times them).
  * Returns the new clips.
  */
-export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number }[], fps: number): ClipRef[] {
+export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number; trimIn?: number }[], fps: number): ClipRef[] {
   const scene = a.scenes.find((s) => s.id === sceneId)
   const panel = scene?.panels.find((p) => p.id === panelId)
   if (!scene || !panel || panel.mirrorOf !== null || !items.length) return []
   const i = before === null ? -1 : panel.clips.findIndex((c) => c.id === before)
   const at = i < 0 ? panel.clips.length : i
   const taken = new Set<string>()
-  const made: ClipInstance[] = items.map(({ item, seconds }) => {
+  const made: ClipInstance[] = items.map(({ item, seconds, trimIn }) => {
     const id = freshId(panel, `${panel.id}.${panel.clips.length}`, taken)
     taken.add(id)
-    return { id, sourceId: item.id, start: 0, duration: Math.max(1 / fps, Math.round(seconds * fps) / fps), hold: 0, filter: 'none' }
+    return { id, sourceId: item.id, start: 0, duration: Math.max(1 / fps, Math.round(seconds * fps) / fps), hold: 0, filter: 'none', ...(trimIn && trimIn > 0 ? { in: trimIn } : {}) }
   })
   panel.clips.splice(at, 0, ...made)
   return made.map((c) => ({ scene: scene.id, panel: panel.id, clip: c.id }))
+}
+
+/**
+ * Where "send range to timeline" puts a clip: the selected clip's panel (else the first own panel of the scene under the
+ * playhead, else of the last scene), before the first clip that starts at or after the playhead, or at the end.
+ */
+export function rangeTarget(a: Arrangement, now: number, selected: ClipRef | null): { scene: string; panel: string; before: string | null } | null {
+  const at = selected ? locate(a, selected) : null
+  const scene = at?.scene ?? a.scenes.find((s) => now >= s.start && now < s.start + s.duration) ?? a.scenes[a.scenes.length - 1]
+  if (!scene) return null
+  const own = at ? scene.panels.find((p) => p.id === at.panel.id) : undefined
+  const panel = own ?? scene.panels.find((p) => p.mirrorOf === null)
+  if (!panel) return null
+  const lane = panel.mirrorOf === null ? panel : (scene.panels.find((p) => p.index === panel.mirrorOf && p.mirrorOf === null) ?? panel)
+  if (lane.mirrorOf !== null) return null
+  const local = now - scene.start + lane.offset
+  const inside = now >= scene.start && now < scene.start + scene.duration
+  const next = inside ? lane.clips.find((c) => c.start >= local - 1e-6) : undefined
+  return { scene: scene.id, panel: lane.id, before: next?.id ?? null }
 }
 
 /** Seconds a scene's panel falls short of the scene (shown black) and runs past it (cut off). */

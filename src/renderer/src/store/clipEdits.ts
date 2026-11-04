@@ -137,6 +137,22 @@ export function addToScene(scene: string, panel: string, before: string | null, 
   return out
 }
 
+/**
+ * "Send range to timeline" (MP-3): one new clip of `item` trimmed to a range (`trimIn`, `seconds` of the source) at the given
+ * place, as one undo step. `added` (a Library item new to the project) joins the project's media. Selects the new clip.
+ */
+export function addTrimmedClip(where: { scene: string; panel: string; before: string | null }, item: MediaItem, trimIn: number, seconds: number, added: MediaItem[] = []): ClipRef | null {
+  let out: ClipRef[] = []
+  store.edit(`Send ${item.title || item.name} (range) to the timeline`, (d) => {
+    out = insertClips(d.arrangement as Arrangement, where.scene, where.panel, where.before, [{ item, seconds, trimIn }], d.render.fps)
+    if (!out.length) return
+    if (added.length) d.media = castDraft(store.getState().project.media.concat(added))
+    settleEdits(d.arrangement as Arrangement, d.render.fps)
+  })
+  if (out.length) setSelection([refKey(out[0])], refKey(out[0]))
+  return out[0] ?? null
+}
+
 export function removeSelected(): void {
   const refs = selectedRefs()
   if (!refs.length) return

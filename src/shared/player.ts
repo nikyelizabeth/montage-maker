@@ -612,6 +612,6 @@ export const PLAYER_COMMAND_IDS: readonly string[] = [
   // Comparison (MP-3).
   'player.compare', 'player.compareLayout', 'player.compareAudio',
   // Editing actions (MP-2), run by the editor through its usual operations.
-  'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.captureFrame', 'player.setThumbnail',
+  'player.markIn', 'player.markOut', 'player.addToProject', 'player.assignToPanel', 'player.openInSplit', 'player.sendRange', 'player.captureFrame', 'player.setThumbnail',
   'player.addToLibrary', 'player.showInLibrary', 'player.showInProjectMedia', 'player.properties'
 ]

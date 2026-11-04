@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { insertClips, locate, replaceClipSource, settleEdits } from '../src/shared/montage/edit'
+import { applyPatches, enablePatches, produceWithPatches } from 'immer'
+import { appendMusicRange } from '../src/shared/montage/audio'
+import { insertClips, locate, rangeTarget, replaceClipSource, settleEdits } from '../src/shared/montage/edit'
+import { rangeToClipTrim } from '../src/shared/playerActions'
 import type { Arrangement, ClipInstance, LayoutRef, Scene, ScenePanel } from '../src/shared/montage/model'
 import { planDrop } from '../src/shared/montage/panelDrop'
 import { hitPanels } from '../src/shared/montage/previewHit'
 import type { MediaItem } from '../src/shared/types'
 
+enablePatches()
 const FPS = 30
 const W = 1920
 const H = 1080
@@ -118,4 +122,43 @@ test('inserting clips pushes the later ones and keeps the rest; replacing keeps 
   assert.ok(replaceClipSource(b, { scene: 's', panel: 'p0', clip: 'a' }, item('new')))
   const c = locate(b, { scene: 's', panel: 'p0', clip: 'a' })!.clip
   assert.deepEqual([c.sourceId, c.start, c.duration, c.hold, c.flip, c.gain], ['new', 0, 2, 0.5, 'h', -3])
+})
+
+test('send range to timeline: target is the selected panel or the playhead, the clip carries in/duration, undo/redo and save/reload keep it', () => {
+  const base = fixture()
+  // Playhead at 2.5 s, nothing selected: first own panel of the scene, before the first clip starting at/after the playhead (none: the end).
+  assert.deepEqual(rangeTarget(base, 2.5, null), { scene: 's', panel: 'p0', before: null })
+  assert.deepEqual(rangeTarget(base, 1, null), { scene: 's', panel: 'p0', before: 'b' })
+  // A selected clip picks its panel; a mirrored panel's clips live in its source panel.
+  assert.deepEqual(rangeTarget(base, 0, { scene: 's', panel: 'p2', clip: 'd' }), { scene: 's', panel: 'p2', before: 'd' })
+  assert.deepEqual(rangeTarget(base, 9, { scene: 's', panel: 'p2', clip: 'd' }), { scene: 's', panel: 'p2', before: null }, 'a playhead past the scene: the end of the track')
+  assert.deepEqual(rangeTarget(base, 0, { scene: 's', panel: 'p3', clip: 'x' }), { scene: 's', panel: 'p0', before: 'a' })
+  assert.equal(rangeTarget({ ...base, scenes: [] }, 0, null), null)
+
+  const trim = rangeToClipTrim({ start: 2.01, end: 5.02 }, FPS, 60)!
+  assert.ok(Math.abs(trim.in - 2.01) <= 1 / FPS && Math.abs(trim.in + trim.duration - 5.02) <= 1 / FPS)
+  const where = rangeTarget(base, 1, null)!
+  const [next, patches, inverse] = produceWithPatches(base, (d) => {
+    const made = insertClips(d, where.scene, where.panel, where.before, [{ item: item('v', 'video', 60), seconds: trim.duration, trimIn: trim.in }], FPS)
+    assert.equal(made.length, 1)
+    settleEdits(d, FPS)
+  })
+  const p0 = next.scenes[0].panels[0]
+  const sent = p0.clips[1]
+  assert.deepEqual(p0.clips.map((c) => c.id === sent.id || c.sourceId), ['m-a', true, 'm-b'])
+  assert.equal(sent.in, trim.in)
+  assert.equal(sent.duration, trim.duration)
+  assert.equal(sent.start, 2, 'at the playhead slot, after the clip before it')
+  assert.equal(base.scenes[0].panels[0].clips.length, 2, 'the original arrangement is untouched')
+  // One undo step: its inverse restores the arrangement exactly, redo brings it back.
+  const undone = applyPatches(next, inverse)
+  assert.deepEqual(undone, base)
+  assert.deepEqual(applyPatches(undone, patches), next)
+  // Save and reload (a project file is JSON): the clip keeps its trim; an old clip without `in` stays without one.
+  const back = JSON.parse(JSON.stringify(next)) as Arrangement
+  assert.equal(back.scenes[0].panels[0].clips[1].in, trim.in)
+  assert.equal(back.scenes[0].panels[0].clips[0].in, undefined)
+  // Music: a piece of a track is appended as its own clip with in/duration.
+  const music = appendMusicRange([{ id: 'm0', sourceId: 't1', in: 0, duration: 30 }], 't2', 4, 3)
+  assert.deepEqual(music[1], { id: 'm1', sourceId: 't2', in: 4, duration: 3 })
 })

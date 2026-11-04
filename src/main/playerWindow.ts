@@ -131,7 +131,7 @@ onViewsClosed(() => {
 const waiting = new Map<number, (r: PlayerActionResult) => void>()
 let seq = 0
 /** Actions whose result is in the editor window: bring it forward so the user sees it. */
-const SHOWS_IN_EDITOR: ReadonlySet<string> = new Set(['assignToPanel', 'openInSplit', 'showInLibrary', 'showInProjectMedia'])
+const SHOWS_IN_EDITOR: ReadonlySet<string> = new Set(['assignToPanel', 'openInSplit', 'sendRangeToTimeline', 'showInLibrary', 'showInProjectMedia'])
 
 function settleAll(message: string): void {
   for (const done of [...waiting.values()]) done({ ok: false, message })

@@ -101,6 +101,7 @@ The player edits nothing itself. Each action below is a request to the editor wi
 | `player.addToProject` | Library item → `App.addAssets`; other file → the scan/import handler (`importPaths`), "Add files" |
 | `player.assignToPanel` | media-scope chooser (clip / scene / whole panel) → `applyDropScope` on the selected timeline clip's panel |
 | `player.openInSplit` | `openSplitFile` + the marked range as an extract (Split / Trim workspace) |
+| `player.sendRange` | `sendRangeToTimeline` → `addTrimmedClip` (video/pictures; `insertClips` with `in`) or `addMusicRange` (sound): the marked range as one clip, one undo step |
 | `player.captureFrame` | `holdCapture` (the held frame the Library thumbnail dialog offers) |
 | `player.setThumbnail` | `window.api.setThumbnail` for a Library item |
 | `player.addToLibrary` | `window.api.library.import` (linked) |

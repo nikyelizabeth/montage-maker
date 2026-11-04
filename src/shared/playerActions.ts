@@ -9,6 +9,7 @@ export const PLAYER_ACTIONS = [
   'addToProject',
   'assignToPanel',
   'openInSplit',
+  'sendRangeToTimeline',
   'captureFrame',
   'setThumbnail',
   'addToLibrary',
@@ -73,7 +74,22 @@ export function parsePlayerAction(raw: unknown): PlayerActionRequest | null {
   if (typeof r.at === 'number' && Number.isFinite(r.at) && r.at >= 0) out.at = r.at
   if ((r.action === 'captureFrame' || r.action === 'setThumbnail') && !out.png) return null
   if (r.action === 'openInSplit' && kind !== 'video' && kind !== 'audio') return null
+  // A timed item needs its range; a still or GIF may come without one (it then takes the default length).
+  if (r.action === 'sendRangeToTimeline' && (kind === 'video' || kind === 'audio') && !out.range) return null
   return out
+}
+
+/** The clip trim for a marked range: whole frames of the clip's source fps, kept inside the media. null when nothing is left. */
+export function rangeToClipTrim(range: MarkRange, fps: number, duration?: number | null): { in: number; duration: number } | null {
+  if (!Number.isFinite(fps) || fps <= 0 || !Number.isFinite(range.start) || !Number.isFinite(range.end)) return null
+  const max = duration && Number.isFinite(duration) && duration > 0 ? duration : Infinity
+  const from = Math.round(clamp(range.start, 0, max) * fps)
+  const to = Math.round(clamp(range.end, 0, max) * fps)
+  const last = Number.isFinite(max) ? Math.floor(max * fps + 1e-6) : Infinity
+  const a = Math.min(from, last)
+  const b = Math.min(to, last)
+  if (b <= a) return null
+  return { in: a / fps, duration: (b - a) / fps }
 }
 
 /** Marks as the user sets them: In and Out in any order, kept inside the media. null until both are set and apart. */
@@ -96,6 +112,8 @@ export function actionRefusal(action: PlayerActionId, kind: PlayerKind, isProtec
   switch (action) {
     case 'openInSplit':
       return kind === 'video' || kind === 'audio' ? null : 'Split / Trim works on videos and sound files.'
+    case 'sendRangeToTimeline':
+      return null
     case 'setThumbnail':
       return kind === 'audio' ? 'A sound file has no picture to use.' : null
     case 'captureFrame':
