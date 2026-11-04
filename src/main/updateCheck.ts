@@ -13,6 +13,8 @@ import {
   statusFromError,
   statusFromResult,
   updateChannel,
+  whatsNewPlan,
+  type WhatsNew,
   type BuildChannel,
   type AvailableUpdate,
   type CheckResultLike,
@@ -74,6 +76,8 @@ export interface UpdateChecker {
   check(): Promise<UpdatesView>
   /** Changes Preferences → Updates values (unknown or invalid ones are ignored). */
   setSettings(patch: Partial<UpdateSettings>): Promise<UpdatesView>
+  /** The What's New to show for a newly installed version, once (recorded as seen when handed out); null otherwise. */
+  whatsNew(): Promise<WhatsNew | null>
   /** "Remind me later": hides the notice for the offered version for 24 hours. */
   snooze(): Promise<UpdatesView>
   /** Runs an automatic check when the preference is on and one is due; never throws. */
@@ -211,6 +215,8 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       await u.downloadUpdate(job.token)
       status = { state: 'downloaded', version: target.version }
       u.autoInstallOnAppQuit = wantsCloseInstall() && !othersLive
+      // Kept so the first start of the new version can show its notes without a network request.
+      await persist({ pendingNotes: { version: target.version, notes: target.notes.slice(0, 20_000) } })
     } catch (err) {
       if (job.cancelled) {
         status = { state: 'available', ...target }
@@ -282,11 +288,20 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     async setSettings(patch) {
       const clean = cleanPrefs(patch)
       // Only the Preferences → Updates values can be changed this way, not the check bookkeeping.
-      const { lastCheck: _l, nextCheckAt: _n, snoozeUntil: _s, snoozeVersion: _v, ...values } = clean
+      const { lastCheck: _l, nextCheckAt: _n, snoozeUntil: _s, snoozeVersion: _v, seenVersion: _sv, pendingNotes: _pn, ...values } = clean
       await persist(values)
       // A shorter or longer interval applies from the last check, not from the next restart.
       if (values.intervalMin !== undefined && prefs.lastCheck) await persist({ nextCheckAt: prefs.lastCheck + values.intervalMin * 60_000 })
       return changed()
+    },
+    async whatsNew() {
+      // Locked data: nothing is read or recorded (it appears after unlocking; protected content is never unlocked for this).
+      const saved = await d.loadPrefs().catch(() => null)
+      if (!saved) return null
+      prefs = saved
+      const plan = whatsNewPlan(prefs, d.version, settings().whatsNew)
+      if (plan.record) await persist({ seenVersion: plan.record })
+      return plan.show
     },
     async snooze() {
       if (status.state !== 'available') return view()

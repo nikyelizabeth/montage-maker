@@ -6,7 +6,7 @@ import { CHANNEL } from './channel'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { createUpdateChecker, type UpdateChecker, type UpdaterLike } from './updateCheck'
-import { cleanPrefs, RELEASE_SOURCE, updateChannel, type UpdatesView } from '../shared/updates'
+import { cleanPrefs, isLocalTestFeed, RELEASE_SOURCE, updateChannel, type UpdatesView } from '../shared/updates'
 
 /**
  * electron-updater set up so nothing downloads or installs by itself: the user chooses Download, then Restart to install.
@@ -30,7 +30,7 @@ function makeUpdater(): UpdaterLike {
     u.forceDevUpdateConfig = true
     // Test runs only: a local feed on this machine instead of the release repository (never used by an installed build).
     const local = process.env['MM_UPDATE_FEED_URL']
-    if (local && /^http:\/\/127\.0\.0\.1:\d+\//.test(local)) {
+    if (isLocalTestFeed(local, app.isPackaged)) {
       u.setFeedURL({ provider: 'generic', url: local, channel })
       u.channel = channel
       // An unpackaged app has no app-update.yml; the downloader needs one for its cache folder name (inside the test data folder).

@@ -1,24 +1,51 @@
 import { useEffect, useState } from 'react'
-import { notesSummary, type UpdatesView } from '../../../shared/updates'
+import { notesSummary, type UpdatesView, type WhatsNew } from '../../../shared/updates'
 
 interface Props {
   /** Starts the save-then-install flow (Restart & Install Now). */
   onInstall: () => void
+  /** The app's data is unlocked (What's New is only fetched then; it never unlocks anything). */
+  unlocked?: boolean
 }
 
 /**
  * The discreet in-app update notice (requirements §3): version, date, summary of changes, and View What's New /
  * Download Update / Remind Me Later. It also shows download progress with Cancel. Text only; notes are plain text.
  */
-export function UpdateNotice({ onInstall }: Props): React.JSX.Element | null {
+export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.Element | null {
   const [v, setV] = useState<UpdatesView | null>(null)
   const [later, setLater] = useState<string | null>(null)
   const [notes, setNotes] = useState(false)
+  const [fresh, setFresh] = useState<WhatsNew | null>(null)
 
   useEffect(() => {
     void window.api.updates.get().then(setV)
     return window.api.updates.onChanged(setV)
   }, [])
+
+  // First start of a newly installed version (requirements 2026-11-03 §10): once per version, only while unlocked.
+  useEffect(() => {
+    if (unlocked) void window.api.updates.whatsNew().then((w) => w && setFresh(w))
+  }, [unlocked])
+
+  if (fresh) {
+    return (
+      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setFresh(null)}>
+        <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="installed-title" data-testid="whats-new">
+          <h2 id="installed-title">Montage Maker was updated to {fresh.version}</h2>
+          <p className="muted">Your projects, Library and settings were kept. Protected content stays locked until you unlock it.</p>
+          <div className="updates-notes" aria-label="Release notes" tabIndex={0}>
+            {fresh.notes || 'No release notes were published with this version.'}
+          </div>
+          <div className="modal-actions">
+            <button className="primary" onClick={() => setFresh(null)} autoFocus data-testid="whats-new-close">
+              Continue
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!v || !v.settings.notify) return null
   const s = v.status

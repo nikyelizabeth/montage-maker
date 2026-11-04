@@ -1895,7 +1895,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
-      {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} />}
+      {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} unlocked={unlocked} />}
       {showUpdates && !installing && <UpdatesDialog onClose={() => setShowUpdates(false)} onInstall={() => setInstalling(true)} />}
       {installing && (
         <InstallUpdateFlow

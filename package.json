@@ -8,6 +8,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
+    "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/*.test.ts",
     "dist": "node scripts/dist.mjs dev",
     "dist:stable": "node scripts/dist.mjs stable"

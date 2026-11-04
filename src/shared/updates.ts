@@ -9,7 +9,13 @@
  */
 export const RELEASE_SOURCE = { provider: 'github', owner: 'nikyelizabeth', repo: 'montage-maker-releases' } as const
 
-export const RELEASES_URL = `https://github.com/${RELEASE_SOURCE.owner}/${RELEASE_SOURCE.repo}/releases`
+/**
+ * Update sources are HTTPS only (the GitHub provider above). The one exception is a local test feed on this machine
+ * (http://127.0.0.1), accepted only by a build run from a development folder, never by an installed build.
+ */
+export const isLocalTestFeed = (url: string | undefined, packaged: boolean): url is string => !packaged && !!url && /^http:\/\/127\.0\.0\.1:\d+\//.test(url)
+
+export const RELEASES_URL =`https://github.com/${RELEASE_SOURCE.owner}/${RELEASE_SOURCE.repo}/releases`
 
 export type BuildChannel = 'stable' | 'dev'
 /** Update channel names as electron-updater uses them (`latest.yml`, `preview.yml`). */
@@ -186,6 +192,30 @@ export interface UpdatePrefs extends Partial<UpdateSettings> {
   /** "Remind me later": the notice for `snoozeVersion` stays hidden until this time. */
   snoozeUntil?: number
   snoozeVersion?: string
+  /** The newest installed version whose What's New was already handled (shown, or recorded without showing). */
+  seenVersion?: string
+  /** Release notes of the version last downloaded, kept so they can be shown after it is installed (requirements §10). */
+  pendingNotes?: { version: string; notes: string }
+}
+
+/** What the first start of an installed version does (requirements 2026-11-03 §10). */
+export interface WhatsNew {
+  version: string
+  notes: string
+}
+
+/**
+ * Once per newly installed version: nothing on the very first run of a fresh install (nothing to compare with), nothing
+ * when the version is the one already handled or older, otherwise the screen appears if the setting is on. Either way
+ * the version is recorded, so a version is never announced twice.
+ */
+export function whatsNewPlan(prefs: UpdatePrefs, current: string, show: boolean): { show: WhatsNew | null; record: string | null } {
+  if (prefs.seenVersion === current) return { show: null, record: null }
+  if (!prefs.seenVersion) return { show: null, record: current }
+  if (!(compareVersions(current, prefs.seenVersion) > 0)) return { show: null, record: null }
+  if (!show) return { show: null, record: current }
+  const notes = prefs.pendingNotes && compareVersions(prefs.pendingNotes.version, current) === 0 ? prefs.pendingNotes.notes : ''
+  return { show: { version: current, notes }, record: current }
 }
 
 const BOOLEAN_KEYS = ['auto', 'autoDownload', 'autoSave', 'installOnClose', 'notify', 'whatsNew'] as const
@@ -203,6 +233,9 @@ export function cleanPrefs(raw: unknown): UpdatePrefs {
     out.snoozeUntil = r.snoozeUntil
     out.snoozeVersion = r.snoozeVersion
   }
+  if (typeof r.seenVersion === 'string' && r.seenVersion.length <= 64 && prereleaseTag(r.seenVersion) !== undefined) out.seenVersion = r.seenVersion
+  const pn = r.pendingNotes as { version?: unknown; notes?: unknown } | undefined
+  if (pn && typeof pn.version === 'string' && pn.version.length <= 64 && typeof pn.notes === 'string') out.pendingNotes = { version: pn.version, notes: pn.notes.slice(0, 20_000) }
   return out
 }
 

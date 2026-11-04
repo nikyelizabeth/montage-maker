@@ -99,6 +99,7 @@ import {
 } from './proxies'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
+import { runDataMigrations } from './dataMigration'
 import { guestFolder, spawnGuestWipe, sweepGuests } from './guest'
 import { addAccountMode } from '../shared/accounts'
 import { readAccountSettings } from './accountSettings'
@@ -2146,6 +2147,7 @@ function registerIpc(): void {
   handle('updates:check', () => updates.check())
   handle('updates:setSettings', (_e, patch: unknown) => updates.setSettings((patch && typeof patch === 'object' ? patch : {}) as Record<string, never>))
   handle('updates:snooze', () => updates.snooze())
+  handle('updates:whatsNew', () => (isLocked() ? null : updates.whatsNew()))
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
@@ -2224,6 +2226,14 @@ app.whenReady().then(async () => {
     })
   }
   await runRegistry.join()
+  // Data-format upgrades after an update: backed up first, verified, restored on failure (requirements 2026-11-03 §7).
+  const dataMigration = await runDataMigrations({ dir: app.getPath('userData') })
+  if (dataMigration.status === 'newer') {
+    dialog.showErrorBox('Montage Maker', dataMigration.message)
+    app.exit(0)
+    return
+  }
+  if (dataMigration.status === 'failed') dialog.showErrorBox('Montage Maker could not update its data', dataMigration.message)
   setJobGate(() => acquireHeavyToken(scope))
   setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
