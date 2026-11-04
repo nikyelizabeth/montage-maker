@@ -16,7 +16,8 @@ import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
 import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
-import { setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
+import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
+import type { KbMode } from '../../../shared/montage/kenBurns'
 import { usePreviewState } from '../preview/active'
 
 /** The effect picks a clip scope covers. */
@@ -419,6 +420,63 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         </button>
       </fieldset>
       </InspectorGroup>
+
+      <InspectorGroup title="Pan and zoom" hint="Ken Burns: a slow move across a photo" openFor={NONE_OPEN}>
+        <KenBurnsFields refs={scopeRefs(scope)} />
+      </InspectorGroup>
     </div>
+  )
+}
+
+/** Ken Burns for the clips of the chosen scope: automatic (stable random per clip) or a fixed move; written as crop keyframes. */
+function KenBurnsFields({ refs }: { refs: ClipRef[] }): React.JSX.Element {
+  const [mode, setMode] = useState<KbMode>('auto')
+  const [amount, setAmount] = useState(15)
+  const [seed, setSeed] = useState(1)
+  const [video, setVideo] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const run = (m: KbMode | null, s = seed): void => {
+    const r = kenBurnsRun(refs, m, amount / 100, s, video)
+    setNote(r.error ?? (m === null ? `Removed from ${r.count} clip${r.count === 1 ? '' : 's'}.` : `Pan and zoom on ${r.count} clip${r.count === 1 ? '' : 's'}.`))
+  }
+  return (
+    <fieldset className="inspector-fieldset" aria-label="Pan and zoom">
+      <label>
+        Move{' '}
+        <select value={mode} onChange={(e) => setMode(e.target.value as KbMode)} title="Auto picks zoom in, zoom out or pan for each photo (the same pick every time)">
+          <option value="auto">Auto (random per photo)</option>
+          <option value="in">Zoom in</option>
+          <option value="out">Zoom out</option>
+          <option value="pan">Pan</option>
+        </select>
+      </label>
+      <label>
+        Amount{' '}
+        <input type="range" min={0} max={30} value={amount} onChange={(e) => setAmount(Number(e.target.value))} title="How much of the picture the zoom cuts away (0 to 30 percent)" />
+        <span className="value">{amount}%</span>
+      </label>
+      <label title="Videos and GIFs get the same move">
+        <input type="checkbox" checked={video} onChange={(e) => setVideo(e.target.checked)} /> Videos too
+      </label>
+      <button title="Add the move to the photos of the chosen scope. It plays the same in the Preview and the export; the keyframe lane shows and edits it." onClick={() => run(mode)}>
+        Apply
+      </button>
+      {mode === 'auto' && (
+        <button
+          title="Pick different random moves"
+          onClick={() => {
+            const next = seed + 1
+            setSeed(next)
+            run(mode, next)
+          }}
+        >
+          Randomise again
+        </button>
+      )}
+      <button title="Remove the move from these clips" onClick={() => run(null)}>
+        Remove
+      </button>
+      {note && <p className="hint" role="status">{note}</p>}
+    </fieldset>
   )
 }

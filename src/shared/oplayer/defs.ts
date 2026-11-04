@@ -5,6 +5,7 @@ import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '.
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
 import { cleanEasing, cleanKeys, EASING_KINDS, findKfHolder, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
+import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -669,7 +670,8 @@ const defs: OpDef[] = [
     }
   },
   ...backgroundDefs(),
-  ...keyframeDefs()
+  ...keyframeDefs(),
+  ...kenBurnsDefs()
 ]
 
 /** The stack of background layers of a scope ('project' or a scene id): see `bgLayers.ts`. */
@@ -961,6 +963,109 @@ function keyframeDefs(): OpDef[] {
         if (a.value !== undefined) k.v = a.value as number
         store(d, a, cleanKeys(a.prop as KfProp, keys))
         return fx(0, 0, 1, 'Moves 1 keyframe')
+      }
+    }
+  ]
+}
+
+/**
+ * Ken Burns (K3): pan and zoom as start/end crop keyframes of a clip (`kenBurns.ts`). Scopes like effects: the whole
+ * project, a scene, a panel or one clip. Photos only unless `video` is true.
+ */
+function kenBurnsDefs(): OpDef[] {
+  const SCOPE = { t: 'str', oneOf: ['project', 'scene', 'panel', 'clip'] } as const
+  const WHERE = { scope: SCOPE, scene: { t: 'str', max: 120, optional: true }, panel: { t: 'str', max: 120, optional: true }, id: { t: 'str', max: 120, optional: true } } as const
+  const R = { t: 'num', min: 0, max: 1 } as const
+  type Hit = { scene: string; panel: string; id: string; duration: number; locked: boolean }
+  const hits = (p: Project | Draft<Project>, a: Args): Hit[] | string => {
+    const A = arr(p)
+    const scope = a.scope as string
+    const scenes = scope === 'project' ? A.scenes : A.scenes.filter((s) => s.id === a.scene)
+    if (scope !== 'project' && !scenes.length) return 'That scene is not there.'
+    if (scope === 'panel' && !scenes[0].panels.some((x) => x.id === a.panel)) return 'That panel is not there.'
+    const out: Hit[] = []
+    for (const s of scenes)
+      for (const pa of s.panels) {
+        if ((scope === 'panel' || scope === 'clip') && pa.id !== a.panel) continue
+        for (const c of pa.clips) {
+          if (scope === 'clip' && c.id !== a.id) continue
+          if (!c.sourceId) continue
+          const kind = p.media.find((m) => m.id === c.sourceId)?.kind
+          if (!a.video && kind !== 'image') continue
+          if (a.video && kind !== 'image' && kind !== 'video' && kind !== 'gif') continue
+          out.push({ scene: s.id, panel: pa.id, id: c.id, duration: c.duration, locked: !!s.card?.owner?.lock.includes('edit') })
+        }
+      }
+    if (scope === 'clip' && !out.length) return 'That clip is not there, or it is not a photo (set video to include videos).'
+    return out
+  }
+  const base = (p: Project, a: Args): string | null => {
+    if ((a.scope === 'scene' || a.scope === 'panel' || a.scope === 'clip') && !a.scene) return 'Give the scene.'
+    if ((a.scope === 'panel' || a.scope === 'clip') && !a.panel) return 'Give the panel.'
+    if (a.scope === 'clip' && !a.id) return 'Give the clip id.'
+    const h = hits(p, a)
+    if (typeof h === 'string') return h
+    if (h.some((x) => x.locked)) return 'A scene in that scope is kept fixed by the app.'
+    return null
+  }
+  const put = (d: Draft<Project>, h: Hit, keys: KeyframeMap | null): void => {
+    const holder = findKfHolder(arr(d), { kind: 'clip', scene: h.scene, panel: h.panel, id: h.id })!.holder
+    const map: KeyframeMap = { ...(holder.kf ?? {}) }
+    for (const k of ['cropX', 'cropY', 'cropW', 'cropH'] as const) delete map[k]
+    if (keys) Object.assign(map, keys)
+    if (Object.keys(map).length) holder.kf = map as never
+    else delete holder.kf
+  }
+  return [
+    {
+      name: 'kenburns.apply',
+      destructive: false,
+      description:
+        'Pan and zoom (Ken Burns) on photos: each gets a start and an end framing inside its picture, eased in and out. `scope` is project, scene, panel or clip (give scene / panel / id as the scope needs). `mode` is auto (a stable random pick per clip: zoom in, zoom out or pan), in, out or pan; `amount` 0-0.3 is how much of the picture the zoom cuts away; `seed` changes the random picks; `video` true includes videos and GIFs.',
+      target: 'project',
+      params: { ...WHERE, mode: { t: 'str', oneOf: KB_MODES }, amount: { t: 'num', min: 0, max: KB_MAX_AMOUNT, optional: true }, seed: { t: 'num', min: 0, max: 1_000_000, int: true, optional: true }, video: { t: 'bool', optional: true }, easing: { t: 'str', oneOf: ['linear', 'in', 'out', 'inOut'], optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const bad = base(p, a)
+        if (bad) return bad
+        return (hits(p, a) as Hit[]).length ? null : 'There is no photo in that scope.'
+      },
+      apply: (d, a) => {
+        const list = hits(d, a) as Hit[]
+        for (const h of list) {
+          const { from, to } = kenBurnsRects(a.mode as KbMode, (a.amount as number | undefined) ?? KB_DEFAULT_AMOUNT, (a.seed as number | undefined) ?? 1, h.id)
+          put(d, h, kenBurnsKeys(from, to, h.duration, (a.easing as 'linear' | 'in' | 'out' | 'inOut' | undefined) ?? 'inOut'))
+        }
+        return fx(0, 0, list.length, `Pan and zoom on ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    },
+    {
+      name: 'kenburns.set',
+      destructive: false,
+      description:
+        'Set the start and end framing of one clip by hand: x, y, w, h (0-1 of the picture) for the start (`x0`..`h0`) and the end (`x1`..`h1`). A framing is moved inside the picture if it sticks out.',
+      target: 'project',
+      params: { scene: ID, panel: ID, id: ID, x0: R, y0: R, w0: R, h0: R, x1: R, y1: R, w1: R, h1: R, easing: { t: 'str', oneOf: ['linear', 'in', 'out', 'inOut'], optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => base(p, { ...a, scope: 'clip', video: true }),
+      apply: (d, a) => {
+        const h = (hits(d, { ...a, scope: 'clip', video: true }) as Hit[])[0]
+        put(d, h, kenBurnsKeys({ x: a.x0 as number, y: a.y0 as number, w: a.w0 as number, h: a.h0 as number }, { x: a.x1 as number, y: a.y1 as number, w: a.w1 as number, h: a.h1 as number }, h.duration, (a.easing as 'linear' | 'in' | 'out' | 'inOut' | undefined) ?? 'inOut'))
+        return fx(0, 0, 1, 'Sets the pan and zoom of a clip')
+      }
+    },
+    {
+      name: 'kenburns.clear',
+      destructive: false,
+      description: 'Remove pan and zoom (the crop animation) from the photos of a scope. `video` true includes videos and GIFs.',
+      target: 'project',
+      params: { ...WHERE, video: { t: 'bool', optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => base(p, a),
+      apply: (d, a) => {
+        const list = hits(d, a) as Hit[]
+        for (const h of list) put(d, h, null)
+        return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
       }
     }
   ]

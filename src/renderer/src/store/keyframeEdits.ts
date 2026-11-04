@@ -1,6 +1,7 @@
 import { produce } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { locate, parseRef } from '../../../shared/montage/edit'
+import { locate, parseRef, type ClipRef } from '../../../shared/montage/edit'
+import type { KbMode } from '../../../shared/montage/kenBurns'
 import { cleanEasing, KEY_EPS, keyIndex, sampleKeys, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../../../shared/montage/keyframes'
 import { opByName } from '../../../shared/oplayer/defs'
 import { applyProjectBatch } from '../../../shared/oplayer/plan'
@@ -96,6 +97,39 @@ export function kfRun(label: string, calls: KfCall[], coalesce?: string): string
   const batch: Batch = { v: 1, label, ops: calls.map((c, i) => ({ id: `k${i}`, op: c.op, args: c.args as Batch['ops'][number]['args'] })) }
   store.edit(label, (d) => applyProjectBatch(d, batch, ctx), coalesce ? { coalesce } : {})
   return null
+}
+
+/**
+ * Ken Burns (K3) on the given clips, one undo step: `kenburns.apply` (or `.clear` when `mode` is null) per clip.
+ * Photos only unless `video`. Returns how many clips were changed and an error text, if any.
+ */
+export function kenBurnsRun(refs: ClipRef[], mode: KbMode | null, amount: number, seed: number, video: boolean): { count: number; error: string | null } {
+  const p = store.getState().project
+  const kinds = new Map(p.media.map((m) => [m.id, m.kind]))
+  const calls: { op: string; args: Record<string, unknown> }[] = []
+  for (const r of refs) {
+    const l = locate(p.arrangement, r)
+    const kind = l?.clip.sourceId ? kinds.get(l.clip.sourceId) : undefined
+    if (!l || !(kind === 'image' || (video && (kind === 'video' || kind === 'gif')))) continue
+    if (mode === null && !l.clip.kf) continue
+    const where = { scope: 'clip', scene: r.scene, panel: r.panel, id: r.clip, video }
+    calls.push(mode === null ? { op: 'kenburns.clear', args: where } : { op: 'kenburns.apply', args: { ...where, mode, amount, seed } })
+  }
+  if (!calls.length) return { count: 0, error: mode === null ? 'There is no pan and zoom to remove here.' : 'There is no photo here. Tick "videos too" to include videos.' }
+  const ctx = opsContext('user')
+  let q = p
+  for (const c of calls) {
+    const def = opByName(c.op)!
+    const bad = def.check?.(q, c.args as never, ctx) ?? null
+    if (bad) return { count: 0, error: bad }
+    q = produce(q, (d) => {
+      def.apply!(d, c.args as never, ctx)
+    })
+  }
+  const label = mode === null ? 'Remove pan and zoom' : 'Pan and zoom'
+  const batch: Batch = { v: 1, label, ops: calls.map((c, i) => ({ id: `kb${i}`, op: c.op, args: c.args as Batch['ops'][number]['args'] })) }
+  store.edit(`${label} (${calls.length} clip${calls.length === 1 ? '' : 's'})`, (d) => applyProjectBatch(d, batch, ctx))
+  return { count: calls.length, error: null }
 }
 
 const at = (s: KfSubject, prop: KfProp, extra: Record<string, unknown>): Record<string, unknown> => ({ ...s.target, prop, ...extra })
