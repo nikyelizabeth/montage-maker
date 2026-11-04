@@ -37,7 +37,7 @@ import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
-import { detachedPanels, dock, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
+import { detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout } from './workspaceWindows'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync } from 'node:fs'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -894,6 +894,7 @@ function registerIpc(): void {
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
   handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  handle('workspace:focus', (_e, panel: unknown) => focusWindow(panel))
   handle('workspace:dockAll', () => {
     closeMonitors()
     dockAll()

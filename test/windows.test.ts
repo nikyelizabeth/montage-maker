@@ -148,7 +148,7 @@ test('replication: views get the editor’s messages, and may only ask for a sna
 
 test('workspace channels are editor-only (D3.4)', () => {
   const r = setup()
-  for (const ch of ['workspace:popOut', 'workspace:dock', 'workspace:dockAll', 'workspace:reset', 'workspace:state', 'workspace:projectLoaded']) {
+  for (const ch of ['workspace:popOut', 'workspace:dock', 'workspace:focus', 'workspace:dockAll', 'workspace:reset', 'workspace:state', 'workspace:projectLoaded']) {
     assert.equal(r.refusal(from(1), ch, 'invoke'), null, `${ch}: editor`)
     assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: a view may not`)
     assert.ok(r.refusal(from(2), ch, 'invoke'), `${ch}: nor the worker`)

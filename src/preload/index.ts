@@ -512,6 +512,7 @@ const api = {
   workspace: {
     popOut: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:popOut', panel),
     dock: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:dock', panel),
+    focus: (panel: string): Promise<boolean> => ipcRenderer.invoke('workspace:focus', panel),
     dockAll: (): Promise<void> => ipcRenderer.invoke('workspace:dockAll'),
     reset: (): Promise<void> => ipcRenderer.invoke('workspace:reset'),
     state: (): Promise<string[]> => ipcRenderer.invoke('workspace:state'),

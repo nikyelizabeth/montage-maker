@@ -223,6 +223,18 @@ export function dock(key: unknown): boolean {
   return true
 }
 
+/** Brings an open pop-out to the front (the rail's "Focus window"). Same exact-key check as `dock`; false when it is not open. */
+export function focusWindow(key: unknown): boolean {
+  if (!parseKey(key) || typeof key !== 'string') return false
+  if (hooks?.isLocked()) return false
+  const w = wins.get(key)
+  if (!w || w.isDestroyed()) return false
+  if (w.isMinimized()) w.restore()
+  w.show()
+  w.focus()
+  return true
+}
+
 export function dockAll(): void {
   for (const w of [...wins.values()]) if (!w.isDestroyed()) w.destroy()
 }

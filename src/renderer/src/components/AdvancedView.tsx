@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
-import { Detached, PopOutButton } from './PopOut'
+import { createScrollMemory } from '../scrollMemory'
+import { DetachedRail } from './DetachedRail'
+import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
@@ -29,6 +31,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
   useEffect(() => setLive({ left: layout.left, right: layout.right, bottom: layout.bottom }), [layout.left, layout.right, layout.bottom])
   const root = useRef<HTMLDivElement>(null)
+  // Scroll positions of the region bodies, kept while a region is hidden or in a window (req 42).
+  const scroll = useRef(createScrollMemory()).current
   const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
     const el = root.current
@@ -47,6 +51,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
     const panel = (Object.keys(PANEL_SECTIONS) as PanelId[]).find((p) => PANEL_SECTIONS[p].includes(d.id))
     const key = panel ? windowKey(panel, d.id) : null
     const away = key !== null && detached.includes(key)
+    // In a window of its own: a header-only row (title, Focus, Dock), no body.
+    if (away && key) return <DetachedRail key={d.id} id={key} title={typeof d.title === 'string' ? d.title : d.id} direction="horizontal" row />
     return (
       <Section
         key={d.id}
@@ -57,9 +63,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         info={d.info}
         open={isOpen(d)}
         onToggle={(o) => toggle(d.id, o)}
-        actions={key && !away ? <PopOutButton id={key} label={typeof d.title === 'string' ? d.title : d.id} /> : undefined}
+        actions={key ? <PopOutButton id={key} label={typeof d.title === 'string' ? d.title : d.id} /> : undefined}
       >
-        {away && key ? <Detached id={key} what={typeof d.title === 'string' ? d.title : d.id} /> : d.body}
+        {d.body}
       </Section>
     )
   }
@@ -125,11 +131,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         gridTemplateRows: `minmax(0, 1fr) 6px ${live.bottom}px`
       }
   const railed = (r: Region): boolean => hidden[r] || away[r]
-  // Detached: a rail with a way back (the full rail with Focus comes with DetachedRail).
+  // Detached: a 24 px rail (or a strip in a short row) with Focus and Dock.
   const detachedRail = (r: Region): React.JSX.Element => (
-    <button className={`region-folded ${r}`} title={`${TITLES[r]} is in a separate window. Click to dock it back`} aria-label={`Dock ${TITLES[r]} back`} onClick={() => void window.api.workspace.dock(REGION_PANEL[r]!)}>
-      <span>{TITLES[r]} (window)</span>
-    </button>
+    <DetachedRail id={REGION_PANEL[r]!} title={TITLES[r]} direction={r === 'bottom' || tracks.mode[r] === 'strip' ? 'horizontal' : 'vertical'} />
   )
 
   return (
@@ -142,7 +146,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         ) : (
           <>
             {regionHead('left')}
-            <div className="region-body">
+            <div className="region-body" ref={scroll.ref('left')}>
               {section(defs.media)}
               {section(defs.music)}
             </div>
@@ -154,7 +158,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         <header className="region-head">
           <h2>Preview</h2>
         </header>
-        <div className="region-body">{defs.overview.body}</div>
+        <div className="region-body" ref={scroll.ref('center')}>
+          {defs.overview.body}
+        </div>
       </div>
       {railed('right') ? <div /> : splitter('right')}
       <div className="region right">
@@ -165,7 +171,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
         ) : (
           <>
             {regionHead('right')}
-            <div className="region-body">
+            <div className="region-body" ref={scroll.ref('right')}>
               {section(defs.clips)}
               {section(defs.layers)}
               {section(defs.text)}
