@@ -6,6 +6,7 @@ import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, Mo
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
+import type { Appearance } from '../shared/appearance'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
@@ -98,6 +99,12 @@ const api = {
   setZoom: (factor: number): void => {
     webFrame.setZoomFactor(factor)
     void ipcRenderer.invoke('window:zoom', factor).catch(() => {})
+  },
+  /** Theme and accent (UI-1): the editor sends its profile's choice; every window reads and follows it. */
+  appearance: {
+    apply: (a: Appearance): Promise<Appearance> => ipcRenderer.invoke('appearance:apply', a),
+    get: (): Promise<Appearance> => ipcRenderer.invoke('appearance:get'),
+    onChanged: (cb: (a: Appearance) => void): (() => void) => listen('appearance:changed', cb)
   },
   /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {

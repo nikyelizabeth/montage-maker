@@ -23,7 +23,6 @@ import {
   BrowserWindow,
   dialog,
   Menu,
-  nativeTheme,
   powerMonitor,
   protocol,
   safeStorage,
@@ -31,7 +30,8 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
-import { WINDOW_BACKGROUND } from '../shared/theme'
+import { applyAppearance, initAppearance, overlayColors } from './appearance'
+import { getAppearance, windowBackground } from './appearanceState'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
@@ -630,7 +630,7 @@ function createWindow(): void {
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
-    backgroundColor: WINDOW_BACKGROUND,
+    backgroundColor: windowBackground(),
     title: APP_TITLE,
     autoHideMenuBar: true,
     webPreferences: {
@@ -943,11 +943,14 @@ function registerIpc(): void {
       if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof factor !== 'number' || !integratedChrome('editor')) return false
       const c = chromeOptions('editor', process.platform, parseChromeMode(process.env['MM_CHROME']), factor).titleBarOverlay
       if (!c) return false
-      win.setTitleBarOverlay({ height: c.height })
+      win.setTitleBarOverlay({ height: c.height, ...overlayColors() })
       return true
     },
     true
   )
+  // Appearance (UI-1): the editor sends its profile's choice; locked or decoy sessions get the neutral default. Views read it.
+  handle('appearance:apply', (_e, raw: unknown) => applyAppearance(raw, !isLocked() && !inDecoy()), true)
+  handle('appearance:get', () => getAppearance(), true)
   handle('workspace:focus', (_e, panel: unknown) => focusWindow(panel))
   handle('workspace:dockAll', () => {
     closeMonitors()
@@ -2350,6 +2353,7 @@ app.whenReady().then(async () => {
       refreshAppMenu()
       if (state.locked) interruptCountdown()
       if (state.locked || inDecoy()) {
+        applyAppearance(null, false) // a locked profile's look is never shown
         settings = null
         sampling?.abort()
         for (const s of scans.values()) s.abort()
@@ -2516,9 +2520,10 @@ app.whenReady().then(async () => {
     dropWanted(id)
   })
   setDecoyGate(inDecoy)
-  // Dark native parts (dialogs, context menus, scrollbars). No default application menu on Windows/Linux: the in-window menu
+  // Native parts (dialogs, context menus, scrollbars) follow the appearance; before a profile is open that is "Follow system".
+  // No default application menu on Windows/Linux: the in-window menu
   // bar owns Alt/F10, and the default reload/devtools/zoom accelerators must not exist (macOS gets its native menu in H4b).
-  nativeTheme.themeSource = 'dark'
+  initAppearance()
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   else refreshAppMenu()
   registerIpc()

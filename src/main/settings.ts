@@ -15,6 +15,7 @@ import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
 import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
+import { cleanAppearance } from '../shared/appearance'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
@@ -74,6 +75,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.media ? { media: normalizeMediaOrder(saved.media) } : {}),
     ...(typeof saved?.zoom === 'number' && ZOOMS.includes(saved.zoom) ? { zoom: saved.zoom } : {}),
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
+    ...(saved?.appearance && typeof saved.appearance === 'object' ? { appearance: cleanAppearance(saved.appearance) } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),

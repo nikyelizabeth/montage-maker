@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
+import { withAlpha } from '../../../shared/appearance'
 import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
 import { isHidden, opacityOf } from '../../../shared/montage/panelOpacity'
@@ -845,7 +846,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const on = selectedScenes.includes(sp[i].id)
         c.fillStyle = col.panel
         c.fillRect(x0, rowsTop, w, bodyH)
-        c.fillStyle = on ? "rgba(124,92,255,0.30)" : col.panel2
+        c.fillStyle = on ? withAlpha(col.accent, 0.3) : col.panel2
         c.fillRect(x0, rowsTop + 1, w, Math.max(rowH, 18) - 2)
         c.strokeStyle = on ? col.accent : col.border
         c.strokeRect(x0 + 0.5, rowsTop + 1.5, w - 1, Math.max(rowH, 18) - 3)
@@ -873,7 +874,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const pb = posOf.get(d.r1) ?? 0
       const ya = rowsTop + Math.min(pa, pb) * rowH - g.sy
       const yb = rowsTop + (Math.max(pa, pb) + 1) * rowH - g.sy
-      c.fillStyle = 'rgba(124,92,255,0.18)'
+      c.fillStyle = withAlpha(col.accent, 0.18)
       c.strokeStyle = col.accent
       const xa = X(Math.min(d.t0, d.t1))
       const xb = X(Math.max(d.t0, d.t1))
@@ -937,7 +938,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const x = X(s.start)
         const w = Math.max(1, s.duration * pps - 1)
         const on = selectedScenes.includes(s.id)
-        c.fillStyle = on ? 'rgba(124,92,255,0.35)' : col.panel2
+        c.fillStyle = on ? withAlpha(col.accent, 0.35) : col.panel2
         c.fillRect(x, y + 1, w, SCENE_H - 2)
         c.strokeStyle = on ? col.accent : col.border
         c.strokeRect(x + 0.5, y + 1.5, w - 1, SCENE_H - 3)
@@ -981,7 +982,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const rh = bgRowH(k)
         const rule = bgList[k]
         const sel = bgLayerSel === k
-        c.fillStyle = sel ? 'rgba(124,92,255,0.25)' : col.panel
+        c.fillStyle = sel ? withAlpha(col.accent, 0.25) : col.panel
         c.fillRect(0, ry, LABEL_W, rh)
         if (!rule) {
           c.fillStyle = col.muted
@@ -1581,7 +1582,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // Forgotten (lock) or replaced (custom thumbnail) pictures: draw again so the new state shows at once.
   useEffect(() => {
     const offs = [onProtectedThumbsForgotten(requestDraw), onThumbRefreshed(() => requestDraw())]
-    return () => offs.forEach((f) => f())
+    // Theme or accent changed (UI-1): the canvas reads the tokens when it draws.
+    window.addEventListener('mm-appearance', requestDraw)
+    return () => {
+      offs.forEach((f) => f())
+      window.removeEventListener('mm-appearance', requestDraw)
+    }
   }, [])
 
   // While playing, follow the clock every frame (state updates come only ten times a second).

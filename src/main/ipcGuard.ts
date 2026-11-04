@@ -6,6 +6,7 @@
  */
 import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
+import { resolvedNow } from './appearanceState'
 import { decoyAllows } from './decoy'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
 
@@ -43,7 +44,7 @@ export const integratedChrome = (role: WindowRole): boolean => isIntegrated(proc
  * created with the OS frame instead.
  */
 function newWindow(role: WindowRole, options: BrowserWindowConstructorOptions): BrowserWindow {
-  const chrome = chromeOptions(role, process.platform, chromeMode())
+  const chrome = chromeOptions(role, process.platform, chromeMode(), 1, resolvedNow())
   let w: BrowserWindow
   try {
     w = new BrowserWindow({ ...options, ...chrome })

@@ -1,3 +1,4 @@
+import { AppearanceSettings } from './AppearanceSettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
@@ -24,6 +25,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
         <h2 id="prefs-title">Preferences</h2>
+        <AppearanceSettings ui={ui} onChange={onChange} />
         <label className="field">
           <span>Open the Montage workspace in</span>
           <select value={ui.startMode} title="Whether the Montage workspace starts in Quick or Advanced Mode when the app opens. Projects aren’t affected." onChange={(e) => onChange({ ...ui, startMode: e.target.value as UiPrefs['startMode'] })}>

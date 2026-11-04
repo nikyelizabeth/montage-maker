@@ -22,6 +22,8 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'jobs:changed': 'all',
   'perf:changed': 'all',
   'bench:progress': 'all',
+  // Theme and accent (UI-1): every window follows the editor's choice.
+  'appearance:changed': 'all',
   // Model download progress: the Storage dialog lives in the editor.
   'models:progress': 'editor',
   // Automatic sorting (S2): the Library view and its undo bar live in the editor.
@@ -103,7 +105,7 @@ export const VIEW_READ_INVOKE: readonly string[] = [
 ]
 
 // The Browser's pop-out window drives it; browser.ts also checks the sender is the window that hosts it.
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', ...VIEW_READ_INVOKE])
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'appearance:get', ...VIEW_READ_INVOKE])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])

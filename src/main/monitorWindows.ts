@@ -6,7 +6,7 @@
 import { BrowserWindow, screen } from 'electron'
 import path from 'node:path'
 import { clampBounds, DEFAULT_SIZE } from '../shared/workspace'
-import { WINDOW_BACKGROUND } from '../shared/theme'
+import { windowBackground } from './appearanceState'
 import { monitorId, openDecision, parseMonitorId, parseMonitorMessage, parseRef } from '../shared/monitors'
 import { broadcast, createAppWindow, guardedOn, registry } from './ipcGuard'
 
@@ -76,7 +76,7 @@ export function openMonitor(rawRef: unknown, closeId?: unknown): OpenResult {
     ...bounds,
     minWidth: 240,
     minHeight: 160,
-    backgroundColor: WINDOW_BACKGROUND,
+    backgroundColor: windowBackground(),
     title: 'Panel monitor · Montage Maker',
     autoHideMenuBar: true,
     // Independent top-level window, like the pop-outs (HANDOFF D3.4 z-order prototype).

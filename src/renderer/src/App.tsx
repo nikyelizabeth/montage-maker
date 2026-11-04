@@ -80,6 +80,7 @@ import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
+import { useAppearance } from './appearance'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
@@ -619,6 +620,8 @@ export default function App(): React.JSX.Element {
 
   const zoom = settings?.ui.zoom ?? 1
   useEffect(() => window.api.setZoom(zoom), [zoom])
+  // Theme and accent: the open profile's choice; before unlock (or with no settings) the neutral default, never the profile's own.
+  useAppearance(settings?.ui.appearance, unlocked && !!settings)
   const motion = settings?.ui.motion
   useEffect(() => {
     if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion

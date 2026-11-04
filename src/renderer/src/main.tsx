@@ -1,9 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { followAppearance, startAppearance } from './appearance'
 import './styles.css'
 
 const view = new URLSearchParams(location.search).get('view')
+
+// Theme first, before anything paints: Follow system until the editor says otherwise. Pop-outs and monitors follow the editor.
+startAppearance()
+if (view && location.hash !== '#text-worker') followAppearance()
 
 if (location.hash === '#text-worker') void import('./text/worker').then((m) => m.startTextWorker())
 // Which panel a view shows; its rights come from the main process's window registry, never from this.
