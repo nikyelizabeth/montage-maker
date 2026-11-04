@@ -1,0 +1,116 @@
+/**
+ * Menu model (H2a): the top-level menus as data. Every `command` must be an id in `COMMANDS` (a test fails otherwise); items
+ * for features that are not built, or whose handler is still inside a component, are not listed here (not greyed): they are in
+ * docs/spec/2026-11-03-ui-command-map.md as "omitted: reason" and arrive with H6/H7.
+ * Dynamic lists are resolved in the renderer from profile-owned state and are never searchable.
+ */
+export type MenuNode =
+  | { command: string }
+  | { separator: true }
+  | { submenu: string; items: MenuNode[] }
+  | { dynamic: 'recent' | 'presets' | 'windows' }
+
+export interface TopMenu {
+  id: string
+  label: string
+  items: MenuNode[]
+}
+
+const c = (command: string): MenuNode => ({ command })
+const SEP: MenuNode = { separator: true }
+
+export const MENU_MODEL: readonly TopMenu[] = [
+  {
+    id: 'file',
+    label: 'File',
+    items: [
+      c('file.new'),
+      c('file.open'),
+      { dynamic: 'recent' },
+      c('file.newBrowserWindow'),
+      SEP,
+      c('file.save'),
+      c('file.saveAs'),
+      c('file.rename'),
+      c('file.cover'),
+      c('file.saveUnencrypted'),
+      SEP,
+      c('file.export')
+    ]
+  },
+  { id: 'edit', label: 'Edit', items: [c('edit.undo'), c('edit.redo'), SEP, c('prefs.open')] },
+  {
+    id: 'view',
+    label: 'View',
+    items: [
+      c('workspace.montage'),
+      c('workspace.library'),
+      SEP,
+      c('view.focusPreview'),
+      c('view.mixer'),
+      SEP,
+      c('view.expandSections'),
+      c('view.collapseSections'),
+      c('view.restoreWorkspace')
+    ]
+  },
+  { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
+  {
+    id: 'tools',
+    label: 'Tools',
+    items: [
+      c('workspace.convert'),
+      c('workspace.split'),
+      c('workspace.browser'),
+      SEP,
+      c('perf.open'),
+      c('storage.open'),
+      c('workspace.jobs')
+    ]
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    items: [
+      c('security.lockNow'),
+      c('security.open'),
+      c('profile.open'),
+      SEP,
+      c('project.unlock'),
+      c('project.lock'),
+      c('project.protect'),
+      c('project.changePassword'),
+      c('project.recovery'),
+      c('project.removePassword'),
+      c('project.collect')
+    ]
+  },
+  {
+    id: 'window',
+    label: 'Window',
+    items: [c('window.dockAll'), c('window.monitorsAtOnce'), c('window.rememberPopouts'), SEP, c('window.reset')]
+  },
+  {
+    id: 'help',
+    label: 'Help',
+    items: [c('help.tutorial'), c('help.setup'), SEP, c('help.checkUpdates'), c('help.about')]
+  }
+]
+
+/** Every command id the model references, in order (duplicates kept so a test can see them). */
+export function menuCommandIds(menus: readonly TopMenu[] = MENU_MODEL): string[] {
+  const out: string[] = []
+  const walk = (nodes: MenuNode[]): void => {
+    for (const n of nodes) {
+      if ('command' in n) out.push(n.command)
+      else if ('items' in n) walk(n.items)
+    }
+  }
+  for (const m of menus) walk(m.items)
+  return out
+}
+
+/** Model entries that do not resolve against the given ids (empty when sound). */
+export function unresolvedMenuIds(known: ReadonlySet<string>, menus: readonly TopMenu[] = MENU_MODEL): string[] {
+  return menuCommandIds(menus).filter((id) => !known.has(id))
+}

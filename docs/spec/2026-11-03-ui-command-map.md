@@ -1,0 +1,59 @@
+# UI command map (H2a)
+
+Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produced by H2a from `App.tsx` (`projectItems`, `settingsItems`, `viewItems`, TopBar props) and the shortcut inventory in `2026-11-03-ui-plan-build-notes.md`. `test/commands.test.ts` checks that every id in `COMMANDS` appears in the tables below (as `` `id` ``) and that every menu entry resolves. Handlers are not bound yet: H2b moves the closures into `registerCommands` calls.
+
+## Registered ids (menu or local key)
+
+| Menu | Item | Id | Existing handler |
+|---|---|---|---|
+| File | New project | `file.new` | `App.newProject` (Ctrl+N) |
+| File | Open… | `file.open` | `App.openProject` (Ctrl+O) |
+| File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
+| File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
+| File | Rename… | `file.rename` | `setRenameAsk` (F2) |
+| File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
+| File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
+| File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
+| Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
+| Edit | Preferences… | `prefs.open` | `setShowPrefs` |
+| View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
+| View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
+| View | Mixer | `view.mixer` | TopBar `onMixer`: `setMixerOpen` or `workspace.popOut('mixer')` |
+| View | Expand / Collapse all sections | `view.expandSections`, `view.collapseSections` | `setAllSections` |
+| View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |
+| AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |
+| Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs` | `setView` |
+| Tools | Performance…, Storage and cache… | `perf.open`, `storage.open` | `setShowPerf`, `setShowStorage` |
+| Security | Lock now | `security.lockNow` | `lockNow` (Ctrl+L) |
+| Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
+| Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |
+| Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
+| Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |
+| Window | Reset workspace | `window.reset` | `workspace.reset` |
+| Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
+| Help | Setup… | `help.setup` | `setShowSetup` |
+| Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |
+
+Local keys (registered for help and search only; the component keeps the binding, `local: true`): `preview.playPause`, `preview.stepBack`, `preview.stepForward` (PreviewPlayer), `timeline.split`, `timeline.delete`, `timeline.duplicate`, `timeline.selectAll` (TimelineView, focused and editable only).
+
+## Omitted for now (no menu entry, no dead row)
+
+| Plan item (section 4) | Reason | Arrives |
+|---|---|---|
+| Trim menu (split, trim to playhead, In/Out, ripple) | Handlers live inside `TimelineView` / `PreviewPlayer` / the Split page; only the keys are listed as local ids | H6 |
+| Timeline menu (add scene, add panel, zoom, snapping, rows, expand groups, navigation, dock timeline) | Op-backed (`panel.add`...) or component-local; not lifted yet | H6 |
+| Clip menu | Same; enabled only with a clip selection | H6 |
+| Playback menu (play, pause, stop, reverse, frame step, speed, loop) | Transport goes through `PreviewState`; binding is H2b/H6 | H6 |
+| Media menu (import, search, sort, group, duplicates, relink, collections, info, analysis) | Handlers inside `MediaLibrary` / `RelinkDialog` | H7 |
+| AI menu: New chat, Chats, Smart Search, Model Manager, Local AI, Online assistant, privacy, AI jobs | Opened from inside `AssistantPanel`; no App-level handler yet | H7 |
+| Edit: Duplicate, Delete, Select all, Select matching | Component-local (`TimelineView`); listed as local ids | H6 |
+| Edit: Cut / Copy / Paste | No clip clipboard exists (confirmed in the inventory) | not planned |
+| File: Import files / folder, Project properties, Close project | Import lives in `MediaLibrary`; no "no project" state in `doc` | H7 / omitted |
+| File: Exit | Windows/Linux: window close; macOS app menu (H4b) | H4b |
+| View: Quick/Advanced, Show/Hide regions, Fullscreen, Storyboard, Workspace presets, Toolbar… | Mode switch is a TopBar-local handler; regions, fullscreen and presets do not exist yet | H5 / H4 / W3 / H8 |
+| Window: Arrange, Reset positions, presets, Startup/Detached preferences, Bring to front, Close pop-outs | Placement and presets are stage W | W2 / W3 |
+| Security: Switch user / Sign out, Manage profiles, Authentication, Recovery, Privacy, Activity log, Advanced | Sign-out and profile management open from `ProfileDialog` / `SecurityDialog`; no App-level handler per item | H7 |
+| Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | H7 |
+| Help: Getting started, Keyboard shortcuts, Feature guide, Documentation, Troubleshooting, Report a problem | No page or destination exists; the shortcuts list is generated from the registry in H7 | H7 |
+| AI Enhance, AI Upscaling, Cloud providers | Not built | not planned |
