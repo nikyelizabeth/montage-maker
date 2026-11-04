@@ -835,6 +835,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range'))
       if (typing) return
+      // A dialog or chooser outside the player owns its own keys (Escape, Space on its buttons).
+      if (t?.closest?.('[role=dialog],[aria-modal=true]') && !t.closest('.player')) return
       // The wipe divider owns Left/Right while it has the focus (they nudge it instead of seeking).
       if (t?.dataset?.wipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
       const hit = KEYS.find((k) => matchesEvent(k.acc, e, 'win32'))

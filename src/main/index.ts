@@ -1000,7 +1000,7 @@ function registerIpc(): void {
   handle('player:enqueue', (_e, items: unknown, where: unknown) => enqueueInPlayerWindow(items, where))
   handle('player:sync', (_e, q: unknown) => syncPlayerQueue(q))
   // Editing actions (MP-2): the detached player asks, the editor window runs them and answers.
-  handle('player:act', (_e, req: unknown) => requestPlayerAction(req))
+  handle('player:act', (e, req: unknown) => requestPlayerAction(req, e.sender.id))
   handle('player:actDone', (_e, id: unknown, result: unknown) => playerActionDone(id, result))
   handle('setup:checkFolder', (_e, dir: string) => checkFolder(str(dir)))
   handle('demo:prepare', () => prepareDemo())

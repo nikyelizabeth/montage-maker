@@ -106,7 +106,8 @@ function trackBounds(w: BrowserWindow): void {
 /** "Reset player window": forgets the saved bounds and puts an open window back to the default place and size. */
 export function resetPlayerWindow(): boolean {
   if (!hooks || hooks.isLocked()) return false
-  boundsWrites = boundsWrites.then(() => rm(boundsFile(), { force: true })).catch(() => {})
+  // A guest or decoy session shares the folder with the real profile: it never deletes the saved bounds.
+  if (hooks.persist()) boundsWrites = boundsWrites.then(() => rm(boundsFile(), { force: true })).catch(() => {})
   const w = win
   if (w && !w.isDestroyed()) {
     if (w.isFullScreen()) w.setFullScreen(false)
@@ -215,10 +216,12 @@ function settleAll(message: string): void {
   for (const done of [...waiting.values()]) done({ ok: false, message })
 }
 
-export function requestPlayerAction(raw: unknown): Promise<PlayerActionResult> {
+export function requestPlayerAction(raw: unknown, senderId?: number): Promise<PlayerActionResult> {
   const req = parsePlayerAction(raw)
   const ed = registry.editorId()
   if (!req) return Promise.resolve({ ok: false, message: 'That request was not understood.' })
+  // The detached player may only act on files of its own queue (the editor itself is trusted).
+  if (senderId !== undefined && senderId !== ed && !isQueuedPlayerPath(req.path)) return Promise.resolve({ ok: false, message: 'That file is not in the player queue.' })
   if (!hooks || hooks.isLocked() || ed === null) return Promise.resolve({ ok: false, message: 'Montage Maker is locked.' })
   return new Promise((resolve) => {
     const id = ++seq
