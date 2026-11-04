@@ -1,0 +1,336 @@
+/**
+ * Supervisor for the native audio service (ADR docs/spec/2026-11-04-daw-engine-adr.md §4). Electron-free so tests can drive it.
+ * - Starts lazily (`ensureStarted`), never at video-only startup; a missing or failing service never affects video features.
+ * - Transport: a named pipe (Windows) / unix socket with a random per-launch name; the service connects to it.
+ * - Handshake with a protocol version check, request/response with ids and timeouts, coalesced event push,
+ *   health ping, restart with backoff (max N in M ms, then "unavailable"), clean shutdown (no orphan process).
+ * - The service gets an explicit environment allow-list and constant arguments: no keys, tokens or secrets.
+ * The renderer never sees any of this; `index.ts` relays only validated, guarded requests (status field only for now).
+ */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  FRAME_JSON,
+  FrameReader,
+  PROTOCOL_VERSION,
+  encodeJson,
+  parseJsonPayload,
+  validateIncoming,
+  type AudioEvent,
+  type AudioReply,
+  type AudioRequest
+} from '../shared/audioProtocol'
+
+export type EngineStatus = 'idle' | 'starting' | 'ready' | 'restarting' | 'unavailable' | 'stopped'
+
+export interface AudioServiceOptions {
+  /** Executable of the service. Comes from the app resources or a test fixture, never from user input. */
+  command: string
+  /** Constant arguments placed before `--pipe <name>`. */
+  args?: string[]
+  /** Environment variable names copied from the parent (explicit allow-list). */
+  envAllow?: string[]
+  /** Extra constant variables (tests only). */
+  envExtra?: Record<string, string>
+  startTimeoutMs?: number
+  requestTimeoutMs?: number
+  pingIntervalMs?: number
+  pingTimeoutMs?: number
+  backoffBaseMs?: number
+  maxRestarts?: number
+  restartWindowMs?: number
+  eventCoalesceMs?: number
+  onStatus?: (status: EngineStatus, info: { restarted: boolean }) => void
+  onEvent?: (e: AudioEvent) => void
+}
+
+const DEFAULT_ENV_ALLOW = ['SystemRoot', 'PATH', 'TEMP', 'TMP']
+
+type Pending = { resolve: (r: AudioReply) => void; timer: NodeJS.Timeout }
+
+export class AudioService {
+  private o: Required<Omit<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra'>> & Pick<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra'>
+  private state: EngineStatus = 'idle'
+  private child: ChildProcess | null = null
+  private server: net.Server | null = null
+  private sock: net.Socket | null = null
+  private nextId = 1
+  private pending = new Map<number, Pending>()
+  private restarts: number[] = []
+  private restartedOnce = false
+  private pingTimer: NodeJS.Timeout | null = null
+  private restartTimer: NodeJS.Timeout | null = null
+  private startWaiters: ((ok: boolean) => void)[] = []
+  private coalesced = new Map<string, AudioEvent>()
+  private coalesceTimer: NodeJS.Timeout | null = null
+  /** Generation counter: callbacks from an earlier launch are ignored. */
+  private gen = 0
+
+  constructor(options: AudioServiceOptions) {
+    this.o = {
+      args: [],
+      envAllow: DEFAULT_ENV_ALLOW,
+      startTimeoutMs: 5000,
+      requestTimeoutMs: 3000,
+      pingIntervalMs: 2000,
+      pingTimeoutMs: 1500,
+      backoffBaseMs: 200,
+      maxRestarts: 3,
+      restartWindowMs: 30000,
+      eventCoalesceMs: 33,
+      ...options
+    }
+  }
+
+  get status(): EngineStatus {
+    return this.state
+  }
+
+  /** Process id of the running service (for tests and diagnostics). */
+  get pid(): number | undefined {
+    return this.child?.pid
+  }
+
+  /** Starts the service if it is not running. Resolves true when it is ready, false when unavailable or stopped. */
+  ensureStarted(): Promise<boolean> {
+    if (this.state === 'ready') return Promise.resolve(true)
+    if (this.state === 'unavailable' || this.state === 'stopped') return Promise.resolve(false)
+    const p = new Promise<boolean>((res) => this.startWaiters.push(res))
+    if (this.state === 'idle') this.launch()
+    return p
+  }
+
+  /** Sends a request; resolves with the reply, or an error reply on timeout/disconnect. Never rejects. */
+  request(req: DistributiveOmit<AudioRequest, 'id'>): Promise<AudioReply> {
+    const sock = this.sock
+    if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
+    return this.send(sock, req)
+  }
+
+  /** Clean shutdown: asks the service to exit, then kills it if it does not. Safe at any state, including while starting. */
+  async stop(): Promise<void> {
+    if (this.state === 'stopped') return
+    const child = this.child
+    const wasReady = this.state === 'ready' && this.sock
+    if (wasReady) await this.send(this.sock!, { type: 'shutdown' }, 800)
+    this.setState('stopped')
+    this.teardown(true)
+    if (child) await this.waitExit(child, 1000)
+    this.settleWaiters(false)
+  }
+
+  // ---- internals ----
+
+  private pipeName(): string {
+    const id = randomBytes(12).toString('hex')
+    return process.platform === 'win32' ? `\\\\.\\pipe\\mm-audio-${id}` : path.join(os.tmpdir(), `mm-audio-${id}.sock`)
+  }
+
+  private env(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {}
+    for (const k of this.o.envAllow) if (process.env[k] !== undefined) env[k] = process.env[k]
+    return { ...env, ...this.o.envExtra }
+  }
+
+  private setState(s: EngineStatus, restarted = false): void {
+    if (this.state === s) return
+    this.state = s
+    this.o.onStatus?.(s, { restarted })
+  }
+
+  private launch(): void {
+    const gen = ++this.gen
+    this.setState(this.restartedOnce ? 'restarting' : 'starting')
+    const name = this.pipeName()
+    const server = net.createServer({ allowHalfOpen: false })
+    this.server = server
+    let connected = false
+    const startTimer = setTimeout(() => {
+      if (gen === this.gen && !connected) this.fail(gen)
+    }, this.o.startTimeoutMs)
+    server.on('error', () => {
+      if (gen === this.gen) this.fail(gen)
+    })
+    server.on('connection', (sock) => {
+      if (gen !== this.gen || connected) return sock.destroy()
+      connected = true
+      server.close()
+      this.sock = sock
+      this.attach(gen, sock, startTimer)
+    })
+    server.listen(name, () => {
+      if (gen !== this.gen) return
+      let child: ChildProcess
+      try {
+        child = spawn(this.o.command, [...this.o.args, '--pipe', name], { env: this.env(), stdio: 'ignore', windowsHide: true, shell: false })
+      } catch {
+        return this.fail(gen)
+      }
+      this.child = child
+      child.on('error', () => {
+        if (gen === this.gen) this.fail(gen)
+      })
+      child.on('exit', () => {
+        if (gen === this.gen) this.fail(gen)
+      })
+    })
+  }
+
+  private attach(gen: number, sock: net.Socket, startTimer: NodeJS.Timeout): void {
+    const reader = new FrameReader()
+    sock.on('data', (chunk: Buffer) => {
+      if (gen !== this.gen) return
+      for (const f of reader.push(chunk)) if (f.type === FRAME_JSON) this.onJson(f.payload)
+      if (reader.error) this.fail(gen)
+    })
+    sock.on('close', () => {
+      if (gen === this.gen) this.fail(gen)
+    })
+    sock.on('error', () => {})
+    void this.send(sock, { type: 'hello', version: PROTOCOL_VERSION }, this.o.startTimeoutMs).then((r) => {
+      clearTimeout(startTimer)
+      if (gen !== this.gen) return
+      if (!r.ok) return this.fail(gen)
+      if (r.result['version'] !== PROTOCOL_VERSION) return this.fail(gen, true) // wrong build: retrying cannot help
+      this.setState('ready', this.restartedOnce)
+      this.settleWaiters(true)
+      this.schedulePing(gen)
+    })
+  }
+
+  private onJson(payload: Uint8Array): void {
+    const parsed = parseJsonPayload(payload)
+    if (!parsed.ok) return
+    const m = validateIncoming(parsed.value)
+    if (!m.ok) return
+    if (m.value.type === 'reply') {
+      const p = this.pending.get(m.value.id)
+      if (!p) return
+      clearTimeout(p.timer)
+      this.pending.delete(m.value.id)
+      p.resolve(m.value)
+    } else {
+      // Latest value per event name wins; flushed at a fixed cadence.
+      this.coalesced.set(m.value.name, m.value)
+      this.coalesceTimer ??= setTimeout(() => {
+        this.coalesceTimer = null
+        const events = [...this.coalesced.values()]
+        this.coalesced.clear()
+        for (const e of events) this.o.onEvent?.(e)
+      }, this.o.eventCoalesceMs)
+    }
+  }
+
+  private send(sock: net.Socket, req: DistributiveOmit<AudioRequest, 'id'>, timeoutMs = this.o.requestTimeoutMs): Promise<AudioReply> {
+    const id = this.nextId++
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        resolve({ type: 'reply', id, ok: false, error: 'timeout' })
+      }, timeoutMs)
+      this.pending.set(id, { resolve, timer })
+      try {
+        sock.write(encodeJson({ ...req, id } as AudioRequest))
+      } catch {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        resolve({ type: 'reply', id, ok: false, error: 'write failed' })
+      }
+    })
+  }
+
+  private schedulePing(gen: number): void {
+    this.pingTimer = setTimeout(async () => {
+      const sock = this.sock
+      if (gen !== this.gen || !sock) return
+      const r = await this.send(sock, { type: 'ping' }, this.o.pingTimeoutMs)
+      if (gen !== this.gen) return
+      if (!r.ok) return this.fail(gen)
+      this.schedulePing(gen)
+    }, this.o.pingIntervalMs)
+  }
+
+  /** The service died, hung, spoke badly or never connected: kill it and restart with backoff, or give up. */
+  private fail(gen: number, noRetry = false): void {
+    if (gen !== this.gen || this.state === 'stopped') return
+    this.teardown(true)
+    const now = Date.now()
+    this.restarts = this.restarts.filter((t) => now - t < this.o.restartWindowMs)
+    if (noRetry || this.restarts.length >= this.o.maxRestarts) {
+      this.setState('unavailable')
+      this.settleWaiters(false)
+      return
+    }
+    const delay = this.o.backoffBaseMs * 2 ** this.restarts.length
+    this.restarts.push(now)
+    this.restartedOnce = true
+    this.setState('restarting')
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null
+      if (this.state === 'restarting') this.launch()
+    }, delay)
+  }
+
+  private teardown(kill: boolean): void {
+    this.gen++
+    for (const t of [this.pingTimer, this.restartTimer, this.coalesceTimer]) if (t) clearTimeout(t)
+    this.pingTimer = this.restartTimer = this.coalesceTimer = null
+    this.coalesced.clear()
+    for (const [, p] of this.pending) {
+      clearTimeout(p.timer)
+      p.resolve({ type: 'reply', id: 0, ok: false, error: 'engine stopped' })
+    }
+    this.pending.clear()
+    this.sock?.destroy()
+    this.sock = null
+    this.server?.close()
+    this.server = null
+    if (kill && this.child) this.child.kill()
+    if (!kill) return
+    this.child = null
+  }
+
+  private waitExit(child: ChildProcess, ms: number): Promise<void> {
+    return new Promise((res) => {
+      if (child.exitCode !== null || child.signalCode !== null) return res()
+      const t = setTimeout(() => {
+        child.kill('SIGKILL')
+        res()
+      }, ms)
+      child.once('exit', () => {
+        clearTimeout(t)
+        res()
+      })
+    })
+  }
+
+  private settleWaiters(ok: boolean): void {
+    const w = this.startWaiters
+    this.startWaiters = []
+    for (const fn of w) fn(ok)
+  }
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+let shared: AudioService | null = null
+/** The app's one service, created on first use (a music workspace, behind the `musicStudio` flag). Never called at video-only startup. */
+export function getAudioService(make: () => AudioServiceOptions): AudioService {
+  return (shared ??= new AudioService(make()))
+}
+/** Status for later UI tasks; 'idle' when the service was never started. */
+export const audioServiceStatus = (): EngineStatus => shared?.status ?? 'idle'
+/** Quit, lock and logout: stops the service if one exists (no-op otherwise) and forgets it so the next unlock starts fresh. */
+export async function stopAudioService(): Promise<void> {
+  const s = shared
+  shared = null
+  await s?.stop().catch(() => {})
+}
+
+/** Path of the service binary inside the packaged app (electron-builder `extraResources`, see docs/DAW-AUDIO-SERVICE.md). */
+export function serviceBinaryPath(resourcesPath: string): string {
+  return path.join(resourcesPath, 'audio-service', process.platform === 'win32' ? 'mm-audio-service.exe' : 'mm-audio-service')
+}

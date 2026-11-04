@@ -129,7 +129,8 @@ import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
-import { closeTextWorker, FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
+import { stopAudioService } from './audioService'
+import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -2511,6 +2512,7 @@ app.whenReady().then(async () => {
       stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
+      void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
     },
     pauseJobs: pauseJobsReading,
     waitingJobs: lockPausedCount
@@ -2618,6 +2620,7 @@ function shutDown(): Promise<void> {
     stopAiForLock() // downloads, online request, conversation and chats too (Z1)
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
+    await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()
