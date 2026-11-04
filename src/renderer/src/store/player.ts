@@ -46,7 +46,11 @@ export function playOutputs(outputs: readonly string[], clicked?: string): boole
 export async function enqueuePlayer(all: { path?: string | null; title?: string }[], where: 'end' | 'next'): Promise<string> {
   const items = playableItems(all)
   if (!items.length) return 'Nothing playable to add.'
-  if (!state && (await window.api.player.enqueue(items, where).catch(() => false))) return where === 'next' ? 'Will play next in the player window.' : 'Added to the queue in the player window.'
+  if (!state) {
+    const sent = await window.api.player.enqueue(items, where).catch(() => false)
+    if (sent === 0) return 'The queue in the player window is full (500 items).'
+    if (sent) return where === 'next' ? 'Will play next in the player window.' : 'Added to the queue in the player window.'
+  }
   const r = enqueueItems(state, items, where)
   if (!r.added) return 'The queue is full (500 items).'
   const fresh = !state

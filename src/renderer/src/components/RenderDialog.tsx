@@ -60,6 +60,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const { project, jobs, outputDir, selectedScenes, presets, onRender, onPresets, onChooseOutputDir, onRelink, onClose } = props
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
   const [skipped, setSkipped] = useState<string[]>([])
+  const [playNote, setPlayNote] = useState<string | null>(null)
   const started = useRef(false)
   const request = useRef<ExportRequest | null>(null)
   const lib = useLibrary()
@@ -344,7 +345,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
                         <>
                           <span title={o}>{o}</span>
                           <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
-                          <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => playOutputs(job.outputs, o)}>Play in player</button>
+                          <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => setPlayNote(playOutputs(job.outputs, o) ? null : 'Nothing in this export can be played in the player.')}>Play in player</button>
                           <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
                           {canEmbedCover(o) && (
                             <button title="Write a cover picture into this finished video (MP4, M4V, MOV, MKV). Players and websites decide for themselves whether they show it." onClick={() => openThumbnailDialog({ target: { kind: 'export', file: o } })}>Set cover…</button>
@@ -357,6 +358,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
                     </li>
                   ))}
                 </ul>
+                {playNote && <p className="muted small" role="status">{playNote}</p>}
               </>
             )}
             {job.stages && <p className="muted small">{job.stages}</p>}

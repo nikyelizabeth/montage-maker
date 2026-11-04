@@ -1013,17 +1013,20 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         {cmp && (
           <>
             <div className="cmp-pane cmp-b" style={cmp.layout === 'wipe' ? { clipPath: wipeGeometry(wipe).clip } : undefined}>
-              <PlayerCompareSide
-                key={cmp.b.path}
-                item={cmp.b}
-                getA={getA}
-                fps={fps}
-                volume={volume}
-                silent={muted || cmp.audio !== 'b'}
-                lowLoad={!!exportBusy}
-                mediaProps={common}
-                onSize={setBSize}
-              />
+              {/* Stop frees side B's decoder and file handle too; it is attached again on Play. */}
+              {!stopped && (
+                <PlayerCompareSide
+                  key={cmp.b.path}
+                  item={cmp.b}
+                  getA={getA}
+                  fps={fps}
+                  volume={volume}
+                  silent={muted || cmp.audio !== 'b'}
+                  lowLoad={!!exportBusy}
+                  mediaProps={common}
+                  onSize={setBSize}
+                />
+              )}
             </div>
             <span className="cmp-label cmp-label-a" data-testid="compare-label-a" title={item.title}>A · {item.title}</span>
             <span className="cmp-label cmp-label-b" data-testid="compare-label-b" title={cmp.b.title}>B · {cmp.b.title}</span>
@@ -1071,7 +1074,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             )}
           </>
         )}
-        {audioUrl && kind === 'video' && <audio key={audioUrl} ref={bindAudio} src={audioUrl} preload="auto" hidden />}
+        {audioUrl && kind === 'video' && !stopped && <audio key={audioUrl} ref={bindAudio} src={audioUrl} preload="auto" hidden />}
         {busy && <div className="player-busy muted" role="status">{busy}</div>}
         {stopped && !error && (
           <button className="player-resume" title="Play from the start" onClick={actions.playPause}>

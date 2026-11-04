@@ -566,7 +566,7 @@ const api = {
     resetWindow: (): Promise<boolean> => ipcRenderer.invoke('player:resetWindow'),
     subtitle: (file: string, id: string): Promise<{ ok: true; vtt: string } | { ok: false; message: string }> => ipcRenderer.invoke('player:subtitle', file, id),
     /** Queue (MP-3). Editor: add items to the open player window's queue (false when no window is open). */
-    enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<boolean> => ipcRenderer.invoke('player:enqueue', items, where),
+    enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<number | false> => ipcRenderer.invoke('player:enqueue', items, where),
     /** Player window: reports its queue after the user reordered or removed items (never adds new ones). */
     sync: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<void> => ipcRenderer.invoke('player:sync', q),
     onQueue: (cb: (q: { items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number }) => void): (() => void) => listen('player:queue', cb),
