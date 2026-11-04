@@ -8,6 +8,7 @@ import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
 import { parseResolution } from '../montage/layouts'
 import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
+import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -405,6 +406,19 @@ const defs: OpDef[] = [
     apply: (d, a) => {
       const plan = removePanel(d as Project, a.panel as number)
       return fx(0, 1 + plan.clips + plan.texts + plan.overlays, plan.mirrors, `Removes 1 panel${plan.clips ? ` and ${plan.clips} clip${plan.clips === 1 ? '' : 's'}` : ''}`)
+    }
+  },
+  {
+    name: 'panel.duplicate',
+    destructive: false,
+    description: 'Copy a panel to a new last panel: its settings, media assignments and, in each scene that has it, its clips and effects. The copy is named "<name> copy" and placed offset from the original.',
+    target: 'project',
+    params: { panel: { t: 'num', min: 0, max: 63, int: true } },
+    risk: () => 'safe',
+    check: (p, a) => duplicateRefusal(p, a.panel as number),
+    apply: (d, a) => {
+      duplicatePanel(d as Project, a.panel as number)
+      return fx(1, 0, 0, 'Duplicates 1 panel')
     }
   },
   {

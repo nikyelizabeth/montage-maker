@@ -11,7 +11,7 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
-import { addPanelNow, movePanelNow, removePanelNow } from '../store/panelStructure'
+import { addPanelNow, duplicatePanelNow, duplicateWhy, movePanelNow, removePanelNow } from '../store/panelStructure'
 import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
@@ -2826,6 +2826,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         items.push(
           { label: 'Move panel up', disabled: !editable || !up.enabled, title: up.title, onSelect: () => setPanelNote(movePanelNow(row, -1).message) },
           { label: 'Move panel down', disabled: !editable || !down.enabled, title: down.title, onSelect: () => setPanelNote(movePanelNow(row, 1).message) },
+          { label: 'Duplicate panel', disabled: !editable || !!duplicateWhy(row), title: duplicateWhy(row) ?? undefined, onSelect: () => setPanelNote(duplicatePanelNow(row).message) },
           { label: 'Rename panel…', disabled: !editable, onSelect: () => ask(`Name for panel ${row + 1}`, project.panels[row]?.name ?? '', '', `Up to ${PANEL_NAME_MAX} characters`, (text) => renamePanel(row, text)) },
           { label: `Remove panel ${row + 1}…`, disabled: !editable || !rem.enabled, title: rem.title, onSelect: () => setRemoveAsk(row) }
         )

@@ -22,7 +22,7 @@ import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
 import { openPanelMonitor } from '../store/monitors'
 import { rawRects } from '../../../shared/montage/layoutEdit'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
-import { addPanelToScene } from '../store/panelStructure'
+import { addPanelToScene, duplicatePanelNow, duplicateWhy } from '../store/panelStructure'
 import { AddPanelButton } from './AddPanelButton'
 import { usePanelMenu } from './PanelMenu'
 import { usePanelUiRequest } from '../store/panelMenu'
@@ -645,6 +645,13 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
                 Edit layout here <span className="muted small">({sceneName(p, hit.sceneIndex) === 'The montage' ? 'whole montage' : 'this scene'})</span>
               </button>
             )}
+            <button
+              disabled={!!duplicateWhy(hit.panel.index) || !!hit.scene.card}
+              title={duplicateWhy(hit.panel.index) ?? (hit.scene.card ? 'Panels of inserted scenes can’t be duplicated' : `Copy panel ${panelNo} with its media, clips and effects as a new last panel (one undo step)`)}
+              onClick={() => setNote(duplicatePanelNow(hit.panel.index).message)}
+            >
+              Duplicate panel <span className="muted small">(panel {panelNo})</span>
+            </button>
             <button
               aria-expanded={replacing}
               title={`${empty ? 'Choose a project item for this panel. It fills the black part; nothing else moves.' : 'Put another project item into this clip only. Its place and length stay; a shorter video loops.'} Or drag an item from Media onto the panel (hold Shift to insert it before the clip instead).`}

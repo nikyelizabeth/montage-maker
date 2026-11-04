@@ -1,5 +1,6 @@
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
+import { duplicatePanel, duplicateRefusal } from '../../../shared/montage/panelDuplicate'
 import type { PxRect } from '../../../shared/montage/layouts'
 import { addScenePanel, previewAddRefusal, sceneAddPanelBatch } from '../../../shared/montage/sceneAddPanel'
 import { applyProjectOps } from './ops'
@@ -65,6 +66,22 @@ export function movePanelNow(k: number, dir: -1 | 1): PanelOpResult {
   const hidden = getTimelineView().hiddenRows
   if (hidden.length) patchTimelineView({ hiddenRows: remapIndexList(moveMap(k, to), hidden) })
   return { ok: true, message: `Panel ${k + 1} is now panel ${to + 1}. Undo takes it back.` }
+}
+
+/** Why Duplicate panel can't run for panel `k` (null: it can). */
+export const duplicateWhy = (k: number): string | null => duplicateRefusal(store.getState().project, k)
+
+/** Copies panel `k` to a new last panel (settings, media assignments, clips, effects) as one undo step. */
+export function duplicatePanelNow(k: number): PanelOpResult {
+  const p = store.getState().project
+  const why = duplicateRefusal(p, k)
+  if (why) return { ok: false, message: why }
+  if (store.isViewWindow()) store.edit('Duplicate panel', (d) => void duplicatePanel(d as never, k))
+  else {
+    const r = applyProjectOps({ v: OPS_VERSION, label: 'Duplicate panel', ops: [{ id: 'o1', op: 'panel.duplicate', args: { panel: k } }] }, 'user')
+    if (!r.ok) return { ok: false, message: r.error }
+  }
+  return { ok: true, message: `Duplicated panel ${k + 1} as panel ${panelCount(p) + 1}. Undo takes it back.` }
 }
 
 export function removePanelNow(k: number): PanelOpResult {

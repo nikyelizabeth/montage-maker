@@ -10,6 +10,7 @@ import { addPreset } from '../store/layers'
 import { removeSelected } from '../store/clipEdits'
 import { renamePanel } from '../store/panelNames'
 import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
+import { duplicatePanelNow, duplicateWhy } from '../store/panelStructure'
 import { addTextInPanel, requestPanelUi, resetPanelEffects } from '../store/panelMenu'
 import { getState } from '../store/project'
 import { editPanel } from '../store/renderEdits'
@@ -146,6 +147,12 @@ export function buildPanelMenu(st: PanelMenuState, t: PanelTarget, editable: boo
           disabled: !editable || st.layout !== 'edited',
           title: st.layout === 'edited' ? 'Put every panel of this scene back as its layout has them' : 'The layout of this scene hasn’t been changed',
           onSelect: () => resetSceneLayout(st.sceneId)
+        },
+        {
+          label: 'Duplicate panel',
+          disabled: !editable || st.inserted || !!duplicateWhy(st.index),
+          title: !editable ? 'Editing is done in the main window' : st.inserted ? 'Panels of inserted scenes can’t be duplicated' : duplicateWhy(st.index) ?? `Copy panel ${no} with its media, clips and effects as panel ${getState().project.render.layout + 1}`,
+          onSelect: () => void duplicatePanelNow(st.index)
         },
         ...(t.arrange ?? [])
       ]
