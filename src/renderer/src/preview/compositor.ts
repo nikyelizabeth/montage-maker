@@ -51,6 +51,8 @@ export interface PanelPaint {
   fit: Exclude<FitMode, 'adaptive'>
   focusX: number
   focusY: number
+  /** Background areas (G5): the picture is squeezed to the whole cell, whatever its shape. */
+  stretch?: boolean
   /** Blurred bars around a fitted picture: Gaussian radius in export pixels (0 = background colour). */
   blur: number
   /** Part of the picture to use (a clip's crop), 0..1 of each side. */
@@ -370,7 +372,7 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
   }
   if (p.frame) {
     const src = sourceRegion(p)
-    const f = fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
+    const f = p.stretch ? { sx: 0, sy: 0, sw: src.w, sh: src.h, dx: 0, dy: 0, dw: w, dh: h } : fitRect(src.w, src.h, w, h, p.fit, p.focusX, p.focusY)
     f.sx += src.x
     f.sy += src.y
     const gl = p.steps?.length ? filterGL() : null

@@ -1,14 +1,15 @@
 import type { Draft } from 'immer'
 import { duplicateClips, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, settleEdits, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
-import { BLEND_MODES, type BackgroundRule } from '../montage/background'
-import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom } from '../montage/bgLayers'
+import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
+import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
+import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
 import type { EffectScopes } from '../montage/effects'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
-import { parseResolution } from '../montage/layouts'
+import { gutterPx, parseResolution } from '../montage/layouts'
 import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
 import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
 import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
@@ -674,6 +675,7 @@ function backgroundDefs(): OpDef[] {
   const SCOPE = { t: 'str', max: 120 } as const
   const COLOR = { t: 'str', max: 7, optional: true } as const
   const OPACITY = { t: 'num', min: 0, max: 1, optional: true } as const
+  const FRAC = { t: 'num', min: 0, max: 1, optional: true } as const
   const BLEND = { t: 'str', oneOf: BLEND_MODES, optional: true } as const
   const holder = (p: Project | Draft<Project>, scope: unknown): { effects?: EffectScopes } | undefined =>
     scope === 'project' ? (p.render as unknown as { effects?: EffectScopes }) : (arr(p).scenes.find((s) => s.id === scope) as { effects?: EffectScopes } | undefined)
@@ -691,6 +693,14 @@ function backgroundDefs(): OpDef[] {
   const where = (p: Project, scope: unknown): string | null => (holder(p, scope) ? null : 'That scene is not there.')
   const known = (p: Project, id: unknown): boolean => (p.layerMedia ?? []).some((m) => m.id === id)
   const LOCKED = 'That layer is locked: unlock it first.'
+  /** The areas of a split preset; `panels` follows the layout of the scene (the project scope: the first scene's). */
+  const splitAreas = (p: Project | Draft<Project>, scope: unknown, preset: string): ReturnType<typeof presetAreas> => {
+    if (preset !== 'panels') return presetAreas(preset as SplitPreset)
+    const scene = arr(p).scenes.find((s) => s.id === scope) ?? arr(p).scenes[0]
+    if (!scene) return []
+    const [W, H] = parseResolution(p.render.resolution)
+    return matchPanelAreas(scene.layout, W, H, gutterPx(p.render, W, H), scene.panels.length)
+  }
   const pct = (o: number | undefined): string => `${Math.round((o ?? 1) * 100)}%`
   return [
     {
@@ -756,14 +766,32 @@ function backgroundDefs(): OpDef[] {
       destructive: false,
       description: 'Change a background layer of a scope (`index` 0 is the bottom): opacity 0-1, blend, shown/hidden (`enabled`), its name (`name`; a blank one brings back the automatic name), a single colour (`color`), or locked (`locked`: a locked layer refuses other changes).',
       target: 'project',
-      params: { scope: SCOPE, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true }, opacity: OPACITY, blend: BLEND, enabled: { t: 'bool', optional: true }, color: COLOR, name: { t: 'str', max: 40, optional: true }, locked: { t: 'bool', optional: true } },
+      params: {
+        scope: SCOPE,
+        index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true },
+        opacity: OPACITY,
+        blend: BLEND,
+        enabled: { t: 'bool', optional: true },
+        color: COLOR,
+        name: { t: 'str', max: 40, optional: true },
+        locked: { t: 'bool', optional: true },
+        areaX: FRAC,
+        areaY: FRAC,
+        areaW: FRAC,
+        areaH: FRAC,
+        fullFrame: { t: 'bool', optional: true },
+        fit: { t: 'str', oneOf: ['fill', 'fit', 'blur', 'stretch'], optional: true }
+      },
       risk: () => 'safe',
       check: (p, a) => {
         const w = where(p, a.scope)
         if (w) return w
         const list = stack(p, a.scope)
         if (list.length <= (a.index as number)) return 'That layer is not there.'
-        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined
+        const box = [a.areaX, a.areaY, a.areaW, a.areaH]
+        if (box.some((v) => v !== undefined) && box.some((v) => v === undefined)) return 'Give all four of areaX, areaY, areaW and areaH, or none.'
+        if (box.every((v) => v !== undefined) && a.fullFrame) return 'Give an area or fullFrame, not both.'
+        const edits = a.opacity !== undefined || a.blend !== undefined || a.enabled !== undefined || a.color !== undefined || a.name !== undefined || box[0] !== undefined || a.fullFrame !== undefined || a.fit !== undefined
         if (!edits && a.locked === undefined) return 'Give something to change.'
         if (edits && list[a.index as number].locked && a.locked !== false) return LOCKED
         return a.color !== undefined && !hex(a.color) ? 'The colour must look like #rrggbb.' : null
@@ -772,11 +800,40 @@ function backgroundDefs(): OpDef[] {
         const list = stack(d, a.scope)
         const i = a.index as number
         const before = list[i]
-        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined })
+        const area = a.areaX !== undefined ? { x: a.areaX as number, y: a.areaY as number, w: a.areaW as number, h: a.areaH as number } : a.fullFrame ? null : undefined
+        let layer = patchLayer(before, { opacity: a.opacity as number | undefined, blend: a.blend as BlendMode | undefined, enabled: a.enabled as boolean | undefined, name: a.name as string | undefined, locked: a.locked as boolean | undefined, area, fit: a.fit as BgFit | undefined })
         if (a.color !== undefined) layer = { ...layer, pick: 'single', options: [{ kind: 'color', color: (a.color as string).toLowerCase() }] }
         save(d, a.scope, list.map((l, k) => (k === i ? layer : l)))
         const facts = a.opacity !== undefined ? [`Layer ${i + 1} opacity: ${pct(before.opacity)} -> ${pct(layer.opacity)}`] : undefined
         return { ...fx(0, 0, 1, 'Changes a background layer'), ...(facts ? { facts } : {}) }
+      }
+    },
+    {
+      name: 'background.split',
+      destructive: false,
+      description:
+        'Split the background into areas next to each other (`scope` is "project" or a scene id): `preset` is cols2 (2 side by side), rows2 (2 stacked), cols3, grid2x2 or panels (one area per panel cell of the scene). Layer `index` (default 0, the bottom) becomes the first area and a colour layer is added for each further one.',
+      target: 'project',
+      params: { scope: SCOPE, preset: { t: 'str', oneOf: [...SPLIT_PRESETS, 'panels'] }, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const w = where(p, a.scope)
+        if (w) return w
+        const list = stack(p, a.scope)
+        const at = (a.index as number | undefined) ?? 0
+        if (list.length && at >= list.length) return 'That layer is not there.'
+        if (list[at]?.locked) return LOCKED
+        const n = splitAreas(p, a.scope, a.preset as string).length
+        if (n < 2) return 'That layout has fewer than two panels to match.'
+        return Math.max(list.length, 1) + n - 1 > MAX_BG_LAYERS ? `A scope holds at most ${MAX_BG_LAYERS} background layers.` : null
+      },
+      apply: (d, a) => {
+        const list = stack(d, a.scope)
+        const base = (d.render.background ?? '#000000').toLowerCase()
+        const areas = splitAreas(d, a.scope, a.preset as string)
+        const done = splitLayers(list.length ? list : [colorLayer(base)], (a.index as number | undefined) ?? 0, areas, base)
+        save(d, a.scope, done.list)
+        return { ...fx(Math.max(0, done.list.length - list.length), 0, 1, 'Splits the background into areas'), facts: [`Background areas: ${areas.length}`] }
       }
     }
   ]

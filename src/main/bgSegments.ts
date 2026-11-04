@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
+import { areaPx } from '../shared/montage/bgAreas'
 import { bgCoversScene, bgJoins, itemsCoverScene, singleColorBackground, type BgItem, type BgLayer } from '../shared/montage/background'
 import { lookKey } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE } from '../shared/montage/filters'
@@ -52,7 +53,16 @@ export interface BgPiece {
   /** A transition between two items: mixes two handle pieces (encoded first) instead of reading a source. */
   join?: { a: BgPiece; b: BgPiece; j: Join }
   /** Stacked layers: laid over each other from the plans of the layers (made first), bottom first. */
-  comp?: { layers: { plan: BgPlan; opacity: number; blend: BlendMode }[] }
+  comp?: { layers: StackLayer[] }
+}
+
+/** One layer of a composite: its finished picture, how it is laid on what lies under it, and (G5) where. */
+export interface StackLayer {
+  plan: BgPlan
+  opacity: number
+  blend: BlendMode
+  /** Pixels of the frame the layer fills (its picture is exactly this size); none = the whole frame. */
+  area?: { x: number; y: number; w: number; h: number }
 }
 
 /** A scene's background segment: its pieces in order (joined without re-encoding when more than one). */
@@ -134,13 +144,17 @@ export function planBackground(scene: Scene, ctx: BgContext): BgPlan | undefined
 function planStack(scene: Scene, layers: BgLayer[], ctx: BgContext): BgPlan | undefined {
   const subs = layers
     .filter((l) => itemsCoverScene(l.items, scene, ctx.fps))
-    .map((l) => ({ plan: planItems(l.items, scene, ctx), opacity: l.opacity, blend: l.blend }))
-    .filter((l): l is { plan: BgPlan; opacity: number; blend: BlendMode } => !!l.plan)
+    .map((l) => {
+      // An area layer is made at the size of its area and laid at its place by the composite.
+      const area = l.area ? areaPx(l.area, ctx.W, ctx.H) : undefined
+      return { plan: planItems(l.items, scene, area ? { ...ctx, W: area.w, H: area.h } : ctx), opacity: l.opacity, blend: l.blend, ...(area ? { area } : {}) }
+    })
+    .filter((l): l is StackLayer => !!l.plan)
   if (!subs.length) return undefined
-  if (subs.length === 1 && alpha8(subs[0].opacity) === 255 && subs[0].blend === 'normal') return subs[0].plan
+  if (subs.length === 1 && alpha8(subs[0].opacity) === 255 && subs[0].blend === 'normal' && !subs[0].area) return subs[0].plan
   const { f0: S0, f1: S1 } = sceneFrames(scene, ctx.fps)
   const frames = S1 - S0
-  const key = hash(['bgstack', BG_VERSION, ctx.W, ctx.H, ctx.fps, BG_CRF, ctx.tag, frames, ctx.base, ...subs.map((l) => [l.plan.key, alpha8(l.opacity), l.blend])])
+  const key = hash(['bgstack', BG_VERSION, ctx.W, ctx.H, ctx.fps, BG_CRF, ctx.tag, frames, ctx.base, ...subs.map((l) => (l.area ? [l.plan.key, alpha8(l.opacity), l.blend, l.area.x, l.area.y, l.area.w, l.area.h] : [l.plan.key, alpha8(l.opacity), l.blend]))])
   const file = path.join(ctx.cache, `bg_${key}.mp4`)
   const first = layers[0].items[0]
   const comp: BgPiece = { key, file, item: first, w: ctx.W, h: ctx.H, media: null, color: ctx.base, from: S0, count: frames, lead: 0, start: 0, comp: { layers: subs } }
@@ -286,8 +300,8 @@ export const FF_BLEND: Record<BlendMode, string> = { normal: 'normal', screen: '
  * (`blendChannel`). A bottom layer that is opaque and normal is the starting picture itself.
  * Layers are made first (already in the output signal, so HDR exports blend in that space).
  */
-export function stackJob(p: BgPiece, layers: { plan: BgPlan; opacity: number; blend: BlendMode }[], W: number, H: number, F: number): BgJob {
-  const solid = alpha8(layers[0].opacity) === 255 && layers[0].blend === 'normal'
+export function stackJob(p: BgPiece, layers: StackLayer[], W: number, H: number, F: number): BgJob {
+  const solid = alpha8(layers[0].opacity) === 255 && layers[0].blend === 'normal' && !layers[0].area
   const inputs = solid ? [] : ['-f', 'lavfi', '-i', `color=c=${ffColor(p.color)}:s=${W}x${H}:r=${F}`]
   for (const l of layers) inputs.push('-i', l.plan.file)
   const over = solid ? layers.slice(1) : layers
@@ -297,8 +311,17 @@ export function stackJob(p: BgPiece, layers: { plan: BgPlan; opacity: number; bl
     parts.push(rgb(i + 1, `t${i}`))
     // FFmpeg's `normal` mixes its first input over the second by the opacity; the other modes mix the
     // first input with the blended picture, so the picture under the layer goes first there.
-    const [x, y] = l.blend === 'normal' ? [`[t${i}]`, `[c${i}]`] : [`[c${i}]`, `[t${i}]`]
-    parts.push(`${x}${y}blend=all_mode=${FF_BLEND[l.blend]}:all_opacity=${(alpha8(l.opacity) / 255).toFixed(6)}:shortest=1[c${i + 1}]`)
+    const mix = (under: string, out: string): string => {
+      const [x, y] = l.blend === 'normal' ? [`[t${i}]`, under] : [under, `[t${i}]`]
+      return `${x}${y}blend=all_mode=${FF_BLEND[l.blend]}:all_opacity=${(alpha8(l.opacity) / 255).toFixed(6)}:shortest=1${out}`
+    }
+    if (!l.area) {
+      parts.push(`${mix(`[c${i}]`, `[c${i + 1}]`)}`)
+      return
+    }
+    // A layer with an area (G5) mixes with just that part of the picture under it, then is put back in its place.
+    const a = l.area
+    parts.push(`[c${i}]split[u${i}][k${i}]`, `[u${i}]crop=${a.w}:${a.h}:${a.x}:${a.y}[v${i}]`, mix(`[v${i}]`, `[m${i}]`), `[k${i}][m${i}]overlay=${a.x}:${a.y}:format=gbrp:shortest=1[c${i + 1}]`)
   })
   parts.push(`[c${over.length}]trim=end_frame=${p.count},fps=${F},format=yuv420p[v]`)
   return { inputs, graph: parts.join(';') }
@@ -329,7 +352,8 @@ function sourceJob(p: BgPiece, W: number, H: number, F: number, pipeImage: boole
     letterbox: it.fit === 'blur' ? 'blur' : 'color',
     background: p.color
   }
-  const framed = framedGraph(clip, look, fx, false)
+  // Stretch (areas): the picture is squeezed to the whole area, whatever its shape.
+  const framed = it.fit === 'stretch' ? `[0:v]scale=${W}:${H},format=yuv420p${fx(W, H)}` : framedGraph(clip, look, fx, false)
   const tail = `,setsar=1,fps=${F}`
   const finish = (pre: string, play: number | null): string => {
     const lead = p.lead ? `,tpad=start=${p.lead}:start_mode=clone` : ''

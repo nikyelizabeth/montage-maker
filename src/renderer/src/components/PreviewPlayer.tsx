@@ -6,6 +6,7 @@ import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
 import { PreviewEngine, type PreviewScale, type PreviewState } from '../preview/engine'
 import { captureCanvas } from '../preview/capture'
+import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
@@ -369,6 +370,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           }
         >
           {panels.outline}
+          <BgAreaHandles project={project} time={time} />
         </LayerHandles>
         {s?.buffering && (
           <div className="preview-badge" role="status">

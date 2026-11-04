@@ -13,7 +13,7 @@ import * as store from './project'
  * operations (`background.*`), checked and applied inside one `store.edit`, so it is one undo step and works in the
  * editor and in a detached window (where `edit` goes to the editor as an intent). Returns an error text or null.
  */
-export type LayerCall = { op: 'background.addLayer' | 'background.removeLayer' | 'background.moveLayer' | 'background.setLayer'; args: Record<string, unknown> }
+export type LayerCall = { op: 'background.addLayer' | 'background.removeLayer' | 'background.moveLayer' | 'background.setLayer' | 'background.split'; args: Record<string, unknown> }
 
 const batch = (label: string, calls: LayerCall[]): Batch => ({ v: 1, label, ops: calls.map((c, i) => ({ id: `l${i}`, op: c.op, args: c.args as Batch['ops'][number]['args'] })) })
 

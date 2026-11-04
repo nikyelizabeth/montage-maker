@@ -17,6 +17,10 @@ import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dr
 import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { SPLIT_LABELS, SPLIT_PRESETS } from '../../../shared/montage/bgAreas'
+import { bgLayerOp } from '../store/bgLayerEdit'
+import { selectBgLayer } from '../store/backgrounds'
+import { ContextMenu } from './ContextMenu'
 import { useFraming } from './Framing'
 import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
 import { openPanelMonitor } from '../store/monitors'
@@ -256,6 +260,8 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const [drawNote, setDrawNote] = useState<string | null>(null)
   /** The right-click menu of a panel (also reachable with Shift+F10 / the menu key). */
   const panelMenu = usePanelMenu(true)
+  /** The right-click menu of an empty background: Split background (G5). */
+  const [bgMenu, setBgMenu] = useState<{ x: number; y: number; scope: string } | null>(null)
   const pendingReplace = useRef(false)
   const openNew = (r: { scene: string; index: number }, replace = false): void => {
     pendingOpen.current = { scene: r.scene, index: r.index }
@@ -297,7 +303,12 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       if (!cur || !sc || !rect) return
       hit = hitPanels(a, fps, W, H, gutter, F, rect.x + rect.w / 2, rect.y + rect.h / 2)[0]
     } else hit = hitPanels(a, fps, W, H, gutter, F, fx * W, fy * H)[0]
-    if (!hit) return
+    if (!hit) {
+      // Empty background: split it into areas (G5). Only a real right-click, not the menu key (which needs a panel).
+      const sc = fx >= 0 ? sceneNow() : undefined
+      if (sc) setBgMenu({ ...at, scope: sc.effects?.background?.mode === 'override' ? sc.id : 'project' })
+      return
+    }
     openCell(hit.sceneIndex, hit.cell)
     const clip = hit.clips[Math.max(0, hit.active)]
     panelMenu.open(at, { sceneId: hit.scene.id, panelId: hit.panel.id, clipKey: clip?.key ?? null, beforeGo: actions.onLeaveFocus })
@@ -502,6 +513,22 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       {layoutEdit.view}
       {direct.view}
       {panelMenu.view}
+      {bgMenu && (
+        <ContextMenu
+          x={bgMenu.x}
+          y={bgMenu.y}
+          onClose={() => setBgMenu(null)}
+          items={[...SPLIT_PRESETS, 'panels' as const].map((preset) => ({
+            label: `Split background: ${preset === 'panels' ? 'match panel layout' : SPLIT_LABELS[preset]}`,
+            onSelect: () => {
+              setBgMenu(null)
+              const err = bgLayerOp('Split background', { op: 'background.split', args: { scope: bgMenu.scope, preset, index: 0 } })
+              if (err) setDrawNote(err)
+              else selectBgLayer(0)
+            }
+          }))}
+        />
+      )}
       {drawNote && (
         <div className="preview-badge" role="status" onPointerDown={() => setDrawNote(null)}>
           {drawNote}

@@ -1,3 +1,4 @@
+import { areaPx } from '../../../shared/montage/bgAreas'
 import { MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
 import {
   bgCoversScene,
@@ -215,10 +216,11 @@ export class BackgroundPainter {
     this.video(it, F, 0, false)
   }
 
-  private canvas(i: number): CanvasRenderingContext2D {
+  /** Canvas `i`: the preview's size, or (areas) `px` canvas pixels. */
+  private canvas(i: number, px?: [number, number]): CanvasRenderingContext2D {
     let g = this.canvases[i]
     if (!g) g = this.canvases[i] = document.createElement('canvas').getContext('2d', { alpha: false })!
-    const [w, h] = this.host.size()
+    const [w, h] = px ?? this.host.size()
     if (g.canvas.width !== w || g.canvas.height !== h) {
       g.canvas.width = w
       g.canvas.height = h
@@ -264,38 +266,51 @@ export class BackgroundPainter {
     const out = this.canvas(MAX_LAYERS * 4 + side)
     paint(out, this.host.scale(), base, [])
     let exact = true
+    const scale = this.host.scale()
+    const [FW, FH] = parseResolution(p.render.resolution)
     stack.forEach((l, i) => {
-      const one = this.drawItems(l.items, i, side, F, frac, playing, base)
+      // An area layer is drawn at the size of its area (the export's piece) and laid at its place.
+      const px = l.area ? areaPx(l.area, FW, FH) : null
+      const one = this.drawItems(l.items, i, side, F, frac, playing, base, px ? [px.w, px.h] : undefined)
       exact = one.exact && exact
       out.save()
       out.setTransform(1, 0, 0, 1, 0, 0)
       out.globalCompositeOperation = COMPOSITE[l.blend]
       out.globalAlpha = shownAlpha(l.opacity)
-      out.drawImage(one.g.canvas, 0, 0)
+      if (px) {
+        // Mixed with just that part of what lies under it.
+        out.beginPath()
+        out.rect(Math.round(px.x * scale), Math.round(px.y * scale), Math.round(px.w * scale), Math.round(px.h * scale))
+        out.clip()
+        out.drawImage(one.g.canvas, Math.round(px.x * scale), Math.round(px.y * scale), Math.round(px.w * scale), Math.round(px.h * scale))
+      } else out.drawImage(one.g.canvas, 0, 0)
       out.restore()
     })
     return { backdrop: { color: base, picture: out.canvas, through }, exact }
   }
 
   /** One layer's items at frame `F` on its own canvas (two mixed by a transition); layer `L` has its own video elements. */
-  private drawItems(items: BgItem[], L: number, side: 0 | 1, F: number, frac: number, playing: boolean, base: string): { g: CanvasRenderingContext2D; exact: boolean } {
+  private drawItems(items: BgItem[], L: number, side: 0 | 1, F: number, frac: number, playing: boolean, base: string, box?: [number, number]): { g: CanvasRenderingContext2D; exact: boolean } {
     const fr = bgFrameAt(items, F, this.project!.render.fps)!
-    const ga = this.canvas((side * MAX_LAYERS + L) * 2)
-    let exact = this.drawItem(ga, fr.a, F, frac, playing, base)
+    const scale = this.host.scale()
+    // Area layers have canvases of their own (past the full-frame ones), the size of the area.
+    const at = (k: number): CanvasRenderingContext2D => (box ? this.canvas(MAX_LAYERS * 8 + k, [Math.max(1, Math.round(box[0] * scale)), Math.max(1, Math.round(box[1] * scale))]) : this.canvas(k))
+    const ga = at((side * MAX_LAYERS + L) * 2)
+    let exact = this.drawItem(ga, fr.a, F, frac, playing, base, box)
     if (fr.b && fr.mix && fr.join) {
-      const gb = this.canvas((side * MAX_LAYERS + L) * 2 + 1)
+      const gb = at((side * MAX_LAYERS + L) * 2 + 1)
       // The incoming item holds its first picture until its start; the outgoing one plays on.
-      exact = this.drawItem(gb, fr.b, F, frac, playing && F >= fr.b.f0, base) && exact
-      this.mix(ga, gb, fr.mix, fr.join)
+      exact = this.drawItem(gb, fr.b, F, frac, playing && F >= fr.b.f0, base, box) && exact
+      this.mix(ga, gb, fr.mix, fr.join, box)
     }
     if (side === 0) this.currents[L] = fr.b ?? fr.a
     return { g: ga, exact }
   }
 
   /** One item on its own canvas, as the export's piece: framing, its filters, then its overlay presets. */
-  private drawItem(g: CanvasRenderingContext2D, it: BgItem, F: number, frac: number, playing: boolean, base: string): boolean {
+  private drawItem(g: CanvasRenderingContext2D, it: BgItem, F: number, frac: number, playing: boolean, base: string, box?: [number, number]): boolean {
     const p = this.project!
-    const [W, H] = parseResolution(p.render.resolution)
+    const [W, H] = box ?? parseResolution(p.render.resolution)
     const scale = this.host.scale()
     const m = this.fileOf(it)
     let exact = true
@@ -328,6 +343,7 @@ export class BackgroundPainter {
         filter: cssFilter(it.look),
         steps: it.look,
         fit: it.fit === 'fill' ? 'cover' : 'contain',
+        ...(it.fit === 'stretch' ? { stretch: true } : {}),
         focusX: it.focusX,
         focusY: it.focusY,
         blur: it.fit === 'blur' ? blurSigma(barBlurRadius(W, H)) : 0
@@ -372,7 +388,7 @@ export class BackgroundPainter {
   }
 
   /** The transition between two items, into `ga` (the export's join weights; a crossfade without WebGL2). */
-  private mix(ga: CanvasRenderingContext2D, gb: CanvasRenderingContext2D, m: Mix, j: Join): void {
+  private mix(ga: CanvasRenderingContext2D, gb: CanvasRenderingContext2D, m: Mix, j: Join, box?: [number, number]): void {
     const c = ga.canvas
     ga.save()
     ga.setTransform(1, 0, 0, 1, 0, 0)
@@ -381,7 +397,7 @@ export class BackgroundPainter {
       ga.globalAlpha = m.w
       ga.drawImage(gb.canvas, 0, 0)
     } else if (m.show === 'shaped') {
-      const [W, H] = parseResolution(this.project!.render.resolution)
+      const [W, H] = box ?? parseResolution(this.project!.render.resolution)
       const whole = { x: 0, y: 0, w: c.width, h: c.height }
       const out = transitionGL()?.run(c, c.width, c.height, whole, gb.canvas, c.width, c.height, whole, c.width, c.height, {
         kind: j.kind as ShapedKind,

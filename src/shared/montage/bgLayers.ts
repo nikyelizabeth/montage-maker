@@ -1,5 +1,6 @@
 import type { Scoped } from './effects'
-import { BLEND_MODES, MAX_BG_LAYERS, type BackgroundRule } from './background'
+import { BLEND_MODES, MAX_BG_LAYERS, type BackgroundRule, type BgFit } from './background'
+import { normalizeArea, type BgArea } from './bgAreas'
 import type { BlendMode } from './model'
 
 /**
@@ -38,6 +39,10 @@ export interface LayerPatch {
   /** A custom name; an empty one goes back to the automatic "Background N". */
   name?: string
   locked?: boolean
+  /** Where the layer sits in the frame (G5); null brings back the whole frame. */
+  area?: BgArea | null
+  /** How its picture fills the area: fill (crop), fit, blur (fit over a blurred copy) or stretch. */
+  fit?: BgFit
 }
 
 export const MAX_LAYER_NAME = 40
@@ -64,6 +69,15 @@ export function patchLayer(r: BackgroundRule, p: LayerPatch): BackgroundRule {
     if (p.locked) out.locked = true
     else delete out.locked
   }
+  if (p.area !== undefined) {
+    const a = p.area ? normalizeArea(p.area) : undefined
+    if (a) out.area = a
+    else delete out.area
+  }
+  if (p.fit !== undefined) {
+    if (p.fit === 'fill') delete out.fit
+    else out.fit = p.fit
+  }
   if (p.name !== undefined) {
     // Kept as typed (a space inside a name is typed one key at a time); a blank name is no name.
     const n = p.name.slice(0, MAX_LAYER_NAME)
@@ -77,6 +91,23 @@ export function patchLayer(r: BackgroundRule, p: LayerPatch): BackgroundRule {
 export function addLayerTo(list: BackgroundRule[], layer: BackgroundRule, at?: number): BackgroundRule[] {
   const i = at === undefined ? list.length : Math.max(0, Math.min(list.length, Math.floor(at)))
   return [...list.slice(0, i), plain(layer), ...list.slice(i)]
+}
+
+/**
+ * Splits the frame (G5): layer `index` becomes the first area of `areas` and one new colour layer (the
+ * scene colour) is added on top for each further area, so the list grows by `areas.length - 1`.
+ * Returns the list and the indexes of the layers now holding the areas.
+ */
+export function splitLayers(list: BackgroundRule[], index: number, areas: BgArea[], color: string): { list: BackgroundRule[]; indexes: number[] } {
+  if (!areas.length || index < 0 || index >= list.length) return { list, indexes: [] }
+  const out = list.slice()
+  out[index] = patchLayer(out[index], { area: areas[0] })
+  const indexes = [index]
+  for (const a of areas.slice(1)) {
+    out.push(patchLayer(colorLayer(color), { area: a }))
+    indexes.push(out.length - 1)
+  }
+  return { list: out, indexes }
 }
 
 export function removeLayerFrom(list: BackgroundRule[], index: number): BackgroundRule[] {

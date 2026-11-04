@@ -48,6 +48,7 @@ const sepItem: MenuItem = { separator: true, label: '' }
 import type { MenuItem } from './Menu'
 import { BG_INTERVAL, BLEND_MODES, layerBlend, layerOpacity, withOverride, type BackgroundRule, type BgItemOverride } from '../../../shared/montage/background'
 import { layerList, layerName, MAX_BG_LAYERS } from '../../../shared/montage/bgLayers'
+import { areaLabel, normalizeArea, presetAreas, SPLIT_LABELS, SPLIT_PRESETS } from '../../../shared/montage/bgAreas'
 import { bgAddMediaLayer, bgLayerOp, bgReset } from '../store/bgLayerEdit'
 import { backgroundBand, bandBlockAt, bandIndexAfter, bgRulePicks, draggableBoundary, moveBoundary, type BandBlock } from '../../../shared/montage/bgBand'
 import { focusBackground, pickBackgroundFiles, selectBgLayer, setBackground, useBgLayerSel, type BgTarget } from '../store/backgrounds'
@@ -1326,6 +1327,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.stroke()
     }
     c.globalAlpha = 1
+    // The area badge (G5): where in the frame this layer is, as a small pill at the left of the strip.
+    const area = normalizeArea(bgList[layer]?.area)
+    if (area) {
+      const text = areaLabel(area)
+      c.font = '10px system-ui, sans-serif'
+      const bw = c.measureText(text).width + 8
+      c.fillStyle = 'rgba(0,0,0,0.7)'
+      c.fillRect(LABEL_W + 3, y + 3, bw, bgH - 6)
+      c.fillStyle = '#4fc3f7'
+      c.textBaseline = 'middle'
+      c.fillText(text, LABEL_W + 7, y + bgH / 2)
+    }
     c.restore()
   }
 
@@ -2087,6 +2100,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           title: `${why}; one of the files is picked per scene`,
           onSelect: () => void pickBackgroundFiles(true).then(({ items }) => setPanelNote(bgAddMediaLayer(scope, items)))
         },
+        { separator: true, label: '' },
+        ...[...SPLIT_PRESETS, 'panels' as const].map((preset) => ({
+          label: `Split background: ${preset === 'panels' ? 'match panel layout' : SPLIT_LABELS[preset]}`,
+          disabled: !editable || list.length + (preset === 'panels' ? 1 : presetAreas(preset).length - 1) > MAX_BG_LAYERS,
+          title: 'The background (its first layer) becomes the first area; a colour layer is added for each other area',
+          onSelect: () => layerCall('Split background', { op: 'background.split', args: { scope, preset } })
+        })),
         { separator: true, label: '' },
         { label: 'Expand all layers', disabled: openAll, title: 'Taller rows with thumbnails (view only)', onSelect: () => setLayerExpanded(allLayers(), true) },
         { label: 'Collapse all layers', disabled: !tv.expanded.some((id) => id.startsWith('bg:')), onSelect: () => setLayerExpanded(allLayers(), false) },
