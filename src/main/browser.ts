@@ -18,6 +18,7 @@ import {
   addFolder,
   addHistory,
   checkHomepage,
+  checkSearchTemplate,
   checkUrl,
   decidePopup,
   defaultPrefs,
@@ -1262,7 +1263,7 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     }
     case 'open': {
       const typed = str(p['text'])
-      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
       if (!r.ok) return r
       const tab = openTab(r.url, true, win)
       return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
@@ -1270,7 +1271,7 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     // G7: several Browser windows. `text` is an optional address for the first tab of the new window.
     case 'newWindow': {
       const typed = str(p['text'])
-      const r = typed ? fromTyped(typed) : { ok: true as const, url: '' }
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
       if (!r.ok) return r
       return newWindow(r.url)
     }
@@ -1303,7 +1304,7 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     case 'go': {
       const tab = tabFor(p['id'])
       if (!tab) return { ok: false, error: 'No such tab.' }
-      const r = fromTyped(str(p['text']))
+      const r = fromTyped(str(p['text']), d.prefs)
       if (!r.ok) {
         tab.error = r.error
         layout()
@@ -1318,7 +1319,14 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
     case 'home': {
       const tab = tabFor(p['id'])
       if (tab) {
-        navigate(tab, d.prefs.homepage)
+        if (d.prefs.homepage) navigate(tab, d.prefs.homepage)
+        else if (!tab.view.webContents.isDestroyed()) {
+          // Blank homepage: an empty tab, as a new blank tab shows.
+          tab.url = ''
+          tab.title = ''
+          tab.error = null
+          tab.view.webContents.loadURL('about:blank').catch(() => {})
+        }
         layout()
         push()
       }
@@ -1365,10 +1373,16 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       const before = d.prefs
       const patch = (p['prefs'] ?? {}) as Record<string, unknown>
       const next = normalizePrefs({ ...before, ...patch })
-      if ('homepage' in patch) {
+      if (patch['homepageBlank'] === true) next.homepage = ''
+      else if ('homepage' in patch) {
         const h = checkHomepage(str(patch['homepage']))
         if (!h.ok) return h
         next.homepage = h.url
+      }
+      if ('searchCustom' in patch || patch['searchEngine'] === 'custom') {
+        const c = checkSearchTemplate(str(patch['searchCustom'] ?? before.searchCustom))
+        if (!c.ok) return c
+        next.searchCustom = c.template
       }
       if (next.protect && !hooks?.lockConfigured()) return { ok: false, error: 'Turn on a PIN or password lock in Security first; the Browser lock uses it.' }
       d.prefs = next

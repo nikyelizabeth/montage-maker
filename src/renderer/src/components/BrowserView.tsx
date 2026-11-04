@@ -7,7 +7,7 @@ import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { barVisible, DEFAULT_HOMEPAGE, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
+import { barVisible, DEFAULT_HOMEPAGE, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media'
 type Reply = { ok: boolean; error?: string }
@@ -367,7 +367,9 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   const [home, setHome] = useState(p.homepage)
   const [msg, setMsg] = useState('')
   const [sure, setSure] = useState<string | null>(null)
+  const [custom, setCustom] = useState(p.searchCustom)
   useEffect(() => setHome(p.homepage), [p.homepage])
+  useEffect(() => setCustom(p.searchCustom), [p.searchCustom])
   const set = (patch: Record<string, unknown>): void => void act('prefs', { prefs: patch }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
   const clear = (what: 'clearHistory' | 'clearSiteData' | 'clearBookmarks', done: string): React.JSX.Element => (
     <button
@@ -393,7 +395,26 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
         <button disabled={!tab?.url} title="Use the page open in this tab" onClick={() => void act('useCurrent', { id: tab?.id })}>
           Use current page
         </button>
-        <button onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>Reset to default</button>
+        <button onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>Use Google</button>
+        <button onClick={() => set({ homepageBlank: true })}>Use blank page</button>
+      </div>
+      {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
+      <label className="field">
+        <span>Search engine</span>
+        <select data-testid="browser-search-engine" value={p.searchEngine} onChange={(e) => set({ searchEngine: e.target.value })}>
+          {SEARCH_ENGINES.map((s) => (
+            <option key={s} value={s}>
+              {SEARCH_ENGINE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Custom search address (https, with %s for the search text)</span>
+        <input value={custom} placeholder="https://example.com/search?q=%s" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ searchEngine: 'custom', searchCustom: custom })} />
+      </label>
+      <div className="row">
+        <button onClick={() => set({ searchEngine: 'custom', searchCustom: custom })}>Use custom search</button>
       </div>
       <label className="field">
         <span>When the Browser opens</span>

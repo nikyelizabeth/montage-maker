@@ -7,8 +7,21 @@
 import type { TabMedia } from './pageMedia'
 import type { SavePrompt } from './passwords'
 
-export const DEFAULT_HOMEPAGE = 'https://duckduckgo.com/'
-export const SEARCH_URL = 'https://duckduckgo.com/?q='
+export const DEFAULT_HOMEPAGE = 'https://www.google.com/'
+/** The homepage before 1.6.2; a profile that still has it (and no search engine saved yet) never changed it and moves to Google. */
+export const OLD_DEFAULT_HOMEPAGE = 'https://duckduckgo.com/'
+
+export type SearchEngine = 'google' | 'bing' | 'duckduckgo' | 'brave' | 'custom'
+export const SEARCH_ENGINES: readonly SearchEngine[] = ['google', 'bing', 'duckduckgo', 'brave', 'custom']
+export const SEARCH_ENGINE_LABELS: Record<SearchEngine, string> = { google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', brave: 'Brave Search', custom: 'Custom' }
+/** `%s` is replaced by the encoded search text. */
+export const SEARCH_TEMPLATES: Record<Exclude<SearchEngine, 'custom'>, string> = {
+  google: 'https://www.google.com/search?q=%s',
+  bing: 'https://www.bing.com/search?q=%s',
+  duckduckgo: 'https://duckduckgo.com/?q=%s',
+  brave: 'https://search.brave.com/search?q=%s'
+}
+export const DEFAULT_SEARCH_ENGINE: SearchEngine = 'google'
 export const MAX_URL = 2048
 export const MAX_TABS = 12
 export const MAX_BOOKMARKS = 5000
@@ -21,8 +34,13 @@ export const GESTURE_MS = 1200
 export type Startup = 'homepage' | 'blank' | 'restore'
 
 export interface BrowserPrefs {
+  /** The Home button / new-tab address; empty means a blank page. */
   homepage: string
   startup: Startup
+  /** What the address bar searches with when the text is not an address. */
+  searchEngine: SearchEngine
+  /** The template used when `searchEngine` is 'custom' (https, contains %s). */
+  searchCustom: string
   /** Popup blocking is on unless the user turns it off. */
   blockPopups: boolean
   /** Sites (host names) whose popups are always allowed. */
@@ -46,6 +64,8 @@ export interface BrowserPrefs {
 export const defaultPrefs = (): BrowserPrefs => ({
   homepage: DEFAULT_HOMEPAGE,
   startup: 'homepage',
+  searchEngine: DEFAULT_SEARCH_ENGINE,
+  searchCustom: '',
   blockPopups: true,
   allowedSites: [],
   saveHistory: true,
@@ -146,12 +166,33 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d+([/?#]|$))/i
 const HOSTLIKE = /^(localhost|(\d{1,3}\.){3}\d{1,3}|([a-z0-9-]+\.)+[a-z]{2,})(:\d+)?([/?#].*)?$/i
 
 /** What the address bar does with typed text: an address, a host name (https), or a search. */
-export function fromTyped(input: string): UrlResult {
+export function fromTyped(input: string, engine?: { searchEngine: SearchEngine; searchCustom: string }): UrlResult {
   const text = input.trim()
   if (!text) return { ok: false, error: 'Type an address or something to search for.' }
   if (SCHEME.test(text)) return checkUrl(text)
   if (!/\s/.test(text) && HOSTLIKE.test(text)) return checkUrl(`https://${text}`)
-  return checkUrl(SEARCH_URL + encodeURIComponent(text))
+  return checkUrl(searchUrl(text, engine))
+}
+
+/** A custom search template: https only, with exactly one-or-more `%s`, and a valid address once filled in. */
+export function checkSearchTemplate(input: string): { ok: true; template: string } | { ok: false; error: string } {
+  const t = input.trim()
+  if (!t.includes('%s')) return { ok: false, error: 'The search address must contain %s where the search text goes.' }
+  if (!/^https:\/\//i.test(t)) return { ok: false, error: 'The search address must start with https://.' }
+  const r = checkUrl(t.replace(/%s/g, 'test'))
+  return r.ok ? { ok: true, template: t } : { ok: false, error: r.error }
+}
+
+/** The address a search for `text` opens (Google when the engine is unknown or its custom template is not usable). */
+export function searchUrl(text: string, engine?: { searchEngine: SearchEngine; searchCustom: string }): string {
+  const e = engine?.searchEngine ?? DEFAULT_SEARCH_ENGINE
+  let template = SEARCH_TEMPLATES.google
+  if (e === 'custom') {
+    const c = checkSearchTemplate(engine?.searchCustom ?? '')
+    if (c.ok) template = c.template
+  } else if (e in SEARCH_TEMPLATES) template = SEARCH_TEMPLATES[e]
+  const enc = encodeURIComponent(text)
+  return template.replace(/%s/g, () => enc)
 }
 
 /** A web address a page may be navigated to (used for redirects and link clicks). */
@@ -203,12 +244,19 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
   const d = defaultPrefs()
   const o = (raw ?? {}) as Record<string, unknown>
   const home = typeof o['homepage'] === 'string' ? checkUrl(o['homepage']) : null
+  // A profile saved before 1.6.2 has no search engine yet: a homepage still on the old default was never changed.
+  const legacy = o['searchEngine'] === undefined
+  const engine = SEARCH_ENGINES.find((s) => s === o['searchEngine']) ?? DEFAULT_SEARCH_ENGINE
+  const custom = typeof o['searchCustom'] === 'string' && checkSearchTemplate(o['searchCustom']).ok ? o['searchCustom'].trim() : ''
+  const blank = o['homepage'] === '' && !legacy
   const sites = Array.isArray(o['allowedSites'])
     ? [...new Set(o['allowedSites'].filter((s): s is string => typeof s === 'string' && /^[a-z0-9.-]{1,253}$/.test(s)))].slice(0, MAX_SITES)
     : []
   return {
-    homepage: home && home.ok ? home.url : d.homepage,
+    homepage: blank ? '' : home && home.ok ? (legacy && home.url === OLD_DEFAULT_HOMEPAGE ? d.homepage : home.url) : d.homepage,
     startup: o['startup'] === 'blank' || o['startup'] === 'restore' ? o['startup'] : 'homepage',
+    searchEngine: engine === 'custom' && !custom ? DEFAULT_SEARCH_ENGINE : engine,
+    searchCustom: custom,
     blockPopups: o['blockPopups'] !== false,
     allowedSites: sites,
     saveHistory: o['saveHistory'] !== false,
