@@ -344,6 +344,9 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  useEffect(() => {
+    if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
+  }, [unlocked])
   unlockedRef.current = unlocked
 
   const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
