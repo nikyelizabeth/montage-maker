@@ -34,13 +34,27 @@ test('every menu entry resolves to a registered command; unresolved ids are repo
   assert.deepEqual(unresolvedMenuIds(known, [{ id: 'x', label: 'X', items: [{ command: 'nope.nothing' }] }]), ['nope.nothing'])
 })
 
-test('a menu id appears at most once across the menus', () => {
-  const ids = menuCommandIds()
-  assert.equal(new Set(ids).size, ids.length)
+test('a command appears at most once within one menu', () => {
+  for (const m of MENU_MODEL) {
+    const ids = menuCommandIds([m])
+    assert.equal(new Set(ids).size, ids.length, m.id)
+  }
 })
 
-test('menus contain only non-local commands', () => {
-  for (const id of menuCommandIds()) assert.ok(!commandById(id)?.local, id)
+test('local commands in menus only apply in the Montage workspace', () => {
+  for (const id of menuCommandIds()) {
+    const d = commandById(id)
+    if (d?.local) assert.ok(d.needs?.includes('workspace:montage'), id)
+  }
+})
+
+test('H6 menus: selection-dependent rows are disabled without a selection; other workspaces hide the timeline menus', () => {
+  const dup = commandById('timeline.duplicate')!
+  assert.deepEqual(commandState(dup, base), { visible: true, enabled: false, why: 'Select an item on the timeline first' })
+  assert.equal(commandState(dup, { ...base, clipSelected: true }).enabled, true)
+  assert.equal(commandState(dup, { ...base, workspace: 'library', clipSelected: true }).visible, false)
+  assert.equal(commandState(commandById('timeline.split')!, base).enabled, true)
+  for (const id of ['playback.stop', 'timeline.zoomIn', 'preview.playPause']) assert.equal(commandState(commandById(id)!, { ...base, workspace: 'jobs' }).visible, false, id)
 })
 
 test('the command map document lists every command id', () => {

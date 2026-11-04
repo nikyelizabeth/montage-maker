@@ -1,5 +1,6 @@
 import { castDraft } from 'immer'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { getSelection, subscribeSelection } from './store/selection'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
@@ -280,6 +281,8 @@ export default function App(): React.JSX.Element {
   }, [])
   const detached = useDetached()
   const monitors = useOpenMonitors()
+  // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
+  const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
 
   // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
   const appCommands = useRef<Record<string, AppCommand>>({})
@@ -291,7 +294,8 @@ export default function App(): React.JSX.Element {
             id,
             {
               run: () => appCommands.current[id]?.run(),
-              label: () => appCommands.current[id]?.label?.() ?? commandById(id)?.label ?? id
+              label: () => appCommands.current[id]?.label?.() ?? commandById(id)?.label ?? id,
+              checked: () => appCommands.current[id]?.checked?.()
             }
           ])
         )
@@ -1416,8 +1420,8 @@ export default function App(): React.JSX.Element {
     'security.lockNow': { run: lockNow },
     'security.open': { run: () => setShowSecurity(true) },
     'profile.open': { run: () => setShowProfile(true) },
-    'edit.undo': { run: store.undo },
-    'edit.redo': { run: store.redo },
+    'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
+    'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'prefs.open': { run: () => setShowPrefs(true) },
     'workspace.montage': { run: () => setView('montage') },
     'workspace.library': { run: () => setView('library') },
@@ -1426,11 +1430,13 @@ export default function App(): React.JSX.Element {
     'workspace.jobs': { run: () => setView('jobs') },
     'workspace.browser': { run: () => setView('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
+    'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
+    'view.modeAdvanced': { run: () => setUi((ui) => ({ ...ui, mode: 'advanced' })), checked: () => mode === 'advanced' },
     'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
     'view.expandSections': { run: () => setAllSections(true) },
     'view.collapseSections': { run: () => setAllSections(false) },
     'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
-    'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)) },
+    'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)), checked: () => mixerOpen || detached.includes('mixer') },
     'window.dockAll': { run: () => void window.api.workspace.dockAll() },
     'window.monitorsAtOnce': {
       run: () => setUi((ui) => ({ ...ui, maxMonitors: nextMaxMonitors(clampMaxMonitors(ui.maxMonitors)) })),
@@ -1456,9 +1462,11 @@ export default function App(): React.JSX.Element {
     projectEncrypted: !!security.encrypted,
     windowsOpen: detached.length > 0 || monitors.length > 0,
     workspace: view,
+    clipSelected,
     capabilities: { assistant: true, aiModels: true }
   }
-  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems } }) }))
+  // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
+  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems } }) })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,

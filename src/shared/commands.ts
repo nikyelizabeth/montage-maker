@@ -21,6 +21,7 @@ export type NeedKey =
   | 'project-secured' //      encrypted or password protected (offers the unencrypted copy)
   | 'windows-open' //         at least one pop-out or monitor window (disabled otherwise)
   | 'workspace:montage' //    only in the Montage workspace
+  | 'selection:clip' //       disabled until a timeline item is selected
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -107,14 +108,25 @@ export const COMMANDS: readonly CommandDef[] = [
   def('help.setup', 'Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.about', 'About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
-  // Component-local keys (shown in help and search; the component keeps the binding)
-  def('preview.playPause', 'Play / pause', 'Playback', 'PreviewPlayer keydown', 'Start or stop playback', { shortcut: 'Space', local: true }),
-  def('preview.stepBack', 'Previous frame', 'Playback', 'PreviewPlayer keydown', 'Step one frame back', { shortcut: ',', local: true }),
-  def('preview.stepForward', 'Next frame', 'Playback', 'PreviewPlayer keydown', 'Step one frame forward', { shortcut: '.', local: true }),
-  def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView keydown', 'Split the selected item at the playhead', { shortcut: 'S', local: true }),
-  def('timeline.delete', 'Remove from timeline', 'Timeline', 'TimelineView keydown', 'Remove the selected item from the timeline (never deletes media)', { shortcut: 'Delete', local: true }),
-  def('timeline.duplicate', 'Duplicate', 'Timeline', 'TimelineView keydown', 'Duplicate the selected item', { shortcut: 'Mod+D', local: true }),
-  def('timeline.selectAll', 'Select all', 'Timeline', 'TimelineView keydown', 'Select every item', { shortcut: 'Mod+A', local: true })
+  def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'] }),
+  def('view.modeAdvanced', 'Advanced mode', 'View', 'App.setUi(mode advanced)', 'The full layout with Library, Properties and Timeline', { needs: ['unlocked', 'workspace:montage'] }),
+  // Component-local keys (shown in help and search; the component keeps the key binding and registers the handler while mounted,
+  // so a menu row exists only while the panel that owns it is on screen)
+  def('preview.playPause', 'Play / pause', 'Playback', 'PreviewPlayer transport.toggle', 'Start or stop playback', { shortcut: 'Space', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('preview.stepBack', 'Previous frame', 'Playback', 'PreviewPlayer transport.step(-1)', 'Step one frame back', { shortcut: ',', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('preview.stepForward', 'Next frame', 'Playback', 'PreviewPlayer transport.step(1)', 'Step one frame forward', { shortcut: '.', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.stop', 'Stop', 'Playback', 'PreviewPlayer transport.stop', 'Pause, back to the start, normal speed', { needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.reverse', 'Play backwards', 'Playback', 'PreviewPlayer transport.playReverse', 'Play backwards, muted (preview only)', { needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.slower', 'Slower', 'Playback', 'PreviewPlayer transport.setRate(stepRate -1)', 'Slower preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.faster', 'Faster', 'Playback', 'PreviewPlayer transport.setRate(stepRate +1)', 'Faster preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.normal', 'Normal speed', 'Playback', 'PreviewPlayer transport.setRate(1)', 'Back to normal speed', { needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView.editKey(s)', 'Split the selected item at the playhead', { shortcut: 'S', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.delete', 'Remove from timeline', 'Timeline', 'TimelineView.editKey(delete)', 'Remove the selected item from the timeline (never deletes media)', { shortcut: 'Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
+  def('timeline.duplicate', 'Duplicate', 'Timeline', 'TimelineView.editKey(Mod+D)', 'Duplicate the selected item', { shortcut: 'Mod+D', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
+  def('timeline.selectAll', 'Select all', 'Timeline', 'TimelineView.editKey(Mod+A)', 'Select every item', { shortcut: 'Mod+A', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] })
 ]
 
 const BY_ID: ReadonlyMap<string, CommandDef> = new Map(COMMANDS.map((c) => [c.id, c]))
@@ -136,6 +148,8 @@ export interface CommandContext {
   projectEncrypted: boolean
   windowsOpen: boolean
   workspace: string
+  /** At least one timeline item is selected. */
+  clipSelected?: boolean
   capabilities: { assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -178,6 +192,12 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
         if (ctx.projectLocked && enabled) {
           enabled = false
           why = 'The project is locked'
+        }
+        break
+      case 'selection:clip':
+        if (!ctx.clipSelected && enabled) {
+          enabled = false
+          why = 'Select an item on the timeline first'
         }
         break
       case 'windows-open':

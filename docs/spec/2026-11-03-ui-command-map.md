@@ -36,23 +36,26 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Help | Setup… | `help.setup` | `setShowSetup` |
 | Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |
 
-Local keys (registered for help and search only; the component keeps the binding, `local: true`): `preview.playPause`, `preview.stepBack`, `preview.stepForward` (PreviewPlayer), `timeline.split`, `timeline.delete`, `timeline.duplicate`, `timeline.selectAll` (TimelineView, focused and editable only).
+Local keys (`local: true`: the component keeps the key binding, no global shortcut). Since H6 the component also registers the handler while it is mounted, so the menu row exists only while that panel is on screen: `preview.playPause`, `preview.stepBack`, `preview.stepForward`, `playback.stop`, `playback.reverse`, `playback.slower`, `playback.faster`, `playback.normal` (PreviewPlayer, the same engine calls as `TransportBar`), `timeline.split`, `timeline.delete`, `timeline.duplicate`, `timeline.selectAll` (TimelineView `editKey`, the same function the keys use; no-op when the timeline is not editable), `timeline.zoomIn`, `timeline.zoomOut`, `timeline.zoomFit` (TimelineView).
+
+H6 menus: Edit = Undo/Redo (labels from `undoLabel`/`redoLabel`), Duplicate, Remove from timeline, Select all, Preferences…; Trim = Split at playhead; Timeline = zoom in/out/fit, Expand/Collapse all sections; Clip = Split, Duplicate, Remove from timeline (Duplicate/Remove disabled until an item is selected); View adds Quick/Advanced (`view.modeQuick`, `view.modeAdvanced`, radio, `setUi` mode) and a checked Mixer; Playback = Play/pause, Stop, Play backwards, frame steps, Slower/Faster/Normal speed. Menus with no applicable row (outside Montage) are left out of the bar.
 
 ## Omitted for now (no menu entry, no dead row)
 
 | Plan item (section 4) | Reason | Arrives |
 |---|---|---|
-| Trim menu (split, trim to playhead, In/Out, ripple) | Handlers live inside `TimelineView` / `PreviewPlayer` / the Split page; only the keys are listed as local ids | H6 |
-| Timeline menu (add scene, add panel, zoom, snapping, rows, expand groups, navigation, dock timeline) | Op-backed (`panel.add`...) or component-local; not lifted yet | H6 |
-| Clip menu | Same; enabled only with a clip selection | H6 |
-| Playback menu (play, pause, stop, reverse, frame step, speed, loop) | Transport goes through `PreviewState`; binding is H2b/H6 | H6 |
+| Trim: trim start/end to playhead, In/Out, ripple | No such handler exists (trims are drags in `trimDrag`; no In/Out marks in the editor) | not planned |
+| Timeline: add scene, add panel, snapping, rows, groups, navigation, dock timeline | Add scene needs a scene index (`addSceneNextTo`), panel add is a dialog, snapping/rows are popover-local; not lifted | later |
+| Clip: Clip properties, Replace media, Duration, Speed, Transitions, Effects, Audio | They open Properties sections / drop-replace flows with no App-level handler | later |
+| Playback: Loop, Preview quality | No loop in the engine; scale is a PreviewPlayer-local select | not planned |
+| View: Fullscreen checked | The fullscreen flag is held by `Header` (`window:state`), not App | later |
 | Media menu (import, search, sort, group, duplicates, relink, collections, info, analysis) | Handlers inside `MediaLibrary` / `RelinkDialog` | H7 |
 | AI menu: New chat, Chats, Smart Search, Model Manager, Local AI, Online assistant, privacy, AI jobs | Opened from inside `AssistantPanel`; no App-level handler yet | H7 |
-| Edit: Duplicate, Delete, Select all, Select matching | Component-local (`TimelineView`); listed as local ids | H6 |
+| Edit: Select matching | No such handler | not planned |
 | Edit: Cut / Copy / Paste | No clip clipboard exists (confirmed in the inventory) | not planned |
 | File: Import files / folder, Project properties, Close project | Import lives in `MediaLibrary`; no "no project" state in `doc` | H7 / omitted |
 | File: Exit | Windows/Linux: window close; macOS app menu (H4b) | H4b |
-| View: Quick/Advanced, Show/Hide regions, Fullscreen, Storyboard, Workspace presets, Toolbar… | Mode switch is a TopBar-local handler; regions, fullscreen and presets do not exist yet | H5 / H4 / W3 / H8 |
+| View: Show/Hide regions, Storyboard, Workspace presets, Toolbar… | Regions toggles, presets and the toolbar do not exist yet | W3 / H8 |
 | Window: Arrange, Reset positions, presets, Startup/Detached preferences, Bring to front, Close pop-outs | Placement and presets are stage W | W2 / W3 |
 | Security: Switch user / Sign out, Manage profiles, Authentication, Recovery, Privacy, Activity log, Advanced | Sign-out and profile management open from `ProfileDialog` / `SecurityDialog`; no App-level handler per item | H7 |
 | Tools: Batch processing, Extract from Browser | Section-local to Properties / Browser | H7 |

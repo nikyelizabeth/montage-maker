@@ -60,10 +60,14 @@ export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', Menu
   ]
 }
 
+/** Checked rows that are one-of-a-set choices (rendered as radio items). */
+const RADIO_IDS: ReadonlySet<string> = new Set(['view.modeQuick', 'view.modeAdvanced'])
+
 /** A handler App assigns each render; the stable binding registered at mount delegates to it. */
 export interface AppCommand {
   run: () => void | Promise<void>
   label?: () => string
+  checked?: () => boolean | undefined
 }
 
 /** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
@@ -73,7 +77,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'security.lockNow', 'security.open', 'profile.open',
   'edit.undo', 'edit.redo', 'prefs.open',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
-  'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer',
+  'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.reset', 'window.rememberPopouts',
   'perf.open', 'storage.open', 'ai.openAssistant',
   'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.about'
@@ -116,6 +120,12 @@ export function resolveMenu(nodes: readonly MenuNode[], opts: ResolveOptions): M
         onSelect: () => void b.run()
       }
       if (acc) item.shortcut = formatAccelerator(acc, opts.platform ?? platformOf())
+      const checked = st.checked ?? b.checked?.()
+      if (checked !== undefined) {
+        item.checked = checked
+        if (RADIO_IDS.has(n.command)) item.radio = true
+      }
+      if (st.why && !st.enabled) item.title = st.why
       out.push(item)
     }
   }

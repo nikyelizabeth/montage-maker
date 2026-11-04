@@ -1,5 +1,7 @@
 import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
+import { registerCommands } from '../store/commands'
+import { stepRate } from '../../../shared/transport'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
@@ -229,6 +231,22 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [focus, onFocus, adding, drawingPanel])
+
+  // Playback menu (H6): the same engine calls as the TransportBar, registered while the preview is on screen.
+  useEffect(
+    () =>
+      registerCommands({
+        'preview.playPause': { run: () => engine.current?.toggle() },
+        'playback.stop': { run: () => engine.current?.stop() },
+        'playback.reverse': { run: () => void engine.current?.playReverse() },
+        'preview.stepBack': { run: () => engine.current?.step(-1) },
+        'preview.stepForward': { run: () => engine.current?.step(1) },
+        'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
+        'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
+        'playback.normal': { run: () => engine.current?.setRate(1) }
+      }),
+    []
+  )
 
   const s = st
   const fps = s?.fps ?? project.render.fps

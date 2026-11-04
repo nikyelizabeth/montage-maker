@@ -9,7 +9,7 @@ export interface CommandBinding {
   run: () => void | Promise<void>
   /** Overrides the static label (e.g. "Leave focus"). */
   label?: () => string
-  checked?: () => boolean
+  checked?: () => boolean | undefined
 }
 
 const bindings = new Map<string, CommandBinding>()

@@ -2,6 +2,13 @@
 
 Companion to `2026-11-03-ui-plan.md` (kept separate so the reviewed plan stays as approved).
 
+## H6 (task 13)
+- **Local commands are now menu rows.** H2a kept `timeline.*`/`preview.*` as help-only ids; H6 has `TimelineView` and `PreviewPlayer` register handlers while mounted (`registerCommands`), so the row appears only while the panel is on screen (no dead rows). The H2a test "menus contain only non-local commands" became "local commands in menus apply only in Montage"; "a menu id appears once" became "once within one menu" (Split/Duplicate/Remove are in both Edit/Trim and Clip).
+- **Shared edit path.** `TimelineView.editKey(k, ctrl)` is the former key chain (text, music, clip split/remove/duplicate/select all); the key handler and the menu both call it.
+- **Selection state.** New need `selection:clip` (`CommandContext.clipSelected`); App subscribes to `getSelection().keys.size > 0` only, so it re-renders when the selection becomes empty/non-empty, not on every click.
+- **Omitted (listed in the command map):** trim start/end to playhead, In/Out, ripple (no handler), add scene/panel, snapping, rows, clip properties/replace/duration/speed/transitions/effects/audio (no App-level handler), loop and preview quality, Fullscreen checked (flag held by `Header`). Mode rows are added (`view.modeQuick`, `view.modeAdvanced`); the Storyboard and region show/hide rows wait for their features.
+- **CSS:** `.menu-label` gets `flex: 1 1 auto` so rows with a check column keep the label next to it.
+
 ## H5 (task 12)
 - **`CHROME_H` 49 -> 28.** Row 1 is the title bar and the caption buttons sit in it; row 2 is below them. Measured: header 57 px at 1440 wide (row 1 28, row 2 28, 1 px border), the plan's budget was 56. Before (H1 measure): the old single bar was 49 px, so the two rows cost 8 px more but carry the menus.
 - **Tab row is 28 px, not 26** (buttons need it); total 57.

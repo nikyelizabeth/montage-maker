@@ -38,11 +38,34 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.export')
     ]
   },
-  { id: 'edit', label: 'Edit', items: [c('edit.undo'), c('edit.redo'), SEP, c('prefs.open')] },
+  {
+    id: 'edit',
+    label: 'Edit',
+    items: [
+      c('edit.undo'),
+      c('edit.redo'),
+      SEP,
+      c('timeline.duplicate'),
+      c('timeline.delete'),
+      c('timeline.selectAll'),
+      SEP,
+      c('prefs.open')
+    ]
+  },
+  { id: 'trim', label: 'Trim', items: [c('timeline.split')] },
+  {
+    id: 'timeline',
+    label: 'Timeline',
+    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('view.expandSections'), c('view.collapseSections')]
+  },
+  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete')] },
   {
     id: 'view',
     label: 'View',
     items: [
+      c('view.modeQuick'),
+      c('view.modeAdvanced'),
+      SEP,
       c('workspace.montage'),
       c('workspace.library'),
       SEP,
@@ -53,6 +76,22 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('view.expandSections'),
       c('view.collapseSections'),
       c('view.restoreWorkspace')
+    ]
+  },
+  {
+    id: 'playback',
+    label: 'Playback',
+    items: [
+      c('preview.playPause'),
+      c('playback.stop'),
+      c('playback.reverse'),
+      SEP,
+      c('preview.stepBack'),
+      c('preview.stepForward'),
+      SEP,
+      c('playback.slower'),
+      c('playback.faster'),
+      c('playback.normal')
     ]
   },
   { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },

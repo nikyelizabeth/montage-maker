@@ -34,6 +34,7 @@ import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
+import { registerCommands } from '../store/commands'
 import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
@@ -3003,19 +3004,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   // ---- Keys (while the timeline has focus) ----
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    const k = e.key.toLowerCase()
-    const ctrl = e.ctrlKey || e.metaKey
-    if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
-    else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
-    else if (k === '0' && !ctrl) setZoom(null)
-    else if (!editable) return
-    else if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
+  /** The editing keys (split, remove, duplicate, select all), shared by the keyboard and the Edit/Trim/Clip menus. False = nothing done. */
+  const editKey = (k: string, ctrl: boolean): boolean => {
+    if (!editable) return false
+    if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
       const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
-      if (!t) return
+      if (!t) return false
       const f = getTextItem()
       if (k === 's') splitTextAt(t.id, playhead.current)
-      else if (t.locked) return
+      else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
     } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
@@ -3024,7 +3021,34 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
     else if (k === 'd' && ctrl) duplicateSelected()
     else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
-    else if (k === 'escape') clearSelection()
+    else return false
+    return true
+  }
+  // Menu bindings (H6): registered while the timeline is on screen, delegating to the latest closures; the menu row is left out otherwise.
+  const menuActs = useRef<Record<string, () => void>>({})
+  menuActs.current = {
+    'timeline.split': () => void editKey('s', false),
+    'timeline.delete': () => void editKey('delete', false),
+    'timeline.duplicate': () => void editKey('d', true),
+    'timeline.selectAll': () => void editKey('a', true),
+    'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
+    'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
+    'timeline.zoomFit': () => setZoom(null)
+  }
+  useEffect(
+    () => registerCommands(Object.fromEntries(Object.keys(menuActs.current).map((id) => [id, { run: () => menuActs.current[id]?.() }]))),
+    []
+  )
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    const k = e.key.toLowerCase()
+    const ctrl = e.ctrlKey || e.metaKey
+    if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
+    else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
+    else if (k === '0' && !ctrl) setZoom(null)
+    else if (!editable) return
+    else if (editKey(k, ctrl)) {
+      /* handled */
+    } else if (k === 'escape') clearSelection()
     else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
       // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
       const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
