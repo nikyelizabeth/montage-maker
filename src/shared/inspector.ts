@@ -34,13 +34,14 @@ export interface KindDef {
 
 /** The built-in kinds. Music kinds are NOT here: they register themselves when their screens exist. */
 const BUILTIN_KINDS: Readonly<Record<string, KindDef>> = {
-  clip: { label: 'Clip', categories: ['general', 'transform', 'timing', 'effects', 'color', 'audio'] },
-  panel: { label: 'Panel', categories: ['general', 'layout', 'background', 'effects', 'audio'] },
-  scene: { label: 'Scene', categories: ['general', 'layout', 'timing', 'background', 'effects', 'audio'] },
-  text: { label: 'Text', categories: ['general', 'transform', 'text', 'effects', 'color'] },
-  audio: { label: 'Audio', categories: ['general', 'timing', 'audio'] },
-  background: { label: 'Background layer', categories: ['general', 'background', 'effects', 'color'] },
-  library: { label: 'Library item', categories: ['general', 'timing', 'effects', 'audio'] },
+  // Every kind ends with the remaining categories, so no existing control becomes unreachable for any selection (UI-7b).
+  clip: { label: 'Clip', categories: ['general', 'transform', 'timing', 'effects', 'color', 'audio', 'layout', 'background', 'text', 'export'] },
+  panel: { label: 'Panel', categories: ['general', 'layout', 'background', 'effects', 'audio', 'timing', 'text', 'export'] },
+  scene: { label: 'Scene', categories: ['general', 'layout', 'timing', 'background', 'effects', 'audio', 'text', 'export'] },
+  text: { label: 'Text', categories: ['general', 'transform', 'text', 'effects', 'color', 'layout', 'timing', 'background', 'audio', 'export'] },
+  audio: { label: 'Audio', categories: ['general', 'timing', 'audio', 'layout', 'effects', 'background', 'text', 'export'] },
+  background: { label: 'Background layer', categories: ['general', 'background', 'effects', 'color', 'layout', 'timing', 'text', 'audio', 'export'] },
+  library: { label: 'Library item', categories: ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'] },
   none: { label: 'Project', categories: ['general', 'layout', 'timing', 'text', 'background', 'effects', 'audio', 'export'] }
 }
 

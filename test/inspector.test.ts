@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { existsSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
   BUILTIN_CATEGORIES,
@@ -19,13 +20,13 @@ test('categories per selection kind (all sections available)', () => {
   const r = createInspectorRegistry()
   const cats = (k: string): string[] => r.applicable(k, all)
   // Categories with no section yet (Transform, Color) stay hidden until a section registers.
-  assert.deepEqual(cats('clip'), ['general', 'timing', 'effects', 'audio'])
-  assert.deepEqual(cats('panel'), ['general', 'layout', 'background', 'effects', 'audio'])
-  assert.deepEqual(cats('scene'), ['general', 'layout', 'timing', 'background', 'effects', 'audio'])
-  assert.deepEqual(cats('text'), ['general', 'text', 'effects'])
-  assert.deepEqual(cats('audio'), ['general', 'timing', 'audio'])
-  assert.deepEqual(cats('background'), ['general', 'background', 'effects'])
-  assert.deepEqual(cats('library'), ['general', 'timing', 'effects', 'audio'])
+  assert.deepEqual(cats('clip'), ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'])
+  assert.deepEqual(cats('panel'), ['general', 'layout', 'background', 'effects', 'audio', 'timing', 'text', 'export'])
+  assert.deepEqual(cats('scene'), ['general', 'layout', 'timing', 'background', 'effects', 'audio', 'text', 'export'])
+  assert.deepEqual(cats('text'), ['general', 'text', 'effects', 'layout', 'timing', 'background', 'audio', 'export'])
+  assert.deepEqual(cats('audio'), ['general', 'timing', 'audio', 'layout', 'effects', 'background', 'text', 'export'])
+  assert.deepEqual(cats('background'), ['general', 'background', 'effects', 'layout', 'timing', 'text', 'audio', 'export'])
+  assert.deepEqual(cats('library'), ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'])
   assert.deepEqual(cats('none'), ['general', 'layout', 'timing', 'text', 'background', 'effects', 'audio', 'export'])
 })
 
@@ -48,6 +49,34 @@ test('preservation: every Properties section is reachable from the project view'
   assert.deepEqual(BUILTIN_CATEGORIES.map((c) => c.label), ['General', 'Transform', 'Media & Timing', 'Layout', 'Effects', 'Color', 'Audio', 'Text', 'Background', 'Export'])
 })
 
+interface InvEntry { section: string; source: string }
+const inventory = JSON.parse(readFileSync('docs/spec/2026-11-04-ui-inventory.json', 'utf8')) as { sections: { id: string }[]; sourceScan: InvEntry[] }
+
+test('preservation (UI-7b): every inventoried Properties section is reachable for every selection kind', () => {
+  const r = createInspectorRegistry()
+  const inspectorSections = new Set(PANEL_SECTIONS.properties)
+  const invSections = new Set(inventory.sections.map((e) => e.id).filter((s) => inspectorSections.has(s)))
+  assert.equal(invSections.size, inspectorSections.size, 'inventory covers every Inspector section')
+  for (const kind of r.kinds()) {
+    const reachable = new Set(r.applicable(kind, all).flatMap((c) => r.sectionsOf(c)))
+    for (const s of invSections) assert.ok(reachable.has(s), `section ${s} reachable for ${kind}`)
+  }
+})
+
+test('preservation (UI-7b): the inventoried control files still hold their controls', () => {
+  const perFile = new Map<string, number>()
+  for (const e of inventory.sourceScan) {
+    const f = e.source.replace(/:\d+$/, '')
+    perFile.set(f, (perFile.get(f) ?? 0) + 1)
+  }
+  for (const [file, n] of perFile) {
+    assert.ok(existsSync(file), `${file} exists`)
+    const have = (readFileSync(file, 'utf8').match(/<(input|select|textarea|button|Num)\b/g) ?? []).length
+    // The scan was heuristic (a few elements were counted twice), so allow some slack; losing a control would still show.
+    assert.ok(have >= n * 0.75, `${file}: ${have} controls now vs ${n} inventoried`)
+  }
+})
+
 test('registry: a later release registers a new kind and category without changing the framework', () => {
   const r = createInspectorRegistry()
   r.registerKind('dummy-track', { label: 'Track', categories: ['general', 'routing', 'audio'] })
@@ -58,7 +87,7 @@ test('registry: a later release registers a new kind and category without changi
   assert.equal(r.labelOf('routing'), 'Routing')
   // Without the new section the category drops out; built-in kinds are unaffected.
   assert.deepEqual(r.applicable('dummy-track', new Set(['sound'])), ['general', 'audio'])
-  assert.deepEqual(r.applicable('audio', all), ['general', 'timing', 'audio'])
+  assert.deepEqual(r.applicable('audio', all), ['general', 'timing', 'audio', 'layout', 'effects', 'background', 'text', 'export'])
   // A separate registry is not changed.
   assert.ok(!createInspectorRegistry().kinds().includes('dummy-track'))
 })
