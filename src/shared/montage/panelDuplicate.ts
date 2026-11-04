@@ -4,14 +4,16 @@ import { recipeHash } from './generate'
 import { panelId } from './ids'
 import { autoPanelRect, editedLayout, rawRects } from './layoutEdit'
 import { parseResolution, type PxRect } from './layouts'
-import type { Arrangement, Scene, ScenePanel } from './model'
+import { newLayerId } from './layers'
+import type { Arrangement, Layer, Scene, ScenePanel, TextScript } from './model'
+import { newTextId } from './text'
 import { addPanel, panelCount, structureRefusal } from './panelStructure'
 
 /**
  * Duplicate panel (1.6.1, G1): panel `k` is copied to a new panel N+1 with its settings, media assignments and, in
  * every generated scene that has it, its clips, effects, flip, offset and opacity. See
  * docs/spec/2026-11-03-panel-props-plan.md, "Duplicate panel".
- * Not copied: texts and overlays on the panel, `link`, saved random picks.
+ * Also copied (independent, same scene): texts and overlays attached to the panel. Not copied: `link`, saved random picks.
  */
 
 /** The copy is moved right and down by this fraction of the frame in custom layouts. */
@@ -54,15 +56,38 @@ export function duplicatePanel(p: Project, k: number): number {
   }
   // Scenes that have the panel.
   let changed = false
+  const copiedScenes = new Set<string>()
   for (const s of a.scenes) {
     if (s.card) continue
     const pos = s.panels.findIndex((q) => q.index === k)
     if (pos < 0) continue
+    copiedScenes.add(s.id)
     const rects = rawRects(s.layout, W, H).slice(0, s.panels.length)
     const placed = s.layout.kind === 'custom' && rects[pos] ? { rects, added: offsetRect(rects[pos], W, H) } : autoPanelRect(rects, W, H)
     s.layout = editedLayout(s.layout, [...placed.rects, placed.added], W, H) as Scene['layout']
     s.panels = [...s.panels, copyScenePanel(s.panels[pos], n)]
     changed = true
+  }
+  // Texts and overlays attached to panel k (in scenes that got the copy): independent copies on the new panel.
+  if (a.texts) {
+    const added: TextScript[] = []
+    for (const t of a.texts) {
+      if (t.target !== 'panel' || t.panel !== k || !t.scene || !copiedScenes.has(t.scene)) continue
+      const c: TextScript & { link?: string } = { ...JSON.parse(JSON.stringify(t)), id: newTextId([...a.texts, ...added]), panel: n }
+      delete c.link
+      added.push(c)
+    }
+    if (added.length) a.texts = [...a.texts, ...added]
+  }
+  if (a.layers) {
+    let layers = a.layers
+    for (const l of a.layers) {
+      if (l.target !== 'panel' || l.panel !== k || !l.scene || !copiedScenes.has(l.scene)) continue
+      const c: Layer = { ...JSON.parse(JSON.stringify(l)), id: newLayerId(layers), panel: n }
+      delete c.link
+      layers = [...layers, c]
+    }
+    if (layers !== a.layers) a.layers = layers
   }
   if (changed) a.edited = true
   if (fresh && changed) a.generatedFrom = recipeHash(p)

@@ -71,6 +71,29 @@ test('duplicate: copies do not share objects or link ids; survives save and load
   assert.equal(loaded.panels[4].name, 'Panel 3 copy')
 })
 
+test('duplicate: panel texts and overlays are copied as independent items on the new panel', () => {
+  const sid = arr(project()).scenes[0].id
+  const txt = (id: string, panel: number, scene: string) => ({ id, name: id, kind: 'title', target: 'panel', scene, panel, start: 0, x: 0, y: 0, w: 1, h: 1, blocks: [{ id: 'b1', text: 'hi' }], perBlock: 2 })
+  const lay = (id: string, panel: number, scene: string) => ({ id, name: id, target: 'panel', scene, panel, start: 0, duration: 1, x: 0, y: 0, w: 1, h: 1, link: 'lk' })
+  const p0 = produce(project(), (d) => {
+    const a = arr(d as Project)
+    a.texts = [txt('T1', 1, sid), txt('T2', 2, sid)] as never
+    a.layers = [lay('L1', 1, sid), lay('L2', 2, sid)] as never
+  })
+  const p = produce(p0, (d) => void duplicatePanel(d as Project, 1))
+  const a = arr(p)
+  assert.equal(a.texts!.length, 3)
+  assert.equal(a.texts![2].panel, 4)
+  assert.equal(a.texts![2].scene, sid)
+  assert.equal(a.texts![2].blocks[0].text, 'hi')
+  assert.notEqual(a.texts![2].blocks, a.texts![0].blocks)
+  assert.equal(a.layers!.length, 3)
+  assert.equal(a.layers![2].panel, 4)
+  assert.equal(a.layers![2].link, undefined)
+  assert.equal(new Set(a.layers!.map((l) => l.id)).size, 3)
+  assert.equal(arr(p0).texts!.length, 2)
+})
+
 test('duplicate: refusals', () => {
   const p = project()
   assert.equal(duplicateRefusal(p, 1), null)
