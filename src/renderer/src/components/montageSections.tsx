@@ -50,6 +50,8 @@ export interface MontageCtx {
   /** Filter looks saved from the effect editors (app settings). */
   filterPresets: FilterPreset[]
   onFilterPresets: (presets: FilterPreset[]) => void
+  /** Opens Preferences (the Inspector's project overview links to it). Not available in a detached window. */
+  onPreferences?: () => void
 }
 
 export interface SectionDef {
@@ -59,6 +61,8 @@ export interface SectionDef {
   warnings?: string[]
   info?: React.ReactNode
   body: React.ReactNode
+  /** Resets this section's settings to their defaults (UI-7a hook: the Inspector shows "Reset" only for sections that provide one). */
+  reset?: () => void
   /** Expanded until the user changes it. */
   open: Record<EditorMode, boolean>
 }

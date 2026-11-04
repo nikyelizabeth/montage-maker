@@ -4,6 +4,7 @@ import { getSelection, subscribeSelection } from './store/selection'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
 import type { UiPresets } from '../../shared/uiSync'
+import { DEFAULT_INSPECTOR, normalizeInspector, type InspectorPrefs } from '../../shared/inspector'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { renderDefaults } from '../../shared/montage/renderDefaults'
@@ -1379,6 +1380,9 @@ export default function App(): React.JSX.Element {
         setView('split')
         void openSplitFile(args as string)
         break
+      case 'inspector':
+        setUi((u) => ({ ...u, inspector: args as InspectorPrefs }))
+        break
       case 'presets': {
         const list = a['list'] as never[]
         if (a['kind'] === 'layout') patchSettings({ layoutPresets: list })
@@ -1410,6 +1414,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => uiSync.current?.set({ panel: selectedPanel }), [selectedPanel])
   useEffect(() => uiSync.current?.set({ presets: presetLists }), [presetLists])
   useEffect(() => uiSync.current?.set({ scan }), [scan])
+  useEffect(() => uiSync.current?.set({ inspector: normalizeInspector(settings?.ui.inspector) }), [settings?.ui.inspector])
   useEffect(() => uiSync.current?.set({ jobs }), [jobs])
   useEffect(() => uiSync.current?.set({ performance: settings?.performance ?? null }), [settings?.performance])
 
@@ -1438,6 +1443,7 @@ export default function App(): React.JSX.Element {
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   const mode = settings.ui.mode
   const modeLayout = settings.ui[mode]
+  const inspectorPrefs = settings.ui.inspector ?? DEFAULT_INSPECTOR
   // Workspace (SH-2): a view of the one project. A switch changes this value and the window layout only, never the project.
   const savedStudio = parseWorkspaceMode(settings.ui.workspaceMode)
   const studio = studioAsk ?? savedStudio
@@ -1641,7 +1647,8 @@ export default function App(): React.JSX.Element {
     textPresets: settings.textPresets ?? [],
     onTextPresets: (textPresets) => patchSettings({ textPresets }),
     filterPresets: settings.filterPresets ?? [],
-    onFilterPresets: (filterPresets) => patchSettings({ filterPresets })
+    onFilterPresets: (filterPresets) => patchSettings({ filterPresets }),
+    onPreferences: () => setShowPrefs(true)
   }
   const [outW, outH] = parseResolution(r.resolution)
   let sceneNo = 0
@@ -1808,6 +1815,8 @@ export default function App(): React.JSX.Element {
             ctx={ctx}
             layout={modeLayout}
             onLayout={setModeLayout}
+            inspector={inspectorPrefs}
+            onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
             timeline={
               <TimelineView
                 project={project}

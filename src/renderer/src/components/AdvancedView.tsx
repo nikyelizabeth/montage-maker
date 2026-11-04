@@ -6,8 +6,13 @@ import { createScrollMemory } from '../scrollMemory'
 import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
+import { InspectorShell } from './InspectorShell'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
+import type { InspectorPrefs } from '../../../shared/inspector'
+
+/** The Properties sections the Inspector can show, in their old order. */
+const INSPECTOR_IDS = ['clips', 'layers', 'text', 'layout', 'effects', 'sound', 'lengths', 'output', 'batch'] as const
 
 interface Props {
   /** Panels shown in windows of their own (their slot shows a placeholder). */
@@ -15,6 +20,9 @@ interface Props {
   ctx: MontageCtx
   layout: ModeLayout
   onLayout: (patch: Partial<ModeLayout>) => void
+  /** Inspector view state (open sections, pins, search, scroll), per profile. */
+  inspector: InspectorPrefs
+  onInspector: (next: InspectorPrefs) => void
   /** The bottom region (timeline). */
   timeline: React.ReactNode
 }
@@ -25,7 +33,7 @@ const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', b
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
-export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Props): React.JSX.Element {
+export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline }: Props): React.JSX.Element {
   const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
@@ -172,15 +180,18 @@ export function AdvancedView({ detached, ctx, layout, onLayout, timeline }: Prop
           <>
             {regionHead('right')}
             <div className="region-body" ref={scroll.ref('right')}>
-              {section(defs.clips)}
-              {section(defs.layers)}
-              {section(defs.text)}
-              {section(defs.layout)}
-              {section(defs.effects)}
-              {section(defs.sound)}
-              {section(defs.lengths)}
-              {section(defs.output)}
-              {section(defs.batch)}
+              <InspectorShell
+                defs={defs}
+                ids={INSPECTOR_IDS}
+                prefs={inspector}
+                onPrefs={onInspector}
+                onPreferences={ctx.onPreferences}
+                away={(d) => {
+                  const key = windowKey('properties', d.id)
+                  return detached.includes(key) ? <DetachedRail id={key} title={typeof d.title === 'string' ? d.title : d.id} direction="horizontal" row /> : null
+                }}
+                actions={(d) => <PopOutButton id={windowKey('properties', d.id)} label={typeof d.title === 'string' ? d.title : d.id} />}
+              />
             </div>
           </>
         )}

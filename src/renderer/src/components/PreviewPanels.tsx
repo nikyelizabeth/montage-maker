@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { requestInspectorSection } from '../inspectorBus'
 import { effectiveArrangement } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHit } from '../../../shared/montage/previewHit'
@@ -86,7 +87,12 @@ const LIST_MAX = 150
 /** Opens a settings section (expanding it if collapsed) and scrolls it, or `inner` inside it, into view. */
 export function openSection(id: string, inner?: string): boolean {
   const sec = document.querySelector<HTMLElement>(`[data-section="${id}"]`)
-  if (!sec) return false
+  if (!sec) {
+    // The Inspector shows one category at a time: ask it to show this section, then try again.
+    if (!requestInspectorSection(id)) return false
+    requestAnimationFrame(() => requestAnimationFrame(() => void openSection(id, inner)))
+    return true
+  }
   if (sec.classList.contains('closed')) sec.querySelector<HTMLButtonElement>('.section-toggle')?.click()
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {

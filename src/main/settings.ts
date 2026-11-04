@@ -21,6 +21,7 @@ import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
 import { parseStartupPref } from '../shared/startup'
 import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
+import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import {
   DEFAULT_LIBRARY_PREFS,
@@ -62,6 +63,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
     ...(saved?.appearance && typeof saved.appearance === 'object' ? { appearance: cleanAppearance(saved.appearance) } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
+    ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),

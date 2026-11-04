@@ -7,6 +7,7 @@ import { editAudio, editMedia, editPanel, editRender } from '../store/renderEdit
 import { uiCmd, uiSet, useUi } from '../store/viewUi'
 import { useShared } from '../store/viewReplica'
 import { AudioPanel } from './AudioPanel'
+import { InspectorShell } from './InspectorShell'
 import { JobsPanel } from './JobsPanel'
 import { MediaLibrary } from './MediaLibrary'
 import { MixerPanel } from './MixerPanel'
@@ -84,6 +85,12 @@ function SectionList({ ctx, ids, only }: { ctx: MontageCtx; ids: readonly string
   )
 }
 
+function DetachedInspector({ ctx, ids }: { ctx: MontageCtx; ids: readonly string[] }): React.JSX.Element {
+  const ui = useUi()
+  const defs = montageSections(ctx, true)
+  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+}
+
 /** A panel with sections (Properties, Library), or one section of it on its own. */
 export function SectionsBody({ panel, section }: { panel: PanelId; section?: string }): React.JSX.Element | null {
   const shared = useShared()
@@ -94,6 +101,8 @@ export function SectionsBody({ panel, section }: { panel: PanelId; section?: str
 function SectionsInner({ project, panel, section }: { project: Project; panel: PanelId; section?: string }): React.JSX.Element {
   const ctx = useCtx(project)
   const ids = ORDER[panel] ?? PANEL_SECTIONS[panel]
+  // The whole Properties panel in a window of its own is the Inspector; its state is the editor's (shared, per profile).
+  if (panel === 'properties' && !section) return <DetachedInspector ctx={ctx} ids={ids} />
   return <SectionList ctx={ctx} ids={ids} only={section} />
 }
 

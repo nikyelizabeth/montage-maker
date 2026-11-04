@@ -16,6 +16,7 @@ import type { MediaOrderPrefs } from './mediaOrder'
 import type { ProjectKind } from './projectKind'
 import type { StartupPref } from './startup'
 import type { WorkspaceMode } from './workspaceMode'
+import type { InspectorPrefs } from './inspector'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -503,6 +504,8 @@ export interface UiPrefs {
   appearance?: Appearance
   /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
   tips?: TooltipPrefs
+  /** Inspector view state: open sections, pins, search, scroll (UI-7a). Per profile; never part of a project. */
+  inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
   /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */

@@ -9,6 +9,7 @@
 import type { JobSummary } from './jobs'
 import type { FilterPreset, LayerPreset, LayoutPreset, ScanProgress, TextPreset } from './types'
 import type { PerformanceSettings } from './perf'
+import { normalizeInspector, type InspectorPrefs } from './inspector'
 import { clockAt, isPlayRate } from './transport'
 import { defaultTimelineView, parseTimelineView, type TimelineViewState } from './timelineView'
 
@@ -74,6 +75,8 @@ export interface UiState {
   performance: PerformanceSettings | null
   /** Timeline view state of the open project (zoom, scroll, hidden rows, sizes); view-writable, never in the project. */
   timelineView: TimelineViewState
+  /** Inspector view state (open sections, pins, search, scroll) of this profile, shared by docked and detached Inspectors. */
+  inspector: InspectorPrefs
 }
 
 export const emptyUi = (): UiState => ({
@@ -87,7 +90,8 @@ export const emptyUi = (): UiState => ({
   monitor: { db: 0, mute: false },
   loudness: { running: false, error: null, measured: {} },
   performance: null,
-  timelineView: defaultTimelineView()
+  timelineView: defaultTimelineView(),
+  inspector: normalizeInspector(undefined)
 })
 
 /** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */
@@ -180,6 +184,7 @@ export const COMMANDS: Readonly<Record<string, (args: unknown) => unknown | null
   openSplit: (a) => (typeof a === 'string' && a.length <= MAX_PATH_LEN ? a : null),
   reroll: () => ({}),
   export: () => ({}),
+  inspector: (a) => normalizeInspector(a),
   presets: (a) => {
     const o = (a ?? {}) as Record<string, unknown>
     if (!(o['kind'] === 'layout' || o['kind'] === 'layer' || o['kind'] === 'text' || o['kind'] === 'filter') || !Array.isArray(o['list']) || o['list'].length > 500) return null
