@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { app } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { CHANNEL } from './channel'
@@ -24,7 +26,19 @@ function makeUpdater(): UpdaterLike {
   // The preview channel's releases are prereleases (1.3.0-preview.1); stable follows "latest" releases only.
   u.allowPrerelease = channel === 'preview'
   // A build run from a development folder doesn't check unless asked to (test runs of the update states).
-  if (!app.isPackaged && process.env['MM_UPDATE_DEV_CHECK'] === '1') u.forceDevUpdateConfig = true
+  if (!app.isPackaged && process.env['MM_UPDATE_DEV_CHECK'] === '1') {
+    u.forceDevUpdateConfig = true
+    // Test runs only: a local feed on this machine instead of the release repository (never used by an installed build).
+    const local = process.env['MM_UPDATE_FEED_URL']
+    if (local && /^http:\/\/127\.0\.0\.1:\d+\//.test(local)) {
+      u.setFeedURL({ provider: 'generic', url: local, channel })
+      u.channel = channel
+      // An unpackaged app has no app-update.yml; the downloader needs one for its cache folder name (inside the test data folder).
+      const cfg = path.join(app.getPath('userData'), 'dev-app-update.yml')
+      writeFileSync(cfg, `provider: generic\nurl: ${local}\nupdaterCacheDirName: montage-maker-dev-updater-test\n`)
+      ;(u as unknown as { updateConfigPath: string }).updateConfigPath = cfg
+    }
+  }
   return u as unknown as UpdaterLike
 }
 

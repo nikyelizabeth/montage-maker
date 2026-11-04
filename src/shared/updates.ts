@@ -56,7 +56,7 @@ export type UpdateStatus =
   | { state: 'unable'; reason: UnableReason; message: string }
 
 /** Why an install (restart) must wait. The user resolves each one first; nothing is closed or discarded for them. */
-export type InstallBlocker = 'jobs' | 'library' | 'unsaved'
+export type InstallBlocker = 'jobs' | 'library' | 'unsaved' | 'otherUnsaved'
 
 export interface InstallContext {
   /** An export, copy or other job is running. */
@@ -65,6 +65,8 @@ export interface InstallContext {
   libraryBusy: boolean
   /** The open project has changes that aren't saved to its file. */
   unsavedWork: boolean
+  /** Another profile's window has a project with unsaved changes (requirements §6: each profile saves or is told). */
+  othersUnsaved?: boolean
 }
 
 export function installBlockers(c: InstallContext): InstallBlocker[] {
@@ -72,21 +74,55 @@ export function installBlockers(c: InstallContext): InstallBlocker[] {
   if (c.jobsRunning) out.push('jobs')
   if (c.libraryBusy) out.push('library')
   if (c.unsavedWork) out.push('unsaved')
+  if (c.othersUnsaved) out.push('otherUnsaved')
   return out
 }
 
 export const BLOCKER_TEXT: Record<InstallBlocker, string> = {
-  jobs: 'A job is running. Wait for it to finish, or pause or cancel it, then try again.',
+  jobs: 'A job is running (an export, conversion or enhancement). Wait for it to finish, or pause or cancel it, then try again.',
   library: 'The Library is importing or moving files. Wait for that to finish, then try again.',
-  unsaved: 'The open project has unsaved changes. Save it (or discard the changes) first, then try again.'
+  unsaved: 'The open project has unsaved changes. Save it first, then try again.',
+  otherUnsaved: 'Another profile has a project with unsaved changes. Switch to that window and save it, then try again.'
 }
+
+/** What the "Save your project before updating?" dialog says (requirements §4, word for word). */
+export const SAVE_DIALOG = {
+  title: 'Save your project before updating?',
+  text: 'Montage Maker needs to restart to install the update.',
+  save: 'Save Project & Update',
+  cancel: 'Cancel',
+  saveAs: 'Save As…',
+  discard: 'Update Without Saving…',
+  /** The second confirmation behind "Update Without Saving…". */
+  discardTitle: 'Update without saving?',
+  discardText:
+    'Your unsaved changes may be lost. A recovery copy is kept where possible, but it is not a substitute for saving. Running jobs and security protections still block the update.',
+  discardConfirm: 'Update Without Saving',
+  discardBack: 'Go Back'
+} as const
+
+/** Enter chooses the primary, safe action; Escape cancels. Nothing here ever maps to discarding work. */
+export function saveDialogKey(key: string): 'save' | 'cancel' | null {
+  return key === 'Enter' ? 'save' : key === 'Escape' ? 'cancel' : null
+}
+
+/** Same rule for the second confirmation: Enter and Escape both go back; only a click confirms. */
+export const discardDialogKey = (key: string): 'back' | null => (key === 'Enter' || key === 'Escape' ? 'back' : null)
+
+/** What choosing "install" does first: nothing to save, ask (the dialog), or save quietly (the preference is on). */
+export function savePlan(unsaved: boolean, autoSave: boolean): 'none' | 'ask' | 'auto' {
+  return !unsaved ? 'none' : autoSave ? 'auto' : 'ask'
+}
+
+/** A project with a file (that may be written) is saved in place; otherwise Save As asks where. */
+export const saveMethod = (filePath: string | null, readOnly: boolean): 'save' | 'saveAs' => (filePath && !readOnly ? 'save' : 'saveAs')
 
 export interface InstallResult {
   ok: boolean
   blockers: InstallBlocker[]
   view: UpdatesView
   /** Other profile processes that would be closed (count only, never names); set only when there are some. */
-  others?: { count: number; jobsRunning: number }
+  others?: { count: number; jobsRunning: number; unsaved?: number }
 }
 
 /** What the About / Updates area shows. */
@@ -104,6 +140,8 @@ export interface UpdatesView {
   stableOnly: boolean
   /** The notice for the offered version was postponed with "Remind me later". */
   snoozed: boolean
+  /** The downloaded update installs when Montage Maker is closed (the preference, or "Install When I Close" for this update). */
+  closeInstall: boolean
   /** When a check last got an answer from the release source (ms since epoch). */
   lastCheck: number | null
   /** When the next automatic check is due (after backoff, if checks are failing); null when automatic checks are off. */

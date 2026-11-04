@@ -202,7 +202,10 @@ const api = {
     download: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:download'),
     cancelDownload: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:cancelDownload'),
     setInstallOnQuit: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setInstallOnQuit', on),
-    install: (unsavedWork: boolean): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork),
+    install: (unsavedWork: boolean, confirmOthers = false): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork, confirmOthers),
+    installWhenClosed: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:installWhenClosed', on),
+    reportUnsaved: (unsaved: boolean): Promise<void> => ipcRenderer.invoke('updates:reportUnsaved', unsaved),
+    verifySaved: (file: string, media: number, audio: number): Promise<boolean> => ipcRenderer.invoke('updates:verifySaved', file, media, audio),
     openReleases: (): Promise<void> => ipcRenderer.invoke('updates:openReleases'),
     onChanged: (cb: (v: UpdatesView) => void): (() => void) => listen('updates:changed', cb)
   },

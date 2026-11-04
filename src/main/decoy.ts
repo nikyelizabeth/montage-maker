@@ -14,6 +14,7 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'jobs:list': () => [],
   'perf:status': () => null,
   'updates:get': () => null,
+  'updates:reportUnsaved': () => undefined,
   // Models (AI plan 2.5): a decoy session sees no models and cannot start anything.
   'models:status': () => ({ available: false, canManage: false, models: [], freeBytes: null }),
   'models:download': () => ({ ok: false, error: 'Models are not available.' }),

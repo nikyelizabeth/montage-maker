@@ -64,6 +64,7 @@ import { SECTION_IDS, type MontageCtx } from './components/montageSections'
 import { StorageDialog } from './components/StorageDialog'
 import { UpdatesDialog } from './components/UpdatesDialog'
 import { UpdateNotice } from './components/UpdateNotice'
+import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
@@ -188,6 +189,8 @@ export default function App(): React.JSX.Element {
   /** A file made by a newer version (or needing unknown features): it can't be saved over, only under a new name. */
   const [readOnly, setReadOnly] = useState<{ file: string; reason: string } | null>(null)
   const readOnlyRef = useRef(readOnly)
+  const saveErrorRef = useRef<string | null>(null)
+  const [installing, setInstalling] = useState(false)
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   const [view, setView] = useState<View>('montage')
@@ -943,7 +946,11 @@ export default function App(): React.JSX.Element {
   /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
   const saveProject = useCallback(
     async (how: 'save' | 'saveAs' | 'plain'): Promise<boolean> => {
-      if (projectLockRef.current) return false
+      saveErrorRef.current = null
+      if (projectLockRef.current) {
+        saveErrorRef.current = 'This project is locked. Unlock it first.'
+        return false
+      }
       const s = store.getState()
       setSaving(true)
       try {
@@ -958,6 +965,7 @@ export default function App(): React.JSX.Element {
         setNotice(how === 'plain' ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
         return true
       } catch (err) {
+        saveErrorRef.current = (err as Error).message
         setNotice(`Couldn't save: ${(err as Error).message}`)
         return false
       } finally {
@@ -967,6 +975,38 @@ export default function App(): React.JSX.Element {
     [addRecent]
   )
 
+  /** The "Save Project & Update" save: the same saveProject, with the reason for a failure (none = cancelled). */
+  const saveForUpdate = useCallback(
+    async (how: 'save' | 'saveAs'): Promise<SaveOutcome> => {
+      const ok = await saveProject(how)
+      const s = store.getState()
+      if (ok && s.filePath) return { ok: true, file: s.filePath }
+      return { ok: false, ...(saveErrorRef.current ? { message: saveErrorRef.current } : {}) }
+    },
+    [saveProject]
+  )
+  const projectInfo = useCallback((): ProjectInfo => {
+    const s = store.getState()
+    return {
+      unsaved: s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0)),
+      filePath: s.filePath,
+      readOnly: !!s.filePath && readOnlyRef.current?.file === s.filePath,
+      media: s.project.media.length,
+      audio: s.project.audio.length
+    }
+  }, [])
+  // Other profiles' updates wait for this window's unsaved work: tell the main process whenever the flag changes.
+  useEffect(() => {
+    let last: boolean | null = null
+    const report = (): void => {
+      const u = projectInfo().unsaved
+      if (u === last) return
+      last = u
+      void window.api.updates.reportUnsaved(u).catch(() => {})
+    }
+    report()
+    return store.subscribe(report)
+  }, [projectInfo])
   /**
    * Renames the project. A saved project is saved to its file, which is then renamed in its folder
    * (recent list, autosave and export settings follow); an unsaved one just gets the name to suggest
@@ -1855,14 +1895,18 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
-      {!showUpdates && <UpdateNotice onOpenUpdates={() => setShowUpdates(true)} />}
-      {showUpdates && <UpdatesDialog
-          onClose={() => setShowUpdates(false)}
-          hasUnsaved={() => {
-            const s = store.getState()
-            return s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+      {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} />}
+      {showUpdates && !installing && <UpdatesDialog onClose={() => setShowUpdates(false)} onInstall={() => setInstalling(true)} />}
+      {installing && (
+        <InstallUpdateFlow
+          info={projectInfo}
+          save={saveForUpdate}
+          onClose={() => {
+            setInstalling(false)
+            setShowUpdates(false)
           }}
-        />}
+        />
+      )}
       {afterAsk !== null && (
         <div className="modal-backdrop">
           <div className="modal" role="alertdialog" aria-modal="true">

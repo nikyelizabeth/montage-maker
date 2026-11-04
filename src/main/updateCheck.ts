@@ -60,7 +60,7 @@ export interface CheckerDeps {
   /** Runs just before restarting to install (the window writes its autosave). */
   beforeInstall: () => Promise<void>
   /** Several profile processes: other live processes (count, and how many run jobs). Absent = this is the only process. */
-  others?: () => Promise<{ count: number; jobsRunning: number }>
+  others?: () => Promise<{ count: number; jobsRunning: number; unsaved?: number }>
   /** Asks the other processes to close (each through its own pipe); resolves when done or after the wait. */
   closeOthers?: () => Promise<unknown>
   /** One updater owner per installation: null when another process holds it (then this one neither checks nor downloads). */
@@ -88,6 +88,8 @@ export interface UpdateChecker {
   install(unsavedWork: boolean, confirmOthers?: boolean): Promise<InstallResult>
   /** Saved setting: install a downloaded update when the app is closed normally. */
   setInstallOnQuit(on: boolean): Promise<UpdatesView>
+  /** "Install When I Close Montage Maker" for the downloaded update (this update only; the saved preference is unchanged). */
+  installWhenClosed(on: boolean): UpdatesView
   /** Keeps `autoInstallOnAppQuit` off while other processes are alive (call when the count changes and before quitting). */
   syncQuitInstall(othersLive: boolean): void
 }
@@ -104,8 +106,11 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   let downloading: { token: CancelLike; promise: Promise<UpdatesView>; cancelled: boolean } | null = null
   let othersLive = false
   let hooked = false
+  // "Install When I Close" chosen for the downloaded update; lasts until the app closes, never saved.
+  let closeOnce = false
 
   const settings = (): UpdateSettings => resolveSettings(d.build, prefs)
+  const wantsCloseInstall = (): boolean => settings().installOnClose || closeOnce
   const view = (): UpdatesView => {
     const s = settings()
     const shown = status.state === 'available' ? status.version : null
@@ -118,6 +123,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       settings: s,
       stableOnly: d.build === 'stable',
       snoozed: shown !== null && isSnoozed(prefs, shown, d.now()),
+      closeInstall: status.state === 'downloaded' && wantsCloseInstall(),
       lastCheck: prefs.lastCheck ?? null,
       nextCheck: s.auto ? prefs.nextCheckAt ?? null : null,
       status,
@@ -204,7 +210,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     try {
       await u.downloadUpdate(job.token)
       status = { state: 'downloaded', version: target.version }
-      u.autoInstallOnAppQuit = settings().installOnClose && !othersLive
+      u.autoInstallOnAppQuit = wantsCloseInstall() && !othersLive
     } catch (err) {
       if (job.cancelled) {
         status = { state: 'available', ...target }
@@ -239,24 +245,34 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     },
     async setInstallOnQuit(on) {
       await persist({ installOnClose: on })
-      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = on && !othersLive
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = (on || closeOnce) && !othersLive
+      return changed()
+    },
+    installWhenClosed(on) {
+      closeOnce = on
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = wantsCloseInstall() && !othersLive
       return changed()
     },
     syncQuitInstall(live) {
       othersLive = live
-      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = settings().installOnClose && !live
+      if (status.state === 'downloaded') d.updater().autoInstallOnAppQuit = wantsCloseInstall() && !live
     },
     async install(unsavedWork, confirmOthers = false) {
       if (status.state !== 'downloaded') return { ok: false, blockers: [], view: view() }
-      const blockers = installBlockers({ ...d.work(), unsavedWork })
-      const others = d.others ? await d.others().catch(() => ({ count: 0, jobsRunning: 0 })) : { count: 0, jobsRunning: 0 }
-      // Another process running jobs blocks the restart the same way a local job does.
-      if (others.jobsRunning > 0 && !blockers.includes('jobs')) blockers.push('jobs')
+      const none = { count: 0, jobsRunning: 0, unsaved: 0 }
+      const others = d.others ? await d.others().catch(() => none) : none
+      const blockersNow = (): ReturnType<typeof installBlockers> => {
+        const b = installBlockers({ ...d.work(), unsavedWork, othersUnsaved: (others.unsaved ?? 0) > 0 })
+        // Another process running jobs blocks the restart the same way a local job does.
+        if (others.jobsRunning > 0 && !b.includes('jobs')) b.unshift('jobs')
+        return b
+      }
+      const blockers = blockersNow()
       if (blockers.length) return { ok: false, blockers, view: view(), ...(others.count ? { others } : {}) }
       if (others.count > 0 && !confirmOthers) return { ok: false, blockers: [], view: view(), others }
       await d.beforeInstall().catch(() => {})
       // Re-checked after the autosave: a job may have started while the window was writing.
-      const again = installBlockers({ ...d.work(), unsavedWork })
+      const again = blockersNow()
       if (again.length) return { ok: false, blockers: again, view: view() }
       // Closed through their own pipes; one that doesn't close in time is left to the installer's own prompt.
       if (others.count > 0) await d.closeOthers?.().catch(() => {})

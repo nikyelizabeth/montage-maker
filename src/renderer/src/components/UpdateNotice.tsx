@@ -2,16 +2,17 @@ import { useEffect, useState } from 'react'
 import { notesSummary, type UpdatesView } from '../../../shared/updates'
 
 interface Props {
-  /** Opens About and updates (install options live there). */
-  onOpenUpdates: () => void
+  /** Starts the save-then-install flow (Restart & Install Now). */
+  onInstall: () => void
 }
 
 /**
  * The discreet in-app update notice (requirements §3): version, date, summary of changes, and View What's New /
  * Download Update / Remind Me Later. It also shows download progress with Cancel. Text only; notes are plain text.
  */
-export function UpdateNotice({ onOpenUpdates }: Props): React.JSX.Element | null {
+export function UpdateNotice({ onInstall }: Props): React.JSX.Element | null {
   const [v, setV] = useState<UpdatesView | null>(null)
+  const [later, setLater] = useState<string | null>(null)
   const [notes, setNotes] = useState(false)
 
   useEffect(() => {
@@ -79,15 +80,24 @@ export function UpdateNotice({ onOpenUpdates }: Props): React.JSX.Element | null
     )
   }
 
-  if (s.state === 'downloaded') {
+  if (s.state === 'downloaded' && later !== s.version) {
     return (
       <aside className="update-notice" role="status" aria-label="Update ready" data-testid="update-notice">
         <p>
           <strong>Version {s.version} is downloaded and verified.</strong>
+          {v.closeInstall ? <span className="muted"> It will install when you close Montage Maker.</span> : null}
         </p>
         <div className="row">
-          <button className="primary" onClick={onOpenUpdates}>
-            Install options…
+          <button className="primary" onClick={onInstall} title="Offers to save your project, then restarts to install" data-testid="notice-install-now">
+            Restart &amp; Install Now
+          </button>
+          {!v.closeInstall && (
+            <button onClick={() => void window.api.updates.installWhenClosed(true).then(setV)} title="Installs when you close Montage Maker, unless a job is running" data-testid="notice-install-on-close">
+              Install When I Close Montage Maker
+            </button>
+          )}
+          <button onClick={() => setLater(s.version)} title="Hide this until the next start; open About and updates to install any time" data-testid="notice-later">
+            Later
           </button>
         </div>
       </aside>

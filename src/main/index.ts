@@ -109,7 +109,7 @@ import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
 import { tryAcquire, isAlive } from './ipcLock'
-import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, runChannel } from './runRegistry'
+import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
@@ -416,12 +416,14 @@ let win: BrowserWindow | null = null
 // Cross-process coordination (plan P3): a run registry of live processes, one updater owner, one heavy job at a time.
 // With a single process nothing here changes what the user sees.
 const scope = runChannel(CHANNEL, process.env['MONTAGE_USER_DATA'])
+/** The editor window reports whether its project has unsaved changes (a flag only); other profiles' updates wait for it. */
+let editorUnsaved = false
 const runRegistry = createRunRegistry({
   dir: process.env['MONTAGE_USER_DATA']
     ? path.join(process.env['MONTAGE_USER_DATA'], 'run')
     : path.join(process.env['LOCALAPPDATA'] || app.getPath('appData'), DATA_FOLDER, 'run'),
   channel: scope,
-  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning() }),
+  state: () => ({ role: getRole().kind, jobsRunning: jobsRunning(), unsaved: editorUnsaved }),
   onClose: () => app.quit()
 })
 // Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
@@ -459,7 +461,7 @@ const updates = initUpdates({
   beforeInstall: () => flushWindow(),
   others: async () => {
     const o = await runRegistry.others()
-    return { count: o.length, jobsRunning: othersRunningJobs(o) }
+    return { count: o.length, jobsRunning: othersRunningJobs(o), unsaved: othersUnsaved(o) }
   },
   closeOthers: () => runRegistry.closeOthers(),
   acquireOwner: () => acquireUpdaterOwner(scope)
@@ -2147,6 +2149,20 @@ function registerIpc(): void {
   handle('updates:download', () => updates.download())
   handle('updates:cancelDownload', () => updates.cancelDownload())
   handle('updates:setInstallOnQuit', (_e, on: unknown) => updates.setInstallOnQuit(on === true))
+  handle('updates:installWhenClosed', (_e, on: unknown) => updates.installWhenClosed(on === true))
+  handle('updates:reportUnsaved', (_e, unsaved: unknown) => void (editorUnsaved = unsaved === true))
+  /** After a save for the update: the file is there and reads back (protected projects through their key) with the same contents count. */
+  handle('updates:verifySaved', async (_e, file: unknown, media: unknown, audio: unknown) => {
+    try {
+      const f = str(file)
+      if (!isProjectFileName(f) || !existsSync(f)) return false
+      const read = await readProject(f)
+      const p = normalizeProject(read.value as Partial<Project>)
+      return p.media.length === media && p.audio.length === audio
+    } catch {
+      return false
+    }
+  })
   handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
     isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
   )

@@ -25,7 +25,7 @@ test('entries list live processes only and carry no identity', async () => {
   await b.join()
   const seenByA = await a.others()
   assert.equal(seenByA.length, 1)
-  assert.deepEqual(Object.keys(seenByA[0]).sort(), ['jobsRunning', 'pipe', 'role'])
+  assert.deepEqual(Object.keys(seenByA[0]).sort(), ['jobsRunning', 'pipe', 'role', 'unsaved'])
   assert.equal(othersRunningJobs(seenByA), 1)
   assert.equal(await a.liveProfiles(), 2)
   // A file in the folder holds nothing (no name, no id): only its file name is the pipe.

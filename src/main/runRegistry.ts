@@ -18,6 +18,8 @@ export const CLOSE_WAIT_MS = 30_000
 export interface RunState {
   role: 'legacy' | 'picker' | 'profile'
   jobsRunning: boolean
+  /** The open project has unsaved changes (a flag only; never a name or path). Absent in older processes = false. */
+  unsaved?: boolean
 }
 
 export interface RunEntry extends RunState {
@@ -41,7 +43,8 @@ const parseState = (s: string | null): RunState | null => {
   if (!s) return null
   try {
     const v = JSON.parse(s) as Partial<RunState>
-    if ((v.role === 'legacy' || v.role === 'picker' || v.role === 'profile') && typeof v.jobsRunning === 'boolean') return { role: v.role, jobsRunning: v.jobsRunning }
+    if ((v.role === 'legacy' || v.role === 'picker' || v.role === 'profile') && typeof v.jobsRunning === 'boolean')
+      return { role: v.role, jobsRunning: v.jobsRunning, unsaved: v.unsaved === true }
   } catch {
     // not an entry of ours
   }
@@ -118,6 +121,9 @@ export const allowInstallOnQuit = (wanted: boolean, otherLive: number): boolean 
 
 /** The names that tell whether a work-running state of other processes blocks an update restart. */
 export const othersRunningJobs = (others: readonly RunEntry[]): number => others.filter((o) => o.jobsRunning).length
+
+/** How many other processes have a project with unsaved changes: each must save (or be told) before an update restarts. */
+export const othersUnsaved = (others: readonly RunEntry[]): number => others.filter((o) => o.unsaved === true).length
 
 /** One updater owner per installation: whoever holds this checks and downloads. Resolves null when another process has it. */
 export const acquireUpdaterOwner = (channel: string): Promise<HeldLock | null> => tryAcquire(`mm-updater-${channel}`)
