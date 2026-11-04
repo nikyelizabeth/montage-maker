@@ -53,7 +53,8 @@ import path from 'node:path'
 import { APP_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { testOpenPath } from '../shared/testHooks'
+import { testHooksOn, testOpenPath } from '../shared/testHooks'
+import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
 import { hashFile } from './library/copy'
@@ -672,8 +673,10 @@ function createWindow(): void {
   })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
+  const gallery = testHooksOn(process.env, app.isPackaged) && galleryRequested(process.env)
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (gallery ? '?view=music-gallery' : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), gallery ? { search: 'view=music-gallery' } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
