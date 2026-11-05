@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -75,7 +76,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
-    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead" };
+    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull" };
     for (auto* n : v5)
         if (t == n) return 5;
     static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
@@ -354,6 +355,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recTrack") return "track,armed,gain,monitor";
     if (t == "setNullInput") return "channels";
     if (t == "recSinkRead") return "track";
+    if (t == "recPull") return "track,frames";
     if (t == "recStart" || t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
@@ -557,6 +559,12 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     if (t == "recSinkRead")
     {
         if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        return true;
+    }
+    if (t == "recPull")
+    {
+        if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
         return true;
     }
     if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange")
@@ -792,6 +800,12 @@ public:
     std::vector<std::vector<float>> sink;
     size_t sinkCapFloats = 0;
     std::atomic<uint64_t> sinkDropped { 0 };
+    // DAW-C5: the sink is a bounded queue that main empties with recPull (the service never writes captured audio to disk). In
+    // test-hooks mode pulled frames stay in the vectors so recSinkRead can still hash the whole take. sinkMx guards sink/sinkPulled
+    // between the writer thread, recPull and recSinkRead (never the audio callback).
+    std::mutex sinkMx;
+    std::vector<uint64_t> sinkPulled; // frames already handed out per track
+    std::vector<char> sinkFull;       // 1 once a track's queue overflowed (the rest of that take is dropped)
     int64_t recStartPos = 0;
 
     int inputCount() const { return device != nullptr ? devIn : (nullOpen ? nullInCh.load() : 0); }
@@ -811,7 +825,12 @@ public:
         if (rec.isRecording() || recWriter.joinable()) return "already recording";
         if (rec.trackCount() == 0) return "no recording tracks are configured";
         if (! (isOpen() || nullOpen)) return "no device or clock is open";
-        sink.assign ((size_t) rec.trackCount(), {});
+        {
+            std::lock_guard<std::mutex> lk (sinkMx);
+            sink.assign ((size_t) rec.trackCount(), {});
+            sinkPulled.assign ((size_t) rec.trackCount(), 0);
+            sinkFull.assign ((size_t) rec.trackCount(), 0);
+        }
         sinkCapFloats = kSinkFloats / (size_t) rec.trackCount();
         for (auto& s : sink) s.reserve (std::min (sinkCapFloats, (size_t) 1 << 20));
         sinkDropped = 0;
@@ -847,11 +866,13 @@ public:
     {
         for (int ti = 0; ti < rec.trackCount() && ti < (int) sink.size(); ++ti)
             rec.drain (ti, [&] (const float* p, size_t frames, int nc) {
+                std::lock_guard<std::mutex> lk (sinkMx);
                 auto& s = sink[(size_t) ti];
                 const size_t room = sinkCapFloats > s.size() ? sinkCapFloats - s.size() : 0;
-                const size_t take = std::min (frames, room / (size_t) nc);
+                // Once a track's queue overflowed, the rest of that take is dropped (counted) so what main pulls is always a gapless prefix.
+                const size_t take = sinkFull[(size_t) ti] ? 0 : std::min (frames, room / (size_t) nc);
                 s.insert (s.end(), p, p + take * (size_t) nc);
-                if (take < frames) sinkDropped.fetch_add ((uint64_t) (frames - take));
+                if (take < frames) { sinkFull[(size_t) ti] = 1; sinkDropped.fetch_add ((uint64_t) (frames - take)); }
             });
     }
 
@@ -882,6 +903,39 @@ public:
         return o;
     }
 
+    // DAW-C5: hands out up to `maxFrames` queued frames of one track (a reply stays under the 64 KiB JSON limit: <= 8000 floats).
+    juce::var recPull (int ti, int64_t maxFrames)
+    {
+        auto o = makeObject();
+        std::lock_guard<std::mutex> lk (sinkMx);
+        const int nc = ti >= 0 && ti < rec.trackCount() ? rec.channels (ti) : 0;
+        size_t take = 0;
+        uint64_t offset = 0;
+        size_t remaining = 0;
+        std::vector<uint8_t> bytes;
+        if (nc > 0 && ti < (int) sink.size())
+        {
+            auto& s = sink[(size_t) ti];
+            const size_t base = testHooks ? (size_t) (sinkPulled[(size_t) ti] * (uint64_t) nc) : 0;
+            const size_t queued = (s.size() - base) / (size_t) nc;
+            take = std::min<size_t> ({ queued, (size_t) maxFrames, (size_t) (8000 / nc) });
+            offset = sinkPulled[(size_t) ti];
+            bytes.resize (take * (size_t) nc * 4);
+            if (take > 0) std::memcpy (bytes.data(), s.data() + base, bytes.size()); // little-endian float32 on every supported host
+            sinkPulled[(size_t) ti] += take;
+            if (! testHooks) s.erase (s.begin(), s.begin() + (std::ptrdiff_t) (take * (size_t) nc));
+            remaining = queued - take;
+        }
+        put (o, "offset", (juce::int64) offset);
+        put (o, "frames", (juce::int64) take);
+        put (o, "channels", nc);
+        put (o, "data", juce::Base64::toBase64 (bytes.data(), bytes.size()));
+        put (o, "remaining", (juce::int64) remaining);
+        put (o, "dropped", (juce::int64) sinkDropped.load());
+        put (o, "recording", rec.isRecording());
+        return o;
+    }
+
     // Test hook: what the memory sink holds for one track (frames, FNV-1a over the float bits, peak).
     juce::var recSinkRead (int ti)
     {
@@ -889,6 +943,7 @@ public:
         uint64_t hash = 1469598103934665603ull;
         double peak = 0.0;
         size_t frames = 0;
+        std::lock_guard<std::mutex> lk (sinkMx);
         if (ti >= 0 && ti < (int) sink.size())
         {
             const int nc = rec.channels (ti);
@@ -1893,11 +1948,9 @@ int run (const juce::String& pipeName, bool testHooks)
         }
         else if (req.type == "recStart")
         {
-            // Until the crash-safe capture sink exists (DAW-C5) nothing is written anywhere, so only a test-hooks service may record
-            // (into a bounded memory sink). A normal service refuses, and no UI offers it.
+            // DAW-C5: the captured audio is pulled by main (recPull) and written there, encrypted for a protected profile; the service
+            // keeps only a bounded in-memory queue and never writes it to disk.
             int armed = 0;
-            if (! engine.testHooks) reply = replyError (req.id, "recording needs the capture sink (not available yet)");
-            else
             {
                 const auto e = engine.recStart (armed);
                 if (! e.empty()) reply = replyError (req.id, juce::String (e));
@@ -1921,6 +1974,8 @@ int run (const juce::String& pipeName, bool testHooks)
             const auto e = engine.testHooks ? engine.setNullInput ((int) req.channels) : std::string ("test hooks are off");
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, juce::String (e));
         }
+        else if (req.type == "recPull")
+            reply = replyOk (req.id, engine.recPull ((int) req.recTrack, req.frames));
         else if (req.type == "recSinkRead")
         {
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");

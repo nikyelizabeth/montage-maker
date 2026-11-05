@@ -3,8 +3,13 @@
 // sink (the crash-safe file capture is DAW-C5), and `recSinkRead` returns an FNV-1a hash of the float bits, which must equal the hash
 // of the expected signal computed here (bit exact). Run with `npm run test:native` after `npm run build:native`.
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
+import { RecordingSession } from '../../src/main/audioRecording'
+import { RecordingStore } from '../../src/main/recordingStore'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { nullInputSample, validateRecStatus, type AudioEvent } from '../../src/shared/audioProtocol'
 
@@ -149,13 +154,85 @@ test('recording: status events carry meters while armed, and the peak is read-an
     assert.equal(((seen[idx + 1]!['tracks'] as { peak: number }[])[0]!.peak), 0)
   }))
 
-test('recording: a normal (non-test-hooks) service refuses to start recording and the test hooks', { skip, timeout: 30000 }, async () => {
+/** The test signal as the store holds it: interleaved float32 for `inputs` at gain 1. */
+function expectedSamples(frames: number, inputs: number[]): Float32Array {
+  const f = new Float32Array(frames * inputs.length)
+  for (let n = 0; n < frames; n++) inputs.forEach((ch, c) => { f[n * inputs.length + c] = nullInputSample(n, ch) })
+  return f
+}
+
+test('recording: DAW-C5 capture through RecordingSession and the crash-safe store is bit-exact (plain and protected)', { skip, timeout: 90000 }, async () => {
+  for (const protectedProfile of [false, true]) {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-cap-'))
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    const store = new RecordingStore(work, () => (protectedProfile ? { protected: true, domain, key: () => key } : { protected: false }))
+    try {
+      await withNull(256, async (svc) => {
+        const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+        assert.equal((await s.configure([[0, 1], [2]])).ok, true)
+        assert.equal((await s.setTrack(0, { armed: true })).ok, true)
+        assert.equal((await s.setTrack(1, { armed: true })).ok, true)
+        assert.equal((await s.start()).ok, true)
+        await req(svc, { type: 'advanceNull', frames: 100_000 })
+        assert.equal((await s.stop()).ok, true)
+        const t = s.lastTake!
+        assert.equal(t.error, undefined)
+        assert.equal(t.finished, true)
+        assert.deepEqual(t.frames, [100_000, 100_000])
+        for (const [track, inputs] of [[0, [0, 1]], [1, [2]]] as const) {
+          const r = await store.readTrack(t.id, track)
+          assert.ok(r)
+          assert.equal(r.channels, inputs.length)
+          assert.deepEqual(r.samples, expectedSamples(100_000, [...inputs]))
+        }
+        assert.equal((await store.scan()).length, 0, 'a normal stop leaves nothing to recover')
+        if (protectedProfile) {
+          const marker = Buffer.alloc(8)
+          marker.writeFloatLE(nullInputSample(1000, 0), 0)
+          marker.writeFloatLE(nullInputSample(1000, 1), 4)
+          for (const f of fs.readdirSync(path.join(work, t.id))) assert.equal(fs.readFileSync(path.join(work, t.id, f)).includes(marker), false, `plaintext in ${f}`)
+        }
+      })
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true })
+    }
+  }
+})
+
+test('recording: the service dying mid-take keeps every flushed block and offers the take for recovery', { skip, timeout: 90000 }, async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-cap-'))
+  const store = new RecordingStore(work, () => ({ protected: false }))
+  try {
+    await withNull(256, async (svc) => {
+      const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+      await s.configure([[0, 1]])
+      await s.setTrack(0, { armed: true })
+      assert.equal((await s.start()).ok, true)
+      await req(svc, { type: 'advanceNull', frames: 20_000 })
+      for (let i = 0; i < 100 && (await store.scan())[0]?.tracks[0]?.frames !== 20_000; i++) await sleep(50)
+      await svc.stop() // the engine goes away without a recStop
+      for (let i = 0; i < 100 && s.lastTake?.error === undefined; i++) await sleep(50)
+      assert.ok(s.lastTake?.error, 'the capture reports why it ended')
+      assert.equal(s.lastTake?.finished, false)
+      const found = await store.scan()
+      assert.equal(found.length, 1)
+      assert.equal(found[0]!.tracks[0]!.frames, 20_000)
+      const r = await store.readTrack(found[0]!.id, 0)
+      assert.deepEqual(r!.samples, expectedSamples(20_000, [0, 1]))
+    })
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test('recording: a normal (non-test-hooks) service refuses the test hooks (recording itself is allowed since DAW-C5)', { skip, timeout: 30000 }, async () => {
   const svc = make(false)
   try {
     assert.equal(await svc.ensureStarted(), true)
     await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })
     await req(svc, { type: 'recConfigure', tracks: [] })
-    assert.match(await refused(svc, { type: 'recStart' }), /capture sink/)
+    assert.match(await refused(svc, { type: 'recStart' }), /no recording tracks/)
     assert.match(await refused(svc, { type: 'setNullInput', channels: 2 }), /test hooks/)
     assert.match(await refused(svc, { type: 'recSinkRead', track: 0 }), /test hooks/)
   } finally {

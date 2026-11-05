@@ -12,6 +12,10 @@ import { RecordingSession } from './audioRecording'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
+import path from 'node:path'
+import { APP_DOMAIN } from './keyring'
+import { getDataKey, isEncrypted } from './security'
+import { RecordingStore, type Protection } from './recordingStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -68,11 +72,34 @@ function recording(): { r: RecordingSession } | { error: string } {
   if ('error' in k) return k
   if (k.svc !== recFor || !rec) {
     recFor = k.svc
-    rec = new RecordingSession(k.svc, { available: testHooks })
+    rec = new RecordingSession(k.svc, {
+      available: enabled,
+      capture: {
+        store: recordingStore(),
+        sampleRate: () => {
+          const s = ctl?.state
+          return s && s.state === 'open' && s.sampleRate > 0 ? s.sampleRate : null
+        }
+      }
+    })
     rec.onStatus((s) => broadcast('audio:rec:status', s))
   }
   return { r: rec }
 }
+
+/**
+ * Takes live in the profile's private data folder. The protection follows the app vault: once it is encrypted, every block is sealed
+ * with the vault key (the keyring's app domain) before it is written, and recording is refused while the vault is locked.
+ */
+let store: RecordingStore | null = null
+function recordingStore(): RecordingStore {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), (): Protection =>
+    isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+  )
+  return store
+}
+
+const recoveredDir = (): string => path.join(app.getPath('userData'), 'recovered-takes')
 
 function registerRecordingIpc(handle: Handle): void {
   const wrap = (fn: (r: RecordingSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
@@ -82,7 +109,42 @@ function registerRecordingIpc(handle: Handle): void {
   }
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
   // Whether the record controls may be shown. Does not start the engine.
-  handle('audio:rec:available', () => ({ ok: true, available: enabled() && testHooks() }))
+  handle('audio:rec:available', () => ({ ok: true, available: enabled() }))
+  // Recovery of takes that did not end normally (crash, power failure, lock). Offered, never merged or deleted without a choice.
+  handle('audio:rec:recoverable', async () => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    const takes = await recordingStore().scan()
+    return {
+      ok: true,
+      takes: takes.map((t) => ({
+        id: t.id,
+        createdAt: t.journal?.createdAt ?? null,
+        seconds: t.journal && t.journal.sampleRate > 0 ? Math.max(0, ...t.tracks.map((x) => x.frames)) / t.journal.sampleRate : null,
+        tracks: t.tracks.map((x) => ({ frames: x.frames, damaged: x.damagedBytes > 0 })),
+        problems: t.problems,
+        locked: t.locked
+      }))
+    }
+  })
+  handle('audio:rec:keep', async (_e: unknown, id: unknown) => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
+    try {
+      return { ok: true, files: await recordingStore().keep(id, recoveredDir()) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  handle('audio:rec:discard', async (_e: unknown, id: unknown) => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
+    try {
+      await recordingStore().discard(id)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
   handle('audio:rec:configure', wrap((r, tracks) => r.configure(tracks)))
   handle('audio:rec:track', wrap((r, track, change) => {
     const c = obj(change)

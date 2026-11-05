@@ -11,6 +11,7 @@ import { LevelMeter } from './Strip'
  */
 const MAX_DEFAULT_TRACKS = 8
 type Reply = { ok: boolean; error?: string; status?: unknown }
+type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean }
 
 export function RecordInputs(): React.JSX.Element | null {
   const [available, setAvailable] = useState(false)
@@ -19,6 +20,7 @@ export function RecordInputs(): React.JSX.Element | null {
   const [error, setError] = useState('')
   const [latency, setLatency] = useState<ReturnType<typeof latencyIndicator> | null>(null)
   const meterRef = useRef<MeterState[]>([])
+  const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
 
   const take = (r: unknown): void => {
     const reply = r as Reply
@@ -59,7 +61,23 @@ export function RecordInputs(): React.JSX.Element | null {
     }
   }, [available])
 
+  const loadRecoverable = (): void => {
+    void window.api.audio.rec.recoverable().then((r) => {
+      const reply = r as { ok?: boolean; takes?: RecoverableInfo[] }
+      setRecoverable(reply.ok && Array.isArray(reply.takes) ? reply.takes : [])
+    })
+  }
+  useEffect(() => {
+    if (available) loadRecoverable()
+  }, [available])
+
   if (!available) return null
+
+  const resolve = async (id: string, keep: boolean): Promise<void> => {
+    const r = (await (keep ? window.api.audio.rec.keep(id) : window.api.audio.rec.discard(id))) as { ok?: boolean; error?: string }
+    if (!r.ok) setError(r.error ?? 'That did not work.')
+    loadRecoverable()
+  }
 
   const tracks = status?.tracks ?? []
   const deviceOpen = (status?.deviceInputs ?? 0) > 0
@@ -70,6 +88,24 @@ export function RecordInputs(): React.JSX.Element | null {
 
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
+      {recoverable.length > 0 ? (
+        <div className="rec-recover" data-testid="rec-recover" role="alert">
+          <strong>{recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          {recoverable.map((t) => (
+            <div key={t.id} data-testid="rec-recover-take">
+              {t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
+              {t.problems.length > 0 ? ` (${t.problems.join(' ')})` : ''}
+              {t.locked ? ' Unlock your profile to recover it.' : ''}
+              <button type="button" data-testid="rec-recover-keep" disabled={t.locked} onClick={() => void resolve(t.id, true)}>
+                Keep recovered audio
+              </button>
+              <button type="button" data-testid="rec-recover-discard" onClick={() => void resolve(t.id, false)}>
+                Discard
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="mx-strips">
         {tracks.map((t, i) => {
           const check = canArm({ hasInput: true, deviceOpen })

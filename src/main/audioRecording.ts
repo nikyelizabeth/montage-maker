@@ -12,6 +12,11 @@
  */
 import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
+import type { RecordingStore, TakeWriter } from './recordingStore'
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+const PULL_FRAMES = 4096
+const PULL_IDLE_MS = 40
 
 export type RecResult = { ok: true; status: RecStatusReport } | { ok: false; error: string }
 
@@ -22,8 +27,23 @@ interface TrackSetup {
 }
 
 export interface RecordingOptions {
-  /** True only when recorded audio has somewhere safe to go (DAW-C5), or in test builds with the memory sink. */
+  /** True when recording may be offered (music studio enabled, or test hooks). */
   available: () => boolean
+  /**
+   * DAW-C5 crash-safe capture: when set, a take is pulled from the service (`recPull`, about every 40 ms) and every block is written
+   * and flushed through the store before the next is requested; a protected profile's store only writes encrypted records.
+   * Without it nothing is written (the service keeps a bounded memory queue only), which only the unit tests use.
+   */
+  capture?: { store: RecordingStore; sampleRate: () => number | null }
+}
+
+export interface TakeInfo {
+  id: string
+  /** Frames flushed to disk per configured track. */
+  frames: number[]
+  /** Why the capture ended early (disk or key problem, engine restart). The flushed audio is kept and offered for recovery at the next start. */
+  error?: string
+  finished: boolean
 }
 
 const NOT_AVAILABLE = 'Recording is not available yet.'
@@ -50,7 +70,7 @@ export class RecordingSession {
       const v = validateRecStatus(e.data)
       if (!v.ok) return
       this.last = v.value
-      this.takeRunning = v.value.recording
+      this.takeRunning = v.value.recording || this.writer !== null
       this.listener?.(v.value)
     })
   }
@@ -102,18 +122,122 @@ export class RecordingSession {
     return r
   }
 
+  // ---- crash-safe capture (DAW-C5) ----
+  private writer: TakeWriter | null = null
+  private pump: Promise<void> | null = null
+  private stopping = false
+  private aborted = false
+  private pulled: number[] = []
+  private take: TakeInfo | null = null
+
+  /** The last take's capture result (null before the first). */
+  get lastTake(): TakeInfo | null {
+    return this.take
+  }
+
   async start(): Promise<RecResult> {
     if (!this.opts.available()) return fail(NOT_AVAILABLE)
+    if (this.writer) return fail('Already recording.')
     this.interrupted = false
+    const cap = this.opts.capture
+    let w: TakeWriter | null = null
+    if (cap) {
+      const rate = cap.sampleRate()
+      if (!rate) return fail('Open an audio device first.')
+      try {
+        w = await cap.store.begin({ sampleRate: rate, channels: this.tracks.map((t) => t.length), startPosition: Math.max(0, this.last?.samplePosition ?? 0) })
+      } catch (err) {
+        return fail((err as Error).message)
+      }
+    }
     const r = await this.send({ type: 'recStart' })
-    if (r.ok) this.takeRunning = true
+    if (!r.ok) {
+      if (w) {
+        await w.abandon()
+        await cap!.store.discard(w.id).catch(() => {}) // nothing was recorded: the empty take is not offered for recovery
+      }
+      return r
+    }
+    this.takeRunning = true
+    if (w) {
+      this.writer = w
+      this.stopping = false
+      this.aborted = false
+      this.pulled = this.setup.map((s) => (s.armed ? 1 : 0))
+      this.take = { id: w.id, frames: this.tracks.map(() => 0), finished: false }
+      this.pump = this.runPump(w)
+    }
     return r
   }
 
   async stop(): Promise<RecResult> {
     const r = await this.send({ type: 'recStop' })
     if (r.ok) this.takeRunning = false
+    if (this.pump) {
+      this.stopping = true
+      await this.pump
+    }
     return r
+  }
+
+  /** Pulls, writes and flushes blocks until the take is over. Never throws: a failure is kept in `lastTake.error`. */
+  private async runPump(w: TakeWriter): Promise<void> {
+    let error: string | undefined
+    try {
+      for (;;) {
+        if (this.aborted) throw new Error('The audio engine restarted during the recording.')
+        const finalPass = this.stopping
+        const more = await this.pullOnce(w)
+        if (finalPass && !more) break
+        if (!more) await sleep(PULL_IDLE_MS)
+      }
+    } catch (err) {
+      error = (err as Error).message
+      // Stop the engine side too, so it does not keep filling its queue for a take that can no longer be saved.
+      void this.service.request({ type: 'recStop' }).catch(() => {})
+    }
+    const t = this.take
+    if (t) {
+      t.frames = this.tracks.map((_, i) => w.framesWritten(i))
+      if (error) t.error = error
+    }
+    try {
+      if (error) await w.abandon() // stays `recording` in its journal: offered as a recovered take at the next start
+      else {
+        await w.finish()
+        if (t) t.finished = true
+      }
+    } catch (err) {
+      if (t) t.error = (err as Error).message
+    }
+    this.writer = null
+    this.pump = null
+    this.takeRunning = false
+  }
+
+  /** One round over the armed tracks; true when any track still has queued frames. */
+  private async pullOnce(w: TakeWriter): Promise<boolean> {
+    let more = false
+    for (let i = 0; i < this.pulled.length; i++) {
+      if (!this.pulled[i]) continue
+      const r = await this.service.request({ type: 'recPull', track: i, frames: PULL_FRAMES })
+      if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' ? 'The audio engine stopped during the recording.' : r.error)
+      const o = r.result['offset']
+      const n = r.result['frames']
+      const ch = r.result['channels']
+      const data = r.result['data']
+      const rest = r.result['remaining']
+      if (typeof o !== 'number' || typeof n !== 'number' || typeof ch !== 'number' || typeof data !== 'string' || typeof rest !== 'number') throw new Error('The audio engine sent a damaged piece of audio.')
+      const buf = Buffer.from(data, 'base64')
+      if (ch !== this.tracks[i]?.length || buf.length !== n * ch * 4 || o !== w.framesWritten(i)) throw new Error('The audio engine sent a damaged piece of audio.')
+      if (n > 0) {
+        const f = new Float32Array(n * ch)
+        Buffer.from(f.buffer).set(buf)
+        await w.write(i, o, f)
+      }
+      if (rest > 0) more = true
+    }
+    return more
   }
 
   async status(): Promise<RecResult> {
@@ -125,6 +249,7 @@ export class RecordingSession {
     if (this.takeRunning) {
       this.takeRunning = false
       this.interrupted = true
+      this.aborted = true // the pump ends the capture; what was flushed stays saved and is offered for recovery
     }
     if (this.tracks.length === 0) return
     const r = await this.send({ type: 'recConfigure', tracks: this.tracks })

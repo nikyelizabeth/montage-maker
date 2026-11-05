@@ -17,6 +17,8 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
 export const PROTOCOL_VERSION = 5
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
+/** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
+export const MAX_REC_PULL_FRAMES = 4096
 export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -94,6 +96,12 @@ export type AudioRequest =
   | { type: 'setNullInput'; id: number; channels: number }
   /** Test hook: size, FNV hash and peak of what the in-memory test sink holds for one recording track. */
   | { type: 'recSinkRead'; id: number; track: number }
+  /**
+   * DAW-C5 pull model (like `renderPull`): takes up to `frames` captured frames of one track from the service's bounded queue.
+   * Reply `{offset, frames, channels, data (base64 float32 LE, interleaved), remaining, dropped, recording}`; `offset` is the take
+   * frame index of the first returned frame, so main can check the stream is gapless. The service never writes the audio anywhere.
+   */
+  | { type: 'recPull'; id: number; track: number; frames: number }
 
 export type RecMonitor = 'off' | 'software'
 export const REC_MONITORS: readonly RecMonitor[] = ['off', 'software']
@@ -167,7 +175,7 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string): number {
   return V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead'])
+const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 /** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
@@ -291,7 +299,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   recStop: [],
   recStatus: [],
   setNullInput: ['channels'],
-  recSinkRead: ['track']
+  recSinkRead: ['track'],
+  recPull: ['track', 'frames']
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -370,6 +379,9 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
     case 'recSinkRead':
       return whole(m['track'], 0, MAX_REC_TRACKS - 1) ? null : bad('bad recording track')
+    case 'recPull':
+      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+      return whole(m['frames'], 1, MAX_REC_PULL_FRAMES) ? null : bad('frames out of range')
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
