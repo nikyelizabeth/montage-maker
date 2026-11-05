@@ -54,6 +54,8 @@ export interface AudioServiceOptions {
   eventCoalesceMs?: number
   onStatus?: (status: EngineStatus, info: { restarted: boolean }) => void
   onEvent?: (e: AudioEvent) => void
+  /** Called just before each process spawn (test-only spawn counter; unset in normal builds). */
+  onSpawn?: () => void
 }
 
 const DEFAULT_ENV_ALLOW = ['SystemRoot', 'PATH', 'TEMP', 'TMP']
@@ -61,7 +63,7 @@ const DEFAULT_ENV_ALLOW = ['SystemRoot', 'PATH', 'TEMP', 'TMP']
 type Pending = { resolve: (r: AudioReply) => void; timer: NodeJS.Timeout }
 
 export class AudioService {
-  private o: Required<Omit<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra'>> & Pick<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra'>
+  private o: Required<Omit<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra' | 'onSpawn'>> & Pick<AudioServiceOptions, 'onStatus' | 'onEvent' | 'envExtra' | 'onSpawn'>
   private state: EngineStatus = 'idle'
   private child: ChildProcess | null = null
   private server: net.Server | null = null
@@ -213,6 +215,7 @@ export class AudioService {
       if (gen !== this.gen) return
       let child: ChildProcess
       try {
+        this.o.onSpawn?.()
         child = spawn(this.o.command, [...this.o.args, '--pipe', name], { env: this.env(), stdio: 'ignore', windowsHide: true, shell: false })
       } catch {
         return this.fail(gen)
@@ -234,6 +237,7 @@ export class AudioService {
   private launchAsClient(gen: number, name: string, startTimer: NodeJS.Timeout): void {
     let child: ChildProcess
     try {
+      this.o.onSpawn?.()
       child = spawn(this.o.command, [...this.o.args, '--pipe', name], { env: this.env(), stdio: 'ignore', windowsHide: true, shell: false })
     } catch {
       return this.fail(gen)

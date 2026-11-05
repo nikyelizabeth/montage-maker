@@ -29,6 +29,8 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   const svc = getAudioService(() => ({
     ...opts,
     args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : [])],
+    // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
+    ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
       if (e.name === 'deviceState') {
         ctl?.handleEvent('deviceState', e.data)
