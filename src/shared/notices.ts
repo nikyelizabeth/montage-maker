@@ -19,6 +19,7 @@ export const NOTICES: Notice[] = [
   { name: 'sharp', use: 'Picture decoding, resizing and thumbnails (bundles libvips and its libraries, mainly LGPL-3.0)', licence: 'Apache-2.0', source: 'https://sharp.pixelplumbing.com' },
   { name: 'heic-decode', use: 'Reading HEIC photos (bundles libheif)', licence: 'ISC; libheif is LGPL-3.0', source: 'https://github.com/catdad-experiments/heic-decode' },
   { name: 'ffmpeg-static', use: 'FFmpeg 6.1.1 essentials build by www.gyan.dev, the video and sound engine, run as a separate program', licence: 'GPL-3.0-or-later', source: 'https://ffmpeg.org and https://www.gyan.dev/ffmpeg/builds/ (source code for this build is available there)' },
+  { name: 'JUCE', use: 'Built with JUCE 9.0.5: audio device output in the separate audio service (mm-audio-service.exe)', licence: 'JUCE 9 End User Licence Agreement (Starter tier); JUCE is provided "as is" without any warranty', source: 'https://juce.com and https://juce.com/legal/juce-9-licence/' },
   { name: 'ffprobe-static', use: 'ffprobe, reads media details, run as a separate program', licence: 'MIT (the ffprobe program itself is LGPL/GPL, see ffmpeg.org)', source: 'https://github.com/joshwnj/ffprobe-static' }
 ]
 

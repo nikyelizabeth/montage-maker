@@ -1,0 +1,275 @@
+/**
+ * IPC for audio playback (DAW-B7d2), editor window only (default delivery), refused unless the `musicStudio` flag or the test
+ * hooks are on. The service and the engine session are created lazily on the first call from a music workspace; a video-only
+ * session never reaches this code, so it never starts the service.
+ *
+ *  - `audio:playback:sync`  (section, refs): loads the clips the section uses (decode in main, stream under credit) and sets the graph.
+ *  - `audio:playback:import` (refs, playhead, sampleRate): by reference, no copy; returns clip descriptors placed one after another
+ *    from the playhead. The renderer turns them into `addClip` commands.
+ *  - `audio:playback:peaks` (ref, mediaId, channels): waveform peaks (int16 min/max pairs) from the peak cache.
+ *  - `audio:transport` (action) / `audio:transportReports` (hz); `audio:transportState` is broadcast at most 60 times a second.
+ * Every request is validated here again; paths are re-checked (absolute local file with a media extension), `mmlib:` references go
+ * through the Library's own access (locked folders refuse). The renderer never sees handles, keys or decrypted bytes.
+ */
+import { app, BrowserWindow, dialog } from 'electron'
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
+import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { testHooksOn } from '../shared/testHooks'
+import { AudioRenderJobs, plainSink } from './audioRender'
+import { notifyJobs, registerExternalJobs } from './jobs'
+import { freeBytes } from './work'
+import { validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { isProtectedPath } from '../shared/library'
+import { readMusic } from '../shared/music/model'
+import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
+import { musicAudioService } from './audioIpc'
+import { AudioEngineSession } from './audioEngine'
+import type { DecodeInput } from './audioDecode'
+import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
+import { readableFromEncrypted } from './audioProtected'
+import { peaksFor } from './audioSources'
+import type { AudioService } from './audioService'
+import { FFMPEG, probeMedia } from './ffmpeg'
+import { broadcast } from './ipcGuard'
+import { openEncrypted, resolveProtected } from './library/access'
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const MEDIA_EXTS = new Set([...AUDIO_EXTS, ...VIDEO_EXTS])
+const MAX_REFS = 4096
+
+/** Re-validates a reference from the renderer. Returns the plain absolute path, or the protected reference unchanged. */
+export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: string; protected: boolean } | { ok: false; error: string }> {
+  if (typeof ref !== 'string' || ref.length < 1 || ref.length > MAX_REF_LENGTH || /[\u0000-\u001f]/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
+  if (isProtectedPath(ref)) return { ok: true, ref, protected: true }
+  if (!path.isAbsolute(ref) || /^\\\\[?.]\\/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
+  const full = path.resolve(ref)
+  if (!MEDIA_EXTS.has(path.extname(full).toLowerCase())) return { ok: false, error: 'That is not an audio or video file.' }
+  const st = await stat(full).catch(() => null)
+  if (!st?.isFile()) return { ok: false, error: "The file can't be found." }
+  return { ok: true, ref: full, protected: false }
+}
+
+/** Decode input for a checked reference: a path, or the item decrypted in memory (never a staging file). */
+async function decodeInputFor(ref: string): Promise<DecodeInput> {
+  if (!isProtectedPath(ref)) return { path: ref }
+  const p = await resolveProtected(ref)
+  if (!p) throw new Error('This item is in a locked protected folder. Unlock it in the Library first.')
+  const reader = await openEncrypted(p.file)
+  return { stream: readableFromEncrypted(reader) }
+}
+
+const resolveMedia: MediaResolver = async (ref, sampleRate) => {
+  const c = await checkMediaRef(ref)
+  if (!c.ok) return c
+  try {
+    const info = await probeMedia(c.ref)
+    if (!info.hasAudio || !info.channels || !info.duration) return { ok: false, error: 'The file has no audio.' }
+    return { ok: true, input: () => decodeInputFor(c.ref), sourceChannels: info.channels, frames: lengthInSamples(info.duration, sampleRate) }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'The file could not be read.' }
+  }
+}
+
+/** Media key -> reference map from the window, or null when it is not one (shape, count, lengths). */
+function cleanRefs(refsRaw: unknown): Record<string, string> | null {
+  if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return null
+  const entries = Object.entries(refsRaw as Record<string, unknown>)
+  if (entries.length > MAX_REFS) return null
+  const refs: Record<string, string> = {}
+  for (const [k, v] of entries) {
+    if (typeof v !== 'string' || v.length > MAX_REF_LENGTH) return null
+    refs[k] = v
+  }
+  return refs
+}
+const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
+
+let session: PlaybackSession | null = null
+let gate: RateGate<TransportState> | null = null
+let hz = 30
+
+function playback(): { s: PlaybackSession } | { error: string } {
+  const k = musicAudioService()
+  if ('error' in k) return k
+  if (!session || session.service !== k.svc) {
+    gate?.dispose()
+    const svc: AudioService = k.svc
+    gate = new RateGate<TransportState>((st) => broadcast('audio:transportState', st))
+    const g = gate
+    svc.addEventListener((e) => {
+      if (e.name !== 'transportState') return
+      const v = validateTransportState(e.data)
+      if (v.ok) g.push(v.value)
+    })
+    session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
+  }
+  return { s: session }
+}
+
+/** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
+export function resetPlayback(): void {
+  session?.pump.dispose()
+  gate?.dispose()
+  session = null
+  gate = null
+}
+
+// ---- offline render (DAW-B8) ----
+let renders: AudioRenderJobs | null = null
+let rendersFor: AudioService | null = null
+
+function renderJobs(svc: AudioService): AudioRenderJobs {
+  if (!renders || rendersFor !== svc) {
+    renders?.cancelAll()
+    renders = new AudioRenderJobs(svc)
+    rendersFor = svc
+    renders.onChange(notifyJobs)
+  }
+  return renders
+}
+
+/** The render jobs are listed with the other jobs but are not part of the video export queue: they never wait for or block an export. */
+registerExternalJobs({
+  list: () => renders?.list() ?? [],
+  pause: () => false,
+  resume: () => false,
+  cancel: (id) => renders?.cancel(id) ?? false,
+  retry: (id) => renders?.retry(id) ?? false,
+  remove: (ids) => renders?.remove(ids) ?? 0,
+  archive: (ids, on) => renders?.archive(ids, on) ?? 0,
+  finishedIds: () => renders?.finishedIds() ?? [],
+  lockDomains: () => {},
+  lockPaused: () => 0
+})
+
+/** Quit or logout: a render still going is cancelled (its partial file is deleted). Locking or switching workspace does NOT call this. */
+export function cancelRenders(): void {
+  renders?.cancelAll()
+}
+
+const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
+
+export function registerAudioPlaybackIpc(handle: Handle): void {
+  handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const rq = validateRenderRequest(requestRaw)
+    if (!rq.ok) return { ok: false, error: rq.error }
+    const span = renderSpan(m.section, rq.value.range)
+    if (!span.ok) return { ok: false, error: span.error }
+    const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
+    if (tooBig) return { ok: false, error: tooBig }
+    // The file comes from the save dialog (the window never names a path). The in-app harness answers the dialog with
+    // MM_TEST_SAVE_WAV, honoured only with the test hooks (an unpackaged app with isolated data).
+    let file: string | null
+    if (isTestHooks() && process.env['MM_TEST_SAVE_WAV']) file = process.env['MM_TEST_SAVE_WAV']
+    else {
+      const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
+      const res = await dialog.showSaveDialog(win!, { title: 'Mix as WAV', defaultPath: path.join(app.getPath('music'), DEFAULT_RENDER_NAME), filters: [{ name: RENDER_FILE_FILTER.name, extensions: [...RENDER_FILE_FILTER.extensions] }] })
+      file = res.canceled || !res.filePath ? null : res.filePath
+    }
+    if (!file) return { ok: false, cancelled: true }
+    const problem = outputFileProblem(file)
+    if (problem) return { ok: false, error: problem }
+    const dir = path.dirname(file)
+    const st = await stat(dir).catch(() => null)
+    if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+    const target = path.resolve(file)
+    const section = m.section
+    const r = renderJobs(k.s.service).add({
+      title: 'Mix as WAV',
+      file: target,
+      request: rq.value,
+      sampleRate: section.sampleRate,
+      startSample: span.value.startSample,
+      lengthSamples: span.value.lengthSamples,
+      prepare: async () => {
+        const s = await k.s.sync(section, refs)
+        return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+      },
+      openSink: () => plainSink(target),
+      spaceProblem: async (bytes) => {
+        const free = await freeBytes(dir).catch(() => null)
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this render on that drive.' : null
+      }
+    })
+    return r.ok ? { ok: true, id: r.id, file: target } : { ok: false, error: r.error }
+  })
+
+  const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    return fn(k.s, ...a)
+  }
+
+  handle('audio:playback:sync', wrap(async (s, raw, refsRaw) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
+    return s.sync(m.section, refs)
+  }))
+
+  handle('audio:playback:import', async (_e, raw: unknown) => {
+    const q = validateImportRequest(raw)
+    if (!q.ok) return { ok: false, error: q.error }
+    const k = musicAudioService() // flag check only: importing reads files but does not start the engine
+    if ('error' in k) return { ok: false, error: k.error }
+    const items: { ref: string; name: string; duration: number; lengthSamples: number; channels: number; sourceRate: number | null }[] = []
+    const skipped: { ref: string; error: string }[] = []
+    for (const r of q.value.refs) {
+      const c = await checkMediaRef(r)
+      if (!c.ok) { skipped.push({ ref: r, error: c.error }); continue }
+      try {
+        const info = await probeMedia(c.ref)
+        if (!info.hasAudio || !info.channels || !info.duration) { skipped.push({ ref: r, error: 'The file has no audio.' }); continue }
+        items.push({ ref: c.ref, name: isProtectedPath(c.ref) ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
+      } catch (err) {
+        skipped.push({ ref: r, error: err instanceof Error ? err.message : 'The file could not be read.' })
+      }
+    }
+    const starts = placeSequential(q.value.playhead, items.map((i) => i.lengthSamples))
+    return { ok: true, items: items.map((it, i) => ({ ...it, start: starts[i]! })), skipped }
+  })
+
+  handle('audio:playback:peaks', async (_e, ref: unknown, mediaId: unknown, channels: unknown, sampleRate: unknown) => {
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    const c = await checkMediaRef(ref)
+    if (!c.ok) return c
+    if (typeof mediaId !== 'string' || mediaId.length < 1 || mediaId.length > 128) return { ok: false, error: 'Bad media id.' }
+    if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 1 || channels > 8 || channels === 7) return { ok: false, error: 'Bad channel count.' }
+    if (typeof sampleRate !== 'number' || !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 384000) return { ok: false, error: 'Bad sample rate.' }
+    try {
+      const p = await peaksFor({ ref: c.ref, mediaId, sampleRate, sourceChannels: channels, plainCacheDir: path.join(app.getPath('userData'), 'cache', 'waves') })
+      return { ok: true, blockFrames: p.blockFrames, sampleRate: p.sampleRate, totalFrames: p.totalFrames, data: p.data }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Peaks could not be made.' }
+    }
+  })
+
+  handle('audio:transport', wrap(async (s, raw) => {
+    const a = validateTransportRequest(raw)
+    if (!a.ok) return { ok: false, error: a.error }
+    if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
+    if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
+    const r = await s.engine.transport(a.value)
+    return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
+  }))
+
+  handle('audio:transportReports', wrap(async (s, raw) => {
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 60) return { ok: false, error: 'Bad report rate.' }
+    hz = Math.round(raw)
+    if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
+    const r = await s.service.request({ type: 'setTransportReports', hz })
+    return r.ok ? { ok: true } : { ok: false, error: r.error }
+  }))
+}

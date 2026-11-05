@@ -1,0 +1,179 @@
+// Protocol v2 (ARCH-1): validation of the new requests/events, version negotiation, bad-frame fuzzing, supervisor compatibility
+// with a v1 service (the Node stub answers version 1). The native service repeats these rules (test/native/audioServiceV2.test.ts).
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import test from 'node:test'
+import {
+  FrameReader, MAX_OFFLINE_EVENTS, PROTOCOL_VERSION, audiblePositionAt, encodeFrame, encodeJson, negotiateVersion, parseJsonPayload,
+  requiredVersion, serviceNowNs, validateIncoming, validateRequest, validateTransportState, type TransportState
+} from '../src/shared/audioProtocol'
+import { AudioService } from '../src/main/audioService'
+
+const ok = (m: unknown) => assert.equal(validateRequest(m).ok, true, JSON.stringify(m))
+const no = (m: unknown, re?: RegExp) => {
+  const r = validateRequest(m)
+  assert.equal(r.ok, false, JSON.stringify(m))
+  if (re && !r.ok) assert.match(r.error, re)
+}
+
+const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
+
+test('version negotiation: lower of the two, v0 refused', () => {
+  assert.equal(PROTOCOL_VERSION, 4)
+  assert.equal(negotiateVersion(1), 1)
+  assert.equal(negotiateVersion(2), 2)
+  assert.equal(negotiateVersion(3), 3)
+  assert.equal(negotiateVersion(4), 4)
+  assert.equal(negotiateVersion(7), 4)
+  assert.equal(negotiateVersion(7, 2), 2) // a v2 service
+  for (const t of ['renderPull', 'renderCancel', 'captureStart', 'captureRead']) assert.equal(requiredVersion(t), 4)
+  assert.equal(negotiateVersion(0), null)
+  assert.equal(negotiateVersion(1.5), null)
+  assert.equal(requiredVersion('ping'), 1)
+  assert.equal(requiredVersion('transport'), 1)
+  for (const t of ['getLatency', 'setClockMaster', 'openNullDevice', 'renderOffline', 'getSecurity']) assert.equal(requiredVersion(t), 2)
+})
+
+test('v2 requests: valid shapes', () => {
+  ok({ type: 'getLatency', id: 1 })
+  ok({ type: 'getTransportState', id: 1 })
+  ok({ type: 'getSecurity', id: 1 })
+  ok({ type: 'setClockMaster', id: 2, master: 'audio' })
+  ok({ type: 'setClockMaster', id: 2, master: 'video' })
+  ok({ type: 'setTransportReports', id: 3, hz: 0 })
+  ok({ type: 'setTransportReports', id: 3, hz: 30 })
+  ok({ type: 'openNullDevice', id: 4, sampleRate: 48000, bufferFrames: 256 })
+  ok({ type: 'openNullDevice', id: 4, sampleRate: 44100, bufferFrames: 64, manual: true })
+  ok({ type: 'advanceNull', id: 5, frames: 480 })
+  ok({ type: 'renderOffline', id: 6, ...spec })
+  ok({ type: 'renderOffline', id: 6, ...spec, bitDepth: 32, dither: 'none' })
+  ok({ type: 'renderOffline', id: 6, ...spec, events: [{ channel: 'music', source: 'src-1', atSample: 0, inSample: 0, lengthSamples: 48000, gain: 1, fades: [{ type: 'in', startSample: 0, lengthSamples: 480 }], rate: 1 }] })
+})
+
+test('v2 requests: bad values are rejected', () => {
+  no({ type: 'setClockMaster', id: 1, master: 'both' }, /clock master/)
+  no({ type: 'setClockMaster', id: 1 })
+  no({ type: 'setTransportReports', id: 1, hz: 10 }, /report rate/)
+  no({ type: 'setTransportReports', id: 1, hz: 61 })
+  no({ type: 'setTransportReports', id: 1, hz: 30.5 })
+  no({ type: 'setTransportReports', id: 1, hz: NaN })
+  no({ type: 'openNullDevice', id: 1, sampleRate: 22050, bufferFrames: 256 }, /sample rate/)
+  no({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 100 }, /buffer/)
+  no({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 256, manual: 'yes' })
+  no({ type: 'advanceNull', id: 1, frames: 0 })
+  no({ type: 'advanceNull', id: 1, frames: 1.5 })
+  no({ type: 'advanceNull', id: 1, frames: 1e9 })
+  no({ type: 'getLatency', id: 1, extra: 1 }, /unexpected field/)
+  no({ type: 'renderOffline', id: 1, ...spec, sampleRate: 11025 }, /sample rate/)
+  no({ type: 'renderOffline', id: 1, ...spec, lengthSamples: 0 }, /range/)
+  no({ type: 'renderOffline', id: 1, ...spec, startSample: -1 }, /range/)
+  no({ type: 'renderOffline', id: 1, ...spec, format: 'mp3' }, /format/)
+  no({ type: 'renderOffline', id: 1, ...spec, bitDepth: 20 }, /bit depth/)
+  no({ type: 'renderOffline', id: 1, ...spec, dither: 'noise' }, /dither/)
+  no({ type: 'renderOffline', id: 1, ...spec, bitDepth: 32, dither: 'tpdf' }, /32-bit/)
+  no({ type: 'renderOffline', id: 1, ...spec, seed: -1 }, /seed/)
+  no({ type: 'renderOffline', id: 1, ...spec, seed: 2 ** 32 }, /seed/)
+  no({ type: 'renderOffline', id: 1, ...spec, seed: undefined }, /seed/)
+  no({ type: 'renderOffline', id: 1, ...spec, path: 'C:/x.wav' }, /unexpected field/)
+  const ev = { channel: 'music', source: 's', atSample: 0, inSample: 0, lengthSamples: 10, gain: 1 }
+  no({ type: 'renderOffline', id: 1, ...spec, events: Array.from({ length: MAX_OFFLINE_EVENTS + 1 }, () => ev) }, /too many/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: [{ ...ev, gain: 99 }] }, /gain/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: [{ ...ev, rate: 0 }] }, /rate/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: [{ ...ev, path: 'C:/secret.mp4' }] }, /bad event/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: [{ ...ev, lengthSamples: 0 }] }, /position/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: [{ ...ev, fades: [{ type: 'sideways', startSample: 0, lengthSamples: 1 }] }] }, /fade/)
+  no({ type: 'renderOffline', id: 1, ...spec, events: 'none' })
+})
+
+const state: TransportState = {
+  samplePosition: 48000, hostTimeNs: 1_000_000_000, outputLatencySamples: 480, inputLatencySamples: 0, sampleRate: 48000, playing: true,
+  xruns: 0, seq: 7, clockSource: 'device', master: 'audio', syncState: 'locked'
+}
+
+test('transportState payload validation', () => {
+  assert.equal(validateTransportState(state).ok, true)
+  assert.equal(validateTransportState({ ...state, futureField: 1 }).ok, true, 'newer service fields are tolerated')
+  for (const bad of [
+    { ...state, samplePosition: -1 }, { ...state, samplePosition: NaN }, { ...state, hostTimeNs: 1.5 }, { ...state, sampleRate: 12345 },
+    { ...state, playing: 1 }, { ...state, clockSource: 'asio' }, { ...state, master: 'x' }, { ...state, syncState: 'maybe' }, { ...state, seq: -1 },
+    { ...state, outputLatencySamples: -1 }, null, [], 'x'
+  ]) assert.equal(validateTransportState(bad).ok, false, JSON.stringify(bad))
+})
+
+test('service time for a follower: report time plus local elapsed time', () => {
+  const s = { ...state, reportTimeNs: 1_010_000_000 }
+  assert.equal(serviceNowNs(s, 0), 1_010_000_000)
+  assert.equal(serviceNowNs(s, 20), 1_030_000_000)
+  assert.equal(serviceNowNs(state, 5), state.hostTimeNs + 5_000_000, 'older builds: from the sample time')
+  assert.equal(validateTransportState({ ...state, reportTimeNs: -1 }).ok, false)
+  // 10 ms old report + 20 ms local wait = 30 ms of extrapolation
+  assert.equal(audiblePositionAt(s, serviceNowNs(s, 20)), 48000 + Math.round(0.03 * 48000) - 480)
+})
+
+test('events: the new names are accepted incoming, unknown names are not', () => {
+  for (const name of ['transportState', 'deviceLost', 'deviceRestored']) assert.equal(validateIncoming({ type: 'event', name, data: {} }).ok, true)
+  assert.equal(validateIncoming({ type: 'event', name: 'nope', data: {} }).ok, false)
+})
+
+test('audible position: extrapolates while playing, subtracts output latency, never negative', () => {
+  assert.equal(audiblePositionAt(state, 1_000_000_000), 48000 - 480)
+  assert.equal(audiblePositionAt(state, 1_500_000_000), 48000 + 24000 - 480)
+  assert.equal(audiblePositionAt({ ...state, playing: false }, 9e9), 48000 - 480)
+  assert.equal(audiblePositionAt({ ...state, samplePosition: 100 }, 1_000_000_000), 0)
+  assert.equal(audiblePositionAt(state, 0), 48000 - 480, 'a clock that went backwards does not rewind')
+})
+
+test('fuzz: random and truncated frames never throw and never validate as a request', () => {
+  let seed = 1234567
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  for (let i = 0; i < 400; i++) {
+    const n = Math.floor(rnd() * 80)
+    const buf = new Uint8Array(n)
+    for (let j = 0; j < n; j++) buf[j] = Math.floor(rnd() * 256)
+    const r = new FrameReader()
+    assert.doesNotThrow(() => {
+      for (const f of r.push(buf)) {
+        const p = parseJsonPayload(f.payload)
+        if (p.ok) validateRequest(p.value)
+      }
+    })
+  }
+  // truncated valid frame: nothing is produced, nothing breaks
+  const good = encodeJson({ type: 'ping', id: 1 })
+  const r = new FrameReader()
+  assert.deepEqual(r.push(good.slice(0, good.length - 3)), [])
+  assert.equal(r.push(good.slice(good.length - 3)).length, 1)
+  // zero-length and oversize frames stop the reader
+  const z = new FrameReader()
+  z.push(new Uint8Array([0, 0, 0, 0]))
+  assert.equal(z.error, 'empty frame')
+  const big = new FrameReader()
+  big.push(new Uint8Array([0xff, 0xff, 0xff, 0x7f]))
+  assert.equal(big.error, 'frame too large')
+  // unknown frame type
+  const u = new FrameReader()
+  u.push(encodeFrame(9, new Uint8Array([1])))
+  assert.equal(u.error, 'unknown frame type')
+  // hostile JSON values
+  for (const t of ['{"type":"getLatency","id":1e999}', '{"type":"advanceNull","id":1,"frames":"9"}', '[1,2]', 'null', '{"type":"setClockMaster","id":-1,"master":"audio"}', '{"__proto__":1}']) {
+    const p = parseJsonPayload(new TextEncoder().encode(t))
+    if (p.ok) assert.equal(validateRequest(p.value).ok, false, t)
+  }
+})
+
+test('supervisor: a v1 service (the stub) still works and v2 requests are refused locally', async () => {
+  const svc = new AudioService({
+    command: process.execPath, args: [path.join(process.cwd(), 'test', 'fixtures', 'audio-service-stub.mjs')], envExtra: { MM_STUB_MODE: 'normal' },
+    startTimeoutMs: 3000, requestTimeoutMs: 800, pingIntervalMs: 5000
+  })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.equal(svc.protocolVersion, 1)
+    const r = await svc.request({ type: 'getLatency' })
+    assert.equal(r.ok, false)
+    if (!r.ok) assert.equal(r.error, 'needs protocol 2')
+    assert.equal((await svc.request({ type: 'ping' })).ok, true)
+  } finally {
+    await svc.stop()
+  }
+})

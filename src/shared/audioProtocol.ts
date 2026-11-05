@@ -1,0 +1,467 @@
+/**
+ * Audio service protocol (ADR docs/spec/2026-11-04-daw-engine-adr.md §4). Source of truth for TypeScript; the native
+ * service validates the same rules. Frames: 4-byte little-endian length of (type byte + payload), 1 type byte
+ * (0 = JSON control message, 1 = binary PCM, reserved), payload. Pure: no Node or Electron imports.
+ */
+import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
+import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+
+const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
+
+/**
+ * Version 2 (ARCH-1) adds transport reports, latency, clock master, the null device and the `renderOffline` shape. Version 1
+ * peers keep working: `hello` carries the client's highest version, the service answers with min(client, its own), and a
+ * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
+ * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
+ */
+export const PROTOCOL_VERSION = 4
+/** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
+export const MAX_RENDER_PULL_FRAMES = 4096
+export const MIN_PROTOCOL_VERSION = 1
+export const MAX_JSON_BYTES = 64 * 1024
+export const MAX_BINARY_BYTES = 4 * 1024 * 1024
+export const FRAME_JSON = 0
+export const FRAME_BINARY = 1
+
+export type AudioRequest =
+  | { type: 'hello'; id: number; version: number }
+  | { type: 'ping'; id: number }
+  | { type: 'getState'; id: number }
+  | { type: 'shutdown'; id: number }
+  | { type: 'selfTest'; id: number }
+  // Device setup (DAW-B2)
+  | { type: 'listBackends'; id: number }
+  | { type: 'listDevices'; id: number; backend: BackendId }
+  | ({ type: 'openDevice'; id: number } & DeviceChoice)
+  | { type: 'closeDevice'; id: number }
+  | { type: 'getDeviceState'; id: number }
+  | { type: 'testTone'; id: number; on: boolean }
+  /** Test hook only: the service accepts it just when started with `--test-hooks`. Simulates removing/re-plugging the output. */
+  | { type: 'debugUnplug'; id: number; plugged: boolean }
+  // Real-time engine (DAW-B3)
+  | { type: 'setGraph'; id: number; graph: GraphDescription }
+  | ({ type: 'transport'; id: number } & TransportAction)
+  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { type: 'setMaster'; id: number; gain: number }
+  | { type: 'getEngineState'; id: number }
+  /** Test hook only (`--test-hooks`, no device open): renders on a fixed clock and returns a checksum of the exact output. */
+  | { type: 'renderBlocks'; id: number; sampleRate: number; frames: number; blockSize: number }
+  // Protocol v2 (ARCH-1)
+  /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
+  | { type: 'getLatency'; id: number }
+  /** The latest transportState snapshot, on demand. */
+  | { type: 'getTransportState'; id: number }
+  /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
+  | { type: 'setClockMaster'; id: number; master: ClockMaster }
+  /** Rate of `transportState` events while playing; 0 = off. Default 30. Coalesced in the service; never touches the audio thread. */
+  | { type: 'setTransportReports'; id: number; hz: number }
+  /** Device-free clock: no audio device is opened; a fixed-rate clock drives the engine (silent). `manual` (test hooks only) = it only moves with `advanceNull`. */
+  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean }
+  /** Test hook (`--test-hooks`, manual null clock): advance the clock by `frames`, exactly. */
+  | { type: 'advanceNull'; id: number; frames: number }
+  /** Offline mix to a file: shape fixed now, implemented by DAW-B8 (the service answers "not implemented"). */
+  | ({ type: 'renderOffline'; id: number } & OfflineRenderSpec)
+  /** Facts about the pipe and the process for the security tests and diagnostics (DACL as SDDL, only-current-user flag). */
+  | { type: 'getSecurity'; id: number }
+  // Protocol v3 (DAW-B7a): decoded clip audio streamed from main. Chunks travel as binary frames (type 1, see shared/audioStream.ts).
+  /** Announces an empty stereo float buffer of at most `frames` frames at the project rate under an opaque numeric `handle` (chosen by main; never a path). */
+  | { type: 'loadClip'; id: number; handle: number; sampleRate: number; frames: number }
+  /** Finishes a clip: `frames` is the real decoded length (<= the announced one). */
+  | { type: 'endClip'; id: number; handle: number; frames: number }
+  /** Frees a clip and everything streamed for it. */
+  | { type: 'unloadClip'; id: number; handle: number }
+  /** Frees a frame range of a clip (cache limit); the range can be streamed again later. */
+  | { type: 'dropClipRange'; id: number; handle: number; offset: number; frames: number }
+  // Protocol v4 (DAW-B8): offline render is pull based. `renderOffline` starts a session over the current graph (own engine, playback is
+  // untouched); `renderPull` returns the next PCM (base64 in the reply, formatted per the spec); `renderCancel` ends the session.
+  | { type: 'renderPull'; id: number; frames: number }
+  | { type: 'renderCancel'; id: number }
+  /** Test hooks only: record the real-time path's float output (headless fixed clock), then read its hash. */
+  | { type: 'captureStart'; id: number; frames: number }
+  | { type: 'captureRead'; id: number }
+
+export type ClockMaster = 'audio' | 'video'
+export const CLOCK_MASTERS: readonly ClockMaster[] = ['audio', 'video']
+
+/** One timed audio event in integer samples (the sample-domain form of `AudioEvent` from `shared/montage/audio.ts`, whose times are float seconds). */
+export interface OfflineMixEvent {
+  /** 'music' or `panel:<index>`. */
+  channel: string
+  /** Opaque source id registered with the service (B7/B8); never a path, so protected media can stay inside the service. */
+  source: string
+  atSample: number
+  inSample: number
+  lengthSamples: number
+  /** Source length in samples when the event loops, else absent. */
+  loopSamples?: number
+  gain: number
+  fades?: { type: 'in' | 'out'; startSample: number; lengthSamples: number }[]
+  /** Source samples played per output sample (clip speed). Absent = 1. */
+  rate?: number
+}
+
+/** Deterministic offline render: same inputs and seed give byte-identical output. */
+export interface OfflineRenderSpec {
+  sampleRate: number
+  startSample: number
+  lengthSamples: number
+  format: 'wav'
+  bitDepth: 16 | 24 | 32
+  dither: 'none' | 'tpdf'
+  /** Seed of the dither generator (uint32). Required, so a render never depends on a clock. */
+  seed: number
+  /** Optional timed event list (the "mix migration" form); absent = render the current graph. */
+  events?: OfflineMixEvent[]
+}
+
+/** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
+export function requiredVersion(type: string): number {
+  return V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+}
+const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
+const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
+/** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
+export const MAX_CLIP_HANDLE = 0xffffffff
+export const MAX_CLIP_FRAMES_PROTOCOL = 0xffffffff
+const V2_TYPES = new Set(['getLatency', 'getTransportState', 'setClockMaster', 'setTransportReports', 'openNullDevice', 'advanceNull', 'renderOffline', 'getSecurity'])
+
+/** The version both sides speak: the lower of the two, or null when the client is older than we support. */
+export function negotiateVersion(clientVersion: number, serverVersion = PROTOCOL_VERSION): number | null {
+  if (!Number.isInteger(clientVersion) || clientVersion < MIN_PROTOCOL_VERSION) return null
+  return Math.min(clientVersion, serverVersion)
+}
+
+/** `atSample` = output sample at which the command takes effect (sample accurate); absent = start of the next block. */
+export type TransportAction =
+  | { action: 'play' | 'stop'; atSample?: number }
+  | { action: 'locate'; position: number; atSample?: number }
+  | { action: 'loop'; start: number; end: number; enabled: boolean; atSample?: number }
+
+export type AudioReply =
+  | { type: 'reply'; id: number; ok: true; result: Record<string, unknown> }
+  | { type: 'reply'; id: number; ok: false; error: string }
+
+/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck'; data: Record<string, unknown> }
+
+/**
+ * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
+ *  - samplePosition: engine playhead (project samples) as of `hostTimeNs`;
+ *  - hostTimeNs: the service's monotonic clock (ns, QueryPerformanceCounter) when that position was current. A follower extrapolates:
+ *    position(now) = samplePosition + (now - hostTimeNs) * sampleRate / 1e9 while playing, then subtracts `outputLatencySamples`
+ *    to get what is audible;
+ *  - outputLatencySamples / inputLatencySamples: reported by the device (0 for the null device);
+ *  - sampleRate, playing, xruns (device underruns since open), seq (increments per report; gaps = dropped reports);
+ *  - clockSource: 'device' | 'null'; master: 'audio' | 'video'; syncState: 'locked' (device clock, master audio),
+ *    'following' (master video), 'fallback' (null clock after a device loss).
+ */
+export interface TransportState {
+  samplePosition: number
+  hostTimeNs: number
+  outputLatencySamples: number
+  inputLatencySamples: number
+  sampleRate: number
+  playing: boolean
+  xruns: number
+  seq: number
+  /** The service clock when this report was built (>= hostTimeNs). A follower's "now" in service time =
+   *  reportTimeNs + (its own clock now - its own clock at arrival); see `serviceNowNs`. Absent in reports from older builds. */
+  reportTimeNs?: number
+  clockSource: 'device' | 'null'
+  master: ClockMaster
+  syncState: 'locked' | 'following' | 'fallback'
+}
+
+/** Checks the payload of a transportState event or a getTransportState/getLatency reply (extra keys are tolerated: newer service). */
+export function validateTransportState(v: unknown): Checked<TransportState> {
+  if (!isPlain(v)) return bad('bad transport state')
+  const w = (k: string, hi: number) => whole(v[k], 0, hi)
+  if (!w('samplePosition', MAX_SAMPLE * 4) || !w('hostTimeNs', Number.MAX_SAFE_INTEGER) || !w('seq', Number.MAX_SAFE_INTEGER)) return bad('bad position or time')
+  if (!w('outputLatencySamples', 2 ** 32) || !w('inputLatencySamples', 2 ** 32) || !w('xruns', 2 ** 32)) return bad('bad latency or xruns')
+  if (v['reportTimeNs'] !== undefined && !w('reportTimeNs', Number.MAX_SAFE_INTEGER)) return bad('bad report time')
+  if (!SAMPLE_RATES.includes(v['sampleRate'] as never)) return bad('unsupported sample rate')
+  if (typeof v['playing'] !== 'boolean') return bad('bad playing flag')
+  if (v['clockSource'] !== 'device' && v['clockSource'] !== 'null') return bad('bad clock source')
+  if (!CLOCK_MASTERS.includes(v['master'] as never)) return bad('bad master')
+  if (v['syncState'] !== 'locked' && v['syncState'] !== 'following' && v['syncState'] !== 'fallback') return bad('bad sync state')
+  return { ok: true, value: v as unknown as TransportState }
+}
+
+/** The service clock "now", from a report received `sinceArrivalMs` ago on the caller's own clock (falls back to the sample's host time). */
+export function serviceNowNs(s: TransportState, sinceArrivalMs: number): number {
+  return (s.reportTimeNs ?? s.hostTimeNs) + Math.max(0, sinceArrivalMs) * 1e6
+}
+
+/** Position the listener hears at `nowNs` (service monotonic clock), from a report: extrapolated while playing, minus output latency. */
+export function audiblePositionAt(s: TransportState, nowNs: number): number {
+  const elapsed = s.playing ? Math.max(0, Math.round(((nowNs - s.hostTimeNs) * s.sampleRate) / 1e9)) : 0
+  return Math.max(0, s.samplePosition + elapsed - s.outputLatencySamples)
+}
+export type AudioMessage = AudioRequest | AudioReply | AudioEvent
+
+/** Request type -> the fields it may carry besides `type` and `id`. */
+const REQUEST_FIELDS: Record<string, readonly string[]> = {
+  hello: ['version'],
+  ping: [],
+  getState: [],
+  shutdown: [],
+  selfTest: [],
+  listBackends: [],
+  listDevices: ['backend'],
+  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames'],
+  closeDevice: [],
+  getDeviceState: [],
+  testTone: ['on'],
+  debugUnplug: ['plugged'],
+  setGraph: ['graph'],
+  transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
+  setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
+  setMaster: ['gain'],
+  getEngineState: [],
+  renderBlocks: ['sampleRate', 'frames', 'blockSize'],
+  getLatency: [],
+  getTransportState: [],
+  setClockMaster: ['master'],
+  setTransportReports: ['hz'],
+  openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
+  advanceNull: ['frames'],
+  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events'],
+  getSecurity: [],
+  loadClip: ['handle', 'sampleRate', 'frames'],
+  endClip: ['handle', 'frames'],
+  unloadClip: ['handle'],
+  dropClipRange: ['handle', 'offset', 'frames'],
+  renderPull: ['frames'],
+  renderCancel: [],
+  captureStart: ['frames'],
+  captureRead: []
+}
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck'])
+export const MAX_OFFLINE_EVENTS = 256
+export const MAX_OFFLINE_FADES = 4
+const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
+
+/** Range checks for the engine requests (the native side repeats them). */
+function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'setGraph': {
+      const g = validateGraphDescription(m['graph'])
+      return g.ok ? null : bad(g.error)
+    }
+    case 'setMaster':
+      return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
+    case 'setTrack': {
+      if (!isValidId(m['track'])) return bad('bad track id')
+      if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
+      if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
+      if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
+      if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
+      return ['gain', 'pan', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+    }
+    case 'transport': {
+      const a = m['action']
+      if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
+      if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
+      if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
+      if (a === 'locate' && !whole(m['position'], 0, MAX_SAMPLE)) return bad('position out of range')
+      const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
+      if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
+      if (a === 'loop') {
+        if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
+        if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
+      }
+      return null
+    }
+    case 'renderBlocks':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
+      return whole(m['blockSize'], 1, 4096) ? null : bad('block size out of range')
+    case 'setClockMaster':
+      return CLOCK_MASTERS.includes(m['master'] as never) ? null : bad('bad clock master')
+    case 'setTransportReports':
+      return whole(m['hz'], 0, 60) && (m['hz'] === 0 || (m['hz'] as number) >= 20) ? null : bad('report rate must be 0 or 20..60 Hz')
+    case 'openNullDevice':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!BUFFER_SIZES.includes(m['bufferFrames'] as never)) return bad('unsupported buffer size')
+      return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
+    case 'advanceNull':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'renderOffline':
+      return validateOfflineSpec(m)
+    case 'renderPull':
+      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'captureStart':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'loadClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      return whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'endClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'unloadClip':
+      return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
+    case 'dropClipRange':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')
+      return (m['offset'] as number) + (m['frames'] as number) <= MAX_CLIP_FRAMES_PROTOCOL ? null : bad('range out of range')
+    default:
+      return null
+  }
+}
+
+function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+  if (!whole(m['startSample'], 0, MAX_SAMPLE) || !whole(m['lengthSamples'], 1, MAX_SAMPLE)) return bad('render range out of range')
+  if (m['format'] !== 'wav') return bad('unsupported format')
+  if (m['bitDepth'] !== 16 && m['bitDepth'] !== 24 && m['bitDepth'] !== 32) return bad('unsupported bit depth')
+  if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
+  if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
+  if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
+  if (m['events'] === undefined) return null
+  const ev = m['events']
+  if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')
+  const keys = ['channel', 'source', 'atSample', 'inSample', 'lengthSamples', 'loopSamples', 'gain', 'fades', 'rate']
+  for (const e of ev) {
+    if (!isPlain(e) || Object.keys(e).some((k) => !keys.includes(k))) return bad('bad event')
+    if (!isValidId(e['channel']) || !isValidId(e['source'])) return bad('bad event id')
+    if (!whole(e['atSample'], 0, MAX_SAMPLE) || !whole(e['inSample'], 0, MAX_SAMPLE) || !whole(e['lengthSamples'], 1, MAX_SAMPLE)) return bad('event position out of range')
+    if (e['loopSamples'] !== undefined && !whole(e['loopSamples'], 1, MAX_SAMPLE)) return bad('bad loop length')
+    if (!num(e['gain'], 0, MAX_GAIN)) return bad('event gain out of range')
+    if (e['rate'] !== undefined && !num(e['rate'], 0.25, 4)) return bad('event rate out of range')
+    if (e['fades'] !== undefined) {
+      const f = e['fades']
+      if (!Array.isArray(f) || f.length > MAX_OFFLINE_FADES) return bad('too many fades')
+      for (const x of f) {
+        if (!isPlain(x) || Object.keys(x).some((k) => k !== 'type' && k !== 'startSample' && k !== 'lengthSamples')) return bad('bad fade')
+        if ((x['type'] !== 'in' && x['type'] !== 'out') || !whole(x['startSample'], 0, MAX_SAMPLE) || !whole(x['lengthSamples'], 1, MAX_SAMPLE)) return bad('bad fade')
+      }
+    }
+  }
+  return null
+}
+
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
+const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+
+const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+
+/** True when every number anywhere inside is finite (NaN/Infinity are never valid) and nesting stays shallow. */
+export function finiteDeep(v: unknown, depth = 0): boolean {
+  if (depth > 8) return false
+  if (typeof v === 'number') return Number.isFinite(v)
+  if (Array.isArray(v)) return v.length <= 4096 && v.every((x) => finiteDeep(x, depth + 1))
+  if (isPlain(v)) return Object.values(v).every((x) => finiteDeep(x, depth + 1))
+  return true
+}
+
+function checkObject(v: unknown): Checked<Record<string, unknown>> {
+  if (!isPlain(v)) return bad('message is not an object')
+  if (!finiteDeep(v)) return bad('non-finite number or nesting too deep')
+  return { ok: true, value: v }
+}
+
+/** Validates a request (main → service, and the native side's incoming rules). Unknown types and fields are rejected. */
+export function validateRequest(v: unknown): Checked<AudioRequest> {
+  const o = checkObject(v)
+  if (!o.ok) return o
+  const m = o.value
+  if (typeof m['type'] !== 'string' || !Object.prototype.hasOwnProperty.call(REQUEST_FIELDS, m['type'])) return bad('unknown request type')
+  if (!isId(m['id'])) return bad('bad id')
+  const allowed = ['type', 'id', ...REQUEST_FIELDS[m['type']]!]
+  if (Object.keys(m).some((k) => !allowed.includes(k))) return bad('unexpected field')
+  if (m['type'] === 'hello' && (typeof m['version'] !== 'number' || !Number.isInteger(m['version']))) return bad('bad version')
+  if (m['type'] === 'listDevices' && !isBackendId(m['backend'])) return bad('unknown backend')
+  if (m['type'] === 'testTone' && typeof m['on'] !== 'boolean') return bad('bad tone flag')
+  if (m['type'] === 'debugUnplug' && typeof m['plugged'] !== 'boolean') return bad('bad plug flag')
+  if (m['type'] === 'openDevice') {
+    const { type: _t, id: _i, ...choice } = m
+    const c = validateChoice(choice)
+    if (!c.ok) return c
+  }
+  const eng = validateEngineRequest(m)
+  if (eng) return eng
+  return { ok: true, value: m as AudioRequest }
+}
+
+/** Validates anything the service sends to main: a reply or a push event. */
+export function validateIncoming(v: unknown): Checked<AudioReply | AudioEvent> {
+  const o = checkObject(v)
+  if (!o.ok) return o
+  const m = o.value
+  if (m['type'] === 'event') {
+    if (typeof m['name'] !== 'string' || !EVENT_NAMES.has(m['name'])) return bad('unknown event')
+    if (!isPlain(m['data'])) return bad('bad event data')
+    return { ok: true, value: m as AudioEvent }
+  }
+  if (m['type'] === 'reply') {
+    if (!isId(m['id'])) return bad('bad id')
+    if (m['ok'] === true && isPlain(m['result'])) return { ok: true, value: m as AudioReply }
+    if (m['ok'] === false && typeof m['error'] === 'string' && m['error'].length <= 200) return { ok: true, value: m as AudioReply }
+    return bad('bad reply')
+  }
+  return bad('unknown message type')
+}
+
+/** Parses and validates one JSON payload (UTF-8 bytes). */
+export function parseJsonPayload(buf: Uint8Array): Checked<unknown> {
+  if (buf.byteLength > MAX_JSON_BYTES) return bad('json frame too large')
+  try {
+    return { ok: true, value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf)) }
+  } catch {
+    return bad('json parse error')
+  }
+}
+
+export function encodeFrame(type: number, payload: Uint8Array): Uint8Array {
+  const out = new Uint8Array(5 + payload.byteLength)
+  new DataView(out.buffer).setUint32(0, payload.byteLength + 1, true)
+  out[4] = type
+  out.set(payload, 5)
+  return out
+}
+
+export function encodeJson(msg: AudioMessage): Uint8Array {
+  const bytes = new TextEncoder().encode(JSON.stringify(msg))
+  if (bytes.byteLength > MAX_JSON_BYTES) throw new Error('json frame too large')
+  return encodeFrame(FRAME_JSON, bytes)
+}
+
+export type Frame = { type: number; payload: Uint8Array }
+
+/** Incremental frame reader. `push` returns complete frames; an oversize or unknown frame sets `error` and stops reading. */
+export class FrameReader {
+  private buf = new Uint8Array(0)
+  error: string | null = null
+
+  push(chunk: Uint8Array): Frame[] {
+    if (this.error) return []
+    const joined = new Uint8Array(this.buf.byteLength + chunk.byteLength)
+    joined.set(this.buf)
+    joined.set(chunk, this.buf.byteLength)
+    this.buf = joined
+    const frames: Frame[] = []
+    while (this.buf.byteLength >= 4) {
+      const len = new DataView(this.buf.buffer, this.buf.byteOffset).getUint32(0, true)
+      if (len < 1) return this.fail('empty frame', frames)
+      if (len - 1 > MAX_BINARY_BYTES) return this.fail('frame too large', frames)
+      if (this.buf.byteLength < 4 + len) break
+      const type = this.buf[4]!
+      const payload = this.buf.slice(5, 4 + len)
+      if (type !== FRAME_JSON && type !== FRAME_BINARY) return this.fail('unknown frame type', frames)
+      if (type === FRAME_JSON && payload.byteLength > MAX_JSON_BYTES) return this.fail('json frame too large', frames)
+      frames.push({ type, payload })
+      this.buf = this.buf.slice(4 + len)
+    }
+    return frames
+  }
+
+  private fail(msg: string, frames: Frame[]): Frame[] {
+    this.error = msg
+    this.buf = new Uint8Array(0)
+    return frames
+  }
+}

@@ -5,10 +5,11 @@ import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
 import type { StartupMode } from '../../../shared/windowState'
-import { DEFAULT_STARTUP, STARTUP_WORKSPACES, type StartupPref, type StartupWorkspace } from '../../../shared/startup'
+import { DEFAULT_STARTUP, FLAGS, startupWorkspaces, type StartupPref, type StartupWorkspace } from '../../../shared/startup'
 
 const WORKSPACE_NAMES: Record<StartupWorkspace, string> = {
   montage: 'Montage',
+  music: 'Music Studio',
   library: 'Library',
   convert: 'Convert',
   split: 'Split / Trim',
@@ -57,7 +58,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
               data-pref="launch-workspace"
               onChange={(e) => onChange({ ...ui, launch: { mode: 'workspace', workspace: e.target.value as StartupWorkspace } })}
             >
-              {STARTUP_WORKSPACES.map((w) => (
+              {startupWorkspaces(FLAGS).map((w) => (
                 <option key={w} value={w}>
                   {WORKSPACE_NAMES[w]}
                 </option>

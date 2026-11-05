@@ -1,0 +1,1 @@
+JUCE 9.0.5 (Windows download by the owner, 2026-11-04), copied by the planner: modules, extras/Build, CMakeLists.txt, LICENSE.md, README, CHANGE_LIST, JUCE.spdx.json. Examples, extras apps, Projucer and DemoRunner not copied. JUCE 9 EULA Starter tier (free while revenue < $20,000); see planning/roadmap/AUDIO-LICENCES-2026-11-04.md.

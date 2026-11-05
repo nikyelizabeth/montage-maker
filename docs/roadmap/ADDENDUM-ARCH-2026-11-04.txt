@@ -1,0 +1,24 @@
+OWNER ADDENDUM - UNIFIED RENDERING ARCHITECTURE FOUNDATIONS (2026-11-04 16:27 PT)
+
+Decision: adopt two specialised engines (video engine: current preview + FFmpeg export; audio engine: native JUCE service in its own process) coordinated by a Mirage-owned architecture (one timing model, transport, render plan, shared cache/analysis data). Not one unified engine. No renderer rewrite now.
+
+Owner's eight requirements (verbatim intent):
+1. One authoritative, precise audio/video/musical timing model: rational frame rates, sample positions, tempo changes, deterministic offline rendering.
+2. Native audio service is the playback timing authority when appropriate, while supporting silent video, device-free offline rendering and graceful device failures.
+3. Music project model supports time-indexed audio analysis, MIDI-driven visual events and shared automation.
+4. Audio-service protocol supports position, latency, synchronization and offline mix rendering.
+5. Preserve strict real-time audio isolation and all encrypted-profile security boundaries. Address the outstanding named-pipe access restriction.
+6. Plan an incremental migration toward one authoritative audio mix path for Preview and Export.
+7. Keep the current FFmpeg video pipeline operational. Do not begin replacing it with a GPU compositor yet.
+8. Document the future shared compositor architecture and establish measurable benchmarks and Preview/Export parity tests before authorizing implementation.
+
+Constraints: preserve existing functionality, release automation, security and every approved roadmap requirement. No pauses, no routine approval gates; incremental, compatible changes at safe task boundaries. GPU compositor implementation needs the owner's explicit authorization later (a product decision, not a routine gate).
+
+Mapping (planner, 16:35 PT):
+- 1.6.5: 3277 ARCH-1 timing authority + protocol v2 + pipe ACL (req 1,2,4,5); 3278 ARCH-2 model: analysis tracks, MIDI visual events, shared automation (req 3); B8 offline render made deterministic/device-free (req 1,4); 3296 ARCH-3 architecture spec, mix-path migration plan, compositor design, benchmarks + parity tests (req 6,7,8); QA-1.6.5 checks all.
+- 1.6.6-1.6.8: recording latency compensation and plugin delay use the ARCH-1 latency reports; analysis/automation use the ARCH-2 model.
+- 1.6.9: Combined projects: audio service is clock master; Combined preview audio + export mix rendered by the audio service (step 2 of mix migration).
+- 1.6.17: video timeline moves to integer frames at rational fps through timebase.ts (full adoption of req 1).
+- 1.6.20: every project's preview audio and export mix move to the audio service; browser-audio preview mixer and FFmpeg amix export mix retired after parity tests pass (step 3).
+- 1.6.19 / 1.6.22: effects keep both paths working; every new effect gets a parity test; no GPU compositor.
+- 1.6.25: rerun benchmarks + parity suite; report results as the input to the owner's compositor decision.

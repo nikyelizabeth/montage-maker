@@ -26,6 +26,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('file.home'),
       c('file.new'),
+      { submenu: 'New', items: [c('file.newMusic')] }, // empty (so left out) while the musicStudio flag is off
       c('file.open'),
       { dynamic: 'recent' },
       c('file.newBrowserWindow'),
@@ -37,7 +38,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.cover'),
       c('file.saveUnencrypted'),
       SEP,
-      c('file.export')
+      c('file.export'),
+      { submenu: 'Export', items: [c('music.exportWav')] } // empty (so left out) while the musicStudio flag is off
     ]
   },
   {

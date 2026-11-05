@@ -54,7 +54,8 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { testHooksOn, testOpenPath } from '../shared/testHooks'
+import { devMusicStudioFlag, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
+import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
@@ -129,7 +130,10 @@ import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
-import { closeTextWorker, FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
+import { stopAudioService } from './audioService'
+import { registerAudioIpc } from './audioIpc'
+import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
+import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
 import { currentBudget, onPerfChange, perfStatus, previewBudget } from './performance'
@@ -329,6 +333,7 @@ import {
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
+import { musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -371,6 +376,10 @@ const mayProbeRegistry = !process.env['MONTAGE_USER_DATA'] || testProfiles
 if (testProfiles) {
   app.commandLine.appendSwitch('remote-debugging-port', '0')
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
+}
+{
+  const dpr = testDeviceScale(process.env, app.isPackaged)
+  if (dpr) app.commandLine.appendSwitch('force-device-scale-factor', String(dpr))
 }
 // An unfinished set-up (migration.json not done) is not trusted: this start is a plain legacy start, and recovery runs after ready.
 const migrationPending = mayProbeRegistry && !!pendingMigrationSync(profilesRoot)
@@ -580,7 +589,8 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
-    if (old === null || isLegacyProject(old)) await backupProjectFile(file)
+    // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
+    if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else await writeProjectFile(file, project, plain)
@@ -631,8 +641,14 @@ function refreshAppMenu(): void {
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup)
+  const testSize = testWindowSize(process.env, app.isPackaged)
+  if (testSize) {
+    plan.fullscreen = false
+    plan.maximize = false
+  }
   win = createAppWindow('editor', {
     ...plan.bounds,
+    ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
@@ -676,9 +692,10 @@ function createWindow(): void {
   win.webContents.once('did-finish-load', () => void sendPendingProject())
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
-  const gallery = testHooksOn(process.env, app.isPackaged) && galleryRequested(process.env)
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (gallery ? '?view=music-gallery' : ''))
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'), gallery ? { search: 'view=music-gallery' } : {})
+  // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
+  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : '') : ''
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (galleryView ? `?view=${galleryView}` : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), galleryView ? { search: `view=${galleryView}` } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
@@ -1369,6 +1386,8 @@ function registerIpc(): void {
     return { name: path.basename(file), text }
   })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
+    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : null
+    if (answered) return answered
     const filters =
       kind === 'audio'
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]
@@ -1507,6 +1526,11 @@ function registerIpc(): void {
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
+  if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
+  registerAudioIpc(handle)
+  registerAudioPlaybackIpc(handle)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -2511,6 +2535,8 @@ app.whenReady().then(async () => {
       stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
+      resetPlayback()
+      void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
     },
     pauseJobs: pauseJobsReading,
     waitingJobs: lockPausedCount
@@ -2618,6 +2644,9 @@ function shutDown(): Promise<void> {
     stopAiForLock() // downloads, online request, conversation and chats too (Z1)
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
+    cancelRenders() // a music render still going is cancelled and its partial file deleted
+    resetPlayback()
+    await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})
     abortAllJobs()

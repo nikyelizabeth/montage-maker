@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -10,6 +10,10 @@
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/*.test.ts",
+    "build:native": "node scripts/build-native.mjs",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
+    "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
+    "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "dist": "node scripts/dist.mjs dev",
     "dist:stable": "node scripts/dist.mjs stable"
   },
@@ -43,6 +47,12 @@
         "owner": "nikyelizabeth",
         "repo": "montage-maker-releases",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "native/audio-service/build/Release/mm-audio-service.exe",
+        "to": "audio-service/mm-audio-service.exe"
       }
     ],
     "asarUnpack": [

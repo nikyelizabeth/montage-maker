@@ -1,0 +1,52 @@
+{
+  "doc": "Deterministic timebase fixtures shared by test/timebase.test.ts and the native service test. Expected values are hand-derived; tol is the allowed absolute difference in samples (0 = exact).",
+  "maps": [
+    {
+      "name": "120bpm-4-4-48k", "sr": 48000,
+      "map": { "tempo": [{ "tick": 0, "bpm": 120 }], "sig": [{ "bar": 1, "num": 4, "den": 4 }] },
+      "cases": [
+        { "bbt": [1, 1, 0], "sample": 0, "tol": 0 },
+        { "bbt": [1, 2, 0], "sample": 24000, "tol": 0 },
+        { "bbt": [2, 1, 0], "sample": 96000, "tol": 0 },
+        { "bbt": [2, 1, 240], "sample": 108000, "tol": 0 }
+      ],
+      "roundTripStep": 1000, "roundTripSeconds": 600, "roundTripTol": 0
+    },
+    {
+      "name": "120bpm-4-4-44k1", "sr": 44100,
+      "map": { "tempo": [{ "tick": 0, "bpm": 120 }], "sig": [{ "bar": 1, "num": 4, "den": 4 }] },
+      "cases": [
+        { "bbt": [1, 2, 0], "sample": 22050, "tol": 0 },
+        { "bbt": [2, 1, 0], "sample": 88200, "tol": 0 }
+      ],
+      "roundTripStep": 1000, "roundTripSeconds": 600, "roundTripTol": 0
+    },
+    {
+      "name": "tempo-change-at-bar-5", "sr": 48000,
+      "map": { "tempo": [{ "tick": 0, "bpm": 120 }, { "tick": 7680, "bpm": 60 }], "sig": [{ "bar": 1, "num": 4, "den": 4 }] },
+      "cases": [
+        { "bbt": [5, 1, 0], "sample": 384000, "tol": 0 },
+        { "bbt": [5, 2, 0], "sample": 432000, "tol": 0 },
+        { "bbt": [6, 1, 0], "sample": 576000, "tol": 0 }
+      ],
+      "roundTripStep": 1000, "roundTripSeconds": 600, "roundTripTol": 0
+    },
+    {
+      "name": "ramp-100-to-140-over-4-bars", "sr": 48000,
+      "map": { "tempo": [{ "tick": 0, "bpm": 100, "ramp": true }, { "tick": 7680, "bpm": 140 }], "sig": [{ "bar": 1, "num": 4, "den": 4 }] },
+      "cases": [
+        { "bbt": [5, 1, 0], "sample": 387616, "tol": 1 }
+      ],
+      "roundTripStep": 1000, "roundTripSeconds": 600, "roundTripTol": 1
+    },
+    {
+      "name": "3-4-to-4-4-at-bar-3", "sr": 48000,
+      "map": { "tempo": [{ "tick": 0, "bpm": 120 }], "sig": [{ "bar": 1, "num": 3, "den": 4 }, { "bar": 3, "num": 4, "den": 4 }] },
+      "cases": [
+        { "bbt": [3, 1, 0], "sample": 144000, "tol": 0 },
+        { "bbt": [4, 1, 0], "sample": 240000, "tol": 0 }
+      ],
+      "roundTripStep": 1000, "roundTripSeconds": 600, "roundTripTol": 0
+    }
+  ]
+}

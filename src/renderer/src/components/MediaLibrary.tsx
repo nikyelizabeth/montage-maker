@@ -359,7 +359,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         label: where === 'next' ? 'Play next' : 'Add to player queue',
         disabled: !chosen.some((m) => !m.missing),
         title: where === 'next' ? 'Play after the current item in the media player' : 'Add to the end of the media player’s queue',
-        onSelect: () => void enqueuePlayer(chosen.filter((m) => !m.missing).map((m) => ({ path: m.path, title: displayTitle(m) })), where)
+        onSelect: () => void enqueuePlayer(chosen.filter((m) => !m.missing).map((m) => ({ path: m.path, title: displayTitle(m) })), where).then(setDupNote)
       })),
       { label: '', separator: true },
       ...panels,

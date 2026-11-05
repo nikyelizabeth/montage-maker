@@ -115,7 +115,7 @@ test('the preference is saved per profile and unreadable values fall back to res
 })
 
 test('Home tiles run real commands; music tiles only exist behind the flag', () => {
-  assert.equal(FLAGS.musicStudio, false)
+  assert.equal(FLAGS.musicStudio, true)
   const off = hubTiles({ musicStudio: false })
   assert.ok(off.every((t) => !t.id.includes('music') && !t.id.includes('combined')))
   for (const t of off) assert.ok(commandById(t.command), `${t.id}: ${t.command} is a registered command`)
@@ -136,7 +136,8 @@ test('File → Home is in the menu and the registry', () => {
   assert.ok(commandById('file.home'))
   const file = MENU_MODEL.find((m) => m.id === 'file')!
   assert.ok(file.items.some((n) => 'command' in n && n.command === 'file.home'))
-  assert.ok(COMMANDS.every((c) => c.id !== 'file.newMusic'), 'no music command before the DAW release')
+  // DAW-B6: the music command exists but is hidden everywhere while the flag is off (see musicStarter.test.ts)
+  assert.deepEqual(COMMANDS.find((c) => c.id === 'file.newMusic')?.needs, ['unlocked', 'music-studio'])
 })
 
 test('Home lists only the profile’s own recents, de-duplicated and capped', () => {

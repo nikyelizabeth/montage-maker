@@ -11,6 +11,12 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Home | `file.home` | `App.setHub(true)` (SH-1: the Home / Project Hub; no project is closed) |
 | File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | New Music Project (DAW-B6; File > New submenu, Home tile; hidden while the `musicStudio` flag is off) | `file.newMusic` | `App.newMusicProject`: first-run sheet, then the empty project plus `starterMusicSection`, opened in Music Studio |
+| View | Audio device setup (DAW-B6; hidden while the flag is off; opened from the Music Studio status line) | `music.deviceSetup` | `App.setShowAudioSetup`: `AudioDeviceSetup` in a dialog |
+| Edit | Add audio… (DAW-B7d3d; Music Studio; file dialog, referenced not copied, into `music.sources`) | `music.addAudio` | `App.addMusicAudio`: `pickAndImportAudio` (store/musicImport.ts) |
+| Playback | Music keys (DAW-B9d; scope `music`, live only in Music Studio and never while typing): Space play/stop, L loop on/off, Left/Right one beat | `music.playStop`, `music.loopToggle`, `music.locateBack`, `music.locateForward` | `store/musicShortcuts.ts`, bound while `MusicWorkspace` is mounted; Undo/Redo stay the global `edit.undo`/`edit.redo` |
+| Edit | Delete selected clips (DAW-B9d; scope `music`, local key of the arrangement) | `music.deleteClips` | `Arrangement.onKeyDown(Delete)`, one `removeClip` op per clip |
+| File | Export > Mix as WAV… (DAW-B8; hidden while the `musicStudio` flag is off) | `music.exportWav` | `App.setShowRenderMix`: `RenderMixDialog` (components/music), then `audio:render:start` queues a render job (main asks for the file) |
 | File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
 | Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
 | Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |
@@ -87,6 +93,7 @@ The source-media player (`MediaPlayer.tsx`, docked or detached) plays originals 
 | Command ids | Handler |
 | --- | --- |
 | `player.openFile` | `App.openPlayerFile` (pick a file, open the player; no project needed) |
+| `player.open` | `App.openMediaPlayer` (Home tile / Command Search: the player's start panel with Open file(s), Open from Library and session-only recents; no project needed) |
 | `player.playPause`, `player.stop`, `player.next`, `player.previous`, `player.seekBack`, `player.seekForward`, `player.stepBack`, `player.stepForward` | `MediaPlayer.actions.*` |
 | `player.slower`, `player.faster`, `player.mute`, `player.volumeUp`, `player.volumeDown`, `player.loop`, `player.abRepeat`, `player.clearMarks`, `player.repeatAll`, `player.shuffle`, `player.queue`, `player.audioTrack`, `player.subtitles`, `player.normalize`, `player.compare`, `player.compareLayout`, `player.compareAudio` | `MediaPlayer.actions.*` |
 | `player.fullscreen`, `player.fit`, `player.zoomIn`, `player.zoomOut`, `player.info`, `player.detach`, `player.close` | `MediaPlayer.actions.*` |

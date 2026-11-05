@@ -18,27 +18,27 @@ If this file and the directive disagree about detail, the directive and the orig
 | 1.6.2 | UI/UX refinement: themes/accents, header/menu polish, Inspector, Export step, Media cards/toolbar/virtualisation, Library, Quick Mode, empty states, accessibility baseline, QoL list, detached parity. **Plus the basic integrated media player** (MP-1 task 2112, MP-2 task 2114). Plan: `docs/spec/2026-11-04-ui-cleanup-plan.md`. |
 | 1.6.3 | Keyframes + easing, Ken Burns, speed/reverse/freeze, essential ripple/frame trim, blade/select-right, markers, Paste Attributes, Preview quality/proxy badge (old Q2), Project Notes, editing performance. Split if too large. |
 | 1.6.4 | **Advanced Media Player** (MP-3): playlists/queue, A/B repeat, frame-by-frame, subtitle/audio track selection, normalization, comparison viewing, send range to Timeline, saved size/position, exports/Jobs/Browser sources. |
-| 1.6.5 | **DAW foundation** (DAW-B): engine ADR, native audio process + IPC, device setup/diagnostics, timebases, music project model, New Music Project enabled. |
+| 1.6.5 | **DAW foundation** (DAW-B): engine ADR, native audio process + IPC, device setup/diagnostics, timebases, music project model, New Music Project enabled. Architecture: ARCH-1..5 (timing authority, protocol v2, pipe ACL, analysis model), ARCH-3 spec + benchmark baseline + Preview/Export parity tests (see Architecture foundations). Stage A foundations (ENG-A) follow this release. |
 | 1.6.6 | **DAW recording, audio editing, mixer** (DAW-C). |
 | 1.6.7 | **DAW MIDI and instruments** (DAW-D). |
 | 1.6.8 | **DAW plugins (VST3) and precision editing** (DAW-E). |
-| 1.6.9 | **DAW mastering + music/video as one production** (DAW-F; cut-to-beat uses K7 criteria). |
+| 1.6.9 | **DAW mastering + music/video as one production** (DAW-F; cut-to-beat uses K7 criteria). Combined audio: service is clock master (ARCH-6 step 2). Owner decision point: GPU compositor prototype and go/no-go (ENG-P), decision only. |
 | 1.6.10 | Documents workspace + text editor. |
-| 1.6.11 | Live capture (livestream recordings open in the unified player, MP-4). |
+| 1.6.11 | Live capture (livestream recordings open in the unified player, MP-4). Capture (CC-1..6, see [ADDENDUM-CAPTURE](roadmap/ADDENDUM-CAPTURE-2026-11-04.txt)): capture ADR, shared crop editor, frame extraction, screenshots, region recording, privacy/security. Prerequisites for Live Studio (1.7.x) are folded into CC-1 only if the owner approves. |
 | 1.6.12 | AI Enhance foundation (enhancement controls reachable from the player, MP-4), plus local AI if low risk. |
 | 1.6.13 | Advanced AI Enhance. |
 | 1.6.14 | Connect: Explorer integration (Explorer "Open in Montage Maker player", MP-4). |
-| 1.6.15 | Connect: Chrome extension, watch folders. |
+| 1.6.15 | Connect: Chrome extension, watch folders. Browser capture (CC-7): viewport, selection, full page where feasible, element capture. |
 | 1.6.16 | Local AI providers (Ollama, LM Studio), unless folded into 1.6.12, or advanced timeline part 1. |
-| 1.6.17 | Advanced timeline (roll/slip/slide, J/L, nesting, multiple timelines, tracks, shortcuts, history). |
+| 1.6.17 | Advanced timeline (roll/slip/slide, J/L, nesting, multiple timelines, tracks, shortcuts, history). Timeline moves to integer frames at rational fps through timebase.ts (ARCH-1). Timeline frame extraction and crop (CC-8). |
 | 1.6.18 | Colour (incl. HDR care). |
 | 1.6.19 | Motion + Effects Library (incl. old W1 style presets). |
-| 1.6.20 | Audio + ElevenLabs (incl. beat sync, ducking), built on the DAW services (no second audio stack). |
+| 1.6.20 | Audio + ElevenLabs (incl. beat sync, ducking), built on the DAW services (no second audio stack). Mix migration step 3: all projects use the audio service; browser-audio preview mixer and FFmpeg amix retired after parity tests (ARCH-6). |
 | 1.6.21 | Captions, documents-to-script, fonts, templates. |
 | 1.6.22 | Compositing. |
-| 1.6.23 | Export/delivery. |
+| 1.6.23 | Export/delivery. Extended formats, batch frame export, crop presets (CC-9). |
 | 1.6.24 | Project management + encrypted portable package. |
-| 1.6.25 | Performance, fullscreen/guides, full accessibility, multi-display, final regression and coverage of every inventory row, held task and addendum line. Carried from 1.6.3: scrub p95 ~180 ms (target 100) and whole-timeline edit step ~17/s (target 30) on the heavy project; see docs/spec/2026-11-04-editing-performance-targets.md. |
+| 1.6.25 | Performance, fullscreen/guides, full accessibility, multi-display, final regression and coverage of every inventory row, held task and addendum line. Rerun benchmarks and the Preview/Export parity suite as input to the owner's compositor decision (ARCH-8), hardware matrix (HW-1), capture QA suite (CC-10). Carried from 1.6.3: scrub p95 ~180 ms (target 100) and whole-timeline edit step ~17/s (target 30) on the heavy project; see docs/spec/2026-11-04-editing-performance-targets.md. |
 
 The DAW addendum (v2, 03:40 PT) shifted every release from the old 1.6.5 onward by +5 and added SH1/SH2/SH3/BR1 to 1.6.2 (see below). Older text in this file and in RECONCILIATION/DIRECTIVE/DECISIONS may still use earlier numbers; this table is current.
 
@@ -55,7 +55,17 @@ Music-only, Video-only and Combined (music + video) are equally valid starting s
 - **Brand:** the outward-facing name is **Montage Mirage** (display strings only). appId, productName, install dir, userData paths, updater feed, installer file names, profile directories, crypto contexts and project formats stay unchanged, and an update from 1.6.1 must keep all data.
 - **DAW engine ADR (pending, 1.6.5):** JUCE / Tracktion Engine / others evaluated against current official licence terms (no copyleft binding the proprietary app; VST3 SDK MIT notices). Native out-of-process audio service over IPC; the audio thread never depends on the renderer or Preview clock. Any paid licence is recorded and bought later.
 - Traceability (requirement → work item → release): [DAW-TRACEABILITY-2026-11-04.md](roadmap/DAW-TRACEABILITY-2026-11-04.md). Source: [ADDENDUM-DAW-v2-2026-11-04.txt](roadmap/ADDENDUM-DAW-v2-2026-11-04.txt). CSV rows SH-1..3, BR-1, DAW-B..G, DAW-OVERLAP.
-| 1.7.x | Licensing, code signing, beta hardening, 1.0 transition. **Plan only**; nothing is purchased. |
+| 1.7.0-1.7.3 | **Live Studio** (LS-1..4): MVP with local recording; broadcasting (RTMP/RTMPS, keys in OS keyring); Pro (Studio mode, ISO, replay buffer); integration (Music Studio routing, music-reactive visuals, SRT, NDI). Active after 1.6.25 (owner-approved addendum). |
+| 1.8.0-1.8.4 | **Image Studio** (IS-1..5): core with VDM and native format; selection and retouch; graphic design; cross-workspace live links; AI and interop. |
+| 1.9.x | Commercial readiness: licensing, code signing, beta hardening, 1.0 transition (LIC-*). **Plan only**; nothing is purchased. Last in the order. |
+
+Stage A foundations (ENG-A: visual operation registry, render plan, colour/alpha/resource tiers, asset ids) run between 1.6.5 and 1.6.9. The GPU compositor is a decision only (ENG-P, after 1.6.9), not an authorized implementation.
+
+## Architecture foundations
+
+Source: [ADDENDUM-ARCH](roadmap/ADDENDUM-ARCH-2026-11-04.txt) (owner's eight requirements, rows ARCH-1..8), [ADDENDUM-ENGINE-ARCHITECTURE](roadmap/ADDENDUM-ENGINE-ARCHITECTURE-2026-11-04.txt) (Stage A, GPU prototype, Image Studio placement), [ADDENDUM-HARDWARE-ADAPTIVE](roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt) (HW-1), [ADDENDUM-SCALE-FORMATS-AI](roadmap/ADDENDUM-SCALE-FORMATS-AI-2026-11-04.txt) and [ADDENDUM-IMMERSIVE-AUDIO](roadmap/ADDENDUM-IMMERSIVE-AUDIO-2026-11-04.txt). The specs: [rendering architecture](spec/2026-11-04-rendering-architecture.md) (two engines under one coordinator; audio mix-path migration; future compositor design, not authorized), [architecture readiness](spec/architecture-readiness.md) (living limits register and decision log), [timing model](spec/2026-11-04-timing-model.md), [DAW engine ADR](spec/2026-11-04-daw-engine-adr.md). Benchmarks and parity results: [docs/benchmarks/](benchmarks/).
+
+Capture and live: [ADDENDUM-CAPTURE](roadmap/ADDENDUM-CAPTURE-2026-11-04.txt) (CC-1..10) and [ADDENDUM-LIVE-STUDIO](roadmap/ADDENDUM-LIVE-STUDIO-2026-11-04.txt) (LS-1..4).
 
 Why 1.6.2 first: the selection-aware Inspector is where keyframes, colour and audio controls will live; building them into the old long Properties stack would mean moving them twice.
 

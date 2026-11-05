@@ -1,0 +1,499 @@
+/**
+ * The music project model (DAW-B5). `Project.music` stays a plain JSON object inside the one project
+ * container (so save, autosave, recovery and the protected envelope carry it unchanged); this module is
+ * the typed, versioned, validated VIEW of it and the pure commands that edit it.
+ *
+ * Rules:
+ *  - Unknown keys at every level are kept: commands spread the existing objects, never rebuild them.
+ *  - A section from a newer version, an older opaque (SH1b) object, or a corrupt section is never
+ *    edited, rewritten or "repaired": `readMusic` reports why, the raw data stays as it is.
+ *  - Clips reference media by id only (project media or Library item). No audio data or paths are stored.
+ *  - Track types other than `audio` are reserved: their data is preserved, editing commands refuse them.
+ */
+import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
+import { isInt, isMusicId, isObj, isSample } from './check'
+import { validateAnalysisRefs, type AnalysisRef } from './analysis'
+import { validateAutomation, type AutomationCurve } from './automation'
+import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
+import { sourcesOf, validateSources, type MusicSource } from './sources'
+
+export type { MusicSource }
+
+export { isMusicId }
+
+export const MUSIC_VERSION = 1
+
+export const TRACK_TYPES = ['audio', 'midi', 'instrument', 'drum', 'folder', 'bus', 'aux'] as const
+export type TrackType = (typeof TRACK_TYPES)[number]
+export const EDITABLE_TRACK_TYPES: readonly string[] = ['audio']
+
+/** Size caps: a corrupt or hostile project must not allocate unboundedly. */
+export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200 } as const
+
+export const MIN_GAIN_DB = -96
+export const MAX_GAIN_DB = 24
+
+/** `music`: an entry of `MusicSection.sources` (audio imported in the Music Studio; never part of the video's media or music list). */
+export interface MediaRef { kind: 'project' | 'library' | 'music'; id: string }
+export interface MusicClip {
+  id: string
+  media: MediaRef
+  /** Samples into the source where the clip starts. */
+  sourceStart: number
+  /** Samples. */
+  length: number
+  /** Timeline position in samples. */
+  start: number
+  anchor: AnchorMode
+  gainDb: number
+  fadeIn: number
+  fadeOut: number
+  [unknown: string]: unknown
+}
+export interface MusicTrack {
+  id: string
+  type: string
+  name: string
+  gainDb: number
+  pan: number
+  mute: boolean
+  solo: boolean
+  clips?: MusicClip[]
+  [unknown: string]: unknown
+}
+export interface MusicMarker { id: string; sample: number; name: string; [unknown: string]: unknown }
+export interface MusicSection {
+  version: number
+  sampleRate: number
+  tempoMap: TempoEvent[]
+  timeSigMap: SigEvent[]
+  keySig?: string | null
+  tracks: MusicTrack[]
+  master: { gainDb: number; [unknown: string]: unknown }
+  markers: MusicMarker[]
+  loop?: { start: number; end: number; enabled: boolean; [unknown: string]: unknown }
+  sync?: SyncModel
+  /** ARCH-2, optional: references to time-indexed audio analysis (values live in the cache or the private location). */
+  analysis?: AnalysisRef[]
+  /** ARCH-2, optional: shared automation curves (audio at sample rate, video at frame rate). */
+  automation?: AutomationCurve[]
+  /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
+  midiVisual?: MidiVisualSection
+  /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
+  sources?: MusicSource[]
+  [unknown: string]: unknown
+}
+
+export function emptyMusicSection(sampleRate = 48000): MusicSection {
+  return {
+    version: MUSIC_VERSION,
+    sampleRate,
+    tempoMap: [{ tick: 0, bpm: 120 }],
+    timeSigMap: [{ bar: 1, num: 4, den: 4 }],
+    tracks: [],
+    master: { gainDb: 0 },
+    markers: []
+  }
+}
+
+// ---- reading -------------------------------------------------------------------------------------------------------
+
+export type MusicRead =
+  | { status: 'absent' }
+  /** A valid section of the current version: editable. */
+  | { status: 'ok'; section: MusicSection }
+  /** Older opaque data (SH1b) with no `version`: kept as is, not editable. */
+  | { status: 'opaque'; notice: string }
+  /** Written by a newer build: kept as is, read-only. */
+  | { status: 'newer'; version: number; notice: string }
+  /** Fails validation: kept as is, music part disabled. */
+  | { status: 'corrupt'; reason: string; notice: string }
+
+class Invalid extends Error {}
+const bad = (m: string): never => {
+  throw new Invalid(m)
+}
+const isDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_GAIN_DB && v <= MAX_GAIN_DB
+const isName = (v: unknown): v is string => typeof v === 'string' && v.length <= MUSIC_CAPS.nameLength
+
+function validateClip(c: unknown, where: string): void {
+  if (!isObj(c)) bad(`${where}: clip is not an object`)
+  const x = c as Record<string, unknown>
+  if (!isMusicId(x.id)) bad(`${where}: clip id is invalid`)
+  const m = x.media
+  if (!isObj(m) || (m.kind !== 'project' && m.kind !== 'library' && m.kind !== 'music') || !isMusicId(m.id)) bad(`clip ${String(x.id)}: media reference is invalid`)
+  if (!isSample(x.sourceStart)) bad(`clip ${String(x.id)}: sourceStart out of range`)
+  if (!isSample(x.length) || (x.length as number) < 1) bad(`clip ${String(x.id)}: length out of range`)
+  if (!isSample(x.start)) bad(`clip ${String(x.id)}: start out of range`)
+  if (x.anchor !== 'musical' && x.anchor !== 'absolute') bad(`clip ${String(x.id)}: anchor must be musical or absolute`)
+  if (!isDb(x.gainDb)) bad(`clip ${String(x.id)}: gain out of range`)
+  if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
+}
+
+/** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
+function validateSection(s: Record<string, unknown>): MusicSection {
+  if (!(SAMPLE_RATES as readonly number[]).includes(s.sampleRate as number)) bad('sampleRate is not a supported rate')
+  const tempo = s.tempoMap
+  const sig = s.timeSigMap
+  if (!Array.isArray(tempo) || tempo.length > MUSIC_CAPS.tempoEvents) bad('tempoMap is missing or has too many events')
+  if (!Array.isArray(sig) || sig.length > MUSIC_CAPS.sigEvents) bad('timeSigMap is missing or has too many events')
+  if (s.keySig !== undefined && s.keySig !== null && typeof s.keySig !== 'string') bad('keySig must be text')
+  try {
+    new TempoMap({ tempo: tempo as TempoEvent[], sig: sig as SigEvent[] }, s.sampleRate as number)
+  } catch (e) {
+    bad(`tempo/signature map: ${(e as Error).message}`)
+  }
+  if (!Array.isArray(s.tracks)) bad('tracks is missing')
+  const tracks = s.tracks as unknown[]
+  if (tracks.length > MUSIC_CAPS.tracks) bad(`more than ${MUSIC_CAPS.tracks} tracks`)
+  const ids = new Set<string>()
+  let clipCount = 0
+  for (const t of tracks) {
+    if (!isObj(t)) bad('a track is not an object')
+    const tr = t as Record<string, unknown>
+    if (!isMusicId(tr.id) || ids.has(tr.id)) bad('a track id is missing, invalid or duplicated')
+    ids.add(tr.id as string)
+    if (typeof tr.type !== 'string' || !tr.type) bad(`track ${String(tr.id)}: type is missing`)
+    if (!isName(tr.name)) bad(`track ${String(tr.id)}: name is invalid`)
+    if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
+    if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
+    if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.clips !== undefined) {
+      if (!Array.isArray(tr.clips)) bad(`track ${String(tr.id)}: clips is not a list`)
+      clipCount += (tr.clips as unknown[]).length
+      if (clipCount > MUSIC_CAPS.clips) bad(`more than ${MUSIC_CAPS.clips} clips`)
+      if (tr.type === 'audio') for (const c of tr.clips as unknown[]) validateClip(c, `track ${String(tr.id)}`)
+    }
+  }
+  const clipIds = new Set<string>()
+  for (const t of tracks as MusicTrack[]) {
+    if (t.type !== 'audio') continue
+    for (const c of t.clips ?? []) {
+      if (clipIds.has(c.id)) bad(`clip id ${c.id} is duplicated`)
+      clipIds.add(c.id)
+    }
+  }
+  if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
+  if (!Array.isArray(s.markers) || (s.markers as unknown[]).length > MUSIC_CAPS.markers) bad('markers is missing or has too many entries')
+  const mids = new Set<string>()
+  for (const m of s.markers as unknown[]) {
+    if (!isObj(m) || !isMusicId(m.id) || mids.has(m.id) || !isSample(m.sample) || !isName(m.name)) bad('a marker is invalid')
+    mids.add((m as { id: string }).id)
+  }
+  if (s.loop !== undefined) {
+    const l = s.loop
+    if (!isObj(l) || !isSample(l.start) || !isSample(l.end) || l.end <= l.start || typeof l.enabled !== 'boolean') bad('loop is invalid')
+  }
+  if (s.sync !== undefined) {
+    try {
+      validateSync(s.sync as SyncModel)
+    } catch (e) {
+      bad(`sync: ${(e as Error).message}`)
+    }
+  }
+  // ARCH-2 sections are optional; each validator checks its own caps before it reads any list.
+  const optional: Array<[string, () => void]> = [
+    ['analysis', () => validateAnalysisRefs(s.analysis)],
+    ['automation', () => validateAutomation(s.automation)],
+    ['midiVisual', () => validateMidiVisual(s.midiVisual)],
+    ['sources', () => validateSources(s.sources)]
+  ]
+  for (const [key, check] of optional) {
+    if (s[key] === undefined) continue
+    try {
+      check()
+    } catch (e) {
+      bad(`${key}: ${(e as Error).message}`)
+    }
+  }
+  return s as MusicSection
+}
+
+/** What this build can do with `Project.music`. Never throws and never changes its input. */
+export function readMusic(raw: unknown): MusicRead {
+  if (raw === undefined || raw === null) return { status: 'absent' }
+  if (!isObj(raw)) return { status: 'corrupt', reason: 'the music section is not an object', notice: 'The music part of this project could not be read (it is not a valid section). It is kept unchanged.' }
+  if (Object.keys(raw).length === 0) return { status: 'absent' }
+  const v = raw.version
+  if (v === undefined) return { status: 'opaque', notice: 'This project holds music data in an older layout. It is kept unchanged and cannot be edited in this version.' }
+  if (!isInt(v) || v < 1) return { status: 'corrupt', reason: 'the music version is not a whole number of 1 or more', notice: 'The music part of this project could not be read (invalid version). It is kept unchanged.' }
+  if (v > MUSIC_VERSION) {
+    return { status: 'newer', version: v, notice: `The music part of this project was made by a newer version of Montage Maker (music format ${v}). It is kept unchanged and is read-only here.` }
+  }
+  if (v < MUSIC_VERSION) return readMusic(migrateMusic(raw, v).section)
+  try {
+    return { status: 'ok', section: validateSection(raw) }
+  } catch (e) {
+    if (!(e instanceof Invalid)) throw e
+    return { status: 'corrupt', reason: e.message, notice: `The music part of this project failed a check (${e.message}). It is kept unchanged and music editing is off for this project.` }
+  }
+}
+
+// ---- migrations ----------------------------------------------------------------------------------------------------
+
+/** `MIGRATIONS[n]` turns a version n section into version n+1 (pure; must not drop unknown keys). Empty while only version 1 exists. */
+export const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {}
+
+/** True when saving over a file holding `raw` would migrate its music section: the writer backs the file up first. */
+export function musicNeedsMigration(raw: unknown): boolean {
+  return isObj(raw) && isInt(raw.version) && raw.version >= 1 && raw.version < MUSIC_VERSION
+}
+
+/**
+ * vN -> vN+1 -> ... -> current. Returns the migrated section and an untouched deep copy of the original
+ * (`backup`, which callers keep before anything is overwritten). A missing step throws instead of guessing.
+ */
+export function migrateMusic(raw: Record<string, unknown>, from: number, migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = MIGRATIONS, to = MUSIC_VERSION): { section: Record<string, unknown>; backup: Record<string, unknown> } {
+  const backup = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>
+  let cur = JSON.parse(JSON.stringify(raw)) as Record<string, unknown>
+  for (let v = from; v < to; v++) {
+    const step = migrations[v]
+    if (!step) throw new Error(`no music migration from version ${v}`)
+    cur = { ...step(cur), version: v + 1 }
+  }
+  return { section: cur, backup }
+}
+
+// ---- content / inventory -------------------------------------------------------------------------------------------
+
+/**
+ * True when the stored music counts as content for `Project.kinds` and the workspace empty states: any
+ * opaque, newer or corrupt data (it must be kept and shown), or a typed section with a track or marker.
+ * An empty default section does not make a video project a "music" project.
+ */
+export function musicHasContent(raw: unknown): boolean {
+  if (!isObj(raw) || Object.keys(raw).length === 0) return false
+  if (raw.version === MUSIC_VERSION && Array.isArray(raw.tracks)) return raw.tracks.length > 0 || (Array.isArray(raw.markers) && raw.markers.length > 0)
+  return true
+}
+
+export interface MusicMediaUse { ref: MediaRef; clipId: string; trackId: string }
+
+/** Every media reference the music section uses (for relink and "missing media"). Tolerant: reads any track type's clips, never throws. */
+export function musicMediaUses(raw: unknown): MusicMediaUse[] {
+  if (!isObj(raw) || !Array.isArray(raw.tracks)) return []
+  const out: MusicMediaUse[] = []
+  for (const t of raw.tracks as unknown[]) {
+    if (!isObj(t) || !Array.isArray(t.clips)) continue
+    for (const c of t.clips as unknown[]) {
+      if (!isObj(c) || !isObj(c.media)) continue
+      const m = c.media
+      if ((m.kind === 'project' || m.kind === 'library' || m.kind === 'music') && typeof m.id === 'string' && typeof c.id === 'string') out.push({ ref: { kind: m.kind, id: m.id }, clipId: c.id, trackId: String(t.id) })
+    }
+  }
+  return out
+}
+
+/** The distinct media ids used, split by where they live. */
+export function musicMediaIds(raw: unknown): { project: string[]; library: string[] } {
+  const uses = musicMediaUses(raw)
+  const pick = (k: MediaRef['kind']): string[] => [...new Set(uses.filter((u) => u.ref.kind === k).map((u) => u.ref.id))]
+  return { project: pick('project'), library: pick('library') }
+}
+
+/**
+ * Clips whose media is not available. `library` null means the Library index is not known here, so Library
+ * references are not judged. A missing clip stays in the project and is shown as missing; nothing throws.
+ */
+export function missingMusicClips(raw: unknown, available: { project: ReadonlySet<string>; library: ReadonlySet<string> | null; music?: ReadonlySet<string> | null }): MusicMediaUse[] {
+  // A music reference is missing when its source entry is gone, or (when the caller checked the files) the file is not there.
+  const listed = new Set(sourcesOf(raw).map((s) => s.id))
+  return musicMediaUses(raw).filter((u) => {
+    if (u.ref.kind === 'music') return !listed.has(u.ref.id) || (available.music != null && !available.music.has(u.ref.id))
+    return u.ref.kind === 'project' ? !available.project.has(u.ref.id) : available.library !== null && !available.library.has(u.ref.id)
+  })
+}
+
+// ---- commands ------------------------------------------------------------------------------------------------------
+
+export interface NewClip {
+  id: string
+  media: MediaRef
+  sourceStart?: number
+  length: number
+  start: number
+  anchor?: AnchorMode
+  gainDb?: number
+  fadeIn?: number
+  fadeOut?: number
+}
+
+export type MusicCommand =
+  | { op: 'addTrack'; id: string; name: string; type?: string }
+  | { op: 'removeTrack'; id: string }
+  | { op: 'renameTrack'; id: string; name: string }
+  | { op: 'reorderTrack'; id: string; to: number }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { op: 'setMaster'; gainDb: number }
+  /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
+  | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
+  | { op: 'moveClip'; id: string; start: number; trackId?: string }
+  | { op: 'trimClip'; id: string; sourceStart: number; length: number; start: number }
+  | { op: 'removeClip'; id: string }
+  | { op: 'setTempo'; tick: number; bpm: number }
+  | { op: 'setTimeSig'; bar: number; num: number; den: number }
+  | { op: 'addMarker'; id: string; sample: number; name: string }
+
+export type MusicResult = { ok: true; section: MusicSection } | { ok: false; reason: string }
+
+/** The label shown for the undo step. */
+export function commandLabel(c: MusicCommand): string {
+  switch (c.op) {
+    case 'addTrack': return 'Add track'
+    case 'removeTrack': return 'Remove track'
+    case 'renameTrack': return 'Rename track'
+    case 'reorderTrack': return 'Move track'
+    case 'setTrack': return 'Change track'
+    case 'setMaster': return 'Change master'
+    case 'addClip': return 'Add clip'
+    case 'moveClip': return 'Move clip'
+    case 'trimClip': return 'Trim clip'
+    case 'removeClip': return 'Remove clip'
+    case 'setTempo': return 'Set tempo'
+    case 'setTimeSig': return 'Set time signature'
+    case 'addMarker': return 'Add marker'
+  }
+}
+
+type Refusal = { ok: false; reason: string }
+const no = (reason: string): Refusal => ({ ok: false, reason })
+
+/** Why music commands cannot run on this stored value (null: they can, including when it is absent: the first command creates the section). */
+export function musicEditBlock(raw: unknown): string | null {
+  const r = readMusic(raw)
+  return r.status === 'ok' || r.status === 'absent' ? null : r.status === 'corrupt' || r.status === 'opaque' || r.status === 'newer' ? r.notice : null
+}
+
+/**
+ * Applies one command to the stored music value. Pure: the input is never changed (new objects are made by
+ * spreading, so keys this build doesn't know survive). The result is validated before it is returned.
+ */
+export function applyMusicCommand(raw: unknown, cmd: MusicCommand): MusicResult {
+  const read = readMusic(raw)
+  if (read.status !== 'ok' && read.status !== 'absent') return no(read.notice)
+  const s: MusicSection = read.status === 'ok' ? read.section : emptyMusicSection()
+  const next = run(s, cmd)
+  if (!('tracks' in next)) return next as Refusal
+  const section = next as MusicSection
+  try {
+    validateSection(section)
+  } catch (e) {
+    if (e instanceof Invalid) return no(e.message)
+    throw e
+  }
+  return { ok: true, section }
+}
+
+const findTrack = (s: MusicSection, id: string): MusicTrack | undefined => s.tracks.find((t) => t.id === id)
+const unsupported = (t: { type: string }): string => `${t.type} tracks are not supported yet`
+const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack): MusicSection => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? f(t) : t)) })
+
+function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  switch (cmd.op) {
+    case 'addTrack': {
+      const type = cmd.type ?? 'audio'
+      if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
+      if (!EDITABLE_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
+      if (findTrack(s, cmd.id)) return no('a track with this id exists')
+      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+      return { ...s, tracks: [...s.tracks, { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }] }
+    }
+    case 'removeTrack': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      return { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id) }
+    }
+    case 'renameTrack': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      return mapTrack(s, cmd.id, (x) => ({ ...x, name: cmd.name }))
+    }
+    case 'reorderTrack': {
+      const from = s.tracks.findIndex((t) => t.id === cmd.id)
+      if (from < 0) return no('no such track')
+      if (!isInt(cmd.to) || cmd.to < 0 || cmd.to >= s.tracks.length) return no('position out of range')
+      const tracks = s.tracks.slice()
+      const [t] = tracks.splice(from, 1)
+      tracks.splice(cmd.to, 0, t)
+      return { ...s, tracks }
+    }
+    case 'setTrack': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      const { op: _op, id: _id, ...changes } = cmd
+      const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
+      return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+    }
+    case 'setMaster': {
+      if (!isDb(cmd.gainDb)) return no('master gain out of range')
+      return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
+    }
+    case 'addClip': {
+      const t = findTrack(s, cmd.trackId)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      if (allClips(s).some((c) => c.id === cmd.clip.id)) return no('a clip with this id exists')
+      const c = cmd.clip
+      const known = s.sources ?? []
+      const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+      if (c.media.kind === 'music' && !known.some((x) => x.id === c.media.id) && !(addSource && cmd.source!.id === c.media.id)) return no('that audio source is not in the project')
+      const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+      const clip: MusicClip ={ id: c.id, media: { kind: c.media.kind, id: c.media.id }, sourceStart: c.sourceStart ?? 0, length: c.length, start: c.start, anchor: c.anchor ?? 'musical', gainDb: c.gainDb ?? 0, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 }
+      return mapTrack(withSource, cmd.trackId, (x) => ({ ...x, clips: [...(x.clips ?? []), clip] }))
+    }
+    case 'moveClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
+      if (!dest) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
+      const moved = { ...at.clip, start: cmd.start }
+      return {
+        ...s,
+        tracks: s.tracks.map((t) => {
+          if (t.id === at.track.id && t.id === dest.id) return { ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? moved : c)) }
+          if (t.id === at.track.id) return { ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }
+          if (t.id === dest.id) return { ...t, clips: [...(t.clips ?? []), moved] }
+          return t
+        })
+      }
+    }
+    case 'trimClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      const fadeIn = Math.min(at.clip.fadeIn, cmd.length)
+      const fadeOut = Math.min(at.clip.fadeOut, cmd.length - fadeIn)
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut } : c)) }))
+    }
+    case 'removeClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }))
+    }
+    case 'setTempo': {
+      const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
+      return { ...s, tempoMap }
+    }
+    case 'setTimeSig': {
+      const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
+      return { ...s, timeSigMap }
+    }
+    case 'addMarker': {
+      if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
+      return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name }] }
+    }
+  }
+}
+
+const allClips = (s: MusicSection): MusicClip[] => s.tracks.flatMap((t) => (t.type === 'audio' ? (t.clips ?? []) : []))
+function locate(s: MusicSection, id: string): { track: MusicTrack; clip: MusicClip } | null {
+  for (const track of s.tracks) {
+    if (track.type !== 'audio') continue
+    const clip = track.clips?.find((c) => c.id === id)
+    if (clip) return { track, clip }
+  }
+  return null
+}

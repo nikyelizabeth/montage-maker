@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { followAppearance, startAppearance } from './appearance'
+import { FLAGS } from '../../shared/startup'
 import './styles.css'
 
 const view = new URLSearchParams(location.search).get('view')
@@ -16,11 +17,19 @@ else if (view === 'monitor') {
   const q = new URLSearchParams(location.search)
   void import('./MonitorApp').then((m) => m.mountMonitor(q.get('scene') ?? '', q.get('panel') ?? ''))
 } else if (view === 'music-gallery') void import('./components/music/Gallery').then((m) => m.mountGallery())
+else if (view === 'audio-setup') void import('./components/music/AudioSetupPage').then((m) => m.mountAudioSetup())
 else if (view === 'player') void import('./PlayerApp').then((m) => m.mountPlayer())
 else if (view) void import('./ViewApp').then((m) => m.mountView(view, new URLSearchParams(location.search).get('section') ?? undefined))
 else
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>
-  )
+  // Flags are decided by the main process (the dev override lives there); they are applied before the first render.
+  void window.api
+    .flags()
+    .catch(() => null)
+    .then((f) => {
+      if (f && f.musicStudio === true) FLAGS.musicStudio = true
+      createRoot(document.getElementById('root')!).render(
+        <StrictMode>
+          <App />
+        </StrictMode>
+      )
+    })

@@ -172,13 +172,14 @@ export function openPlayerWindow(raw: unknown): boolean {
 }
 
 /** Editor: "Add to queue" / "Play next" while the player is in its own window. False when there is no window (the editor's own player takes it). */
-export function enqueueInPlayerWindow(rawItems: unknown, rawWhere: unknown): boolean {
+export function enqueueInPlayerWindow(rawItems: unknown, rawWhere: unknown): number | false {
   if (!hooks || hooks.isLocked() || !win || win.isDestroyed() || !pending || !Array.isArray(rawItems)) return false
   const add = parsePlayerQueue({ items: rawItems, index: 0 })
   if (!add) return false
-  pending = enqueueItems(pending, add.items, rawWhere === 'next' ? 'next' : 'end').queue ?? pending
-  sendTo(win.webContents.id, 'player:queue', pending)
-  return true
+  const r = enqueueItems(pending, add.items, rawWhere === 'next' ? 'next' : 'end')
+  pending = r.queue ?? pending
+  if (r.added) sendTo(win.webContents.id, 'player:queue', pending)
+  return r.added // 0 when the window's queue is full
 }
 
 /** Player window: its queue after a reorder/remove/jump. Only items already in the queue are accepted (the window can't add files). */

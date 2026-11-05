@@ -6,3 +6,4 @@ dist-dev/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 planning/
+native/audio-service/build/

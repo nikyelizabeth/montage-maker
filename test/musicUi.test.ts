@@ -100,8 +100,8 @@ test('strip toggles and slider keys', () => {
   assert.equal(sliderKey('a', false, 0.5, 0, 1, 0.01), null)
 })
 
-test('internal only: the flag is off and the gallery needs test hooks in an unpackaged app', () => {
-  assert.equal(FLAGS.musicStudio, false)
+test('the flag is on (1.6.5) and the gallery needs test hooks in an unpackaged app', () => {
+  assert.equal(FLAGS.musicStudio, true)
   assert.equal(galleryRequested({}), false)
   assert.equal(galleryRequested({ MM_TEST_GALLERY: 'music' }), true)
   assert.equal(testHooksOn({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x' }, true), false)

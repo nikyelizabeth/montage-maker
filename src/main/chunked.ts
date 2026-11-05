@@ -246,6 +246,99 @@ async function encryptFrom(
 }
 
 /**
+ * Streaming encryption for output whose size is not known up front, or that is produced piece by piece (an audio render): the
+ * same MMENC2 format as `encryptFile`, written to `dst.part` and renamed on `finish`. Only whole chunks are sealed as they fill; the
+ * final chunk (flagged "last") is sealed in `finish`, so the file is byte-compatible with `decryptChunked`/`EncryptedReader`.
+ * Plain bytes are held in memory (at most one chunk); nothing plaintext reaches the disk.
+ */
+export class ChunkedWriter {
+  private pending: Buffer[] = []
+  private pendingLen = 0
+  private index = 0
+  private pos = HEADER_LEN
+  private done = false
+  private readonly out: FileHandle
+  private readonly h: Header
+  private readonly key: Buffer
+  private readonly dst: string
+  private constructor(out: FileHandle, h: Header, key: Buffer, dst: string) {
+    this.out = out
+    this.h = h
+    this.key = key
+    this.dst = dst
+  }
+
+  static async create(domainKey: Buffer, domain: Buffer, dst: string, chunkLog2 = DEFAULT_CHUNK_LOG2): Promise<ChunkedWriter> {
+    const h = makeHeader(domain, chunkLog2)
+    const key = fileKey(domainKey, h.fileId)
+    const out = await open(`${dst}.part`, 'w')
+    try {
+      await out.write(h.raw, 0, HEADER_LEN, 0)
+    } catch (err) {
+      await out.close().catch(() => {})
+      await rm(`${dst}.part`, { force: true }).catch(() => {})
+      key.fill(0)
+      throw err
+    }
+    return new ChunkedWriter(out, h, key, dst)
+  }
+
+  async write(data: Uint8Array): Promise<void> {
+    if (this.done) throw new Error('The encrypted file is already finished.')
+    this.pending.push(Buffer.from(data))
+    this.pendingLen += data.length
+    // Seal only while MORE than a chunk is waiting: the final chunk must be sealed as the last one.
+    while (this.pendingLen > this.h.chunkSize) {
+      const all = Buffer.concat(this.pending)
+      await this.seal(all.subarray(0, this.h.chunkSize), false)
+      const rest = Buffer.from(all.subarray(this.h.chunkSize))
+      all.fill(0)
+      this.pending = [rest]
+      this.pendingLen = rest.length
+    }
+  }
+
+  private async seal(plain: Buffer, last: boolean): Promise<void> {
+    const sealed = sealChunk(this.key, this.h, this.index++, last, plain)
+    await this.out.write(sealed, 0, sealed.length, this.pos)
+    this.pos += sealed.length
+  }
+
+  async finish(): Promise<void> {
+    if (this.done) return
+    this.done = true
+    try {
+      const all = Buffer.concat(this.pending)
+      this.pending = []
+      await this.seal(all, true)
+      all.fill(0)
+      await this.out.sync()
+      await this.out.close()
+      await rename(`${this.dst}.part`, this.dst)
+    } catch (err) {
+      await this.discard()
+      throw err
+    } finally {
+      this.key.fill(0)
+    }
+  }
+
+  /** Cancel or failure: nothing is left behind. */
+  async abort(): Promise<void> {
+    this.done = true
+    await this.discard()
+    this.key.fill(0)
+  }
+
+  private async discard(): Promise<void> {
+    for (const b of this.pending) b.fill(0)
+    this.pending = []
+    await this.out.close().catch(() => {})
+    await rm(`${this.dst}.part`, { force: true }).catch(() => {})
+  }
+}
+
+/**
  * Random access to an encrypted file: `read(start, end)` returns plaintext bytes start..end inclusive,
  * decrypting only the chunks that cover them. The last chunk is checked when opening, so a cut-off
  * file is refused at once.

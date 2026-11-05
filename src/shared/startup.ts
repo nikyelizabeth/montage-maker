@@ -9,7 +9,8 @@ import type { WorkspaceMode } from './workspaceMode'
 
 /** Per-profile choice. `restore` is the default so existing users keep today's behaviour. */
 export type StartupMode = 'home' | 'restore' | 'workspace'
-export type StartupWorkspace = 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+/** `music` = the Montage area shown as Music Studio (a studio of the one project, not a separate view). Offered only with the `musicStudio` flag. */
+export type StartupWorkspace = 'montage' | 'music' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
 
 export interface StartupPref {
   mode: StartupMode
@@ -18,7 +19,10 @@ export interface StartupPref {
 }
 
 export const DEFAULT_STARTUP: StartupPref = { mode: 'restore', workspace: 'montage' }
-export const STARTUP_WORKSPACES: readonly StartupWorkspace[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
+export const STARTUP_WORKSPACES: readonly StartupWorkspace[] = ['montage', 'music', 'library', 'convert', 'split', 'jobs', 'browser']
+
+/** The workspaces the preference offers: Music Studio only with the flag. */
+export const startupWorkspaces = (flags: { musicStudio: boolean }): StartupWorkspace[] => STARTUP_WORKSPACES.filter((w) => w !== 'music' || flags.musicStudio)
 
 export function parseStartupPref(raw: unknown): StartupPref | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -43,10 +47,11 @@ export interface Launch {
  * - home: the Hub; the session is still loaded in the background, so Home's "Continue" works.
  * - workspace: the chosen workspace, the session loaded behind it.
  */
-export function resolveLaunch(pref: StartupPref | undefined, hasSession: boolean): Launch {
+export function resolveLaunch(pref: StartupPref | undefined, hasSession: boolean, flags: { musicStudio: boolean } = { musicStudio: false }): Launch {
   const p = pref ?? DEFAULT_STARTUP
   if (p.mode === 'home') return { hub: true, view: 'montage', restoreSession: hasSession }
-  if (p.mode === 'workspace') return { hub: false, view: p.workspace, restoreSession: hasSession }
+  // A saved Music Studio choice with the flag off falls back to Montage (the choice itself is kept).
+  if (p.mode === 'workspace') return { hub: false, view: p.workspace === 'music' && !flags.musicStudio ? 'montage' : p.workspace, restoreSession: hasSession }
   return hasSession ? { hub: false, view: 'montage', restoreSession: true } : { hub: true, view: 'montage', restoreSession: false }
 }
 
@@ -71,8 +76,8 @@ export interface HubFlags {
   musicStudio: boolean
 }
 
-/** Feature flags. `musicStudio` stays false until the DAW engine release. */
-export const FLAGS: HubFlags = { musicStudio: false }
+/** Feature flags. `musicStudio` is on from 1.6.5 (DAW engine release). */
+export const FLAGS: HubFlags = { musicStudio: true }
 
 /** The Hub's tiles. Music tiles exist only behind the flag; nothing here is a placeholder. */
 export function hubTiles(flags: HubFlags): HubTile[] {
@@ -91,6 +96,7 @@ export function hubTiles(flags: HubFlags): HubTile[] {
     { id: 'browser', label: 'Browser', hint: 'Browse the web in an isolated window', group: 'tools', command: 'workspace.browser' },
     { id: 'convert', label: 'Convert', hint: 'Convert files to MP4 and other formats', group: 'tools', command: 'workspace.convert' },
     { id: 'split', label: 'Split / Trim', hint: 'Cut a video or sound file into parts', group: 'tools', command: 'workspace.split' },
+    { id: 'player', label: 'Media Player', hint: 'Play videos, sounds and pictures, no project needed', group: 'tools', command: 'player.open' },
     { id: 'jobs', label: 'Jobs', hint: 'Queued, running and finished jobs', group: 'tools', command: 'workspace.jobs' }
   )
   return tiles

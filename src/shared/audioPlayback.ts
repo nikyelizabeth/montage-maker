@@ -1,0 +1,195 @@
+/**
+ * Playback glue that needs no Node or Electron (DAW-B7d2): the music section -> engine graph mapping, validation of the
+ * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
+ * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
+ */
+import { buildGraphDescription, type Checked, type GraphDescription, type MusicClipInput } from './audioGraph'
+import type { TransportAction } from './audioProtocol'
+import { dbToGain } from './montage/audio'
+import type { MusicSection } from './music/model'
+
+export const MAX_IMPORT_ITEMS = 64
+export const MAX_REF_LENGTH = 2048
+export const MAX_TRANSPORT_HZ = 60
+
+const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
+const MAX_POS = 2 ** 40
+
+// ---------------------------------------------------------------- music section -> graph
+
+/** Key that identifies a media reference of a clip (project and library ids live in different spaces). */
+export const mediaKey = (m: { kind: string; id: string }): string => `${m.kind}:${m.id}`
+
+/**
+ * Media key -> file reference for every media the section's audio clips use, as `audio:playback:sync` wants it. `music` clips
+ * resolve through `section.sources`; others through `other` (Library / project lookups of the caller). Unresolved keys are left
+ * out, so those clips play silence and the sync still succeeds.
+ */
+export function sectionRefs(section: MusicSection, other: (m: { kind: string; id: string }) => string | undefined = () => undefined): Record<string, string> {
+  const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
+  const out: Record<string, string> = {}
+  for (const t of section.tracks) {
+    if (t.type !== 'audio') continue
+    for (const c of t.clips ?? []) {
+      const ref = c.media.kind === 'music' ? byId.get(c.media.id) : other(c.media)
+      if (ref !== undefined) out[mediaKey(c.media)] = ref
+    }
+  }
+  return out
+}
+
+/**
+ * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
+ * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
+ */
+export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined): Checked<GraphDescription> {
+  return buildGraphDescription({
+    sampleRate: section.sampleRate,
+    masterGain: dbToGain(section.master.gainDb),
+    tracks: section.tracks.map((t) => ({
+      id: t.id,
+      gain: dbToGain(t.gainDb),
+      pan: t.pan,
+      mute: t.mute,
+      solo: t.solo,
+      clips: t.type !== 'audio'
+        ? []
+        : (t.clips ?? []).flatMap((c): MusicClipInput[] => {
+            const handle = handleOf(mediaKey(c.media))
+            if (handle === undefined) return []
+            return [{
+              id: c.id,
+              startSample: c.start,
+              lengthSamples: c.length,
+              source: {
+                kind: 'audio',
+                handle,
+                offset: c.sourceStart,
+                gain: dbToGain(c.gainDb),
+                fadeIn: Math.min(c.fadeIn, c.length),
+                fadeOut: Math.min(c.fadeOut, c.length)
+              }
+            }]
+          })
+    }))
+  })
+}
+
+// ---------------------------------------------------------------- request validation
+
+/** Transport request from the renderer: only the four actions, integer sample positions in range. No `atSample` from the UI. */
+export function validateTransportRequest(v: unknown): Checked<TransportAction> {
+  if (!isPlain(v)) return bad('bad transport request')
+  const keys = Object.keys(v)
+  const only = (allowed: string[]): boolean => keys.every((k) => allowed.includes(k))
+  switch (v['action']) {
+    case 'play':
+    case 'stop':
+      return only(['action']) ? { ok: true, value: { action: v['action'] } } : bad('bad transport request')
+    case 'locate':
+      if (!only(['action', 'position']) || !whole(v['position'], 0, MAX_POS)) return bad('bad position')
+      return { ok: true, value: { action: 'locate', position: v['position'] } }
+    case 'loop':
+      if (!only(['action', 'start', 'end', 'enabled']) || !whole(v['start'], 0, MAX_POS) || !whole(v['end'], 0, MAX_POS) || typeof v['enabled'] !== 'boolean') return bad('bad loop')
+      if (v['end'] <= v['start']) return bad('loop end must be after start')
+      return { ok: true, value: { action: 'loop', start: v['start'], end: v['end'], enabled: v['enabled'] } }
+    default:
+      return bad('unknown transport action')
+  }
+}
+
+export interface ImportRequest { refs: string[]; playhead: number; sampleRate: number }
+
+/** Import request: references only (a local path or an `mmlib:` reference), never file contents. */
+export function validateImportRequest(v: unknown): Checked<ImportRequest> {
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['refs', 'playhead', 'sampleRate'].includes(k))) return bad('bad import request')
+  const refs = v['refs']
+  if (!Array.isArray(refs) || refs.length < 1 || refs.length > MAX_IMPORT_ITEMS) return bad('bad number of items')
+  if (!refs.every((r) => typeof r === 'string' && r.length > 0 && r.length <= MAX_REF_LENGTH && !/[\u0000-\u001f]/.test(r))) return bad('bad reference')
+  if (!whole(v['playhead'], 0, MAX_POS)) return bad('bad playhead')
+  if (!whole(v['sampleRate'], 8000, 384000)) return bad('bad sample rate')
+  return { ok: true, value: { refs: refs as string[], playhead: v['playhead'], sampleRate: v['sampleRate'] } }
+}
+
+/** Start positions for imported items placed one after another from the playhead (lengths in project samples). */
+export function placeSequential(playhead: number, lengths: readonly number[]): number[] {
+  const out: number[] = []
+  let at = playhead
+  for (const n of lengths) {
+    out.push(at)
+    at += n
+  }
+  return out
+}
+
+/** Length in project samples of a source of `seconds` at `sampleRate` (rounded up, at least 1). */
+export const lengthInSamples = (seconds: number, sampleRate: number): number => Math.max(1, Math.ceil(seconds * sampleRate))
+
+/** Seconds of timeline shown on the transport ruler (from 0). */
+export const WINDOW_SECONDS = 60
+
+/** Loop range in project samples as the transport bar keeps it (null: not set yet). */
+export interface LoopRange { start: number | null; end: number | null; enabled: boolean }
+
+/** Project sample under a click at `x` px of a ruler `width` px wide, showing WINDOW_SECONDS from 0; clamped to the window. */
+export function rulerSample(x: number, width: number, sampleRate: number): number {
+  if (!(width > 0) || !(sampleRate > 0) || !Number.isFinite(x)) return 0
+  const f = Math.min(1, Math.max(0, x / width))
+  return Math.round(f * WINDOW_SECONDS * sampleRate)
+}
+
+// ---------------------------------------------------------------- broadcast rate gate
+
+export interface GateClock {
+  now(): number
+  setTimer(fn: () => void, ms: number): unknown
+  clearTimer(t: unknown): void
+}
+const realClock: GateClock = { now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (t) => clearTimeout(t as NodeJS.Timeout) }
+
+/**
+ * Leading + trailing rate limiter: at most `hz` calls of `emit` per second; the latest value always gets out (trailing), older
+ * ones that arrive in the same interval are dropped. A state change is therefore never lost, only thinned.
+ */
+export class RateGate<T> {
+  private last = -Infinity
+  private latest: { v: T } | null = null
+  private timer: unknown = null
+  private readonly interval: number
+  private readonly emit: (v: T) => void
+  private readonly clock: GateClock
+
+  constructor(emit: (v: T) => void, hz = MAX_TRANSPORT_HZ, clock: GateClock = realClock) {
+    if (!(hz > 0) || hz > MAX_TRANSPORT_HZ) throw new Error('rate out of range')
+    this.emit = emit
+    this.clock = clock
+    this.interval = 1000 / hz
+  }
+
+  push(v: T): void {
+    const wait = this.last + this.interval - this.clock.now()
+    if (wait <= 0 && this.timer === null) {
+      this.last = this.clock.now()
+      this.emit(v)
+      return
+    }
+    this.latest = { v }
+    this.timer ??= this.clock.setTimer(() => {
+      this.timer = null
+      const l = this.latest
+      this.latest = null
+      if (l) {
+        this.last = this.clock.now()
+        this.emit(l.v)
+      }
+    }, Math.max(0, wait))
+  }
+
+  dispose(): void {
+    if (this.timer !== null) this.clock.clearTimer(this.timer)
+    this.timer = null
+    this.latest = null
+  }
+}

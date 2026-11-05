@@ -64,6 +64,13 @@ import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExp
 import { Header, type View } from './components/Header'
 import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { normalizeDevicePrefs } from '../../shared/audioDevices'
+import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
+import { MusicWorkspace } from './components/music/MusicWorkspace'
+import { pickAndImportAudio } from './store/musicImport'
+import { RenderMixDialog } from './components/music/RenderMixDialog'
+import { NewMusicDialog } from './components/music/NewMusicDialog'
+import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import type { MenuItem } from './components/Menu'
@@ -133,8 +140,8 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
 import { ContextMenu } from './components/ContextMenu'
 import type { PlayerHost } from './store/playerActions'
-import { openPlayer } from './store/player'
-import { playerQueueOf } from '../../shared/player'
+import { openLauncher, openPlayer } from './store/player'
+import { playerQueueOf, queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
@@ -229,6 +236,10 @@ export default function App(): React.JSX.Element {
   const [showStorage, setShowStorage] = useState(false)
   const [showUpdates, setShowUpdates] = useState(false)
   const [showPrefs, setShowPrefs] = useState(false)
+  /** New Music Project: the first-run sheet is open (with the saved sample rate, if any). */
+  const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
+  const [showAudioSetup, setShowAudioSetup] = useState(false)
+  const [showRenderMix, setShowRenderMix] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -479,11 +490,13 @@ export default function App(): React.JSX.Element {
       void window.api.getSession().then((s) => {
         if (projectLoaded.current) return
         // SH-1: the profile's launch preference decides between Home and the restored session / chosen workspace.
-        const launch = resolveLaunch(settings.ui.launch, !!s)
+        const launch = resolveLaunch(settings.ui.launch, !!s, FLAGS)
         if (s && 'lockedProject' in s) lockWorkspace(s.lockedProject.recovery)
         else if (s) restoreSession(s)
         else store.load(store.emptyProject(settings.render), null)
-        setView(launch.hub ? 'home' : launch.view)
+        // "Music Studio" as the preferred workspace opens the Montage area as the Music studio (a view of the project; remembered per profile).
+        if (!launch.hub && launch.view === 'music') setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), 'music'))
+        setView(launch.hub ? 'home' : launch.view === 'music' ? 'montage' : launch.view)
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -1501,6 +1514,31 @@ export default function App(): React.JSX.Element {
     }
   }
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
+  /** Music Studio shows its own area (status line, empty state); the video editor is not drawn under it. */
+  const musicShown = studio === 'music' && FLAGS.musicStudio
+  /** New Music Project: the same empty project as New, plus a starter music section; it opens in Music Studio. No media import, no second file. */
+  const startMusicProject = (o: StarterOptions): void => {
+    projectLoaded.current = true
+    projectLockRef.current = null
+    setProjectLock(null)
+    store.load({ ...store.emptyProject(settingsRef.current!.render), music: starterMusicSection(o) }, null)
+    setSelectedPanel(0)
+    setView('montage')
+    switchStudio('music')
+    if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
+  }
+  const newMusicProject = (): void =>
+    guard('with a new project', () => {
+      setNewMusicAsk({})
+      // The saved device sample rate pre-fills the sheet. Reads one file; the engine is not started.
+      void window.api.audio
+        .savedPrefs()
+        .then((r) => {
+          const saved = normalizeDevicePrefs((r as { saved?: unknown } | null)?.saved)
+          if (saved) setNewMusicAsk((a) => (a ? { sampleRate: saved.sampleRate } : a))
+        })
+        .catch(() => {})
+    })
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
 
   const recentItems: MenuItem[] = settings.ui.recent.length
@@ -1511,6 +1549,10 @@ export default function App(): React.JSX.Element {
   appCommands.current = {
     'file.home': { run: () => setView('home') },
     'file.new': { run: newProject },
+    'file.newMusic': { run: newMusicProject },
+    'music.deviceSetup': { run: () => setShowAudioSetup(true) },
+    'music.exportWav': { run: () => setShowRenderMix(true) },
+    'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
@@ -1544,6 +1586,7 @@ export default function App(): React.JSX.Element {
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
+    'player.open': { run: () => openLauncher() },
     'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },
@@ -1841,7 +1884,8 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
-      {view === 'montage' && !projectLock && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
+      {view === 'montage' && !projectLock && musicShown && <MusicWorkspace music={project.music} view={studioView} />}
+      {view === 'montage' && !projectLock && !musicShown && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
       {view === 'montage' && projectLock && (
         <LockedProjectPanel
           onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
@@ -1851,6 +1895,7 @@ export default function App(): React.JSX.Element {
       )}
       {view === 'montage' &&
         !projectLock &&
+        !musicShown &&
         (studio === 'video' || studioView.state === 'ready') &&
         (mode === 'quick' ? (
           <QuickView
@@ -2064,6 +2109,29 @@ export default function App(): React.JSX.Element {
           </div>
         </div>
       )}
+      {newMusicAsk !== null && (
+        <NewMusicDialog
+          sampleRate={newMusicAsk.sampleRate}
+          onCancel={() => setNewMusicAsk(null)}
+          onCreate={(o) => {
+            setNewMusicAsk(null)
+            startMusicProject(o)
+          }}
+        />
+      )}
+      {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
+      {showAudioSetup && (
+        <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setShowAudioSetup(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Audio device setup" style={{ maxHeight: '90vh', overflowY: 'auto' }} data-testid="audio-setup-dialog">
+            <AudioDeviceSetup />
+            <div className="modal-actions row">
+              <button autoFocus onClick={() => setShowAudioSetup(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {showPrefs && (
         <PreferencesDialog
           ui={settings.ui}
@@ -2116,7 +2184,23 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock unlocked={unlocked} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
+      <PlayerDock
+        unlocked={unlocked}
+        host={playerHost}
+        exportBusy={jobs.some((j) => j.status === 'running')}
+        onFromLibrary={() =>
+          setPicker({
+            title: 'Open in the player',
+            multiple: true,
+            accept: (a) => !!a.src,
+            onPick: (assets) => {
+              setPicker(null)
+              openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
+            },
+            onCancel: () => setPicker(null)
+          })
+        }
+      />
       {scopeMenu && unlocked && (
         <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
       )}

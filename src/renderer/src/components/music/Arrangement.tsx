@@ -1,0 +1,351 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import { TempoMap } from '../../../../shared/music/timebase'
+import { isSnapGrid, snapSample, SNAP_GRIDS, type SnapGrid } from '../../../../shared/music/snap'
+import {
+  barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, laneAt, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround,
+  type ClipGeom, type DragMode
+} from '../../../../shared/music/arrangementView'
+import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
+import { droppedItems, endDrag } from '../../store/dragPayload'
+import { musicCommand } from '../../store/musicEdits'
+import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
+import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
+import { ClipWave } from './ArrangementLanes'
+
+/**
+ * Arrangement of the Music Studio (DAW-B9b): track headers (name, mute, solo), a ruler (bars/beats or seconds), virtualised
+ * lanes with waveform clips, the playhead (from transportState via the shared transport store), click-to-locate, a loop range
+ * (Shift-drag on the ruler), and move / trim of clips with snapping. Every edit is one `moveClip` / `trimClip` / `removeClip` /
+ * `setTrack` command in the single project history (scope `music`), so Undo and Redo work as everywhere else. Docked inside
+ * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
+ */
+const HEADER_W = 132
+const LANE_H = 56
+const RULER_H = 26
+
+interface Drag {
+  id: string
+  mode: DragMode
+  trackIndex: number
+  startX: number
+  origin: ClipGeom
+  edges: number[]
+  sourceSamples?: number
+  moved: boolean
+}
+interface Preview extends ClipGeom { id: string; trackIndex: number }
+
+/** Keeps pointer events on the element during a drag; a pointer the browser no longer knows (a cancelled touch) just isn't captured. */
+function capture(e: React.PointerEvent<HTMLElement>): void {
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId)
+  } catch {
+    /* not an active pointer */
+  }
+}
+
+function Playhead({ sr, pps }: { sr: number; pps: number }): React.JSX.Element {
+  const pos = useMusicPlayhead()
+  return <div className="arr-playhead" data-testid="arr-playhead" data-sample={pos} style={{ left: HEADER_W + sampleToPx(pos, sr, pps) }} />
+}
+
+export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
+  const sr = section.sampleRate
+  const [pps, setPps] = useState(DEFAULT_PPS)
+  const [scrollPx, setScrollPx] = useState(0)
+  const [viewW, setViewW] = useState(900)
+  const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
+  const [grid, setGrid] = useState<SnapGrid>('beat')
+  const { clips: selected, track: selectedTrack } = useMusicSelection()
+  const setSelected = setSelectedClips
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const previewRef = useRef<Preview | null>(null)
+  const [over, setOver] = useState(false)
+  const [note, setNote] = useState('')
+  const loop = useMusicLoop()
+  const scroller = useRef<HTMLDivElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const loopDrag = useRef<{ anchor: number } | null>(null)
+
+  const map = useMemo(() => {
+    try {
+      return new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, sr)
+    } catch {
+      return null
+    }
+  }, [section.tempoMap, section.timeSigMap, sr])
+  const sources = useMemo(() => new Map((section.sources ?? []).map((s) => [s.id, s])), [section.sources])
+  const snap = (sample: number): number => (map ? snapSample(sample, grid, map) : Math.max(0, Math.round(sample)))
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const measure = (): void => setViewW(Math.max(100, el.clientWidth - HEADER_W))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Ctrl+wheel zooms around the pointer (non-passive so the page does not zoom).
+  const zoomRef = useRef({ pps, scrollPx })
+  zoomRef.current = { pps, scrollPx }
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const box = el.getBoundingClientRect()
+      const z = zoomAround(zoomRef.current.pps, zoomRef.current.scrollPx, e.clientX - box.left - HEADER_W, e.deltaY < 0 ? 1.25 : 0.8)
+      setPps(z.pps)
+      requestAnimationFrame(() => {
+        el.scrollLeft = z.scrollPx
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  const zoomBy = (factor: number): void => {
+    const el = scroller.current
+    const z = zoomAround(pps, scrollPx, viewW / 2, factor)
+    setPps(z.pps)
+    if (el) requestAnimationFrame(() => (el.scrollLeft = z.scrollPx))
+  }
+
+  const range = visibleRange(scrollPx, viewW, sr, pps)
+  const endSample = Math.max(loop.end ?? 0, ...section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.start + c.length)))
+  const width = contentWidthPx(endSample, sr, pps, viewW)
+  const marks = useMemo(() => (map ? rulerMarks(mode, { start: range.start, end: range.end }, map, pps) : []), [map, mode, range.start, range.end, pps])
+  const m = map ?? null
+
+  const xToSample = (clientX: number): number => {
+    const el = scroller.current
+    if (!el) return 0
+    const box = el.getBoundingClientRect()
+    return pxToSample(clientX - box.left - HEADER_W + el.scrollLeft, sr, pps)
+  }
+
+  // ---- ruler: click-to-locate, Shift-drag sets the loop range
+  const onRulerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0) return
+    capture(e)
+    const at = snap(xToSample(e.clientX))
+    if (e.shiftKey) loopDrag.current = { anchor: at }
+    else void locateMusic(at)
+  }
+  const onRulerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const d = loopDrag.current
+    if (!d) return
+    const at = snap(xToSample(e.clientX))
+    const lo = Math.min(d.anchor, at)
+    const hi = Math.max(d.anchor, at)
+    if (hi > lo) setMusicLoop({ start: lo, end: hi, enabled: true })
+  }
+  const onRulerUp = (): void => {
+    // the engine hears the loop once, when the drag ends
+    if (loopDrag.current) void commitMusicLoop(musicLoop())
+    loopDrag.current = null
+  }
+
+  // ---- clips: select, move, trim
+  const clipEdges = (skip: string): number[] => section.tracks.flatMap((t) => (t.clips ?? []).filter((c) => c.id !== skip).flatMap((c) => [c.start, c.start + c.length]))
+  const onClipDown = (e: React.PointerEvent<HTMLDivElement>, c: MusicClip, trackIndex: number): void => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    scroller.current?.parentElement?.focus()
+    setSelected((s) => (s.includes(c.id) && !e.ctrlKey && !e.shiftKey ? s : selectClip(s, c.id, e.ctrlKey || e.shiftKey || e.metaKey)))
+    const box = e.currentTarget.getBoundingClientRect()
+    const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
+    capture(e)
+    drag.current = {
+      id: c.id,
+      mode: dragModeAt(e.clientX - box.left, box.width),
+      trackIndex,
+      startX: e.clientX,
+      origin: { start: c.start, length: c.length, sourceStart: c.sourceStart },
+      edges: clipEdges(c.id),
+      sourceSamples: src ? Math.round(src.duration * sr) : undefined,
+      moved: false
+    }
+  }
+  const onClipMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.startX
+    if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move') return
+    d.moved = true
+    const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
+    const lane = d.mode === 'move' && lanes ? laneAt(e.clientY - lanes.top, LANE_H, section.tracks.length) : d.trackIndex
+    const g = m ? dragClip(d.mode, d.origin, (dx / pps) * sr, { grid, map: m, sourceSamples: d.sourceSamples, edges: d.edges, radius: pxToSample(EDGE_PX, sr, pps) }) : d.origin
+    const next = { id: d.id, trackIndex: lane, ...g }
+    previewRef.current = next // read on release, which can arrive before the next render
+    setPreview(next)
+  }
+  const onClipUp = (): void => {
+    const d = drag.current
+    drag.current = null
+    const p = previewRef.current
+    previewRef.current = null
+    setPreview(null)
+    if (!d || !p || !d.moved || p.id !== d.id) return
+    const same = p.start === d.origin.start && p.length === d.origin.length && p.sourceStart === d.origin.sourceStart
+    if (d.mode === 'move') {
+      if (same && p.trackIndex === d.trackIndex) return
+      const target = section.tracks[p.trackIndex]
+      const err = musicCommand({ op: 'moveClip', id: d.id, start: p.start, ...(p.trackIndex !== d.trackIndex && target ? { trackId: target.id } : {}) })
+      if (err) setNote(err)
+    } else if (!same) {
+      const err = musicCommand({ op: 'trimClip', id: d.id, sourceStart: p.sourceStart, length: p.length, start: p.start })
+      if (err) setNote(err)
+    }
+  }
+
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
+      e.preventDefault()
+      const gone = selected
+      setSelected([])
+      for (const id of gone) {
+        const err = musicCommand({ op: 'removeClip', id })
+        if (err) setNote(err)
+      }
+    } else if (e.key === 'Escape') setSelected([])
+    else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault()
+      setSelected(section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.id)))
+    }
+  }
+
+  const onDrop = (e: React.DragEvent): void => {
+    setOver(false)
+    const pl = droppedItems(e.dataTransfer)
+    const refs = pl?.kind === 'assets' ? libraryAudioRefs(pl.ids) : Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)).filter(Boolean)
+    if (!pl && !e.dataTransfer.files.length) return
+    e.preventDefault()
+    endDrag()
+    void importAudioRefs(refs).then(setNote)
+  }
+
+  const showLoop = loop.start !== null && loop.end !== null && loop.end > loop.start
+  return (
+    <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
+      <div className="arr-toolbar">
+        <div role="group" aria-label="Ruler">
+          <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
+            Bars
+          </button>
+          <button type="button" data-testid="arr-ruler-seconds" aria-pressed={mode === 'seconds'} onClick={() => setMode('seconds')}>
+            Seconds
+          </button>
+        </div>
+        <label>
+          Snap{' '}
+          <select data-testid="arr-snap" value={grid} onChange={(e) => isSnapGrid(e.target.value) && setGrid(e.target.value)}>
+            {SNAP_GRIDS.map((g) => (
+              <option key={g} value={g}>
+                {g === 'off' ? 'Off' : g === 'bar' ? 'Bar' : g === 'beat' ? 'Beat' : g}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div role="group" aria-label="Zoom">
+          <button type="button" data-testid="arr-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
+            −
+          </button>
+          <button type="button" data-testid="arr-zoom-in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
+            +
+          </button>
+        </div>
+        <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+      </div>
+      <div
+        ref={scroller}
+        className={`arr-scroll${over ? ' dropping' : ''}`}
+        data-testid="music-lanes"
+        onScroll={(e) => setScrollPx(e.currentTarget.scrollLeft)}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('application/x-mm-assets')) {
+            e.preventDefault()
+            setOver(true)
+          }
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={onDrop}
+      >
+        <div className="arr-plane" style={{ width: HEADER_W + width }}>
+          <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
+            <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
+              {m ? barBeatLabel(range.start, m) : ''}
+            </div>
+            <div className="arr-ruler" data-testid="arr-ruler" role="slider" aria-label="Playhead position" aria-valuenow={0} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerUp={onRulerUp} style={{ width }}>
+              {marks.map((k) => (
+                <div key={k.sample} className={`arr-mark${k.major ? ' major' : ''}`} style={{ left: sampleToPx(k.sample, sr, pps) }}>
+                  {k.label && <span>{k.label}</span>}
+                </div>
+              ))}
+              {showLoop && <div className="arr-loop" data-testid="arr-loop" data-enabled={loop.enabled} style={{ left: sampleToPx(loop.start!, sr, pps), width: sampleToPx(loop.end! - loop.start!, sr, pps) }} />}
+            </div>
+          </div>
+          <div className="arr-lanes" data-testid="arrangement-lanes">
+            {section.tracks.map((t, ti) => (
+              <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: LANE_H }}>
+                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
+                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
+                    {t.name}
+                  </button>
+                  <button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
+                    M
+                  </button>
+                  <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
+                    S
+                  </button>
+                </div>
+                <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
+                  {(t.clips ?? []).map((c) => {
+                    const p = preview && preview.id === c.id ? preview : null
+                    if (p && p.trackIndex !== ti) return null
+                    const g = p ?? c
+                    if (!clipInRange(g.start, g.length, range, pxToSample(40, sr, pps)) && !p) return null
+                    const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
+                    return (
+                      <div
+                        key={c.id}
+                        className={`music-clip arr-clip${selected.includes(c.id) ? ' selected' : ''}${p ? ' dragging' : ''}`}
+                        data-testid="music-clip"
+                        data-selected={selected.includes(c.id)}
+                        data-start={g.start}
+                        data-length={g.length}
+                        style={{ left: sampleToPx(g.start, sr, pps), width: Math.max(2, sampleToPx(g.length, sr, pps)) }}
+                        title={src?.name ?? 'Missing audio'}
+                        onPointerDown={(e) => onClipDown(e, c, ti)}
+                        onPointerMove={onClipMove}
+                        onPointerUp={onClipUp}
+                        onPointerCancel={() => {
+                          drag.current = null
+                          previewRef.current = null
+                          setPreview(null)
+                        }}
+                      >
+                        <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} />
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
+          <Playhead sr={sr} pps={pps} />
+        </div>
+      </div>
+      {note && (
+        <div className="music-lanes-note" role="status" data-testid="music-lanes-note">
+          {note}
+        </div>
+      )}
+    </div>
+  )
+}

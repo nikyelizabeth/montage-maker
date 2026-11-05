@@ -115,7 +115,10 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   assert.equal(commandState(c, { ...base, studio: 'video' }).visible, true)
   assert.equal(commandState(c, { ...base, studio: 'combined' }).visible, true)
   assert.equal(commandState(c, { ...base, studio: 'music' }).visible, false)
-  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id)), 'no DAW command is registered before it works')
+  // The scope-music keys of DAW-B9d (all bound while the Music workspace is mounted).
+  const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips']
+  // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || MUSIC_KEYS.includes(x.id)), 'no DAW command is registered before it works')
 })
 
 // ---- header: the switcher costs no room it does not have ---------------------------------------------------------------

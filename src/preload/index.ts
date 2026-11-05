@@ -93,6 +93,8 @@ function listen<T>(channel: string, cb: (v: T) => void): () => void {
 }
 
 const api = {
+  /** Feature flags decided by the main process (the dev override lives there; a packaged build always reports the shipped defaults). */
+  flags: (): Promise<{ musicStudio: boolean }> => ipcRenderer.invoke('flags:get'),
   /** Null while the settings are encrypted and the app is locked. */
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
@@ -566,7 +568,7 @@ const api = {
     resetWindow: (): Promise<boolean> => ipcRenderer.invoke('player:resetWindow'),
     subtitle: (file: string, id: string): Promise<{ ok: true; vtt: string } | { ok: false; message: string }> => ipcRenderer.invoke('player:subtitle', file, id),
     /** Queue (MP-3). Editor: add items to the open player window's queue (false when no window is open). */
-    enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<boolean> => ipcRenderer.invoke('player:enqueue', items, where),
+    enqueue: (items: { path: string; title: string; kind: string }[], where: 'end' | 'next'): Promise<number | false> => ipcRenderer.invoke('player:enqueue', items, where),
     /** Player window: reports its queue after the user reordered or removed items (never adds new ones). */
     sync: (q: { items: { path: string; title: string; kind: string }[]; index: number }): Promise<void> => ipcRenderer.invoke('player:sync', q),
     onQueue: (cb: (q: { items: { path: string; title: string; kind: 'video' | 'audio' | 'gif' | 'image' }[]; index: number }) => void): (() => void) => listen('player:queue', cb),
@@ -585,6 +587,38 @@ const api = {
     /** Editor to every monitor. */
     publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
+  audio: {
+    backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
+    devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
+    open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
+    close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
+    tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    /** Saved choice, what would be opened now (with fallback notices), and the live state. */
+    setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
+    savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),
+    diagnostics: (backend: string): Promise<unknown> => ipcRenderer.invoke('audio:diagnostics', backend),
+    /** Test hook (null reply unless the main process runs with the test hooks). */
+    /** Saved device choice only (reads the file; never starts the engine). */
+    savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
+    debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
+    onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
+    onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
+    /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
+    playback: {
+      sync: (section: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs),
+      importRefs: (req: { refs: string[]; playhead: number; sampleRate: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:import', req),
+      peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
+      transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
+      setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
+      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+    },
+    /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
+    render: {
+      start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
+    }
   },
 
   /** Operation layer audit trail (editor only; content-free entries). */
