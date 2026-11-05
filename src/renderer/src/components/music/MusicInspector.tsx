@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useState } from 'react'
+import { inspectorRegistry } from '../../../../shared/inspector'
+import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type MusicTrack } from '../../../../shared/music/model'
+import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
+import { dbLabel } from '../../../../shared/musicUi'
+import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
+import { musicCommand } from '../../store/musicEdits'
+import { useMusicSelection } from '../../store/musicSelection'
+import { uiCmd, useUi } from '../../store/viewUi'
+import { InspectorShell } from '../InspectorShell'
+import type { SectionDef } from '../montageSections'
+
+/**
+ * Inspector of the Music Studio (DAW-B9d): the song, the selected audio track, or the selected audio clip, in the same Inspector
+ * shell as the video Inspector (categories, search, pins). Only what the music ops can change is editable; every field is committed
+ * once (Enter or leaving the field) as one undo step. Docked in the Music workspace only.
+ */
+registerMusicInspector(inspectorRegistry)
+
+const OPEN = { quick: true, advanced: true }
+type Props = { section: MusicSection }
+
+/** A number committed on Enter or blur; Escape puts the old value back. */
+function NumberField({ label, value, min, max, step = 1, onCommit, testId }: { label: string; value: number; min?: number; max?: number; step?: number; onCommit: (v: number) => void; testId?: string }): React.JSX.Element {
+  const [text, setText] = useState<string | null>(null)
+  const done = (): void => {
+    const t = text
+    setText(null)
+    if (t === null) return
+    const v = Number(t)
+    if (t.trim() !== '' && Number.isFinite(v) && v !== value && (min === undefined || v >= min) && (max === undefined || v <= max)) onCommit(v)
+  }
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        data-testid={testId}
+        value={text ?? String(value)}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={done}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done()
+          else if (e.key === 'Escape') setText(null)
+        }}
+      />
+    </label>
+  )
+}
+
+function TextField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId?: string }): React.JSX.Element {
+  const [text, setText] = useState<string | null>(null)
+  const done = (): void => {
+    const t = text?.trim()
+    setText(null)
+    if (t && t !== value) onCommit(t)
+  }
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="text"
+        data-testid={testId}
+        value={text ?? value}
+        maxLength={80}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={done}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done()
+          else if (e.key === 'Escape') setText(null)
+        }}
+      />
+    </label>
+  )
+}
+
+const note = (err: string | null): void => {
+  if (err) window.alert(err)
+}
+
+function SongBody({ section }: Props): React.JSX.Element {
+  const t0 = section.tempoMap[0]
+  const s0 = section.timeSigMap[0]
+  return (
+    <div className="inspector-fields" data-testid="inspector-song">
+      {t0 && <NumberField label="Tempo (bpm)" value={t0.bpm} min={20} max={400} step={0.1} testId="insp-tempo" onCommit={(bpm) => note(musicCommand({ op: 'setTempo', tick: t0.tick, bpm }))} />}
+      {s0 && (
+        <>
+          <NumberField label="Beats per bar" value={s0.num} min={1} max={32} testId="insp-sig-num" onCommit={(num) => note(musicCommand({ op: 'setTimeSig', bar: s0.bar, num, den: s0.den }))} />
+          <NumberField label="Beat unit (1/n)" value={s0.den} min={1} max={32} testId="insp-sig-den" onCommit={(den) => note(musicCommand({ op: 'setTimeSig', bar: s0.bar, num: s0.num, den }))} />
+        </>
+      )}
+      <p className="muted">Sample rate {section.sampleRate / 1000} kHz (set when the project was created)</p>
+      <p className="muted">
+        {section.tracks.length} tracks · master {dbLabel(section.master.gainDb)} dB
+      </p>
+    </div>
+  )
+}
+
+function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
+  return (
+    <div className="inspector-fields" data-testid="inspector-track">
+      <TextField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />
+      <NumberField label="Gain (dB)" value={track.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-track-gain" onCommit={(gainDb) => note(musicCommand({ op: 'setTrack', id: track.id, gainDb }))} />
+      <NumberField label="Pan (-1 left … 1 right)" value={track.pan} min={-1} max={1} step={0.05} testId="insp-track-pan" onCommit={(pan) => note(musicCommand({ op: 'setTrack', id: track.id, pan }))} />
+      <label className="field">
+        <input type="checkbox" checked={track.mute} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} /> <span>Mute</span>
+      </label>
+      <label className="field">
+        <input type="checkbox" checked={track.solo} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} /> <span>Solo</span>
+      </label>
+    </div>
+  )
+}
+
+function ClipBody({ clip, sampleRate }: { clip: MusicClip; sampleRate: number }): React.JSX.Element {
+  const secs = (n: number): number => Math.round((n / sampleRate) * 1000) / 1000
+  return (
+    <div className="inspector-fields" data-testid="inspector-clip">
+      <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
+      <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
+    </div>
+  )
+}
+
+export function MusicInspector({ section }: Props): React.JSX.Element {
+  const ui = useUi()
+  const sel = useMusicSelection()
+  const kind = musicKindOf(sel, section)
+  // Take over the shared Inspector kind while the Music workspace shows this panel; give it back after.
+  useEffect(() => {
+    const before = getInspectorKind()
+    return () => setInspectorKind(before)
+  }, [])
+  useEffect(() => setInspectorKind(kind), [kind])
+  const clipId = sel.clips[sel.clips.length - 1]
+  const clipFound = useMemo(() => section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === clipId), [section, clipId])
+  const track = section.tracks.find((t) => t.id === sel.track)
+  const defs: Record<string, SectionDef> = {
+    [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
+  }
+  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
+  if (clipFound) defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start and length', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} /> }
+  return (
+    <div className="music-inspector" data-testid="music-inspector" data-kind={kind}>
+      <InspectorShell defs={defs} ids={Object.values(MUSIC_SECTIONS)} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+    </div>
+  )
+}

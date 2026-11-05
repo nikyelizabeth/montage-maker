@@ -9,6 +9,7 @@ import {
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { musicCommand } from '../../store/musicEdits'
+import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave } from './ArrangementLanes'
 
@@ -56,7 +57,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [viewW, setViewW] = useState(900)
   const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
   const [grid, setGrid] = useState<SnapGrid>('beat')
-  const [selected, setSelected] = useState<string[]>([])
+  const { clips: selected, track: selectedTrack } = useMusicSelection()
+  const setSelected = setSelectedClips
   const [preview, setPreview] = useState<Preview | null>(null)
   const previewRef = useRef<Preview | null>(null)
   const [over, setOver] = useState(false)
@@ -291,9 +293,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             {section.tracks.map((t, ti) => (
               <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: LANE_H }}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <span className="arr-track-name" title={t.name}>
+                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {t.name}
-                  </span>
+                  </button>
                   <button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
                   </button>

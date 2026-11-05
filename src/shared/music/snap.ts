@@ -27,6 +27,22 @@ export function snapSample(sample: number, grid: SnapGrid, map: TempoMap): numbe
   }
 }
 
+/** The previous (-1) or next (+1) beat line strictly beyond `sample` (Left/Right locate); never below 0. */
+export function stepBeat(sample: number, dir: -1 | 1, map: TempoMap): number {
+  const s = Math.max(0, Math.round(sample))
+  const at = map.samplesToBbt(s)
+  let den = map.data.sig[0].den
+  for (const e of map.data.sig) if (e.bar <= at.bar) den = e.den
+  const beat = (4 * TICKS_PER_QUARTER) / den
+  const ticks = map.samplesToTicks(s)
+  const line = dir > 0 ? Math.floor(ticks / beat) + 1 : Math.ceil(ticks / beat) - 1
+  let out = Math.max(0, map.ticksToSamples(Math.max(0, line) * beat))
+  // rounding to whole samples can land on the start point; always move
+  if (dir > 0 && out <= s) out = s + 1
+  if (dir < 0 && out >= s) out = Math.max(0, s - 1)
+  return out
+}
+
 /** The snapped value nearest to any of `candidates` (e.g. other clips' edges) when within `radius` samples; otherwise the grid value. */
 export function snapWithin(sample: number, grid: SnapGrid, map: TempoMap, candidates: readonly number[] = [], radius = 0): number {
   let best = snapSample(sample, grid, map)

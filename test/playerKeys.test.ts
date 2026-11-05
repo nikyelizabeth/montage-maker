@@ -28,6 +28,8 @@ test('player keys do not collide with any other command key (player keys are che
     if (player.has(c.id)) continue
     // Keys that only exist inside other focused components (grid, timeline text) are not live while the player has focus.
     if (c.local && !c.scope) continue
+    // Music Studio keys (scope music) are live only in the Music workspace, which has no media player (DAW-B9d).
+    if (c.scope === 'music') continue
     for (const t of [c.shortcut, ...(c.also ?? [])]) {
       if (t === undefined) continue
       const acc = parseAccelerator(t)

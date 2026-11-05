@@ -26,7 +26,14 @@ export const setMusicPlayhead = (samples: number): void => {
 export const musicPlayhead = (): number => playhead
 export const useMusicPlayhead = (): number => useSyncExternalStore(subscribe, musicPlayhead)
 
-export const musicLoop = (): LoopRange => loop
+/** Whether the engine reports playing (set by the transport bar from transportState; read by the Space shortcut). */
+let playing = false
+export const setMusicPlaying = (v: boolean): void => {
+  playing = v
+}
+export const musicPlaying = (): boolean => playing
+
+export const musicLoop =(): LoopRange => loop
 export const setMusicLoop = (next: LoopRange): void => {
   loop = next
   emit()

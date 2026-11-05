@@ -105,6 +105,12 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate and buffer size', { needs: ['unlocked', 'music-studio'] }),
   def('music.exportWav', 'Mix as WAV…', 'File', 'App.setShowRenderMix', 'Render the music arrangement to a WAV file (16/24-bit or 32-bit float) as a job; the video export is unaffected', { needs: ['unlocked', 'music-studio'] }),
   def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  // Music Studio keys (DAW-B9d): scope music, so they never collide with the video keys or typed text.
+  def('music.playStop', 'Play / stop music', 'Playback', 'musicShortcuts.playStop', 'Start or stop the music transport', { shortcut: 'Space', scope: 'music', needs: ['unlocked', 'music-studio'] }),
+  def('music.loopToggle', 'Music loop on/off', 'Playback', 'musicShortcuts.loopToggle', 'Turn the music loop range on or off', { shortcut: 'L', scope: 'music', needs: ['unlocked', 'music-studio'] }),
+  def('music.locateBack', 'Music playhead back one beat', 'Playback', 'musicShortcuts.locateBack', 'Move the music playhead to the previous beat', { shortcut: 'Left', scope: 'music', needs: ['unlocked', 'music-studio'] }),
+  def('music.locateForward', 'Music playhead forward one beat', 'Playback', 'musicShortcuts.locateForward', 'Move the music playhead to the next beat', { shortcut: 'Right', scope: 'music', needs: ['unlocked', 'music-studio'] }),
+  def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'music-studio'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),

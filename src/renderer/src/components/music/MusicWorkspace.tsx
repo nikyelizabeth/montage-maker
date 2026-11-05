@@ -4,10 +4,12 @@ import { readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
+import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
+import { MusicInspector } from './MusicInspector'
 import { TransportBar } from './TransportBar'
 
 /**
@@ -48,6 +50,7 @@ function useEngineStatus(): EngineStatus {
 
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
+  useEffect(() => registerMusicShortcuts(), [])
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) : 0
@@ -94,6 +97,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {section && <Arrangement section={section} />}
       {section && <Mixer section={section} />}
+      {section && <MusicInspector section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>

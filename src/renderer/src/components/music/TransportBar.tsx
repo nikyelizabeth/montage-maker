@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
-import { commitMusicLoop, locateMusic, setMusicPlayhead, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
+import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -41,6 +41,10 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
   useEffect(() => {
     if (playing) setMusicPlayhead(reported)
   }, [playing, reported])
+  useEffect(() => {
+    setMusicPlaying(playing)
+    return () => setMusicPlaying(false)
+  }, [playing])
 
   const act = (p: Promise<unknown>, onOk?: () => void): void => {
     void (p as Promise<Reply | undefined>).then((r) => {
