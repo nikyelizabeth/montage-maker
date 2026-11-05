@@ -8,6 +8,7 @@
 // would be their explicit choice: pass `--upload`). Without the flag nothing is ever uploaded. See docs/RELEASING.md.
 // A token is never read from, or written to, any file in the repository.
 import { execSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 
 const channel = process.argv[2] === 'stable' ? 'stable' : 'dev'
 const upload = process.argv.includes('--upload')
@@ -32,6 +33,16 @@ if (!sign) {
 }
 const run = (cmd) => execSync(cmd, { stdio: 'inherit', env })
 
+// Native audio service (package.json build.extraResources ships it to resources/audio-service/). If the native build
+// fails or no toolchain exists, the package is still made: the app starts without the service and hides music features.
+try {
+  run('node scripts/build-native.mjs')
+} catch {
+  console.warn('WARNING: native audio service build failed; packaging without it (music features will be unavailable).')
+}
+if (!existsSync('native/audio-service/build/Release/mm-audio-service.exe')) {
+  console.warn('WARNING: mm-audio-service.exe is missing; this package will NOT contain the audio service (music features unavailable).')
+}
 run('npx electron-vite build')
 const identity =
   channel === 'dev'

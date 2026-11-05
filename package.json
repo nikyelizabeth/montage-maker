@@ -49,6 +49,12 @@
         "releaseType": "release"
       }
     ],
+    "extraResources": [
+      {
+        "from": "native/audio-service/build/Release/mm-audio-service.exe",
+        "to": "audio-service/mm-audio-service.exe"
+      }
+    ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "node_modules/ffprobe-static/**",
