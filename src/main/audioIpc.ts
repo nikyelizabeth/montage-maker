@@ -21,7 +21,8 @@ const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this bui
 let ctlFor: AudioService | null = null
 let ctl: DeviceController | null = null
 
-function controller(): { c: DeviceController } | { error: string } {
+/** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
+export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (!enabled()) return { error: NOT_ENABLED.error }
   const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
@@ -38,6 +39,13 @@ function controller(): { c: DeviceController } | { error: string } {
       }
     }
   }))
+  return { svc }
+}
+
+function controller(): { c: DeviceController } | { error: string } {
+  const k = musicAudioService()
+  if ('error' in k) return k
+  const svc = k.svc
   if (svc !== ctlFor || !ctl) {
     ctlFor = svc
     ctl = new DeviceController(svc, 'JUCE native service')

@@ -132,6 +132,7 @@ import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
 import { registerAudioIpc } from './audioIpc'
+import { registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -1517,6 +1518,7 @@ function registerIpc(): void {
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
+  registerAudioPlaybackIpc(handle)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -2521,6 +2523,7 @@ app.whenReady().then(async () => {
       stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
+      resetPlayback()
       void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
     },
     pauseJobs: pauseJobsReading,
@@ -2629,6 +2632,7 @@ function shutDown(): Promise<void> {
     stopAiForLock() // downloads, online request, conversation and chats too (Z1)
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
+    resetPlayback()
     await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
     await Promise.all([saveJobsNow(), flushMeta(), proxies]).catch(() => {})

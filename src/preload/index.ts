@@ -605,7 +605,16 @@ const api = {
     savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
-    onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb)
+    onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
+    /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
+    playback: {
+      sync: (section: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs),
+      importRefs: (req: { refs: string[]; playhead: number; sampleRate: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:import', req),
+      peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
+      transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
+      setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
+      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+    }
   },
 
   /** Operation layer audit trail (editor only; content-free entries). */
