@@ -134,6 +134,13 @@ test('reserved track types are rejected for editing but their data is preserved'
   assert.deepEqual(out.tracks[0], s.tracks[0])
 })
 
+test('commands: setMaster changes the master gain and refuses out-of-range values', () => {
+  const s = emptyMusicSection()
+  assert.equal(run(s, { op: 'setMaster', gainDb: -4 }).master.gainDb, -4)
+  assert.equal(applyMusicCommand(s, { op: 'setMaster', gainDb: 500 }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'setMaster', gainDb: -Infinity }).ok, false)
+})
+
 test('commands: tracks, clips, tempo, markers', () => {
   let s = run(
     undefined,

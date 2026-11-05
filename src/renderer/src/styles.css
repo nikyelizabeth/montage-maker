@@ -282,6 +282,12 @@ h3:first-child {
 .music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
 .music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
 .music-lanes-note { color: var(--muted); font-size: 12px; padding: 4px 12px; }
+.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow-x: auto; flex: none; }
+.mx-strips { display: flex; gap: 8px; }
+.mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; padding: 6px; }
+.mx-strip .mu-slider.v { height: 110px; }
+.mx-master { margin-left: auto; border-left: 1px solid var(--border); padding-left: 12px; }
+.mx-name { margin: 0; font-size: 12px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arrangement { display: flex; flex-direction: column; min-height: 0; }
 .arrangement:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }

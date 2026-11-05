@@ -7,6 +7,7 @@ import { runCommand } from '../../store/commands'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
+import { Mixer } from './Mixer'
 import { TransportBar } from './TransportBar'
 
 /**
@@ -92,6 +93,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       )}
       <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {section && <Arrangement section={section} />}
+      {section && <Mixer section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
@@ -107,7 +109,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             <h2>
               {section.tracks.length} tracks, {clips} clips
             </h2>
-            <p>Drag clips to move them, drag their edges to trim, and press Delete to remove the selected ones. Undo works as everywhere. The Mixer arrives in a coming update.</p>
+            <p>Drag clips to move them, drag their edges to trim, and press Delete to remove the selected ones. Undo works as everywhere.</p>
           </>
         )}
         {!section && read.status === 'absent' && (

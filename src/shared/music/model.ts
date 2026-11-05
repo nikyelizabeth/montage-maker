@@ -324,6 +324,7 @@ export type MusicCommand =
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
   | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { op: 'setMaster'; gainDb: number }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -343,6 +344,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'renameTrack': return 'Rename track'
     case 'reorderTrack': return 'Move track'
     case 'setTrack': return 'Change track'
+    case 'setMaster': return 'Change master'
     case 'addClip': return 'Add clip'
     case 'moveClip': return 'Move clip'
     case 'trimClip': return 'Trim clip'
@@ -424,6 +426,10 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const { op: _op, id: _id, ...changes } = cmd
       const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
       return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+    }
+    case 'setMaster': {
+      if (!isDb(cmd.gainDb)) return no('master gain out of range')
+      return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
     }
     case 'addClip': {
       const t = findTrack(s, cmd.trackId)
