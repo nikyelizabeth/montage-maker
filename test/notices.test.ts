@@ -14,3 +14,14 @@ test('every shipped dependency has a third-party notice', () => {
   }
   for (const n of NOTICES) assert.ok(n.licence && n.source && n.use, n.name)
 })
+
+test('JUCE notice text is present and the existing notices are kept', () => {
+  const j = NOTICES.find((n) => n.name === 'JUCE')
+  assert.ok(j)
+  assert.match(j.use, /Built with JUCE/)
+  assert.match(j.licence, /JUCE 9 End User Licence/)
+  assert.match(j.source, /juce\.com/)
+  assert.ok(NOTICES.some((n) => n.name === 'ffmpeg-static'))
+  // no VST3 code ships yet (plugin hosting is 1.6.8), so no VST3 SDK notice
+  assert.ok(!NOTICES.some((n) => /VST/.test(n.name)))
+})
