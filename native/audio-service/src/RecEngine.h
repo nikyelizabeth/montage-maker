@@ -30,6 +30,10 @@ constexpr int kMaxRecTracks = 32;
 constexpr int kMaxTrackChannels = 8;   // mono, stereo or up to 8 discrete input channels per track
 constexpr int kMaxDeviceInputs = 64;
 constexpr uint32_t kRingFrames = 1u << 20; // power of two, per track (about 21.8 s at 48 kHz)
+constexpr int kMaxTakes = 256;          // loop cycles kept as separate takes per recording; more join the last take (flagged)
+constexpr int64_t kMinLoopFrames = 64;
+constexpr int64_t kNoPunchIn = -(int64_t (1) << 60);
+constexpr int64_t kNoPunchOut = int64_t (1) << 60;
 constexpr float kMinInputGain = 0.0f;
 constexpr float kMaxInputGain = 4.0f;  // +12 dB, same range as track gain (MAX_ROUTE_GAIN)
 
@@ -104,15 +108,53 @@ public:
     void setMonitor (int t, MonitorMode m) { if (valid (t)) store[t].monitor.store ((uint8_t) m); }
     void resetClip (int t) { if (valid (t)) { store[t].clipped.store (false); } }
 
+    // DAW-C3: where on the timeline the next start() begins and which part of it is kept. All positions are timeline samples
+    // (project rate; the control side converts bars/beats/ticks through shared/music/timebase.ts, never here).
+    //   origin    timeline position of the first frame processed after start() (may be negative: count-in / pre-roll)
+    //   punchIn   first frame kept (inclusive); punchOut  first frame NOT kept (exclusive). Frames outside are never written.
+    //   loopStart/loopEnd  when loopEnd > loopStart the position wraps from loopEnd back to loopStart and every pass is a new take.
+    // Defaults record everything from 0 without a loop (the DAW-C2 behaviour).
+    struct Window
+    {
+        int64_t origin = 0;
+        int64_t punchIn = kNoPunchIn;
+        int64_t punchOut = kNoPunchOut;
+        int64_t loopStart = 0;
+        int64_t loopEnd = 0;
+    };
+
+    // Control thread, not while recording. Returns an empty string on success, otherwise the reason (window unchanged).
+    std::string setWindow (const Window& w)
+    {
+        if (recording.load()) return "cannot change the record window while recording";
+        const auto inRange = [] (int64_t v) { return v >= kNoPunchIn && v <= kNoPunchOut; };
+        if (! (inRange (w.origin) && inRange (w.punchIn) && inRange (w.punchOut) && inRange (w.loopStart) && inRange (w.loopEnd))) return "position out of range";
+        if (w.punchOut <= w.punchIn) return "punch-out must be after punch-in";
+        if (w.loopEnd != 0 || w.loopStart != 0)
+        {
+            if (w.loopStart < 0) return "loop start must not be negative";
+            if (w.loopEnd - w.loopStart < kMinLoopFrames) return "loop is too short";
+            if (w.origin >= w.loopEnd) return "recording must start before the loop end";
+        }
+        window = w;
+        return {};
+    }
+
     // Start recording every armed track at the next block (control thread). Counters restart. Returns the number armed.
     int start()
     {
         int armed = 0;
+        pos = window.origin;
+        cycle = 0;
         for (int i = 0; i < trackCount(); ++i)
         {
             Track& t = store[i];
             t.recorded.store (0); t.lost.store (0); t.clippedCount.store (0); t.clipped.store (false);
             t.readPos = 0;
+            t.readTake = 0;
+            t.lastCycle = -1;
+            t.takeCount.store (0);
+            t.takesOverflow.store (false);
             t.writePos.store (0);
             t.readIdx.store (0);
             t.active.store (t.armed.load());
@@ -163,27 +205,53 @@ public:
                 t.clipped.store (true, std::memory_order_relaxed);
             }
 
-            if (active)
-            {
-                const uint64_t w = t.writePos.load (std::memory_order_relaxed);
-                const uint64_t r = t.readIdx.load (std::memory_order_acquire);
-                const uint64_t freeFrames = kRingFrames - (w - r);
-                const int take = (int) std::min<uint64_t> ((uint64_t) n, freeFrames);
-                for (int i = 0; i < take; ++i)
-                {
-                    float* dst = &t.ring[(size_t) ((w + (uint64_t) i) & (kRingFrames - 1)) * (size_t) nc];
-                    for (int c = 0; c < nc; ++c)
-                    {
-                        const int idx = t.cfg.inputs[c];
-                        const float* src = (idx < nIn) ? in[idx] : nullptr;
-                        dst[c] = src != nullptr ? src[i] * g : 0.0f;
-                    }
-                }
-                t.writePos.store (w + (uint64_t) take, std::memory_order_release);
-                t.recorded.fetch_add ((uint64_t) take, std::memory_order_relaxed);
-                if (take < n) t.lost.fetch_add ((uint64_t) (n - take), std::memory_order_relaxed);
-            }
         }
+        if (! rec) return;
+
+        // DAW-C3: walk the block in segments that never cross the loop end; inside each, keep exactly [punchIn, punchOut).
+        // Integer arithmetic only, so a boundary lands on its sample at any block size. At most n segments (loop >= kMinLoopFrames).
+        const bool loopOn = window.loopEnd > window.loopStart;
+        int done = 0;
+        while (done < n)
+        {
+            int64_t seg = n - done;
+            if (loopOn) seg = std::min<int64_t> (seg, window.loopEnd - pos);
+            const int64_t a = std::max<int64_t> (0, window.punchIn - pos);
+            const int64_t b = std::min<int64_t> (seg, window.punchOut - pos);
+            if (b > a)
+            {
+                for (int ti = 0; ti < tracks; ++ti)
+                {
+                    Track& t = store[ti];
+                    if (t.active.load (std::memory_order_relaxed))
+                        writeFrames (t, in, nIn, done + (int) a, (int) (b - a), pos + a);
+                }
+            }
+            pos += seg;
+            done += (int) seg;
+            if (loopOn && pos >= window.loopEnd) { pos = window.loopStart; ++cycle; }
+        }
+    }
+
+    // Timeline position of the next frame (audio thread's counter; control side reads it for reports only).
+    int64_t position() const { return pos; }
+    int64_t loopCycle() const { return cycle; }
+
+    // ---- takes (one per loop cycle that kept at least one frame; a plain record is one take) ---------------------------
+    int takeCount (int ti) const { return valid (ti) ? store[ti].takeCount.load (std::memory_order_acquire) : 0; }
+    bool takesOverflowed (int ti) const { return valid (ti) && store[ti].takesOverflow.load(); }
+    struct TakeInfo { uint64_t startFrame = 0; int64_t timelinePos = 0; uint64_t frames = 0; int64_t cycle = 0; };
+    TakeInfo takeInfo (int ti, int k) const
+    {
+        TakeInfo r;
+        if (! valid (ti) || k < 0 || k >= takeCount (ti)) return r;
+        const Track& t = store[ti];
+        r.startFrame = t.takeStart[k];
+        r.timelinePos = t.takePos[k];
+        r.cycle = t.takeCycle[k];
+        const uint64_t end = (k + 1 < takeCount (ti)) ? t.takeStart[k + 1] : t.writePos.load (std::memory_order_acquire);
+        r.frames = end - r.startFrame;
+        return r;
     }
 
     // Software monitoring: adds each monitored track's input (after gain) to a stereo bus. Mono is centred (L = R = x), stereo
@@ -217,6 +285,13 @@ public:
     template <class Sink>
     uint64_t drain (int ti, Sink&& sink)
     {
+        return drainTakes (ti, [&] (const float* p, size_t frames, int nc, int) { sink (p, frames, nc); });
+    }
+
+    // Same, but a run never crosses a take boundary and the sink also gets the take index: sink(p, frames, channels, take).
+    template <class Sink>
+    uint64_t drainTakes (int ti, Sink&& sink)
+    {
         if (! valid (ti)) return 0;
         Track& t = store[ti];
         const int nc = t.cfg.channelCount;
@@ -226,9 +301,12 @@ public:
             const uint64_t w = t.writePos.load (std::memory_order_acquire);
             uint64_t r = t.readPos;
             if (r == w) break;
+            const int tc = t.takeCount.load (std::memory_order_acquire); // published before the frames of that take
+            while (t.readTake + 1 < tc && t.takeStart[t.readTake + 1] <= r) ++t.readTake;
+            const uint64_t limit = (t.readTake + 1 < tc) ? std::min<uint64_t> (w, t.takeStart[t.readTake + 1]) : w;
             const size_t start = (size_t) (r & (kRingFrames - 1));
-            const size_t run = (size_t) std::min<uint64_t> (w - r, (uint64_t) kRingFrames - start); // contiguous part
-            sink (&t.ring[start * (size_t) nc], run, nc);
+            const size_t run = (size_t) std::min<uint64_t> (limit - r, (uint64_t) kRingFrames - start); // contiguous part
+            sink (&t.ring[start * (size_t) nc], run, nc, t.readTake);
             t.readPos = r + run;
             t.readIdx.store (t.readPos, std::memory_order_release);
             moved += run;
@@ -270,7 +348,51 @@ private:
         std::atomic<uint8_t> monitor { 0 };
         std::atomic<uint64_t> writePos { 0 }, readIdx { 0 }, recorded { 0 }, lost { 0 }, clippedCount { 0 };
         uint64_t readPos = 0; // writer thread only
+        int readTake = 0;     // writer thread only
+        int64_t lastCycle = -1; // audio thread only: loop cycle of the take in progress
+        std::atomic<int> takeCount { 0 };
+        std::atomic<bool> takesOverflow { false };
+        uint64_t takeStart[kMaxTakes] = {};  // ring frame index where each take begins (written before takeCount is published)
+        int64_t takePos[kMaxTakes] = {};     // timeline sample of each take's first frame
+        int64_t takeCycle[kMaxTakes] = {};
     };
+
+    // Audio thread: copies `cnt` frames (block offset `off`, first frame at timeline sample `tpos`) into the track's ring and
+    // starts a new take when the loop cycle changed since the last kept frame.
+    void writeFrames (Track& t, const float* const* in, int nIn, int off, int cnt, int64_t tpos)
+    {
+        const int nc = t.cfg.channelCount;
+        const float g = t.gain.load (std::memory_order_relaxed);
+        const uint64_t w = t.writePos.load (std::memory_order_relaxed);
+        if (t.lastCycle != cycle)
+        {
+            const int k = t.takeCount.load (std::memory_order_relaxed);
+            if (k < kMaxTakes)
+            {
+                t.takeStart[k] = w; t.takePos[k] = tpos; t.takeCycle[k] = cycle;
+                t.takeCount.store (k + 1, std::memory_order_release);
+            }
+            else t.takesOverflow.store (true, std::memory_order_relaxed); // the rest of the cycles join the last take, flagged
+            t.lastCycle = cycle;
+        }
+        const uint64_t r = t.readIdx.load (std::memory_order_acquire);
+        const uint64_t freeFrames = kRingFrames - (w - r);
+        const int take = (int) std::min<uint64_t> ((uint64_t) cnt, freeFrames);
+        for (int i = 0; i < take; ++i)
+        {
+            float* dst = &t.ring[(size_t) ((w + (uint64_t) i) & (kRingFrames - 1)) * (size_t) nc];
+            for (int c = 0; c < nc; ++c)
+            {
+                const int idx = t.cfg.inputs[c];
+                const float* src = (idx < nIn) ? in[idx] : nullptr;
+                dst[c] = src != nullptr ? src[off + i] * g : 0.0f;
+            }
+        }
+        t.writePos.store (w + (uint64_t) take, std::memory_order_release);
+        t.recorded.fetch_add ((uint64_t) take, std::memory_order_relaxed);
+        if (take < cnt) t.lost.fetch_add ((uint64_t) (cnt - take), std::memory_order_relaxed);
+    }
+
     bool valid (int t) const { return t >= 0 && t < count.load (std::memory_order_acquire); }
 
     struct BusyGuard
@@ -284,5 +406,8 @@ private:
     std::atomic<int> count { 0 };
     mutable std::atomic<int> busy { 0 };
     std::atomic<bool> recording { false };
+    Window window;          // control thread writes it only while not recording
+    int64_t pos = 0;        // audio thread (start() sets it before recording is published)
+    int64_t cycle = 0;
 };
 } // namespace mmrec

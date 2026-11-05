@@ -16,6 +16,8 @@ test('native recording core: all headless tests pass', { skip, timeout: 55000 },
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   assert.equal(r.status, 0, out)
   assert.match(out, /all rec tests passed/)
-  for (const part of ['gain clamp', 'configure rules', 'two inputs for 60 s, block 480', 'ring overflow is counted', 'device lost mid-record', 'clip latch and peak'])
+  for (const part of ['gain clamp', 'configure rules', 'two inputs for 60 s, block 480', 'ring overflow is counted', 'device lost mid-record', 'clip latch and peak',
+    'punch in/out exact, block 64', 'punch in/out exact, block 4096', 'punch on block edges', 'pre-roll / count-in before zero',
+    'loop recording takes, block 480', 'loop with punch inside', 'window rules'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })
