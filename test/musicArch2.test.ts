@@ -184,6 +184,38 @@ test('automation validation: order, range, easing and caps', () => {
   assert.throws(() => validateAutomation(Array.from({ length: AUTOMATION_CAPS.curves + 1 }, () => ({}))), /more than/)
 })
 
+test('review: a note-on of velocity 0 maps to low; held values skip events of other targets', () => {
+  const sec: MidiVisualSection = {
+    mappings: [
+      { id: 'a', source: { type: 'noteOn', channel: null, number: null }, target: 'opacity', low: 0.2, high: 1 },
+      { id: 'b', source: { type: 'cc', channel: null, number: 7 }, target: 'scale', low: 1, high: 2 }
+    ],
+    events: [
+      { tick: 0, type: 'noteOn', channel: 0, number: 60, value: 0 },
+      { tick: 0, type: 'cc', channel: 0, number: 7, value: 127 },
+      { tick: 480, type: 'cc', channel: 0, number: 7, value: 0 },
+      { tick: 480, type: 'cc', channel: 0, number: 8, value: 99 } // matches nothing
+    ]
+  }
+  const ev = midiToVisualEvents(sec, tempo120, SR, FPS)
+  assert.equal(ev.length, 3)
+  assert.equal(visualValueAtFrame(ev, 'opacity', 100, -1), 0.2, 'velocity 0 is low, still held at frame 100')
+  assert.equal(visualValueAtFrame(ev, 'scale', 100, -1), 1)
+  assert.equal(visualValueAtFrame(ev, 'scale', 0, -1), 2)
+})
+
+test('review: a curve with the maximum points evaluates exactly and quickly (no per-call walk of every point)', () => {
+  const points = Array.from({ length: AUTOMATION_CAPS.points }, (_, i) => ({ pos: i * 100, v: (i % 2) as number, e: lin }))
+  const curve: AutomationCurve = { ...absRamp, id: 'big', prop: 'opacity', points }
+  assert.doesNotThrow(() => validateAutomation([curve]))
+  assert.equal(automationAtSample(curve, 150, 0), 0.5) // between point 1 (v 1) and point 2 (v 0)... 150 is half way from 100 (1) to 200 (0)
+  const musical: AutomationCurve = { ...curve, id: 'bigm', anchor: 'musical', points: points.map((p, i) => ({ ...p, pos: i * 10 })) }
+  assert.equal(automationAtSample(musical, tempo120.ticksToSamples(15), 0, tempo120), 0.5)
+  const t0 = performance.now()
+  for (let i = 0; i < 20000; i++) automationAtSample(musical, i * 7, 0, tempo120)
+  assert.ok(performance.now() - t0 < 2000, 'evaluation is logarithmic in the point count')
+})
+
 // ---- migration: old projects, new optional sections, corrupt data ---------------------------------------------------
 
 const withTrack = (): MusicSection => {

@@ -9,7 +9,7 @@ import { AudioEngineSession } from '../src/main/audioEngine'
 import { ClipPump, PlaybackSession, type MediaResolver } from '../src/main/audioPump'
 import type { AudioService } from '../src/main/audioService'
 import { FFMPEG } from '../src/main/ffmpeg'
-import { MAX_TRANSPORT_HZ, RateGate, lengthInSamples, mediaKey, placeSequential, sectionToGraph, validateImportRequest, validateTransportRequest, type GateClock } from '../src/shared/audioPlayback'
+import { MAX_TRANSPORT_HZ, RateGate, lengthInSamples, mediaKey, placeSequential, rulerSample, sectionToGraph, WINDOW_SECONDS, validateImportRequest, validateTransportRequest, type GateClock } from '../src/shared/audioPlayback'
 import { decodeClipChunk } from '../src/shared/audioStream'
 import type { AudioEvent, AudioReply, AudioRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
@@ -279,6 +279,17 @@ test('placement: sequential from the playhead; length rounds up and is at least 
   assert.equal(lengthInSamples(1, 48000), 48000)
   assert.equal(lengthInSamples(0.0000001, 48000), 1)
   assert.equal(lengthInSamples(1.00001, 48000), 48001)
+})
+
+test('ruler: a click maps to a project sample, clamped to the window; bad sizes give 0', () => {
+  assert.equal(rulerSample(0, 600, 48000), 0)
+  assert.equal(rulerSample(300, 600, 48000), 30 * 48000)
+  assert.equal(rulerSample(600, 600, 48000), WINDOW_SECONDS * 48000)
+  assert.equal(rulerSample(-50, 600, 48000), 0)
+  assert.equal(rulerSample(9999, 600, 48000), WINDOW_SECONDS * 48000)
+  assert.equal(rulerSample(10, 0, 48000), 0)
+  assert.equal(rulerSample(10, 600, 0), 0)
+  assert.equal(rulerSample(Number.NaN, 600, 48000), 0)
 })
 
 test('RateGate: never more than 60 emits per second, the newest value always gets out last', () => {

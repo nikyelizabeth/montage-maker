@@ -135,7 +135,7 @@ export interface LoopRange { start: number | null; end: number | null; enabled: 
 
 /** Project sample under a click at `x` px of a ruler `width` px wide, showing WINDOW_SECONDS from 0; clamped to the window. */
 export function rulerSample(x: number, width: number, sampleRate: number): number {
-  if (!(width > 0) || !(sampleRate > 0)) return 0
+  if (!(width > 0) || !(sampleRate > 0) || !Number.isFinite(x)) return 0
   const f = Math.min(1, Math.max(0, x / width))
   return Math.round(f * WINDOW_SECONDS * sampleRate)
 }

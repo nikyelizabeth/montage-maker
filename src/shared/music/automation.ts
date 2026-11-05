@@ -70,11 +70,11 @@ export function validateAutomation(raw: unknown): AutomationCurve[] {
   return raw as AutomationCurve[]
 }
 
-/** Sample positions of the points on the project timeline. Musical points need the tempo map. */
-function pointSamples(c: AutomationCurve, tempo?: TempoMap): number[] {
-  if (c.anchor === 'absolute') return c.points.map((p) => p.pos)
+/** Sample position of point `i` on the project timeline. Musical points need the tempo map. Looked up per probe, so one evaluation costs O(log n), not O(n). */
+function pointSampleAt(c: AutomationCurve, tempo: TempoMap | undefined): (i: number) => number {
+  if (c.anchor === 'absolute') return (i) => c.points[i].pos
   if (!tempo) fail('musical automation needs the tempo map')
-  return c.points.map((p) => tempo.ticksToSamples(p.pos))
+  return (i) => tempo.ticksToSamples(c.points[i].pos)
 }
 
 /**
@@ -84,21 +84,22 @@ function pointSamples(c: AutomationCurve, tempo?: TempoMap): number[] {
 export function automationAtSample(c: AutomationCurve, sample: number, fallback: number, tempo?: TempoMap): number {
   const pts = c.points
   if (pts.length === 0) return fallback
-  const s = pointSamples(c, tempo)
+  const at = pointSampleAt(c, tempo)
   const last = pts.length - 1
-  if (sample <= s[0]) return pts[0].v
-  if (sample >= s[last]) return pts[last].v
+  if (sample <= at(0)) return pts[0].v
+  if (sample >= at(last)) return pts[last].v
   let lo = 0
   let hi = last
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1
-    if (s[mid] <= sample) lo = mid
+    if (at(mid) <= sample) lo = mid
     else hi = mid
   }
-  const span = s[hi] - s[lo]
+  const sLo = at(lo)
+  const span = at(hi) - sLo
   if (span <= 0) return pts[hi].v
   const a = pts[lo]
-  return a.v + (pts[hi].v - a.v) * ease(a.e, (sample - s[lo]) / span)
+  return a.v + (pts[hi].v - a.v) * ease(a.e, (sample - sLo) / span)
 }
 
 /** Value of a curve at a video frame: the frame's music sample (frame start plus the sync offset) through `timebase.ts`. */

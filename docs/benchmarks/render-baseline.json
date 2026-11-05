@@ -1,0 +1,24 @@
+{
+ "wallSeconds": 83,
+ "result": {
+  "at": 1793855120036,
+  "hardwareKey": "6.1.1-essentials_build-www.gyan.dev;NVIDIA GeForce RTX 4080|32.0.16.1088",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz · 20 threads · 32 GB RAM · NVIDIA GeForce RTX 4080",
+  "workload": "2-panel 720p30 montage from 60 short clips and 90 photos, plus a 12-second 1080p30 video conversion (generated test material)",
+  "quality": "standard",
+  "runs": [
+   {
+    "encoder": { "kind": "x264", "testId": null, "device": 0, "gpuName": null },
+    "ok": true,
+    "montage": { "segmentsMs": 12580, "stitchMs": 1, "composeOnlyMs": 1732, "finalMs": 8093, "frames": 4050, "sizeBytes": 11763913, "ssim": 0.992573 },
+    "conversion": { "ms": 6945, "frames": 360, "sizeBytes": 15411894, "ssim": 0.951247, "gpuDecode": false }
+   },
+   {
+    "encoder": { "kind": "nvenc", "testId": "nvenc:0", "device": 0, "gpuName": "NVIDIA GeForce RTX 4080" },
+    "ok": true,
+    "montage": { "segmentsMs": 24163, "stitchMs": 0, "composeOnlyMs": 1719, "finalMs": 5832, "frames": 4050, "sizeBytes": 24113181, "ssim": 0.992241 },
+    "conversion": { "ms": 1505, "frames": 360, "sizeBytes": 13472824, "ssim": 0.95187, "gpuDecode": true }
+   }
+  ],
+  "segmentEncoderId": null
+}
