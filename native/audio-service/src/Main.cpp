@@ -14,6 +14,8 @@
 #endif
 #include <windows.h>
 
+#include "RtEngine.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -147,6 +149,85 @@ bool validId (const juce::var& v)
     return true;
 }
 
+// Number in [lo, hi] (NaN fails); integer variant also requires a whole number.
+bool numIn (const juce::var& v, double lo, double hi, double& out)
+{
+    if (! isNumber (v)) return false;
+    const double d = (double) v;
+    if (! (d >= lo && d <= hi)) return false;
+    out = d;
+    return true;
+}
+
+bool intIn (const juce::var& v, int64_t lo, int64_t hi, int64_t& out)
+{
+    double d = 0;
+    if (! numIn (v, (double) lo, (double) hi, d) || d != std::floor (d)) return false;
+    out = (int64_t) d;
+    return true;
+}
+
+bool onlyFields (juce::DynamicObject* o, const char* list)
+{
+    const auto allowed = juce::StringArray::fromTokens (juce::String (list), ",", "");
+    for (auto& nv : o->getProperties())
+        if (! allowed.contains (nv.name.toString())) return false;
+    return true;
+}
+
+// Graph description (src/shared/audioGraph.ts has the same rules). The whole description is rejected on the first problem.
+bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
+{
+    auto* g = v.getDynamicObject();
+    if (g == nullptr || ! onlyFields (g, "master,tracks")) { error = "bad graph"; return false; }
+    double m = 1.0;
+    if (g->hasProperty ("master") && ! numIn (g->getProperty ("master"), 0.0, mmrt::kMaxGain, m)) { error = "master gain out of range"; return false; }
+    out.master = (float) m;
+    const auto tracks = g->getProperty ("tracks");
+    if (! tracks.isArray() || tracks.size() > mmrt::kMaxTracks) { error = "bad or too many tracks"; return false; }
+    int totalClips = 0;
+    for (int i = 0; i < tracks.size(); ++i)
+    {
+        auto* t = tracks[i].getDynamicObject();
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,mute,solo,clips")) { error = "bad track"; return false; }
+        mmrt::TrackSpec ts;
+        if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
+        ts.id = t->getProperty ("id").toString().toStdString();
+        for (auto& other : out.tracks)
+            if (other.id == ts.id) { error = "duplicate track id"; return false; }
+        double d = 0;
+        if (t->hasProperty ("gain")) { if (! numIn (t->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "gain out of range"; return false; } ts.gain = (float) d; }
+        if (t->hasProperty ("pan")) { if (! numIn (t->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } ts.pan = (float) d; }
+        if (t->hasProperty ("mute")) { if (! t->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } ts.mute = (bool) t->getProperty ("mute"); }
+        if (t->hasProperty ("solo")) { if (! t->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } ts.solo = (bool) t->getProperty ("solo"); }
+        const auto clips = t->getProperty ("clips");
+        if (t->hasProperty ("clips") && (! clips.isArray() || clips.size() > mmrt::kMaxClipsPerTrack)) { error = "bad or too many clips"; return false; }
+        totalClips += clips.isArray() ? clips.size() : 0;
+        if (totalClips > mmrt::kMaxClipsTotal) { error = "too many clips"; return false; }
+        for (int j = 0; j < (clips.isArray() ? clips.size() : 0); ++j)
+        {
+            auto* c = clips[j].getDynamicObject();
+            if (c == nullptr || ! onlyFields (c, "id,start,length,source")) { error = "bad clip"; return false; }
+            mmrt::Clip cl;
+            if (c->hasProperty ("id") && ! validId (c->getProperty ("id"))) { error = "bad clip id"; return false; }
+            if (! intIn (c->getProperty ("start"), 0, mmrt::kMaxSample, cl.start)) { error = "clip start out of range"; return false; }
+            if (! intIn (c->getProperty ("length"), 1, mmrt::kMaxSample, cl.length)) { error = "clip length out of range"; return false; }
+            auto* s = c->getProperty ("source").getDynamicObject();
+            if (s == nullptr || ! onlyFields (s, "kind,freq,amp")) { error = "bad clip source"; return false; }
+            const auto kind = s->getProperty ("kind").toString();
+            if (kind == "sine") cl.source = mmrt::Source::Sine;
+            else if (kind == "click") cl.source = mmrt::Source::Click;
+            else if (kind == "dc") cl.source = mmrt::Source::Dc;
+            else { error = "unknown source kind"; return false; }
+            if (s->hasProperty ("freq")) { if (! numIn (s->getProperty ("freq"), 1.0, 20000.0, d)) { error = "frequency out of range"; return false; } cl.freq = (float) d; }
+            if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }
+            ts.clips.push_back (cl);
+        }
+        out.tracks.push_back (std::move (ts));
+    }
+    return true;
+}
+
 struct Choice
 {
     juce::String backend, outputId, inputId;
@@ -161,6 +242,16 @@ struct Request
     juce::String backend;
     bool flag = false;
     Choice choice;
+    // DAW-B3
+    mmrt::GraphSpec graph;
+    int64_t atSample = -1;
+    juce::String action;
+    int64_t position = 0, loopStart = 0, loopEnd = 0;
+    juce::String track;
+    mmrt::ParamUpdate update;
+    float gain = 1.0f;
+    int sampleRate = 48000;
+    int64_t frames = 0, blockSize = 0;
 };
 
 const char* fieldsFor (const juce::String& t)
@@ -170,8 +261,69 @@ const char* fieldsFor (const juce::String& t)
     if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames";
     if (t == "testTone") return "on";
     if (t == "debugUnplug") return "plugged";
-    if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState") return "";
+    if (t == "setGraph") return "graph";
+    if (t == "transport") return "action,position,atSample,start,end,enabled";
+    if (t == "setTrack") return "track,gain,pan,mute,solo";
+    if (t == "setMaster") return "gain";
+    if (t == "renderBlocks") return "sampleRate,frames,blockSize";
+    if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     return nullptr;
+}
+
+// DAW-B3 requests: every value is range-checked here, before anything reaches the command queue.
+bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Request& out, juce::String& error)
+{
+    int64_t i = 0;
+    double d = 0;
+    if (t == "setGraph")
+        return parseGraph (obj->getProperty ("graph"), out.graph, error);
+    if (t == "setMaster")
+    {
+        if (! numIn (obj->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "master gain out of range"; return false; }
+        out.gain = (float) d;
+        return true;
+    }
+    if (t == "setTrack")
+    {
+        if (! validId (obj->getProperty ("track"))) { error = "bad track id"; return false; }
+        out.track = obj->getProperty ("track").toString();
+        if (obj->hasProperty ("gain")) { if (! numIn (obj->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "gain out of range"; return false; } out.update.gain = (float) d; }
+        if (obj->hasProperty ("pan")) { if (! numIn (obj->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } out.update.pan = (float) d; }
+        if (obj->hasProperty ("mute")) { if (! obj->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } out.update.mute = (bool) obj->getProperty ("mute"); }
+        if (obj->hasProperty ("solo")) { if (! obj->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } out.update.solo = (bool) obj->getProperty ("solo"); }
+        if (! out.update.gain && ! out.update.pan && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
+        return true;
+    }
+    if (t == "transport")
+    {
+        const auto a = obj->getProperty ("action");
+        if (! a.isString()) { error = "bad transport action"; return false; }
+        out.action = a.toString();
+        const bool isLocate = out.action == "locate", isLoop = out.action == "loop";
+        if (! isLocate && ! isLoop && out.action != "play" && out.action != "stop") { error = "bad transport action"; return false; }
+        if (obj->hasProperty ("atSample")) { if (! intIn (obj->getProperty ("atSample"), 0, mmrt::kMaxSample, i)) { error = "sample position out of range"; return false; } out.atSample = i; }
+        if ((obj->hasProperty ("position")) != isLocate) { error = isLocate ? "locate needs a position" : "unexpected field"; return false; }
+        if (isLocate && ! intIn (obj->getProperty ("position"), 0, mmrt::kMaxSample, out.position)) { error = "position out of range"; return false; }
+        const bool hasLoopFields = obj->hasProperty ("start") || obj->hasProperty ("end") || obj->hasProperty ("enabled");
+        if (hasLoopFields != isLoop) { error = isLoop ? "loop needs start, end and enabled" : "unexpected field"; return false; }
+        if (isLoop)
+        {
+            if (! intIn (obj->getProperty ("start"), 0, mmrt::kMaxSample, out.loopStart) || ! intIn (obj->getProperty ("end"), 1, mmrt::kMaxSample, out.loopEnd) || out.loopEnd <= out.loopStart)
+            { error = "bad loop range"; return false; }
+            if (! obj->getProperty ("enabled").isBool()) { error = "bad loop flag"; return false; }
+            out.flag = (bool) obj->getProperty ("enabled");
+        }
+        return true;
+    }
+    if (t == "renderBlocks")
+    {
+        if (! intIn (obj->getProperty ("sampleRate"), 8000, 192000, i) || std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) i) == std::end (kSampleRates)) { error = "unsupported sample rate"; return false; }
+        out.sampleRate = (int) i;
+        if (! intIn (obj->getProperty ("frames"), 1, 10000000, out.frames)) { error = "frames out of range"; return false; }
+        if (! intIn (obj->getProperty ("blockSize"), 1, mmrt::kMaxBlock, out.blockSize)) { error = "block size out of range"; return false; }
+        return true;
+    }
+    return true;
 }
 
 bool validateRequest (const juce::var& v, Request& out, juce::String& error)
@@ -228,6 +380,8 @@ bool validateRequest (const juce::var& v, Request& out, juce::String& error)
         out.choice.sampleRate = (int) (double) sr;
         out.choice.bufferFrames = (int) (double) bf;
     }
+    else if (! validateEngineRequest (obj, t, out, error))
+        return false;
     return true;
 }
 
@@ -340,6 +494,26 @@ bool deviceListed (const juce::String& backend, const juce::String& outId, const
     return inId.isEmpty() || type->getDeviceNames (true).contains (inId);
 }
 
+// Transport + load numbers for the UI. cpu* are fractions of the time budget (1.0 = the callback used all of it).
+// Reading stats() starts a new averaging window, so only the one place that reports (event loop / getEngineState) calls it.
+juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
+{
+    const auto s = rt.stats();
+    auto o = makeObject();
+    put (o, "playing", s.playing);
+    put (o, "position", (juce::int64) s.playhead);
+    put (o, "clock", (juce::int64) s.clock);
+    put (o, "graphGen", (int) s.graphGen);
+    put (o, "blocks", (juce::int64) s.blocks);
+    put (o, "xruns", deviceXruns);
+    put (o, "callbackOverruns", (juce::int64) s.overruns);
+    put (o, "lateCommands", (juce::int64) s.lateCommands);
+    put (o, "swaps", (juce::int64) s.swaps);
+    put (o, "cpuLoad", std::round (s.cpuAvg * 10000.0) / 10000.0);
+    put (o, "cpuPeak", std::round (s.cpuPeak * 10000.0) / 10000.0);
+    return o;
+}
+
 // ---- the device ----
 class Engine : public juce::AudioIODeviceCallback
 {
@@ -347,8 +521,10 @@ public:
     bool isOpen() const { return device != nullptr; }
     bool isDisconnected() const { return disconnected; }
     bool tone() const { return toneOn.load(); }
+    int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
     bool testHooks = false;
     bool unplugged = false; // simulated, test hook only
+    mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
 
     juce::String open (const Choice& c, const juce::String& reason)
     {
@@ -383,6 +559,8 @@ public:
         inPeak = 0.0f;
         toneOn = false;
         toneGain = 0.0f;
+        rt->setSampleRate ((double) lastSr);
+        rt->setDriven (true); // from here the device callback is the only consumer of the command queue
         device->start (this);
         lastReason = reason;
         return {};
@@ -395,6 +573,7 @@ public:
             device->stop();
             device->close();
             device.reset();
+            rt->setDriven (false); // the callback has stopped: the control thread consumes commands again
         }
         type.reset();
         toneOn = false;
@@ -474,6 +653,11 @@ public:
                 put (m, "inputPeak", (double) inPeak.exchange (0.0f));
                 sendJson (h, eventMsg ("meters", m));
             }
+            if (device != nullptr && now - lastStats > 250)
+            {
+                lastStats = now;
+                sendJson (h, eventMsg ("engineStats", engineStats (*rt, lastXruns)));
+            }
         }
         else if (disconnected && haveChoice && now - lastScan > 1000)
         {
@@ -506,20 +690,34 @@ public:
                 for (int i = 0; i < n; ++i) ip = std::max (ip, std::abs (in[c][i]));
         if (ip > inPeak.load()) inPeak = ip;
 
+        // 1. the engine's mix (graph, transport), stereo; chunked so the fixed buffers always suffice
+        // 2. the device test tone is added on top (it is a device test, not part of the graph)
         const float target = toneOn.load() ? kToneLevel : 0.0f;
         const float step = kToneLevel / (float) (0.05 * sr); // 50 ms fade in and out
         const double inc = 2.0 * juce::MathConstants<double>::pi * 440.0 / sr;
         float op = 0.0f;
-        for (int i = 0; i < n; ++i)
+        int off = 0;
+        while (off < n)
         {
-            if (toneGain < target) toneGain = std::min (target, toneGain + step);
-            else if (toneGain > target) toneGain = std::max (target, toneGain - step);
-            const float s = toneGain > 0.0f ? toneGain * (float) std::sin (phase) : 0.0f;
-            phase += inc;
-            if (phase > 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
-            op = std::max (op, std::abs (s));
-            for (int c = 0; c < nOut; ++c)
-                if (out[c] != nullptr) out[c][i] = s;
+            const int m = std::min (mmrt::kMaxBlock, n - off);
+            rt->render (mixL, mixR, m);
+            for (int i = 0; i < m; ++i)
+            {
+                if (toneGain < target) toneGain = std::min (target, toneGain + step);
+                else if (toneGain > target) toneGain = std::max (target, toneGain - step);
+                const float t = toneGain > 0.0f ? toneGain * (float) std::sin (phase) : 0.0f;
+                phase += inc;
+                if (phase > 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
+                const float l = mixL[i] + t, r = mixR[i] + t;
+                for (int c = 0; c < nOut; ++c)
+                {
+                    if (out[c] == nullptr) continue;
+                    const float v = nOut == 1 ? 0.5f * (l + r) : (c == 0 ? l : (c == 1 ? r : 0.0f));
+                    out[c][off + i] = v;
+                    op = std::max (op, std::abs (v));
+                }
+            }
+            off += m;
         }
         if (op > outPeak.load()) outPeak = op;
     }
@@ -532,12 +730,62 @@ private:
     bool haveChoice = false, disconnected = false;
     juce::String lastReason;
     int lastSr = 0, lastXruns = 0, xrunsBase = 0;
-    uint32_t lastScan = 0, lastMeter = 0, toneStarted = 0;
+    uint32_t lastScan = 0, lastMeter = 0, lastStats = 0, toneStarted = 0;
     std::atomic<bool> errorFlag { false }, toneOn { false };
     std::atomic<float> outPeak { 0.0f }, inPeak { 0.0f };
     float toneGain = 0.0f;
     double phase = 0.0, sr = 48000.0;
+    float mixL[mmrt::kMaxBlock] = {}, mixR[mmrt::kMaxBlock] = {}; // callback scratch, preallocated
 };
+
+juce::var engineState (mmrt::Engine& rt, mmrt::Controller& ctl, Engine& dev)
+{
+    auto o = engineStats (rt, dev.isOpen() ? std::max (0, dev.xruns()) : 0);
+    put (o, "tracks", ctl.trackCount());
+    put (o, "deviceOpen", dev.isOpen());
+    put (o, "sampleRate", rt.sampleRate());
+    auto loop = makeObject();
+    put (loop, "start", (juce::int64) ctl.loopStartOf());
+    put (loop, "end", (juce::int64) ctl.loopEndOf());
+    put (loop, "enabled", ctl.loopEnabled());
+    put (o, "loop", loop);
+    return o;
+}
+
+// Renders frames through the engine in blocks of blockSize on the control thread (nothing else touches the engine then).
+// Returns a checksum of the exact float output so tests can compare runs without moving audio over the pipe.
+juce::var renderOffline (mmrt::Engine& rt, mmrt::Controller& ctl, int sampleRate, int frames, int blockSize)
+{
+    rt.setSampleRate ((double) sampleRate);
+    std::vector<float> l ((size_t) blockSize), r ((size_t) blockSize);
+    uint64_t hash = 1469598103934665603ull;
+    double peak = 0.0;
+    int64_t firstNonZero = -1;
+    int done = 0;
+    const int64_t startPos = rt.stats().playhead;
+    auto mix = [&] (float v) { uint32_t bits; std::memcpy (&bits, &v, 4); hash = (hash ^ bits) * 1099511628211ull; };
+    while (done < frames)
+    {
+        const int n = std::min (blockSize, frames - done);
+        rt.render (l.data(), r.data(), n);
+        for (int i = 0; i < n; ++i)
+        {
+            mix (l[(size_t) i]);
+            mix (r[(size_t) i]);
+            peak = std::max ({ peak, (double) std::abs (l[(size_t) i]), (double) std::abs (r[(size_t) i]) });
+            if (firstNonZero < 0 && (l[(size_t) i] != 0.0f || r[(size_t) i] != 0.0f)) firstNonZero = done + i;
+        }
+        done += n;
+    }
+    ctl.reclaim();
+    auto o = engineStats (rt, 0);
+    put (o, "frames", frames);
+    put (o, "startPosition", (juce::int64) startPos);
+    put (o, "checksum", juce::String::toHexString ((juce::int64) hash));
+    put (o, "peak", peak);
+    put (o, "firstNonZero", (juce::int64) firstNonZero);
+    return o;
+}
 
 int run (const juce::String& pipeName, bool testHooks)
 {
@@ -546,7 +794,11 @@ int run (const juce::String& pipeName, bool testHooks)
     if (h == INVALID_HANDLE_VALUE)
         return 3;
 
+    auto rtOwner = std::make_unique<mmrt::Engine>(); // declared before `engine`: outlives the device
+    mmrt::Engine* rt = rtOwner.get();
+    mmrt::Controller ctl (*rt);
     Engine engine;
+    engine.rt = rt;
     engine.testHooks = testHooks;
     int code = 0;
     for (;;)
@@ -647,6 +899,42 @@ int run (const juce::String& pipeName, bool testHooks)
         {
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
             else { engine.unplug (req.flag); reply = replyOk (req.id, engine.state()); }
+        }
+        else if (req.type == "setGraph")
+        {
+            // Built and validated here (control thread), published to the audio thread by a Swap command.
+            const auto e = ctl.setGraph (req.graph);
+            if (! e.empty()) reply = replyError (req.id, e);
+            else
+            {
+                auto r = makeObject();
+                put (r, "tracks", ctl.trackCount());
+                put (r, "graphGen", (int) rt->currentGen());
+                reply = replyOk (req.id, r);
+            }
+        }
+        else if (req.type == "setTrack" || req.type == "setMaster")
+        {
+            const auto e = req.type == "setTrack" ? ctl.setTrack (req.track.toStdString(), req.update) : ctl.setMaster (req.gain);
+            reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type == "transport")
+        {
+            std::string e;
+            if (req.action == "play") e = ctl.play (req.atSample);
+            else if (req.action == "stop") e = ctl.stop (req.atSample);
+            else if (req.action == "locate") e = ctl.locate (req.position, req.atSample);
+            else e = ctl.setLoop (req.loopStart, req.loopEnd, req.flag, req.atSample);
+            reply = e.empty() ? replyOk (req.id, engineState (*rt, ctl, engine)) : replyError (req.id, e);
+        }
+        else if (req.type == "getEngineState")
+            reply = replyOk (req.id, engineState (*rt, ctl, engine));
+        else if (req.type == "renderBlocks")
+        {
+            // Test hook: drives the engine on a fixed clock with no device (headless / null device). Refused while a device runs.
+            if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else if (engine.isOpen()) reply = replyError (req.id, "a device is open");
+            else reply = replyOk (req.id, renderOffline (*rt, ctl, req.sampleRate, (int) req.frames, (int) req.blockSize));
         }
         else
         {

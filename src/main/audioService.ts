@@ -94,6 +94,19 @@ export class AudioService {
     return this.child?.pid
   }
 
+  private readyListeners: ((restarted: boolean) => void)[] = []
+  private eventListeners: ((e: AudioEvent) => void)[] = []
+
+  /** Called each time the service becomes ready (first start and after every restart), before `ensureStarted` waiters resolve. */
+  addReadyListener(fn: (restarted: boolean) => void): void {
+    this.readyListeners.push(fn)
+  }
+
+  /** Called for each coalesced event, in addition to the `onEvent` option. */
+  addEventListener(fn: (e: AudioEvent) => void): void {
+    this.eventListeners.push(fn)
+  }
+
   /** Starts the service if it is not running. Resolves true when it is ready, false when unavailable or stopped. */
   ensureStarted(): Promise<boolean> {
     if (this.state === 'ready') return Promise.resolve(true)
@@ -196,6 +209,13 @@ export class AudioService {
       if (!r.ok) return this.fail(gen)
       if (r.result['version'] !== PROTOCOL_VERSION) return this.fail(gen, true) // wrong build: retrying cannot help
       this.setState('ready', this.restartedOnce)
+      for (const fn of this.readyListeners) {
+        try {
+          fn(this.restartedOnce)
+        } catch {
+          /* a listener must never break the supervisor */
+        }
+      }
       this.settleWaiters(true)
       this.schedulePing(gen)
     })
@@ -219,7 +239,10 @@ export class AudioService {
         this.coalesceTimer = null
         const events = [...this.coalesced.values()]
         this.coalesced.clear()
-        for (const e of events) this.o.onEvent?.(e)
+        for (const e of events) {
+          this.o.onEvent?.(e)
+          for (const fn of this.eventListeners) fn(e)
+        }
       }, this.o.eventCoalesceMs)
     }
   }

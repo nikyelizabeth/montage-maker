@@ -1,0 +1,22 @@
+# mm-audio-service (native)
+
+C++17, JUCE 9.0.5 (vendored). Build: `npm run build:native` (also builds `mm-rt-test`). Details: `docs/DAW-AUDIO-SERVICE.md`.
+
+- `src/Main.cpp`: pipe protocol, device setup, the device callback (calls `mmrt::Engine::render`).
+- `src/RtEngine.h`: the real-time core (queue, graph, transport, mixer) and its control-side `Controller`. No JUCE: it is also compiled into `test/rt_test.cpp`.
+- `test/rt_test.cpp`: headless tests on a fixed clock, with a global `operator new` that counts allocations made inside the callback.
+
+## Real-time rules (review checklist for anything called from the audio thread)
+
+Audio thread = `Engine::render` and everything it calls (`renderBlock`, `renderSegment`, `mixGraph`, `fillClip`, `drain`, `apply*`), plus the JUCE callback in `Main.cpp`.
+
+1. No locks, no `std::mutex`, no waiting, no `sleep`, no condition variables, no futex-style atomics waits.
+2. No allocation or deallocation: no `new`/`delete`, no `std::vector` growth/construction, no `std::string`, no `juce::String`/`juce::var`, no exceptions. Scratch buffers are members sized at construction (`kMaxBlock`).
+3. No I/O: no pipe, file, log or `printf`. Results go out through atomics (`stats()`), read by the control thread, which sends events.
+4. No unbounded loops: every loop is bounded by a constant (`kMaxTracks`, `kPendingCapacity`, the block size) or by the immutable graph's own size (limits enforced when the graph is built: 64 tracks, 256 clips/track, 2048 clips).
+5. Graphs are immutable once published. The audio thread never frees one; the control thread frees it after `currentGen()/fadingGen()` show it is unused (`Controller::reclaim`).
+6. Shared data crosses threads only through the SPSC ring (single producer: the control thread; single consumer: the callback, or the control thread itself while `driven()` is false) and atomics.
+7. Everything time-dependent is a function of the absolute output sample count, never of the callback size (block-size independence is tested bit for bit).
+8. Every value that arrives over the pipe is range-checked before it enters the queue (`parseGraph`, `validateEngineRequest`, `Controller::*`).
+
+How it is checked: `rt_test` fails if `render()` allocates (counting `operator new` while `RtGuard` is active; covers rendering, command application, looping and crossfades). Locks, I/O and unbounded loops are checked by review against the list above; add the file/function to this list when new code joins the callback.

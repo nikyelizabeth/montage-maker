@@ -1,0 +1,389 @@
+// Headless tests for the real-time core (src/RtEngine.h). No JUCE, no device: a fixed clock (we call render() ourselves).
+//   mm-rt-test.exe            runs every test, exit code 0 = all passed
+//   mm-rt-test.exe soak <s>   paced run of <s> seconds at 4 buffer sizes; prints xrun (deadline miss) and CPU numbers
+// A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
+#include "../src/RtEngine.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+
+#ifdef _WIN32
+ #define NOMINMAX
+ #include <windows.h>
+ #pragma comment(lib, "winmm.lib")
+#endif
+
+static thread_local bool gRtGuard = false;
+static std::atomic<long> gAllocs { 0 };
+
+void* operator new (std::size_t n)
+{
+    if (gRtGuard) gAllocs.fetch_add (1);
+    if (void* p = std::malloc (n ? n : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+
+struct RtGuard
+{
+    RtGuard() { gRtGuard = true; }
+    ~RtGuard() { gRtGuard = false; }
+};
+
+static int gFailed = 0;
+#define CHECK(cond, msg) do { if (! (cond)) { std::printf ("  FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++gFailed; } } while (0)
+
+using namespace mmrt;
+
+static Clip sine (int64_t start, int64_t len, float f, float a) { Clip c; c.start = start; c.length = len; c.source = Source::Sine; c.freq = f; c.amp = a; return c; }
+static Clip click (int64_t start, float a) { Clip c; c.start = start; c.length = 1; c.source = Source::Click; c.amp = a; return c; }
+static Clip dc (int64_t start, int64_t len, float a) { Clip c; c.start = start; c.length = len; c.source = Source::Dc; c.amp = a; return c; }
+static TrackSpec track (const char* id, float g, float p, std::vector<Clip> clips, bool mute = false, bool solo = false)
+{
+    TrackSpec t; t.id = id; t.gain = g; t.pan = p; t.mute = mute; t.solo = solo; t.clips = std::move (clips); return t;
+}
+
+struct Out { std::vector<float> l, r; };
+
+// Renders `frames` in callbacks of `block`; `inject(frameIndex)` runs before the callback that starts at that frame.
+template <class F>
+static Out renderAll (Engine& e, int frames, int block, F inject, bool guard = true)
+{
+    Out o;
+    o.l.resize ((size_t) frames);
+    o.r.resize ((size_t) frames);
+    for (int f = 0; f < frames; f += block)
+    {
+        inject (f);
+        const int n = std::min (block, frames - f);
+        if (guard) { RtGuard g; e.render (o.l.data() + f, o.r.data() + f, n); }
+        else e.render (o.l.data() + f, o.r.data() + f, n);
+    }
+    return o;
+}
+static Out renderAll (Engine& e, int frames, int block) { return renderAll (e, frames, block, [] (int) {}); }
+
+static bool same (const Out& a, const Out& b)
+{
+    return a.l.size() == b.l.size() && std::memcmp (a.l.data(), b.l.data(), a.l.size() * 4) == 0 && std::memcmp (a.r.data(), b.r.data(), a.r.size() * 4) == 0;
+}
+
+static const int kSizes[] = { 64, 256, 512, 1024, 4096 };
+
+static GraphSpec fixtureGraph()
+{
+    GraphSpec g;
+    g.master = 0.9f;
+    g.tracks.push_back (track ("a", 0.8f, -0.5f, { sine (0, 20000, 440.0f, 0.5f), sine (30000, 20000, 660.0f, 0.4f) }));
+    g.tracks.push_back (track ("b", 1.0f, 0.25f, { sine (1000, 40000, 220.0f, 0.3f), dc (5000, 3000, 0.1f) }));
+    g.tracks.push_back (track ("c", 0.5f, 0.0f, { click (777, 0.9f), click (12345, 0.7f) }, true)); // muted
+    g.tracks.push_back (track ("d", 1.0f, 1.0f, { sine (0, 60000, 1000.0f, 0.2f) }));
+    return g;
+}
+
+// ---- block-size independence incl. loop, locate, timed swap with crossfade ----
+static void testBlockIndependence()
+{
+    std::printf ("block-size independence (64/256/512/1024/4096)\n");
+    Out ref;
+    for (int bi = 0; bi < 5; ++bi)
+    {
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (fixtureGraph()).empty(), "setGraph");
+        CHECK (c.setLoop (2000, 9000, true).empty(), "loop");
+        CHECK (c.play (100).empty(), "play at 100");
+        CHECK (c.locate (5000, 20000).empty(), "locate at 20000");
+        GraphSpec g2 = fixtureGraph();
+        g2.tracks[0].clips[0] = sine (0, 20000, 440.0f, 0.25f); // changed clip: crossfaded
+        g2.tracks.push_back (track ("e", 0.7f, -1.0f, { dc (0, 100000, 0.05f) }));
+        CHECK (c.setGraph (g2, 40000).empty(), "swap at 40000");
+        Out o = renderAll (e, 65536, kSizes[bi]);
+        if (bi == 0) ref = o;
+        else CHECK (same (ref, o), "output identical to the 64-frame reference");
+        float peak = 0; for (float v : o.l) peak = std::max (peak, std::abs (v));
+        CHECK (peak > 0.05f, "fixture is audible");
+        CHECK (e.stats().lateCommands == 0, "no late commands");
+    }
+}
+
+// ---- sample-accurate start: play at output sample N with a click at timeline 0, and click at timeline N ----
+static void testSampleAccurate()
+{
+    std::printf ("sample-accurate start/stop/locate\n");
+    const int64_t Ns[] = { 1, 63, 64, 65, 300, 1023, 4095, 4096, 5000 };
+    for (int64_t N : Ns)
+        for (int bs : kSizes)
+        {
+            Engine e; e.setSampleRate (48000.0);
+            Controller c (e);
+            GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { click (0, 0.8f) }));
+            CHECK (c.setGraph (g).empty(), "graph");
+            CHECK (c.play (N).empty(), "play at N");
+            Out o = renderAll (e, 8192 + 4096, bs);
+            int first = -1, count = 0;
+            for (size_t i = 0; i < o.l.size(); ++i) if (o.l[i] != 0.0f) { if (first < 0) first = (int) i; ++count; }
+            CHECK (first == (int) N && count == 1, "click lands exactly at N");
+            CHECK (std::abs (o.l[(size_t) N] - 0.8f * 0.70710678f) < 1e-6f, "click amplitude");
+        }
+    // clip at timeline N, play from 0 at output 0
+    for (int64_t N : { 1, 200, 4096, 6000 })
+        for (int bs : kSizes)
+        {
+            Engine e; e.setSampleRate (48000.0);
+            Controller c (e);
+            GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { click (N, 0.5f) }));
+            c.setGraph (g); c.play (0);
+            Out o = renderAll (e, 8192, bs);
+            int first = -1; for (size_t i = 0; i < o.l.size(); ++i) if (o.l[i] != 0.0f) { first = (int) i; break; }
+            CHECK (first == (int) N, "clip at timeline N starts at output N");
+        }
+    // stop at M: a DC clip sounds exactly [0, M)
+    for (int bs : kSizes)
+    {
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+        c.setGraph (g); c.play (0); c.stop (1500); c.locate (0, 3000); c.play (3000);
+        Out o = renderAll (e, 6000, bs);
+        CHECK (o.l[1499] != 0.0f && o.l[1500] == 0.0f && o.l[2999] == 0.0f && o.l[3000] != 0.0f, "stop at 1500 / play again at 3000 exact");
+    }
+}
+
+// ---- graph swap: identical graph = no change; changed clip = bounded step (the crossfade rule) ----
+static void testSwapContinuity()
+{
+    std::printf ("graph swap continuity\n");
+    for (int bs : kSizes)
+    {
+        GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { sine (0, 200000, 300.0f, 0.5f) }));
+        Engine e1; e1.setSampleRate (48000.0); Controller c1 (e1); c1.setGraph (g); c1.play (0);
+        Out plain = renderAll (e1, 20000, bs);
+        Engine e2; e2.setSampleRate (48000.0); Controller c2 (e2); c2.setGraph (g); c2.play (0);
+        c2.setGraph (g, 7777);
+        Out swapped = renderAll (e2, 20000, bs);
+        // old*(1-w) + new*w of equal values is equal to within one float rounding step
+        float maxDiff = 0;
+        for (size_t i = 0; i < plain.l.size(); ++i) maxDiff = std::max (maxDiff, std::max (std::abs (plain.l[i] - swapped.l[i]), std::abs (plain.r[i] - swapped.r[i])));
+        CHECK (maxDiff < 1.0e-6f, "swapping an identical graph changes nothing (within float rounding)");
+
+        GraphSpec d1; d1.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 200000, 0.5f) }));
+        GraphSpec d2; d2.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 200000, 0.25f) }));
+        Engine e3; e3.setSampleRate (48000.0); Controller c3 (e3); c3.setGraph (d1); c3.play (0); c3.setGraph (d2, 5000);
+        Out o = renderAll (e3, 12000, bs);
+        float maxStep = 0;
+        for (size_t i = 1; i < o.l.size(); ++i) maxStep = std::max (maxStep, std::abs (o.l[i] - o.l[i - 1]));
+        const float bound = 0.25f * 0.70710678f / (float) kCrossfadeSamples * 1.05f;
+        CHECK (maxStep <= bound, "no step larger than the crossfade slope");
+        CHECK (std::abs (o.l[4999] - 0.5f * 0.70710678f) < 1e-6f && std::abs (o.l[5000 + kCrossfadeSamples] - 0.25f * 0.70710678f) < 1e-6f, "levels before and after the fade");
+        // old graph freed off the audio thread
+        c3.reclaim();
+        CHECK (c3.ownedGraphs() == 1, "old graph reclaimed by the control thread");
+    }
+}
+
+// ---- queue: producer/consumer stress, parameter flood, transport never dropped, full-queue policy ----
+static void testQueueStress()
+{
+    std::printf ("queue stress and flood\n");
+    {
+        // SPSC ring: producer thread pushes 200k locates (each blocks the producer, not the consumer, when full); consumer renders.
+        Engine e; e.setSampleRate (48000.0); e.setDriven (true);
+        Controller c (e);
+        GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 1000000, 0.1f) }));
+        c.setGraph (g); c.play();
+        std::atomic<bool> stopAudio { false };
+        std::atomic<long> maxUs { 0 };
+        std::thread audio ([&] {
+            std::vector<float> l (256), r (256);
+            while (! stopAudio.load())
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                { RtGuard gd; e.render (l.data(), r.data(), 256); }
+                const long us = (long) std::chrono::duration_cast<std::chrono::microseconds> (std::chrono::steady_clock::now() - t0).count();
+                if (us > maxUs.load()) maxUs.store (us);
+                std::this_thread::sleep_for (std::chrono::microseconds (100));
+            }
+        });
+        const long total = 20000;
+        for (long i = 0; i < total; ++i)
+            if (! c.locate (i % 5000).empty()) { CHECK (false, "transport command refused"); break; }
+        // wait until the audio thread consumed everything, then the final locate must have won
+        std::this_thread::sleep_for (std::chrono::milliseconds (200));
+        c.locate (123456);
+        std::this_thread::sleep_for (std::chrono::milliseconds (300));
+        stopAudio = true; audio.join();
+        const auto s = e.stats();
+        CHECK (s.playhead >= 123456, "final locate applied after the flood");
+        CHECK (gAllocs.load() == 0, "no allocation in the callback (stress)");
+        std::printf ("  20000 transport commands applied; slowest callback %ld us\n", maxUs.load());
+    }
+    {
+        // 10,000 parameter changes in about 100 ms while audio runs; the last value wins; the callback never waits.
+        Engine e; e.setSampleRate (48000.0); e.setDriven (true);
+        Controller c (e);
+        GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 10000000, 0.5f) }));
+        c.setGraph (g); c.play();
+        std::atomic<bool> stopAudio { false };
+        std::atomic<long> maxUs { 0 }, blocks { 0 };
+        std::thread audio ([&] {
+            std::vector<float> l (64), r (64);
+            while (! stopAudio.load())
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                { RtGuard gd; e.render (l.data(), r.data(), 64); }
+                const long us = (long) std::chrono::duration_cast<std::chrono::microseconds> (std::chrono::steady_clock::now() - t0).count();
+                if (us > maxUs.load()) maxUs.store (us);
+                blocks++;
+                std::this_thread::sleep_for (std::chrono::microseconds (500));
+            }
+        });
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 10000; ++i)
+        {
+            ParamUpdate u; u.gain = (float) (i % 400) / 100.0f; u.pan = ((i % 200) - 100) / 100.0f; u.mute = (i % 3) == 0;
+            CHECK (c.setTrack ("t", u).empty(), "param");
+        }
+        ParamUpdate fin; fin.gain = 0.25f; fin.pan = -1.0f; fin.mute = false;
+        c.setTrack ("t", fin);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - t0).count();
+        std::this_thread::sleep_for (std::chrono::milliseconds (100));
+        std::vector<float> l (64), r (64);
+        stopAudio = true; audio.join();
+        e.setDriven (false);
+        e.render (l.data(), r.data(), 64); // settle: after a few blocks the glide has reached the final value
+        for (int i = 0; i < 8; ++i) e.render (l.data(), r.data(), 64);
+        // pan -1 => left gets cos(0)=1, right gets sin(0)=0; gain .25, dc .5 => 0.125
+        CHECK (std::abs (l[63] - 0.125f) < 1e-5f && std::abs (r[63]) < 1e-5f, "final parameter values won");
+        CHECK (blocks.load() > 20, "audio kept running during the flood");
+        CHECK (gAllocs.load() == 0, "no allocation in the callback (flood)");
+        std::printf ("  10000 parameter commands in %lld ms; slowest 64-frame callback %ld us over %ld blocks\n", (long long) ms, maxUs.load(), blocks.load());
+    }
+    {
+        // Full-queue policy: nobody consumes (driven, no audio thread): the ring fills, the producer gets a clean error, nothing is dropped.
+        Engine e; e.setSampleRate (48000.0); e.setDriven (true);
+        Controller c (e);
+        c.timeoutMs = 50;
+        int ok = 0;
+        for (uint32_t i = 0; i < kQueueCapacity + 10; ++i) { if (c.locate (i).empty()) ++ok; else break; }
+        CHECK (ok == (int) kQueueCapacity, "exactly kQueueCapacity commands accepted, then a defined error");
+        std::vector<float> l (64), r (64);
+        for (int i = 0; i < 100; ++i) e.render (l.data(), r.data(), 64); // pending list holds 256, the rest waits in the ring
+        // 100 blocks drained all 4096 (256 per block), applied in order: the playhead ends on the last locate (4095) + nothing is lost
+        CHECK (e.stats().playhead == (int64_t) kQueueCapacity - 1, "every queued transport command was applied, in order");
+    }
+}
+
+static void testGraphRejected()
+{
+    std::printf ("malformed graph rejected whole\n");
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    GraphSpec ok; ok.tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 1000, 0.5f) }));
+    c.setGraph (ok); c.play (0);
+    GraphSpec bad; bad.tracks.push_back (track ("t", 9.0f, 0.0f, { dc (0, 1000, 0.5f) }));
+    CHECK (! c.setGraph (bad).empty(), "gain 9 rejected");
+    bad.tracks[0].gain = 1.0f; bad.tracks[0].clips[0].length = 0;
+    CHECK (! c.setGraph (bad).empty(), "zero length rejected");
+    bad.tracks[0].clips[0].length = 10; bad.tracks.push_back (track ("t", 1.0f, 0.0f, {}));
+    CHECK (! c.setGraph (bad).empty(), "duplicate id rejected");
+    GraphSpec nan; nan.tracks.push_back (track ("t", std::nanf (""), 0.0f, {}));
+    CHECK (! c.setGraph (nan).empty(), "NaN rejected");
+    CHECK (! c.setTrack ("nope", {}).empty(), "unknown track rejected");
+    CHECK (! c.locate (-1).empty() && ! c.setLoop (10, 10, true).empty(), "bad transport values rejected");
+    Out o = renderAll (e, 512, 128);
+    CHECK (std::abs (o.l[10] - 0.5f * 0.70710678f) < 1e-6f, "previous graph still plays");
+}
+
+static void testOverrunCounter()
+{
+    std::printf ("overrun and late counters\n");
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    GraphSpec g; g.tracks.push_back (track ("t", 1.0f, 0.0f, { sine (0, 100000, 440.0f, 0.5f) }));
+    c.setGraph (g); c.play (0);
+    e.budgetScale = 1.0e-6; // pretend the time budget is a millionth of real: every callback overruns
+    renderAll (e, 4096, 256);
+    CHECK (e.stats().overruns >= 16, "overruns counted");
+    e.budgetScale = 1.0;
+    c.locate (0, 10); // 10 is in the past (clock is 4096)
+    renderAll (e, 256, 256);
+    CHECK (e.stats().lateCommands == 1, "late command counted and still applied");
+}
+
+static void testNoAllocation()
+{
+    std::printf ("no allocation in render (guarded)\n");
+    Engine e; e.setSampleRate (44100.0);
+    Controller c (e);
+    c.setGraph (fixtureGraph()); c.setLoop (100, 5000, true); c.play (0);
+    c.setGraph (fixtureGraph(), 3000);
+    const long before = gAllocs.load();
+    renderAll (e, 20000, 333);
+    CHECK (gAllocs.load() == before, "zero allocations while rendering, applying commands, looping and crossfading");
+}
+
+// ---- soak: paced like a real device ----
+static void soak (int seconds)
+{
+#ifdef _WIN32
+    timeBeginPeriod (1);
+#endif
+    const double sr = 48000.0;
+    for (int bs : { 64, 256, 512, 1024 })
+    {
+        Engine e; e.setSampleRate (sr); e.setDriven (true);
+        Controller c (e);
+        GraphSpec g;
+        for (int t = 0; t < 16; ++t)
+        {
+            char id[8]; std::snprintf (id, sizeof id, "t%d", t);
+            g.tracks.push_back (track (id, 0.5f, (t - 8) / 8.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (t + 1), 0.05f) }));
+        }
+        c.setGraph (g); c.play(); c.setLoop (0, 48000 * 5, true);
+        std::atomic<bool> stopP { false };
+        std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
+        std::vector<float> l ((size_t) bs), r ((size_t) bs);
+        const double period = (double) bs / sr;
+        const long long total = (long long) (seconds * sr / bs);
+        long long misses = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (long long k = 0; k < total; ++k)
+        {
+            const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+            while (std::chrono::steady_clock::now() < due)
+            {
+                if (due - std::chrono::steady_clock::now() > std::chrono::milliseconds (2)) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+            e.render (l.data(), r.data(), bs);
+            const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+            if (std::chrono::steady_clock::now() > nextDue) ++misses;
+        }
+        stopP = true; prod.join();
+        const auto s = e.stats();
+        std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
+                     bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+    }
+#ifdef _WIN32
+    timeEndPeriod (1);
+#endif
+}
+
+int main (int argc, char** argv)
+{
+    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
+#ifdef _WIN32
+    timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
+#endif
+    testBlockIndependence();
+    testSampleAccurate();
+    testSwapContinuity();
+    testQueueStress();
+    testGraphRejected();
+    testOverrunCounter();
+    testNoAllocation();
+    std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
+    return gFailed == 0 ? 0 : 1;
+}

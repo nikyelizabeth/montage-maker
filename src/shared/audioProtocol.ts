@@ -4,6 +4,9 @@
  * (0 = JSON control message, 1 = binary PCM, reserved), payload. Pure: no Node or Electron imports.
  */
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
+import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+
+const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
 
 export const PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
@@ -26,12 +29,27 @@ export type AudioRequest =
   | { type: 'testTone'; id: number; on: boolean }
   /** Test hook only: the service accepts it just when started with `--test-hooks`. Simulates removing/re-plugging the output. */
   | { type: 'debugUnplug'; id: number; plugged: boolean }
+  // Real-time engine (DAW-B3)
+  | { type: 'setGraph'; id: number; graph: GraphDescription }
+  | ({ type: 'transport'; id: number } & TransportAction)
+  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { type: 'setMaster'; id: number; gain: number }
+  | { type: 'getEngineState'; id: number }
+  /** Test hook only (`--test-hooks`, no device open): renders on a fixed clock and returns a checksum of the exact output. */
+  | { type: 'renderBlocks'; id: number; sampleRate: number; frames: number; blockSize: number }
+
+/** `atSample` = output sample at which the command takes effect (sample accurate); absent = start of the next block. */
+export type TransportAction =
+  | { action: 'play' | 'stop'; atSample?: number }
+  | { action: 'locate'; position: number; atSample?: number }
+  | { action: 'loop'; start: number; end: number; enabled: boolean; atSample?: number }
 
 export type AudioReply =
   | { type: 'reply'; id: number; ok: true; result: Record<string, unknown> }
   | { type: 'reply'; id: number; ok: false; error: string }
 
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState'; data: Record<string, unknown> }
+/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats'; data: Record<string, unknown> }
 export type AudioMessage = AudioRequest | AudioReply | AudioEvent
 
 /** Request type -> the fields it may carry besides `type` and `id`. */
@@ -47,9 +65,57 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   closeDevice: [],
   getDeviceState: [],
   testTone: ['on'],
-  debugUnplug: ['plugged']
+  debugUnplug: ['plugged'],
+  setGraph: ['graph'],
+  transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
+  setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
+  setMaster: ['gain'],
+  getEngineState: [],
+  renderBlocks: ['sampleRate', 'frames', 'blockSize']
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats'])
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
+
+/** Range checks for the engine requests (the native side repeats them). */
+function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'setGraph': {
+      const g = validateGraphDescription(m['graph'])
+      return g.ok ? null : bad(g.error)
+    }
+    case 'setMaster':
+      return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
+    case 'setTrack': {
+      if (!isValidId(m['track'])) return bad('bad track id')
+      if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
+      if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
+      if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
+      if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
+      return ['gain', 'pan', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+    }
+    case 'transport': {
+      const a = m['action']
+      if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
+      if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
+      if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
+      if (a === 'locate' && !whole(m['position'], 0, MAX_SAMPLE)) return bad('position out of range')
+      const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
+      if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
+      if (a === 'loop') {
+        if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
+        if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
+      }
+      return null
+    }
+    case 'renderBlocks':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
+      return whole(m['blockSize'], 1, 4096) ? null : bad('block size out of range')
+    default:
+      return null
+  }
+}
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -90,6 +156,8 @@ export function validateRequest(v: unknown): Checked<AudioRequest> {
     const c = validateChoice(choice)
     if (!c.ok) return c
   }
+  const eng = validateEngineRequest(m)
+  if (eng) return eng
   return { ok: true, value: m as AudioRequest }
 }
 

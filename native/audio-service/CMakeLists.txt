@@ -27,6 +27,14 @@ target_link_libraries(mm_audio_service PRIVATE
     juce::juce_audio_devices
     juce::juce_recommended_config_flags)
 
+# Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
+add_executable(mm_rt_test test/rt_test.cpp)
+target_include_directories(mm_rt_test PRIVATE src)
+set_target_properties(mm_rt_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-rt-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
