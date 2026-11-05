@@ -16,6 +16,7 @@ import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
+import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 
 export type { MusicSource }
 
@@ -81,6 +82,10 @@ export interface MusicSection {
   midiVisual?: MidiVisualSection
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
+  /** DAW-C4, optional: takes (each references a source by id and a time range), take lanes and comps. See `comping.ts`. */
+  takes?: MusicTake[]
+  takeLanes?: TakeLane[]
+  comps?: Comp[]
   [unknown: string]: unknown
 }
 
@@ -205,6 +210,12 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     } catch (e) {
       bad(`${key}: ${(e as Error).message}`)
     }
+  }
+  try {
+    validateComping(s)
+  } catch (e) {
+    if (e instanceof CompError) bad(`takes and comps: ${e.message}`)
+    throw e
   }
   return s as MusicSection
 }
@@ -333,6 +344,10 @@ export type MusicCommand =
   | { op: 'setTempo'; tick: number; bpm: number }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
   | { op: 'addMarker'; id: string; sample: number; name: string }
+  /** DAW-C4: adds takes to a take lane (the lane is created when `laneId` is new). Each take's source must be in `sources`. */
+  | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
+  /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
+  | { op: 'setComp'; trackId: string; id: string; picks: CompPick[]; fadeLength: number; fadeCurve: FadeCurve }
 
 export type MusicResult = { ok: true; section: MusicSection } | { ok: false; reason: string }
 
@@ -352,6 +367,8 @@ export function commandLabel(c: MusicCommand): string {
     case 'setTempo': return 'Set tempo'
     case 'setTimeSig': return 'Set time signature'
     case 'addMarker': return 'Add marker'
+    case 'addTakes': return 'Add takes'
+    case 'setComp': return 'Set comp'
   }
 }
 
@@ -484,6 +501,36 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'addMarker': {
       if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
       return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name }] }
+    }
+    case 'addTakes': {
+      const t = findTrack(s, cmd.trackId)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      if (cmd.takes.length === 0) return no('no takes to add')
+      const lanes = s.takeLanes ?? []
+      const lane = lanes.find((l) => l.id === cmd.laneId)
+      if (lane && lane.trackId !== cmd.trackId) return no('that take lane belongs to another track')
+      const ids = cmd.takes.map((n) => n.id)
+      const takeLanes = lane
+        ? lanes.map((l) => (l.id === cmd.laneId ? { ...l, takeIds: [...l.takeIds, ...ids] } : l))
+        : [...lanes, { id: cmd.laneId, trackId: cmd.trackId, takeIds: ids }]
+      return { ...s, takes: [...(s.takes ?? []), ...cmd.takes.map(toTake)], takeLanes }
+    }
+    case 'setComp': {
+      const t = findTrack(s, cmd.trackId)
+      if (!t) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      let regions: CompRegion[]
+      try {
+        regions = compRegions(s.takes ?? [], cmd.picks)
+      } catch (e) {
+        if (e instanceof CompError) return no(e.message)
+        throw e
+      }
+      const comps = s.comps ?? []
+      const old = comps.find((c) => c.id === cmd.id)
+      const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
+      return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
     }
   }
 }
