@@ -136,6 +136,17 @@ test('events are coalesced: latest value wins', async () => {
   await svc.stop()
 })
 
+test('clipAck events are never coalesced: every credit return arrives, in order', async () => {
+  const got: number[] = []
+  const { svc } = make('clipacks', { onEvent: (e) => e.name === 'clipAck' && got.push(e.data['offset'] as number), pingIntervalMs: 60000 })
+  await svc.ensureStarted()
+  await until(() => got.length >= 50)
+  await new Promise((r) => setTimeout(r, 100))
+  assert.equal(got.length, 50)
+  assert.deepEqual(got, Array.from({ length: 50 }, (_, k) => k * 1024))
+  await svc.stop()
+})
+
 test('quitting while starting stops cleanly and leaves no orphan', async () => {
   const { svc } = make('silent', { startTimeoutMs: 3000 })
   const p = svc.ensureStarted()

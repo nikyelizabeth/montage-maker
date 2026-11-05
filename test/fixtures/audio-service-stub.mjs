@@ -1,7 +1,7 @@
 // NODE STUB -- NOT THE AUDIO ENGINE. It only speaks the control protocol so the supervisor (src/main/audioService.ts) can be
 // tested. It makes no sound, opens no device and is never counted as the DAW engine (ADR §6). The native service
 // (native/audio-service/) is not built yet: it waits for CMake + MSVC and for permission to run them unattended.
-// Behaviour is chosen by MM_STUB_MODE: normal | badversion | silent | hangafterhello | dieafterhello | garbage | events
+// Behaviour is chosen by MM_STUB_MODE: normal | badversion | silent | hangafterhello | dieafterhello | garbage | events | clipacks
 import net from 'node:net'
 
 const i = process.argv.indexOf('--pipe')
@@ -60,6 +60,7 @@ function handle(m) {
       if (mode === 'dieafterhello') setTimeout(() => process.exit(1), 50)
       if (mode === 'garbage') sock.write(Buffer.from([0xff, 0xff, 0xff, 0x7f, 0, 1, 2]))
       if (mode === 'events') for (let k = 0; k < 50; k++) sock.write(frame({ type: 'event', name: 'meters', data: { level: k } }))
+      if (mode === 'clipacks') for (let k = 0; k < 50; k++) sock.write(frame({ type: 'event', name: 'clipAck', data: { handle: 1, offset: k * 1024, frames: 1024, ok: true } }))
       break
     case 'ping':
       sock.write(frame({ type: 'reply', id: m.id, ok: true, result: {} }))

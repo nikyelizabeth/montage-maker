@@ -305,6 +305,12 @@ export class AudioService {
       this.pending.delete(m.value.id)
       p.resolve(m.value)
     } else {
+      // clipAck is the credit return of a clip stream (B7c note): every ack must arrive, so it is never coalesced.
+      if (m.value.name === 'clipAck') {
+        this.o.onEvent?.(m.value)
+        for (const fn of this.eventListeners) fn(m.value)
+        return
+      }
       // Latest value per event name wins; flushed at a fixed cadence.
       this.coalesced.set(m.value.name, m.value)
       this.coalesceTimer ??= setTimeout(() => {
