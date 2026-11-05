@@ -143,3 +143,29 @@ Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copi
 Not in 1.6.6 (stays `planned` in the matrix): stretch, pitch, ripple editing, sidechain, VCA, macros, de-esser, noise reduction, de-click and transient tools (DAW-E 1.6.8 or later); MIDI and instruments (1.6.7); VST3 and scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
 
 Dependencies noted at planning time: `docs/spec/2026-11-04-workspace-lifecycle.md` (SH1b) and `docs/spec/2026-11-04-timing-model.md` were not present when this was written (only `2026-11-04-rendering-architecture.md` exists); 3320, 3330 and 3380 must check for them and stop if absent.
+
+## 1.6.8 DAW plugins and precision editing: task files (planned 2026-11-05)
+
+Queue files in `planning/queue/` (planning/ is not versioned; this table is the permanent record). Release size: 10 build tasks (at the limit, as for 1.6.6), so no split and no renumbering; 3530 may split at execution time. Process-boundary decision (separate plugin-host process) is recorded in `planning/roadmap/ARCHITECTURE-READINESS.md` and is made by 3510 in the design doc.
+
+| Task file | Id | Covers (addendum section) |
+|---|---|---|
+| `3510-DAW-E1-plugin-host-design.md` | DAW-E1 (sonnet) | 2F evaluation and staging (VST3 first; AU, CLAP, LV2 staged, honest labels); plugin-host process design; 4 untrusted-plugin rules; IMM-PLUG rules; senior-engineer review of design |
+| `3520-DAW-E2-vst3-scan-cache-quarantine.md` | DAW-E2 (sonnet) | 2F background scan process, persistent cache, quarantine/blacklist, plugin management; 7 survive scan failure |
+| `3530-DAW-E3-vst3-hosting-bus-negotiation.md` | DAW-E3 (sonnet) | 2F VST3 instrument/effect hosting; IMM-PLUG bus negotiation (never drop channels); SCALE multichannel plugin I/O; crash isolation |
+| `3540-DAW-E4-plugin-state-missing-recovery.md` | DAW-E4 (sonnet) | 2F state save/restore, missing-plugin recovery, relinking, version portability; 4 protected state encrypted |
+| `3550-DAW-E5-plugin-editor-windows.md` | DAW-E5 (sonnet) | 2F plugin editors in detachable windows (UI13 framework); 0D journey 6 slice |
+| `3560-DAW-E6-plugin-latency-cpu-pdc.md` | DAW-E6 (sonnet) | 2F/2E PDC, CPU/memory/latency reporting, measured capacity (SCALE); ARCH-1 latency fields |
+| `3570-DAW-E7-automation-plugin-params.md` | DAW-E7 (sonnet) | 2E automation read/write/touch/latch/trim, breakpoint/curve editing, plugin parameter automation; ARCH-2 model |
+| `3575-DAW-E8-midi-learn-control-surface.md` | DAW-E8 (haiku) | 2C MIDI learn, transport controllers, control surface basics; MIDI Clock/MTC not in 1.6.8 |
+| `3580-DAW-E9-time-stretch-pitch.md` | DAW-E9 (sonnet) | 2G time stretch and pitch with quality modes; beat warp basic; licence check first |
+| `3585-DAW-E10-vocal-comping-pitch-basics.md` | DAW-E10 (sonnet) | 2G vocal comping UI, basic pitch correction, recording-artist template |
+| `3588-REVIEW-1.6.8-haiku-tasks.md` | REVIEW-1.6.8 (sonnet) | Sonnet review of haiku tasks (E8) before QA |
+| `3597-QA-1.6.8.md` | QA-1.6.8 (sonnet) | Section 7 criteria that apply; journeys 2, 6 slice, 7; release blockers; platform tested vs unverified |
+| `3598-prep-1.6.8.md`, `3599-R-release-1.6.8.md` | prep, release | Version 1.6.8, HANDOFF/CHECKLIST, one full check run, automatic release after the gate |
+
+Owner principle 03:50 PT (one project, many workspaces, no loss of work) applies to 3530, 3550 and 3560: switching workspaces never stops a plugin or an export.
+
+Not in 1.6.8 (stays `planned` in the matrix): MIDI Clock/MTC sync, de-esser, noise reduction, de-click and transient tools, harmonies, dialogue cleanup, breath/silence detection, note-level vocal editing, formant-preserving correction outside DAW-E9 high mode (planned, 1.6.25 final coverage or later); AU, CLAP and LV2 hosting (staged, not shipped); surround panner and multichannel export (1.6.9); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
+
+Dependencies noted at planning time: 3530 needs the 1.6.7 MIDI path (DAW-D tasks, not yet written when this was planned) and the 1.6.6 build; 3585 needs 3580. Licence check for the time-stretch library (3580) is a prerequisite for that task, not a planning decision.
