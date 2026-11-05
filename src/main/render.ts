@@ -70,7 +70,7 @@ const validColor = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.te
  * clip is encoded: `skip` frames are left out at the start and `lead` copies of its first frame go
  * before it (the incoming side of a transition); past its end it stays on its last frame.
  */
-interface Segment {
+export interface Segment {
   key: string
   file: string
   clip: Clip
@@ -90,7 +90,7 @@ interface Segment {
   color?: ColorInfo
 }
 
-interface LanePlan {
+export interface LanePlan {
   scene: number
   lane: Lane
   segments: Segment[]
@@ -98,7 +98,7 @@ interface LanePlan {
 }
 
 /** One scene ready to compose: its lanes and where each panel goes. */
-interface ScenePlan {
+export interface ScenePlan {
   index: number
   scene: Scene
   timeline: Timeline
@@ -205,7 +205,7 @@ const sameLook = (a: Look, b: Look): boolean =>
  * Lays out one scene: panel rectangles, which panels share a stream, and each stream's segments.
  * Clip times become whole frames so lanes with thousands of clips stay in sync.
  */
-function planScene(
+export function planScene(
   arrangement: Arrangement,
   index: number,
   project: Project,
@@ -887,6 +887,15 @@ export interface DescribeContext {
   codecOf: (file: string) => string | undefined
   /** Equal-part exports: the number of parts this output is cut into. */
   parts?: number
+}
+
+/** The scene plans of one output, built the way `describeBatch` builds them (read-only; renders nothing). Used by the render plan (`renderPlan.ts`). */
+export function exportScenePlans(project: Project, b: number, ctx: { signatures: Map<string, string>; colors: Map<string, ColorInfo>; plan: Budget }): ScenePlan[] {
+  const s = project.render
+  const arrangement = batchArrangement(project, b)
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
+  return arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
 }
 
 /**
