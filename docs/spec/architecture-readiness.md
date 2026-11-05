@@ -1,0 +1,123 @@
+# Montage Mirage - architecture readiness (living document)
+
+Started 2026-11-04 18:30 PT from the owner's "future engine / 32K / hardware AI" requirement. Update it whenever a constraint is found, removed or measured. Three columns always kept apart: THEORETICAL (architecture allows it), PLANNED (on the roadmap), TESTED (measured on named hardware).
+
+## Targets
+- Canvas/project up to the 32K class (~30,720-32,768 px wide, height from the project); 4K/8K/16K on the way. High bit depth (10/12/16-bit, float), HDR (PQ/HLG), wide gamut, VFR, huge multi-panel and image-sequence projects.
+- Local GPU AI: super-resolution (photo, video, frames, animation, layers, restoration), frame interpolation; no mandatory paid service, SDK licence or cloud account.
+- Works on CPU-only and integrated-GPU machines (slower, proxies, lower preview), scales on workstations.
+
+## The seven stages (each has its own limit; never assume they match)
+1 project/canvas dimensions - 2 source import - 3 timeline editing - 4 interactive preview - 5 full-resolution image processing - 6 offline rendering - 7 encoding/delivery.
+
+## Constraints found (2026-11-04)
+| Constraint | Where | Stage | Status / action |
+|---|---|---|---|
+| RES_MAX = 8192 for export resolution | src/shared/outputLimits.ts | 7 (applied as a general cap) | Make it a per-encoder/per-format limit; project canvas has no 8K ceiling (SA2/SA3) |
+| Hardware H.264 capped at 4096 | outputLimits.ts (correct: NVENC H.264 4096x4096) | 7 | Keep per codec; HEVC/AV1 hardware up to 8192x8192 on supported GPUs |
+| Stills pixel limit 0x3fff^2 (~268 MP) | src/main/images.ts (sharp limitInputPixels) | 2,5 | Raise per job with streaming/tiled libvips processing and memory checks (32K x 18K = ~604 MP) |
+| Extract max size 16384 | src/shared/extract.ts | 2 | Review for capture/stills |
+| FFmpeg per-frame size check (~268 MP, av_image_check_size; verify in our build) | FFmpeg | 5,6,7 | 32K frames must be tiled/segmented through FFmpeg; 16K (15360x8640, 133 MP) fits |
+| GPU texture size (commonly 16384 on D3D11/WebGL2; verify per GPU) and Chromium canvas area limits | renderer preview, future GPU backend | 4,5,6 | Tiles above the texture limit; preview always proxy-sized |
+| NVENC concurrent sessions hard-coded 3 | src/main/scheduler.ts | 6,7, live | NVIDIA SDK 12.2 note: 8 sessions per system on GeForce; read limits per driver/vendor, record in limits register |
+| ONNX Runtime uses WASM (CPU) only | src/main/index/ortRuntime.ts | AI | Add GPU execution providers in 1.6.12 with CPU fallback |
+| Frame memory at 32K (32768x18432): RGBA8 ~2.4 GB, RGBA16F ~4.8 GB, RGBA32F ~9.7 GB per frame | arithmetic | 5,6 | Never assume a whole frame fits in VRAM; out-of-core tiles + streaming I/O |
+| Byte/size arithmetic | everywhere | all | Use safe 64-bit-range checks for w*h*bpp (exceeds 2^31 above ~22K x 22K RGBA8) |
+
+## Delivery reality (verify per format before claiming)
+- Hardware encode: H.264 4096; HEVC/AV1 8192 on supported NVIDIA (AV1 encode on Ada+), AMD/Intel similar 8K class; nothing hardware-encodes 16K/32K today.
+- Software codecs: codec levels cap practical sizes (HEVC ~8K class; AV1 levels reach the 16K class); 32K delivery = image sequences (EXR/TIFF/PNG, tiled where useful) or professional intermediates, plus downscaled deliverables.
+- So 32K is an OFFLINE workflow (proxies for editing, tiled rendering, image-sequence output), never "real-time 32K".
+
+## AI acceleration plan (hardware-first, licence-clean)
+- Runtime: ONNX Runtime (MIT) as the common interface. Windows: Windows ML / vendor execution providers where available (DirectML is in maintenance; Windows ML is its successor and can supply vendor EPs such as NVIDIA TensorRT-RTX and AMD MIGraphX on Windows 11 24H2+), DirectML as the broad fallback, CPU always. Optional ncnn + Vulkan backend for cross-vendor GPU (incl. older cards, Linux). CUDA/TensorRT bundled only if redistribution terms allow; otherwise use what the OS/driver provides.
+- Models: manifest per model (licence + redistribution verified, inputs, scale, tile size, overlap/receptive field, precision fp32/fp16/int8, VRAM per tile, temporal or not). Candidates to verify: Real-ESRGAN family (BSD-3-Clause code; weight terms to check), RIFE-like and FILM-like interpolation (licences to verify), classic optical-flow interpolation as a no-model CPU fallback.
+- Jobs: tiled with overlap and seam blending, chunked video, resumable from checkpoints, VRAM-aware tile size, thermal/power aware, background priority (never above real-time audio or live output), outputs as new derived assets/layers (non-destructive), labelled "AI-enhanced / AI-generated" (never "recovered detail").
+- Frame interpolation: derived clip with generated frames flagged; originals preserved; timestamps from timebase.ts (VFR handled by timestamps); scene-cut detection; occlusion/artifact controls; preview of generated frames; audio kept in sync (retimed only for speed changes); separate from game frame generation (DLSS FG is not used or assumed licensed).
+
+## Licence categories (keep separate)
+GPU hardware capability / OS or driver API (DirectX, Vulkan, Windows ML) / open runtime (ONNX Runtime, ncnn) / independently licensed model / proprietary vendor SDK (redistribution terms) / paid cloud service / codec or professional-format licence. Owning a GPU grants none of the SDK, model or codec rights. Optional licensed integrations plug in as adapters; core features never depend on them.
+
+## Engine evolution criteria
+- GPU compositor: separate evidence-based decision after 1.6.9 (no automatic migration).
+- 16K/32K offline pipeline (tiled render plan execution, out-of-core caches, image-sequence delivery): future work, needs an approved decision after the 1.6.25 hardware matrix.
+- Shared GPU resource layer: start with per-engine budgets coordinated by resource tiers (SA3); revisit cross-process GPU sharing only with measured need; protected frames never shared across profiles.
+
+## Track B process (owner-approved principle 2026-11-04 18:27)
+Track A = the approved roadmap and queue (unchanged). Track B = this document plus bounded prototypes; it informs Track A, never interrupts it. Substantial changes still need owner approval.
+- Every release PLAN task reads this document first and adds a short "Readiness check" to its report: does the release's design fit the targets below; any small design choice now that prevents a costly rewrite later (then build it in); any larger future need (then record an extension point here and defer).
+- New constraints found by any task are added to "Constraints found"; measurements replace estimates in the TESTED column.
+- Decision log below prevents repeating research: reopen a decision only when new evidence is recorded.
+
+## Status vocabulary
+IMPLEMENTED (in code, tested) / APPROVED (owner-approved, on the roadmap) / PROPOSED (written up, awaiting approval) / EXPERIMENTAL (behind a flag or prototype) / SPECULATIVE (idea only).
+
+## Expensive-to-change decisions (make early)
+| Decision | Status | Where |
+|---|---|---|
+| Frame/sample/tick timebase (integer, rational fps) | IMPLEMENTED | timebase.ts (B4, ARCH-1) |
+| Audio IPC: separate process, versioned named-pipe protocol, current-user ACL | IMPLEMENTED | ARCH-1, B7a |
+| Audio channel-layout model (no maximum, speaker roles) | APPROVED | 1.6.6 |
+| Plugin process boundary (in audio service vs separate plugin host) | APPROVED to decide | decide in PLAN-1.6.8 before hosting code; default recommendation: separate host process |
+| Visual-operation parameter model + capability levels | APPROVED | SA1 |
+| Render-plan interface (tiles, precision, colour per stage) | APPROVED | SA2 |
+| Colour/alpha conventions (linear compositing, premultiplied alpha) | APPROVED | SA3 |
+| Asset ids, links, dependency graph, derived AI assets | APPROVED | SA4 |
+| Project serialization: versioned format, migrations, optional sections | IMPLEMENTED for video/music sections; extended by SA4 | model.ts, migrate.ts |
+| Cache ownership: per profile, protected caches in private storage | IMPLEMENTED (render/peaks); generalised in SA3/SA4 | privateRender.ts, peaks cache |
+| AI tool interface + permission boundaries | APPROVED | 1.6.12-1.6.13 (built on the assistant operation schema) |
+| Resource tiers and engine lifecycle | APPROVED | SA3 |
+Deferred with extension points (no work now): 16K/32K offline pipeline, shared cross-process GPU resources, WebGPU/native renderer, object audio authoring, licensed Dolby/vendor SDK adapters, real-time AI in Live.
+
+## Engine decision gate (template, reused for every engine change)
+1 Real limitation shown by measurement (not "more advanced"). 2 Acceptance criteria written first (correctness, speed, memory, compatibility, security, maintenance). 3 At least two alternatives compared, including "keep current". 4 Smallest representative prototype behind a flag. 5 Results against the criteria on the hardware matrix (incl. integrated GPU / no GPU). 6 Fallback and rollback path that keeps the old engine working. 7 Recommendation to the owner; adoption only on approval. The GPU compositor prototype follows this gate and its own separate go/no-go.
+
+## Decision log
+- 2026-11-04: specialised engines + Mirage core, not one engine (approved). JUCE 9 in-process service chosen; Tracktion rejected (licence). libobs rejected (GPL-2.0-only). Live = native engine + optional OBS control. Image Studio shares the operation registry. Commercial readiness last (1.9.x). 32K = offline tiled workflow. Local AI via ONNX Runtime / Windows ML / ncnn-Vulkan / CPU.
+
+## Open research questions
+HDR/high-bit-depth preview in Chromium; FFmpeg per-frame limit in our build; GPU texture limits across the test matrix; plugin-host process cost and latency; RIFE/FILM/Real-ESRGAN weight licences; WebGPU stability on the matrix; Windows ML provider availability on Windows 10.
+
+## Update 2026-11-04 18:40 - end-to-end out-of-core plan (owner request 18:28)
+Evidence key: [repo] verified in code; [doc] external documentation; [hyp] engineering hypothesis to verify.
+
+### Bundled dependencies [repo]
+ffmpeg-static ^5.3.0 (FFmpeg major version to confirm with `ffmpeg -version` in a task), sharp 0.35.5 requiring libvips >= 8.18.7, Electron ^45.1.0 (Chromium GPU limits per that version), ONNX Runtime used via src/main/index/ortRuntime.ts with the WASM provider only.
+
+### Per-stage memory behaviour
+| Stage | Whole frame in memory today? | Out-of-core path |
+|---|---|---|
+| Source decode (video codecs) | Yes: codecs decode whole frames [hyp, inherent to H.264/HEVC/AV1/ProRes] | 32K video sources are unrealistic; 32K sources are tiled stills/image sequences (tiled TIFF/BigTIFF read by region via libvips [doc-known libvips feature, verify]); video sources up to codec limits, scaled into the canvas |
+| Still import | sharp loads within limitInputPixels 0x3fff^2 [repo] | libvips region/streaming reads, per-job pixel limit from preflight |
+| Tile generation | n/a | Pull model: output tile -> required input regions (RoI) per operation |
+| Effects/masks/compositing | Export path builds whole frames in FFmpeg graphs [repo] | Per-op RoI + halo; FFmpeg kept for frames under its size limit |
+| Colour conversion | Per pixel | Tile-independent |
+| AI inference | n/a (WASM only) | Tiles with overlap (receptive field), adaptive tile size from free VRAM |
+| Frame interpolation | n/a | Flow estimated on a reduced-resolution pass, applied per tile with halo >= max motion; temporal window of neighbour frames cached as tiles |
+| Intermediate storage | Segment cache stores encoded clips [repo] | Tile cache keyed by content hash + op versions; on-disk, per profile; protected in private storage |
+| Preview | Proxy-sized frames [repo: preview quality, proxies] | Always proxy/tile pyramid; never full-res 32K |
+| Final export: video | Encoders need whole frames [doc/hyp] | Video deliverables only up to encoder/codec limits (hardware 4096/8192 class; software codec levels) |
+| Final export: stills/sequences | n/a | Tile-streaming writers (libvips tiled TIFF/BigTIFF, sequential PNG); EXR writing needs a separate library if required (libvips EXR save not assumed) [hyp] |
+Rule: the output stage must stream tiles or rows to disk; no stage may assemble a full >16K frame in RAM unless preflight proves memory is available.
+
+### Operation classes (declared in the SA1 registry)
+1 per-pixel (colour, LUT, opacity, blend) - tile-independent. 2 neighbourhood (blur, sharpen, feather, resize, AI SR) - tile + halo sized from the op's footprint/receptive field. 3 geometric (transform, rotate, perspective, crop) - RoI mapping to source regions. 4 global-statistics (auto-levels, histogram, tone-mapping analysis) - reduced-resolution analysis pass, then per-tile apply. 5 temporal (interpolation, temporal denoise, stabilisation) - frame window + reduced-res motion pass + tiled apply. 6 whole-frame-only (most video encoders, some FFmpeg filters) - only below their limit; flagged in capabilities.
+
+### Early protection (cheap, now)
+- Render plan carries RoI/halo per stage and op class (SA1/SA2).
+- Sizes and strides as checked 64-bit-range integers; preflight computes RAM, VRAM and disk per job before starting.
+- Resumable renders: manifest of completed tiles/frames keyed by content hash; restart continues.
+- Capability register (vendor specification / detected / tested) in hardware.ts data, not hard-coded constants.
+- Encoder sessions allocated on demand with failure handling: a published per-system limit (NVIDIA SDK 12.2 note: 8 per system on GeForce [doc]) is a ceiling, not a guarantee; other apps may hold sessions; on allocation failure fall back (another hardware encoder, then software) with a notice.
+
+### Disk and cache reality [arithmetic]
+32768 x 18432 RGB 16-bit uncompressed = ~3.6 GB per frame; 300 frames = ~1.1 TB. Preflight must check free space and offer compressed intermediates (lossless TIFF/PNG compression) or reduced deliverables.
+
+### AI backends by job type [hyp unless marked]
+Interactive small jobs: GPU via Windows ML/vendor EP or DirectML; batch upscale/interpolation: best detected backend with tile scheduling; cross-vendor/older GPUs/Linux: ncnn + Vulkan; always CPU fallback. Automatic choice from a short calibration run (speed, memory) per backend/model, cached; advanced users can override. Licence review status: Real-ESRGAN code BSD-3-Clause [doc], weights: no separate licence statement found - REVIEW REQUIRED; RIFE-like, FILM-like: NOT REVIEWED; ncnn, ONNX Runtime: verify licences before bundling.
+
+### Quality and parity criteria (per op, not bit-identical across drivers)
+Deterministic ops: tiled vs untiled reference max channel diff <= 1/255 (8-bit) or documented float tolerance; seams: no visible discontinuity (boundary gradient check); colour: mean deltaE2000 <= 1, max <= 3 on reference charts; HDR: PQ/HLG code values within tolerance, metadata preserved; alpha: premultiplied round-trip tests; bit depth: no quantisation below the working depth; Preview vs Export: ARCH-3 suite thresholds; same machine + same backend: bit-identical re-runs; AI/interpolation: reference-set metrics (PSNR/SSIM plus perceptual metric) and temporal-flicker checks, documented per model; real projects + synthetic fixtures.
+
+### Decisions needing separate owner approval (not started)
+16K/32K offline render pipeline (tile executor, tile cache, streaming writers); adoption of the GPU compositor (existing go/no-go); a shared cross-process GPU resource system; bundling any AI model weights or vendor runtimes after licence review; an EXR writer dependency.
