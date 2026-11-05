@@ -116,3 +116,30 @@ Licensing and commercial work stays in 1.7.x.
 | 9 | SH1 / SH1b no-project mode |
 | 10 | SH1b lifecycle spec (`docs/spec/2026-11-04-workspace-lifecycle.md`); recording parts in DAW 1.6.6 / 1.6.9 |
 | 13 | All of the above, built on SH1 rather than rebuilt; QA checks in 2170 |
+
+## 1.6.6 DAW recording, audio editing, mixer: task files (planned 2026-11-04)
+
+Queue files in `planning/queue/` (planning/ is not versioned; this table is the permanent record). Release size: 10 build tasks, at the limit, so no split and no renumbering. Gates: QA, prep, release.
+
+| Task file | Id | Covers (addendum section) |
+|---|---|---|
+| `3310-DAW-C1-channel-layout-routing-model.md` | DAW-C1 (haiku) | Immersive and scale addenda: channel-layout registry, routing matrix, limits register; 2A tracks/buses/clips layouts |
+| `3320-DAW-C2-record-arm-inputs-monitoring.md` | DAW-C2 (sonnet) | 2B multichannel inputs, record-arm, monitoring, input metering, latency indicators; 7 multi-input recording while UI busy |
+| `3330-DAW-C3-punch-loop-recording.md` | DAW-C3 (sonnet) | 2B punch-in/out, loop recording, overdub, sample-accurate punch boundaries |
+| `3340-DAW-C4-takes-comping-model.md` | DAW-C4 (haiku) | 2B takes, playlists, comping, automatic take lanes, auto-crossfades (data and logic) |
+| `3345-DAW-C5-recording-crash-recovery.md` | DAW-C5 (sonnet) | 2B recovery of incomplete recordings; 4/7 no leaked plaintext temp media; release blocker: recording loss |
+| `3350-DAW-C6-clip-edit-ops.md` | DAW-C6 (haiku) | 2A clip drag/trim/split/slip/fade/gain/reverse/duplicate/consolidate/bounce with undo; 2G nondestructive default (stretch and pitch stay in DAW-E 1.6.8) |
+| `3360-DAW-C7-tracks-routing-markers.md` | DAW-C7 (haiku) | 2E tracks, folders, groups, aux/returns, pre/post sends, master; 2A markers, memory locations, loop and punch ranges (sidechain, VCA, macros stay planned) |
+| `3370-DAW-C8-builtin-processing.md` | DAW-C8 (sonnet) | 2E built-in EQ, high/low pass, compressor, limiter, gate, reverb, delay; inserts, bypass, dry/wet, undoable params, PDC-ready latency report |
+| `3380-DAW-C9-waveform-cache-lock.md` | DAW-C9 (sonnet) | 2A/4/7 waveform cache; protected destinations encrypted; profile lock, logout and device disconnect behaviour defined and tested; owner principle (no loss on workspace switch) |
+| `3385-DAW-C10-detached-music-windows.md` | DAW-C10 (sonnet) | 0C/1.2 detached transport, arrangement and mixer; narrow view-window IPC allowlist; senior-engineer design review first; journey 6 slice |
+| `3388-REVIEW-1.6.6-haiku-tasks.md` | REVIEW-1.6.6 (sonnet) | Sonnet review of the haiku tasks (C1, C4, C6, C7) before QA |
+| `3397-QA-1.6.6.md` | QA-1.6.6 (sonnet) | Section 7 criteria that apply; journeys 2, 5, 6, 7 slices; release blockers; platform tested vs unverified |
+| `3398-prep-1.6.6.md` | PREP-1.6.6 | Version 1.6.6, HANDOFF/CHECKLIST, one full check run |
+| `3399-R-release-1.6.6.md` | R-1.6.6 | Version 1.6.6, automatic release after the gate |
+
+Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copied into the acceptance criteria of 3320, 3380 and 3385. Architecture addendum: recording latency and monitoring use the ARCH-1 protocol v2 latency reports (3320, 3330); analysis tracks and shared automation are ARCH-2 (not in this release). Channel-layout model is APPROVED for 1.6.6 in the readiness document.
+
+Not in 1.6.6 (stays `planned` in the matrix): stretch, pitch, ripple editing, sidechain, VCA, macros, de-esser, noise reduction, de-click and transient tools (DAW-E 1.6.8 or later); MIDI and instruments (1.6.7); VST3 and scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
+
+Dependencies noted at planning time: `docs/spec/2026-11-04-workspace-lifecycle.md` (SH1b) and `docs/spec/2026-11-04-timing-model.md` were not present when this was written (only `2026-11-04-rendering-architecture.md` exists); 3320, 3330 and 3380 must check for them and stop if absent.
