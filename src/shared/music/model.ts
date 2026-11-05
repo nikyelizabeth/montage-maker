@@ -348,6 +348,18 @@ export type MusicCommand =
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
   | { op: 'setComp'; trackId: string; id: string; picks: CompPick[]; fadeLength: number; fadeCurve: FadeCurve }
+  /** DAW-C6: cuts a clip at timeline sample `at` (strictly inside it). The left part keeps `id`; the right part gets `newId`. */
+  | { op: 'splitClip'; id: string; at: number; newId: string }
+  /** DAW-C6: slip edit: changes the source offset only; the clip's timeline start and length stay the same. */
+  | { op: 'slipClip'; id: string; sourceStart: number }
+  /** DAW-C6: copies a clip to a new id at `start` (same track unless `trackId` is given). */
+  | { op: 'duplicateClip'; id: string; newId: string; start: number; trackId?: string }
+  /** DAW-C6: clip gain as data (nondestructive). */
+  | { op: 'setClipGain'; id: string; gainDb: number }
+  /** DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip. */
+  | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
+  /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
+  | { op: 'batch'; label: string; commands: MusicCommand[] }
 
 export type MusicResult = { ok: true; section: MusicSection } | { ok: false; reason: string }
 
@@ -369,6 +381,12 @@ export function commandLabel(c: MusicCommand): string {
     case 'addMarker': return 'Add marker'
     case 'addTakes': return 'Add takes'
     case 'setComp': return 'Set comp'
+    case 'splitClip': return 'Split clip'
+    case 'slipClip': return 'Slip clip'
+    case 'duplicateClip': return 'Duplicate clip'
+    case 'setClipGain': return 'Change clip gain'
+    case 'setClipFades': return 'Change clip fades'
+    case 'batch': return c.label
   }
 }
 
@@ -531,6 +549,59 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const old = comps.find((c) => c.id === cmd.id)
       const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
       return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
+    }
+    case 'splitClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      const c = at.clip
+      if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
+      if (!isInt(cmd.at)) return no('split point out of range')
+      const left = cmd.at - c.start
+      if (left <= 0 || left >= c.length) return no('split point is not inside the clip')
+      const right = c.length - left
+      const leftClip: MusicClip = { ...c, length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
+      const rightClip: MusicClip = { ...c, id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).flatMap((x) => (x.id === cmd.id ? [leftClip, rightClip] : [x])) }))
+    }
+    case 'slipClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (!isInt(cmd.sourceStart) || cmd.sourceStart < 0) return no('source offset out of range')
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, sourceStart: cmd.sourceStart } : x)) }))
+    }
+    case 'duplicateClip': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
+      const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
+      if (!dest) return no('no such track')
+      if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
+      if (!isInt(cmd.start)) return no('start out of range')
+      const copy: MusicClip = { ...at.clip, id: cmd.newId, start: cmd.start }
+      return mapTrack(s, dest.id, (t) => ({ ...t, clips: [...(t.clips ?? []), copy] }))
+    }
+    case 'setClipGain': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (!isDb(cmd.gainDb)) return no('clip gain out of range')
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, gainDb: cmd.gainDb } : x)) }))
+    }
+    case 'setClipFades': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
+      if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
+      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+    }
+    case 'batch': {
+      let cur = s
+      for (const c of cmd.commands) {
+        if (c.op === 'batch') return no('batches do not nest')
+        const next = run(cur, c)
+        if (!('tracks' in next)) return next
+        cur = next
+      }
+      return cur
     }
   }
 }
