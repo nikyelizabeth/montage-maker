@@ -569,7 +569,17 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!t) return no('no such track')
       if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       // Members of a removed folder or bus go to the top level; sends to a removed return are dropped.
-      return { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id).map((x) => unlinkTrack(x, cmd.id)) }
+      const next: MusicSection = { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id).map((x) => unlinkTrack(x, cmd.id)) }
+      // REVIEW-1.6.6: take lanes, their takes and comps of the removed track go with it (else validation refused the removal).
+      if (s.takeLanes?.some((l) => l.trackId === cmd.id)) {
+        const gone = new Set(s.takeLanes.filter((l) => l.trackId === cmd.id).flatMap((l) => l.takeIds))
+        const kept = s.takeLanes.filter((l) => l.trackId !== cmd.id)
+        const shared = new Set(kept.flatMap((l) => l.takeIds))
+        next.takeLanes = kept
+        next.takes = (s.takes ?? []).filter((k) => !gone.has(k.id) || shared.has(k.id))
+      }
+      if (s.comps?.some((c) => c.trackId === cmd.id)) next.comps = s.comps.filter((c) => c.trackId !== cmd.id)
+      return next
     }
     case 'renameTrack': {
       const t = findTrack(s, cmd.id)

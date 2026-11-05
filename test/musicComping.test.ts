@@ -138,3 +138,10 @@ test('a loop recording gives one automatic take per pass, in a new lane', () => 
   assert.equal(applyMusicCommand(other, { op: 'addTakes', trackId: 't2', laneId: 'rec1', takes }).ok, true)
   assert.equal(applyMusicCommand(ok(s, { op: 'addTrack', id: 't2', name: 'Audio 2' }), { op: 'addTakes', trackId: 't2', laneId: 'rec1', takes: [{ id: 'z', sourceId: 's1', start: 0, length: 5 }] }).ok, false)
 })
+
+test('REVIEW-1.6.6: removing a track removes its take lanes, takes and comps and stays valid', () => {
+  let s = ok(threeTakeRaw(), { op: 'setComp', trackId: 't1', id: 'k1', picks: PICKS, fadeLength: 0, fadeCurve: 'linear' })
+  s = ok(s, { op: 'removeTrack', id: 't1' })
+  const m = sectionOf(s)
+  assert.deepEqual([m.takes, m.takeLanes, m.comps], [[], [], []])
+})
