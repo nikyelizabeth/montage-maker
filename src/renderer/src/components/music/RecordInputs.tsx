@@ -54,8 +54,14 @@ export function RecordInputs(): React.JSX.Element | null {
       const v = validateTransportState(raw)
       if (v.ok) setLatency(latencyIndicator(v.value))
     })
+    const offNotice = window.api.audio.rec.onNotice((raw) => {
+      const m = (raw as { message?: unknown }).message
+      if (typeof m === 'string') setError(m)
+      setTimeout(loadRecoverable, 500) // the flush finishes just after the notice
+    })
     void window.api.audio.rec.status().then(take)
     return () => {
+      offNotice()
       offStatus()
       offTransport()
     }

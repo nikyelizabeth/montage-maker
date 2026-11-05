@@ -44,6 +44,19 @@ export interface TakeInfo {
   /** Why the capture ended early (disk or key problem, engine restart). The flushed audio is kept and offered for recovery at the next start. */
   error?: string
   finished: boolean
+  /** Set when the take was stopped by the profile locking, a logout or the input device disconnecting (DAW-C9). */
+  stoppedBy?: StopReason
+  /** Plain-language notice for the user; the flushed audio is kept as a recoverable take (never merged or deleted by itself). */
+  notice?: string
+  recoverable?: boolean
+}
+
+export type StopReason = 'lock' | 'logout' | 'device'
+
+const NOTICES: Record<StopReason, string> = {
+  lock: 'The profile was locked, so the recording was stopped. What was captured is saved (encrypted) and can be recovered after you unlock.',
+  logout: 'You signed out, so the recording was stopped. What was captured is saved and can be recovered the next time you sign in.',
+  device: 'The audio device was disconnected, so the recording was stopped. What was captured is saved and can be recovered.'
 }
 
 const NOT_AVAILABLE = 'Recording is not available yet.'
@@ -66,6 +79,10 @@ export class RecordingSession {
     this.opts = opts
     service.addReadyListener(() => void this.resync())
     service.addEventListener((e) => {
+      if (e.name === 'deviceState') {
+        if ((e.data as Record<string, unknown> | undefined)?.['state'] === 'disconnected') void this.safeStop('device')
+        return
+      }
       if (e.name !== 'recStatus') return
       const v = validateRecStatus(e.data)
       if (!v.ok) return
@@ -73,6 +90,38 @@ export class RecordingSession {
       this.takeRunning = v.value.recording || this.writer !== null
       this.listener?.(v.value)
     })
+  }
+
+  private noticeListener: ((reason: StopReason, message: string) => void) | null = null
+  /** Called when a take was stopped by lock, logout or device disconnect (the visible notice). */
+  onNotice(fn: (reason: StopReason, message: string) => void): void {
+    this.noticeListener = fn
+  }
+
+  private safe: StopReason | null = null
+
+  /**
+   * Stops a running take safely for lock, logout or device disconnect. The key copy is pinned synchronously (call this before the
+   * lock destroys the key); the engine is stopped, every queued block is pulled, sealed and flushed, and the take is left
+   * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
+   */
+  async safeStop(reason: StopReason): Promise<TakeInfo | null> {
+    const w = this.writer
+    const pump = this.pump
+    if (!w || !pump || this.safe) return this.take
+    w.pinKey()
+    this.safe = reason
+    if (this.take) {
+      this.take.stoppedBy = reason
+      this.take.notice = NOTICES[reason]
+      this.take.recoverable = true
+    }
+    this.noticeListener?.(reason, NOTICES[reason])
+    const r = await this.service.request({ type: 'recStop' }).catch(() => null)
+    if (r?.ok) this.takeRunning = false
+    this.stopping = true
+    await pump
+    return this.take
   }
 
   /** Called with each validated `recStatus` event (about 10 per second while a track is armed or recording). */
@@ -202,7 +251,7 @@ export class RecordingSession {
       if (error) t.error = error
     }
     try {
-      if (error) await w.abandon() // stays `recording` in its journal: offered as a recovered take at the next start
+      if (error || this.safe) await w.abandon() // stays `recording` in its journal: offered as a recovered take at the next start
       else {
         await w.finish()
         if (t) t.finished = true
@@ -212,6 +261,7 @@ export class RecordingSession {
     }
     this.writer = null
     this.pump = null
+    this.safe = null
     this.takeRunning = false
   }
 

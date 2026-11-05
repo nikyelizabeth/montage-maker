@@ -131,7 +131,7 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { registerAudioIpc } from './audioIpc'
+import { registerAudioIpc, stopRecordingSafely } from './audioIpc'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -2412,6 +2412,7 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
+      void stopRecordingSafely('lock') // pins its key copy now; the flush finishes after the key is gone
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.

@@ -8,7 +8,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Worker } from 'node:worker_threads'
-import { DEFAULT_PEAK_BLOCK_FRAMES, decodePeaks, encodePeaks, type PeakData } from '../shared/audioPeaks'
+import { DEFAULT_PEAK_BLOCK_FRAMES, PeakBuilder, decodePeaks, encodePeaks, type PeakData } from '../shared/audioPeaks'
 import { peakCacheKey, type SourceFingerprint } from '../shared/audioStream'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
 import { decryptChunked, encryptChunked } from './chunked'
@@ -81,6 +81,45 @@ export interface PeakJob {
   createWorker: () => Worker
   blockFrames?: number
   signal?: AbortSignal
+}
+
+/** Cache key of recorded or derived audio (take, bounce, consolidate): the content hash, so identical audio shares one entry. */
+export function contentPeakKey(contentHash: string, sampleRate: number, blockFrames: number): string {
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(contentHash)) throw new Error('bad content hash')
+  for (const n of [sampleRate, blockFrames]) if (!Number.isSafeInteger(n) || n < 1) throw new Error('bad cache key part')
+  return `peaks1c-${contentHash}-${sampleRate}-${blockFrames}`
+}
+
+/** Peaks of decoded audio held in memory (`channels` interleaved; mono is shown on both sides, extra channels are ignored). */
+export function peaksOfSamples(samples: Float32Array, channels: number, sampleRate: number, blockFrames = DEFAULT_PEAK_BLOCK_FRAMES): PeakData {
+  const b = new PeakBuilder(sampleRate, blockFrames)
+  const frames = Math.floor(samples.length / channels)
+  const stereo = new Float32Array(Math.min(frames, 65536) * 2)
+  for (let start = 0; start < frames; start += 65536) {
+    const n = Math.min(65536, frames - start)
+    for (let f = 0; f < n; f++) {
+      const l = samples[(start + f) * channels]!
+      stereo[f * 2] = l
+      stereo[f * 2 + 1] = channels > 1 ? samples[(start + f) * channels + 1]! : l
+    }
+    b.push(n === 65536 ? stereo : stereo.subarray(0, n * 2))
+  }
+  return b.finish()
+}
+
+/**
+ * Peaks for recorded/derived audio, cached by content hash in `store` (a protected profile passes the encrypted store, so the
+ * waveform is sealed in the profile's private cache and no plaintext outline is written). A corrupt entry is recomputed.
+ */
+export async function getContentPeaks(store: PeakStore, contentHash: string, sampleRate: number, load: () => Promise<{ samples: Float32Array; channels: number }>, blockFrames = DEFAULT_PEAK_BLOCK_FRAMES): Promise<PeakData> {
+  const key = contentPeakKey(contentHash, sampleRate, blockFrames)
+  const hit = await store.get(key).catch(() => null)
+  const cached = hit ? decodePeaks(hit) : null
+  if (cached) return cached
+  const a = await load()
+  const peaks = peaksOfSamples(a.samples, a.channels, sampleRate, blockFrames)
+  await store.put(key, encodePeaks(peaks), 'no-stale-entries-').catch(() => {}) // a locked area simply skips caching
+  return peaks
 }
 
 /** Returns cached peaks or computes them. A corrupt cache entry is recomputed. */

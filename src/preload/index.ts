@@ -627,7 +627,9 @@ const api = {
       recoverable: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:recoverable'),
       keep: (id: string): Promise<unknown> => ipcRenderer.invoke('audio:rec:keep', id),
       discard: (id: string): Promise<unknown> => ipcRenderer.invoke('audio:rec:discard', id),
-      onStatus: (cb: (s: unknown) => void): (() => void) => listen('audio:rec:status', cb)
+      onStatus: (cb: (s: unknown) => void): (() => void) => listen('audio:rec:status', cb),
+      /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
+      onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
     },
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {

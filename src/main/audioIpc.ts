@@ -83,8 +83,17 @@ function recording(): { r: RecordingSession } | { error: string } {
       }
     })
     rec.onStatus((s) => broadcast('audio:rec:status', s))
+    rec.onNotice((reason, message) => broadcast('audio:rec:notice', { reason, message }))
   }
   return { r: rec }
+}
+
+/**
+ * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
+ * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
+ */
+export function stopRecordingSafely(reason: 'lock' | 'logout'): Promise<unknown> {
+  return rec ? rec.safeStop(reason).catch(() => null) : Promise.resolve(null)
 }
 
 /**

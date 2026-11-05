@@ -141,6 +141,7 @@ export class TakeWriter {
   private readonly dir: string
   private readonly j: TakeJournal
   private readonly prot: Protection
+  private pinned: Buffer | null = null
 
   constructor(dir: string, j: TakeJournal, prot: Protection, files: FileHandle[]) {
     this.dir = dir
@@ -173,7 +174,7 @@ export class TakeWriter {
     if (firstFrame !== this.next[track]) throw new Error('Recorded blocks must arrive in order.')
     let body = plainBody(firstFrame, samples)
     if (this.prot.protected) {
-      const key = this.prot.key()
+      const key = this.pinned ?? this.prot.key()
       if (!key) throw new Error('The profile is locked; the recording cannot be saved.')
       const sealed = encryptBuffer(key, body)
       body.fill(0)
@@ -186,10 +187,26 @@ export class TakeWriter {
     this.next[track] = firstFrame + samples.length / nc
   }
 
+  /**
+   * Lock/logout: keeps a private copy of the key (the live one is zeroed by the lock) so the audio already captured can still be
+   * sealed and flushed. Must be called synchronously before the key goes. The copy is zeroed when the take is closed.
+   */
+  pinKey(): void {
+    if (!this.prot.protected || this.pinned || this.done) return
+    const k = this.prot.key()
+    if (k) this.pinned = Buffer.from(k)
+  }
+
+  private unpin(): void {
+    this.pinned?.fill(0)
+    this.pinned = null
+  }
+
   /** Normal stop: everything is flushed, the journal says `stopped` with the frame counts. */
   async finish(): Promise<TakeJournal> {
     if (!this.done) {
       this.done = true
+      this.unpin()
       for (const f of this.files) await f.close().catch(() => {})
       this.j.state = 'stopped'
       this.j.frames = [...this.next]
@@ -202,6 +219,7 @@ export class TakeWriter {
   async abandon(): Promise<void> {
     if (this.done) return
     this.done = true
+    this.unpin()
     for (const f of this.files) await f.close().catch(() => {})
   }
 }
