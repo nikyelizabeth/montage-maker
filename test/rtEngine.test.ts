@@ -16,6 +16,6 @@ test('native real-time core: all headless tests pass', { skip, timeout: 55000 },
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
-  for (const part of ['block-size independence', 'sample-accurate', 'graph swap continuity', 'queue stress and flood', 'malformed graph rejected whole', 'no allocation in render'])
+  for (const part of ['block-size independence', 'sample-accurate', 'graph swap continuity', 'queue stress and flood', 'malformed graph rejected whole', 'no allocation in render', 'clock snapshot'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })

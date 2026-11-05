@@ -27,6 +27,11 @@ target_link_libraries(mm_audio_service PRIVATE
     juce::juce_audio_devices
     juce::juce_recommended_config_flags)
 
+# Pipe security descriptor / ACL queries (ARCH-1)
+if(WIN32)
+    target_link_libraries(mm_audio_service PRIVATE advapi32)
+endif()
+
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)

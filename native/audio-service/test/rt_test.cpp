@@ -4,9 +4,11 @@
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
 #include "../src/RtEngine.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
+#include <thread>
 
 #ifdef _WIN32
  #define NOMINMAX
@@ -371,6 +373,34 @@ static void soak (int seconds)
 #endif
 }
 
+// ARCH-1: the position report from the audio thread. One writer publishing (n, 1000n, n odd) as fast as it can while a reader
+// reads: every successful read must be a consistent triple, and the writer must never be slowed by the reader (no lock, no wait).
+static void testClockSnap()
+{
+    std::printf ("clock snapshot: consistent triples, writer never waits\n");
+    ClockSnap snap;
+    int64_t p = 0, t = 0; bool pl = false;
+    CHECK (! snap.read (p, t, pl), "nothing published yet");
+    std::atomic<bool> stop { false };
+    std::atomic<long> published { 0 };
+    const long before = gAllocs.load();
+    std::thread writer ([&] { RtGuard guard; for (int64_t n = 1; ! stop.load(); ++n) { snap.publish (n, n * 1000, (n & 1) != 0); published.store ((long) n); } });
+    long good = 0, torn = 0;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds (400);
+    while (std::chrono::steady_clock::now() < until)
+        if (snap.read (p, t, pl))
+        {
+            if (t == p * 1000 && pl == ((p & 1) != 0)) ++good; else ++torn;
+        }
+    stop = true;
+    writer.join();
+    CHECK (torn == 0, "no torn read (position, time and flag always from the same publish)");
+    CHECK (good > 1000, "the reader got many consistent snapshots");
+    CHECK (published.load() > 100000, "the writer ran freely while being read (no waiting)");
+    CHECK (gAllocs.load() == before, "publish and read allocate nothing");
+    CHECK (snap.read (p, t, pl) && t == p * 1000, "final snapshot consistent");
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -384,6 +414,7 @@ int main (int argc, char** argv)
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
+    testClockSnap();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

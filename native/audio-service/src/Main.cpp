@@ -1,7 +1,9 @@
 // mm-audio-service: native audio service for Montage Maker (ADR docs/spec/2026-11-04-daw-engine-adr.md, tasks DAW-B1b, DAW-B2).
-// Speaks the control protocol (src/shared/audioProtocol.ts, version 1) as a client of a named pipe created by the
-// Electron main process: mm-audio-service.exe --headless --pipe \\.\pipe\<name> [--test-hooks]
+// Speaks the control protocol (src/shared/audioProtocol.ts, versions 1 and 2) on a named pipe that THIS process creates with an
+// explicit current-user-only DACL (ARCH-1); the Electron main process connects to it:
+//   mm-audio-service.exe --headless --pipe \\.\pipe\mm-audio-<id> [--test-hooks]
 // DAW-B2 adds device setup: backend/device listing, open/close, test tone, input level, xrun count, disconnect recovery.
+// ARCH-1 adds: transportState reports, latency, the null (device-free) clock, device-loss fallback to it, offline request shape.
 // One thread handles the pipe AND the device watchdog (the read loop polls), so replies and events are written from one
 // place only. The audio callback never touches the pipe: it only updates atomics that the loop reads.
 #include <juce_core/juce_core.h>
@@ -13,21 +15,28 @@
  #define NOMINMAX
 #endif
 #include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <tlhelp32.h>
 
 #include "RtEngine.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
 {
-constexpr int kProtocolVersion = 1;
+constexpr int kProtocolVersion = 2;
+constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
 constexpr uint8_t kFrameJson = 0;
@@ -52,6 +61,22 @@ const BackendDef* findBackend (const juce::String& id)
     for (auto& b : kBackends)
         if (id == b.id) return &b;
     return nullptr;
+}
+
+// Host time for position reports: nanoseconds on the monotonic clock since this process started (fits a JSON double for 100+ days).
+const auto kProcessStart = std::chrono::steady_clock::now();
+int64_t hostNowNs() noexcept
+{
+    return (int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - kProcessStart).count();
+}
+
+// Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
+int requiredVersion (const juce::String& t)
+{
+    static const char* v2[] = { "getLatency", "getTransportState", "setClockMaster", "setTransportReports", "openNullDevice", "advanceNull", "renderOffline", "getSecurity" };
+    for (auto* n : v2)
+        if (t == n) return 2;
+    return 1;
 }
 
 bool readExact (HANDLE h, uint8_t* dst, size_t n)
@@ -252,6 +277,10 @@ struct Request
     float gain = 1.0f;
     int sampleRate = 48000;
     int64_t frames = 0, blockSize = 0;
+    // ARCH-1 (protocol v2)
+    juce::String master;
+    int hz = 0, bufferFrames = 256;
+    bool manual = false;
 };
 
 const char* fieldsFor (const juce::String& t)
@@ -266,8 +295,67 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setTrack") return "track,gain,pan,mute,solo";
     if (t == "setMaster") return "gain";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
+    if (t == "setClockMaster") return "master";
+    if (t == "setTransportReports") return "hz";
+    if (t == "openNullDevice") return "sampleRate,bufferFrames,manual";
+    if (t == "advanceNull") return "frames";
+    if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events";
+    if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     return nullptr;
+}
+
+bool listedRate (const juce::var& v, int& out)
+{
+    int64_t i = 0;
+    if (! intIn (v, 8000, 192000, i) || std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) i) == std::end (kSampleRates)) return false;
+    out = (int) i;
+    return true;
+}
+
+// Offline render request (shape fixed by ARCH-1, implemented by DAW-B8): same rules as validateOfflineSpec() in audioProtocol.ts.
+bool validateOfflineSpec (juce::DynamicObject* obj, juce::String& error)
+{
+    int64_t i = 0;
+    int rate = 0;
+    if (! listedRate (obj->getProperty ("sampleRate"), rate)) { error = "unsupported sample rate"; return false; }
+    if (! intIn (obj->getProperty ("startSample"), 0, mmrt::kMaxSample, i) || ! intIn (obj->getProperty ("lengthSamples"), 1, mmrt::kMaxSample, i)) { error = "render range out of range"; return false; }
+    if (obj->getProperty ("format").toString() != "wav" || ! obj->getProperty ("format").isString()) { error = "unsupported format"; return false; }
+    int64_t depth = 0;
+    if (! intIn (obj->getProperty ("bitDepth"), 16, 32, depth) || (depth != 16 && depth != 24 && depth != 32)) { error = "unsupported bit depth"; return false; }
+    const auto dither = obj->getProperty ("dither");
+    if (! dither.isString() || (dither.toString() != "none" && dither.toString() != "tpdf")) { error = "unsupported dither"; return false; }
+    if (dither.toString() == "tpdf" && depth == 32) { error = "dither does not apply to 32-bit float"; return false; }
+    if (! intIn (obj->getProperty ("seed"), 0, 4294967295.0, i)) { error = "seed must be a uint32"; return false; }
+    if (! obj->hasProperty ("events")) return true;
+    const auto ev = obj->getProperty ("events");
+    if (! ev.isArray() || ev.size() > 256) { error = "too many events"; return false; }
+    for (int k = 0; k < ev.size(); ++k)
+    {
+        auto* e = ev[k].getDynamicObject();
+        if (e == nullptr || ! onlyFields (e, "channel,source,atSample,inSample,lengthSamples,loopSamples,gain,fades,rate")) { error = "bad event"; return false; }
+        if (! validId (e->getProperty ("channel")) || ! validId (e->getProperty ("source"))) { error = "bad event id"; return false; }
+        if (! intIn (e->getProperty ("atSample"), 0, mmrt::kMaxSample, i) || ! intIn (e->getProperty ("inSample"), 0, mmrt::kMaxSample, i) || ! intIn (e->getProperty ("lengthSamples"), 1, mmrt::kMaxSample, i))
+        { error = "event position out of range"; return false; }
+        if (e->hasProperty ("loopSamples") && ! intIn (e->getProperty ("loopSamples"), 1, mmrt::kMaxSample, i)) { error = "bad loop length"; return false; }
+        double d = 0;
+        if (! numIn (e->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "event gain out of range"; return false; }
+        if (e->hasProperty ("rate") && ! numIn (e->getProperty ("rate"), 0.25, 4.0, d)) { error = "event rate out of range"; return false; }
+        if (e->hasProperty ("fades"))
+        {
+            const auto f = e->getProperty ("fades");
+            if (! f.isArray() || f.size() > 4) { error = "too many fades"; return false; }
+            for (int j = 0; j < f.size(); ++j)
+            {
+                auto* fo = f[j].getDynamicObject();
+                const auto ft = fo != nullptr ? fo->getProperty ("type") : juce::var();
+                if (fo == nullptr || ! onlyFields (fo, "type,startSample,lengthSamples") || ! ft.isString() || (ft.toString() != "in" && ft.toString() != "out")
+                    || ! intIn (fo->getProperty ("startSample"), 0, mmrt::kMaxSample, i) || ! intIn (fo->getProperty ("lengthSamples"), 1, mmrt::kMaxSample, i))
+                { error = "bad fade"; return false; }
+            }
+        }
+    }
+    return true;
 }
 
 // DAW-B3 requests: every value is range-checked here, before anything reaches the command queue.
@@ -323,6 +411,34 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! intIn (obj->getProperty ("blockSize"), 1, mmrt::kMaxBlock, out.blockSize)) { error = "block size out of range"; return false; }
         return true;
     }
+    if (t == "setClockMaster")
+    {
+        const auto m = obj->getProperty ("master");
+        if (! m.isString() || (m.toString() != "audio" && m.toString() != "video")) { error = "bad clock master"; return false; }
+        out.master = m.toString();
+        return true;
+    }
+    if (t == "setTransportReports")
+    {
+        if (! intIn (obj->getProperty ("hz"), 0, 60, i) || (i != 0 && i < 20)) { error = "report rate must be 0 or 20..60 Hz"; return false; }
+        out.hz = (int) i;
+        return true;
+    }
+    if (t == "openNullDevice")
+    {
+        if (! listedRate (obj->getProperty ("sampleRate"), out.sampleRate)) { error = "unsupported sample rate"; return false; }
+        if (! intIn (obj->getProperty ("bufferFrames"), 1, 100000, i) || std::find (std::begin (kBufferSizes), std::end (kBufferSizes), (int) i) == std::end (kBufferSizes)) { error = "unsupported buffer size"; return false; }
+        out.bufferFrames = (int) i;
+        if (obj->hasProperty ("manual")) { if (! obj->getProperty ("manual").isBool()) { error = "bad manual flag"; return false; } out.manual = (bool) obj->getProperty ("manual"); }
+        return true;
+    }
+    if (t == "advanceNull")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, 10000000, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
+    if (t == "renderOffline")
+        return validateOfflineSpec (obj, error);
     return true;
 }
 
@@ -525,6 +641,129 @@ public:
     bool testHooks = false;
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
+    bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
+    juce::String master { "audio" };
+
+    ~Engine() { stopNull(); }
+
+    // ---- null device: a clock with no hardware (silent). Paced = a thread plays the audio thread's part at real time;
+    // manual (test hooks) = it moves only with advance(), so tests are exact and independent of the machine's speed. ----
+    bool isNull() const { return nullOpen; }
+    bool isNullManual() const { return nullOpen && nullManual; }
+    bool isNullFallback() const { return nullOpen && nullFallback; }
+
+    void stopNull()
+    {
+        if (nullThread.joinable())
+        {
+            nullStop = true;
+            nullThread.join();
+            nullStop = false;
+            rt->setDriven (false);
+        }
+        nullOpen = nullManual = nullFallback = false;
+    }
+
+    void startNull (int rate, int bufferFrames, bool manualClock, bool fallback)
+    {
+        stopNull();
+        nullRate = rate;
+        nullBuf = bufferFrames;
+        nullManual = manualClock;
+        nullFallback = fallback;
+        nullOpen = true;
+        sr = (double) rate;
+        phase = 0.0;
+        toneOn = false;
+        toneGain = 0.0f;
+        nullA.assign ((size_t) kNullChunk, 0.0f);
+        nullB.assign ((size_t) kNullChunk, 0.0f);
+        rt->setSampleRate ((double) rate);
+        if (! manualClock)
+        {
+            rt->setDriven (true); // from here the null thread is the only consumer of the command queue
+            nullThread = std::thread ([this] { runNull(); });
+        }
+        publishNow();
+    }
+
+    // Test hook: moves the manual null clock by exactly `frames` (in blocks of the opened buffer size).
+    void advance (int64_t frames)
+    {
+        float* outs[2] = { nullA.data(), nullB.data() };
+        const juce::AudioIODeviceCallbackContext ctx {};
+        while (frames > 0)
+        {
+            const int n = (int) std::min<int64_t> (frames, (int64_t) std::min (nullBuf, kNullChunk));
+            audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, n, ctx);
+            frames -= n;
+        }
+    }
+
+    // Publishes the current position (a block of zero frames): so a report exists before the first block.
+    void publishNow() { clockSnap.publish (rt->publishedPlayhead(), hostNowNs(), rt->publishedPlaying()); }
+
+    mmrt::ClockSnap clockSnap;
+    int reportHz = 30;
+    uint32_t reportSeq = 0;
+    std::vector<juce::var> outbox;
+
+    // Control thread: builds the transportState payload from the audio thread's last published triple. Never blocks it.
+    juce::var transportJson()
+    {
+        int64_t pos = 0, ns = 0;
+        bool playing = false;
+        if (! clockSnap.read (pos, ns, playing))
+        {
+            pos = rt->publishedPlayhead();
+            ns = hostNowNs();
+            playing = rt->publishedPlaying();
+        }
+        const bool dev = device != nullptr;
+        int outLat = 0, inLat = 0;
+        if (dev)
+        {
+            outLat = std::max (0, device->getOutputLatencyInSamples());
+            inLat = choice.inputId.isNotEmpty() ? std::max (0, device->getInputLatencyInSamples()) : 0;
+        }
+        auto o = makeObject();
+        put (o, "samplePosition", (juce::int64) pos);
+        put (o, "hostTimeNs", (juce::int64) ns);
+        put (o, "reportTimeNs", (juce::int64) hostNowNs());
+        put (o, "outputLatencySamples", outLat);
+        put (o, "inputLatencySamples", inLat);
+        put (o, "sampleRate", (int) rt->sampleRate());
+        put (o, "playing", playing);
+        put (o, "xruns", dev ? std::max (0, device->getXRunCount()) : 0);
+        put (o, "seq", (juce::int64) ++reportSeq);
+        put (o, "clockSource", dev ? "device" : "null");
+        put (o, "master", master);
+        put (o, "syncState", (! dev && nullFallback) ? "fallback" : (master == "video" ? "following" : "locked"));
+        return o;
+    }
+
+    // Rate-limited report: every 1/hz while playing or moving, a 4 Hz heartbeat otherwise. Control thread only.
+    void reportTransport (HANDLE h, uint32_t now)
+    {
+        if (reportHz <= 0 || ! (isOpen() || nullOpen)) return;
+        const bool playing = rt->publishedPlaying();
+        const int64_t pos = rt->publishedPlayhead();
+        const bool moving = playing || pos != lastReportPos || playing != lastReportPlaying;
+        if (now - lastReport < (moving ? (uint32_t) (1000 / reportHz) : 250u)) return;
+        lastReport = now;
+        lastReportPos = pos;
+        lastReportPlaying = playing;
+        sendJson (h, eventMsg ("transportState", transportJson()));
+    }
+
+    bool flush (HANDLE h)
+    {
+        bool ok = true;
+        for (auto& e : outbox)
+            ok = sendJson (h, e) && ok;
+        outbox.clear();
+        return ok;
+    }
 
     juce::String open (const Choice& c, const juce::String& reason)
     {
@@ -577,16 +816,26 @@ public:
         }
         type.reset();
         toneOn = false;
-        if (! keepChoice) { haveChoice = false; disconnected = false; }
+        if (! keepChoice) { haveChoice = false; disconnected = false; stopNull(); }
     }
 
-    // The device vanished or failed: stop it cleanly, remember the choice, wait for it to come back.
+    // The device vanished or failed: stop it cleanly, remember the choice, wait for it to come back. Playback does not stop:
+    // the engine keeps its clock on the null device (silent) until the device returns, and the app is told (deviceLost).
     void markDisconnected (const juce::String& reason)
     {
+        const int rate = lastSr > 0 ? lastSr : choice.sampleRate, frames = choice.bufferFrames > 0 ? choice.bufferFrames : 256;
         close (true);
         haveChoice = true;
         disconnected = true;
         lastReason = reason;
+        if (fallbackToNull)
+            startNull (rate, frames, false, true);
+        auto d = makeObject();
+        put (d, "reason", reason.substring (0, 160));
+        put (d, "fallback", fallbackToNull ? "null" : "none");
+        put (d, "playing", rt->publishedPlaying());
+        put (d, "position", (juce::int64) rt->publishedPlayhead());
+        outbox.push_back (eventMsg ("deviceLost", d));
     }
 
     void setTone (bool on) { toneOn = on; toneStarted = juce::Time::getMillisecondCounter(); }
@@ -620,6 +869,8 @@ public:
             if (lastSr != choice.sampleRate) put (s, "sampleRateChangedTo", lastSr);
         }
         put (s, "tone", toneOn.load());
+        put (s, "nullClock", nullOpen);
+        put (s, "fallback", nullOpen && nullFallback);
         const auto r = reasonOverride.isNotEmpty() ? reasonOverride : lastReason;
         if (r.isNotEmpty()) put (s, "reason", r);
         return s;
@@ -665,10 +916,33 @@ public:
             if (! unplugged && deviceListed (choice.backend, choice.outputId, choice.inputId))
             {
                 const auto c = choice;
-                if (open (c, "device reconnected").isEmpty())
+                const bool hadFallback = nullFallback;
+                const int playheadRate = nullRate, frames = nullBuf;
+                const auto err = open (c, "device reconnected"); // stops the fallback clock first (close(false) -> stopNull)
+                if (err.isEmpty())
+                {
+                    auto d = makeObject();
+                    put (d, "sampleRate", lastSr);
+                    put (d, "bufferFrames", device->getCurrentBufferSizeSamples());
+                    put (d, "playing", rt->publishedPlaying());
+                    outbox.push_back (eventMsg ("deviceRestored", d));
                     sendJson (h, eventMsg ("deviceState", state()));
+                }
+                else
+                {
+                    // Could not reopen yet: remember the choice, keep (or restart) the silent clock, try again next scan.
+                    choice = c; haveChoice = true; disconnected = true; lastReason = err;
+                    if (hadFallback && fallbackToNull) startNull (playheadRate, frames, false, true);
+                }
             }
         }
+        else if (nullOpen && now - lastStats > 250)
+        {
+            lastStats = now;
+            sendJson (h, eventMsg ("engineStats", engineStats (*rt, 0)));
+        }
+        reportTransport (h, now);
+        flush (h);
     }
 
     void remember (const Choice& c) { choice = c; haveChoice = true; }
@@ -720,9 +994,45 @@ public:
             off += m;
         }
         if (op > outPeak.load()) outPeak = op;
+        // Position report for the control thread: three relaxed atomic stores, no waiting (seqlock, see RtEngine.h).
+        clockSnap.publish (rt->publishedPlayhead(), hostNowNs(), rt->publishedPlaying());
     }
 
 private:
+    static constexpr int kNullChunk = 2048;
+
+    // The null clock's thread: renders the blocks that are due by the wall clock (catching up exactly, so a late wake-up never
+    // loses time; a stall longer than a few blocks is skipped instead of being replayed in a burst).
+    void runNull()
+    {
+        float* outs[2] = { nullA.data(), nullB.data() };
+        const juce::AudioIODeviceCallbackContext ctx {};
+        const auto t0 = std::chrono::steady_clock::now();
+        const int64_t rate = nullRate, buf = nullBuf;
+        int64_t done = 0;
+        while (! nullStop.load())
+        {
+            const double elapsed = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            int64_t due = (int64_t) (elapsed * (double) rate) - done;
+            if (due > 8 * buf) { done += due - 8 * buf; due = 8 * buf; }
+            while (due >= buf && ! nullStop.load())
+            {
+                audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, (int) buf, ctx);
+                done += buf;
+                due -= buf;
+            }
+            Sleep (2);
+        }
+    }
+
+    std::thread nullThread;
+    std::atomic<bool> nullStop { false };
+    bool nullOpen = false, nullManual = false, nullFallback = false;
+    int nullRate = 48000, nullBuf = 256;
+    std::vector<float> nullA, nullB;
+    uint32_t lastReport = 0;
+    int64_t lastReportPos = -1;
+    bool lastReportPlaying = false;
     static constexpr float kToneLevel = 0.0631f; // -24 dBFS
     std::unique_ptr<juce::AudioIODeviceType> type;
     std::unique_ptr<juce::AudioIODevice> device;
@@ -743,6 +1053,7 @@ juce::var engineState (mmrt::Engine& rt, mmrt::Controller& ctl, Engine& dev)
     auto o = engineStats (rt, dev.isOpen() ? std::max (0, dev.xruns()) : 0);
     put (o, "tracks", ctl.trackCount());
     put (o, "deviceOpen", dev.isOpen());
+    put (o, "nullClock", dev.isNull());
     put (o, "sampleRate", rt.sampleRate());
     auto loop = makeObject();
     put (loop, "start", (juce::int64) ctl.loopStartOf());
@@ -787,12 +1098,130 @@ juce::var renderOffline (mmrt::Engine& rt, mmrt::Controller& ctl, int sampleRate
     return o;
 }
 
+// ---- the pipe: created by this process, current user only (ARCH-1; closes the "pipe ACL" item of DAW-B1a) ----
+struct UserSid
+{
+    std::vector<BYTE> buf;
+    PSID sid = nullptr;
+    std::wstring text;
+};
+
+bool currentUserSid (UserSid& u)
+{
+    HANDLE tok = nullptr;
+    if (! OpenProcessToken (GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
+    DWORD n = 0;
+    GetTokenInformation (tok, TokenUser, nullptr, 0, &n);
+    u.buf.resize (n);
+    const bool ok = n > 0 && GetTokenInformation (tok, TokenUser, u.buf.data(), n, &n);
+    CloseHandle (tok);
+    if (! ok) return false;
+    u.sid = ((TOKEN_USER*) u.buf.data())->User.Sid;
+    LPWSTR s = nullptr;
+    if (! ConvertSidToStringSidW (u.sid, &s)) return false;
+    u.text = s;
+    LocalFree (s);
+    return true;
+}
+
+// Protected DACL with ONE ACE (generic-all for the current user): no SYSTEM, no Administrators, no Everyone, no inherited entries.
+// PIPE_REJECT_REMOTE_CLIENTS: no network clients. FILE_FLAG_FIRST_PIPE_INSTANCE + max 1 instance: nobody can squat the name or
+// add a second server instance. The pipe name carries 96 random bits and is only ever passed on our own command line.
+HANDLE createSecurePipe (const std::wstring& name, const UserSid& u)
+{
+    const std::wstring sddl = L"D:P(A;;GA;;;" + u.text + L")";
+    SECURITY_ATTRIBUTES sa {};
+    sa.nLength = sizeof (sa);
+    sa.bInheritHandle = FALSE;
+    if (! ConvertStringSecurityDescriptorToSecurityDescriptorW (sddl.c_str(), SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr))
+        return INVALID_HANDLE_VALUE;
+    HANDLE h = CreateNamedPipeW (name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 1 << 16, 1 << 16, 0, &sa);
+    LocalFree (sa.lpSecurityDescriptor);
+    return h;
+}
+
+DWORD parentProcessId()
+{
+    HANDLE snap = CreateToolhelp32Snapshot (TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof (e);
+    const DWORD me = GetCurrentProcessId();
+    DWORD parent = 0;
+    if (Process32FirstW (snap, &e))
+        do { if (e.th32ProcessID == me) { parent = e.th32ParentProcessID; break; } } while (Process32NextW (snap, &e));
+    CloseHandle (snap);
+    return parent;
+}
+
+// What the pipe's security really is, read back from the live handle (not from what we meant to set). Used by tests and diagnostics.
+juce::var describePipeSecurity (HANDLE h, const UserSid& u, bool clientVerified)
+{
+    auto o = makeObject();
+    PSECURITY_DESCRIPTOR psd = nullptr;
+    PACL dacl = nullptr;
+    int aces = -1;
+    bool only = false, prot = false;
+    if (GetSecurityInfo (h, SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &psd) == ERROR_SUCCESS && dacl != nullptr)
+    {
+        aces = (int) dacl->AceCount;
+        if (aces == 1)
+        {
+            void* ace = nullptr;
+            if (GetAce (dacl, 0, &ace) && ((ACE_HEADER*) ace)->AceType == ACCESS_ALLOWED_ACE_TYPE)
+                only = EqualSid ((PSID) &((ACCESS_ALLOWED_ACE*) ace)->SidStart, u.sid) != FALSE;
+        }
+        LPWSTR str = nullptr;
+        if (ConvertSecurityDescriptorToStringSecurityDescriptorW (psd, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, &str, nullptr))
+        {
+            put (o, "sddl", juce::String (str));
+            LocalFree (str);
+        }
+        SECURITY_DESCRIPTOR_CONTROL ctl = 0;
+        DWORD rev = 0;
+        if (GetSecurityDescriptorControl (psd, &ctl, &rev)) prot = (ctl & SE_DACL_PROTECTED) != 0;
+    }
+    if (psd != nullptr) LocalFree (psd);
+    put (o, "daclPresent", aces >= 0);
+    put (o, "aceCount", aces);
+    put (o, "onlyCurrentUser", only);
+    put (o, "daclProtected", prot);
+    put (o, "remoteClientsRejected", true); // PIPE_REJECT_REMOTE_CLIENTS at creation
+    put (o, "maxInstances", 1);
+    put (o, "clientVerified", clientVerified); // the connected client is the process that started us
+    return o;
+}
+
+std::atomic<bool> gConnected { false };
+
 int run (const juce::String& pipeName, bool testHooks)
 {
     std::wstring wname = pipeName.toWideCharPointer();
-    HANDLE h = CreateFileW (wname.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    UserSid user;
+    if (! currentUserSid (user)) return 3;
+    HANDLE h = createSecurePipe (wname, user);
     if (h == INVALID_HANDLE_VALUE)
         return 3;
+    // Nobody connected (the parent died or lost the name): do not linger as an orphan.
+    std::thread ([] { for (int i = 0; i < 400 && ! gConnected.load(); ++i) Sleep (50); if (! gConnected.load()) ExitProcess (5); }).detach();
+    if (! ConnectNamedPipe (h, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED)
+    {
+        CloseHandle (h);
+        return 3;
+    }
+    gConnected = true;
+    // Only the process that started us may talk to us (the DACL already limits it to this user).
+    DWORD clientPid = 0;
+    const DWORD parentPid = parentProcessId();
+    const bool clientVerified = GetNamedPipeClientProcessId (h, &clientPid) && parentPid != 0 && clientPid == parentPid;
+    if (! clientVerified)
+    {
+        DisconnectNamedPipe (h);
+        CloseHandle (h);
+        return 6;
+    }
+    int negotiated = 1; // protocol version agreed by hello
 
     auto rtOwner = std::make_unique<mmrt::Engine>(); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
@@ -835,14 +1264,17 @@ int run (const juce::String& pipeName, bool testHooks)
 
         bool shutdown = false;
         juce::var reply;
-        if (req.type == "hello")
+        if (requiredVersion (req.type) > negotiated)
+            reply = replyError (req.id, "needs protocol " + juce::String (requiredVersion (req.type)));
+        else if (req.type == "hello")
         {
-            if (req.version != kProtocolVersion)
+            if (req.version < kMinProtocolVersion)
                 reply = replyError (req.id, "unsupported protocol version");
             else
             {
+                negotiated = std::min (req.version, kProtocolVersion); // the lower of the two; a v1 client keeps working
                 auto r = makeObject();
-                put (r, "version", kProtocolVersion);
+                put (r, "version", negotiated);
                 put (r, "engine", "juce-" + juce::String (JUCE_MAJOR_VERSION) + "." + juce::String (JUCE_MINOR_VERSION) + "." + juce::String (JUCE_BUILDNUMBER));
                 reply = replyOk (req.id, r);
             }
@@ -933,9 +1365,45 @@ int run (const juce::String& pipeName, bool testHooks)
         {
             // Test hook: drives the engine on a fixed clock with no device (headless / null device). Refused while a device runs.
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
-            else if (engine.isOpen()) reply = replyError (req.id, "a device is open");
+            else if (engine.isOpen() || engine.isNull()) reply = replyError (req.id, "a device is open");
             else reply = replyOk (req.id, renderOffline (*rt, ctl, req.sampleRate, (int) req.frames, (int) req.blockSize));
         }
+        else if (req.type == "getLatency" || req.type == "getTransportState")
+            reply = replyOk (req.id, engine.transportJson());
+        else if (req.type == "setClockMaster")
+        {
+            engine.master = req.master;
+            reply = replyOk (req.id, engine.transportJson());
+        }
+        else if (req.type == "setTransportReports")
+        {
+            engine.reportHz = req.hz;
+            reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "openNullDevice")
+        {
+            if (req.manual && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else if (engine.isOpen()) reply = replyError (req.id, "a device is open");
+            else
+            {
+                engine.startNull (req.sampleRate, req.bufferFrames, req.manual, false);
+                reply = replyOk (req.id, engine.state());
+            }
+        }
+        else if (req.type == "advanceNull")
+        {
+            if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else if (! engine.isNullManual()) reply = replyError (req.id, "no manual null clock is open");
+            else
+            {
+                engine.advance (req.frames);
+                reply = replyOk (req.id, engine.transportJson());
+            }
+        }
+        else if (req.type == "renderOffline")
+            reply = replyError (req.id, "not implemented yet (offline rendering arrives with DAW-B8)");
+        else if (req.type == "getSecurity")
+            reply = replyOk (req.id, describePipeSecurity (h, user, clientVerified));
         else
         {
             engine.close (false);
@@ -944,8 +1412,9 @@ int run (const juce::String& pipeName, bool testHooks)
         }
 
         if (! sendJson (h, reply)) break;
-        if (req.type == "openDevice" || req.type == "closeDevice" || req.type == "testTone" || req.type == "debugUnplug")
+        if (req.type == "openDevice" || req.type == "closeDevice" || req.type == "testTone" || req.type == "debugUnplug" || req.type == "openNullDevice")
             if (! sendJson (h, eventMsg ("deviceState", engine.state()))) break;
+        if (! engine.flush (h)) break; // deviceLost / deviceRestored raised while handling the request
         if (shutdown) break;
     }
     engine.close (false);

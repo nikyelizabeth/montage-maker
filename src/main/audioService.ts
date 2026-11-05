@@ -15,9 +15,11 @@ import path from 'node:path'
 import {
   FRAME_JSON,
   FrameReader,
+  MIN_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   encodeJson,
   parseJsonPayload,
+  requiredVersion,
   validateIncoming,
   type AudioEvent,
   type AudioReply,
@@ -35,6 +37,11 @@ export interface AudioServiceOptions {
   envAllow?: string[]
   /** Extra constant variables (tests only). */
   envExtra?: Record<string, string>
+  /**
+   * true = the SERVICE creates the pipe (with an explicit current-user-only DACL) and main connects to it: the real native
+   * service. false/absent = main creates the pipe and the service connects (the Node test stub only; Node cannot set a DACL).
+   */
+  serviceCreatesPipe?: boolean
   startTimeoutMs?: number
   requestTimeoutMs?: number
   pingIntervalMs?: number
@@ -68,10 +75,12 @@ export class AudioService {
   private coalesceTimer: NodeJS.Timeout | null = null
   /** Generation counter: callbacks from an earlier launch are ignored. */
   private gen = 0
+  private version = 1
 
   constructor(options: AudioServiceOptions) {
     this.o = {
       args: [],
+      serviceCreatesPipe: false,
       envAllow: DEFAULT_ENV_ALLOW,
       startTimeoutMs: 5000,
       requestTimeoutMs: 3000,
@@ -120,7 +129,14 @@ export class AudioService {
   request(req: DistributiveOmit<AudioRequest, 'id'>): Promise<AudioReply> {
     const sock = this.sock
     if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
+    const need = requiredVersion(req.type)
+    if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
     return this.send(sock, req)
+  }
+
+  /** Protocol version agreed in the last handshake (1 until ready). */
+  get protocolVersion(): number {
+    return this.version
   }
 
   /** Clean shutdown: asks the service to exit, then kills it if it does not. Safe at any state, including while starting. */
@@ -158,12 +174,13 @@ export class AudioService {
     const gen = ++this.gen
     this.setState(this.restartedOnce ? 'restarting' : 'starting')
     const name = this.pipeName()
-    const server = net.createServer({ allowHalfOpen: false })
-    this.server = server
     let connected = false
     const startTimer = setTimeout(() => {
       if (gen === this.gen && !connected) this.fail(gen)
     }, this.o.startTimeoutMs)
+    if (this.o.serviceCreatesPipe) return this.launchAsClient(gen, name, startTimer)
+    const server = net.createServer({ allowHalfOpen: false })
+    this.server = server
     server.on('error', () => {
       if (gen === this.gen) this.fail(gen)
     })
@@ -192,6 +209,40 @@ export class AudioService {
     })
   }
 
+  /**
+   * Real service: it creates the pipe (current-user-only DACL, no remote clients, one instance) and exits if nobody connects
+   * within its own deadline. We spawn it, then connect, retrying while the pipe does not exist yet.
+   */
+  private launchAsClient(gen: number, name: string, startTimer: NodeJS.Timeout): void {
+    let child: ChildProcess
+    try {
+      child = spawn(this.o.command, [...this.o.args, '--pipe', name], { env: this.env(), stdio: 'ignore', windowsHide: true, shell: false })
+    } catch {
+      return this.fail(gen)
+    }
+    this.child = child
+    child.on('error', () => {
+      if (gen === this.gen) this.fail(gen)
+    })
+    child.on('exit', () => {
+      if (gen === this.gen) this.fail(gen)
+    })
+    const tryConnect = (): void => {
+      if (gen !== this.gen) return
+      const sock = net.connect(name)
+      sock.once('connect', () => {
+        if (gen !== this.gen) return sock.destroy()
+        this.sock = sock
+        this.attach(gen, sock, startTimer)
+      })
+      sock.once('error', () => {
+        sock.destroy()
+        if (gen === this.gen) setTimeout(tryConnect, 25)
+      })
+    }
+    tryConnect()
+  }
+
   private attach(gen: number, sock: net.Socket, startTimer: NodeJS.Timeout): void {
     const reader = new FrameReader()
     sock.on('data', (chunk: Buffer) => {
@@ -207,7 +258,10 @@ export class AudioService {
       clearTimeout(startTimer)
       if (gen !== this.gen) return
       if (!r.ok) return this.fail(gen)
-      if (r.result['version'] !== PROTOCOL_VERSION) return this.fail(gen, true) // wrong build: retrying cannot help
+      const v = r.result['version']
+      // Older service builds answer 1; a newer one never answers above what we offered. Anything else: wrong build, retrying cannot help.
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < MIN_PROTOCOL_VERSION || v > PROTOCOL_VERSION) return this.fail(gen, true)
+      this.version = v
       this.setState('ready', this.restartedOnce)
       for (const fn of this.readyListeners) {
         try {
@@ -363,7 +417,7 @@ export const devServiceBinaryPath = (repoRoot: string): string =>
  */
 export function nativeServiceOptions(candidates: string[], exists: (p: string) => boolean): AudioServiceOptions | null {
   const command = candidates.find(exists)
-  return command ? { command, args: ['--headless'] } : null
+  return command ? { command, args: ['--headless'], serviceCreatesPipe: true } : null
 }
 
 /** Path of the service binary inside the packaged app (electron-builder `extraResources`, see docs/DAW-AUDIO-SERVICE.md). */

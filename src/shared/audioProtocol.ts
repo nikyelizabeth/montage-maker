@@ -8,7 +8,14 @@ import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDe
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
 
-export const PROTOCOL_VERSION = 1
+/**
+ * Version 2 (ARCH-1) adds transport reports, latency, clock master, the null device and the `renderOffline` shape. Version 1
+ * peers keep working: `hello` carries the client's highest version, the service answers with min(client, its own), and a
+ * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
+ * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
+ */
+export const PROTOCOL_VERSION = 2
+export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
 export const FRAME_JSON = 0
@@ -37,6 +44,69 @@ export type AudioRequest =
   | { type: 'getEngineState'; id: number }
   /** Test hook only (`--test-hooks`, no device open): renders on a fixed clock and returns a checksum of the exact output. */
   | { type: 'renderBlocks'; id: number; sampleRate: number; frames: number; blockSize: number }
+  // Protocol v2 (ARCH-1)
+  /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
+  | { type: 'getLatency'; id: number }
+  /** The latest transportState snapshot, on demand. */
+  | { type: 'getTransportState'; id: number }
+  /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
+  | { type: 'setClockMaster'; id: number; master: ClockMaster }
+  /** Rate of `transportState` events while playing; 0 = off. Default 30. Coalesced in the service; never touches the audio thread. */
+  | { type: 'setTransportReports'; id: number; hz: number }
+  /** Device-free clock: no audio device is opened; a fixed-rate clock drives the engine (silent). `manual` (test hooks only) = it only moves with `advanceNull`. */
+  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean }
+  /** Test hook (`--test-hooks`, manual null clock): advance the clock by `frames`, exactly. */
+  | { type: 'advanceNull'; id: number; frames: number }
+  /** Offline mix to a file: shape fixed now, implemented by DAW-B8 (the service answers "not implemented"). */
+  | ({ type: 'renderOffline'; id: number } & OfflineRenderSpec)
+  /** Facts about the pipe and the process for the security tests and diagnostics (DACL as SDDL, only-current-user flag). */
+  | { type: 'getSecurity'; id: number }
+
+export type ClockMaster = 'audio' | 'video'
+export const CLOCK_MASTERS: readonly ClockMaster[] = ['audio', 'video']
+
+/** One timed audio event in integer samples (the sample-domain form of `AudioEvent` from `shared/montage/audio.ts`, whose times are float seconds). */
+export interface OfflineMixEvent {
+  /** 'music' or `panel:<index>`. */
+  channel: string
+  /** Opaque source id registered with the service (B7/B8); never a path, so protected media can stay inside the service. */
+  source: string
+  atSample: number
+  inSample: number
+  lengthSamples: number
+  /** Source length in samples when the event loops, else absent. */
+  loopSamples?: number
+  gain: number
+  fades?: { type: 'in' | 'out'; startSample: number; lengthSamples: number }[]
+  /** Source samples played per output sample (clip speed). Absent = 1. */
+  rate?: number
+}
+
+/** Deterministic offline render: same inputs and seed give byte-identical output. */
+export interface OfflineRenderSpec {
+  sampleRate: number
+  startSample: number
+  lengthSamples: number
+  format: 'wav'
+  bitDepth: 16 | 24 | 32
+  dither: 'none' | 'tpdf'
+  /** Seed of the dither generator (uint32). Required, so a render never depends on a clock. */
+  seed: number
+  /** Optional timed event list (the "mix migration" form); absent = render the current graph. */
+  events?: OfflineMixEvent[]
+}
+
+/** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
+export function requiredVersion(type: string): number {
+  return V2_TYPES.has(type) ? 2 : 1
+}
+const V2_TYPES = new Set(['getLatency', 'getTransportState', 'setClockMaster', 'setTransportReports', 'openNullDevice', 'advanceNull', 'renderOffline', 'getSecurity'])
+
+/** The version both sides speak: the lower of the two, or null when the client is older than we support. */
+export function negotiateVersion(clientVersion: number, serverVersion = PROTOCOL_VERSION): number | null {
+  if (!Number.isInteger(clientVersion) || clientVersion < MIN_PROTOCOL_VERSION) return null
+  return Math.min(clientVersion, serverVersion)
+}
 
 /** `atSample` = output sample at which the command takes effect (sample accurate); absent = start of the next block. */
 export type TransportAction =
@@ -49,7 +119,61 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: false; error: string }
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored'; data: Record<string, unknown> }
+
+/**
+ * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
+ *  - samplePosition: engine playhead (project samples) as of `hostTimeNs`;
+ *  - hostTimeNs: the service's monotonic clock (ns, QueryPerformanceCounter) when that position was current. A follower extrapolates:
+ *    position(now) = samplePosition + (now - hostTimeNs) * sampleRate / 1e9 while playing, then subtracts `outputLatencySamples`
+ *    to get what is audible;
+ *  - outputLatencySamples / inputLatencySamples: reported by the device (0 for the null device);
+ *  - sampleRate, playing, xruns (device underruns since open), seq (increments per report; gaps = dropped reports);
+ *  - clockSource: 'device' | 'null'; master: 'audio' | 'video'; syncState: 'locked' (device clock, master audio),
+ *    'following' (master video), 'fallback' (null clock after a device loss).
+ */
+export interface TransportState {
+  samplePosition: number
+  hostTimeNs: number
+  outputLatencySamples: number
+  inputLatencySamples: number
+  sampleRate: number
+  playing: boolean
+  xruns: number
+  seq: number
+  /** The service clock when this report was built (>= hostTimeNs). A follower's "now" in service time =
+   *  reportTimeNs + (its own clock now - its own clock at arrival); see `serviceNowNs`. Absent in reports from older builds. */
+  reportTimeNs?: number
+  clockSource: 'device' | 'null'
+  master: ClockMaster
+  syncState: 'locked' | 'following' | 'fallback'
+}
+
+/** Checks the payload of a transportState event or a getTransportState/getLatency reply (extra keys are tolerated: newer service). */
+export function validateTransportState(v: unknown): Checked<TransportState> {
+  if (!isPlain(v)) return bad('bad transport state')
+  const w = (k: string, hi: number) => whole(v[k], 0, hi)
+  if (!w('samplePosition', MAX_SAMPLE * 4) || !w('hostTimeNs', Number.MAX_SAFE_INTEGER) || !w('seq', Number.MAX_SAFE_INTEGER)) return bad('bad position or time')
+  if (!w('outputLatencySamples', 2 ** 32) || !w('inputLatencySamples', 2 ** 32) || !w('xruns', 2 ** 32)) return bad('bad latency or xruns')
+  if (v['reportTimeNs'] !== undefined && !w('reportTimeNs', Number.MAX_SAFE_INTEGER)) return bad('bad report time')
+  if (!SAMPLE_RATES.includes(v['sampleRate'] as never)) return bad('unsupported sample rate')
+  if (typeof v['playing'] !== 'boolean') return bad('bad playing flag')
+  if (v['clockSource'] !== 'device' && v['clockSource'] !== 'null') return bad('bad clock source')
+  if (!CLOCK_MASTERS.includes(v['master'] as never)) return bad('bad master')
+  if (v['syncState'] !== 'locked' && v['syncState'] !== 'following' && v['syncState'] !== 'fallback') return bad('bad sync state')
+  return { ok: true, value: v as unknown as TransportState }
+}
+
+/** The service clock "now", from a report received `sinceArrivalMs` ago on the caller's own clock (falls back to the sample's host time). */
+export function serviceNowNs(s: TransportState, sinceArrivalMs: number): number {
+  return (s.reportTimeNs ?? s.hostTimeNs) + Math.max(0, sinceArrivalMs) * 1e6
+}
+
+/** Position the listener hears at `nowNs` (service monotonic clock), from a report: extrapolated while playing, minus output latency. */
+export function audiblePositionAt(s: TransportState, nowNs: number): number {
+  const elapsed = s.playing ? Math.max(0, Math.round(((nowNs - s.hostTimeNs) * s.sampleRate) / 1e9)) : 0
+  return Math.max(0, s.samplePosition + elapsed - s.outputLatencySamples)
+}
 export type AudioMessage = AudioRequest | AudioReply | AudioEvent
 
 /** Request type -> the fields it may carry besides `type` and `id`. */
@@ -71,9 +195,20 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
   setMaster: ['gain'],
   getEngineState: [],
-  renderBlocks: ['sampleRate', 'frames', 'blockSize']
+  renderBlocks: ['sampleRate', 'frames', 'blockSize'],
+  getLatency: [],
+  getTransportState: [],
+  setClockMaster: ['master'],
+  setTransportReports: ['hz'],
+  openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
+  advanceNull: ['frames'],
+  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events'],
+  getSecurity: []
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored'])
+export const MAX_OFFLINE_EVENTS = 256
+export const MAX_OFFLINE_FADES = 4
+const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
 
@@ -112,9 +247,52 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
       if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
       return whole(m['blockSize'], 1, 4096) ? null : bad('block size out of range')
+    case 'setClockMaster':
+      return CLOCK_MASTERS.includes(m['master'] as never) ? null : bad('bad clock master')
+    case 'setTransportReports':
+      return whole(m['hz'], 0, 60) && (m['hz'] === 0 || (m['hz'] as number) >= 20) ? null : bad('report rate must be 0 or 20..60 Hz')
+    case 'openNullDevice':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!BUFFER_SIZES.includes(m['bufferFrames'] as never)) return bad('unsupported buffer size')
+      return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
+    case 'advanceNull':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'renderOffline':
+      return validateOfflineSpec(m)
     default:
       return null
   }
+}
+
+function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+  if (!whole(m['startSample'], 0, MAX_SAMPLE) || !whole(m['lengthSamples'], 1, MAX_SAMPLE)) return bad('render range out of range')
+  if (m['format'] !== 'wav') return bad('unsupported format')
+  if (m['bitDepth'] !== 16 && m['bitDepth'] !== 24 && m['bitDepth'] !== 32) return bad('unsupported bit depth')
+  if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
+  if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
+  if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
+  if (m['events'] === undefined) return null
+  const ev = m['events']
+  if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')
+  const keys = ['channel', 'source', 'atSample', 'inSample', 'lengthSamples', 'loopSamples', 'gain', 'fades', 'rate']
+  for (const e of ev) {
+    if (!isPlain(e) || Object.keys(e).some((k) => !keys.includes(k))) return bad('bad event')
+    if (!isValidId(e['channel']) || !isValidId(e['source'])) return bad('bad event id')
+    if (!whole(e['atSample'], 0, MAX_SAMPLE) || !whole(e['inSample'], 0, MAX_SAMPLE) || !whole(e['lengthSamples'], 1, MAX_SAMPLE)) return bad('event position out of range')
+    if (e['loopSamples'] !== undefined && !whole(e['loopSamples'], 1, MAX_SAMPLE)) return bad('bad loop length')
+    if (!num(e['gain'], 0, MAX_GAIN)) return bad('event gain out of range')
+    if (e['rate'] !== undefined && !num(e['rate'], 0.25, 4)) return bad('event rate out of range')
+    if (e['fades'] !== undefined) {
+      const f = e['fades']
+      if (!Array.isArray(f) || f.length > MAX_OFFLINE_FADES) return bad('too many fades')
+      for (const x of f) {
+        if (!isPlain(x) || Object.keys(x).some((k) => k !== 'type' && k !== 'startSample' && k !== 'lengthSamples')) return bad('bad fade')
+        if ((x['type'] !== 'in' && x['type'] !== 'out') || !whole(x['startSample'], 0, MAX_SAMPLE) || !whole(x['lengthSamples'], 1, MAX_SAMPLE)) return bad('bad fade')
+      }
+    }
+  }
+  return null
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }

@@ -98,6 +98,46 @@ struct Stats
     uint32_t graphGen = 0;
 };
 
+// Position report from the audio thread to the control thread (ARCH-1). A single-writer seqlock: the writer (the device callback or
+// the null-device thread) stores the playhead, the host time of that moment and the playing flag as ONE consistent triple with
+// plain atomic stores, never waiting for anything; the reader (control thread) retries if it caught a write in progress and gives
+// up (returns false) after a few tries rather than ever blocking the writer.
+class ClockSnap
+{
+public:
+    void publish (int64_t playhead, int64_t hostNs, bool playing) noexcept
+    {
+        const uint32_t s = seq.load (std::memory_order_relaxed);
+        seq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        pos.store (playhead, std::memory_order_relaxed);
+        ns.store (hostNs, std::memory_order_relaxed);
+        play.store (playing, std::memory_order_relaxed);
+        seq.store (s + 2, std::memory_order_release);
+    }
+
+    // false = nothing published yet, or the writer was busy on every try.
+    bool read (int64_t& playhead, int64_t& hostNs, bool& playing) const noexcept
+    {
+        for (int tries = 0; tries < 64; ++tries)
+        {
+            const uint32_t s1 = seq.load (std::memory_order_acquire);
+            if ((s1 & 1u) != 0) continue;
+            playhead = pos.load (std::memory_order_relaxed);
+            hostNs = ns.load (std::memory_order_relaxed);
+            playing = play.load (std::memory_order_relaxed);
+            std::atomic_thread_fence (std::memory_order_acquire);
+            if (seq.load (std::memory_order_relaxed) == s1) return s1 != 0;
+        }
+        return false;
+    }
+
+private:
+    std::atomic<uint32_t> seq { 0 };
+    std::atomic<int64_t> pos { 0 }, ns { 0 };
+    std::atomic<bool> play { false };
+};
+
 inline void panGains (float pan, float& l, float& r)
 {
     const double a = ((double) pan + 1.0) * 0.78539816339744830962; // pi/4: constant power, centre = 0.7071 each
@@ -146,6 +186,11 @@ public:
         applyDue (clockPos);
         publish();
     }
+
+    // Any thread: the playhead / transport flag as of the end of the last rendered block (plain atomic loads, no side effects;
+    // unlike stats() this does not touch the CPU-load window).
+    int64_t publishedPlayhead() const { return playheadMirror.load (std::memory_order_relaxed); }
+    bool publishedPlaying() const { return playingMirror.load (std::memory_order_relaxed); }
 
     uint32_t currentGen() const { return curGen.load(); }
     uint32_t fadingGen() const { return oldGen.load(); }

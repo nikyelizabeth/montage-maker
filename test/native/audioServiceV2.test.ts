@@ -1,0 +1,435 @@
+// REAL native service, protocol v2 + pipe security (ARCH-1). `npm run test:native` after `npm run build:native`; skipped when not built.
+// Talks to the binary over its own pipe with a raw client so version negotiation, bad frames and the ACL can be tested directly.
+import assert from 'node:assert/strict'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import net from 'node:net'
+import test from 'node:test'
+import { FRAME_JSON, FrameReader, encodeFrame, encodeJson, parseJsonPayload, validateIncoming, validateRequest, validateTransportState } from '../../src/shared/audioProtocol'
+import { devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+
+const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
+const skip = opts ? false : 'native binary not built (npm run build:native)'
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+type Ev = { name: string; data: Record<string, unknown> }
+type Rep = { ok: boolean; result?: Record<string, unknown>; error?: string }
+
+class Raw {
+  child!: ChildProcess
+  sock!: net.Socket
+  events: Ev[] = []
+  exitCode: number | null | undefined
+  private reader = new FrameReader()
+  private waiting = new Map<number, (r: Rep) => void>()
+  private nextId = 1
+  readonly name = `\\\\.\\pipe\\mm-audio-${randomBytes(12).toString('hex')}`
+
+  async start(extraArgs: string[] = [], connect = true): Promise<this> {
+    this.child = spawn(opts!.command, ['--headless', ...extraArgs, '--pipe', this.name], { stdio: 'ignore', windowsHide: true })
+    this.child.on('exit', (c) => (this.exitCode = c))
+    if (connect) await this.connect()
+    return this
+  }
+
+  async connect(): Promise<void> {
+    for (let i = 0; i < 400; i++) {
+      const ok = await new Promise<net.Socket | null>((res) => {
+        const s = net.connect(this.name)
+        s.once('connect', () => res(s))
+        s.once('error', () => {
+          s.destroy()
+          res(null)
+        })
+      })
+      if (ok) {
+        this.sock = ok
+        ok.on('error', () => {})
+        ok.on('data', (b: Buffer) => {
+          for (const f of this.reader.push(b)) {
+            if (f.type !== FRAME_JSON) continue
+            const p = parseJsonPayload(f.payload)
+            if (!p.ok) continue
+            const m = validateIncoming(p.value)
+            if (!m.ok) continue
+            if (m.value.type === 'event') this.events.push({ name: m.value.name, data: m.value.data })
+            else this.waiting.get(m.value.id)?.(m.value.ok ? { ok: true, result: m.value.result } : { ok: false, error: m.value.error })
+          }
+        })
+        return
+      }
+      await sleep(25)
+    }
+    throw new Error('could not connect to the service pipe')
+  }
+
+  req(msg: Record<string, unknown>, ms = 3000): Promise<Rep> {
+    const id = this.nextId++
+    return new Promise((res) => {
+      const t = setTimeout(() => res({ ok: false, error: 'timeout' }), ms)
+      this.waiting.set(id, (r) => {
+        clearTimeout(t)
+        res(r)
+      })
+      this.sock.write(encodeJson({ ...msg, id } as never))
+    })
+  }
+
+  async hello(version: number): Promise<Rep> {
+    return this.req({ type: 'hello', version })
+  }
+
+  async exited(ms = 5000): Promise<number | null | undefined> {
+    for (let i = 0; i < ms / 20 && this.exitCode === undefined; i++) await sleep(20)
+    return this.exitCode
+  }
+
+  async close(): Promise<void> {
+    try {
+      this.sock?.destroy()
+    } catch {
+      /* already gone */
+    }
+    if (this.exitCode === undefined) {
+      await this.exited(1500)
+      if (this.exitCode === undefined) this.child.kill()
+    }
+  }
+}
+
+// ---- pipe security ----
+
+test('pipe ACL: a protected DACL with one ACE for the current user, read back from the live pipe', { skip }, async () => {
+  const c = await new Raw().start()
+  try {
+    assert.equal((await c.hello(2)).result?.['version'], 2)
+    const r = await c.req({ type: 'getSecurity' })
+    assert.ok(r.ok, r.error ?? '')
+    const s = r.result!
+    assert.equal(s['daclPresent'], true)
+    assert.equal(s['aceCount'], 1, 'no SYSTEM, Administrators or Everyone entry')
+    assert.equal(s['onlyCurrentUser'], true)
+    assert.equal(s['daclProtected'], true)
+    assert.equal(s['remoteClientsRejected'], true)
+    assert.equal(s['maxInstances'], 1)
+    assert.equal(s['clientVerified'], true)
+    // GA (generic all) is stored by Windows as FA (file all access) once mapped for a pipe.
+    assert.match(String(s['sddl']), /^D:P\(A;;(GA|FA);;;S-1-5-[\d-]+\)$/, 'SDDL: protected, one allow ACE, full access, a user SID')
+  } finally {
+    await c.close()
+  }
+})
+
+test('pipe name outside \\\\.\\pipe\\mm-audio- is refused (exit 2); missing --headless too', { skip }, () => {
+  for (const args of [['--headless', '--pipe', '\\\\.\\pipe\\evil'], ['--headless', '--pipe', '\\\\.\\pipe\\mm-audi'], ['--headless', '--pipe', 'mm-audio-x'], ['--headless'], ['--pipe', '\\\\.\\pipe\\mm-audio-abc']]) {
+    const r = spawnSync(opts!.command, args, { timeout: 10000, windowsHide: true })
+    assert.equal(r.status, 2, args.join(' '))
+  }
+})
+
+test('a client that is not the process that started the service is dropped (exit 6)', { skip }, async () => {
+  const c = await new Raw().start([], false)
+  // a different process (a child of this test, not the service's parent... the service's parent is THIS process) connects first
+  const other = spawn(process.execPath, ['-e', `const n=require('net');(function t(){const s=n.connect(${JSON.stringify(c.name)});s.on('error',()=>setTimeout(t,25));s.on('connect',()=>setTimeout(()=>process.exit(0),3000))})()`], { stdio: 'ignore', windowsHide: true })
+  try {
+    assert.equal(await c.exited(10000), 6, 'the service refused a client whose pid is not its parent')
+  } finally {
+    other.kill()
+    await c.close()
+  }
+})
+
+test('a second connection to the same pipe is impossible (one instance)', { skip }, async () => {
+  const c = await new Raw().start()
+  try {
+    assert.ok((await c.hello(2)).ok)
+    // A busy single-instance pipe makes Windows wait for a free instance, so "not connected within 1.5 s" is the expected outcome.
+    const second = await new Promise<string>((res) => {
+      const s = net.connect(c.name)
+      const t = setTimeout(() => {
+        s.destroy()
+        res('blocked')
+      }, 1500)
+      s.once('connect', () => {
+        clearTimeout(t)
+        s.destroy()
+        res('connected')
+      })
+      s.once('error', (e: NodeJS.ErrnoException) => {
+        clearTimeout(t)
+        res(e.code ?? 'error')
+      })
+    })
+    assert.notEqual(second, 'connected')
+    assert.ok((await c.req({ type: 'ping' })).ok, 'the first client is unaffected')
+  } finally {
+    await c.close()
+  }
+})
+
+test('the service exits by itself when nobody ever connects', { skip, timeout: 40000 }, async () => {
+  const c = await new Raw().start([], false)
+  try {
+    const code = await c.exited(30000)
+    assert.equal(code, 5)
+  } finally {
+    await c.close()
+  }
+})
+
+// ---- version negotiation ----
+
+test('hello negotiates min(client, service); a v1 client works and cannot use v2 requests', { skip }, async () => {
+  const old = await new Raw().start()
+  try {
+    assert.equal((await old.hello(1)).result?.['version'], 1)
+    const r = await old.req({ type: 'getLatency' })
+    assert.equal(r.ok, false)
+    assert.equal(r.error, 'needs protocol 2')
+    assert.ok((await old.req({ type: 'getEngineState' })).ok, 'v1 requests still work')
+    assert.ok((await old.req({ type: 'ping' })).ok)
+  } finally {
+    await old.close()
+  }
+  const next = await new Raw().start()
+  try {
+    assert.equal((await next.hello(99)).result?.['version'], 2, 'a newer client is answered with what the service speaks')
+    assert.ok((await next.req({ type: 'getLatency' })).ok)
+  } finally {
+    await next.close()
+  }
+  const zero = await new Raw().start()
+  try {
+    const r = await zero.hello(0)
+    assert.equal(r.ok, false)
+  } finally {
+    await zero.close()
+  }
+})
+
+// ---- validator parity and bad frames ----
+
+test('native validators agree with src/shared/audioProtocol.ts on v2 requests', { skip }, async () => {
+  const c = await new Raw().start()
+  try {
+    await c.hello(2)
+    const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 1 }
+    const ev = { channel: 'music', source: 's', atSample: 0, inSample: 0, lengthSamples: 10, gain: 1 }
+    const bad: Record<string, unknown>[] = [
+      { type: 'setClockMaster', master: 'both' }, { type: 'setClockMaster' }, { type: 'setTransportReports', hz: 10 }, { type: 'setTransportReports', hz: 61 },
+      { type: 'setTransportReports', hz: 30.5 }, { type: 'openNullDevice', sampleRate: 22050, bufferFrames: 256 }, { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 100 },
+      { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: 'yes' }, { type: 'advanceNull', frames: 0 }, { type: 'advanceNull', frames: 1.5 },
+      { type: 'advanceNull', frames: 1e9 }, { type: 'getLatency', extra: 1 }, { type: 'renderOffline', ...spec, sampleRate: 11025 }, { type: 'renderOffline', ...spec, lengthSamples: 0 },
+      { type: 'renderOffline', ...spec, format: 'mp3' }, { type: 'renderOffline', ...spec, bitDepth: 20 }, { type: 'renderOffline', ...spec, dither: 'noise' },
+      { type: 'renderOffline', ...spec, bitDepth: 32, dither: 'tpdf' }, { type: 'renderOffline', ...spec, seed: -1 }, { type: 'renderOffline', ...spec, seed: 2 ** 32 },
+      { type: 'renderOffline', ...spec, seed: undefined }, { type: 'renderOffline', ...spec, path: 'C:/x.wav' }, { type: 'renderOffline', ...spec, events: [{ ...ev, gain: 99 }] },
+      { type: 'renderOffline', ...spec, events: [{ ...ev, rate: 0 }] }, { type: 'renderOffline', ...spec, events: [{ ...ev, path: 'C:/secret.mp4' }] },
+      { type: 'renderOffline', ...spec, events: [{ ...ev, lengthSamples: 0 }] }, { type: 'renderOffline', ...spec, events: [{ ...ev, fades: [{ type: 'sideways', startSample: 0, lengthSamples: 1 }] }] },
+      { type: 'renderOffline', ...spec, events: Array.from({ length: 257 }, () => ev) }, { type: 'renderOffline', ...spec, events: 'none' }
+    ]
+    for (const m of bad) {
+      assert.equal(validateRequest({ ...m, id: 1 }).ok, false, `TS rejects ${JSON.stringify(m)}`)
+      const r = await c.req(m)
+      assert.equal(r.ok, false, `native rejects ${JSON.stringify(m)}`)
+      assert.doesNotMatch(String(r.error), /needs protocol|not implemented/, `rejected by validation, not by the dispatcher: ${JSON.stringify(m)} -> ${r.error}`)
+    }
+    // a valid offline request passes validation on both sides and reaches the (not yet implemented) renderer
+    assert.equal(validateRequest({ type: 'renderOffline', id: 1, ...spec }).ok, true)
+    const r = await c.req({ type: 'renderOffline', ...spec, events: [{ ...ev, fades: [{ type: 'in', startSample: 0, lengthSamples: 4 }], rate: 1 }] })
+    assert.equal(r.ok, false)
+    assert.match(String(r.error), /not implemented/)
+    for (const m of [{ type: 'setClockMaster', master: 'video' }, { type: 'setClockMaster', master: 'audio' }, { type: 'setTransportReports', hz: 0 }, { type: 'setTransportReports', hz: 30 }, { type: 'getLatency' }, { type: 'getTransportState' }]) {
+      assert.equal((await c.req(m)).ok, true, JSON.stringify(m))
+    }
+    assert.ok((await c.req({ type: 'ping' })).ok, 'still healthy')
+  } finally {
+    await c.close()
+  }
+})
+
+test('bad frames: garbage JSON and unknown types get error replies; an oversize frame ends the connection (exit 4); the service never hangs', { skip }, async () => {
+  const c = await new Raw().start()
+  try {
+    await c.hello(2)
+    let seed = 99
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+    for (let i = 0; i < 40; i++) {
+      const n = 1 + Math.floor(rnd() * 60)
+      const b = new Uint8Array(n)
+      for (let j = 0; j < n; j++) b[j] = 32 + Math.floor(rnd() * 90)
+      c.sock.write(encodeFrame(FRAME_JSON, b))
+    }
+    c.sock.write(encodeFrame(FRAME_JSON, new TextEncoder().encode('{"type":"getLatency","id":1e999}')))
+    c.sock.write(encodeFrame(FRAME_JSON, new TextEncoder().encode('[1,2,3]')))
+    c.sock.write(encodeFrame(1, new Uint8Array([1, 2, 3]))) // reserved binary frame: ignored
+    assert.ok((await c.req({ type: 'ping' })).ok, 'alive after garbage')
+    const tp = await c.req({ type: 'getTransportState' })
+    assert.ok(tp.ok)
+    assert.equal(validateTransportState(tp.result).ok, true, 'reply passes the shared validator')
+    c.sock.write(new Uint8Array([0xff, 0xff, 0xff, 0x7f])) // 2 GiB length
+    assert.equal(await c.exited(5000), 4)
+  } finally {
+    await c.close()
+  }
+})
+
+// ---- null device and transport reports ----
+
+test('null device (manual clock): position advances exactly, for any buffer size', { skip }, async () => {
+  const positions: number[] = []
+  for (const buf of [64, 256, 2048]) {
+    const c = await new Raw().start(['--test-hooks'])
+    try {
+      await c.hello(2)
+      const o = await c.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: buf, manual: true })
+      assert.ok(o.ok, o.error ?? '')
+      assert.equal(o.result!['nullClock'], true)
+      assert.equal(o.result!['state'], 'closed', 'no audio device was opened')
+      let t = await c.req({ type: 'getTransportState' })
+      assert.equal(t.result!['samplePosition'], 0)
+      assert.equal(t.result!['playing'], false)
+      assert.equal(t.result!['clockSource'], 'null')
+      assert.equal(t.result!['syncState'], 'locked')
+      assert.ok((await c.req({ type: 'transport', action: 'play' })).ok)
+      for (let i = 0; i < 10; i++) assert.ok((await c.req({ type: 'advanceNull', frames: 480 })).ok)
+      t = await c.req({ type: 'getTransportState' })
+      assert.equal(t.result!['samplePosition'], 4800, `10 x 480 frames (buffer ${buf})`)
+      assert.equal(t.result!['playing'], true)
+      assert.equal(validateTransportState(t.result).ok, true)
+      assert.ok((await c.req({ type: 'advanceNull', frames: 10001 })).ok)
+      t = await c.req({ type: 'getTransportState' })
+      positions.push(Number(t.result!['samplePosition']))
+      assert.ok((await c.req({ type: 'transport', action: 'stop' })).ok)
+      await c.req({ type: 'advanceNull', frames: 100 })
+      const s = await c.req({ type: 'getTransportState' })
+      assert.equal(s.result!['playing'], false)
+      assert.equal(s.result!['samplePosition'], 4800 + 10001, 'stopped: the position holds')
+      assert.ok((await c.req({ type: 'transport', action: 'locate', position: 96000 })).ok)
+      await c.req({ type: 'advanceNull', frames: 1 })
+      assert.equal((await c.req({ type: 'getTransportState' })).result!['samplePosition'], 96000)
+    } finally {
+      await c.close()
+    }
+  }
+  assert.deepEqual(positions, [14801, 14801, 14801], 'same result for every buffer size')
+})
+
+test('manual null clock and advanceNull need --test-hooks; a null clock cannot be opened over a running one without reset', { skip }, async () => {
+  const c = await new Raw().start()
+  try {
+    await c.hello(2)
+    const m = await c.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })
+    assert.equal(m.ok, false)
+    assert.match(String(m.error), /test hooks are off/)
+    assert.equal((await c.req({ type: 'advanceNull', frames: 10 })).ok, false)
+    assert.equal((await c.req({ type: 'renderBlocks', sampleRate: 48000, frames: 10, blockSize: 10 })).ok, false)
+  } finally {
+    await c.close()
+  }
+})
+
+test('null device (paced): runs at real time with no audio device, reports at 20-60 Hz, latency is 0', { skip, timeout: 30000 }, async () => {
+  const c = await new Raw().start()
+  try {
+    await c.hello(2)
+    const o = await c.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })
+    assert.ok(o.ok, o.error ?? '')
+    assert.ok((await c.req({ type: 'transport', action: 'play' })).ok)
+    c.events.length = 0
+    const t0 = Date.now()
+    await sleep(1500)
+    const secs = (Date.now() - t0) / 1000
+    const reports = c.events.filter((e) => e.name === 'transportState').map((e) => e.data)
+    const rate = reports.length / secs
+    assert.ok(rate >= 15 && rate <= 70, `report rate ${rate.toFixed(1)} Hz`)
+    let prevSeq = -1, prevPos = -1, prevNs = -1
+    for (const r of reports) {
+      assert.equal(validateTransportState(r).ok, true)
+      assert.equal(r['clockSource'], 'null')
+      assert.equal(r['outputLatencySamples'], 0)
+      assert.ok(Number(r['seq']) > prevSeq && Number(r['samplePosition']) >= prevPos && Number(r['hostTimeNs']) >= prevNs, 'seq, position and host time never go backwards')
+      prevSeq = Number(r['seq']); prevPos = Number(r['samplePosition']); prevNs = Number(r['hostTimeNs'])
+    }
+    const last = reports[reports.length - 1]!
+    const expected = secs * 48000
+    assert.ok(Number(last['samplePosition']) > expected * 0.7 && Number(last['samplePosition']) < expected * 1.3, `position ${last['samplePosition']} vs ~${expected}`)
+    // the report rate can be changed and switched off
+    assert.ok((await c.req({ type: 'setTransportReports', hz: 0 })).ok)
+    await sleep(100)
+    c.events.length = 0
+    await sleep(500)
+    assert.equal(c.events.filter((e) => e.name === 'transportState').length, 0, 'reports off')
+    assert.ok((await c.req({ type: 'ping' })).ok)
+    // closeDevice stops the clock; shutdown is clean
+    assert.ok((await c.req({ type: 'closeDevice' })).ok)
+    assert.ok((await c.req({ type: 'shutdown' })).ok)
+    assert.equal(await c.exited(5000), 0)
+  } finally {
+    await c.close()
+  }
+})
+
+test('clock master and sync state are reported', { skip }, async () => {
+  const c = await new Raw().start(['--test-hooks'])
+  try {
+    await c.hello(2)
+    await c.req({ type: 'openNullDevice', sampleRate: 44100, bufferFrames: 128, manual: true })
+    let r = await c.req({ type: 'setClockMaster', master: 'video' })
+    assert.equal(r.result!['master'], 'video')
+    assert.equal(r.result!['syncState'], 'following')
+    assert.equal(r.result!['sampleRate'], 44100)
+    r = await c.req({ type: 'setClockMaster', master: 'audio' })
+    assert.equal(r.result!['syncState'], 'locked')
+    assert.equal((await c.req({ type: 'getLatency' })).result!['outputLatencySamples'], 0)
+  } finally {
+    await c.close()
+  }
+})
+
+// ---- device loss with a real device (skips when the machine has none) ----
+
+test('device lost while playing: the clock continues on the null device, events say so, the device comes back', { skip, timeout: 60000 }, async () => {
+  const c = await new Raw().start(['--test-hooks'])
+  try {
+    await c.hello(2)
+    const l = await c.req({ type: 'listDevices', backend: 'wasapi-shared' })
+    const outs = (l.result?.['outputs'] ?? []) as { id: string; isDefault: boolean }[]
+    if (outs.length === 0) return console.log('DEVICE LOSS CHECK: no output device on this machine')
+    const out = outs.find((d) => d.isDefault) ?? outs[0]!
+    const o = await c.req({ type: 'openDevice', backend: 'wasapi-shared', outputId: out.id, sampleRate: 48000, bufferFrames: 256 })
+    if (!o.ok) return console.log(`DEVICE LOSS CHECK: could not open the device: ${o.error}`)
+    assert.ok((await c.req({ type: 'transport', action: 'play' })).ok)
+    await sleep(400)
+    const before = (await c.req({ type: 'getTransportState' })).result!
+    assert.equal(before['clockSource'], 'device')
+    assert.equal(before['syncState'], 'locked')
+    assert.ok(Number(before['outputLatencySamples']) > 0, 'a real device reports output latency')
+    c.events.length = 0
+    assert.ok((await c.req({ type: 'debugUnplug', plugged: false })).ok)
+    await sleep(600)
+    const lost = c.events.find((e) => e.name === 'deviceLost')
+    assert.ok(lost, 'deviceLost event')
+    assert.equal(lost.data['fallback'], 'null')
+    const mid = (await c.req({ type: 'getTransportState' })).result!
+    assert.equal(mid['clockSource'], 'null')
+    assert.equal(mid['syncState'], 'fallback')
+    assert.equal(mid['playing'], true, 'playback continues')
+    assert.ok(Number(mid['samplePosition']) > Number(before['samplePosition']) + 48000 * 0.3, 'the clock kept running without a device')
+    await sleep(300)
+    const later = (await c.req({ type: 'getTransportState' })).result!
+    assert.ok(Number(later['samplePosition']) > Number(mid['samplePosition']), 'still advancing')
+    assert.ok((await c.req({ type: 'ping' })).ok, 'no hang')
+    c.events.length = 0
+    assert.ok((await c.req({ type: 'debugUnplug', plugged: true })).ok)
+    for (let i = 0; i < 60 && !c.events.some((e) => e.name === 'deviceRestored'); i++) await sleep(100)
+    assert.ok(c.events.some((e) => e.name === 'deviceRestored'), 'deviceRestored event')
+    const after = (await c.req({ type: 'getTransportState' })).result!
+    assert.equal(after['clockSource'], 'device')
+    assert.equal(after['syncState'], 'locked')
+    assert.ok(Number(after['samplePosition']) >= Number(later['samplePosition']), 'position continued across the switch')
+    assert.equal(after['playing'], true)
+  } finally {
+    await c.close()
+  }
+})
