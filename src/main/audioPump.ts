@@ -81,8 +81,13 @@ export class ClipPump {
     const again = [...this.specs.values()]
     void (async () => {
       for (const s of again) await this.stream(s)
+      // The graph was rebuilt when the service came up, before these clips were back: the owner sends it again now so they play.
+      this.onRestreamed?.()
     })()
   }
+
+  /** Called after a service restart once every known clip has been streamed again (DAW-B10c). */
+  onRestreamed: (() => void) | null = null
 
   get pendingBytes(): number {
     return this.window.pending
@@ -186,6 +191,7 @@ export class PlaybackSession {
     this.engine = engine
     this.pump = pump
     this.resolve = resolve
+    pump.onRestreamed = () => { void engine.rebuild() }
   }
 
   /** Loaded media keys and their handles (tests and diagnostics). */
