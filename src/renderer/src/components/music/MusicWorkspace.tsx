@@ -5,7 +5,8 @@ import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus 
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { ArrangementLanes, OutputMeter } from './ArrangementLanes'
+import { OutputMeter } from './ArrangementLanes'
+import { Arrangement } from './Arrangement'
 import { TransportBar } from './TransportBar'
 
 /**
@@ -90,7 +91,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         </div>
       )}
       <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
-      {section && <ArrangementLanes section={section} />}
+      {section && <Arrangement section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
@@ -106,7 +107,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             <h2>
               {section.tracks.length} tracks, {clips} clips
             </h2>
-            <p>Editing clips and the Mixer arrive in a coming update. Your music is saved with the project.</p>
+            <p>Drag clips to move them, drag their edges to trim, and press Delete to remove the selected ones. Undo works as everywhere. The Mixer arrives in a coming update.</p>
           </>
         )}
         {!section && read.status === 'absent' && (

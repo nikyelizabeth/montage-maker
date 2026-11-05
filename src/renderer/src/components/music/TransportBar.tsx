@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
-import { setMusicPlayhead } from '../../store/musicTransport'
+import { commitMusicLoop, locateMusic, setMusicPlayhead, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -26,19 +26,21 @@ export function formatPosition(samples: number, sampleRate: number): string {
   return `${m}:${s.toFixed(2).padStart(5, '0')}`
 }
 
-const validRange = (l: LoopRange): boolean => l.start !== null && l.end !== null && l.end > l.start
+const validRange = validLoop
 
 export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; engineReady: boolean }): React.JSX.Element {
   const st = useTransportState()
-  const [loop, setLoop] = useState<LoopRange>({ start: null, end: null, enabled: false })
+  const loop = useMusicLoop()
+  const held = useMusicPlayhead()
   const [error, setError] = useState<string | null>(null)
   const rate = st?.sampleRate || sampleRate
   const reported = st ? Math.max(0, st.samplePosition - st.outputLatencySamples) : 0
   const playing = st?.playing === true
   // transportState is sent only while playing: when stopped, the bar shows the position the user last set (locate or stop).
-  const [hold, setHold] = useState<number | null>(null)
-  const position = playing ? reported : (hold ?? reported)
-  useEffect(() => setMusicPlayhead(position), [position])
+  const position = playing ? reported : held
+  useEffect(() => {
+    if (playing) setMusicPlayhead(reported)
+  }, [playing, reported])
 
   const act = (p: Promise<unknown>, onOk?: () => void): void => {
     void (p as Promise<Reply | undefined>).then((r) => {
@@ -47,26 +49,14 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
       onOk?.()
     })
   }
-  const locate = (samples: number): void => {
-    const to = Math.max(0, Math.round(samples))
-    act(window.api.audio.playback.transport({ action: 'locate', position: to }), () => setHold(to))
-  }
-  const play = (): void => {
-    setHold(null)
-    act(window.api.audio.playback.transport({ action: 'play' }))
-  }
+  const locate = (samples: number): void => void locateMusic(samples).then(setError)
+  const play = (): void => act(window.api.audio.playback.transport({ action: 'play' }))
   const stop = (): void => {
-    setHold(reported)
+    setMusicPlayhead(reported)
     act(window.api.audio.playback.transport({ action: 'stop' }))
   }
 
-  /** Stores the new loop state and tells the engine: a valid range is sent with its flag; a turned-off range is still sent (with the old bounds). */
-  const commitLoop = (next: LoopRange): void => {
-    const prev = loop
-    setLoop(next)
-    if (validRange(next)) act(window.api.audio.playback.transport({ action: 'loop', start: next.start!, end: next.end!, enabled: next.enabled }))
-    else if (prev.enabled && validRange(prev)) act(window.api.audio.playback.transport({ action: 'loop', start: prev.start!, end: prev.end!, enabled: false }))
-  }
+  const commitLoop = (next: LoopRange): void => void commitMusicLoop(next).then(setError)
   const setLoopIn = (): void => {
     const end = loop.end !== null && loop.end > position ? loop.end : null
     commitLoop({ start: position, end, enabled: end !== null && loop.enabled })
