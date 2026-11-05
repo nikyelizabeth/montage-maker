@@ -252,6 +252,62 @@ export function framesToTimecode(frame: number, fps: Fps, dropFrame = false): st
   return `${p(hh)}:${p(mm)}:${p(ss)}${dropFrame ? ';' : ':'}${p(ff)}`
 }
 
+/** HH:MM:SS:FF / HH:MM:SS;FF -> frame number (inverse of `framesToTimecode`). Labels that drop-frame skips (e.g. 00:01:00;00) are rejected. */
+export function timecodeToFrames(tc: string, fps: Fps, dropFrame = false): number {
+  checkFps(fps)
+  if (dropFrame && !isDropFrameRate(fps)) fail('drop-frame is only defined for 29.97 and 59.94')
+  const m = /^(\d{2}):(\d{2}):(\d{2})([:;])(\d{2})$/.exec(tc)
+  if (!m) return fail('invalid timecode')
+  const [hh, mm, ss, ff] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[5])]
+  const nominal = Math.round(fps.num / fps.den)
+  if (mm > 59 || ss > 59 || ff >= nominal) fail('timecode field out of range')
+  if ((m[4] === ';') !== dropFrame) fail('timecode separator does not match drop-frame mode')
+  const total = (hh * 3600 + mm * 60 + ss) * nominal + ff
+  if (!dropFrame) return total
+  const drop = nominal === 30 ? 2 : 4
+  if (ss === 0 && ff < drop && mm % 10 !== 0) fail('that drop-frame label does not exist')
+  const totalMinutes = hh * 60 + mm
+  return total - drop * (totalMinutes - Math.floor(totalMinutes / 10))
+}
+
+/** Seconds <-> samples. Seconds are display/import values; samples are the truth. Rounds to the nearest sample. */
+export function secondsToSamples(sec: number, sr: number): number {
+  checkRate(sr)
+  if (!Number.isFinite(sec) || sec < 0 || sec > 2 ** 40 / sr) fail('seconds out of range')
+  return Math.round(sec * sr)
+}
+
+/** Exact start time of a frame in seconds as a double (frame * den / num). For display; schedule with `framesToSamples`. */
+export function framesToSeconds(frame: number, fps: Fps): number {
+  checkFps(fps)
+  if (!isInt(frame) || frame < 0) fail('frame out of range')
+  return (frame * fps.den) / fps.num
+}
+
+/**
+ * Seconds -> frame. 'floor' = the frame being shown at that time (matches `samplesToFrames`); 'round' = nearest frame boundary
+ * (use for imported cut points); 'ceil' = first frame at or after. A relative 1e-9 guard stops float noise from moving an exact
+ * boundary (`framesToSeconds(n)` always maps back to n in every mode).
+ */
+export function secondsToFrames(sec: number, fps: Fps, mode: 'floor' | 'round' | 'ceil' = 'floor'): number {
+  checkFps(fps)
+  if (!Number.isFinite(sec) || sec < 0 || sec > 2 ** 40) fail('seconds out of range')
+  const exact = (sec * fps.num) / fps.den
+  const nearest = Math.round(exact)
+  if (Math.abs(exact - nearest) <= 1e-9 * Math.max(1, exact)) return nearest
+  return mode === 'floor' ? Math.floor(exact) : mode === 'ceil' ? Math.ceil(exact) : nearest
+}
+
+/** Samples of one frame boundary-to-boundary: frame `n` covers [framesToSamples(n), framesToSamples(n+1)). Length varies by at most 1 sample at non-integer ratios. */
+export function frameSpanSamples(frame: number, sr: number, fps: Fps): { start: number; end: number } {
+  return { start: framesToSamples(frame, sr, fps), end: framesToSamples(frame + 1, sr, fps) }
+}
+
+/** Music-domain sample position -> timecode of the frame showing at that sample. */
+export function samplesToTimecode(sample: number, sr: number, fps: Fps, dropFrame = false): string {
+  return framesToTimecode(samplesToFrames(sample, sr, fps), fps, dropFrame)
+}
+
 // ---- sync between the music and video timelines --------------------------------------------------------------------
 
 /** Relationship between music zero and video zero. `driftCorrection` is a field only; the algorithm is `planned`. */

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  TempoMap, TimebaseError, MAX_TEMPO_EVENTS, defaultSync, framesToSamples, framesToTimecode, locateAfterTempoChange,
-  musicSampleToVideoFrame, samplesToFrames, videoFrameToMusicSample, type Fps, type TempoMapData,
+  TempoMap, TimebaseError, MAX_TEMPO_EVENTS, FPS, defaultSync, frameSpanSamples, framesToSamples, framesToSeconds, framesToTimecode, locateAfterTempoChange,
+  musicSampleToVideoFrame, samplesToFrames, samplesToTimecode, secondsToFrames, secondsToSamples, timecodeToFrames, videoFrameToMusicSample, type Fps, type TempoMapData,
 } from '../src/shared/music/timebase'
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/timebase/${n}`, import.meta.url), 'utf8'))
@@ -86,6 +86,65 @@ test('sync model maps music samples and video frames with an offset', () => {
   assert.equal(videoFrameToMusicSample(0, sync, 48000, f), 48000)
   assert.equal(musicSampleToVideoFrame(48000 + 1920 * 5, sync, 48000, f), 5)
   assert.equal(musicSampleToVideoFrame(100, sync, 48000, f), 0)
+})
+
+// ---- ARCH-1: video conversions (frames <-> samples <-> seconds <-> timecode) ----
+const secs = load('seconds.json')
+
+test('seconds -> frames: floor/round/ceil fixtures; exact boundaries survive float noise', () => {
+  for (const [s, n, d, fl, ro, ce] of secs.secondsToFrames as number[][]) {
+    const f = { num: n, den: d }
+    assert.equal(secondsToFrames(s, f, 'floor'), fl, `floor ${s}@${n}/${d}`)
+    assert.equal(secondsToFrames(s, f, 'round'), ro, `round ${s}@${n}/${d}`)
+    assert.equal(secondsToFrames(s, f, 'ceil'), ce, `ceil ${s}@${n}/${d}`)
+  }
+  for (const f of Object.values(FPS)) {
+    for (const n of [0, 1, 2, 29, 30, 1001, 54321, 107892, 1_000_000]) {
+      for (const mode of ['floor', 'round', 'ceil'] as const) assert.equal(secondsToFrames(framesToSeconds(n, f), f, mode), n, `${n} ${mode} ${f.num}/${f.den}`)
+    }
+  }
+})
+
+test('seconds -> samples fixtures; frames -> seconds', () => {
+  for (const [s, sr, n] of secs.secondsToSamples as number[][]) assert.equal(secondsToSamples(s, sr), n)
+  assert.equal(framesToSeconds(24, { num: 24, den: 1 }), 1)
+  assert.ok(Math.abs(framesToSeconds(1, FPS['29.97']) - 1001 / 30000) < 1e-12)
+})
+
+test('timecode parse fixtures and round trip with framesToTimecode', () => {
+  for (const [tc, n, d, df, fr] of secs.timecode as Array<[string, number, number, boolean, number]>) {
+    assert.equal(timecodeToFrames(tc, { num: n, den: d }, df), fr, tc)
+    assert.equal(framesToTimecode(fr, { num: n, den: d }, df), tc, `back ${tc}`)
+  }
+  for (const df of [false, true]) for (let fr = 0; fr < 200000; fr += 37) assert.equal(timecodeToFrames(framesToTimecode(fr, FPS['29.97'], df), FPS['29.97'], df), fr)
+  for (let fr = 0; fr < 40000; fr += 11) assert.equal(timecodeToFrames(framesToTimecode(fr, FPS['59.94'], true), FPS['59.94'], true), fr)
+})
+
+test('timecode parse rejects nonsense and non-existent drop-frame labels', () => {
+  const f = FPS['29.97']
+  for (const bad of ['', '1:00:00:00', '00:00:00:30', '00:60:00:00', '00:00:60:00', 'aa:bb:cc:dd', '00:00:00;00 ']) assert.throws(() => timecodeToFrames(bad, f), TimebaseError, bad)
+  assert.throws(() => timecodeToFrames('00:01:00;00', f, true), TimebaseError, 'frames 0 and 1 do not exist at minute 1')
+  assert.throws(() => timecodeToFrames('00:01:00;01', f, true), TimebaseError)
+  assert.equal(timecodeToFrames('00:10:00;00', f, true), 17982, 'but they do at minute 10')
+  assert.throws(() => timecodeToFrames('00:00:00;00', f, false), TimebaseError, 'separator must match mode')
+  assert.throws(() => timecodeToFrames('00:00:00:00', f, true), TimebaseError)
+  assert.throws(() => timecodeToFrames('00:00:00;00', FPS['25'], true), TimebaseError)
+})
+
+test('frame spans tile the sample line with no gap or overlap (fractional ratios)', () => {
+  for (const [sr, f] of [[48000, FPS['29.97']], [44100, FPS['23.976']], [96000, FPS['59.94']], [48000, FPS['25']]] as const) {
+    let prevEnd = 0
+    for (let fr = 0; fr < 2000; fr++) {
+      const { start, end } = frameSpanSamples(fr, sr, f)
+      assert.equal(start, prevEnd)
+      assert.ok(end > start)
+      assert.ok(end - start <= Math.ceil((sr * f.den) / f.num))
+      assert.equal(samplesToFrames(start, sr, f), fr)
+      assert.equal(samplesToFrames(end - 1, sr, f), fr)
+      prevEnd = end
+    }
+  }
+  assert.equal(samplesToTimecode(48000 * 3600, 48000, FPS['29.97'], true), '01:00:00;00')
 })
 
 test('quantize', () => {
