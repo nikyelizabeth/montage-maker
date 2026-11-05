@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { readSource } from './helpers/source'
 import path from 'node:path'
-import { DELIVERY, WindowRegistry, deliveryOf, isAppUrl, type Sender } from '../src/main/windows'
+import { DELIVERY, VIEW_AUDIO_INVOKE, WindowRegistry, deliveryOf, isAppUrl, type Sender } from '../src/main/windows'
+import { validateTransportRequest } from '../src/shared/audioPlayback'
 
 const DEV = 'http://localhost:5173'
 const APP_FILE = 'file:///C:/Users/me/AppData/Local/Programs/Montage%20Maker/resources/app.asar/out/renderer/index.html'
@@ -170,4 +171,26 @@ test('shared UI state (D3.6): views read from the editor and send intents; the e
   // What panels read and ask for is listed; project, settings, library, key and protection changes are not.
   for (const ch of ['media:thumbnail', 'media:pickFiles', 'jobs:cancel', 'perf:hardware', 'library:snapshot']) assert.equal(r.refusal(from(3), ch, 'invoke'), null, ch)
   for (const ch of ['session:set', 'project:save', 'settings:set', 'security:lock', 'library:op', 'library:protectLock', 'jobs:addRender', 'jobs:addConvert', 'scan:start', 'media:relink']) assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: editor only`)
+})
+
+test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) and no other audio channel', () => {
+  const r = setup()
+  for (const role of [3, 4]) assert.equal(r.refusal(from(role), 'audio:transport', 'invoke'), null)
+  for (const ch of ['audio:transportReports', 'audio:open', 'audio:close', 'audio:devices', 'audio:backends', 'audio:tone', 'audio:setup', 'audio:savePrefs', 'audio:playback:sync', 'audio:playback:import', 'audio:playback:peaks', 'audio:render:start', 'audio:rec:start', 'audio:rec:stop', 'audio:rec:configure', 'audio:rec:keep', 'audio:rec:discard', 'audio:measure', 'audio:diagnostics'])
+    for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), ch, 'invoke'), `${ch} from ${id}`)
+  assert.equal(r.refusal(from(1), 'audio:open', 'invoke'), null, 'the editor keeps everything')
+  // The channel's validator is what limits the actions: nothing but these four passes.
+  assert.deepEqual(VIEW_AUDIO_INVOKE, ['audio:transport'])
+  for (const a of ['play', 'stop']) assert.ok(validateTransportRequest({ action: a }).ok)
+  assert.ok(validateTransportRequest({ action: 'locate', position: 5 }).ok)
+  assert.ok(validateTransportRequest({ action: 'loop', start: 1, end: 9, enabled: true }).ok)
+  for (const bad of [{ action: 'record' }, { action: 'setTempo' }, { action: 'play', atSample: 4 }, { action: 'locate', position: -1 }, { action: 'loop', start: 9, end: 1, enabled: true }, 'play', null])
+    assert.equal(validateTransportRequest(bad).ok, false)
+})
+
+test('DAW-C10: transport and engine state reach the editor and views, never the player, worker or rec/meters', () => {
+  const r = setup()
+  r.register(5, 'player', 'player')
+  for (const ch of ['audio:transportState', 'audio:state']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor', 'timeline', 'monitor'], ch)
+  for (const ch of ['audio:meters', 'audio:rec:status', 'audio:rec:notice']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor'], ch)
 })

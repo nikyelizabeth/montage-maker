@@ -4,13 +4,13 @@
  */
 
 /** Panels that can be shown in a window of their own. D4 added the Browser. */
-export const PANELS = ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser'] as const
+export const PANELS = ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser', 'transport', 'arrangement', 'musicMixer'] as const
 export type PanelId = (typeof PANELS)[number]
 
 export const isPanel = (v: unknown): v is PanelId => typeof v === 'string' && (PANELS as readonly string[]).includes(v)
 
 /** Panels whose window content exists in the renderer (`ViewApp`); the others have no pop-out button yet. */
-export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser', 'library', 'properties', 'mixer', 'jobs']
+export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser', 'library', 'properties', 'mixer', 'jobs', 'transport']
 
 /**
  * Large sub-sections of a panel that can be popped out on their own (D3.6). A section id is the `SectionDef.id` the panel
@@ -23,7 +23,10 @@ export const PANEL_SECTIONS: Readonly<Record<PanelId, readonly string[]>> = {
   properties: ['layout', 'clips', 'layers', 'text', 'effects', 'sound', 'lengths', 'output', 'batch', 'exportSummary', 'notes'],
   mixer: [],
   jobs: [],
-  browser: []
+  browser: [],
+  transport: [],
+  arrangement: [],
+  musicMixer: []
 }
 
 /**
@@ -100,7 +103,10 @@ export const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
   properties: 'Properties',
   mixer: 'Mixer',
   jobs: 'Jobs',
-  browser: 'Browser'
+  browser: 'Browser',
+  transport: 'Transport',
+  arrangement: 'Arrangement',
+  musicMixer: 'Music mixer'
 }
 
 export interface Rect {

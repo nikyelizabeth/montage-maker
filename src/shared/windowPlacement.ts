@@ -15,7 +15,10 @@ export const PANEL_PREFS: Readonly<Record<PanelId, readonly Side[]>> = {
   preview: ['other', 'right', 'left', 'below', 'above'],
   mixer: ['below', 'right', 'other', 'left', 'above'],
   jobs: ['below', 'right', 'other', 'left', 'above'],
-  browser: ['other', 'right', 'left', 'below', 'above']
+  browser: ['other', 'right', 'left', 'below', 'above'],
+  transport: ['below', 'above', 'other', 'right', 'left'],
+  arrangement: ['below', 'above', 'other', 'right', 'left'],
+  musicMixer: ['below', 'right', 'other', 'left', 'above']
 }
 
 /** The size a panel would like when there is room. */
@@ -26,7 +29,10 @@ export const PANEL_SIZE: Readonly<Record<PanelId, { w: number; h: number }>> = {
   preview: { w: 960, h: 600 },
   mixer: { w: 520, h: 320 },
   jobs: { w: 560, h: 400 },
-  browser: { w: 1100, h: 760 }
+  browser: { w: 1100, h: 760 },
+  transport: { w: 720, h: 160 },
+  arrangement: { w: 1100, h: 420 },
+  musicMixer: { w: 620, h: 360 }
 }
 
 export interface PlaceRequest {

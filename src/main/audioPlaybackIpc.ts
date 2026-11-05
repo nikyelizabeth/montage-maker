@@ -87,6 +87,7 @@ function cleanRefs(refsRaw: unknown): Record<string, string> | null {
 }
 const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
 
+const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
 let gate: RateGate<TransportState> | null = null
 let hz = 30
@@ -256,14 +257,26 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     }
   })
 
-  handle('audio:transport', wrap(async (s, raw) => {
+  // A window may not flood the engine with locates: one per sender every LOCATE_GAP_MS is passed on, the rest are dropped (latest user action wins on the next).
+  const lastLocate = new Map<number, number>()
+  handle('audio:transport', async (e, raw: unknown) => {
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    const s = k.s
     const a = validateTransportRequest(raw)
     if (!a.ok) return { ok: false, error: a.error }
+    if (a.value.action === 'locate') {
+      const id = (e as { sender?: { id?: number } }).sender?.id ?? 0
+      const now = Date.now()
+      if (now - (lastLocate.get(id) ?? 0) < LOCATE_GAP_MS) return { ok: true, result: 'throttled' }
+      lastLocate.set(id, now)
+      if (lastLocate.size > 64) lastLocate.clear()
+    }
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
     const r = await s.engine.transport(a.value)
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
-  }))
+  })
 
   handle('audio:transportReports', wrap(async (s, raw) => {
     if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 60) return { ok: false, error: 'Bad report rate.' }
