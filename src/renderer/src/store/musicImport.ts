@@ -1,4 +1,5 @@
 import { emptyMusicSection, readMusic, type MusicSource } from '../../../shared/music/model'
+import { nextAudioTrackName, pickImportTrack } from '../../../shared/music/importTarget'
 import { sourcesOf } from '../../../shared/music/sources'
 import { librarySnapshot } from './library'
 import { musicPlayhead } from './musicTransport'
@@ -34,15 +35,16 @@ export async function importAudioRefs(refs: string[]): Promise<string> {
     // Re-read each time: earlier commands changed the section.
     const cur = readMusic(store.getState().project.music)
     const section = cur.status === 'ok' ? cur.section : null
-    let track = section?.tracks.find((t) => t.type === 'audio')
+    let track = pickImportTrack(section, it.start, it.lengthSamples)
     if (!track) {
       const id = newId()
-      const why = musicCommand({ op: 'addTrack', id, name: 'Audio 1' })
+      const name = nextAudioTrackName(section)
+      const why = musicCommand({ op: 'addTrack', id, name })
       if (why) {
         problems.push(why)
         continue
       }
-      track = { id, type: 'audio', name: 'Audio 1', gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }
+      track = { id, type: 'audio', name, gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }
     }
     const existing = sourcesOf(store.getState().project.music).find((s) => s.ref === it.ref)
     const source: MusicSource = existing ?? { id: newId(), ref: it.ref, name: it.name, duration: it.duration, channels: it.channels, sampleRate: it.sourceRate ?? sampleRate }

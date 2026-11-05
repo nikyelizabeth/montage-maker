@@ -23,6 +23,25 @@ export function testPickAudio(env: Record<string, string | undefined>, isPackage
 }
 
 /**
+ * Test-only window size for the responsive checks (DAW-B9f): MM_TEST_WINDOW_SIZE=WxH (content size, 800..7680 x 500..4320) and
+ * MM_TEST_DPR (device scale factor, 0.5..4). Same conditions as every hook: unpackaged, MM_TEST_HOOKS=1, isolated data folder.
+ */
+export function testWindowSize(env: Record<string, string | undefined>, isPackaged: boolean): { width: number; height: number } | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const m = /^(\d{3,4})x(\d{3,4})$/.exec(env['MM_TEST_WINDOW_SIZE'] ?? '')
+  if (!m) return null
+  const width = Number(m[1])
+  const height = Number(m[2])
+  return width >= 800 && width <= 7680 && height >= 500 && height <= 4320 ? { width, height } : null
+}
+
+export function testDeviceScale(env: Record<string, string | undefined>, isPackaged: boolean): number | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const d = Number(env['MM_TEST_DPR'])
+  return Number.isFinite(d) && d >= 0.5 && d <= 4 ? d : null
+}
+
+/**
  * Test-only: answers the Open project dialog (which a script cannot click) with MM_TEST_OPEN_PATH. Only a *.montage.json path,
  * and only where `testHooksOn`; an installed build always shows the real dialog.
  */

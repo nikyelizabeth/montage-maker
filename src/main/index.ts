@@ -54,7 +54,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testHooksOn, testOpenPath, testPickAudio } from '../shared/testHooks'
+import { devMusicStudioFlag, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -377,6 +377,10 @@ if (testProfiles) {
   app.commandLine.appendSwitch('remote-debugging-port', '0')
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
 }
+{
+  const dpr = testDeviceScale(process.env, app.isPackaged)
+  if (dpr) app.commandLine.appendSwitch('force-device-scale-factor', String(dpr))
+}
 // An unfinished set-up (migration.json not done) is not trusted: this start is a plain legacy start, and recovery runs after ready.
 const migrationPending = mayProbeRegistry && !!pendingMigrationSync(profilesRoot)
 setRole(resolveRole(process.argv, mayProbeRegistry && !migrationPending && existsSync(path.join(profilesRoot, 'profiles.bin'))))
@@ -637,8 +641,14 @@ function refreshAppMenu(): void {
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup)
+  const testSize = testWindowSize(process.env, app.isPackaged)
+  if (testSize) {
+    plan.fullscreen = false
+    plan.maximize = false
+  }
   win = createAppWindow('editor', {
     ...plan.bounds,
+    ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
