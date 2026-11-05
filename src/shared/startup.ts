@@ -76,8 +76,8 @@ export interface HubFlags {
   musicStudio: boolean
 }
 
-/** Feature flags. `musicStudio` stays false until the DAW engine release. */
-export const FLAGS: HubFlags = { musicStudio: false }
+/** Feature flags. `musicStudio` is on from 1.6.5 (DAW engine release). */
+export const FLAGS: HubFlags = { musicStudio: true }
 
 /** The Hub's tiles. Music tiles exist only behind the flag; nothing here is a placeholder. */
 export function hubTiles(flags: HubFlags): HubTile[] {

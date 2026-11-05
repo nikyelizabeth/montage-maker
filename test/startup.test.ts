@@ -115,7 +115,7 @@ test('the preference is saved per profile and unreadable values fall back to res
 })
 
 test('Home tiles run real commands; music tiles only exist behind the flag', () => {
-  assert.equal(FLAGS.musicStudio, false)
+  assert.equal(FLAGS.musicStudio, true)
   const off = hubTiles({ musicStudio: false })
   assert.ok(off.every((t) => !t.id.includes('music') && !t.id.includes('combined')))
   for (const t of off) assert.ok(commandById(t.command), `${t.id}: ${t.command} is a registered command`)
