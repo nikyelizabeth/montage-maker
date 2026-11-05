@@ -30,12 +30,12 @@ const refused = async (svc: AudioService, r: Parameters<AudioService['request']>
 }
 
 /** FNV-1a over the float bits, interleaved, exactly like recSinkRead in Main.cpp. */
-function expectedHash(frames: number, inputs: number[], gain = 1): string {
+function expectedHash(frames: number, inputs: number[], gain = 1, first = 0): string {
   const mask = (1n << 64n) - 1n
   const f = new Float32Array(1)
   const u = new Uint32Array(f.buffer)
   let h = 1469598103934665603n
-  for (let n = 0; n < frames; n++)
+  for (let n = first; n < first + frames; n++)
     for (const ch of inputs) {
       f[0] = Math.fround(nullInputSample(n, ch) * gain)
       h = ((h ^ BigInt(u[0]!)) * 1099511628211n) & mask
@@ -116,6 +116,78 @@ test('recording: arm and disarm decide which tracks record; a disarmed track sta
     assert.equal((await req(svc, { type: 'recSinkRead', track: 0 }))['frames'], 512)
   }))
 
+// ---- DAW-C11: record window in recStart, take boundaries and timeline positions in recPull / status ----
+
+test('recording window: punch keeps exactly [punchIn, punchOut) and recPull reports the take at its timeline position', { skip, timeout: 60000 }, () =>
+  withNull(256, async (svc) => {
+    await req(svc, { type: 'recConfigure', tracks: [[0, 1]] })
+    await req(svc, { type: 'recTrack', track: 0, armed: true })
+    await req(svc, { type: 'recStart', origin: 0, punchIn: 1000, punchOut: 5000 })
+    await req(svc, { type: 'advanceNull', frames: 9000 })
+    await req(svc, { type: 'recStop' })
+    const s = await req(svc, { type: 'recSinkRead', track: 0 })
+    assert.equal(s['frames'], 4000)
+    assert.equal(norm(s['floatHash']), expectedHash(4000, [0, 1], 1, 1000), 'first kept sample is input sample 1000')
+    const pull = await req(svc, { type: 'recPull', track: 0, frames: 4096 })
+    const takes = pull['takes'] as { startFrame: number; timelinePos: number; cycle: number }[]
+    assert.deepEqual(takes, [{ startFrame: 0, timelinePos: 1000, cycle: 0 }])
+    assert.equal(pull['takesLeft'], 0)
+    // Each take boundary is reported once.
+    assert.deepEqual((await req(svc, { type: 'recPull', track: 0, frames: 4096 }))['takes'], [])
+  }))
+
+test('recording window: a loop makes one take per pass; origin defaults to the transport position', { skip, timeout: 60000 }, () =>
+  withNull(256, async (svc) => {
+    await req(svc, { type: 'recConfigure', tracks: [[0]] })
+    await req(svc, { type: 'recTrack', track: 0, armed: true })
+    await req(svc, { type: 'recStart', origin: 512, loopStart: 512, loopEnd: 2560 })
+    await req(svc, { type: 'advanceNull', frames: 2048 * 3 })
+    const mid = await req(svc, { type: 'recStatus' })
+    assert.equal(mid['loopCycle'], 3)
+    assert.equal(mid['recPosition'], 512)
+    assert.equal(mid['recOrigin'], 512)
+    await req(svc, { type: 'recStop' })
+    const pull = await req(svc, { type: 'recPull', track: 0, frames: 4096 })
+    const takes = pull['takes'] as { startFrame: number; timelinePos: number; cycle: number }[]
+    assert.deepEqual(takes.map((t) => [t.startFrame, t.timelinePos, t.cycle]), [[0, 512, 0], [2048, 512, 1], [4096, 512, 2]])
+    assert.equal((await req(svc, { type: 'recSinkRead', track: 0 }))['frames'], 6144)
+    // No window: the recorder starts at the transport position.
+    await req(svc, { type: 'recStart' })
+    assert.equal((await req(svc, { type: 'recStatus' }))['recOrigin'], 0)
+    await req(svc, { type: 'recStop' })
+  }))
+
+test('recording window: bad windows are refused by the validator and by the engine; the take stays untouched', { skip, timeout: 60000 }, () =>
+  withNull(256, async (svc) => {
+    await req(svc, { type: 'recConfigure', tracks: [[0]] })
+    await req(svc, { type: 'recTrack', track: 0, armed: true })
+    assert.match(await refused(svc, { type: 'recStart', punchIn: 500, punchOut: 500 }), /punch-out must be after punch-in/)
+    assert.match(await refused(svc, { type: 'recStart', loopStart: 0, loopEnd: 10 }), /loop is too short/)
+    assert.match(await refused(svc, { type: 'recStart', loopStart: 100, loopEnd: 2000, origin: 3000 }), /before the loop end/)
+    assert.match(await refused(svc, { type: 'recStart', origin: 1.5 }), /origin/)
+    assert.equal((await req(svc, { type: 'recStatus' }))['recording'], false)
+  }))
+
+test('recording: eight discrete input channels in one track are captured bit-exact', { skip, timeout: 60000 }, async () => {
+  const svc = make(true)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })
+    await req(svc, { type: 'setNullInput', channels: 8 })
+    const all = [0, 1, 2, 3, 4, 5, 6, 7]
+    assert.equal((await req(svc, { type: 'recConfigure', tracks: [all, [7]] }))['deviceInputs'], 8)
+    await req(svc, { type: 'recTrack', track: 0, armed: true })
+    await req(svc, { type: 'recTrack', track: 1, armed: true })
+    await req(svc, { type: 'recStart' })
+    await req(svc, { type: 'advanceNull', frames: 20_000 })
+    await req(svc, { type: 'recStop' })
+    assert.equal(norm((await req(svc, { type: 'recSinkRead', track: 0 }))['floatHash']), expectedHash(20_000, all))
+    assert.equal(norm((await req(svc, { type: 'recSinkRead', track: 1 }))['floatHash']), expectedHash(20_000, [7]))
+  } finally {
+    await svc.stop()
+  }
+})
+
 test('recording: refusals (reconfigure while recording, stop when idle, nothing armed, input out of range)', { skip, timeout: 60000 }, () =>
   withNull(256, async (svc) => {
     assert.match(await refused(svc, { type: 'recConfigure', tracks: [[3]] }), /input channel not available/)
@@ -161,6 +233,14 @@ function expectedSamples(frames: number, inputs: number[]): Float32Array {
   return f
 }
 
+/** The sample data of a WAV file this code wrote: the 'data' chunk (found by tag, so the header size does not matter). */
+function dataOf(wav: Buffer): Float32Array {
+  const at = wav.indexOf(Buffer.from('data'))
+  const size = wav.readUInt32LE(at + 4)
+  assert.equal(at + 8 + size, wav.length, 'the data chunk runs to the end of the file')
+  return new Float32Array(wav.buffer.slice(wav.byteOffset + at + 8, wav.byteOffset + at + 8 + size))
+}
+
 test('recording: DAW-C5 capture through RecordingSession and the crash-safe store is bit-exact (plain and protected)', { skip, timeout: 90000 }, async () => {
   for (const protectedProfile of [false, true]) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-cap-'))
@@ -169,13 +249,28 @@ test('recording: DAW-C5 capture through RecordingSession and the crash-safe stor
     const store = new RecordingStore(work, () => (protectedProfile ? { protected: true, domain, key: () => key } : { protected: false }))
     try {
       await withNull(256, async (svc) => {
-        const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+        const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(work, 'media') } })
         assert.equal((await s.configure([[0, 1], [2]])).ok, true)
         assert.equal((await s.setTrack(0, { armed: true })).ok, true)
         assert.equal((await s.setTrack(1, { armed: true })).ok, true)
         assert.equal((await s.start()).ok, true)
         await req(svc, { type: 'advanceNull', frames: 100_000 })
-        assert.equal((await s.stop()).ok, true)
+        const stopped = await s.stop()
+        assert.equal(stopped.ok, true)
+        if (protectedProfile) {
+          assert.match(stopped.take?.notice ?? '', /protected profile/, 'a protected take makes no plaintext clip files')
+          assert.deepEqual(stopped.take?.tracks, [])
+          assert.equal(fs.existsSync(path.join(work, 'media')), false)
+        } else {
+          assert.equal(stopped.take?.tracks.length, 2)
+          const f0 = stopped.take!.tracks[0]!.takes
+          assert.equal(f0.length, 1)
+          assert.equal(f0[0]!.frames, 100_000)
+          assert.equal(f0[0]!.channels, 2)
+          // The WAV holds the exact float samples after its 44-byte header.
+          const wav = fs.readFileSync(f0[0]!.file)
+          assert.deepEqual(dataOf(wav), expectedSamples(100_000, [0, 1]))
+        }
         const t = s.lastTake!
         assert.equal(t.error, undefined)
         assert.equal(t.finished, true)
@@ -200,12 +295,59 @@ test('recording: DAW-C5 capture through RecordingSession and the crash-safe stor
   }
 })
 
+test('recording: DAW-C11 end to end through RecordingSession: loop passes become takes at their timeline position, punch trims, transport runs and stops', { skip, timeout: 90000 }, async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-cap-'))
+  const store = new RecordingStore(work, () => ({ protected: false }))
+  try {
+    await withNull(256, async (svc) => {
+      const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(work, 'media') } })
+      await s.configure([[0, 1], [2]])
+      await s.setTrack(0, { armed: true })
+      await s.setTrack(1, { armed: true })
+      // Loop 512..2560 for three passes, starting at the loop start.
+      assert.equal((await s.start({ window: { loopStart: 512, loopEnd: 2560 }, playFrom: 512 })).ok, true)
+      await req(svc, { type: 'advanceNull', frames: 2048 * 3 })
+      assert.equal((await req(svc, { type: 'getTransportState' }))['playing'], true, 'the session started the transport')
+      const stopped = await s.stop()
+      assert.equal(stopped.ok, true)
+      await req(svc, { type: 'advanceNull', frames: 256 }) // the manual clock applies the stop at its next block
+      assert.equal((await req(svc, { type: 'getTransportState' }))['playing'], false, 'stopping the take stops the transport it started')
+      const tr = stopped.take!.tracks
+      assert.deepEqual(tr.map((x) => x.track), [0, 1])
+      for (const t of tr) {
+        assert.equal(t.takes.length, 3, 'one take per loop pass')
+        assert.deepEqual(t.takes.map((x) => x.cycle), [0, 1, 2])
+        assert.ok(t.takes.every((x) => x.timelinePos === 512 && x.frames === 2048), 'each pass starts at the loop start and is a whole loop long')
+      }
+      // Take 2 of track 0 holds input samples 2048..4095 (the null signal runs on across passes).
+      const wav = fs.readFileSync(tr[0]!.takes[1]!.file)
+      assert.deepEqual(dataOf(wav), expectedSamples(2048, [0, 1]).map((_, i) => nullInputSample(2048 + Math.floor(i / 2), i % 2)))
+      // Punch: only [3000, 5000) is kept, no loop, recording starts from the playhead 0.
+      await req(svc, { type: 'transport', action: 'loop', start: 0, end: 1_000_000, enabled: false })
+      await req(svc, { type: 'transport', action: 'locate', position: 0 })
+      assert.equal((await s.start({ window: { punchIn: 3000, punchOut: 5000 }, playFrom: 0 })).ok, true)
+      await req(svc, { type: 'advanceNull', frames: 8000 })
+      const p = await s.stop()
+      const only = p.take!.tracks[0]!.takes
+      assert.equal(only.length, 1)
+      assert.equal(only[0]!.timelinePos, 3000)
+      assert.equal(only[0]!.frames, 2000)
+      // Bad windows are refused before anything starts.
+      assert.match((await s.start({ window: { punchIn: 10, punchOut: 10 } }) as { error: string }).error, /Punch-out/)
+      assert.match((await s.start({ window: { punchIn: -5 } }) as { error: string }).error, /Count-in/)
+      assert.match((await s.start({ window: { loopStart: 5 } }) as { error: string }).error, /loop needs/i)
+    })
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
+})
+
 test('recording: the service dying mid-take keeps every flushed block and offers the take for recovery', { skip, timeout: 90000 }, async () => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-cap-'))
   const store = new RecordingStore(work, () => ({ protected: false }))
   try {
     await withNull(256, async (svc) => {
-      const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+      const s = new RecordingSession(svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(work, 'media') } })
       await s.configure([[0, 1]])
       await s.setTrack(0, { armed: true })
       assert.equal((await s.start()).ok, true)

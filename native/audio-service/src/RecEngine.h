@@ -144,8 +144,8 @@ public:
     int start()
     {
         int armed = 0;
-        pos = window.origin;
-        cycle = 0;
+        posA.store (window.origin);
+        cycleA.store (0);
         for (int i = 0; i < trackCount(); ++i)
         {
             Track& t = store[i];
@@ -212,6 +212,8 @@ public:
         // Integer arithmetic only, so a boundary lands on its sample at any block size. At most n segments (loop >= kMinLoopFrames).
         const bool loopOn = window.loopEnd > window.loopStart;
         int done = 0;
+        int64_t pos = posA.load (std::memory_order_relaxed);
+        int64_t cycle = cycleA.load (std::memory_order_relaxed);
         while (done < n)
         {
             int64_t seg = n - done;
@@ -224,18 +226,20 @@ public:
                 {
                     Track& t = store[ti];
                     if (t.active.load (std::memory_order_relaxed))
-                        writeFrames (t, in, nIn, done + (int) a, (int) (b - a), pos + a);
+                        writeFrames (t, in, nIn, done + (int) a, (int) (b - a), pos + a, cycle);
                 }
             }
             pos += seg;
             done += (int) seg;
             if (loopOn && pos >= window.loopEnd) { pos = window.loopStart; ++cycle; }
         }
+        posA.store (pos, std::memory_order_relaxed);
+        cycleA.store (cycle, std::memory_order_relaxed);
     }
 
     // Timeline position of the next frame (audio thread's counter; control side reads it for reports only).
-    int64_t position() const { return pos; }
-    int64_t loopCycle() const { return cycle; }
+    int64_t position() const { return posA.load (std::memory_order_relaxed); }
+    int64_t loopCycle() const { return cycleA.load (std::memory_order_relaxed); }
 
     // ---- takes (one per loop cycle that kept at least one frame; a plain record is one take) ---------------------------
     int takeCount (int ti) const { return valid (ti) ? store[ti].takeCount.load (std::memory_order_acquire) : 0; }
@@ -359,7 +363,7 @@ private:
 
     // Audio thread: copies `cnt` frames (block offset `off`, first frame at timeline sample `tpos`) into the track's ring and
     // starts a new take when the loop cycle changed since the last kept frame.
-    void writeFrames (Track& t, const float* const* in, int nIn, int off, int cnt, int64_t tpos)
+    void writeFrames (Track& t, const float* const* in, int nIn, int off, int cnt, int64_t tpos, int64_t cycle)
     {
         const int nc = t.cfg.channelCount;
         const float g = t.gain.load (std::memory_order_relaxed);
@@ -407,7 +411,7 @@ private:
     mutable std::atomic<int> busy { 0 };
     std::atomic<bool> recording { false };
     Window window;          // control thread writes it only while not recording
-    int64_t pos = 0;        // audio thread (start() sets it before recording is published)
-    int64_t cycle = 0;
+    std::atomic<int64_t> posA { 0 };    // audio thread writes after each block (start() sets it before recording is published)
+    std::atomic<int64_t> cycleA { 0 };
 };
 } // namespace mmrec

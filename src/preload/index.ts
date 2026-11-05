@@ -604,6 +604,9 @@ const api = {
     /** Saved device choice only (reads the file; never starts the engine). */
     savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
+    /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
+    debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
+    debugAdvance: (frames: number): Promise<unknown> => ipcRenderer.invoke('audio:debugAdvance', frames),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
     /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
@@ -620,7 +623,8 @@ const api = {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
       configure: (tracks: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks),
       track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
-      start: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:start'),
+      /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
+      start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
       stop: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:stop'),
       status: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:status'),
       /** DAW-C5: takes that did not end normally. Reply `{ ok, takes: [{ id, createdAt, seconds, tracks, problems, locked }] }`. */

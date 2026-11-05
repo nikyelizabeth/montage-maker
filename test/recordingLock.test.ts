@@ -65,7 +65,7 @@ async function setup(prot: boolean, queued: number, value: number) {
   const protection = (): Protection => (prot ? { protected: true, domain: DOMAIN, key: () => (locked ? null : key) } : { protected: false })
   const store = new RecordingStore(root, protection)
   const f = fake(queued, value)
-  const s = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+  const s = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(tmpdir(), 'mm-rec-media-test') } })
   const notices: { reason: StopReason; message: string }[] = []
   s.onNotice((reason, message) => notices.push({ reason, message }))
   assert.equal((await s.configure([[0]])).ok, true)
@@ -113,7 +113,7 @@ test('lock: every queued frame is on disk and readable after unlock (no loss, no
     const protection = (): Protection => ({ protected: true, domain: DOMAIN, key: () => (locked ? null : live) })
     const store = new RecordingStore(root, protection)
     const f = fake(10000, 0.25)
-    const s = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000 } })
+    const s = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(tmpdir(), 'mm-rec-media-test') } })
     await s.configure([[0]])
     await s.setTrack(0, { armed: true })
     await s.start()

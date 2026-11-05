@@ -207,3 +207,66 @@ test('normal stop marks the take stopped (not offered); journal validation is st
     rmSync(work, { recursive: true, force: true })
   }
 })
+
+// DAW-C11: take marks and per-take WAV export.
+const dataOf = (wav: Buffer): Float32Array => {
+  const at = wav.indexOf(Buffer.from('data'))
+  const size = wav.readUInt32LE(at + 4)
+  assert.equal(at + 8 + size, wav.length)
+  return new Float32Array(wav.buffer.slice(wav.byteOffset + at + 8, wav.byteOffset + at + 8 + size))
+}
+
+test('take marks: a stopped take is split into one WAV per take, exact, even when a block spans a boundary', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-'))
+  try {
+    const store = new RecordingStore(work, () => ({ protected: false }))
+    const w = await store.begin({ sampleRate: 48000, channels: [2, 1], startPosition: 0 })
+    const stereo = new Float32Array(300 * 2).map((_, i) => i / 1024)
+    w.addMark(0, { startFrame: 0, timelinePos: 1000, cycle: 0 })
+    w.addMark(0, { startFrame: 100, timelinePos: 1000, cycle: 1 }) // inside the first block
+    w.addMark(0, { startFrame: 250, timelinePos: 1000, cycle: 2 })
+    await w.write(0, 0, stereo.subarray(0, 180 * 2)) // frames 0..179 (spans the 100 boundary)
+    await w.write(0, 180, stereo.subarray(180 * 2)) // frames 180..299 (spans the 250 boundary)
+    await w.write(1, 0, new Float32Array([0.25, 0.5])) // second track, no marks: one take at the start position
+    const j = await w.finish()
+    assert.equal(j.takes?.[0]?.length, 3)
+    assert.equal(parseJournal(JSON.stringify(j), j.id)?.takes?.[0]?.[1]?.startFrame, 100)
+    const files = await store.exportTakes(j.id, path.join(work, 'media'))
+    const t0 = files.filter((f) => f.track === 0)
+    assert.deepEqual(t0.map((f) => [f.frames, f.timelinePos, f.cycle]), [[100, 1000, 0], [150, 1000, 1], [50, 1000, 2]])
+    assert.deepEqual(dataOf(readFileSync(t0[0]!.file)), stereo.subarray(0, 200))
+    assert.deepEqual(dataOf(readFileSync(t0[1]!.file)), stereo.subarray(200, 500))
+    assert.deepEqual(dataOf(readFileSync(t0[2]!.file)), stereo.subarray(500))
+    const t1 = files.filter((f) => f.track === 1)
+    assert.equal(t1.length, 1)
+    assert.equal(t1[0]!.channels, 1)
+    assert.deepEqual(dataOf(readFileSync(t1[0]!.file)), new Float32Array([0.25, 0.5]))
+    assert.equal(readdirSync(path.join(work, 'media')).some((n) => n.endsWith('.part')), false, 'no half-written files are left')
+    // Bad marks in a journal are refused.
+    assert.equal(parseJournal(JSON.stringify({ ...j, takes: [[{ startFrame: -1, timelinePos: 0, cycle: 0 }], []] }), j.id), null)
+    assert.equal(parseJournal(JSON.stringify({ ...j, takes: [[]] }), j.id), null)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test('take marks: an unfinished or protected take is never turned into plain files', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-'))
+  try {
+    const open = new RecordingStore(work, () => ({ protected: false }))
+    const a = await open.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    await a.write(0, 0, new Float32Array(8))
+    await a.abandon() // crashed take: journal still says recording
+    await assert.rejects(open.exportTakes(a.id, path.join(work, 'media')), /did not finish/)
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    const prot = new RecordingStore(work, (): Protection => ({ protected: true, domain, key: () => key }))
+    const b = await prot.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    await b.write(0, 0, new Float32Array(8))
+    await b.finish()
+    await assert.rejects(prot.exportTakes(b.id, path.join(work, 'media')), /protected profile/)
+    assert.equal(existsSync(path.join(work, 'media')), false)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})

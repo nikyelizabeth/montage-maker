@@ -12,7 +12,7 @@
  */
 import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
-import type { RecordingStore, TakeWriter } from './recordingStore'
+import type { ExportedTake, RecordingStore, TakeMark, TakeWriter } from './recordingStore'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const PULL_FRAMES = 4096
@@ -34,7 +34,7 @@ export interface RecordingOptions {
    * and flushed through the store before the next is requested; a protected profile's store only writes encrypted records.
    * Without it nothing is written (the service keeps a bounded memory queue only), which only the unit tests use.
    */
-  capture?: { store: RecordingStore; sampleRate: () => number | null }
+  capture?: { store: RecordingStore; sampleRate: () => number | null; /** Where finished takes are written as WAV files for clips (DAW-C11). */ mediaDir: string }
 }
 
 export interface TakeInfo {
@@ -59,13 +59,52 @@ const NOTICES: Record<StopReason, string> = {
   device: 'The audio device was disconnected, so the recording was stopped. What was captured is saved and can be recovered.'
 }
 
-const NOT_AVAILABLE = 'Recording is not available yet.'
+const NOT_AVAILABLE = 'Recording is not available. Turn on the music studio to record.'
+
+/** The record window of `recStart` (timeline samples). `origin` is not sent by the app: the recorder starts at the transport position. */
+export interface RecWindowInput { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
+export interface StartOptions { window?: RecWindowInput; play?: boolean; playFrom?: number }
+/** What the window of one finished take looks like to the project: files, positions and counts per recorded track. */
+export interface TakeResult {
+  id: string
+  tracks: { track: number; takes: ExportedTake[] }[]
+  /** Why no clips could be made (protected profile, damaged file); the audio is still safe in the recordings folder. */
+  notice?: string
+}
+
+const sample = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 2 ** 53 - 1
+
+/** Rejects a window the app should never send (the service checks it again). Negative positions (count-in) are refused for now. */
+export function windowProblem(w: RecWindowInput, playFrom?: number): string | null {
+  for (const [k, v] of Object.entries(w)) {
+    if (!['punchIn', 'punchOut', 'loopStart', 'loopEnd'].includes(k)) return `Unknown record setting: ${k}.`
+    if (v !== undefined && !sample(v)) return 'A record position is out of range. Count-in is not available yet.'
+  }
+  if (playFrom !== undefined && !sample(playFrom)) return 'The start position is out of range.'
+  if ((w.loopStart === undefined) !== (w.loopEnd === undefined)) return 'A loop needs a start and an end.'
+  if (w.punchIn !== undefined && w.punchOut !== undefined && w.punchOut <= w.punchIn) return 'Punch-out must be after punch-in.'
+  return null
+}
+
+/** Take boundaries from a `recPull` reply, tolerant of anything unexpected (they are only metadata about the audio). */
+function takeMarks(raw: unknown): TakeMark[] {
+  if (!Array.isArray(raw)) return []
+  const out: TakeMark[] = []
+  for (const m of raw.slice(0, 64)) {
+    if (typeof m !== 'object' || m === null) continue
+    const x = m as Record<string, unknown>
+    if (sample(x['startFrame']) && typeof x['timelinePos'] === 'number' && Number.isSafeInteger(x['timelinePos']) && sample(x['cycle'])) out.push({ startFrame: x['startFrame'], timelinePos: x['timelinePos'], cycle: x['cycle'] })
+  }
+  return out
+}
 const fail = (error: string): RecResult => ({ ok: false, error })
 
 export class RecordingSession {
   private tracks: number[][] = []
   private setup: TrackSetup[] = []
   private takeRunning = false
+  /** True when this session started the transport for the take (it stops it with the take). */
+  private startedPlay = false
   /** Set when the service restarted during a take; cleared by the next start. The take's audio so far is whatever the sink kept. */
   private interrupted = false
   private last: RecStatusReport | null = null
@@ -119,6 +158,10 @@ export class RecordingSession {
     this.noticeListener?.(reason, NOTICES[reason])
     const r = await this.service.request({ type: 'recStop' }).catch(() => null)
     if (r?.ok) this.takeRunning = false
+    if (this.startedPlay) {
+      this.startedPlay = false
+      await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)
+    }
     this.stopping = true
     await pump
     return this.take
@@ -184,9 +227,18 @@ export class RecordingSession {
     return this.take
   }
 
-  async start(): Promise<RecResult> {
+  /**
+   * Starts the take. `window` (timeline samples; the renderer computes it with `planRecording`) keeps only [punchIn, punchOut) and
+   * makes every loop pass a take; without it the take records from the transport position. `play` (default true) starts the
+   * transport at `playFrom` (pre-roll) first, so the recorder and the transport run together, and stops it again with the take.
+   * A negative origin (count-in) is not supported yet and is refused.
+   */
+  async start(o: StartOptions = {}): Promise<RecResult> {
     if (!this.opts.available()) return fail(NOT_AVAILABLE)
     if (this.writer) return fail('Already recording.')
+    const win = o.window ?? {}
+    const problem = windowProblem(win, o.playFrom)
+    if (problem) return fail(problem)
     this.interrupted = false
     const cap = this.opts.capture
     let w: TakeWriter | null = null
@@ -194,13 +246,28 @@ export class RecordingSession {
       const rate = cap.sampleRate()
       if (!rate) return fail('Open an audio device first.')
       try {
-        w = await cap.store.begin({ sampleRate: rate, channels: this.tracks.map((t) => t.length), startPosition: Math.max(0, this.last?.samplePosition ?? 0) })
+        w = await cap.store.begin({ sampleRate: rate, channels: this.tracks.map((t) => t.length), startPosition: Math.max(0, o.playFrom ?? this.last?.samplePosition ?? 0) })
       } catch (err) {
         return fail((err as Error).message)
       }
     }
-    const r = await this.send({ type: 'recStart' })
+    const play = o.play !== false
+    this.startedPlay = false
+    if (play) {
+      const t = await this.transportStart(o.playFrom, win)
+      if (t) {
+        if (w) {
+          await w.abandon()
+          await cap!.store.discard(w.id).catch(() => {})
+        }
+        return fail(t)
+      }
+      this.startedPlay = true
+    }
+    const r = await this.send({ type: 'recStart', ...win })
     if (!r.ok) {
+      if (this.startedPlay) await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)
+      this.startedPlay = false
       if (w) {
         await w.abandon()
         await cap!.store.discard(w.id).catch(() => {}) // nothing was recorded: the empty take is not offered for recovery
@@ -219,14 +286,48 @@ export class RecordingSession {
     return r
   }
 
-  async stop(): Promise<RecResult> {
+  /** Locate (pre-roll), loop and play, in that order, so the transport runs the region the recorder expects. Returns a reason on failure. */
+  private async transportStart(playFrom: number | undefined, win: RecWindowInput): Promise<string | null> {
+    const step = async (req: Parameters<AudioService['request']>[0]): Promise<string | null> => {
+      const r = await this.service.request(req)
+      return r.ok ? null : r.error
+    }
+    if (playFrom !== undefined) {
+      const e = await step({ type: 'transport', action: 'locate', position: playFrom })
+      if (e) return e
+    }
+    if (win.loopStart !== undefined && win.loopEnd !== undefined) {
+      const e = await step({ type: 'transport', action: 'loop', start: win.loopStart, end: win.loopEnd, enabled: true })
+      if (e) return e
+    }
+    return step({ type: 'transport', action: 'play' })
+  }
+
+  /** The finished take as clips-ready files (set by `stop` when the take ended normally and its profile is not protected). */
+  async stop(): Promise<RecResult & { take?: TakeResult }> {
     const r = await this.send({ type: 'recStop' })
     if (r.ok) this.takeRunning = false
+    if (this.startedPlay) {
+      this.startedPlay = false
+      await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)
+    }
     if (this.pump) {
       this.stopping = true
       await this.pump
     }
-    return r
+    const cap = this.opts.capture
+    const t = this.take
+    if (!r.ok || !cap || !t || !t.finished || t.error) return r
+    const out: TakeResult = { id: t.id, tracks: [] }
+    try {
+      const files = await cap.store.exportTakes(t.id, cap.mediaDir)
+      const by = new Map<number, ExportedTake[]>()
+      for (const f of files) by.set(f.track, [...(by.get(f.track) ?? []), f])
+      out.tracks = [...by.entries()].map(([track, takes]) => ({ track, takes }))
+    } catch (err) {
+      out.notice = (err as Error).message
+    }
+    return { ...r, take: out }
   }
 
   /** Pulls, writes and flushes blocks until the take is over. Never throws: a failure is kept in `lastTake.error`. */
@@ -277,6 +378,7 @@ export class RecordingSession {
       const ch = r.result['channels']
       const data = r.result['data']
       const rest = r.result['remaining']
+      for (const m of takeMarks(r.result['takes'])) w.addMark(i, m)
       if (typeof o !== 'number' || typeof n !== 'number' || typeof ch !== 'number' || typeof data !== 'string' || typeof rest !== 'number') throw new Error('The audio engine sent a damaged piece of audio.')
       const buf = Buffer.from(data, 'base64')
       if (ch !== this.tracks[i]?.length || buf.length !== n * ch * 4 || o !== w.framesWritten(i)) throw new Error('The audio engine sent a damaged piece of audio.')
@@ -285,7 +387,7 @@ export class RecordingSession {
         Buffer.from(f.buffer).set(buf)
         await w.write(i, o, f)
       }
-      if (rest > 0) more = true
+      if (rest > 0 || (typeof r.result['takesLeft'] === 'number' && r.result['takesLeft'] > 0)) more = true
     }
     return more
   }

@@ -89,8 +89,12 @@ export type AudioRequest =
   | { type: 'recConfigure'; id: number; tracks: number[][] }
   /** Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track. */
   | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor }
-  /** Starts every armed track at the next block. Refused outside the test hooks until the capture sink exists (DAW-C5). */
-  | { type: 'recStart'; id: number }
+  /**
+   * Starts every armed track at the next block. DAW-C11 record window (timeline samples, from `planRecording`/`toNativeWindow`):
+   * `origin` is the timeline sample of the first recorded block (default: the transport position, may be negative for a count-in),
+   * `punchIn`/`punchOut` (exclusive) the kept range, `loopStart`/`loopEnd` a loop (every pass is a take). All optional.
+   */
+  | { type: 'recStart'; id: number; origin?: number; punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
   /** Stops the audio side, drains the rings, replies with the final per-track counts. */
   | { type: 'recStop'; id: number }
   /** The `recStatus` event payload on demand (does not reset the peak). */
@@ -124,6 +128,10 @@ export interface RecStatusReport {
   deviceInputs: number
   samplePosition: number
   startPosition: number
+  /** DAW-C11: the recorder's own timeline position (next frame; negative during a count-in), its origin and the loop pass in progress. */
+  recPosition?: number
+  recOrigin?: number
+  loopCycle?: number
   sinkDroppedFrames: number
   tracks: { armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number }[]
 }
@@ -132,6 +140,8 @@ export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
   if (!isPlain(v) || typeof v['recording'] !== 'boolean' || !Array.isArray(v['tracks']) || v['tracks'].length > MAX_REC_TRACKS) return bad('bad recording status')
   if (!whole(v['deviceInputs'], 0, MAX_REC_DEVICE_INPUTS) || !whole(v['samplePosition'], 0, MAX_SAMPLE * 4) || !whole(v['startPosition'], 0, MAX_SAMPLE * 4)) return bad('bad recording status')
   if (!whole(v['sinkDroppedFrames'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
+  for (const k of ['recPosition', 'recOrigin']) if (v[k] !== undefined && !whole(v[k], -(2 ** 60), 2 ** 60)) return bad('bad recording status')
+  if (v['loopCycle'] !== undefined && !whole(v['loopCycle'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
   for (const t of v['tracks'] as unknown[]) {
     if (!isPlain(t) || typeof t['armed'] !== 'boolean' || typeof t['clipped'] !== 'boolean' || !REC_MONITORS.includes(t['monitor'] as never)) return bad('bad recording track')
     if (!num(t['gain'], 0, MAX_REC_INPUT_GAIN) || !num(t['peak'], 0, 1e6)) return bad('bad recording track')
@@ -299,7 +309,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   captureRead: [],
   recConfigure: ['tracks'],
   recTrack: ['track', 'armed', 'gain', 'monitor'],
-  recStart: [],
+  recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
   recStop: [],
   recStatus: [],
   setNullInput: ['channels'],
@@ -391,6 +401,11 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
     case 'setNullInput':
       return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
+    case 'recStart': {
+      const lim = 2 ** 60
+      for (const k of ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd']) if (m[k] !== undefined && !whole(m[k], -lim, lim)) return bad(`${k} out of range`)
+      return null
+    }
     case 'recSinkRead':
       return whole(m['track'], 0, MAX_REC_TRACKS - 1) ? null : bad('bad recording track')
     case 'recPull':

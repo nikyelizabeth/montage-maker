@@ -38,7 +38,18 @@ export interface TakeJournal {
   state: TakeState
   /** Frames written per track, set when the take was stopped normally. */
   frames?: number[]
+  /**
+   * DAW-C11: where each take (loop pass or punch) starts inside a track's stream, per track; written when the recording is stopped
+   * normally. A crash leaves it out: the recovered stream is then one take starting at `startPosition`.
+   */
+  takes?: TakeMark[][]
 }
+
+/** `startFrame` is the frame index in the track's stream, `timelinePos` the project sample of that frame, `cycle` the loop pass. */
+export interface TakeMark { startFrame: number; timelinePos: number; cycle: number }
+
+/** One finished take of one track, written as its own WAV (DAW-C11). */
+export interface ExportedTake { track: number; file: string; timelinePos: number; frames: number; channels: number; sampleRate: number; cycle: number }
 
 export interface TrackScan {
   track: number
@@ -104,6 +115,14 @@ export function parseJournal(text: string, id: string): TakeJournal | null {
   if (st !== 'recording' && st !== 'stopped' && st !== 'recovered' && st !== 'discarded') return null
   const fr = j['frames']
   if (fr !== undefined && (!Array.isArray(fr) || fr.length !== ch.length || !fr.every((f) => int(f, 0, 2 ** 53)))) return null
+  const tk = j['takes']
+  if (tk !== undefined) {
+    if (!Array.isArray(tk) || tk.length !== ch.length) return null
+    for (const list of tk) {
+      if (!Array.isArray(list) || list.length > 4096) return null
+      for (const m of list) if (!isPlain(m) || !int(m['startFrame'], 0, 2 ** 53) || !int(m['timelinePos'], -(2 ** 53), 2 ** 53) || !int(m['cycle'], 0, 2 ** 53)) return null
+    }
+  }
   return j as unknown as TakeJournal
 }
 
@@ -160,6 +179,15 @@ export class TakeWriter {
     return this.next[track] ?? 0
   }
 
+  private readonly marks: TakeMark[][] = []
+
+  /** Remembers where a take begins in a track's stream (reported by the engine with the audio). Written to the journal at `finish`. */
+  addMark(track: number, mark: TakeMark): void {
+    if (track < 0 || track >= this.j.channels.length) return
+    const list = (this.marks[track] ??= [])
+    if (list.length < 4096) list.push(mark)
+  }
+
   /**
    * Appends one block (interleaved float32) of `track` and flushes it to disk before resolving. Blocks must arrive in order;
    * a gap or repeat is refused so the file can never hold one.
@@ -210,6 +238,7 @@ export class TakeWriter {
       for (const f of this.files) await f.close().catch(() => {})
       this.j.state = 'stopped'
       this.j.frames = [...this.next]
+      this.j.takes = this.j.channels.map((_, t) => this.marks[t] ?? [])
       await writeAtomic(path.join(this.dir, 'take.json'), JSON.stringify(this.j))
     }
     return this.j
@@ -454,6 +483,78 @@ export class RecordingStore {
     if (j) await writeAtomic(path.join(dir, 'take.json'), JSON.stringify({ ...j, state: 'recovered' }))
     else if (rebuilt) await writeAtomic(path.join(dir, 'take.json'), JSON.stringify(rebuilt))
     return files
+  }
+
+  /**
+   * DAW-C11: a normally stopped, unprotected take becomes one 32-bit float WAV per take and track in `destDir`
+   * (`<id>-t<track>-<n>.wav`), streamed block by block so a long recording is never held in memory. The raw files stay. A protected
+   * take is refused here (its audio stays sealed in the store; no plaintext copy is ever made).
+   */
+  async exportTakes(id: string, destDir: string): Promise<ExportedTake[]> {
+    const dir = this.dirOf(id)
+    const { j } = await this.journalOf(dir, id)
+    if (!j || j.state !== 'stopped' || !j.frames) throw new Error('This recording did not finish, so it cannot be turned into clips.')
+    if (j.protected) throw new Error('This recording is in a protected profile; its audio stays encrypted and is not copied out as clips.')
+    await mkdir(destDir, { recursive: true })
+    const out: ExportedTake[] = []
+    for (let t = 0; t < j.channels.length; t++) {
+      const total = j.frames[t]!
+      if (total === 0) continue
+      const nc = j.channels[t]!
+      const given = j.takes?.[t] ?? []
+      const marks = given.length > 0 ? given : [{ startFrame: 0, timelinePos: j.startPosition, cycle: 0 }]
+      // Usable marks: strictly increasing starts inside the stream; the first take always begins at frame 0.
+      const slices: { start: number; end: number; mark: TakeMark }[] = []
+      for (const m of marks) {
+        const start = slices.length === 0 ? 0 : m.startFrame
+        if (slices.length > 0 && (start <= slices[slices.length - 1]!.start || start >= total)) continue
+        if (slices.length > 0) slices[slices.length - 1]!.end = start
+        slices.push({ start, end: total, mark: m })
+      }
+      const written: string[] = []
+      let cur = 0
+      let fh: FileHandle | null = null
+      let tmp = ''
+      const fileOf = (k: number): string => path.join(destDir, `${id}-t${t + 1}-${k + 1}.wav`)
+      const closeCur = async (): Promise<void> => {
+        if (!fh) return
+        await fh.sync()
+        await fh.close()
+        fh = null
+        await rename(tmp, fileOf(cur))
+        written.push(fileOf(cur))
+      }
+      try {
+        const scan = await this.scanTrack(dir, t, j, async (first, samples) => {
+          const n = samples.length / nc
+          let done = 0
+          while (done < n) {
+            const s = slices[cur]
+            if (!s) return
+            if (!fh) {
+              tmp = `${fileOf(cur)}.part`
+              fh = await open(tmp, 'w')
+              await fh.write(wavHeader(nc, j.sampleRate, 32, s.end - s.start))
+            }
+            const piece = Math.min(n - done, s.end - (first + done))
+            await fh.write(Buffer.from(samples.buffer, samples.byteOffset + done * nc * 4, piece * nc * 4))
+            done += piece
+            if (first + done >= s.end) {
+              await closeCur()
+              out.push({ track: t, file: fileOf(cur), timelinePos: s.mark.timelinePos, frames: s.end - s.start, channels: nc, sampleRate: j.sampleRate, cycle: s.mark.cycle })
+              cur++
+            }
+          }
+        })
+        if (scan.problem || scan.frames !== total || cur !== slices.length) throw new Error(scan.problem ?? 'The recording is incomplete.')
+      } catch (err) {
+        if (fh) await (fh as FileHandle).close().catch(() => {})
+        for (const f of [...written, tmp]) if (f) await rm(f, { force: true }).catch(() => {})
+        for (const e of out) await rm(e.file, { force: true }).catch(() => {})
+        throw err
+      }
+    }
+    return out
   }
 
   /** Explicit user choice only. */

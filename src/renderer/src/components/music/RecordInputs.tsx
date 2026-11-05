@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
 import { canArm, latencyIndicator, newMeter, resetMeterClip, updateMeter, type MeterState } from '../../../../shared/music/recording'
+import { addRecordedTake, recordStart } from '../../store/musicRecord'
 import { LevelMeter } from './Strip'
 
 /**
  * Input strips of the recorder (DAW-C2b): arm, input meter with peak hold and a sticky clip light, the record button and the latency
- * indicator from the service's live report. Shown ONLY when the main process says recording is available, which is false in a
- * normal build until the crash-safe capture sink exists (DAW-C5): then this renders nothing and starts nothing. Nothing here
- * decides where audio goes; main and the service do.
+ * indicator from the service's live report. Shown only when the main process says recording is available (the musicStudio flag,
+ * DAW-C11: no longer limited to the test hooks). Input N records to the N-th audio track of the project (added when missing); a
+ * finished take becomes clips in one undo step (store/musicRecord.ts). Where the audio is written is main's business.
  */
 const MAX_DEFAULT_TRACKS = 8
 type Reply = { ok: boolean; error?: string; status?: unknown }
@@ -18,6 +19,7 @@ export function RecordInputs(): React.JSX.Element | null {
   const [status, setStatus] = useState<RecStatusReport | null>(null)
   const [meters, setMeters] = useState<MeterState[]>([])
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const [latency, setLatency] = useState<ReturnType<typeof latencyIndicator> | null>(null)
   const meterRef = useRef<MeterState[]>([])
   const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
@@ -85,11 +87,20 @@ export function RecordInputs(): React.JSX.Element | null {
     loadRecoverable()
   }
 
+  // Stop: the take is finished on disk first, then added to the project as clips (one undo step).
+  const stop = async (): Promise<void> => {
+    const r = (await window.api.audio.rec.stop()) as Reply & { take?: unknown }
+    take(r)
+    if (r.ok) setNote(addRecordedTake(r.take))
+  }
+
   const tracks = status?.tracks ?? []
   const deviceOpen = (status?.deviceInputs ?? 0) > 0
-  const setup = async (): Promise<void> => {
-    const n = Math.min(MAX_DEFAULT_TRACKS, status?.deviceInputs ?? 0)
-    take(await window.api.audio.rec.configure(Array.from({ length: n }, (_, i) => [i])))
+  // One mono track per input channel, or stereo pairs (inputs 1+2, 3+4, ...). Layout rules come from shared/music/channelLayout.ts.
+  const setup = async (pairs = false): Promise<void> => {
+    const inputs = status?.deviceInputs ?? 0
+    const tracksFor = pairs ? Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, Math.floor(inputs / 2)) }, (_, i) => [2 * i, 2 * i + 1]) : Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, inputs) }, (_, i) => [i])
+    take(await window.api.audio.rec.configure(tracksFor))
   }
 
   return (
@@ -157,18 +168,26 @@ export function RecordInputs(): React.JSX.Element | null {
       </div>
       <div className="mu-toggles" role="group" aria-label="Recorder">
         {tracks.length === 0 ? (
-          <button type="button" data-testid="rec-setup" onClick={() => void setup()}>
-            Set up inputs
-          </button>
+          <>
+            <button type="button" data-testid="rec-setup" onClick={() => void setup()}>
+              Set up inputs
+            </button>
+            {(status?.deviceInputs ?? 0) >= 2 ? (
+              <button type="button" data-testid="rec-setup-pairs" onClick={() => void setup(true)}>
+                Set up stereo pairs
+              </button>
+            ) : null}
+          </>
         ) : status?.recording ? (
-          <button type="button" data-testid="rec-stop" onClick={async () => take(await window.api.audio.rec.stop())}>
+          <button type="button" data-testid="rec-stop" onClick={() => void stop()}>
             Stop recording
           </button>
         ) : (
-          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => take(await window.api.audio.rec.start())}>
+          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await window.api.audio.rec.start(recordStart())) }}>
             Record
           </button>
         )}
+        {note ? <output data-testid="rec-note" role="status">{note}</output> : null}
         <output className="mu-readout" data-testid="rec-latency" aria-live="off">
           {latency?.label ?? 'Latency unknown (no report from the audio service)'}
         </output>

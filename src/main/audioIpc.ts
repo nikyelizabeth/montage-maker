@@ -60,6 +60,8 @@ function controller(): { c: DeviceController } | { error: string } {
   return { c: ctl }
 }
 
+/** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
+let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 
@@ -76,9 +78,10 @@ function recording(): { r: RecordingSession } | { error: string } {
       available: enabled,
       capture: {
         store: recordingStore(),
+        mediaDir: path.join(app.getPath('userData'), 'recordings', 'media'),
         sampleRate: () => {
           const s = ctl?.state
-          return s && s.state === 'open' && s.sampleRate > 0 ? s.sampleRate : null
+          return s && s.state === 'open' && s.sampleRate > 0 ? s.sampleRate : debugNullRate
         }
       }
     })
@@ -159,7 +162,17 @@ function registerRecordingIpc(handle: Handle): void {
     const c = obj(change)
     return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
   }))
-  handle('audio:rec:start', wrap((r) => r.start()))
+  handle('audio:rec:start', wrap((r, raw) => {
+    // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
+    const o = obj(raw)
+    const w = obj(o['window'])
+    const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+    return r.start({
+      window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
+      playFrom: num(o['playFrom']),
+      play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+    })
+  }))
   handle('audio:rec:stop', wrap((r) => r.stop()))
   handle('audio:rec:status', wrap((r) => r.status()))
 }
@@ -176,6 +189,29 @@ export function registerAudioIpc(handle: Handle): void {
   handle('audio:open', wrap((c, choice) => c.open(choice)))
   handle('audio:close', wrap((c) => c.close()))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
+  // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
+  // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
+  handle('audio:debugNull', async (_e: unknown, channels: unknown) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
+    if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
+    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true }, { type: 'setNullInput', channels }] as const) {
+      const r = await k.svc.request(req)
+      if (!r.ok) return { ok: false, error: r.error }
+    }
+    debugNullRate = 48000
+    return { ok: true }
+  })
+  handle('audio:debugAdvance', async (_e: unknown, frames: unknown) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 1 || frames > 10_000_000) return { ok: false, error: 'Bad frame count.' }
+    const r = await k.svc.request({ type: 'advanceNull', frames })
+    return r.ok ? { ok: true } : { ok: false, error: r.error }
+  })
   handle('audio:debugUnplug', wrap((c, plugged) => (testHooks() ? c.debugUnplug(plugged) : { ok: false, error: 'Not available.' })))
   // Saved choice + what would be used now. Nothing is opened and the saved choice is never rewritten here.
   handle(
