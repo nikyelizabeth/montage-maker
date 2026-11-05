@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
-import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
+import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, OUTPUT_TRACK_TYPES, outputChain } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { nextMixName } from '../../../../shared/music/mixer'
 import { musicCommand } from '../../store/musicEdits'
@@ -61,7 +61,7 @@ function MixerMeter({ label }: { label: string }): React.JSX.Element {
 /** DAW-C7: the label of a non-audio track kind (audio tracks show no label). */
 const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux: 'Return' }
 
-function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React.JSX.Element {
+function TrackStrip({ track, targets }: { track: MusicSection['tracks'][number]; targets: MusicSection['tracks'] }): React.JSX.Element {
   const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
   const end = (): void => {
@@ -80,6 +80,16 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
       <output className="mu-readout" aria-live="off">
         {dbLabel(db)} dB
       </output>
+      {OUTPUT_TRACK_TYPES.includes(track.type) ? (
+        <select className="mx-output" data-testid="mixer-output" aria-label={`Output of ${track.name}`} title="Output" value={track.output?.to ?? MASTER_OUTPUT} onChange={(e) => musicCommand({ op: 'setOutput', id: track.id, to: e.target.value })}>
+          <option value={MASTER_OUTPUT}>Master</option>
+          {targets.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <button type="button" className={`mu-toggle t-mute${track.mute ? ' on' : ''}`} data-testid="mixer-mute" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute })}>
           M
@@ -126,7 +136,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
         {section.tracks.map((t) => (
-          <TrackStrip key={t.id} track={t} />
+          <TrackStrip key={t.id} track={t} targets={section.tracks.filter((x) => OUTPUT_TARGET_TYPES.includes(x.type) && x.id !== t.id && !outputChain(section, x.id).includes(t.id))} />
         ))}
         <div className="mx-add" role="group" aria-label="Add mixer track">
           {ADD_KINDS.map((k) => (

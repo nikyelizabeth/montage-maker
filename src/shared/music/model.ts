@@ -13,6 +13,7 @@
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
@@ -33,6 +34,11 @@ export const MIX_TRACK_TYPES: readonly string[] = ['audio', 'folder', 'bus', 'au
 /** DAW-C7: a track in `parent` must be a folder or group bus; sends leave audio or group tracks and go to an aux return. */
 export const MIX_PARENT_TYPES: readonly string[] = ['folder', 'bus']
 export const SEND_TRACK_TYPES: readonly string[] = ['audio', 'bus']
+/** DAW-C13: tracks that have an output (folders only organise), and the tracks an output can go to (besides "master"). */
+export const OUTPUT_TRACK_TYPES: readonly string[] = ['audio', 'bus', 'aux']
+export const OUTPUT_TARGET_TYPES: readonly string[] = ['bus', 'aux']
+/** Output target meaning the master bus. */
+export const MASTER_OUTPUT = 'master'
 
 /** Size caps: a corrupt or hostile project must not allocate unboundedly. */
 export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8 } as const
@@ -59,6 +65,12 @@ export interface MusicClip {
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
 export interface MusicSend { id: string; to: string; level: number; post: boolean; [unknown: string]: unknown }
+/**
+ * DAW-C13: where a track's signal goes: `to` is "master", a group bus or an aux return; `matrix` is the DAW-C1 routing matrix
+ * from the track's channels to the target's (default maps for stereo; surround later changes only the matrix, not the format).
+ * Absent = master with the default map.
+ */
+export interface MusicOutput { to: string; matrix: RoutingMatrix; [unknown: string]: unknown }
 export interface MusicTrack {
   id: string
   type: string
@@ -74,6 +86,8 @@ export interface MusicTrack {
   invert?: boolean
   /** DAW-C7: sends to aux returns. */
   sends?: MusicSend[]
+  /** DAW-C13: output routing (see `MusicOutput`). */
+  output?: MusicOutput
   /** DAW-C8: built-in processors in order (see `audioInserts.ts`). */
   inserts?: MusicInsert[]
   [unknown: string]: unknown
@@ -178,6 +192,28 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
       for (let hops = 0; cur !== undefined && cur !== null; hops++) {
         if (cur === t.id || hops > tracks.length) bad(`track ${id}: folder loop`)
         cur = byId.get(cur)?.parent
+      }
+    }
+    if (t.output !== undefined) {
+      if (!OUTPUT_TRACK_TYPES.includes(String(t.type))) bad(`track ${id}: ${String(t.type)} tracks have no output`)
+      const o = t.output
+      if (!isObj(o) || typeof o.to !== 'string') bad(`track ${id}: output is invalid`)
+      const out = o as Record<string, unknown>
+      if (out.to !== MASTER_OUTPUT) {
+        const target = byId.get(out.to)
+        if (out.to === t.id || !target || !OUTPUT_TARGET_TYPES.includes(String(target.type))) bad(`track ${id}: output must go to master, a group bus or an aux return`)
+      }
+      try {
+        parseRoutingMatrix(out.matrix)
+      } catch (e) {
+        if (e instanceof ChannelLayoutError) bad(`track ${id}: output routing: ${e.message}`)
+        throw e
+      }
+      let cur: unknown = out.to
+      for (let hops = 0; cur !== MASTER_OUTPUT && cur !== undefined; hops++) {
+        if (cur === t.id || hops > tracks.length) bad(`track ${id}: output loop`)
+        const next = byId.get(cur)?.output
+        cur = isObj(next) ? (next as Record<string, unknown>).to : undefined
       }
     }
     if (t.sends !== undefined) {
@@ -411,6 +447,8 @@ export type MusicCommand =
   /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
   | { op: 'setSend'; trackId: string; send: MusicSend }
   | { op: 'removeSend'; trackId: string; sendId: string }
+  /** DAW-C13: sets a track's output: "master", a group bus or an aux return. `matrix` defaults to the stereo-to-stereo map. Loops are refused. */
+  | { op: 'setOutput'; id: string; to: string; matrix?: RoutingMatrix }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -468,6 +506,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setParent': return 'Move to folder'
     case 'setSend': return 'Change send'
     case 'removeSend': return 'Remove send'
+    case 'setOutput': return 'Change output'
     case 'setLoop': return 'Change loop range'
     case 'setPunch': return 'Change punch range'
     case 'addTakes': return 'Add takes'
@@ -584,6 +623,24 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!t) return no('no such track')
       if (!(t.sends ?? []).some((x) => x.id === cmd.sendId)) return no('no such send')
       return mapTrack(s, t.id, (x) => ({ ...x, sends: (x.sends ?? []).filter((y) => y.id !== cmd.sendId) }))
+    }
+    case 'setOutput': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!OUTPUT_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks have no output`)
+      if (cmd.to !== MASTER_OUTPUT) {
+        const target = findTrack(s, cmd.to)
+        if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
+        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id)) return no('that output would make a loop')
+      }
+      let matrix: RoutingMatrix
+      try {
+        matrix = parseRoutingMatrix(cmd.matrix ?? defaultRouting(defaultLayout(), defaultLayout()))
+      } catch (e) {
+        if (e instanceof ChannelLayoutError) return no(e.message)
+        throw e
+      }
+      return mapTrack(s, t.id, (x) => ({ ...x, output: { ...x.output, to: cmd.to, matrix } }))
     }
     case 'setLoop': {
       if (cmd.range === null) {
@@ -764,9 +821,24 @@ export function mixAncestors(s: MusicSection, id: string): string[] {
   return out
 }
 
-/** Removes references to a track that is being removed: membership and sends. */
+/** DAW-C13: the tracks a signal passes after `id`, following outputs, ending before master (capped, so a corrupt loop cannot hang). */
+export function outputChain(s: MusicSection, id: string): string[] {
+  const out: string[] = []
+  let cur = findTrack(s, id)?.output?.to
+  while (typeof cur === 'string' && cur !== MASTER_OUTPUT && out.length <= s.tracks.length) {
+    out.push(cur)
+    cur = findTrack(s, cur)?.output?.to
+  }
+  return out
+}
+
+/** Removes references to a track that is being removed: membership, sends and outputs (an orphaned output goes back to master). */
 function unlinkTrack(x: MusicTrack, removed: string): MusicTrack {
   let y = x
+  if (x.output?.to === removed) {
+    const { output: _o, ...rest } = y
+    y = rest as MusicTrack
+  }
   if (x.parent === removed) y = { ...y, parent: null }
   if ((x.sends ?? []).some((s) => s.to === removed)) y = { ...y, sends: (x.sends ?? []).filter((s) => s.to !== removed) }
   return y
