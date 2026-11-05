@@ -16,8 +16,27 @@ export const MAX_GAIN = 4
 export const MAX_SAMPLE = 2 ** 40
 export const MAX_ID_LENGTH = 128
 
-export type SourceKind = 'sine' | 'click' | 'dc'
-export interface ClipSource { kind: SourceKind; freq?: number; amp?: number }
+export type SourceKind = 'sine' | 'click' | 'dc' | 'audio'
+export type FadeShape = 'linear' | 'equalPower'
+/**
+ * `audio` (DAW-B7b, protocol v3): decoded audio streamed under an opaque `handle`. `offset` = first source frame played;
+ * `loopFrames` > 0 repeats [offset, offset+loopFrames) for the whole clip; `gain` = clip gain (0..4); fades in frames
+ * (0..clip length) with a shape. A handle that is not loaded plays silence (media missing), it is not an error.
+ */
+export interface ClipSource {
+  kind: SourceKind
+  freq?: number
+  amp?: number
+  handle?: number
+  offset?: number
+  loopFrames?: number
+  gain?: number
+  fadeIn?: number
+  fadeOut?: number
+  fadeInShape?: FadeShape
+  fadeOutShape?: FadeShape
+}
+const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape'] as const
 export interface GraphClip { id?: string; start: number; length: number; source: ClipSource }
 export interface GraphTrack { id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips?: GraphClip[] }
 export interface GraphDescription { master?: number; tracks: GraphTrack[] }
@@ -61,10 +80,19 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
       if (!isInt(c['start'], 0, MAX_SAMPLE)) return bad('clip start out of range')
       if (!isInt(c['length'], 1, MAX_SAMPLE)) return bad('clip length out of range')
       const s = c['source']
-      if (!isPlain(s) || !onlyKeys(s, ['kind', 'freq', 'amp'])) return bad('bad clip source')
-      if (s['kind'] !== 'sine' && s['kind'] !== 'click' && s['kind'] !== 'dc') return bad('unknown source kind')
+      if (!isPlain(s) || !onlyKeys(s, ['kind', 'freq', 'amp', ...AUDIO_SOURCE_KEYS])) return bad('bad clip source')
+      if (s['kind'] !== 'sine' && s['kind'] !== 'click' && s['kind'] !== 'dc' && s['kind'] !== 'audio') return bad('unknown source kind')
       if (s['freq'] !== undefined && !inRange(s['freq'], 1, 20000)) return bad('frequency out of range')
       if (s['amp'] !== undefined && !inRange(s['amp'], 0, 1)) return bad('amplitude out of range')
+      if (s['kind'] === 'audio') {
+        const len = c['length'] as number
+        if (!isInt(s['handle'], 1, 0xffffffff)) return bad('bad clip handle')
+        if (s['offset'] !== undefined && !isInt(s['offset'], 0, MAX_SAMPLE)) return bad('source offset out of range')
+        if (s['loopFrames'] !== undefined && !isInt(s['loopFrames'], 1, MAX_SAMPLE)) return bad('source loop length out of range')
+        if (s['gain'] !== undefined && !inRange(s['gain'], 0, MAX_GAIN)) return bad('clip gain out of range')
+        for (const k of ['fadeIn', 'fadeOut'] as const) if (s[k] !== undefined && !isInt(s[k], 0, len)) return bad('fade longer than the clip')
+        for (const k of ['fadeInShape', 'fadeOutShape'] as const) if (s[k] !== undefined && s[k] !== 'linear' && s[k] !== 'equalPower') return bad('bad fade shape')
+      } else if (AUDIO_SOURCE_KEYS.some((k) => s[k] !== undefined)) return bad('bad clip source')
     }
   }
   return { ok: true, value: v as unknown as GraphDescription }
@@ -97,7 +125,20 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
         id: c.id,
         start: Math.round(c.startSample),
         length: Math.round(c.lengthSamples),
-        source: { kind: c.source.kind, freq: r6(c.source.freq ?? 440), amp: r6(c.source.amp ?? 0.5) }
+        source:
+          c.source.kind === 'audio'
+            ? {
+                kind: 'audio' as const,
+                handle: c.source.handle,
+                offset: Math.round(c.source.offset ?? 0),
+                ...(c.source.loopFrames ? { loopFrames: Math.round(c.source.loopFrames) } : {}),
+                gain: r6(c.source.gain ?? 1),
+                fadeIn: Math.round(c.source.fadeIn ?? 0),
+                fadeOut: Math.round(c.source.fadeOut ?? 0),
+                fadeInShape: c.source.fadeInShape ?? 'linear',
+                fadeOutShape: c.source.fadeOutShape ?? 'linear'
+              }
+            : { kind: c.source.kind, freq: r6(c.source.freq ?? 440), amp: r6(c.source.amp ?? 0.5) }
       }))
   }))
   return validateGraphDescription({ master: r6(section.masterGain ?? 1), tracks })
@@ -105,7 +146,10 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
 
 /** Deterministic JSON text of a description: fixed key order, no whitespace. */
 export function serializeGraph(g: GraphDescription): string {
-  const src = (s: ClipSource): Record<string, unknown> => ({ kind: s.kind, freq: s.freq, amp: s.amp })
+  const src = (s: ClipSource): Record<string, unknown> =>
+    s.kind === 'audio'
+      ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape }
+      : { kind: s.kind, freq: s.freq, amp: s.amp }
   const clip = (c: GraphClip): Record<string, unknown> => ({ id: c.id, start: c.start, length: c.length, source: src(c.source) })
   const track = (t: GraphTrack): Record<string, unknown> => ({ id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo, clips: (t.clips ?? []).map(clip) })
   return JSON.stringify({ master: g.master, tracks: g.tracks.map(track) })

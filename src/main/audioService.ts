@@ -13,8 +13,10 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import {
+  FRAME_BINARY,
   FRAME_JSON,
   FrameReader,
+  encodeFrame,
   MIN_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   encodeJson,
@@ -132,6 +134,22 @@ export class AudioService {
     const need = requiredVersion(req.type)
     if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
     return this.send(sock, req)
+  }
+
+  /**
+   * Sends one binary PCM frame (a clip chunk from `encodeClipChunk`, protocol v3). Frames are processed in order with the JSON
+   * requests, so a later request's reply proves the chunk was stored. False when not ready or the session speaks protocol < 3.
+   * The service answers each chunk with a `clipAck` event (credit for the stream's CreditWindow).
+   */
+  sendBinary(payload: Uint8Array): boolean {
+    const sock = this.sock
+    if (!sock || this.state !== 'ready' || this.version < 3) return false
+    try {
+      sock.write(encodeFrame(FRAME_BINARY, payload))
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** Protocol version agreed in the last handshake (1 until ready). */

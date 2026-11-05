@@ -45,7 +45,28 @@ constexpr int kSlewSamples = 256;      // gain/pan changes glide at 1/256 per sa
 constexpr int64_t kMaxSample = (int64_t) 1 << 40;
 constexpr float kMaxGain = 4.0f;       // +12 dB
 
-enum class Source : uint8_t { Sine, Click, Dc };
+enum class Source : uint8_t { Sine, Click, Dc, Audio };
+
+// ---- decoded clip audio (DAW-B7b) ----------------------------------------------------------------------------------
+// Stereo float32 at the project rate, streamed in by the control thread (protocol v3) while the audio thread reads it.
+// The buffer is allocated once for the announced length and never reallocated or shrunk until the last reference goes away
+// (the control thread owns every reference outside a published Graph). The audio thread reads a page only after seeing its
+// `ready` flag with acquire; the control thread sets the flag with release after writing the page, so a page is either
+// whole or silent. An unloaded, missing, not yet streamed or dropped page plays silence and is counted, never blocks.
+constexpr int kPageFrames = 1024; // streaming granularity: chunk offsets are multiples of this
+constexpr int64_t kMaxClipBufFrames = (int64_t) 48000 * 3600; // 1 h at 48 kHz = 1.38 GB of floats: per-clip limit
+constexpr int64_t kMaxStoreFrames = (int64_t) 48000 * 3600 * 3 / 2; // all loaded clips together (about 2 GiB)
+
+struct ClipBuf
+{
+    uint32_t handle = 0;
+    int64_t capacity = 0; // announced frames
+    std::vector<float> data; // interleaved stereo, capacity * 2
+    std::unique_ptr<std::atomic<uint8_t>[]> ready;
+    int64_t pages = 0;
+    std::atomic<int64_t> length { 0 }; // frames playable: capacity until endClip gives the real decoded length
+    bool pageReady (int64_t page) const { return ready[(size_t) page].load (std::memory_order_acquire) != 0; }
+};
 
 struct Clip
 {
@@ -54,6 +75,127 @@ struct Clip
     Source source = Source::Sine;
     float freq = 440.0f;
     float amp = 0.5f;
+    // Source::Audio
+    std::shared_ptr<ClipBuf> buf; // null = media missing: the clip is silent
+    uint32_t handle = 0;
+    int64_t offset = 0;     // first source frame played
+    int64_t loopFrames = 0; // > 0: the source region [offset, offset + loopFrames) repeats for the whole clip length
+    int64_t fadeIn = 0, fadeOut = 0; // frames
+    bool fadeInEqualPower = false, fadeOutEqualPower = false;
+    float clipGain = 1.0f;
+};
+
+// Fade rule (DAW-B7b), k = frame index inside the clip (0 = first), len = clip length:
+//   fade in  (k < fadeIn):  w = k / fadeIn                  linear;  sin(w * pi/2)  equal power
+//   fade out (j < fadeOut, j = len - 1 - k, 0 at the last frame): w = j / fadeOut  linear;  sin(w * pi/2)  equal power
+// The first frame of a fade in and the last frame of a fade out are 0. Both fades multiply.
+inline float fadeGain (int64_t k, int64_t len, const Clip& c)
+{
+    double g = 1.0;
+    if (c.fadeIn > 0 && k < c.fadeIn)
+    {
+        const double w = (double) k / (double) c.fadeIn;
+        g *= c.fadeInEqualPower ? std::sin (w * 1.5707963267948966) : w;
+    }
+    const int64_t j = len - 1 - k;
+    if (c.fadeOut > 0 && j < c.fadeOut)
+    {
+        const double w = (double) j / (double) c.fadeOut;
+        g *= c.fadeOutEqualPower ? std::sin (w * 1.5707963267948966) : w;
+    }
+    return (float) g;
+}
+
+// Control thread only. Owns the shared buffers; the Controller resolves graph handles against it.
+class ClipStore
+{
+public:
+    // "" or the reason.
+    std::string load (uint32_t handle, int64_t frames)
+    {
+        if (handle < 1) return "bad clip handle";
+        if (frames < 1 || frames > kMaxClipBufFrames) return "clip length out of range";
+        if (find (handle) != nullptr) return "clip handle already loaded";
+        if (totalFrames + frames > kMaxStoreFrames) return "clip memory limit reached";
+        auto b = std::make_shared<ClipBuf>();
+        b->handle = handle;
+        b->capacity = frames;
+        b->pages = (frames + kPageFrames - 1) / kPageFrames;
+        b->data.assign ((size_t) frames * 2, 0.0f);
+        b->ready.reset (new std::atomic<uint8_t>[(size_t) b->pages]);
+        for (int64_t i = 0; i < b->pages; ++i) b->ready[(size_t) i].store (0, std::memory_order_relaxed);
+        b->length.store (frames, std::memory_order_relaxed);
+        totalFrames += frames;
+        bufs.push_back (std::move (b));
+        return {};
+    }
+
+    std::shared_ptr<ClipBuf> find (uint32_t handle) const
+    {
+        for (auto& b : bufs)
+            if (b->handle == handle) return b;
+        return nullptr;
+    }
+
+    // Stores a chunk. `offset` must be page aligned. A chunk's whole pages become audible at once; a trailing partial page
+    // (normally the end of the clip) becomes audible at end(), so only the last chunk of a clip may be a partial page.
+    std::string write (uint32_t handle, int64_t offset, int64_t frames, const float* interleaved)
+    {
+        auto b = find (handle);
+        if (! b) return "unknown clip handle";
+        if (frames < 1 || offset < 0 || offset + frames > b->capacity) return "chunk outside the clip";
+        if (offset % kPageFrames != 0) return "chunk offset is not page aligned";
+        std::memcpy (b->data.data() + (size_t) offset * 2, interleaved, sizeof (float) * (size_t) frames * 2);
+        const int64_t full = frames / kPageFrames;
+        for (int64_t i = 0; i < full; ++i)
+            b->ready[(size_t) (offset / kPageFrames + i)].store (1, std::memory_order_release);
+        return {};
+    }
+
+    // Real decoded length (<= announced). Pages that hold decoded frames become audible, the rest of the buffer stays silent.
+    std::string end (uint32_t handle, int64_t frames)
+    {
+        auto b = find (handle);
+        if (! b) return "unknown clip handle";
+        if (frames < 0 || frames > b->capacity) return "clip length out of range";
+        b->length.store (frames, std::memory_order_release);
+        const int64_t pages = (frames + kPageFrames - 1) / kPageFrames;
+        for (int64_t i = 0; i < pages; ++i)
+            if (! b->pageReady (i)) b->ready[(size_t) i].store (1, std::memory_order_release); // the tail page; a never-streamed gap reads zeros
+        return {};
+    }
+
+    std::string unload (uint32_t handle)
+    {
+        for (size_t i = 0; i < bufs.size(); ++i)
+            if (bufs[i]->handle == handle)
+            {
+                totalFrames -= bufs[i]->capacity;
+                // Pages go silent at once; the memory lives until the last graph that references it is reclaimed.
+                for (int64_t p = 0; p < bufs[i]->pages; ++p) bufs[i]->ready[(size_t) p].store (0, std::memory_order_release);
+                bufs.erase (bufs.begin() + (std::ptrdiff_t) i);
+                return {};
+            }
+        return "unknown clip handle";
+    }
+
+    // Pages fully inside [offset, offset + frames) go silent; the range can be streamed again.
+    std::string drop (uint32_t handle, int64_t offset, int64_t frames)
+    {
+        auto b = find (handle);
+        if (! b) return "unknown clip handle";
+        if (frames < 0 || offset < 0 || offset + frames > b->capacity) return "range outside the clip";
+        const int64_t first = (offset + kPageFrames - 1) / kPageFrames, last = (offset + frames) / kPageFrames; // [first, last)
+        for (int64_t p = first; p < last; ++p) b->ready[(size_t) p].store (0, std::memory_order_release);
+        return {};
+    }
+
+    size_t count() const { return bufs.size(); }
+    int64_t frames() const { return totalFrames; }
+
+private:
+    std::vector<std::shared_ptr<ClipBuf>> bufs;
+    int64_t totalFrames = 0;
 };
 
 struct Track
@@ -91,6 +233,7 @@ struct Command
 struct Stats
 {
     uint64_t blocks = 0, lateCommands = 0, overruns = 0, swaps = 0;
+    uint64_t missingFrames = 0; // clip frames that played as silence because their audio was not (or no longer) there
     double cpuAvg = 0.0;  // busy time / available time since the previous stats() call
     double cpuPeak = 0.0; // worst single callback since the previous stats() call
     int64_t clock = 0, playhead = 0;
@@ -153,6 +296,8 @@ public:
         scratchMono.assign (kMaxBlock, 0.0f);
         scratchL.assign (kMaxBlock, 0.0f);
         scratchR.assign (kMaxBlock, 0.0f);
+        scratchSL.assign (kMaxBlock, 0.0f);
+        scratchSR.assign (kMaxBlock, 0.0f);
         for (auto& s : state) s = SlotState {};
     }
 
@@ -202,6 +347,7 @@ public:
         s.lateCommands = late.load();
         s.overruns = overrunCount.load();
         s.swaps = swapCount.load();
+        s.missingFrames = missing.load();
         const uint64_t busy = busyNs.load(), budget = budgetNs.load();
         s.cpuAvg = budget > winBudget ? (double) (busy - winBusy) / (double) (budget - winBudget) : 0.0;
         winBusy = busy;
@@ -266,7 +412,8 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
-    std::vector<float> scratchMono, scratchL, scratchR;
+    std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR;
+    std::atomic<uint64_t> missing { 0 };
 
     // -- published for other threads --
     std::atomic<bool> drivenFlag { false };
@@ -378,7 +525,50 @@ private:
                     mono[p - pos0] += c.amp * (float) std::sin (6.283185307179586 * cycles);
                 }
                 break;
+            case Source::Audio: break; // see fillAudio
         }
+    }
+
+    // Adds the clip's stereo audio for [pos0, pos0+n) to sl/sr. Audio thread: reads only published pages, never waits.
+    void fillAudio (const Clip& c, int64_t pos0, int n, float* sl, float* sr)
+    {
+        const int64_t a = std::max (pos0, c.start);
+        const int64_t b = std::min (pos0 + n, c.start + c.length);
+        if (a >= b) return;
+        const ClipBuf* buf = c.buf.get();
+        if (buf == nullptr) { missing.fetch_add ((uint64_t) (b - a), std::memory_order_relaxed); return; }
+        const int64_t srcLen = buf->length.load (std::memory_order_acquire);
+        const bool shaped = c.fadeIn > 0 || c.fadeOut > 0 || c.clipGain != 1.0f;
+        int64_t k = a - c.start;
+        int64_t rel = c.loopFrames > 0 ? k % c.loopFrames : k;
+        int64_t cachedPage = -1;
+        bool pageOk = false;
+        uint64_t miss = 0;
+        for (int64_t p = a; p < b; ++p, ++k)
+        {
+            const int64_t src = c.offset + rel;
+            if (src < srcLen)
+            {
+                const int64_t page = src / kPageFrames;
+                if (page != cachedPage) { cachedPage = page; pageOk = buf->pageReady (page); }
+                if (pageOk)
+                {
+                    float l = buf->data[(size_t) src * 2], r = buf->data[(size_t) src * 2 + 1];
+                    if (shaped)
+                    {
+                        const float g = c.clipGain * fadeGain (k, c.length, c);
+                        l *= g;
+                        r *= g;
+                    }
+                    sl[p - pos0] += l;
+                    sr[p - pos0] += r;
+                }
+                else ++miss;
+            }
+            ++rel;
+            if (c.loopFrames > 0 && rel >= c.loopFrames) rel = 0;
+        }
+        if (miss > 0) missing.fetch_add (miss, std::memory_order_relaxed);
     }
 
     // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
@@ -389,10 +579,25 @@ private:
         for (auto& tr : g->tracks)
         {
             std::memset (mono, 0, sizeof (float) * (size_t) n);
+            float* sl = scratchSL.data();
+            float* sr = scratchSR.data();
+            bool stereo = false; // some audio clip overlaps this block
             for (auto& c : tr.clips)
             {
                 if (c.start >= pos0 + n) break; // sorted by start
-                fillClip (c, pos0, n, mono);
+                if (c.source == Source::Audio)
+                {
+                    if (c.start + c.length <= pos0) continue;
+                    if (! stereo)
+                    {
+                        std::memset (sl, 0, sizeof (float) * (size_t) n);
+                        std::memset (sr, 0, sizeof (float) * (size_t) n);
+                        stereo = true;
+                    }
+                    fillAudio (c, pos0, n, sl, sr);
+                }
+                else
+                    fillClip (c, pos0, n, mono);
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
@@ -412,6 +617,13 @@ private:
                 const float v = mono[i] * s.gain;
                 L[i] += v * s.pl;
                 R[i] += v * s.pr;
+                // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
+                // unity gain and unity clip gain give back the decoded samples bit for bit.
+                if (stereo)
+                {
+                    L[i] += sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                    R[i] += sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                }
             }
         }
     }
@@ -559,6 +771,14 @@ public:
                 if (c.length < 1 || c.length > kMaxSample) return "clip length out of range";
                 if (! (c.freq >= 1.0f && c.freq <= 20000.0f)) return "frequency out of range";
                 if (! (c.amp >= 0.0f && c.amp <= 1.0f)) return "amplitude out of range";
+                if (c.source == Source::Audio)
+                {
+                    if (c.handle < 1) return "bad clip handle";
+                    if (c.offset < 0 || c.offset > kMaxSample) return "source offset out of range";
+                    if (c.loopFrames < 0 || c.loopFrames > kMaxSample) return "source loop length out of range";
+                    if (c.fadeIn < 0 || c.fadeIn > c.length || c.fadeOut < 0 || c.fadeOut > c.length) return "fade longer than the clip";
+                    if (! (c.clipGain >= 0.0f && c.clipGain <= kMaxGain)) return "clip gain out of range";
+                }
             }
         }
         if (clips > (size_t) kMaxClipsTotal) return "too many clips";
@@ -601,6 +821,10 @@ public:
             Track t;
             t.slot = next[i].second;
             t.clips = spec.tracks[i].clips;
+            // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
+            if (store != nullptr)
+                for (auto& c : t.clips)
+                    if (c.source == Source::Audio) c.buf = store->find (c.handle);
             std::stable_sort (t.clips.begin(), t.clips.end(), [] (const Clip& a, const Clip& b) { return a.start < b.start; });
             g->tracks.push_back (std::move (t));
             if (fresh[i]) writeParams (next[i].second, spec.tracks[i], true); // not audible until the swap
@@ -676,6 +900,7 @@ public:
     int64_t loopEndOf() const { return loopEndSeen; }
     bool loopEnabled() const { return loopOnSeen; }
     int timeoutMs = 2000;
+    ClipStore* store = nullptr; // where Source::Audio handles are resolved
 
 private:
     Engine& engine;

@@ -35,7 +35,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 2;
+constexpr int kProtocolVersion = 3;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -73,6 +73,9 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    static const char* v3[] = { "loadClip", "endClip", "unloadClip", "dropClipRange" };
+    for (auto* n : v3)
+        if (t == n) return 3;
     static const char* v2[] = { "getLatency", "getTransportState", "setClockMaster", "setTransportReports", "openNullDevice", "advanceNull", "renderOffline", "getSecurity" };
     for (auto* n : v2)
         if (t == n) return 2;
@@ -238,12 +241,35 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
             if (! intIn (c->getProperty ("start"), 0, mmrt::kMaxSample, cl.start)) { error = "clip start out of range"; return false; }
             if (! intIn (c->getProperty ("length"), 1, mmrt::kMaxSample, cl.length)) { error = "clip length out of range"; return false; }
             auto* s = c->getProperty ("source").getDynamicObject();
-            if (s == nullptr || ! onlyFields (s, "kind,freq,amp")) { error = "bad clip source"; return false; }
+            if (s == nullptr || ! onlyFields (s, "kind,freq,amp,handle,offset,loopFrames,gain,fadeIn,fadeOut,fadeInShape,fadeOutShape")) { error = "bad clip source"; return false; }
             const auto kind = s->getProperty ("kind").toString();
             if (kind == "sine") cl.source = mmrt::Source::Sine;
             else if (kind == "click") cl.source = mmrt::Source::Click;
             else if (kind == "dc") cl.source = mmrt::Source::Dc;
+            else if (kind == "audio") cl.source = mmrt::Source::Audio;
             else { error = "unknown source kind"; return false; }
+            if (cl.source == mmrt::Source::Audio)
+            {
+                // Streamed clip audio (protocol v3): the source names an opaque handle, never a path.
+                int64_t iv = 0;
+                if (! intIn (s->getProperty ("handle"), 1, 0xffffffffLL, iv)) { error = "bad clip handle"; return false; }
+                cl.handle = (uint32_t) iv;
+                if (s->hasProperty ("offset")) { if (! intIn (s->getProperty ("offset"), 0, mmrt::kMaxSample, cl.offset)) { error = "source offset out of range"; return false; } }
+                if (s->hasProperty ("loopFrames")) { if (! intIn (s->getProperty ("loopFrames"), 1, mmrt::kMaxSample, cl.loopFrames)) { error = "source loop length out of range"; return false; } }
+                if (s->hasProperty ("gain")) { if (! numIn (s->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "clip gain out of range"; return false; } cl.clipGain = (float) d; }
+                if (s->hasProperty ("fadeIn")) { if (! intIn (s->getProperty ("fadeIn"), 0, cl.length, cl.fadeIn)) { error = "fade longer than the clip"; return false; } }
+                if (s->hasProperty ("fadeOut")) { if (! intIn (s->getProperty ("fadeOut"), 0, cl.length, cl.fadeOut)) { error = "fade longer than the clip"; return false; } }
+                for (int which = 0; which < 2; ++which)
+                {
+                    const char* key = which == 0 ? "fadeInShape" : "fadeOutShape";
+                    if (! s->hasProperty (key)) continue;
+                    const auto shape = s->getProperty (key);
+                    if (! shape.isString() || (shape.toString() != "linear" && shape.toString() != "equalPower")) { error = "bad fade shape"; return false; }
+                    (which == 0 ? cl.fadeInEqualPower : cl.fadeOutEqualPower) = shape.toString() == "equalPower";
+                }
+            }
+            else if (s->hasProperty ("handle") || s->hasProperty ("offset") || s->hasProperty ("loopFrames") || s->hasProperty ("gain") || s->hasProperty ("fadeIn") || s->hasProperty ("fadeOut") || s->hasProperty ("fadeInShape") || s->hasProperty ("fadeOutShape"))
+            { error = "bad clip source"; return false; }
             if (s->hasProperty ("freq")) { if (! numIn (s->getProperty ("freq"), 1.0, 20000.0, d)) { error = "frequency out of range"; return false; } cl.freq = (float) d; }
             if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }
             ts.clips.push_back (cl);
@@ -281,6 +307,8 @@ struct Request
     juce::String master;
     int hz = 0, bufferFrames = 256;
     bool manual = false;
+    // DAW-B7b (protocol v3)
+    int64_t handle = 0, clipOffset = 0;
 };
 
 const char* fieldsFor (const juce::String& t)
@@ -300,6 +328,10 @@ const char* fieldsFor (const juce::String& t)
     if (t == "openNullDevice") return "sampleRate,bufferFrames,manual";
     if (t == "advanceNull") return "frames";
     if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events";
+    if (t == "loadClip") return "handle,sampleRate,frames";
+    if (t == "endClip") return "handle,frames";
+    if (t == "unloadClip") return "handle";
+    if (t == "dropClipRange") return "handle,offset,frames";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     return nullptr;
@@ -439,6 +471,23 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     }
     if (t == "renderOffline")
         return validateOfflineSpec (obj, error);
+    if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange")
+    {
+        if (! intIn (obj->getProperty ("handle"), 1, 0xffffffffLL, out.handle)) { error = "bad clip handle"; return false; }
+        if (t == "loadClip")
+        {
+            if (! listedRate (obj->getProperty ("sampleRate"), out.sampleRate)) { error = "unsupported sample rate"; return false; }
+            if (! intIn (obj->getProperty ("frames"), 1, 0xffffffffLL, out.frames)) { error = "clip length out of range"; return false; }
+        }
+        else if (t == "endClip")
+        {
+            if (! intIn (obj->getProperty ("frames"), 0, 0xffffffffLL, out.frames)) { error = "clip length out of range"; return false; }
+        }
+        else if (t == "dropClipRange")
+        {
+            if (! intIn (obj->getProperty ("offset"), 0, 0xffffffffLL, out.clipOffset) || ! intIn (obj->getProperty ("frames"), 0, 0xffffffffLL, out.frames)) { error = "range outside the clip"; return false; }
+        }
+    }
     return true;
 }
 
@@ -625,6 +674,7 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     put (o, "callbackOverruns", (juce::int64) s.overruns);
     put (o, "lateCommands", (juce::int64) s.lateCommands);
     put (o, "swaps", (juce::int64) s.swaps);
+    put (o, "missingFrames", (juce::int64) s.missingFrames);
     put (o, "cpuLoad", std::round (s.cpuAvg * 10000.0) / 10000.0);
     put (o, "cpuPeak", std::round (s.cpuPeak * 10000.0) / 10000.0);
     return o;
@@ -1226,6 +1276,8 @@ int run (const juce::String& pipeName, bool testHooks)
     auto rtOwner = std::make_unique<mmrt::Engine>(); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
     mmrt::Controller ctl (*rt);
+    mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
+    ctl.store = &clipStore;
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
@@ -1247,7 +1299,49 @@ int run (const juce::String& pipeName, bool testHooks)
         std::vector<uint8_t> body (len);
         if (! readExact (h, body.data(), len)) break;
         const uint8_t type = body[0];
-        if (type == kFrameBinary) continue; // reserved, ignored
+        if (type == kFrameBinary)
+        {
+            // PCM chunk (protocol v3): u32 handle, u32 offsetFrames, u32 frames, u32 flags(0), frames*2 float32, little endian.
+            // The same rules as decodeClipChunk() in shared/audioStream.ts. Always answered with a clipAck event (ok:false on a refusal),
+            // so main's credit window never leaks.
+            auto u32 = [&] (size_t at) { return (uint32_t) body[at] | ((uint32_t) body[at + 1] << 8) | ((uint32_t) body[at + 2] << 16) | ((uint32_t) body[at + 3] << 24); };
+            const size_t payload = (size_t) len - 1;
+            std::string why;
+            uint32_t chHandle = 0, chOffset = 0, chFrames = 0;
+            if (negotiated < 3) why = "needs protocol 3";
+            else if (payload < 16 + 8) why = "chunk too short";
+            else
+            {
+                chHandle = u32 (1);
+                chOffset = u32 (5);
+                chFrames = u32 (9);
+                const uint32_t flags = u32 (13);
+                const size_t maxFrames = (kMaxBinaryBytes - 16) / 8;
+                if (flags != 0) why = "unknown chunk flags";
+                else if (chHandle < 1) why = "bad handle";
+                else if (chFrames < 1 || chFrames > maxFrames) why = "bad chunk frame count";
+                else if (payload != 16 + (size_t) chFrames * 8) why = "chunk length mismatch";
+                else
+                {
+                    std::vector<float> samples ((size_t) chFrames * 2);
+                    for (size_t i = 0; i < samples.size() && why.empty(); ++i)
+                    {
+                        const uint32_t bits = u32 (17 + i * 4);
+                        std::memcpy (&samples[i], &bits, 4);
+                        if (! std::isfinite (samples[i])) why = "non-finite sample";
+                    }
+                    if (why.empty()) why = clipStore.write (chHandle, chOffset, chFrames, samples.data());
+                }
+            }
+            auto ack = makeObject();
+            put (ack, "handle", (juce::int64) chHandle);
+            put (ack, "offset", (juce::int64) chOffset);
+            put (ack, "frames", (juce::int64) chFrames);
+            put (ack, "ok", why.empty());
+            if (! why.empty()) put (ack, "error", juce::String (why));
+            if (! sendJson (h, eventMsg ("clipAck", ack))) break;
+            continue;
+        }
         if (type != kFrameJson || len - 1 > kMaxJsonBytes) { code = 4; break; }
 
         const auto text = juce::String::fromUTF8 ((const char*) body.data() + 1, (int) (len - 1));
@@ -1399,6 +1493,28 @@ int run (const juce::String& pipeName, bool testHooks)
                 engine.advance (req.frames);
                 reply = replyOk (req.id, engine.transportJson());
             }
+        }
+        else if (req.type == "loadClip" || req.type == "endClip" || req.type == "unloadClip" || req.type == "dropClipRange")
+        {
+            std::string e;
+            if (req.type == "loadClip")
+            {
+                if ((engine.isOpen() || engine.isNull()) && (double) req.sampleRate != rt->sampleRate()) e = "clip sample rate differs from the engine rate";
+                else e = clipStore.load ((uint32_t) req.handle, req.frames);
+            }
+            else if (req.type == "endClip") e = clipStore.end ((uint32_t) req.handle, req.frames);
+            else if (req.type == "unloadClip") e = clipStore.unload ((uint32_t) req.handle);
+            else e = clipStore.drop ((uint32_t) req.handle, req.clipOffset, req.frames);
+            if (e.empty())
+            {
+                ctl.reclaim();
+                auto r = makeObject();
+                put (r, "clips", (int) clipStore.count());
+                put (r, "frames", (juce::int64) clipStore.frames());
+                reply = replyOk (req.id, r);
+            }
+            else
+                reply = replyError (req.id, juce::String (e));
         }
         else if (req.type == "renderOffline")
             reply = replyError (req.id, "not implemented yet (offline rendering arrives with DAW-B8)");
