@@ -103,6 +103,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
   def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
   def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate and buffer size', { needs: ['unlocked', 'music-studio'] }),
+  def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'music-studio', 'project-writable'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),

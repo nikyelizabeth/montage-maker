@@ -15,6 +15,9 @@ import { isInt, isMusicId, isObj, isSample } from './check'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
+import { sourcesOf, validateSources, type MusicSource } from './sources'
+
+export type { MusicSource }
 
 export { isMusicId }
 
@@ -30,7 +33,8 @@ export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEv
 export const MIN_GAIN_DB = -96
 export const MAX_GAIN_DB = 24
 
-export interface MediaRef { kind: 'project' | 'library'; id: string }
+/** `music`: an entry of `MusicSection.sources` (audio imported in the Music Studio; never part of the video's media or music list). */
+export interface MediaRef { kind: 'project' | 'library' | 'music'; id: string }
 export interface MusicClip {
   id: string
   media: MediaRef
@@ -75,6 +79,8 @@ export interface MusicSection {
   automation?: AutomationCurve[]
   /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
   midiVisual?: MidiVisualSection
+  /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
+  sources?: MusicSource[]
   [unknown: string]: unknown
 }
 
@@ -115,7 +121,7 @@ function validateClip(c: unknown, where: string): void {
   const x = c as Record<string, unknown>
   if (!isMusicId(x.id)) bad(`${where}: clip id is invalid`)
   const m = x.media
-  if (!isObj(m) || (m.kind !== 'project' && m.kind !== 'library') || !isMusicId(m.id)) bad(`clip ${String(x.id)}: media reference is invalid`)
+  if (!isObj(m) || (m.kind !== 'project' && m.kind !== 'library' && m.kind !== 'music') || !isMusicId(m.id)) bad(`clip ${String(x.id)}: media reference is invalid`)
   if (!isSample(x.sourceStart)) bad(`clip ${String(x.id)}: sourceStart out of range`)
   if (!isSample(x.length) || (x.length as number) < 1) bad(`clip ${String(x.id)}: length out of range`)
   if (!isSample(x.start)) bad(`clip ${String(x.id)}: start out of range`)
@@ -189,7 +195,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
   const optional: Array<[string, () => void]> = [
     ['analysis', () => validateAnalysisRefs(s.analysis)],
     ['automation', () => validateAutomation(s.automation)],
-    ['midiVisual', () => validateMidiVisual(s.midiVisual)]
+    ['midiVisual', () => validateMidiVisual(s.midiVisual)],
+    ['sources', () => validateSources(s.sources)]
   ]
   for (const [key, check] of optional) {
     if (s[key] === undefined) continue
@@ -271,7 +278,7 @@ export function musicMediaUses(raw: unknown): MusicMediaUse[] {
     for (const c of t.clips as unknown[]) {
       if (!isObj(c) || !isObj(c.media)) continue
       const m = c.media
-      if ((m.kind === 'project' || m.kind === 'library') && typeof m.id === 'string' && typeof c.id === 'string') out.push({ ref: { kind: m.kind, id: m.id }, clipId: c.id, trackId: String(t.id) })
+      if ((m.kind === 'project' || m.kind === 'library' || m.kind === 'music') && typeof m.id === 'string' && typeof c.id === 'string') out.push({ ref: { kind: m.kind, id: m.id }, clipId: c.id, trackId: String(t.id) })
     }
   }
   return out
@@ -288,8 +295,13 @@ export function musicMediaIds(raw: unknown): { project: string[]; library: strin
  * Clips whose media is not available. `library` null means the Library index is not known here, so Library
  * references are not judged. A missing clip stays in the project and is shown as missing; nothing throws.
  */
-export function missingMusicClips(raw: unknown, available: { project: ReadonlySet<string>; library: ReadonlySet<string> | null }): MusicMediaUse[] {
-  return musicMediaUses(raw).filter((u) => (u.ref.kind === 'project' ? !available.project.has(u.ref.id) : available.library !== null && !available.library.has(u.ref.id)))
+export function missingMusicClips(raw: unknown, available: { project: ReadonlySet<string>; library: ReadonlySet<string> | null; music?: ReadonlySet<string> | null }): MusicMediaUse[] {
+  // A music reference is missing when its source entry is gone, or (when the caller checked the files) the file is not there.
+  const listed = new Set(sourcesOf(raw).map((s) => s.id))
+  return musicMediaUses(raw).filter((u) => {
+    if (u.ref.kind === 'music') return !listed.has(u.ref.id) || (available.music != null && !available.music.has(u.ref.id))
+    return u.ref.kind === 'project' ? !available.project.has(u.ref.id) : available.library !== null && !available.library.has(u.ref.id)
+  })
 }
 
 // ---- commands ------------------------------------------------------------------------------------------------------
@@ -312,7 +324,8 @@ export type MusicCommand =
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
   | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean }
-  | { op: 'addClip'; trackId: string; clip: NewClip }
+  /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
+  | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
   | { op: 'trimClip'; id: string; sourceStart: number; length: number; start: number }
   | { op: 'removeClip'; id: string }
@@ -418,8 +431,12 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       if (allClips(s).some((c) => c.id === cmd.clip.id)) return no('a clip with this id exists')
       const c = cmd.clip
-      const clip: MusicClip = { id: c.id, media: { kind: c.media.kind, id: c.media.id }, sourceStart: c.sourceStart ?? 0, length: c.length, start: c.start, anchor: c.anchor ?? 'musical', gainDb: c.gainDb ?? 0, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 }
-      return mapTrack(s, cmd.trackId, (x) => ({ ...x, clips: [...(x.clips ?? []), clip] }))
+      const known = s.sources ?? []
+      const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+      if (c.media.kind === 'music' && !known.some((x) => x.id === c.media.id) && !(addSource && cmd.source!.id === c.media.id)) return no('that audio source is not in the project')
+      const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+      const clip: MusicClip ={ id: c.id, media: { kind: c.media.kind, id: c.media.id }, sourceStart: c.sourceStart ?? 0, length: c.length, start: c.start, anchor: c.anchor ?? 'musical', gainDb: c.gainDb ?? 0, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 }
+      return mapTrack(withSource, cmd.trackId, (x) => ({ ...x, clips: [...(x.clips ?? []), clip] }))
     }
     case 'moveClip': {
       const at = locate(s, cmd.id)

@@ -54,7 +54,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testHooksOn, testOpenPath } from '../shared/testHooks'
+import { devMusicStudioFlag, testHooksOn, testOpenPath, testPickAudio } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -1376,6 +1376,8 @@ function registerIpc(): void {
     return { name: path.basename(file), text }
   })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
+    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : null
+    if (answered) return answered
     const filters =
       kind === 'audio'
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]

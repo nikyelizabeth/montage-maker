@@ -23,6 +23,24 @@ const MAX_POS = 2 ** 40
 export const mediaKey = (m: { kind: string; id: string }): string => `${m.kind}:${m.id}`
 
 /**
+ * Media key -> file reference for every media the section's audio clips use, as `audio:playback:sync` wants it. `music` clips
+ * resolve through `section.sources`; others through `other` (Library / project lookups of the caller). Unresolved keys are left
+ * out, so those clips play silence and the sync still succeeds.
+ */
+export function sectionRefs(section: MusicSection, other: (m: { kind: string; id: string }) => string | undefined = () => undefined): Record<string, string> {
+  const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
+  const out: Record<string, string> = {}
+  for (const t of section.tracks) {
+    if (t.type !== 'audio') continue
+    for (const c of t.clips ?? []) {
+      const ref = c.media.kind === 'music' ? byId.get(c.media.id) : other(c.media)
+      if (ref !== undefined) out[mediaKey(c.media)] = ref
+    }
+  }
+  return out
+}
+
+/**
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */

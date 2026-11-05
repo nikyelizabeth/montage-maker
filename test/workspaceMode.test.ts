@@ -91,7 +91,7 @@ test('empty states are honest and offer real actions only', () => {
   // Flag on: music add-actions appear only if their commands are registered (no inert buttons)
   const m = workspaceView('music', videoOnly, ON, isCommand)
   assert.equal(m.state === 'empty' && m.missing === 'music', true)
-  if (m.state === 'empty') assert.equal(m.actions.length, 0, 'DAW commands are not registered yet')
+  if (m.state === 'empty') assert.deepEqual(m.actions.map((a) => a.command), ['music.addAudio'], 'only the working DAW command is offered (no MIDI yet)')
   const m2 = workspaceView('music', videoOnly, ON, () => true)
   if (m2.state === 'empty') assert.ok(m2.actions.length > 0)
   assert.deepEqual(workspaceView('music', musicOnly, ON, isCommand), { state: 'ready' })

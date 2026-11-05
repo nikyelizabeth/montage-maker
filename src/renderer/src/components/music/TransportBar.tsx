@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
+import { setMusicPlayhead } from '../../store/musicTransport'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -37,6 +38,7 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
   // transportState is sent only while playing: when stopped, the bar shows the position the user last set (locate or stop).
   const [hold, setHold] = useState<number | null>(null)
   const position = playing ? reported : (hold ?? reported)
+  useEffect(() => setMusicPlayhead(position), [position])
 
   const act = (p: Promise<unknown>, onOk?: () => void): void => {
     void (p as Promise<Reply | undefined>).then((r) => {

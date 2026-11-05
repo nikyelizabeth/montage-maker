@@ -124,7 +124,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!q.ok) return { ok: false, error: q.error }
     const k = musicAudioService() // flag check only: importing reads files but does not start the engine
     if ('error' in k) return { ok: false, error: k.error }
-    const items: { ref: string; name: string; lengthSamples: number; channels: number; sourceRate: number | null }[] = []
+    const items: { ref: string; name: string; duration: number; lengthSamples: number; channels: number; sourceRate: number | null }[] = []
     const skipped: { ref: string; error: string }[] = []
     for (const r of q.value.refs) {
       const c = await checkMediaRef(r)
@@ -132,7 +132,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       try {
         const info = await probeMedia(c.ref)
         if (!info.hasAudio || !info.channels || !info.duration) { skipped.push({ ref: r, error: 'The file has no audio.' }); continue }
-        items.push({ ref: c.ref, name: isProtectedPath(c.ref) ? 'Protected audio' : path.basename(c.ref), lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
+        items.push({ ref: c.ref, name: isProtectedPath(c.ref) ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
       } catch (err) {
         skipped.push({ ref: r, error: err instanceof Error ? err.message : 'The file could not be read.' })
       }

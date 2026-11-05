@@ -274,6 +274,14 @@ h3:first-child {
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
 .transport-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); }
 .transport-error { color: var(--muted); font-size: 12px; }
+.music-lanes { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; }
+.music-lanes.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.music-lane { position: relative; }
+.music-lane-name { position: absolute; left: 6px; top: 2px; font-size: 11px; color: var(--muted); z-index: 1; pointer-events: none; }
+.music-lane-clips { position: relative; height: 52px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
+.music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
+.music-lanes-note { color: var(--muted); font-size: 12px; }
 .header .view-tabs button:not(.active):hover { background: var(--hover-strong); }
 .header .mode-switch { padding: 1px; border-radius: 14px; }
 .header .mode-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }

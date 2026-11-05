@@ -4,6 +4,8 @@ import { readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
+import { sectionRefs } from '../../../../shared/audioPlayback'
+import { ArrangementLanes, OutputMeter } from './ArrangementLanes'
 import { TransportBar } from './TransportBar'
 
 /**
@@ -49,6 +51,22 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) : 0
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
+  const ready = status.kind === 'ready'
+  const [syncError, setSyncError] = useState('')
+  // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
+  useEffect(() => {
+    if (!ready || !section) return
+    let alive = true
+    const timer = setTimeout(() => {
+      void (window.api.audio.playback.sync(section, sectionRefs(section)) as Promise<Reply | undefined>).then((r) => {
+        if (alive) setSyncError(r && r.ok === false ? String(r.error ?? 'The audio engine did not accept the music.') : '')
+      })
+    }, 200)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [ready, section])
   return (
     <div className="music-workspace" data-testid="music-workspace">
       <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>
@@ -58,18 +76,28 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
           </span>
         )}
+        <OutputMeter />
+        <button type="button" onClick={() => void runCommand('music.addAudio')} disabled={read.status !== 'ok' && read.status !== 'absent'} data-testid="music-add-audio">
+          Add audio…
+        </button>
         <button type="button" onClick={() => void runCommand('music.deviceSetup')} data-testid="open-device-setup">
           Open device setup…
         </button>
       </div>
+      {syncError && (
+        <div className="transport-error" role="alert" data-testid="sync-error">
+          {syncError}
+        </div>
+      )}
       <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
+      {section && <ArrangementLanes section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
             <h2>Start your song</h2>
             <p>
-              This project has {section.tracks.length} empty audio {section.tracks.length === 1 ? 'track' : 'tracks'} and a master. Choose your audio device above. Adding audio to a track
-              arrives with the Arrangement panel.
+              This project has {section.tracks.length} empty audio {section.tracks.length === 1 ? 'track' : 'tracks'} and a master. Choose your audio device above, then use “Add audio…” (or drop
+              audio files on the tracks) to place sound at the playhead.
             </p>
           </>
         )}
@@ -78,7 +106,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             <h2>
               {section.tracks.length} tracks, {clips} clips
             </h2>
-            <p>The Arrangement and Mixer panels arrive in a coming update. Your music is saved with the project.</p>
+            <p>Editing clips and the Mixer arrive in a coming update. Your music is saved with the project.</p>
           </>
         )}
         {!section && read.status === 'absent' && (
