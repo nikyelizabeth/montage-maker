@@ -4,6 +4,7 @@
  * (0 = JSON control message, 1 = binary PCM, reserved), payload. Pure: no Node or Electron imports.
  */
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
+import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
@@ -45,6 +46,8 @@ export type AudioRequest =
   | ({ type: 'transport'; id: number } & TransportAction)
   | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
   | { type: 'setMaster'; id: number; gain: number }
+  /** DAW-C8: one insert position of a track chain (`track` = a graph track id, or "@master"). `kind` 0 empties the position. */
+  | { type: 'setInsert'; id: number; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] }
   | { type: 'getEngineState'; id: number }
   /** Test hook only (`--test-hooks`, no device open): renders on a fixed clock and returns a checksum of the exact output. */
   | { type: 'renderBlocks'; id: number; sampleRate: number; frames: number; blockSize: number }
@@ -175,7 +178,7 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string): number {
   return V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull'])
+const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 /** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
@@ -275,6 +278,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
   setMaster: ['gain'],
+  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
@@ -318,6 +322,16 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     }
     case 'setMaster':
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
+    case 'setInsert': {
+      if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
+      if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
+      if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+      if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
+      if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
+      const p = m['params']
+      if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+      return null
+    }
     case 'setTrack': {
       if (!isValidId(m['track'])) return bad('bad track id')
       if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')

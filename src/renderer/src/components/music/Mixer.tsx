@@ -4,6 +4,7 @@ import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { nextMixName } from '../../../../shared/music/mixer'
 import { musicCommand } from '../../store/musicEdits'
+import { InsertStrip } from './InsertStrip'
 import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
 
@@ -73,6 +74,7 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
         {track.name}
       </h4>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
+      <InsertStrip target={track.id} name={track.name} inserts={track.inserts} />
       <PanKnob pan={pan} label={track.name} onChange={setPan} />
       <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
       <output className="mu-readout" aria-live="off">
@@ -90,11 +92,12 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
   )
 }
 
-function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
+function MasterStrip({ gainDb, inserts }: { gainDb: number; inserts: MusicSection['master']['inserts'] }): React.JSX.Element {
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <h4 className="mx-name">Master</h4>
+      <InsertStrip target="@master" name="Master" inserts={inserts} />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} />
         <MixerMeter label="Master" />
@@ -134,7 +137,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
           {notice ? <output role="status">{notice}</output> : null}
         </div>
       </div>
-      <MasterStrip gainDb={section.master.gainDb} />
+      <MasterStrip gainDb={section.master.gainDb} inserts={section.master.inserts} />
       <RecordInputs />
     </div>
   )

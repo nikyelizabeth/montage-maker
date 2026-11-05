@@ -12,6 +12,7 @@
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
+import { chainProblem, type MusicInsert } from '../audioInserts'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
@@ -73,6 +74,8 @@ export interface MusicTrack {
   invert?: boolean
   /** DAW-C7: sends to aux returns. */
   sends?: MusicSend[]
+  /** DAW-C8: built-in processors in order (see `audioInserts.ts`). */
+  inserts?: MusicInsert[]
   [unknown: string]: unknown
 }
 /** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
@@ -87,7 +90,7 @@ export interface MusicSection {
   timeSigMap: SigEvent[]
   keySig?: string | null
   tracks: MusicTrack[]
-  master: { gainDb: number; [unknown: string]: unknown }
+  master: { gainDb: number; inserts?: MusicInsert[]; [unknown: string]: unknown }
   markers: MusicMarker[]
   loop?: MusicRange
   /** DAW-C7: punch in/out range (the recording gate uses it; the range itself is data). */
@@ -228,6 +231,11 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     }
   }
   validateMixRefs(tracks as Record<string, unknown>[])
+  for (const t of tracks as Record<string, unknown>[]) {
+    if (t.inserts === undefined) continue
+    const p = chainProblem(t.inserts)
+    if (p) bad(`track ${String(t.id)}: ${p}`)
+  }
   const clipIds = new Set<string>()
   for (const t of tracks as MusicTrack[]) {
     if (t.type !== 'audio') continue
@@ -237,6 +245,11 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     }
   }
   if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
+  const masterInserts = (s.master as Record<string, unknown>).inserts
+  if (masterInserts !== undefined) {
+    const p = chainProblem(masterInserts)
+    if (p) bad(`master: ${p}`)
+  }
   if (!Array.isArray(s.markers) || (s.markers as unknown[]).length > MUSIC_CAPS.markers) bad('markers is missing or has too many entries')
   const mids = new Set<string>()
   for (const m of s.markers as unknown[]) {
@@ -402,6 +415,12 @@ export type MusicCommand =
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setMaster'; gainDb: number }
+  /**
+   * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
+   * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
+   * and applied as one command, so each is one undo step. `label` names the step ("Change EQ", "Bypass insert", ...).
+   */
+  | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -438,6 +457,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'reorderTrack': return 'Move track'
     case 'setTrack': return 'Change track'
     case 'setMaster': return 'Change master'
+    case 'setInserts': return c.label ?? 'Change inserts'
     case 'addClip': return 'Add clip'
     case 'moveClip': return 'Move clip'
     case 'trimClip': return 'Trim clip'
@@ -578,6 +598,16 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
         return rest
       }
       return { ...s, punch: { ...cmd.range } }
+    }
+    case 'setInserts': {
+      const p = chainProblem(cmd.inserts)
+      if (p) return no(p)
+      const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
+      if (cmd.target === '@master') return { ...s, master: { ...s.master, inserts: list } }
+      const t = findTrack(s, cmd.target)
+      if (!t) return no('no such track')
+      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      return mapTrack(s, t.id, (x) => ({ ...x, inserts: list }))
     }
     case 'setMaster': {
       if (!isDb(cmd.gainDb)) return no('master gain out of range')

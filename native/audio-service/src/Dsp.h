@@ -1,0 +1,540 @@
+// Built-in processors of mm-audio-service (task DAW-C8). Header only, standard C++17, no JUCE.
+//
+// Real-time rules (same as RtEngine.h): process() and everything it calls never allocate, lock, do I/O or wait. All memory is
+// inside the Fx object or in a "heavy" buffer that the control thread attached before the type was published. Every
+// processor is strictly sample-sequential (no per-block state), so for constant parameters the output is bit-identical for
+// any block size / segment cut. Parameters are atomics (a newer value replaces an older one); process() takes one snapshot of
+// them per call.
+//
+// Processors (type id -> parameters p[0..15], units in the comment; ranges are clamped, never trusted):
+//   1 EQ         4 bands, band i uses p[3i]=freq Hz, p[3i+1]=gain dB, p[3i+2]=Q. Band 0 low shelf, 1 and 2 peaking, 3 high shelf.
+//   2 HighPass   p0 = freq Hz, p1 = slope dB/oct (12, 24, 36 or 48). Butterworth.
+//   3 LowPass    same as HighPass.
+//   4 Compressor p0 threshold dB, p1 ratio, p2 attack ms, p3 release ms, p4 knee dB, p5 makeup dB. Stereo linked peak detector.
+//   5 Limiter    p0 ceiling dBFS, p1 release ms, p2 input gain dB. Look-ahead (reports latency), the output never exceeds the ceiling.
+//   6 Gate       p0 threshold dB, p1 ratio (1 = off, large = gate), p2 attack ms, p3 release ms, p4 hold ms, p5 range dB (<= 0).
+//   7 Delay      p0 time ms (1..1000), p1 feedback 0..0.95, p2 damping Hz, p3 ping-pong 0/1.
+//   8 Reverb     p0 size 0..1, p1 damping 0..1, p2 width 0..1. Output is the wet signal only (use the insert's dry/wet).
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+namespace mmdsp
+{
+constexpr int kMaxInserts = 6;
+constexpr int kParams = 16;
+constexpr int kMaxLook = 256;                   // limiter look-ahead cap in frames
+constexpr int kHeavyFrames = 288000;            // per channel: 1.5 s at 192 kHz
+constexpr int kHeavyBuffers = 8;                // delay/reverb buffers, shared pool
+constexpr int kMaxBlockDsp = 4096;
+constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per sample (block independent)
+
+enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8 };
+constexpr int kTypeCount = 9;
+
+inline float clampf (float v, float lo, float hi) { return ! (v >= lo) ? lo : (v > hi ? hi : v); }
+inline float flush (float v) { return std::fabs (v) < 1.0e-15f ? 0.0f : v; }
+inline double dbToLin (double db) { return std::pow (10.0, db / 20.0); }
+inline double linToDb (double lin) { return 20.0 * std::log10 (lin + 1.0e-12); }
+
+// Default parameter values (the renderer keeps the same table in src/shared/audioInserts.ts).
+inline void defaultParams (FxType t, float* p)
+{
+    for (int i = 0; i < kParams; ++i) p[i] = 0.0f;
+    switch (t)
+    {
+        case FxType::Eq:
+            p[0] = 100; p[1] = 0; p[2] = 0.7f; p[3] = 400; p[4] = 0; p[5] = 1.0f;
+            p[6] = 2500; p[7] = 0; p[8] = 1.0f; p[9] = 8000; p[10] = 0; p[11] = 0.7f;
+            break;
+        case FxType::HighPass: p[0] = 80; p[1] = 12; break;
+        case FxType::LowPass: p[0] = 12000; p[1] = 12; break;
+        case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; break;
+        case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; break;
+        case FxType::Gate: p[0] = -50; p[1] = 20; p[2] = 1; p[3] = 100; p[4] = 50; p[5] = -80; break;
+        case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; break;
+        case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
+        default: break;
+    }
+}
+
+inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb; }
+
+// Look-ahead of the limiter in frames (the latency it reports).
+inline int limiterLook (double rate) { return std::clamp ((int) std::lround (0.0015 * rate), 8, kMaxLook); }
+inline int latencyFor (FxType t, double rate) { return t == FxType::Limiter ? limiterLook (rate) : 0; }
+
+// ---- biquad (transposed direct form II, double precision for stable low-frequency filters) -------------------------------
+struct Bq
+{
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+    double z1[2] = { 0, 0 }, z2[2] = { 0, 0 };
+
+    void set (double B0, double B1, double B2, double A0, double A1, double A2)
+    {
+        b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
+    }
+    void reset() { z1[0] = z1[1] = z2[0] = z2[1] = 0; }
+    float tick (int ch, float x)
+    {
+        const double in = x;
+        const double y = b0 * in + z1[ch];
+        z1[ch] = b1 * in - a1 * y + z2[ch];
+        z2[ch] = b2 * in - a2 * y;
+        return (float) y;
+    }
+    void run (int ch, float* d, int n)
+    {
+        for (int i = 0; i < n; ++i) d[i] = tick (ch, d[i]);
+    }
+
+    static double w0 (double f, double rate) { return 6.283185307179586 * std::clamp (f, 10.0, 0.45 * rate) / rate; }
+    void peak (double f, double gDb, double q, double rate)
+    {
+        const double A = std::pow (10.0, gDb / 40.0), w = w0 (f, rate), c = std::cos (w), al = std::sin (w) / (2.0 * std::max (q, 0.05));
+        set (1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
+    }
+    void lowShelf (double f, double gDb, double q, double rate)
+    {
+        const double A = std::pow (10.0, gDb / 40.0), w = w0 (f, rate), c = std::cos (w), al = std::sin (w) / (2.0 * std::max (q, 0.05)), s = 2 * std::sqrt (A) * al;
+        set (A * ((A + 1) - (A - 1) * c + s), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - s),
+             (A + 1) + (A - 1) * c + s, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - s);
+    }
+    void highShelf (double f, double gDb, double q, double rate)
+    {
+        const double A = std::pow (10.0, gDb / 40.0), w = w0 (f, rate), c = std::cos (w), al = std::sin (w) / (2.0 * std::max (q, 0.05)), s = 2 * std::sqrt (A) * al;
+        set (A * ((A + 1) + (A - 1) * c + s), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - s),
+             (A + 1) - (A - 1) * c + s, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - s);
+    }
+    void highPass (double f, double q, double rate)
+    {
+        const double w = w0 (f, rate), c = std::cos (w), al = std::sin (w) / (2.0 * q);
+        set ((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
+    }
+    void lowPass (double f, double q, double rate)
+    {
+        const double w = w0 (f, rate), c = std::cos (w), al = std::sin (w) / (2.0 * q);
+        set ((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
+    }
+};
+
+// Butterworth stage Qs for 2, 4, 6 and 8 poles.
+inline int butterStages (float slope) { return slope >= 42 ? 4 : (slope >= 30 ? 3 : (slope >= 18 ? 2 : 1)); }
+inline double butterQ (int stages, int i)
+{
+    const int n = stages * 2;
+    return 1.0 / (2.0 * std::cos ((2.0 * i + 1.0) * 3.14159265358979323846 / (2.0 * n)));
+}
+
+struct Meter
+{
+    std::atomic<float> grDb { 0.0f };   // gain reduction (<= 0) of the most recent call, for the insert strip
+    std::atomic<float> peak { 0.0f };   // output peak of the most recent call (linear), for the clipping indicator
+};
+
+// One processor instance. The state of every type lives here so a type change is a reset, never an allocation.
+class Fx
+{
+public:
+    // Audio thread. `heavy` is null unless the type needs it. Processes n frames in place.
+    void process (FxType t, const float* p, float* L, float* R, int n, double rate, float* heavy, Meter& m)
+    {
+        if (t != cur || rate != curRate) { cur = t; curRate = rate; reset (t, rate, heavy); }
+        switch (t)
+        {
+            case FxType::Eq: eq (p, L, R, n, rate); break;
+            case FxType::HighPass: case FxType::LowPass: pass (t == FxType::HighPass, p, L, R, n, rate); break;
+            case FxType::Compressor: comp (p, L, R, n, rate, m); break;
+            case FxType::Limiter: limit (p, L, R, n, rate, m); break;
+            case FxType::Gate: gate (p, L, R, n, rate, m); break;
+            case FxType::Delay: delay (p, L, R, n, rate, heavy); break;
+            case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
+            default: break;
+        }
+        float pk = 0.0f;
+        for (int i = 0; i < n; ++i) pk = std::max (pk, std::max (std::fabs (L[i]), std::fabs (R[i])));
+        m.peak.store (pk, std::memory_order_relaxed);
+    }
+
+    // Clears the tail/state (also called on a type change, and when an insert has been bypassed for good).
+    void reset (FxType t, double rate, float* heavy)
+    {
+        cur = t;
+        for (auto& b : bq) b.reset();
+        env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false;
+        look = limiterLook (rate);
+        lw = 0; relG = 1.0; sum = 0; dqHead = dqTail = 0; mw = 0;
+        std::memset (ring, 0, sizeof (ring)); std::memset (mring, 0, sizeof (mring));
+        for (auto& v : mring) v = 1.0f;
+        sum = (double) (look + 1); // all-ones m ring
+        curRate = rate;
+        dw = 0; dsm = -1.0; dampL = dampR = 0;
+        std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
+        sampleIdx = 0;
+        if (heavy != nullptr && needsHeavy (t))
+        {
+            const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
+            std::memset (heavy, 0, sizeof (float) * (size_t) len);
+            std::memset (heavy + kHeavyFrames, 0, sizeof (float) * (size_t) len);
+            if (t == FxType::Reverb) setupReverb (heavy, rate);
+        }
+    }
+
+private:
+    FxType cur = FxType::None;
+    double curRate = 0;
+    Bq bq[4];
+
+    // dynamics
+    double env = 0, grState = 0;
+    double gateEnv = 0, gateGain = 1;
+    int hold = 0;
+    bool gateOpen = false;
+
+    // limiter: delay ring, raw gain, sliding minimum (monotone deque), moving average of the minimum
+    int look = 72;
+    float ring[2][kMaxLook + 1] = {};
+    int lw = 0;
+    double relG = 1.0;
+    float mring[kMaxLook + 1] = {};   // m[j] values for the moving average (D + 1 entries)
+    int mw = 0;
+    double sum = 0;
+    int64_t dqIdx[kMaxLook + 2] = {};
+    float dqVal[kMaxLook + 2] = {};
+    int dqHead = 0, dqTail = 0;       // indices modulo kMaxLook + 2
+    int64_t sampleIdx = 0;
+
+    // delay
+    int dw = 0;
+    double dsm = -1.0;
+    float dampL = 0, dampR = 0;
+
+    // reverb
+    static constexpr int kComb = 8, kAp = 4;
+    struct Rv
+    {
+        int combLen[2][kComb] = {}, apLen[2][kAp] = {};
+        float* comb[2][kComb] = {};
+        float* ap[2][kAp] = {};
+        int combPos[2][kComb] = {}, apPos[2][kAp] = {};
+        float store[2][kComb] = {};
+    } rv;
+
+    void setupReverb (float* heavy, double rate)
+    {
+        static const int ct[kComb] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
+        static const int at[kAp] = { 556, 441, 341, 225 };
+        const double sc = rate / 44100.0;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            float* base = heavy + (size_t) ch * kHeavyFrames;
+            size_t o = 0;
+            for (int i = 0; i < kComb; ++i)
+            {
+                rv.combLen[ch][i] = std::max (8, (int) std::lround ((ct[i] + 23 * ch) * sc));
+                rv.comb[ch][i] = base + o; o += (size_t) rv.combLen[ch][i];
+                rv.combPos[ch][i] = 0; rv.store[ch][i] = 0;
+            }
+            for (int i = 0; i < kAp; ++i)
+            {
+                rv.apLen[ch][i] = std::max (8, (int) std::lround ((at[i] + 23 * ch) * sc));
+                rv.ap[ch][i] = base + o; o += (size_t) rv.apLen[ch][i];
+                rv.apPos[ch][i] = 0;
+            }
+        }
+    }
+
+    // ---- EQ ----
+    void eq (const float* p, float* L, float* R, int n, double rate)
+    {
+        bq[0].lowShelf (clampf (p[0], 20, 20000), clampf (p[1], -24, 24), clampf (p[2], 0.1f, 4), rate);
+        bq[1].peak (clampf (p[3], 20, 20000), clampf (p[4], -24, 24), clampf (p[5], 0.1f, 18), rate);
+        bq[2].peak (clampf (p[6], 20, 20000), clampf (p[7], -24, 24), clampf (p[8], 0.1f, 18), rate);
+        bq[3].highShelf (clampf (p[9], 20, 20000), clampf (p[10], -24, 24), clampf (p[11], 0.1f, 4), rate);
+        for (auto& b : bq) { b.run (0, L, n); b.run (1, R, n); }
+    }
+
+    void pass (bool high, const float* p, float* L, float* R, int n, double rate)
+    {
+        const int st = butterStages (p[1]);
+        const double f = clampf (p[0], 10, 22000);
+        for (int s = 0; s < st; ++s)
+        {
+            if (high) bq[s].highPass (f, butterQ (st, s), rate); else bq[s].lowPass (f, butterQ (st, s), rate);
+            bq[s].run (0, L, n); bq[s].run (1, R, n);
+        }
+    }
+
+    static double coef (double ms, double rate) { return std::exp (-1.0 / (std::max (ms, 0.01) * 0.001 * rate)); }
+
+    // ---- compressor: feed-forward, peak detector in dB, soft knee, attack/release on the gain reduction ----
+    void comp (const float* p, float* L, float* R, int n, double rate, Meter& m)
+    {
+        const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
+        const double ca = coef (clampf (p[2], 0.05f, 500), rate), cr = coef (clampf (p[3], 1, 5000), rate);
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double lvl = linToDb (std::max (std::fabs (L[i]), std::fabs (R[i])));
+            const double over = lvl - thr;
+            double outDb;
+            if (2 * over < -knee) outDb = lvl;
+            else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
+            else outDb = thr + over / ratio;
+            const double target = outDb - lvl; // <= 0
+            const double c = target < grState ? ca : cr;
+            grState = c * grState + (1 - c) * target;
+            worst = std::min (worst, grState);
+            const float g = (float) dbToLin (grState + mk);
+            L[i] *= g; R[i] *= g;
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+
+    // ---- gate / expander ----
+    void gate (const float* p, float* L, float* R, int n, double rate, Meter& m)
+    {
+        const double thr = clampf (p[0], -90, 0), ratio = clampf (p[1], 1, 100), range = clampf (p[5], -90, 0);
+        const double ca = coef (clampf (p[2], 0.05f, 200), rate), cr = coef (clampf (p[3], 1, 5000), rate), cl = coef (5.0, rate);
+        const int holdN = (int) (clampf (p[4], 0, 2000) * 0.001 * rate);
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double a = std::max (std::fabs (L[i]), std::fabs (R[i]));
+            gateEnv = a > gateEnv ? a : cl * gateEnv + (1 - cl) * a;
+            const double lvl = linToDb (gateEnv);
+            if (lvl > thr) { gateOpen = true; hold = holdN; }
+            else if (lvl < thr - 2.0) { if (hold > 0) --hold; else gateOpen = false; }
+            double targetDb = 0;
+            if (! gateOpen) targetDb = std::max (range, (lvl - thr) * (ratio - 1.0));
+            const double targetLin = dbToLin (targetDb);
+            const double c = targetLin > gateGain ? ca : cr;
+            gateGain = c * gateGain + (1 - c) * targetLin;
+            worst = std::min (worst, linToDb (gateGain));
+            L[i] *= (float) gateGain; R[i] *= (float) gateGain;
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+
+    // ---- limiter ----
+    // raw[n] = ceiling / peak[n] (<= 1); recovery is a one-pole release that never rises above raw; the minimum over the
+    // last D + 1 values is averaged over D + 1 values. Output sample x[n - D] is multiplied by that average, which is <= raw[n - D]
+    // (every averaged minimum covers index n - D), so the ceiling holds exactly; a final clip covers float rounding.
+    void limit (const float* p, float* L, float* R, int n, double rate, Meter& m)
+    {
+        const int D = look;
+        const double ceil = dbToLin (clampf (p[0], -24, 0)), inG = dbToLin (clampf (p[2], -12, 24));
+        const double rel = 1.0 - coef (clampf (p[1], 1, 2000), rate);
+        const int cap = kMaxLook + 1;      // ring size for the delayed signal and m values
+        const int dqN = kMaxLook + 2;
+        double worst = 1.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float xl = (float) (L[i] * inG), xr = (float) (R[i] * inG);
+            const double pk = std::max (std::fabs ((double) xl), std::fabs ((double) xr));
+            double raw = pk > ceil ? ceil / pk : 1.0;
+            relG = std::min (raw, relG + (1.0 - relG) * rel);
+            const float g = (float) std::min (raw, relG);
+            // sliding minimum over the last D + 1 values of g (monotone deque)
+            while (dqHead != dqTail)
+            {
+                const int last = (dqTail + dqN - 1) % dqN;
+                if (dqVal[last] >= g) dqTail = last; else break;
+            }
+            dqIdx[dqTail] = sampleIdx; dqVal[dqTail] = g; dqTail = (dqTail + 1) % dqN;
+            while (dqIdx[dqHead] < sampleIdx - D) dqHead = (dqHead + 1) % dqN;
+            const float mn = dqVal[dqHead];
+            // moving average over the last D + 1 minima
+            sum += (double) mn - (double) mring[mw];
+            mring[mw] = mn; mw = (mw + 1) % (D + 1);
+            // mring has capacity cap but only D + 1 slots are used; entries beyond are never read
+            const float avg = (float) (sum / (double) (D + 1));
+            // delayed input
+            ring[0][lw] = xl; ring[1][lw] = xr;
+            const int rp = (lw + cap - D) % cap;
+            float ol = ring[0][rp] * avg, orr = ring[1][rp] * avg;
+            const float c = (float) ceil;
+            L[i] = ol > c ? c : (ol < -c ? -c : ol);
+            R[i] = orr > c ? c : (orr < -c ? -c : orr);
+            lw = (lw + 1) % cap;
+            ++sampleIdx;
+            worst = std::min (worst, (double) avg);
+        }
+        m.grDb.store ((float) linToDb (worst), std::memory_order_relaxed);
+    }
+
+    // ---- delay ----
+    void delay (const float* p, float* L, float* R, int n, double rate, float* heavy)
+    {
+        if (heavy == nullptr) return;
+        const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
+        float* bl = heavy; float* br = heavy + kHeavyFrames;
+        const double tgt = clampf (p[0], 1, 1000) * 0.001 * rate;
+        const float fb = clampf (p[1], 0, 0.95f);
+        const float damp = (float) (1.0 - std::exp (-6.283185307179586 * clampf (p[2], 200, 20000) / rate));
+        const bool pp = p[3] >= 0.5f;
+        if (dsm < 0) dsm = tgt;
+        for (int i = 0; i < n; ++i)
+        {
+            dsm += (tgt - dsm) * 0.0005;
+            double rpos = (double) dw - dsm;
+            while (rpos < 0) rpos += len;
+            const int i0 = (int) rpos;
+            const float fr = (float) (rpos - i0);
+            const int i1 = (i0 + 1) % len;
+            const float dl = bl[i0] + (bl[i1] - bl[i0]) * fr, dr = br[i0] + (br[i1] - br[i0]) * fr;
+            dampL += (dl - dampL) * damp; dampR += (dr - dampR) * damp;
+            dampL = flush (dampL); dampR = flush (dampR);
+            if (pp) { bl[dw] = flush (0.5f * (L[i] + R[i]) + fb * dampR); br[dw] = flush (fb * dampL); }
+            else { bl[dw] = flush (L[i] + fb * dampL); br[dw] = flush (R[i] + fb * dampR); }
+            L[i] = dl; R[i] = dr;
+            dw = (dw + 1) % len;
+        }
+    }
+
+    // ---- reverb (Schroeder/Freeverb topology: 8 damped combs and 4 allpasses per channel) ----
+    void reverb (const float* p, float* L, float* R, int n, double rate, float* heavy)
+    {
+        if (heavy == nullptr || rv.comb[0][0] == nullptr) return;
+        (void) rate;
+        const float size = clampf (p[0], 0, 1), width = clampf (p[2], 0, 1);
+        const float feedback = 0.7f + 0.28f * size, d1 = 0.4f * clampf (p[1], 0, 1), d2 = 1.0f - d1;
+        const float w1 = 0.5f * (1.0f + width), w2 = 0.5f * (1.0f - width);
+        for (int i = 0; i < n; ++i)
+        {
+            const float in = (L[i] + R[i]) * 0.015f;
+            float o[2] = { 0, 0 };
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                for (int k = 0; k < kComb; ++k)
+                {
+                    float* b = rv.comb[ch][k];
+                    int& pos = rv.combPos[ch][k];
+                    const float y = b[pos];
+                    float& st = rv.store[ch][k];
+                    st = flush (y * d2 + st * d1);
+                    b[pos] = flush (in + st * feedback);
+                    if (++pos >= rv.combLen[ch][k]) pos = 0;
+                    o[ch] += y;
+                }
+                for (int k = 0; k < kAp; ++k)
+                {
+                    float* b = rv.ap[ch][k];
+                    int& pos = rv.apPos[ch][k];
+                    const float bo = b[pos];
+                    const float x = o[ch];
+                    o[ch] = -x + bo;
+                    b[pos] = flush (x + bo * 0.5f);
+                    if (++pos >= rv.apLen[ch][k]) pos = 0;
+                }
+            }
+            L[i] = 3.0f * (o[0] * w1 + o[1] * w2);
+            R[i] = 3.0f * (o[1] * w1 + o[0] * w2);
+        }
+    }
+};
+
+// ---- insert chain -------------------------------------------------------------------------------------------------------
+// Control thread writes the atomics; the audio thread reads one snapshot per process() call.
+struct InsertParams
+{
+    std::atomic<uint8_t> type { 0 };
+    std::atomic<bool> bypass { false };
+    std::atomic<float> mix { 1.0f };
+    std::atomic<float> p[kParams];
+    std::atomic<float*> heavy { nullptr };
+    Meter meter;
+    InsertParams() { for (auto& v : p) v.store (0.0f); }
+};
+
+class Chain
+{
+public:
+    InsertParams ins[kMaxInserts];
+
+    bool active() const
+    {
+        for (auto& i : ins) if (i.type.load (std::memory_order_relaxed) != 0) return true;
+        return false;
+    }
+
+    // Audio thread: runs every insert in order on L/R in place.
+    void process (float* L, float* R, int n, double rate)
+    {
+        for (int k = 0; k < kMaxInserts; ++k)
+        {
+            auto& ip = ins[k];
+            auto& st = state[k];
+            const auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
+            if (t == FxType::None) { st.wet = 0; st.idle = false; st.type = FxType::None; continue; }
+            float p[kParams];
+            for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
+            float* heavy = ip.heavy.load (std::memory_order_acquire);
+            if (needsHeavy (t) && heavy == nullptr) continue; // no buffer attached: pass through
+            const float mix = clampf (ip.mix.load (std::memory_order_relaxed), 0, 1);
+            const float target = ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix;
+            const int lat = latencyFor (t, rate);
+            if (st.type != t) { st.type = t; st.wet = target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            if (target == 0.0f && st.wet == 0.0f)
+            {
+                if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }
+                if (lat > 0) delayDry (st, L, R, n, lat); // a bypassed limiter keeps its latency
+                ip.meter.grDb.store (0.0f, std::memory_order_relaxed);
+                continue;
+            }
+            st.idle = false;
+            // dry copy (delayed by the processor's latency so dry and wet stay aligned)
+            const bool blend = target != 1.0f || st.wet != 1.0f;
+            if (blend)
+            {
+                std::memcpy (dryL, L, sizeof (float) * (size_t) n);
+                std::memcpy (dryR, R, sizeof (float) * (size_t) n);
+                if (lat > 0) delayDry (st, dryL, dryR, n, lat);
+            }
+            st.fx.process (t, p, L, R, n, rate, heavy, ip.meter);
+            if (blend)
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    if (st.wet != target)
+                    {
+                        const float d = target - st.wet;
+                        st.wet = d > kSlew ? st.wet + kSlew : (d < -kSlew ? st.wet - kSlew : target);
+                    }
+                    L[i] = dryL[i] + (L[i] - dryL[i]) * st.wet;
+                    R[i] = dryR[i] + (R[i] - dryR[i]) * st.wet;
+                }
+            }
+        }
+    }
+
+private:
+    struct St
+    {
+        Fx fx;
+        FxType type = FxType::None;
+        float wet = 0;
+        bool idle = false;
+        float dry[2][kMaxLook + 1] = {};
+        int dryW = 0;
+    };
+    St state[kMaxInserts];
+    float dryL[kMaxBlockDsp], dryR[kMaxBlockDsp];
+
+    static void delayDry (St& st, float* L, float* R, int n, int lat)
+    {
+        const int cap = kMaxLook + 1;
+        for (int i = 0; i < n; ++i)
+        {
+            st.dry[0][st.dryW] = L[i]; st.dry[1][st.dryW] = R[i];
+            const int rp = (st.dryW + cap - lat) % cap;
+            L[i] = st.dry[0][rp]; R[i] = st.dry[1][rp];
+            st.dryW = (st.dryW + 1) % cap;
+        }
+    }
+};
+} // namespace mmdsp

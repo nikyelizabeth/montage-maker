@@ -76,7 +76,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
-    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull" };
+    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
     for (auto* n : v5)
         if (t == n) return 5;
     static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
@@ -322,6 +322,8 @@ struct Request
     mmrt::OfflineSpec offline;
     // DAW-C2b (protocol v5)
     std::vector<mmrec::RecEngine::TrackConfig> recTracks;
+    int insertPos = 0;
+    mmrt::InsertSpec insert;
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
@@ -339,6 +341,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "transport") return "action,position,atSample,start,end,enabled";
     if (t == "setTrack") return "track,gain,pan,mute,solo";
     if (t == "setMaster") return "gain";
+    if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";
@@ -436,6 +439,29 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     {
         if (! numIn (obj->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "master gain out of range"; return false; }
         out.gain = (float) d;
+        return true;
+    }
+    if (t == "setInsert")
+    {
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("pos"), 0, mmdsp::kMaxInserts - 1, i)) { error = "insert position out of range"; return false; }
+        out.insertPos = (int) i;
+        if (! intIn (obj->getProperty ("kind"), 0, mmdsp::kTypeCount - 1, i)) { error = "unknown processor type"; return false; }
+        out.insert.type = (uint8_t) i;
+        if (! obj->getProperty ("bypass").isBool()) { error = "bad bypass flag"; return false; }
+        out.insert.bypass = (bool) obj->getProperty ("bypass");
+        if (! numIn (obj->getProperty ("mix"), 0.0, 1.0, d)) { error = "dry/wet out of range"; return false; }
+        out.insert.mix = (float) d;
+        const auto pv = obj->getProperty ("params");
+        if (! pv.isArray() || pv.size() > mmdsp::kParams) { error = "parameter out of range"; return false; }
+        mmdsp::defaultParams ((mmdsp::FxType) out.insert.type, out.insert.p.data());
+        for (int k = 0; k < pv.size(); ++k)
+        {
+            if (! numIn (pv[k], -1.0e6, 1.0e6, d)) { error = "parameter out of range"; return false; }
+            out.insert.p[(size_t) k] = (float) d;
+        }
         return true;
     }
     if (t == "setTrack")
@@ -1798,6 +1824,17 @@ int run (const juce::String& pipeName, bool testHooks)
                         }
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type == "setInsert")
+        {
+            const auto e = ctl.setInsert (req.track.toStdString(), req.insertPos, req.insert);
+            if (e.empty())
+            {
+                auto r = makeObject();
+                put (r, "latencySamples", ctl.chainLatency (req.track.toStdString(), rt->sampleRate()));
+                reply = replyOk (req.id, r);
+            }
+            else reply = replyError (req.id, e);
         }
         else if (req.type == "transport")
         {

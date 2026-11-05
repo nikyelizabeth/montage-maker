@@ -32,6 +32,8 @@
 #include <thread>
 #include <vector>
 
+#include "Dsp.h"
+
 namespace mmrt
 {
 constexpr int kMaxTracks = 64;
@@ -298,11 +300,24 @@ public:
         scratchR.assign (kMaxBlock, 0.0f);
         scratchSL.assign (kMaxBlock, 0.0f);
         scratchSR.assign (kMaxBlock, 0.0f);
+        scratchTL.assign (kMaxBlock, 0.0f);
+        scratchTR.assign (kMaxBlock, 0.0f);
+        chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
     }
 
     // ---------- control thread ----------
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
+    // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
+    mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
+    // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
+    // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
+    float* claimHeavy()
+    {
+        if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
+        heavyPool[(size_t) heavyUsed].reset (new float[(size_t) mmdsp::kHeavyFrames * 2]());
+        return heavyPool[(size_t) heavyUsed++].get();
+    }
     std::atomic<float> masterGain { 1.0f };
 
     // Not while driven.
@@ -412,7 +427,10 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
-    std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR;
+    std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR, scratchTL, scratchTR;
+    std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
+    std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
+    int heavyUsed = 0; // control thread only
     std::atomic<uint64_t> missing { 0 };
 
     // -- published for other threads --
@@ -572,7 +590,8 @@ private:
     }
 
     // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
-    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0)
+    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0,
+                   bool useInserts = true)
     {
         float* mono = scratchMono.data();
         const float step = 1.0f / (float) kSlewSamples;
@@ -601,6 +620,40 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            if (useInserts && chains[(size_t) tr.slot].active())
+            {
+                // Insert path (DAW-C8): pan, then the insert chain (pre-fader), then the fader gain.
+                float* tl = scratchTL.data();
+                float* tr2 = scratchTR.data();
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.pan != tgP)
+                    {
+                        const float d = tgP - s.pan;
+                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
+                        panGains (s.pan, s.pl, s.pr);
+                    }
+                    tl[i] = mono[i] * s.pl;
+                    tr2[i] = mono[i] * s.pr;
+                    if (stereo)
+                    {
+                        tl[i] += sl[i] * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                        tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    }
+                }
+                chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.gain != tgG)
+                    {
+                        const float d = tgG - s.gain;
+                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
+                    }
+                    L[i] += tl[i] * s.gain;
+                    R[i] += tr2[i] * s.gain;
+                }
+                continue;
+            }
             for (int i = 0; i < n; ++i)
             {
                 if (s.gain != tgG)
@@ -663,7 +716,7 @@ private:
                 float* xr = scratchR.data();
                 std::memset (xl, 0, sizeof (float) * (size_t) n);
                 std::memset (xr, 0, sizeof (float) * (size_t) n);
-                mixGraph (old, copy, tg, xl, xr, n, playhead);
+                mixGraph (old, copy, tg, xl, xr, n, playhead, false); // the outgoing graph is dry: insert state advances once
                 mixGraph (cur, state, tg, L, R, n, playhead);
                 for (int i = 0; i < n; ++i)
                 {
@@ -696,6 +749,7 @@ private:
             L[i] *= masterState.gain;
             R[i] *= masterState.gain;
         }
+        if (playing && chains[(size_t) kMaxTracks].active()) chains[(size_t) kMaxTracks].process (L, R, n, rate);
     }
 
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
@@ -741,6 +795,14 @@ struct ParamUpdate
 {
     std::optional<float> gain, pan;
     std::optional<bool> mute, solo;
+};
+
+struct InsertSpec
+{
+    uint8_t type = 0;
+    bool bypass = false;
+    float mix = 1.0f;
+    std::array<float, mmdsp::kParams> p {};
 };
 
 class Controller
@@ -860,6 +922,49 @@ public:
         if (u.mute) p.mute.store (*u.mute);
         if (u.solo) p.solo.store (*u.solo);
         return {};
+    }
+
+    // Insert slot of a track ("" is invalid) or of the master ("@master"). Parameters are written first and the type last, so
+    // the audio thread never sees a new type with the previous processor's parameters for long (they are clamped anyway).
+    std::string setInsert (const std::string& id, int pos, const InsertSpec& s)
+    {
+        if (pos < 0 || pos >= mmdsp::kMaxInserts) return "insert position out of range";
+        if (s.type >= mmdsp::kTypeCount) return "unknown processor type";
+        if (! (s.mix >= 0.0f && s.mix <= 1.0f)) return "dry/wet out of range";
+        for (float v : s.p)
+            if (! std::isfinite (v) || std::fabs (v) > 1.0e6f) return "parameter out of range";
+        int ci = -1;
+        if (id == "@master") ci = kMaxTracks;
+        else
+            for (auto& [tid, slot] : model)
+                if (tid == id) { ci = slot; break; }
+        if (ci < 0) return "unknown track";
+        auto& ip = engine.chain (ci).ins[pos];
+        if (mmdsp::needsHeavy ((mmdsp::FxType) s.type) && ip.heavy.load() == nullptr)
+        {
+            float* h = engine.claimHeavy();
+            if (h == nullptr) return "no delay/reverb buffer left (limit 8 per session)";
+            ip.heavy.store (h, std::memory_order_release);
+        }
+        for (int i = 0; i < mmdsp::kParams; ++i) ip.p[(size_t) i].store (s.p[(size_t) i], std::memory_order_relaxed);
+        ip.mix.store (s.mix);
+        ip.bypass.store (s.bypass);
+        ip.type.store (s.type);
+        return {};
+    }
+
+    // Look-ahead latency (frames) of the processors on a chain; 0 for an unknown id.
+    int chainLatency (const std::string& id, double rate)
+    {
+        int ci = -1;
+        if (id == "@master") ci = kMaxTracks;
+        else
+            for (auto& [tid, slot] : model)
+                if (tid == id) { ci = slot; break; }
+        if (ci < 0) return 0;
+        int sum = 0;
+        for (auto& ip : engine.chain (ci).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), rate);
+        return sum;
     }
 
     std::string setMaster (float g)
