@@ -11,6 +11,12 @@
  *  - Track types other than `audio` are reserved: their data is preserved, editing commands refuse them.
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
+import { isInt, isMusicId, isObj, isSample } from './check'
+import { validateAnalysisRefs, type AnalysisRef } from './analysis'
+import { validateAutomation, type AutomationCurve } from './automation'
+import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
+
+export { isMusicId }
 
 export const MUSIC_VERSION = 1
 
@@ -63,6 +69,12 @@ export interface MusicSection {
   markers: MusicMarker[]
   loop?: { start: number; end: number; enabled: boolean; [unknown: string]: unknown }
   sync?: SyncModel
+  /** ARCH-2, optional: references to time-indexed audio analysis (values live in the cache or the private location). */
+  analysis?: AnalysisRef[]
+  /** ARCH-2, optional: shared automation curves (audio at sample rate, video at frame rate). */
+  automation?: AutomationCurve[]
+  /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
+  midiVisual?: MidiVisualSection
   [unknown: string]: unknown
 }
 
@@ -95,13 +107,7 @@ class Invalid extends Error {}
 const bad = (m: string): never => {
   throw new Invalid(m)
 }
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
-const MAX_SAMPLE = 2 ** 40
-const isSample = (v: unknown): v is number => isInt(v) && v >= 0 && v <= MAX_SAMPLE
 const isDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_GAIN_DB && v <= MAX_GAIN_DB
-/** Ids are short tokens: never a path (no separators, drive letters or dots-only names). */
-export const isMusicId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(v) && !v.includes('..')
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length <= MUSIC_CAPS.nameLength
 
 function validateClip(c: unknown, where: string): void {
@@ -177,6 +183,20 @@ function validateSection(s: Record<string, unknown>): MusicSection {
       validateSync(s.sync as SyncModel)
     } catch (e) {
       bad(`sync: ${(e as Error).message}`)
+    }
+  }
+  // ARCH-2 sections are optional; each validator checks its own caps before it reads any list.
+  const optional: Array<[string, () => void]> = [
+    ['analysis', () => validateAnalysisRefs(s.analysis)],
+    ['automation', () => validateAutomation(s.automation)],
+    ['midiVisual', () => validateMidiVisual(s.midiVisual)]
+  ]
+  for (const [key, check] of optional) {
+    if (s[key] === undefined) continue
+    try {
+      check()
+    } catch (e) {
+      bad(`${key}: ${(e as Error).message}`)
     }
   }
   return s as MusicSection
