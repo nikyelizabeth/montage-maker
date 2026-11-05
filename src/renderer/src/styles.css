@@ -261,6 +261,12 @@ h3:first-child {
 .studio-notice h2 { margin: 0; }
 .studio-notice p { margin: 0; max-width: 460px; color: var(--muted); }
 .studio-notice .studio-actions { display: flex; gap: 8px; margin-top: 8px; }
+.music-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.music-status { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.music-status .music-status-text { font-weight: 600; }
+.music-status[data-state='ready'] .music-status-text { color: var(--accent); }
+.music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
+.music-status .music-status-song { color: var(--muted); margin-left: auto; }
 .header .view-tabs button:not(.active):hover { background: var(--hover-strong); }
 .header .mode-switch { padding: 1px; border-radius: 14px; }
 .header .mode-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }

@@ -7,6 +7,14 @@ export function testHooksOn(env: Record<string, string | undefined>, isPackaged:
 }
 
 /**
+ * Dev override for the `musicStudio` flag (DAW-B6): on only where `testHooksOn` AND MM_FLAG_MUSIC_STUDIO=1. A packaged build never
+ * honours it, so the shipped default (off) cannot be changed from outside.
+ */
+export function devMusicStudioFlag(env: Record<string, string | undefined>, isPackaged: boolean): boolean {
+  return testHooksOn(env, isPackaged) && env['MM_FLAG_MUSIC_STUDIO'] === '1'
+}
+
+/**
  * Test-only: answers the Open project dialog (which a script cannot click) with MM_TEST_OPEN_PATH. Only a *.montage.json path,
  * and only where `testHooksOn`; an installed build always shows the real dialog.
  */

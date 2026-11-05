@@ -115,7 +115,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   assert.equal(commandState(c, { ...base, studio: 'video' }).visible, true)
   assert.equal(commandState(c, { ...base, studio: 'combined' }).visible, true)
   assert.equal(commandState(c, { ...base, studio: 'music' }).visible, false)
-  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id)), 'no DAW command is registered before it works')
+  // DAW-B6 registers the one DAW command that works (device setup, hidden while the flag is off); any other must not exist yet.
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup'), 'no DAW command is registered before it works')
 })
 
 // ---- header: the switcher costs no room it does not have ---------------------------------------------------------------

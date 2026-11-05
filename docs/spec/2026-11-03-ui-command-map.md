@@ -11,6 +11,8 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Home | `file.home` | `App.setHub(true)` (SH-1: the Home / Project Hub; no project is closed) |
 | File | Open recent | dynamic `recent` | `App.recentItems` / `openRecent` (profile-owned list, menu only) |
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
+| File | New Music Project (DAW-B6; File > New submenu, Home tile; hidden while the `musicStudio` flag is off) | `file.newMusic` | `App.newMusicProject`: first-run sheet, then the empty project plus `starterMusicSection`, opened in Music Studio |
+| View | Audio device setup (DAW-B6; hidden while the flag is off; opened from the Music Studio status line) | `music.deviceSetup` | `App.setShowAudioSetup`: `AudioDeviceSetup` in a dialog |
 | File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
 | Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
 | Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |

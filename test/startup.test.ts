@@ -136,7 +136,8 @@ test('File → Home is in the menu and the registry', () => {
   assert.ok(commandById('file.home'))
   const file = MENU_MODEL.find((m) => m.id === 'file')!
   assert.ok(file.items.some((n) => 'command' in n && n.command === 'file.home'))
-  assert.ok(COMMANDS.every((c) => c.id !== 'file.newMusic'), 'no music command before the DAW release')
+  // DAW-B6: the music command exists but is hidden everywhere while the flag is off (see musicStarter.test.ts)
+  assert.deepEqual(COMMANDS.find((c) => c.id === 'file.newMusic')?.needs, ['unlocked', 'music-studio'])
 })
 
 test('Home lists only the profile’s own recents, de-duplicated and capped', () => {

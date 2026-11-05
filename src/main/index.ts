@@ -54,7 +54,8 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { testHooksOn, testOpenPath } from '../shared/testHooks'
+import { devMusicStudioFlag, testHooksOn, testOpenPath } from '../shared/testHooks'
+import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
 import { scanMediaDuplicates } from './mediaDuplicates'
@@ -1512,6 +1513,9 @@ function registerIpc(): void {
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
+  if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())

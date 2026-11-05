@@ -68,6 +68,11 @@ export function registerAudioIpc(handle: Handle): void {
       return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState() }
     })
   )
+  // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.
+  handle('audio:savedPrefs', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, saved: normalizeDevicePrefs(await readAppJson<unknown>('audiodevices').catch(() => null)) ?? null }
+  })
   handle('audio:savePrefs', async (_e, choice: unknown) => {
     if (!enabled()) return NOT_ENABLED
     const v = normalizeDevicePrefs(choice)

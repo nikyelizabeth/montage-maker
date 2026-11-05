@@ -62,6 +62,7 @@ const def = (
 export const COMMANDS: readonly CommandDef[] = [
   // File (App.tsx projectItems)
   def('file.new', 'New project', 'File', 'App.newProject', 'Start an empty project', { shortcut: 'Mod+N', needs: ['unlocked'] }),
+  def('file.newMusic', 'New Music Project', 'File', 'App.newMusicProject', 'Start an empty project in Music Studio with a starter arrangement (tempo, time signature, empty tracks)', { needs: ['unlocked', 'music-studio'] }),
   def('file.open', 'Open…', 'File', 'App.openProject', 'Open a saved project', { shortcut: 'Mod+O', needs: ['unlocked'] }),
   def('file.home', 'Home', 'File', 'App.setHub(true)', 'Show Home: new and recent projects, Library and the other tools', { needs: ['unlocked'] }),
   def('file.newBrowserWindow', 'New Browser window', 'File', 'window.api.browser.do(newWindow)', 'Open another Browser window', { needs: ['unlocked'] }),
@@ -101,6 +102,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
   def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
   def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
+  def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate and buffer size', { needs: ['unlocked', 'music-studio'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),

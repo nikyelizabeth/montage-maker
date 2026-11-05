@@ -93,6 +93,8 @@ function listen<T>(channel: string, cb: (v: T) => void): () => void {
 }
 
 const api = {
+  /** Feature flags decided by the main process (the dev override lives there; a packaged build always reports the shipped defaults). */
+  flags: (): Promise<{ musicStudio: boolean }> => ipcRenderer.invoke('flags:get'),
   /** Null while the settings are encrypted and the app is locked. */
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
@@ -599,6 +601,8 @@ const api = {
     savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),
     diagnostics: (backend: string): Promise<unknown> => ipcRenderer.invoke('audio:diagnostics', backend),
     /** Test hook (null reply unless the main process runs with the test hooks). */
+    /** Saved device choice only (reads the file; never starts the engine). */
+    savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb)
