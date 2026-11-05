@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commandById } from '../src/shared/commands'
 import { normalizeProject } from '../src/shared/montage/migrate'
+import { emptyMusicSection } from '../src/shared/music/model'
 import { withDerivedKinds } from '../src/shared/projectKind'
 import { hubTiles } from '../src/shared/startup'
 import {
@@ -19,6 +20,7 @@ const item = (i: number): MediaItem => ({
   id: `m${i}`, path: `C:/lib/${i}.mp4`, name: `${i}`, kind: 'video', naturalDuration: 2, width: 1920, height: 1080, durationOverride: null, filter: 'inherit', panels: []
 })
 const music = { tracks: [{ id: 't1', notes: [60, 62], plugin: { state: 'AAEC/w==' }, automation: [[0, 0.5]] }] }
+const typedMusic = { ...emptyMusicSection(), tracks: [{ id: 't1', type: 'audio', name: 'A', gainDb: 0, pan: 0, mute: false, solo: false, clips: [], extra: 1 }] }
 const raw = (media: MediaItem[], extra: object = {}): never =>
   ({ version: 4, media, audio: [], panels: [], seed: 5, render: DEFAULT_RENDER_SETTINGS, ...extra }) as never
 const isCommand = (id: string): boolean => !!commandById(id)
@@ -31,6 +33,9 @@ test('switch round trips Video -> Music -> Combined -> Video leave the project J
       normalizeProject(raw([item(0)])),
       normalizeProject(raw([item(0)], { music })),
       normalizeProject(raw([], { music })),
+      normalizeProject(raw([item(0)], { music: typedMusic })),
+      normalizeProject(raw([], { music: typedMusic })),
+      normalizeProject(raw([item(0)], { music: emptyMusicSection() })),
       normalizeProject(raw([]))
     ]) {
       const frozen = JSON.stringify(p)

@@ -6,6 +6,8 @@
  * to allow or block a workflow, and an absent field means "video" (every file written before this
  * existed). Files written by SH-1 with a hand-set `kinds` are re-derived, so a stale value cannot stick.
  */
+import { musicHasContent } from './music/model'
+
 export type ProjectKind = 'video' | 'music'
 export type ProjectKinds = readonly ProjectKind[]
 
@@ -25,10 +27,12 @@ export function musicSection(raw: unknown): Record<string, unknown> | undefined 
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : undefined
 }
 
-/** True when the project holds music data (a section with anything in it). */
+/**
+ * True when the project holds music data: opaque, newer or unreadable data (kept and shown), or a typed section
+ * (`shared/music/model.ts`) with a track or marker. An empty default section is not content.
+ */
 export function hasMusicData(p: Pick<KindSource, 'music'>): boolean {
-  const m = musicSection(p.music)
-  return !!m && Object.keys(m).length > 0
+  return musicHasContent(musicSection(p.music))
 }
 
 /** True when the project holds video data: media, soundtrack, layer media or arranged scenes. */

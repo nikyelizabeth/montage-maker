@@ -20,9 +20,13 @@ interface Step {
   inverse: Patch[]
   /** Consecutive edits with the same key merge into one step (typing, dragging, scan pages). */
   key?: string
+  /** Set by section-owned edits (`music`): the step touches only that section's data, so it can be undone on its own. */
+  scope?: StepScope
   at: number
   weight: number
 }
+
+export type StepScope = 'music'
 
 export interface ProjectState {
   project: Project
@@ -51,6 +55,8 @@ export interface EditOptions {
   record?: boolean
   /** With `record: false`: doesn't make the project unsaved. */
   silent?: boolean
+  /** Marks the step as belonging to a section; merging only happens within the same scope. */
+  scope?: StepScope
 }
 
 const MAX_STEPS = 200
@@ -194,14 +200,14 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
   }
   const now = Date.now()
   const last = past.at(-1)
-  if (opts.coalesce && last?.key === opts.coalesce && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
+  if (opts.coalesce && last?.key === opts.coalesce && last.scope === opts.scope && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
     last.patches = last.patches.concat(patches)
     last.inverse = inverse.concat(last.inverse)
     last.at = now
     last.weight += weigh(patches) + weigh(inverse)
     if (last.id === savedId) last.id = nextId++
   } else {
-    past.push({ id: nextId++, label, patches, inverse, key: opts.coalesce, at: now, weight: weigh(patches) + weigh(inverse) })
+    past.push({ id: nextId++, label, patches, inverse, key: opts.coalesce, ...(opts.scope ? { scope: opts.scope } : {}), at: now, weight: weigh(patches) + weigh(inverse) })
   }
   future = []
   trimHistory()
@@ -242,6 +248,40 @@ export function cancelStep(key: string): boolean {
 }
 
 export const undo = (): void => (router ? router.undo() : move(past, future, (s) => s.inverse))
+
+/** The label of the newest step that belongs to `scope` (the toolbar's "Undo (Music)"), or null. */
+export function scopedUndoLabel(scope: StepScope): string | null {
+  for (let i = past.length - 1; i >= 0; i--) if (past[i].scope === scope) return past[i].label
+  return null
+}
+
+/**
+ * Undoes the newest step of `scope` even when later steps belong to another section. Safe because a scoped
+ * step touches only its own section's data and other edits never touch it (workspace-lifecycle rule 4). The
+ * skipped steps stay in order; the project counts as changed since the newest step isn't the saved one.
+ * Returns whether a step was undone. Does nothing in a view window.
+ */
+export function undoScope(scope: StepScope): boolean {
+  if (router) return false
+  let i = past.length - 1
+  while (i >= 0 && past[i].scope !== scope) i--
+  if (i < 0) return false
+  if (i === past.length - 1) {
+    undo()
+    return true
+  }
+  const [step] = past.splice(i, 1)
+  try {
+    const project = applyPatches(state.project, step.inverse)
+    future.push(step)
+    looseDirty = true
+    emit({ project }, step.inverse)
+  } catch {
+    clearHistory()
+    emit({})
+  }
+  return true
+}
 export const redo = (): void => (router ? router.redo() : move(future, past, (s) => s.patches))
 
 /** Replaces the project (open, new, session restore). History starts fresh. */

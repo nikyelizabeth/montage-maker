@@ -331,6 +331,7 @@ import {
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
+import { musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -582,7 +583,8 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
-    if (old === null || isLegacyProject(old)) await backupProjectFile(file)
+    // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
+    if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else await writeProjectFile(file, project, plain)
