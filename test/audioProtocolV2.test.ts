@@ -19,10 +19,12 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 2)
+  assert.equal(PROTOCOL_VERSION, 3)
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
-  assert.equal(negotiateVersion(7), 2)
+  assert.equal(negotiateVersion(3), 3)
+  assert.equal(negotiateVersion(7), 3)
+  assert.equal(negotiateVersion(7, 2), 2) // a v2 service
   assert.equal(negotiateVersion(0), null)
   assert.equal(negotiateVersion(1.5), null)
   assert.equal(requiredVersion('ping'), 1)

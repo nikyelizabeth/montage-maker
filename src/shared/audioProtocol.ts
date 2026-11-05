@@ -14,7 +14,7 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -61,6 +61,15 @@ export type AudioRequest =
   | ({ type: 'renderOffline'; id: number } & OfflineRenderSpec)
   /** Facts about the pipe and the process for the security tests and diagnostics (DACL as SDDL, only-current-user flag). */
   | { type: 'getSecurity'; id: number }
+  // Protocol v3 (DAW-B7a): decoded clip audio streamed from main. Chunks travel as binary frames (type 1, see shared/audioStream.ts).
+  /** Announces an empty stereo float buffer of at most `frames` frames at the project rate under an opaque numeric `handle` (chosen by main; never a path). */
+  | { type: 'loadClip'; id: number; handle: number; sampleRate: number; frames: number }
+  /** Finishes a clip: `frames` is the real decoded length (<= the announced one). */
+  | { type: 'endClip'; id: number; handle: number; frames: number }
+  /** Frees a clip and everything streamed for it. */
+  | { type: 'unloadClip'; id: number; handle: number }
+  /** Frees a frame range of a clip (cache limit); the range can be streamed again later. */
+  | { type: 'dropClipRange'; id: number; handle: number; offset: number; frames: number }
 
 export type ClockMaster = 'audio' | 'video'
 export const CLOCK_MASTERS: readonly ClockMaster[] = ['audio', 'video']
@@ -98,8 +107,12 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V2_TYPES.has(type) ? 2 : 1
+  return V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
+/** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
+export const MAX_CLIP_HANDLE = 0xffffffff
+export const MAX_CLIP_FRAMES_PROTOCOL = 0xffffffff
 const V2_TYPES = new Set(['getLatency', 'getTransportState', 'setClockMaster', 'setTransportReports', 'openNullDevice', 'advanceNull', 'renderOffline', 'getSecurity'])
 
 /** The version both sides speak: the lower of the two, or null when the client is older than we support. */
@@ -119,7 +132,7 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: false; error: string }
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -203,9 +216,13 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
   advanceNull: ['frames'],
   renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events'],
-  getSecurity: []
+  getSecurity: [],
+  loadClip: ['handle', 'sampleRate', 'frames'],
+  endClip: ['handle', 'frames'],
+  unloadClip: ['handle'],
+  dropClipRange: ['handle', 'offset', 'frames']
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
@@ -259,6 +276,19 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'renderOffline':
       return validateOfflineSpec(m)
+    case 'loadClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      return whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'endClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'unloadClip':
+      return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
+    case 'dropClipRange':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')
+      return (m['offset'] as number) + (m['frames'] as number) <= MAX_CLIP_FRAMES_PROTOCOL ? null : bad('range out of range')
     default:
       return null
   }
