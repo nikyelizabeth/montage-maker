@@ -4,6 +4,7 @@ import { readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
+import { TransportBar } from './TransportBar'
 
 /**
  * The Music Studio area of the one project (DAW-B6). It shows the audio engine status (starting / ready / unavailable with the
@@ -61,6 +62,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           Open device setup…
         </button>
       </div>
+      <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>

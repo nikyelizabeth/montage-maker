@@ -109,6 +109,19 @@ export function placeSequential(playhead: number, lengths: readonly number[]): n
 /** Length in project samples of a source of `seconds` at `sampleRate` (rounded up, at least 1). */
 export const lengthInSamples = (seconds: number, sampleRate: number): number => Math.max(1, Math.ceil(seconds * sampleRate))
 
+/** Seconds of timeline shown on the transport ruler (from 0). */
+export const WINDOW_SECONDS = 60
+
+/** Loop range in project samples as the transport bar keeps it (null: not set yet). */
+export interface LoopRange { start: number | null; end: number | null; enabled: boolean }
+
+/** Project sample under a click at `x` px of a ruler `width` px wide, showing WINDOW_SECONDS from 0; clamped to the window. */
+export function rulerSample(x: number, width: number, sampleRate: number): number {
+  if (!(width > 0) || !(sampleRate > 0)) return 0
+  const f = Math.min(1, Math.max(0, x / width))
+  return Math.round(f * WINDOW_SECONDS * sampleRate)
+}
+
 // ---------------------------------------------------------------- broadcast rate gate
 
 export interface GateClock {
