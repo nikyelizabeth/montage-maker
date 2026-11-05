@@ -1,0 +1,33 @@
+{
+  "about": "Parity fixtures of the Visual Operation Registry (src/shared/vor/registry.ts). Every registered operation id has one entry. harness 'ready': planning/app/checks/arch3-parity.mjs builds it with app.makeProject and compares Preview vs export (mean abs diff < 3). harness 'needs-harness': defined but the H1 helper cannot build it yet (makeProject has no blend, transition, transform, crop or text options); recorded as open, not as passed.",
+  "photo": "images/photo01.png",
+  "fixtures": {
+    "look.colorBoost": { "harness": "ready", "filter": "colorBoost" },
+    "look.contrastSharpen": { "harness": "ready", "filter": "contrastSharpen" },
+    "look.sepia": { "harness": "ready", "filter": "sepia", "existing": "P3" },
+    "look.invert": { "harness": "ready", "filter": "invert" },
+    "look.vignette": { "harness": "ready", "filter": "vignette" },
+    "look.bwContrast": { "harness": "ready", "filter": "bwContrast" },
+    "look.warm": { "harness": "ready", "filter": "warm" },
+    "look.cool": { "harness": "ready", "filter": "cool" },
+    "look.chromatic": { "harness": "ready", "filter": "chromatic" },
+    "composite.opacity": { "harness": "ready", "opacity": 0.5, "existing": "P3" },
+    "blend.normal": { "harness": "ready", "existing": "P2", "note": "overlapping panels, top panel normal" },
+    "blend.screen": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
+    "blend.multiply": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
+    "blend.add": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
+    "blend.overlay": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
+    "transform.affine": { "harness": "needs-harness", "need": "panel keyframes (x, y, scale, rotation) in makeProject" },
+    "geometry.crop": { "harness": "needs-harness", "need": "panel crop in makeProject", "existing": "P4 covers fit-to-panel only" },
+    "transition.dissolve": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.fade": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.spiral": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.pulseZoom": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.radialWipe": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.breathe": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.tunnel": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.lumaWipe": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "transition.lumaWipeInverse": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
+    "text.render": { "harness": "needs-harness", "need": "a text script in makeProject" }
+  }
+}
