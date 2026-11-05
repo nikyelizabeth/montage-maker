@@ -119,7 +119,7 @@ test('size caps', () => {
 })
 
 test('reserved track types are rejected for editing but their data is preserved', () => {
-  for (const type of ['midi', 'instrument', 'drum', 'folder', 'bus', 'aux']) {
+  for (const type of ['midi', 'instrument', 'drum']) {
     const r = applyMusicCommand(emptyMusicSection(), { op: 'addTrack', id: 'x', name: 'x', type })
     assert.equal(r.ok, false)
     assert.match((r as { reason: string }).reason, /not supported yet/)

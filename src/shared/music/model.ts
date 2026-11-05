@@ -27,9 +27,14 @@ export const MUSIC_VERSION = 1
 export const TRACK_TYPES = ['audio', 'midi', 'instrument', 'drum', 'folder', 'bus', 'aux'] as const
 export type TrackType = (typeof TRACK_TYPES)[number]
 export const EDITABLE_TRACK_TYPES: readonly string[] = ['audio']
+/** DAW-C7: tracks the mixer can hold (audio, folder, group bus, aux return). Clip editing stays audio-only (`EDITABLE_TRACK_TYPES`). */
+export const MIX_TRACK_TYPES: readonly string[] = ['audio', 'folder', 'bus', 'aux']
+/** DAW-C7: a track in `parent` must be a folder or group bus; sends leave audio or group tracks and go to an aux return. */
+export const MIX_PARENT_TYPES: readonly string[] = ['folder', 'bus']
+export const SEND_TRACK_TYPES: readonly string[] = ['audio', 'bus']
 
 /** Size caps: a corrupt or hostile project must not allocate unboundedly. */
-export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200 } as const
+export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8 } as const
 
 export const MIN_GAIN_DB = -96
 export const MAX_GAIN_DB = 24
@@ -51,6 +56,8 @@ export interface MusicClip {
   fadeOut: number
   [unknown: string]: unknown
 }
+/** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
+export interface MusicSend { id: string; to: string; level: number; post: boolean; [unknown: string]: unknown }
 export interface MusicTrack {
   id: string
   type: string
@@ -60,9 +67,19 @@ export interface MusicTrack {
   mute: boolean
   solo: boolean
   clips?: MusicClip[]
+  /** DAW-C7: the folder or group bus this track belongs to (null or absent: top level). */
+  parent?: string | null
+  /** DAW-C7: polarity (phase) inverted. */
+  invert?: boolean
+  /** DAW-C7: sends to aux returns. */
+  sends?: MusicSend[]
   [unknown: string]: unknown
 }
-export interface MusicMarker { id: string; sample: number; name: string; [unknown: string]: unknown }
+/** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
+export type MarkerKind = 'marker' | 'memory'
+export interface MusicMarker { id: string; sample: number; name: string; kind?: MarkerKind; [unknown: string]: unknown }
+/** A sample range on the timeline (loop or punch). */
+export interface MusicRange { start: number; end: number; enabled: boolean; [unknown: string]: unknown }
 export interface MusicSection {
   version: number
   sampleRate: number
@@ -72,7 +89,9 @@ export interface MusicSection {
   tracks: MusicTrack[]
   master: { gainDb: number; [unknown: string]: unknown }
   markers: MusicMarker[]
-  loop?: { start: number; end: number; enabled: boolean; [unknown: string]: unknown }
+  loop?: MusicRange
+  /** DAW-C7: punch in/out range (the recording gate uses it; the range itself is data). */
+  punch?: MusicRange
   sync?: SyncModel
   /** ARCH-2, optional: references to time-indexed audio analysis (values live in the cache or the private location). */
   analysis?: AnalysisRef[]
@@ -135,6 +154,44 @@ function validateClip(c: unknown, where: string): void {
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
 }
 
+const validRange = (r: unknown): boolean => {
+  const x = r as Record<string, unknown>
+  return isObj(r) && isSample(x.start) && isSample(x.end) && (x.end as number) > (x.start as number) && typeof x.enabled === 'boolean'
+}
+
+/**
+ * DAW-C7: checks the references between tracks: `invert`, `parent` (a folder or group bus, no loops) and `sends`
+ * (to an aux return, no duplicate ids, level in range). Tracks are passed as stored, so unknown keys are untouched.
+ */
+function validateMixRefs(tracks: Record<string, unknown>[]): void {
+  const byId = new Map<unknown, Record<string, unknown>>(tracks.map((t) => [t.id, t]))
+  for (const t of tracks) {
+    const id = String(t.id)
+    if (t.invert !== undefined && typeof t.invert !== 'boolean') bad(`track ${id}: invert must be true or false`)
+    if (t.parent !== undefined && t.parent !== null) {
+      const parent = byId.get(t.parent)
+      if (!isMusicId(t.parent) || !parent || !MIX_PARENT_TYPES.includes(String(parent.type))) bad(`track ${id}: parent must be a folder or group bus`)
+      let cur: unknown = t.parent
+      for (let hops = 0; cur !== undefined && cur !== null; hops++) {
+        if (cur === t.id || hops > tracks.length) bad(`track ${id}: folder loop`)
+        cur = byId.get(cur)?.parent
+      }
+    }
+    if (t.sends !== undefined) {
+      if (!Array.isArray(t.sends) || t.sends.length > MUSIC_CAPS.sendsPerTrack) bad(`track ${id}: sends is not a list or has too many entries`)
+      const sends = t.sends as unknown[]
+      if (sends.length > 0 && !SEND_TRACK_TYPES.includes(String(t.type))) bad(`track ${id}: ${String(t.type)} tracks cannot have sends`)
+      const sids = new Set<unknown>()
+      for (const x of sends) {
+        if (!isObj(x) || !isMusicId(x.id) || sids.has(x.id) || !isDb(x.level) || typeof x.post !== 'boolean') bad(`track ${id}: a send is invalid`)
+        sids.add((x as Record<string, unknown>).id)
+        const target = byId.get((x as Record<string, unknown>).to)
+        if (!target || target.type !== 'aux') bad(`track ${id}: a send must go to an aux return`)
+      }
+    }
+  }
+}
+
 /** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
 function validateSection(s: Record<string, unknown>): MusicSection {
   if (!(SAMPLE_RATES as readonly number[]).includes(s.sampleRate as number)) bad('sampleRate is not a supported rate')
@@ -170,6 +227,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
       if (tr.type === 'audio') for (const c of tr.clips as unknown[]) validateClip(c, `track ${String(tr.id)}`)
     }
   }
+  validateMixRefs(tracks as Record<string, unknown>[])
   const clipIds = new Set<string>()
   for (const t of tracks as MusicTrack[]) {
     if (t.type !== 'audio') continue
@@ -183,12 +241,12 @@ function validateSection(s: Record<string, unknown>): MusicSection {
   const mids = new Set<string>()
   for (const m of s.markers as unknown[]) {
     if (!isObj(m) || !isMusicId(m.id) || mids.has(m.id) || !isSample(m.sample) || !isName(m.name)) bad('a marker is invalid')
+    const kind = (m as Record<string, unknown>).kind
+    if (kind !== undefined && kind !== 'marker' && kind !== 'memory') bad(`marker ${String((m as Record<string, unknown>).id)}: kind must be marker or memory`)
     mids.add((m as { id: string }).id)
   }
-  if (s.loop !== undefined) {
-    const l = s.loop
-    if (!isObj(l) || !isSample(l.start) || !isSample(l.end) || l.end <= l.start || typeof l.enabled !== 'boolean') bad('loop is invalid')
-  }
+  if (s.loop !== undefined && !validRange(s.loop)) bad('loop is invalid')
+  if (s.punch !== undefined && !validRange(s.punch)) bad('punch is invalid')
   if (s.sync !== undefined) {
     try {
       validateSync(s.sync as SyncModel)
@@ -334,7 +392,15 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean }
+  /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
+  | { op: 'setParent'; id: string; parent: string | null }
+  /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
+  | { op: 'setSend'; trackId: string; send: MusicSend }
+  | { op: 'removeSend'; trackId: string; sendId: string }
+  /** DAW-C7: sets the loop or punch range; `null` clears it. */
+  | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
+  | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setMaster'; gainDb: number }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
@@ -343,7 +409,7 @@ export type MusicCommand =
   | { op: 'removeClip'; id: string }
   | { op: 'setTempo'; tick: number; bpm: number }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
-  | { op: 'addMarker'; id: string; sample: number; name: string }
+  | { op: 'addMarker'; id: string; sample: number; name: string; kind?: MarkerKind }
   /** DAW-C4: adds takes to a take lane (the lane is created when `laneId` is new). Each take's source must be in `sources`. */
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
@@ -378,7 +444,12 @@ export function commandLabel(c: MusicCommand): string {
     case 'removeClip': return 'Remove clip'
     case 'setTempo': return 'Set tempo'
     case 'setTimeSig': return 'Set time signature'
-    case 'addMarker': return 'Add marker'
+    case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
+    case 'setParent': return 'Move to folder'
+    case 'setSend': return 'Change send'
+    case 'removeSend': return 'Remove send'
+    case 'setLoop': return 'Change loop range'
+    case 'setPunch': return 'Change punch range'
     case 'addTakes': return 'Add takes'
     case 'setComp': return 'Set comp'
     case 'splitClip': return 'Split clip'
@@ -428,21 +499,23 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
-      if (!EDITABLE_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
+      if (!MIX_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
       if (findTrack(s, cmd.id)) return no('a track with this id exists')
       if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
-      return { ...s, tracks: [...s.tracks, { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }] }
+      const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }
+      return { ...s, tracks: [...s.tracks, type === 'audio' ? { ...base, clips: [] } : base] }
     }
     case 'removeTrack': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      return { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id) }
+      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      // Members of a removed folder or bus go to the top level; sends to a removed return are dropped.
+      return { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id).map((x) => unlinkTrack(x, cmd.id)) }
     }
     case 'renameTrack': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       return mapTrack(s, cmd.id, (x) => ({ ...x, name: cmd.name }))
     }
     case 'reorderTrack': {
@@ -457,10 +530,54 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setTrack': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       const { op: _op, id: _id, ...changes } = cmd
       const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
       return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+    }
+    case 'setParent': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+      if (cmd.parent !== null) {
+        const p = findTrack(s, cmd.parent)
+        if (!p || !MIX_PARENT_TYPES.includes(p.type)) return no('a track can only go in a folder or group bus')
+        if (cmd.parent === cmd.id || mixAncestors(s, cmd.parent).includes(cmd.id)) return no('a folder cannot hold itself')
+      }
+      return mapTrack(s, cmd.id, (x) => ({ ...x, parent: cmd.parent }))
+    }
+    case 'setSend': {
+      const t = findTrack(s, cmd.trackId)
+      if (!t) return no('no such track')
+      if (!SEND_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot send`)
+      const target = findTrack(s, cmd.send.to)
+      if (!target || target.type !== 'aux') return no('a send goes to an aux return')
+      if (!isDb(cmd.send.level)) return no('send level out of range')
+      const sends = t.sends ?? []
+      const exists = sends.some((x) => x.id === cmd.send.id)
+      if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
+      const next = exists ? sends.map((x) => (x.id === cmd.send.id ? { ...x, ...cmd.send } : x)) : [...sends, { ...cmd.send }]
+      return mapTrack(s, t.id, (x) => ({ ...x, sends: next }))
+    }
+    case 'removeSend': {
+      const t = findTrack(s, cmd.trackId)
+      if (!t) return no('no such track')
+      if (!(t.sends ?? []).some((x) => x.id === cmd.sendId)) return no('no such send')
+      return mapTrack(s, t.id, (x) => ({ ...x, sends: (x.sends ?? []).filter((y) => y.id !== cmd.sendId) }))
+    }
+    case 'setLoop': {
+      if (cmd.range === null) {
+        const { loop: _loop, ...rest } = s
+        return rest
+      }
+      return { ...s, loop: { ...cmd.range } }
+    }
+    case 'setPunch': {
+      if (cmd.range === null) {
+        const { punch: _punch, ...rest } = s
+        return rest
+      }
+      return { ...s, punch: { ...cmd.range } }
     }
     case 'setMaster': {
       if (!isDb(cmd.gainDb)) return no('master gain out of range')
@@ -518,7 +635,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     }
     case 'addMarker': {
       if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
-      return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name }] }
+      return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
     }
     case 'addTakes': {
       const t = findTrack(s, cmd.trackId)
@@ -604,6 +721,25 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       return cur
     }
   }
+}
+
+/** DAW-C7: the folder/group ancestors of a track, nearest first. Capped, so a corrupt loop cannot hang. */
+export function mixAncestors(s: MusicSection, id: string): string[] {
+  const out: string[] = []
+  let cur = findTrack(s, id)?.parent
+  while (typeof cur === 'string' && out.length <= s.tracks.length) {
+    out.push(cur)
+    cur = findTrack(s, cur)?.parent
+  }
+  return out
+}
+
+/** Removes references to a track that is being removed: membership and sends. */
+function unlinkTrack(x: MusicTrack, removed: string): MusicTrack {
+  let y = x
+  if (x.parent === removed) y = { ...y, parent: null }
+  if ((x.sends ?? []).some((s) => s.to === removed)) y = { ...y, sends: (x.sends ?? []).filter((s) => s.to !== removed) }
+  return y
 }
 
 const allClips = (s: MusicSection): MusicClip[] => s.tracks.flatMap((t) => (t.type === 'audio' ? (t.clips ?? []) : []))
