@@ -68,6 +68,7 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { pickAndImportAudio } from './store/musicImport'
+import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
@@ -238,6 +239,7 @@ export default function App(): React.JSX.Element {
   /** New Music Project: the first-run sheet is open (with the saved sample rate, if any). */
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
+  const [showRenderMix, setShowRenderMix] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -1549,6 +1551,7 @@ export default function App(): React.JSX.Element {
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
+    'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
@@ -2116,6 +2119,7 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
+      {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
       {showAudioSetup && (
         <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setShowAudioSetup(false)}>
           <div className="modal" role="dialog" aria-modal="true" aria-label="Audio device setup" style={{ maxHeight: '90vh', overflowY: 'auto' }} data-testid="audio-setup-dialog">

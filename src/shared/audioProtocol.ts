@@ -14,7 +14,9 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  */
-export const PROTOCOL_VERSION = 3
+export const PROTOCOL_VERSION = 4
+/** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
+export const MAX_RENDER_PULL_FRAMES = 4096
 export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -70,6 +72,13 @@ export type AudioRequest =
   | { type: 'unloadClip'; id: number; handle: number }
   /** Frees a frame range of a clip (cache limit); the range can be streamed again later. */
   | { type: 'dropClipRange'; id: number; handle: number; offset: number; frames: number }
+  // Protocol v4 (DAW-B8): offline render is pull based. `renderOffline` starts a session over the current graph (own engine, playback is
+  // untouched); `renderPull` returns the next PCM (base64 in the reply, formatted per the spec); `renderCancel` ends the session.
+  | { type: 'renderPull'; id: number; frames: number }
+  | { type: 'renderCancel'; id: number }
+  /** Test hooks only: record the real-time path's float output (headless fixed clock), then read its hash. */
+  | { type: 'captureStart'; id: number; frames: number }
+  | { type: 'captureRead'; id: number }
 
 export type ClockMaster = 'audio' | 'video'
 export const CLOCK_MASTERS: readonly ClockMaster[] = ['audio', 'video']
@@ -107,8 +116,9 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 /** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
 export const MAX_CLIP_HANDLE = 0xffffffff
@@ -220,7 +230,11 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   loadClip: ['handle', 'sampleRate', 'frames'],
   endClip: ['handle', 'frames'],
   unloadClip: ['handle'],
-  dropClipRange: ['handle', 'offset', 'frames']
+  dropClipRange: ['handle', 'offset', 'frames'],
+  renderPull: ['frames'],
+  renderCancel: [],
+  captureStart: ['frames'],
+  captureRead: []
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -276,6 +290,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'renderOffline':
       return validateOfflineSpec(m)
+    case 'renderPull':
+      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'captureStart':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')

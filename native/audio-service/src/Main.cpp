@@ -20,6 +20,7 @@
 #include <tlhelp32.h>
 
 #include "RtEngine.h"
+#include "OfflineRender.h"
 
 #include <algorithm>
 #include <atomic>
@@ -35,7 +36,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 3;
+constexpr int kProtocolVersion = 4;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -73,6 +74,9 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
+    for (auto* n : v4)
+        if (t == n) return 4;
     static const char* v3[] = { "loadClip", "endClip", "unloadClip", "dropClipRange" };
     for (auto* n : v3)
         if (t == n) return 3;
@@ -309,6 +313,8 @@ struct Request
     bool manual = false;
     // DAW-B7b (protocol v3)
     int64_t handle = 0, clipOffset = 0;
+    // DAW-B8 (protocol v4)
+    mmrt::OfflineSpec offline;
 };
 
 const char* fieldsFor (const juce::String& t)
@@ -332,6 +338,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "endClip") return "handle,frames";
     if (t == "unloadClip") return "handle";
     if (t == "dropClipRange") return "handle,offset,frames";
+    if (t == "renderPull" || t == "captureStart") return "frames";
+    if (t == "renderCancel" || t == "captureRead") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     return nullptr;
@@ -346,12 +354,13 @@ bool listedRate (const juce::var& v, int& out)
 }
 
 // Offline render request (shape fixed by ARCH-1, implemented by DAW-B8): same rules as validateOfflineSpec() in audioProtocol.ts.
-bool validateOfflineSpec (juce::DynamicObject* obj, juce::String& error)
+bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& error)
 {
     int64_t i = 0;
     int rate = 0;
     if (! listedRate (obj->getProperty ("sampleRate"), rate)) { error = "unsupported sample rate"; return false; }
-    if (! intIn (obj->getProperty ("startSample"), 0, mmrt::kMaxSample, i) || ! intIn (obj->getProperty ("lengthSamples"), 1, mmrt::kMaxSample, i)) { error = "render range out of range"; return false; }
+    out.offline.sampleRate = rate;
+    if (! intIn (obj->getProperty ("startSample"), 0, mmrt::kMaxSample, out.offline.start) || ! intIn (obj->getProperty ("lengthSamples"), 1, mmrt::kMaxSample, out.offline.length)) { error = "render range out of range"; return false; }
     if (obj->getProperty ("format").toString() != "wav" || ! obj->getProperty ("format").isString()) { error = "unsupported format"; return false; }
     int64_t depth = 0;
     if (! intIn (obj->getProperty ("bitDepth"), 16, 32, depth) || (depth != 16 && depth != 24 && depth != 32)) { error = "unsupported bit depth"; return false; }
@@ -359,6 +368,9 @@ bool validateOfflineSpec (juce::DynamicObject* obj, juce::String& error)
     if (! dither.isString() || (dither.toString() != "none" && dither.toString() != "tpdf")) { error = "unsupported dither"; return false; }
     if (dither.toString() == "tpdf" && depth == 32) { error = "dither does not apply to 32-bit float"; return false; }
     if (! intIn (obj->getProperty ("seed"), 0, 4294967295.0, i)) { error = "seed must be a uint32"; return false; }
+    out.offline.bitDepth = (int) depth;
+    out.offline.tpdf = dither.toString() == "tpdf";
+    out.offline.seed = (uint32_t) i;
     if (! obj->hasProperty ("events")) return true;
     const auto ev = obj->getProperty ("events");
     if (! ev.isArray() || ev.size() > 256) { error = "too many events"; return false; }
@@ -388,6 +400,12 @@ bool validateOfflineSpec (juce::DynamicObject* obj, juce::String& error)
         }
     }
     return true;
+}
+
+bool parsedHasEvents (const juce::var& v)
+{
+    auto* o = v.getDynamicObject();
+    return o != nullptr && o->hasProperty ("events");
 }
 
 // DAW-B3 requests: every value is range-checked here, before anything reaches the command queue.
@@ -470,7 +488,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         return true;
     }
     if (t == "renderOffline")
-        return validateOfflineSpec (obj, error);
+        return validateOfflineSpec (obj, out, error);
+    if (t == "renderPull")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, mmrt::OfflineRender::kPullFrames, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
+    if (t == "captureStart")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, 10000000, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
     if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange")
     {
         if (! intIn (obj->getProperty ("handle"), 1, 0xffffffffLL, out.handle)) { error = "bad clip handle"; return false; }
@@ -753,6 +781,38 @@ public:
     // Publishes the current position (a block of zero frames): so a report exists before the first block.
     void publishNow() { clockSnap.publish (rt->publishedPlayhead(), hostNowNs(), rt->publishedPlaying()); }
 
+    // Test hook (DAW-B8, `--test-hooks`): records the engine's float output exactly as the device callback received it, so a test can
+    // compare the real-time path with the offline render. Sized once in captureStart; the callback never allocates.
+    std::vector<float> capL, capR;
+    size_t capN = 0;
+    std::atomic<bool> capOn { false };
+    void captureStart (size_t frames)
+    {
+        capOn.store (false, std::memory_order_release);
+        capL.assign (frames, 0.0f);
+        capR.assign (frames, 0.0f);
+        capN = 0;
+        capOn.store (true, std::memory_order_release);
+    }
+    juce::var captureRead()
+    {
+        capOn.store (false, std::memory_order_release);
+        uint64_t hash = 1469598103934665603ull;
+        double peak = 0.0;
+        auto mix = [&] (float v) { uint32_t bits; std::memcpy (&bits, &v, 4); hash = (hash ^ bits) * 1099511628211ull; };
+        for (size_t i = 0; i < capN; ++i)
+        {
+            mix (capL[i]);
+            mix (capR[i]);
+            peak = std::max ({ peak, (double) std::abs (capL[i]), (double) std::abs (capR[i]) });
+        }
+        auto o = makeObject();
+        put (o, "frames", (juce::int64) capN);
+        put (o, "floatHash", juce::String::toHexString ((juce::int64) hash));
+        put (o, "peak", peak);
+        return o;
+    }
+
     mmrt::ClockSnap clockSnap;
     int reportHz = 30;
     uint32_t reportSeq = 0;
@@ -1025,6 +1085,8 @@ public:
         {
             const int m = std::min (mmrt::kMaxBlock, n - off);
             rt->render (mixL, mixR, m);
+            if (capOn.load (std::memory_order_acquire))
+                for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
             for (int i = 0; i < m; ++i)
             {
                 if (toneGain < target) toneGain = std::min (target, toneGain + step);
@@ -1278,6 +1340,9 @@ int run (const juce::String& pipeName, bool testHooks)
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;
+    mmrt::GraphSpec lastSpec; // the graph as the real-time engine has it (setGraph / setTrack / setMaster), what an offline render mixes
+    bool haveSpec = false;
+    mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
@@ -1433,6 +1498,8 @@ int run (const juce::String& pipeName, bool testHooks)
             if (! e.empty()) reply = replyError (req.id, e);
             else
             {
+                lastSpec = req.graph;
+                haveSpec = true;
                 auto r = makeObject();
                 put (r, "tracks", ctl.trackCount());
                 put (r, "graphGen", (int) rt->currentGen());
@@ -1442,6 +1509,19 @@ int run (const juce::String& pipeName, bool testHooks)
         else if (req.type == "setTrack" || req.type == "setMaster")
         {
             const auto e = req.type == "setTrack" ? ctl.setTrack (req.track.toStdString(), req.update) : ctl.setMaster (req.gain);
+            if (e.empty() && haveSpec)
+            {
+                if (req.type == "setMaster") lastSpec.master = req.gain;
+                else
+                    for (auto& t : lastSpec.tracks)
+                        if (t.id == req.track.toStdString())
+                        {
+                            if (req.update.gain) t.gain = *req.update.gain;
+                            if (req.update.pan) t.pan = *req.update.pan;
+                            if (req.update.mute) t.mute = *req.update.mute;
+                            if (req.update.solo) t.solo = *req.update.solo;
+                        }
+            }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
         }
         else if (req.type == "transport")
@@ -1517,7 +1597,63 @@ int run (const juce::String& pipeName, bool testHooks)
                 reply = replyError (req.id, juce::String (e));
         }
         else if (req.type == "renderOffline")
-            reply = replyError (req.id, "not implemented yet (offline rendering arrives with DAW-B8)");
+        {
+            // DAW-B8: starts a render session over the current graph; the PCM is fetched with renderPull (pull model: the
+            // service never blocks on a slow reader, and a cancel is just the next request). The `events` form is a later release.
+            offline.end();
+            if (parsedHasEvents(parsed)) reply = replyError (req.id, "an event list is not supported yet");
+            else if (! haveSpec) reply = replyError (req.id, "no graph is set");
+            else
+            {
+                const auto e = offline.begin (lastSpec, &clipStore, req.offline);
+                if (! e.empty()) reply = replyError (req.id, juce::String (e));
+                else
+                {
+                    auto r = makeObject();
+                    put (r, "totalFrames", (juce::int64) offline.totalFrames());
+                    put (r, "channels", mmrt::OfflineRender::kChannels);
+                    put (r, "bitDepth", req.offline.bitDepth);
+                    put (r, "sampleRate", req.offline.sampleRate);
+                    put (r, "pullFrames", mmrt::OfflineRender::kPullFrames);
+                    reply = replyOk (req.id, r);
+                }
+            }
+        }
+        else if (req.type == "renderPull")
+        {
+            if (! offline.active()) reply = replyError (req.id, "no render is running");
+            else
+            {
+                std::vector<uint8_t> pcm;
+                const auto n = offline.pull (req.frames, pcm);
+                auto r = makeObject();
+                put (r, "frames", (juce::int64) n);
+                put (r, "rendered", (juce::int64) offline.renderedFrames());
+                put (r, "data", juce::Base64::toBase64 (pcm.data(), pcm.size()));
+                const bool finished = offline.done();
+                put (r, "done", finished);
+                if (finished)
+                {
+                    put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
+                    put (r, "peak", offline.peakLevel());
+                    put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                    offline.end();
+                }
+                reply = replyOk (req.id, r);
+            }
+        }
+        else if (req.type == "renderCancel")
+        {
+            offline.end();
+            reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "captureStart")
+        {
+            if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else { engine.captureStart ((size_t) req.frames); reply = replyOk (req.id, makeObject()); }
+        }
+        else if (req.type == "captureRead")
+            reply = engine.testHooks ? replyOk (req.id, engine.captureRead()) : replyError (req.id, "test hooks are off");
         else if (req.type == "getSecurity")
             reply = replyOk (req.id, describePipeSecurity (h, user, clientVerified));
         else

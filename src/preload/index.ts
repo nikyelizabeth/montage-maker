@@ -614,6 +614,10 @@ const api = {
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+    },
+    /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
+    render: {
+      start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
     }
   },
 

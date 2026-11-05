@@ -194,7 +194,7 @@ test('hello negotiates min(client, service); a v1 client works and cannot use v2
   }
   const next = await new Raw().start()
   try {
-    assert.equal((await next.hello(99)).result?.['version'], 3, 'a newer client is answered with what the service speaks')
+    assert.equal((await next.hello(99)).result?.['version'], 4, 'a newer client is answered with what the service speaks')
     assert.ok((await next.req({ type: 'getLatency' })).ok)
   } finally {
     await next.close()
@@ -232,13 +232,13 @@ test('native validators agree with src/shared/audioProtocol.ts on v2 requests', 
       assert.equal(validateRequest({ ...m, id: 1 }).ok, false, `TS rejects ${JSON.stringify(m)}`)
       const r = await c.req(m)
       assert.equal(r.ok, false, `native rejects ${JSON.stringify(m)}`)
-      assert.doesNotMatch(String(r.error), /needs protocol|not implemented/, `rejected by validation, not by the dispatcher: ${JSON.stringify(m)} -> ${r.error}`)
+      assert.doesNotMatch(String(r.error), /needs protocol|not supported yet/, `rejected by validation, not by the dispatcher: ${JSON.stringify(m)} -> ${r.error}`)
     }
-    // a valid offline request passes validation on both sides and reaches the (not yet implemented) renderer
+    // a valid offline request passes validation on both sides; the event-list form is a later release (DAW-B8 renders the graph)
     assert.equal(validateRequest({ type: 'renderOffline', id: 1, ...spec }).ok, true)
     const r = await c.req({ type: 'renderOffline', ...spec, events: [{ ...ev, fades: [{ type: 'in', startSample: 0, lengthSamples: 4 }], rate: 1 }] })
     assert.equal(r.ok, false)
-    assert.match(String(r.error), /not implemented/)
+    assert.match(String(r.error), /not supported yet/)
     for (const m of [{ type: 'setClockMaster', master: 'video' }, { type: 'setClockMaster', master: 'audio' }, { type: 'setTransportReports', hz: 0 }, { type: 'setTransportReports', hz: 30 }, { type: 'getLatency' }, { type: 'getTransportState' }]) {
       assert.equal((await c.req(m)).ok, true, JSON.stringify(m))
     }

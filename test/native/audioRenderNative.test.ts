@@ -1,0 +1,346 @@
+// REAL native service, offline WAV render (DAW-B8), headless: no audio device. The render is pulled from the service by main's job code
+// (src/main/audioRender.ts) and written to disk by main; the service never writes a file. Skipped when the binary is missing.
+// Run with `npm run test:native` after `npm run build:native`.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { AudioRenderJobs, encryptedSink, plainSink, type MediaPrep, type RenderJobParams } from '../../src/main/audioRender'
+import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+import { decryptChunked } from '../../src/main/chunked'
+import type { GraphClip, GraphDescription } from '../../src/shared/audioGraph'
+import { DITHER_SEED, type RenderBitDepth, type RenderDither } from '../../src/shared/audioRender'
+import { encodeClipChunk } from '../../src/shared/audioStream'
+import { TempoMap } from '../../src/shared/music/timebase'
+
+const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
+const skip = opts ? false : 'native binary not built (npm run build:native)'
+const make = () => new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+const f = Math.fround
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const SR = 48000
+
+async function req(svc: AudioService, r: Parameters<AudioService['request']>[0]) {
+  const reply = await svc.request(r)
+  assert.ok(reply.ok, reply.ok ? '' : `${r.type}: ${reply.error}`)
+  return reply.ok ? reply.result : {}
+}
+
+async function stream(svc: AudioService, handle: number, pcm: Float32Array) {
+  const frames = pcm.length / 2
+  await req(svc, { type: 'loadClip', handle, sampleRate: SR, frames })
+  for (let off = 0; off < frames; off += 4096) {
+    const n = Math.min(4096, frames - off)
+    assert.equal(svc.sendBinary(encodeClipChunk(handle, off, pcm.subarray(off * 2, (off + n) * 2))), true)
+  }
+  await req(svc, { type: 'endClip', handle, frames })
+}
+
+/** Stereo fixture that is never exactly zero. */
+function fixture(n: number, phase = 0): Float32Array {
+  const a = new Float32Array(n * 2)
+  for (let i = 0; i < n; i++) {
+    a[2 * i] = f(Math.sin((i + 1 + phase) * 0.01) * 0.8 + 0.001)
+    a[2 * i + 1] = f(Math.cos((i + 1 + phase) * 0.013) * 0.6 + 0.001)
+  }
+  return a
+}
+
+const audio = (handle: number, start: number, length: number, extra: Partial<GraphClip['source']> = {}): GraphClip => ({ start, length, source: { kind: 'audio', handle, ...extra } })
+const click = (start: number): GraphClip => ({ start, length: 1, source: { kind: 'click', amp: 0.5 } })
+
+interface Wav { format: number; channels: number; rate: number; bits: number; frames: number; data: Buffer; headerLen: number }
+function parseWav(file: Buffer): Wav {
+  assert.equal(file.toString('latin1', 0, 4), 'RIFF')
+  assert.equal(file.toString('latin1', 8, 12), 'WAVE')
+  assert.equal(file.readUInt32LE(4), file.length - 8, 'RIFF size matches the file')
+  let p = 12
+  let fmt: Buffer | null = null
+  while (p + 8 <= file.length) {
+    const id = file.toString('latin1', p, p + 4)
+    const len = file.readUInt32LE(p + 4)
+    if (id === 'fmt ') fmt = file.subarray(p + 8, p + 8 + len)
+    if (id === 'data') {
+      assert.ok(fmt, 'fmt before data')
+      const channels = fmt.readUInt16LE(2)
+      const bits = fmt.readUInt16LE(14)
+      const data = file.subarray(p + 8, p + 8 + len)
+      assert.equal(p + 8 + len, file.length, 'data chunk ends the file')
+      return { format: fmt.readUInt16LE(0), channels, rate: fmt.readUInt32LE(4), bits, frames: len / (channels * (bits / 8)), data, headerLen: p + 8 }
+    }
+    p += 8 + len
+  }
+  throw new Error('no data chunk')
+}
+
+/** Sample `i` (frame) of channel `c` as a float-equivalent integer (PCM) or float. */
+function sampleAt(w: Wav, frame: number, c: number): number {
+  const at = (frame * w.channels + c) * (w.bits / 8)
+  if (w.bits === 32) return w.data.readFloatLE(at)
+  if (w.bits === 16) return w.data.readInt16LE(at)
+  return w.data.readIntLE(at, 3)
+}
+const quant = (x: number, bits: number): number => Math.min(2 ** (bits - 1) - 1, Math.max(-(2 ** (bits - 1)), Math.floor(x * 2 ** (bits - 1) + 0.5)))
+const sha = (b: Buffer | Uint8Array): string => createHash('sha256').update(b).digest('hex')
+
+interface Harness { svc: AudioService; jobs: AudioRenderJobs; dir: string }
+async function withHarness(fn: (h: Harness) => Promise<void>) {
+  const svc = make()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-render-'))
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await fn({ svc, jobs: new AudioRenderJobs(svc), dir })
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const ok = async (): Promise<MediaPrep> => ({ ok: true, missing: [], failed: [] })
+
+function params(h: Harness, name: string, o: { graph?: GraphDescription; start?: number; length: number; bits?: RenderBitDepth; dither?: RenderDither; prepare?: () => Promise<MediaPrep>; sink?: RenderJobParams['openSink'] }): RenderJobParams {
+  const file = path.join(h.dir, name)
+  return {
+    title: 'Mix',
+    file,
+    request: { range: { kind: 'selection', start: o.start ?? 0, end: (o.start ?? 0) + o.length }, bitDepth: o.bits ?? 24, dither: o.dither ?? 'none' },
+    sampleRate: SR,
+    startSample: o.start ?? 0,
+    lengthSamples: o.length,
+    prepare: o.prepare ?? (async () => {
+      if (o.graph) await req(h.svc, { type: 'setGraph', graph: o.graph })
+      return ok()
+    }),
+    openSink: o.sink ?? (() => plainSink(file))
+  }
+}
+
+async function render(h: Harness, name: string, o: Parameters<typeof params>[2]): Promise<{ id: string; file: string; wav: Buffer }> {
+  const p = params(h, name, o)
+  const r = h.jobs.add(p)
+  assert.ok(r.ok, r.ok ? '' : r.error)
+  await h.jobs.idle()
+  const s = h.jobs.list().find((j) => j.id === (r as { id: string }).id)!
+  assert.equal(s.status, 'done', s.error ?? '')
+  return { id: s.id, file: p.file, wav: fs.readFileSync(p.file) }
+}
+
+test('click track at 120 bpm: clicks sit on the beat, the rest is silence, length equals the model', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const beat = SR / 2 // 120 bpm, 48 kHz
+    const clips = [0, 1, 2, 3].map((n) => click(n * beat))
+    const length = 3 * beat + 1 // last click start + 1
+    const r = await render(h, 'click.wav', { graph: { tracks: [{ id: 't', clips }] }, length })
+    const w = parseWav(r.wav)
+    assert.deepEqual([w.format, w.channels, w.rate, w.bits, w.frames], [1, 2, SR, 24, length])
+    const pl = f(Math.cos(Math.PI / 4)), pr = f(Math.sin(Math.PI / 4))
+    for (const n of [0, 1, 2, 3]) {
+      assert.equal(sampleAt(w, n * beat, 0), quant(f(0.5 * pl), 24), `left click ${n}`)
+      assert.equal(sampleAt(w, n * beat, 1), quant(f(0.5 * pr), 24), `right click ${n}`)
+    }
+    for (const i of [1, 100, beat - 1, beat + 1, 2 * beat + 5]) assert.equal(sampleAt(w, i, 0), 0, `silent at ${i}`)
+  }))
+
+test('two overlapping clips with fades: exact sample values, 16 / 24 bit and 32-bit float', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const a = fixture(10000), b = fixture(10000, 5000)
+    await stream(h.svc, 1, a)
+    await stream(h.svc, 2, b)
+    const g: GraphDescription = { tracks: [{ id: 't', clips: [audio(1, 0, 10000, { fadeOut: 2000 }), audio(2, 8000, 10000, { fadeIn: 2000 })] }] }
+    const fade = (k: number, len: number, fi: number, fo: number): number => {
+      let x = 1
+      if (fi > 0 && k < fi) x *= k / fi
+      const j = len - 1 - k
+      if (fo > 0 && j < fo) x *= j / fo
+      return f(x)
+    }
+    const expect = (i: number, ch: number): number => {
+      let sum = 0
+      if (i < 10000) sum = f(sum + f(a[2 * i + ch]! * fade(i, 10000, 0, 2000)))
+      if (i >= 8000 && i < 18000) {
+        const k = i - 8000
+        sum = f(sum + f(b[2 * k + ch]! * fade(k, 10000, 2000, 0)))
+      }
+      return sum
+    }
+    const length = 18000
+    for (const bits of [24, 16, 32] as const) {
+      const r = await render(h, `ov${bits}.wav`, { graph: g, length, bits })
+      const w = parseWav(r.wav)
+      assert.equal(w.format, bits === 32 ? 3 : 1)
+      assert.equal(w.frames, length)
+      for (const i of [0, 1, 500, 7999, 8000, 8001, 9000, 9999, 10000, 12000, 17999]) {
+        for (const ch of [0, 1]) {
+          const x = expect(i, ch)
+          assert.equal(sampleAt(w, i, ch), bits === 32 ? x : quant(x, bits), `${bits}-bit frame ${i} ch ${ch}`)
+        }
+      }
+    }
+  }))
+
+test('tempo change: anchors land on the tempo map samples and the length equals the model', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const map = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }, { tick: 1920, bpm: 60 }], sig: [{ bar: 1, num: 4, den: 4 }] }, SR)
+    const ticks = [0, 480, 960, 1440, 1920, 2400, 2880]
+    const at = ticks.map((t) => map.ticksToSamples(t))
+    assert.deepEqual(at.slice(0, 5), [0, 24000, 48000, 72000, 96000]) // 120 bpm for the first 4 beats
+    assert.equal(at[5], 96000 + 48000) // 60 bpm after: a beat is 48000 samples
+    const length = at[at.length - 1]! + 1
+    const r = await render(h, 'tempo.wav', { graph: { tracks: [{ id: 't', clips: at.map(click) }] }, length })
+    const w = parseWav(r.wav)
+    assert.equal(w.frames, length)
+    const nonzero: number[] = []
+    for (let i = 0; i < w.frames; i++) if (sampleAt(w, i, 0) !== 0) nonzero.push(i)
+    assert.deepEqual(nonzero, at)
+  }))
+
+test('rendering the same project twice gives byte-identical files; golden hash; 16-bit TPDF dither is seeded', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(20000))
+    const g: GraphDescription = { master: 0.7, tracks: [{ id: 't', gain: 0.9, pan: 0.2, clips: [audio(1, 100, 19000, { fadeIn: 400, fadeOut: 800 }), click(5000)] }] }
+    const one = await render(h, 'a.wav', { graph: g, length: 20000, bits: 24 })
+    const two = await render(h, 'b.wav', { graph: g, length: 20000, bits: 24 })
+    assert.equal(sha(one.wav), sha(two.wav))
+    // golden: pinned from the first accepted run; a change means the mix or the quantising changed (bump deliberately, note in HANDOFF)
+    assert.equal(sha(one.wav), GOLDEN_24)
+    const plain = await render(h, 'p16.wav', { graph: g, length: 20000, bits: 16, dither: 'none' })
+    const d1 = await render(h, 'd16a.wav', { graph: g, length: 20000, bits: 16, dither: 'tpdf' })
+    const d2 = await render(h, 'd16b.wav', { graph: g, length: 20000, bits: 16, dither: 'tpdf' })
+    assert.equal(sha(d1.wav), sha(d2.wav), 'dither uses a fixed seed')
+    assert.notEqual(sha(d1.wav), sha(plain.wav))
+    const wp = parseWav(plain.wav), wd = parseWav(d1.wav)
+    let worst = 0, differing = 0
+    for (let i = 0; i < wp.frames * 2; i++) {
+      const dv = Math.abs(wp.data.readInt16LE(i * 2) - wd.data.readInt16LE(i * 2))
+      worst = Math.max(worst, dv)
+      if (dv) differing++
+    }
+    assert.ok(worst <= 1, `TPDF moves a sample by at most 1 LSB (was ${worst})`)
+    assert.ok(differing > 1000, 'dither changes many samples')
+    assert.ok(DITHER_SEED > 0)
+  }))
+
+test('real-time path (headless fixed clock, captured) equals the offline render: 0 LSB', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(30000))
+    const g: GraphDescription = { master: 0.8, tracks: [{ id: 'a', gain: 0.9, pan: -0.3, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })] }, { id: 'b', pan: 0.6, clips: [click(4000), click(12345), { start: 9000, length: 6000, source: { kind: 'sine', freq: 440, amp: 0.4 } }] }] }
+    const N = 32000
+    await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+    await req(h.svc, { type: 'setGraph', graph: g })
+    await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+    await req(h.svc, { type: 'captureStart', frames: N })
+    await req(h.svc, { type: 'transport', action: 'play' })
+    await req(h.svc, { type: 'advanceNull', frames: N })
+    const cap = await req(h.svc, { type: 'captureRead' })
+    assert.equal(cap['frames'], N)
+    await req(h.svc, { type: 'closeDevice' })
+    const r = await render(h, 'rt.wav', { graph: g, length: N, bits: 32 })
+    const res = h.jobs.result(r.id)!
+    assert.equal(res.frames, N)
+    assert.equal(String(res.floatHash), String(cap['floatHash']), 'float output identical to the real-time path')
+    assert.equal(res.peak, cap['peak'])
+  }))
+
+test('cancel stops promptly, deletes the partial file and leaves nothing under the final name', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const long = SR * 3600 // one hour of silence-ish dc: far longer than the test waits
+    const g: GraphDescription = { tracks: [{ id: 't', clips: [{ start: 0, length: long, source: { kind: 'dc', amp: 0.1 } }] }] }
+    const p = params(h, 'cancel.wav', { graph: g, length: long })
+    const r = h.jobs.add(p)
+    assert.ok(r.ok)
+    const id = (r as { id: string }).id
+    for (let i = 0; i < 400 && !(h.jobs.list().find((j) => j.id === id)?.running && fs.existsSync(`${p.file}.part`)); i++) await sleep(10)
+    assert.ok(fs.existsSync(`${p.file}.part`), 'the partial file exists while rendering')
+    const t0 = Date.now()
+    h.jobs.cancel(id)
+    await h.jobs.idle()
+    assert.ok(Date.now() - t0 < 3000, 'cancel is prompt')
+    assert.equal(h.jobs.list().find((j) => j.id === id)!.status, 'cancelled')
+    assert.deepEqual(fs.readdirSync(h.dir), [], 'no partial and no final file')
+    assert.ok((await h.svc.request({ type: 'ping' })).ok, 'service still healthy')
+    assert.equal((await h.svc.request({ type: 'renderPull', frames: 10 })).ok, false, 'the session is gone')
+  }))
+
+test('service crash mid-render: the job fails with a clear message, no file is left, retry works', { skip, timeout: 90000 }, () =>
+  withHarness(async (h) => {
+    const long = SR * 3600
+    const g: GraphDescription = { tracks: [{ id: 't', clips: [{ start: 0, length: long, source: { kind: 'dc', amp: 0.1 } }] }] }
+    const p = params(h, 'crash.wav', { graph: g, length: long })
+    const r = h.jobs.add(p)
+    assert.ok(r.ok)
+    const id = (r as { id: string }).id
+    for (let i = 0; i < 400 && !(h.jobs.list().find((j) => j.id === id)?.running && fs.existsSync(`${p.file}.part`)); i++) await sleep(10)
+    process.kill(h.svc.pid!)
+    await h.jobs.idle()
+    const s = h.jobs.list().find((j) => j.id === id)!
+    assert.equal(s.status, 'failed')
+    assert.match(String(s.error), /audio engine stopped|not available/i)
+    assert.deepEqual(fs.readdirSync(h.dir), [], 'nothing left behind')
+    // retry: the supervisor restarts the service; shrink the job by retrying a short one with the same name
+    for (let i = 0; i < 300 && h.svc.status !== 'ready'; i++) await sleep(50)
+    assert.equal(h.svc.status, 'ready')
+    const again = await render(h, 'crash.wav', { graph: g, length: 4800 })
+    assert.equal(parseWav(again.wav).frames, 4800)
+  }))
+
+test('a render with media that could not be loaded is refused, never written with gaps; retry runs again', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    let attempts = 0
+    const p = params(h, 'gaps.wav', { length: 1000, prepare: async () => (++attempts === 1 ? { ok: true, missing: ['project:x'], failed: [{ key: 'music:y', error: 'The file can’t be found.' }] } : { ok: true, missing: [], failed: [] }) })
+    const r = h.jobs.add(p)
+    assert.ok(r.ok)
+    const id = (r as { id: string }).id
+    await h.jobs.idle()
+    const s = h.jobs.list().find((j) => j.id === id)!
+    assert.equal(s.status, 'failed')
+    assert.match(String(s.error), /2 audio files could not be loaded/)
+    assert.deepEqual(fs.readdirSync(h.dir), [])
+    await req(h.svc, { type: 'setGraph', graph: { tracks: [{ id: 't', clips: [click(0)] }] } })
+    h.jobs.retry(id)
+    await h.jobs.idle()
+    assert.equal(h.jobs.list().find((j) => j.id === id)!.status, 'done')
+    assert.equal(parseWav(fs.readFileSync(p.file)).frames, 1000)
+  }))
+
+test('protected destination: encrypted file, decrypts to the same WAV, no plaintext temp anywhere in the folder', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(12000))
+    const g: GraphDescription = { tracks: [{ id: 't', clips: [audio(1, 0, 12000, { fadeOut: 500 })] }] }
+    const plain = await render(h, 'plain.wav', { graph: g, length: 12000 })
+    const key = Buffer.alloc(32, 7)
+    const domain = Buffer.alloc(16, 9)
+    const target = path.join(h.dir, 'secret.wav')
+    const seen = new Set<string>()
+    const watch = setInterval(() => fs.readdirSync(h.dir).forEach((n) => seen.add(n)), 2)
+    const p = params(h, 'secret.wav', { graph: g, length: 12000, sink: () => encryptedSink(target, key, domain) })
+    const r = h.jobs.add(p)
+    assert.ok(r.ok)
+    await h.jobs.idle()
+    clearInterval(watch)
+    fs.readdirSync(h.dir).forEach((n) => seen.add(n))
+    assert.equal(h.jobs.list().find((j) => j.id === (r as { id: string }).id)!.status, 'done')
+    const enc = fs.readFileSync(target)
+    assert.equal(enc.toString('latin1', 0, 6), 'MMENC2')
+    assert.equal(enc.includes(Buffer.from('RIFF')), false, 'no plaintext header in the encrypted file')
+    assert.deepEqual(decryptChunked(key, enc), plain.wav)
+    assert.deepEqual([...seen].filter((n) => n !== 'plain.wav' && n !== 'secret.wav' && n !== 'secret.wav.part'), [], 'only the encrypted file (and its .part while writing) ever existed')
+    assert.deepEqual(fs.readdirSync(h.dir).sort(), ['plain.wav', 'secret.wav'])
+  }))
+
+test('a second render of the same file is refused while one is queued; bad service arguments are refused', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const long = SR * 3600
+    const g: GraphDescription = { tracks: [{ id: 't', clips: [{ start: 0, length: long, source: { kind: 'dc', amp: 0.1 } }] }] }
+    const p = params(h, 'dup.wav', { graph: g, length: long })
+    const first = h.jobs.add(p)
+    assert.ok(first.ok)
+    assert.equal(h.jobs.add(p).ok, false)
+    h.jobs.cancel((first as { id: string }).id)
+    await h.jobs.idle()
+    assert.equal((await h.svc.request({ type: 'renderPull', frames: 5000 })).ok, false)
+    assert.equal((await h.svc.request({ type: 'renderOffline', sampleRate: SR, startSample: 0, lengthSamples: 10, format: 'wav', bitDepth: 24, dither: 'none', seed: 1, events: [] })).ok, false)
+  }))
+
+const GOLDEN_24 = '820793fb351ead7bcc4f8c8d1f7f9fe8d0ae200fc10af7bce6a7f554bdfdb89a'

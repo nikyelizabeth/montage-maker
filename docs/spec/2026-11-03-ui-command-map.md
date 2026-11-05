@@ -14,6 +14,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | New Music Project (DAW-B6; File > New submenu, Home tile; hidden while the `musicStudio` flag is off) | `file.newMusic` | `App.newMusicProject`: first-run sheet, then the empty project plus `starterMusicSection`, opened in Music Studio |
 | View | Audio device setup (DAW-B6; hidden while the flag is off; opened from the Music Studio status line) | `music.deviceSetup` | `App.setShowAudioSetup`: `AudioDeviceSetup` in a dialog |
 | Edit | Add audio… (DAW-B7d3d; Music Studio; file dialog, referenced not copied, into `music.sources`) | `music.addAudio` | `App.addMusicAudio`: `pickAndImportAudio` (store/musicImport.ts) |
+| File | Export > Mix as WAV… (DAW-B8; hidden while the `musicStudio` flag is off) | `music.exportWav` | `App.setShowRenderMix`: `RenderMixDialog` (components/music), then `audio:render:start` queues a render job (main asks for the file) |
 | File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
 | Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
 | Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |

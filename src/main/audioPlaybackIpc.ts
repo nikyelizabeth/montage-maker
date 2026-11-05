@@ -11,10 +11,15 @@
  * Every request is validated here again; paths are re-checked (absolute local file with a media extension), `mmlib:` references go
  * through the Library's own access (locked folders refuse). The renderer never sees handles, keys or decrypted bytes.
  */
-import { app } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
+import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { testHooksOn } from '../shared/testHooks'
+import { AudioRenderJobs, plainSink } from './audioRender'
+import { notifyJobs, registerExternalJobs } from './jobs'
+import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
 import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
@@ -68,6 +73,20 @@ const resolveMedia: MediaResolver = async (ref, sampleRate) => {
   }
 }
 
+/** Media key -> reference map from the window, or null when it is not one (shape, count, lengths). */
+function cleanRefs(refsRaw: unknown): Record<string, string> | null {
+  if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return null
+  const entries = Object.entries(refsRaw as Record<string, unknown>)
+  if (entries.length > MAX_REFS) return null
+  const refs: Record<string, string> = {}
+  for (const [k, v] of entries) {
+    if (typeof v !== 'string' || v.length > MAX_REF_LENGTH) return null
+    refs[k] = v
+  }
+  return refs
+}
+const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
+
 let session: PlaybackSession | null = null
 let gate: RateGate<TransportState> | null = null
 let hz = 30
@@ -98,7 +117,92 @@ export function resetPlayback(): void {
   gate = null
 }
 
+// ---- offline render (DAW-B8) ----
+let renders: AudioRenderJobs | null = null
+let rendersFor: AudioService | null = null
+
+function renderJobs(svc: AudioService): AudioRenderJobs {
+  if (!renders || rendersFor !== svc) {
+    renders?.cancelAll()
+    renders = new AudioRenderJobs(svc)
+    rendersFor = svc
+    renders.onChange(notifyJobs)
+  }
+  return renders
+}
+
+/** The render jobs are listed with the other jobs but are not part of the video export queue: they never wait for or block an export. */
+registerExternalJobs({
+  list: () => renders?.list() ?? [],
+  pause: () => false,
+  resume: () => false,
+  cancel: (id) => renders?.cancel(id) ?? false,
+  retry: (id) => renders?.retry(id) ?? false,
+  remove: (ids) => renders?.remove(ids) ?? 0,
+  archive: (ids, on) => renders?.archive(ids, on) ?? 0,
+  finishedIds: () => renders?.finishedIds() ?? [],
+  lockDomains: () => {},
+  lockPaused: () => 0
+})
+
+/** Quit or logout: a render still going is cancelled (its partial file is deleted). Locking or switching workspace does NOT call this. */
+export function cancelRenders(): void {
+  renders?.cancelAll()
+}
+
+const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
+
 export function registerAudioPlaybackIpc(handle: Handle): void {
+  handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const rq = validateRenderRequest(requestRaw)
+    if (!rq.ok) return { ok: false, error: rq.error }
+    const span = renderSpan(m.section, rq.value.range)
+    if (!span.ok) return { ok: false, error: span.error }
+    const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
+    if (tooBig) return { ok: false, error: tooBig }
+    // The file comes from the save dialog (the window never names a path). The in-app harness answers the dialog with
+    // MM_TEST_SAVE_WAV, honoured only with the test hooks (an unpackaged app with isolated data).
+    let file: string | null
+    if (isTestHooks() && process.env['MM_TEST_SAVE_WAV']) file = process.env['MM_TEST_SAVE_WAV']
+    else {
+      const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
+      const res = await dialog.showSaveDialog(win!, { title: 'Mix as WAV', defaultPath: path.join(app.getPath('music'), DEFAULT_RENDER_NAME), filters: [{ name: RENDER_FILE_FILTER.name, extensions: [...RENDER_FILE_FILTER.extensions] }] })
+      file = res.canceled || !res.filePath ? null : res.filePath
+    }
+    if (!file) return { ok: false, cancelled: true }
+    const problem = outputFileProblem(file)
+    if (problem) return { ok: false, error: problem }
+    const dir = path.dirname(file)
+    const st = await stat(dir).catch(() => null)
+    if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+    const target = path.resolve(file)
+    const section = m.section
+    const r = renderJobs(k.s.service).add({
+      title: 'Mix as WAV',
+      file: target,
+      request: rq.value,
+      sampleRate: section.sampleRate,
+      startSample: span.value.startSample,
+      lengthSamples: span.value.lengthSamples,
+      prepare: async () => {
+        const s = await k.s.sync(section, refs)
+        return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+      },
+      openSink: () => plainSink(target),
+      spaceProblem: async (bytes) => {
+        const free = await freeBytes(dir).catch(() => null)
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this render on that drive.' : null
+      }
+    })
+    return r.ok ? { ok: true, id: r.id, file: target } : { ok: false, error: r.error }
+  })
+
   const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
@@ -109,13 +213,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
-    const entries = Object.entries(refsRaw as Record<string, unknown>)
-    if (entries.length > MAX_REFS) return { ok: false, error: 'Too many media references.' }
-    const refs: Record<string, string> = {}
-    for (const [k, v] of entries) {
-      if (typeof v !== 'string' || v.length > MAX_REF_LENGTH) return { ok: false, error: 'Bad media references.' }
-      refs[k] = v
-    }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
     return s.sync(m.section, refs)
   }))
 

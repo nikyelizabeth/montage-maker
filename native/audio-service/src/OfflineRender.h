@@ -1,0 +1,156 @@
+// Deterministic offline render (DAW-B8). Header only, no JUCE and no device: it drives a private mmrt::Engine, the same class the
+// device callback drives in real time, over the current graph and the shared ClipStore. Because it uses its own Engine instance,
+// a render never disturbs playback, and the same graph always gives the same floats (no clock, no thread, fixed dither seed).
+//
+// Output format (documented in docs/DAW-AUDIO-SERVICE.md): interleaved little-endian PCM, `channels` per frame (2 today).
+//   bitDepth 32: IEEE float32, the engine's samples unchanged (no clipping, no dither).
+//   bitDepth 24 / 16: v = x * 2^(bits-1); TPDF dither adds (u1 + u2 - 1) LSB (triangular, +-1 LSB) before rounding; q = floor(v + 0.5);
+//                     clamped to [-2^(bits-1), 2^(bits-1) - 1]. Dither is allowed for 16 and 24 bit, never for float.
+//   The dither generator is xorshift32 seeded from `seed` (0 is replaced by 0x9E3779B9), one draw per u, two per sample, in the
+//   order left, right, frame by frame, so the stream does not depend on how the render is cut into pulls.
+// `floatHash` is FNV-1a over the float bits of the mix (left then right, per frame) before quantising: tests compare it with the
+// same hash of the real-time path's captured output.
+#pragma once
+
+#include "RtEngine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace mmrt
+{
+struct OfflineSpec
+{
+    int sampleRate = 48000;
+    int64_t start = 0;
+    int64_t length = 0;
+    int bitDepth = 24;
+    bool tpdf = false;
+    uint32_t seed = 0;
+};
+
+class OfflineRender
+{
+public:
+    static constexpr int kChannels = 2;
+    static constexpr int kPullFrames = 4096; // 4096 * 2 * 4 bytes = 32 KiB, 43.7 KiB as base64: fits one JSON frame
+
+    // "" on success, otherwise the reason. `spec` is the graph exactly as the real-time engine has it.
+    std::string begin (const GraphSpec& graph, ClipStore* store, const OfflineSpec& o)
+    {
+        if (o.length < 1 || o.start < 0 || o.start > kMaxSample || o.length > kMaxSample) return "render range out of range";
+        if (o.bitDepth != 16 && o.bitDepth != 24 && o.bitDepth != 32) return "unsupported bit depth";
+        if (o.tpdf && o.bitDepth == 32) return "dither does not apply to 32-bit float";
+        eng = std::make_unique<Engine>();
+        ctl = std::make_unique<Controller> (*eng);
+        ctl->store = store;
+        eng->setSampleRate ((double) o.sampleRate);
+        auto e = ctl->setGraph (graph);
+        if (e.empty()) e = ctl->locate (o.start);
+        if (e.empty()) e = ctl->play();
+        if (! e.empty()) { eng.reset(); ctl.reset(); return e; }
+        spec = o;
+        rendered = 0;
+        hash = 1469598103934665603ull;
+        peak = 0.0;
+        rng = o.seed != 0 ? o.seed : 0x9E3779B9u;
+        bufL.assign ((size_t) kPullFrames, 0.0f);
+        bufR.assign ((size_t) kPullFrames, 0.0f);
+        return {};
+    }
+
+    bool active() const { return eng != nullptr; }
+    bool done() const { return eng != nullptr && rendered >= spec.length; }
+    int64_t renderedFrames() const { return rendered; }
+    int64_t totalFrames() const { return spec.length; }
+    int bytesPerFrame() const { return kChannels * (spec.bitDepth / 8); }
+    double peakLevel() const { return peak; }
+    uint64_t floatHash() const { return hash; }
+    uint64_t missingFrames() const { return eng != nullptr ? eng->stats().missingFrames : 0; }
+
+    // Renders up to `maxFrames` more frames (at most kPullFrames) and appends their PCM bytes to `out`. Returns the frames made.
+    int64_t pull (int64_t maxFrames, std::vector<uint8_t>& out)
+    {
+        if (eng == nullptr) return 0;
+        const int n = (int) std::min<int64_t> ({ maxFrames, (int64_t) kPullFrames, spec.length - rendered });
+        if (n < 1) return 0;
+        eng->render (bufL.data(), bufR.data(), n);
+        const size_t base = out.size();
+        out.resize (base + (size_t) n * (size_t) bytesPerFrame());
+        uint8_t* p = out.data() + base;
+        for (int i = 0; i < n; ++i)
+        {
+            const float l = bufL[(size_t) i], r = bufR[(size_t) i];
+            mixHash (l);
+            mixHash (r);
+            peak = std::max ({ peak, (double) std::fabs (l), (double) std::fabs (r) });
+            p = put (p, l);
+            p = put (p, r);
+        }
+        rendered += n;
+        ctl->reclaim();
+        return n;
+    }
+
+    void end()
+    {
+        ctl.reset();
+        eng.reset();
+    }
+
+private:
+    std::unique_ptr<Engine> eng;
+    std::unique_ptr<Controller> ctl; // declared after eng, destroyed first
+    OfflineSpec spec;
+    int64_t rendered = 0;
+    uint64_t hash = 0;
+    double peak = 0.0;
+    uint32_t rng = 1;
+    std::vector<float> bufL, bufR;
+
+    void mixHash (float v)
+    {
+        uint32_t bits;
+        std::memcpy (&bits, &v, 4);
+        hash = (hash ^ bits) * 1099511628211ull;
+    }
+
+    double uniform()
+    {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        return (double) rng / 4294967296.0;
+    }
+
+    uint8_t* put (uint8_t* p, float x)
+    {
+        if (spec.bitDepth == 32)
+        {
+            uint32_t bits;
+            std::memcpy (&bits, &x, 4);
+            for (int b = 0; b < 4; ++b) *p++ = (uint8_t) (bits >> (8 * b));
+            return p;
+        }
+        const double scale = (double) ((int64_t) 1 << (spec.bitDepth - 1));
+        double v = (double) x * scale;
+        if (spec.tpdf)
+        {
+            const double a = uniform();
+            const double b = uniform();
+            v += a + b - 1.0;
+        }
+        double q = std::floor (v + 0.5);
+        q = std::min (scale - 1.0, std::max (-scale, q));
+        const int32_t s = (int32_t) q;
+        const uint32_t u = (uint32_t) s;
+        for (int b = 0; b < spec.bitDepth / 8; ++b) *p++ = (uint8_t) (u >> (8 * b));
+        return p;
+    }
+};
+} // namespace mmrt

@@ -132,7 +132,7 @@ import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
 import { registerAudioIpc } from './audioIpc'
-import { registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
+import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -2634,6 +2634,7 @@ function shutDown(): Promise<void> {
     stopAiForLock() // downloads, online request, conversation and chats too (Z1)
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
+    cancelRenders() // a music render still going is cancelled and its partial file deleted
     resetPlayback()
     await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())

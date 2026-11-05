@@ -51,8 +51,8 @@ Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothin
 | G | Destructive operations explicit and backed up; nondestructive default | planned | later | later | none | none / all unverified |
 | G | Audio-to-MIDI, transcription, stem/source separation, alignment (AI stages) | planned | 1.6.20 | later | none | none / all unverified |
 | H | Loudness metering, true-peak, LUFS targets, limiting, dither, SRC, bit depth, stereo/mono, stems, track exports, MIDI export, batch | planned | later | later | none | none / all unverified |
-| H | Reference-track A/B, gain staging, mastering chain, monitoring levels, high-quality offline render | planned | later | later | none | none / all unverified |
-| H | Export WAV, FLAC, AIFF, MP3 and other licensed formats with metadata | planned (WAV offline render first) | 1.6.5 (WAV) | DAW-B8; later | none | none / all unverified |
+| H | Reference-track A/B, gain staging, mastering chain, monitoring levels, high-quality offline render | offline render: WAV implemented (DAW-B8, row below); the rest planned | later | later | none | none / all unverified |
+| H | Export WAV, FLAC, AIFF, MP3 and other licensed formats with metadata | WAV 16/24-bit and 32-bit float: implemented behind `musicStudio` (DAW-B8: File > Export > Mix as WAV…, job, deterministic, real-time = offline at 0 LSB); FLAC, AIFF, MP3, stems, metadata, sample-rate conversion: planned | 1.6.5 (WAV) | DAW-B8; later | `test/native/audioRenderNative.test.ts`, `test/audioRender.test.ts`, `planning/app/checks/b8-run.mjs` | WAV verified in the dev build; the rest unverified |
 | H | Multi-format song and video export with deterministic render parity | planned | later | later | none | none / all unverified |
 | Section 3 | Music + video as one production: common transport/timebase, sample-accurate scheduling, frames/timecode, drift correction | planned | 1.6.5 (timebase contract), later | DAW-B4; later | none | none / all unverified |
 | Section 3 | Play music and video in sync, scrub, monitor video while recording/mixing, switch Montage / Music Studio / detached Player | planned | later | later | none | none / all unverified |
