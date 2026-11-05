@@ -194,7 +194,7 @@ test('hello negotiates min(client, service); a v1 client works and cannot use v2
   }
   const next = await new Raw().start()
   try {
-    assert.equal((await next.hello(99)).result?.['version'], 4, 'a newer client is answered with what the service speaks')
+    assert.equal((await next.hello(99)).result?.['version'], 5, 'a newer client is answered with what the service speaks')
     assert.ok((await next.req({ type: 'getLatency' })).ok)
   } finally {
     await next.close()

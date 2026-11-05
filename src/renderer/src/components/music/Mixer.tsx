@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
+import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
 
 /**
@@ -109,6 +110,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
         ))}
       </div>
       <MasterStrip gainDb={section.master.gainDb} />
+      <RecordInputs />
     </div>
   )
 }

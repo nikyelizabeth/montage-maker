@@ -76,7 +76,7 @@ async function withService(fn: (svc: AudioService) => Promise<void>) {
   const svc = make()
   try {
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 4)
+    assert.equal(svc.protocolVersion, 5)
     await fn(svc)
   } finally {
     await svc.stop()

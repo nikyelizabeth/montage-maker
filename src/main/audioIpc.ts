@@ -8,6 +8,7 @@ import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { DeviceController } from './audioDevices'
+import { RecordingSession } from './audioRecording'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
@@ -55,7 +56,45 @@ function controller(): { c: DeviceController } | { error: string } {
   return { c: ctl }
 }
 
+let recFor: AudioService | null = null
+let rec: RecordingSession | null = null
+
+/**
+ * Recording (DAW-C2b). Available only with the test hooks until the crash-safe capture sink (DAW-C5) exists: nothing a user can
+ * reach records, and the renderer is told `available: false` so it shows no record controls.
+ */
+function recording(): { r: RecordingSession } | { error: string } {
+  const k = musicAudioService()
+  if ('error' in k) return k
+  if (k.svc !== recFor || !rec) {
+    recFor = k.svc
+    rec = new RecordingSession(k.svc, { available: testHooks })
+    rec.onStatus((s) => broadcast('audio:rec:status', s))
+  }
+  return { r: rec }
+}
+
+function registerRecordingIpc(handle: Handle): void {
+  const wrap = (fn: (r: RecordingSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+    const k = recording()
+    if ('error' in k) return { ok: false, error: k.error }
+    return fn(k.r, ...a)
+  }
+  const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+  // Whether the record controls may be shown. Does not start the engine.
+  handle('audio:rec:available', () => ({ ok: true, available: enabled() && testHooks() }))
+  handle('audio:rec:configure', wrap((r, tracks) => r.configure(tracks)))
+  handle('audio:rec:track', wrap((r, track, change) => {
+    const c = obj(change)
+    return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+  }))
+  handle('audio:rec:start', wrap((r) => r.start()))
+  handle('audio:rec:stop', wrap((r) => r.stop()))
+  handle('audio:rec:status', wrap((r) => r.status()))
+}
+
 export function registerAudioIpc(handle: Handle): void {
+  registerRecordingIpc(handle)
   const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()
     if ('error' in k) return { ok: false, error: k.error }

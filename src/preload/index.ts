@@ -615,6 +615,16 @@ const api = {
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
     },
+    /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
+    rec: {
+      available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
+      configure: (tracks: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks),
+      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
+      start: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:start'),
+      stop: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:stop'),
+      status: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:status'),
+      onStatus: (cb: (s: unknown) => void): (() => void) => listen('audio:rec:status', cb)
+    },
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)

@@ -21,6 +21,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace mmrec
@@ -66,8 +67,7 @@ public:
     std::string configure (const std::vector<TrackConfig>& tracks, int deviceInputs)
     {
         if (recording.load()) return "cannot reconfigure while recording";
-        if (tracks.size() > (size_t) kMaxRecTracks) return "too many tracks";
-        if (deviceInputs < 0 || deviceInputs > kMaxDeviceInputs) return "bad input count";
+        if (tracks.size() > (size_t) kMaxRecTracks) return "too many tracks";        if (deviceInputs < 0 || deviceInputs > kMaxDeviceInputs) return "bad input count";
         for (const auto& t : tracks)
         {
             if (t.channelCount < 1 || t.channelCount > kMaxTrackChannels) return "bad channel count";
@@ -81,9 +81,20 @@ public:
             fresh[i].ring.assign ((size_t) kRingFrames * (size_t) tracks[i].channelCount, 0.0f);
             fresh[i].gain.store (1.0f);
         }
+        // The audio thread may be inside process()/mixMonitor() on the old store: hide it (count = 0), wait until that block is
+        // done (busy == 0; a block that starts later sees count 0 and never touches the store), then swap.
+        count.store (0);
+        quiesce();
         store = std::move (fresh);
-        count.store ((int) tracks.size(), std::memory_order_release);
+        count.store ((int) tracks.size());
         return {};
+    }
+
+    // Control thread: returns once no audio block that began before this call is still running (blocks are microseconds).
+    void quiesce() const
+    {
+        while (busy.load() != 0)
+            std::this_thread::yield();
     }
 
     int trackCount() const { return count.load (std::memory_order_acquire); }
@@ -118,7 +129,8 @@ public:
     // in: device input channels (entries may be null = silence), n frames.
     void process (const float* const* in, int nIn, int n)
     {
-        const int tracks = count.load (std::memory_order_acquire);
+        BusyGuard guard (busy);
+        const int tracks = count.load();
         const bool rec = recording.load (std::memory_order_acquire);
         for (int ti = 0; ti < tracks; ++ti)
         {
@@ -178,7 +190,8 @@ public:
     // is L/R, more channels fold the first two. gate[t] (0 or 1) is decided by the control side (mute/solo/mode rules).
     void mixMonitor (const float* const* in, int nIn, float* outL, float* outR, int n)
     {
-        const int tracks = count.load (std::memory_order_acquire);
+        BusyGuard guard (busy);
+        const int tracks = count.load();
         for (int ti = 0; ti < tracks; ++ti)
         {
             Track& t = store[ti];
@@ -223,7 +236,8 @@ public:
         return moved;
     }
 
-    TrackStatus status (int ti)
+    // resetPeak = false reads the peak without consuming it (on-demand status; only the periodic event consumes).
+    TrackStatus status (int ti, bool resetPeak = true)
     {
         TrackStatus s;
         if (! valid (ti)) return s;
@@ -232,8 +246,18 @@ public:
         s.lostFrames = t.lost.load();
         s.clippedSamples = t.clippedCount.load();
         s.clipped = t.clipped.load();
-        s.peak = t.peakBits.exchange (0.0f); // peak since the last read; the UI keeps the hold
+        s.peak = resetPeak ? t.peakBits.exchange (0.0f) : t.peakBits.load(); // peak since the last read; the UI keeps the hold
         return s;
+    }
+    bool isArmed (int t) const { return valid (t) && store[t].armed.load(); }
+    MonitorMode monitorMode (int t) const { return valid (t) ? (MonitorMode) store[t].monitor.load() : MonitorMode::Off; }
+    int channels (int t) const { return valid (t) ? store[t].cfg.channelCount : 0; }
+    // Control thread only (it is the one that reconfigures), so no guard is needed for these.
+    bool anyArmed() const
+    {
+        for (int i = 0; i < trackCount(); ++i)
+            if (store[i].armed.load()) return true;
+        return false;
     }
 
 private:
@@ -249,8 +273,16 @@ private:
     };
     bool valid (int t) const { return t >= 0 && t < count.load (std::memory_order_acquire); }
 
+    struct BusyGuard
+    {
+        explicit BusyGuard (std::atomic<int>& b) : busy (b) { busy.fetch_add (1); }   // seq_cst: ordered before the count load
+        ~BusyGuard() { busy.fetch_sub (1); }
+        std::atomic<int>& busy;
+    };
+
     std::unique_ptr<Track[]> store;
     std::atomic<int> count { 0 };
+    mutable std::atomic<int> busy { 0 };
     std::atomic<bool> recording { false };
 };
 } // namespace mmrec
