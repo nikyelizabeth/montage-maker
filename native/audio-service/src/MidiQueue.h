@@ -41,6 +41,35 @@ class Queue
     alignas (64) std::atomic<uint32_t> write { 0 };
     std::atomic<uint64_t> refused { 0 }, late { 0 }, consumed { 0 }, cancelled { 0 }, activeGeneration { 1 };
     int64_t lastSample = -1; // producer only; clock remains monotonic for this queue's lifetime
+    // A fixed published prefix is owned until the final release-store. Cancellation
+    // may invalidate that prefix, but never authorizes consuming a newer owner's data.
+    template <typename Consumer, typename Hook> bool dispatchExpectedImpl (uint64_t expected, int64_t blockStart, int frames, Consumer&& callback, Hook&& afterCheck) noexcept
+    {
+        if (expected == 0 || blockStart < 0 || blockStart > kMaxSample || frames <= 0 || frames > 4096 || blockStart > kMaxSample - frames || generation() != expected) return false;
+        afterCheck(); // production instantiation is an inline no-op; deterministic barrier only in the test API
+        auto r = read.load (std::memory_order_relaxed);
+        const auto w = write.load (std::memory_order_acquire);
+        uint64_t n = 0, delayed = 0, removed = 0;
+        bool current = true;
+        while (r != w)
+        {
+            if (generation() != expected) { current = false; break; }
+            const auto& e = events[r & (kCapacity - 1)];
+            if (e.generation > expected) { current = false; break; } // leave replacement and everything after it untouched
+            if (e.generation < expected) { ++r; ++removed; continue; }
+            if (e.sample >= blockStart + frames) break;
+            const int offset = e.sample < blockStart ? 0 : int (e.sample - blockStart);
+            if (e.sample < blockStart) ++delayed;
+            callback (e, offset);
+            ++r; ++n;
+            if (generation() != expected) { current = false; break; }
+        }
+        read.store (r, std::memory_order_release); // only the inspected old prefix, never a newer generation
+        consumed.fetch_add (n, std::memory_order_relaxed);
+        late.fetch_add (delayed, std::memory_order_relaxed);
+        cancelled.fetch_add (removed, std::memory_order_relaxed);
+        return current && generation() == expected;
+    }
 public:
     // Whole-batch publication: a refusal leaves all previously queued events intact.
     bool pushBatch (const Event* input, size_t count) noexcept
@@ -93,6 +122,18 @@ public:
         consumed.fetch_add (n, std::memory_order_relaxed);
         late.fetch_add (delayed, std::memory_order_relaxed);
     }
+    // False means ownership changed/refused: the host must discard/mute its output.
+    // Consumption isolation only, not a security-revocation or synth-panic barrier.
+    template <typename Consumer> bool dispatchExpected (uint64_t expected, int64_t blockStart, int frames, Consumer&& callback) noexcept
+    {
+        return dispatchExpectedImpl (expected, blockStart, frames, callback, []() noexcept {});
+    }
+#if defined (MM_MIDI_TEST_HOOKS)
+    template <typename Consumer, typename Hook> bool dispatchExpectedForTest (uint64_t expected, int64_t blockStart, int frames, Consumer&& callback, Hook&& afterCheck) noexcept
+    {
+        return dispatchExpectedImpl (expected, blockStart, frames, callback, afterCheck);
+    }
+#endif
     uint64_t refusedBatches() const noexcept { return refused.load (std::memory_order_relaxed); }
     uint64_t lateEvents() const noexcept { return late.load (std::memory_order_relaxed); }
     uint64_t consumedEvents() const noexcept { return consumed.load (std::memory_order_relaxed); }

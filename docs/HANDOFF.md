@@ -1,5 +1,7 @@
 # Session handoff
 
+D8a proves an optional expected-generation Queue/Handoff prerequisite under forced producer replacement. It does not wire synth production output or solve DSP/security revocation. False requires caller mute/discard; valid device frames still advance the single global clock. Read [the precise contract](spec/2026-11-06-midi-expected-generation.md); production graph/lifetime/service parity remains D8b. Normal API compile assertions now use an unlinked object target, avoiding test-macro ODR mixing.
+
 ## Current checkpoint: 1.6.7 unexposed instrument DSP (2026-11-06)
 
 D8 now has a real JUCE polyphonic DSP leaf/test target, with exact scheduled sample fixtures, block/direct adapter parity, fixed-voice interruption and zero guarded allocation/deallocation. It is **not wired to the service/graph or UI**, and serialized test adapter cancellation is not concurrent production replacement isolation. D8 remains partial. Read [the precise contract](spec/2026-11-06-poly-synth-dsp.md); D8a must solve production generation consumption, existing graph/master/insert lifetime, transport/chase/loop/offline/service parity before exposure. Existing recording/privacy gates and audio-only behavior stay unchanged.

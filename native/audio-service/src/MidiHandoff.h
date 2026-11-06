@@ -30,6 +30,25 @@ public:
         clock.store (start + uint64_t (frames), std::memory_order_release);
     }
     void process (int frames, bool observe) noexcept { process (frames, observe, [] (const Event&, int) noexcept {}); }
+    // Optional explicit owner for future instrument routing. Existing process() is
+    // unchanged. Valid device frames advance GLOBAL output time even on refusal;
+    // false never acknowledges a replacement owner and requires host mute/discard.
+    template <typename Consumer> bool processExpected (int frames, uint64_t expected, bool observe, Consumer&& consumer) noexcept
+    {
+        const auto start = clock.load (std::memory_order_relaxed);
+        if (expected == 0 || frames <= 0 || frames > 4096 || start > uint64_t (kMaxSample - frames)) return false;
+        const bool current = queue.dispatchExpected (expected, int64_t (start), frames, [&] (const Event& e, int offset) noexcept {
+            consumer (e, offset);
+            if (! observe) return;
+            const auto w = observerWrite.load (std::memory_order_relaxed), r = observerRead.load (std::memory_order_acquire);
+            if (uint32_t (w - r) == kCapacity) { observerOverflow.fetch_add (1, std::memory_order_relaxed); return; }
+            observed[w & (kCapacity - 1)] = { e, offset };
+            observerWrite.store (w + 1, std::memory_order_release);
+        });
+        if (current) appliedGeneration.store (expected, std::memory_order_release);
+        clock.store (start + uint64_t (frames), std::memory_order_release);
+        return current;
+    }
     // Control thread only; serialization/allocating JSON happens after this copy, outside the callback.
     bool popObserved (Observed& result) noexcept
     {

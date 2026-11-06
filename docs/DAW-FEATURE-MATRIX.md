@@ -1,5 +1,7 @@
 # DAW feature matrix (living)
 
+D8a now proves optional expected-generation queue consumption and replacement retention with forced races/guarded SPSC tests. No production caller or audible capability is added; future host must discard/mute on false and implement voice/graph lifecycle. [Contract and remaining D8b gate](spec/2026-11-06-midi-expected-generation.md).
+
 ## 1.6.7 D8 dormant DSP checkpoint (2026-11-06)
 
 Real JUCE polyphonic DSP leaf/test executable now provides measured note/envelope/filter/LFO, fixed-voice refusal and bit-identical serialized Handoff/direct sample tests. No production service/graph/instrument playback is wired; the test adapter is compiled out normally and does not solve concurrent generation consumption. D8 remains partial; [precise scope and required production follow-up](spec/2026-11-06-poly-synth-dsp.md). No new audible creator journey or user control claimed.
