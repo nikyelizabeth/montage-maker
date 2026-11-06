@@ -1,5 +1,9 @@
 # DAW feature matrix (living)
 
+## 1.6.7 D3 conversion checkpoint (2026-11-06)
+
+MIDI recording remains **partial / not exposed**. `src/shared/music/midiRecording.ts` converts immutable sample-addressed packets from one pass into existing operation-backed MIDI clips, with FIFO note pairing, controller/sustain/chase, explicit interruption closure, canonical tempo conversion and bounded whole-result refusal. `test/midiRecording.test.ts` covers this pure logic. Durable encrypted journals, actual capture drain/pass mapping, recording UI/overdub/punch/loop/recovery and process-death/protected disk evidence remain3413a. No instrument/playback feature is enabled; current unsupported-MIDI render refusal stays. See the conversion spec for precise boundaries.
+
 Source of requirements: `docs/roadmap/ADDENDUM-DAW-v2-2026-11-04.txt` sections 2 (A-H), 3 and 7. Engine decision: `docs/spec/2026-11-04-daw-engine-adr.md`.
 
 Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothing is marked implemented without a passing test or in-app evidence. Each task updates only its own rows. Platforms: Windows tested only where evidence says so; macOS/Linux are **planned, untested** until a runner or hardware exists. `Release` and `Task` columns show the intended owner; "later" means no task id assigned yet. The `musicStudio` flag is off until task 3295.
