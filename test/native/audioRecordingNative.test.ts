@@ -18,6 +18,27 @@ const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const make = (hooks: boolean) => new AudioService({ ...opts!, args: [...(opts!.args ?? []), ...(hooks ? ['--test-hooks'] : [])], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
 
+test('streaming test recording consumes pulled samples like production and keeps cumulative offsets', { skip }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks', '--stream-test-recording'], startTimeoutMs: 15000 })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })
+    await req(svc, { type: 'setNullInput', channels: 4 })
+    await req(svc, { type: 'recConfigure', tracks: [[0], [1], [2], [3]] })
+    for (let track = 0; track < 4; track++) await req(svc, { type: 'recTrack', track, armed: true })
+    await req(svc, { type: 'recStart' })
+    await req(svc, { type: 'advanceNull', frames: 4096 })
+    await req(svc, { type: 'recStop' })
+    for (let track = 0; track < 4; track++) {
+      const chunk = await req(svc, { type: 'recPull', track, frames: 4096 })
+      assert.equal(chunk['frames'], 4096)
+      assert.equal(chunk['offset'], 0)
+      assert.equal((await req(svc, { type: 'recPull', track, frames: 4096 }))['offset'], 4096)
+      assert.equal((await req(svc, { type: 'recSinkRead', track }))['frames'], 0, 'pulled data must leave the bounded queue')
+    }
+  } finally { await svc.stop() }
+})
+
 async function req(svc: AudioService, r: Parameters<AudioService['request']>[0]) {
   const reply = await svc.request(r)
   assert.ok(reply.ok, reply.ok ? '' : `${r.type}: ${reply.error}`)

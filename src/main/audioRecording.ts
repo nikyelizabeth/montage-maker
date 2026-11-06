@@ -52,6 +52,7 @@ export interface TakeInfo {
 }
 
 export type StopReason = 'lock' | 'logout' | 'quit' | 'device'
+export type RecordingNoticeReason = StopReason | 'capture'
 
 const NOTICES: Record<StopReason, string> = {
   lock: 'The profile was locked, so the recording was stopped. What was captured is saved (encrypted) and can be recovered after you unlock.',
@@ -132,9 +133,9 @@ export class RecordingSession {
     })
   }
 
-  private noticeListener: ((reason: StopReason, message: string) => void) | null = null
+  private noticeListener: ((reason: RecordingNoticeReason, message: string) => void) | null = null
   /** Called when a take was stopped by lock, logout or device disconnect (the visible notice). */
-  onNotice(fn: (reason: StopReason, message: string) => void): void {
+  onNotice(fn: (reason: RecordingNoticeReason, message: string) => void): void {
     this.noticeListener = fn
   }
 
@@ -222,6 +223,7 @@ export class RecordingSession {
   // ---- crash-safe capture (DAW-C5) ----
   private writer: TakeWriter | null = null
   private pump: Promise<void> | null = null
+  private captureLoss: string | null = null
 
   get hasOpenTake(): boolean {
     return this.takeRunning || this.writer !== null
@@ -249,6 +251,7 @@ export class RecordingSession {
     const problem = windowProblem(win, o.playFrom)
     if (problem) return fail(problem)
     this.interrupted = false
+    this.captureLoss = null
     const cap = this.opts.capture
     let w: TakeWriter | null = null
     if (cap) {
@@ -326,6 +329,7 @@ export class RecordingSession {
     }
     const cap = this.opts.capture
     const t = this.take
+    if (t?.error) return fail(t.error)
     if (!r.ok || !cap || !t || !t.finished || t.error) return r
     const out: TakeResult = { id: t.id, tracks: [] }
     try {
@@ -347,7 +351,10 @@ export class RecordingSession {
         if (this.aborted) throw new Error('The audio engine restarted during the recording.')
         const finalPass = this.stopping
         const more = await this.pullOnce(w)
-        if (finalPass && !more) break
+        if (finalPass && !more) {
+          if (this.captureLoss) throw new Error(this.captureLoss)
+          break
+        }
         if (!more) await sleep(PULL_IDLE_MS)
       }
     } catch (err) {
@@ -358,7 +365,12 @@ export class RecordingSession {
     const t = this.take
     if (t) {
       t.frames = this.tracks.map((_, i) => w.framesWritten(i))
-      if (error) t.error = error
+      if (error) {
+        t.error = error
+        t.recoverable = true
+        t.notice = error
+        this.noticeListener?.('capture', error)
+      }
     }
     try {
       if (error || this.safe) await w.abandon() // stays `recording` in its journal: offered as a recovered take at the next start
@@ -387,6 +399,11 @@ export class RecordingSession {
       const ch = r.result['channels']
       const data = r.result['data']
       const rest = r.result['remaining']
+      if (!this.captureLoss && ((typeof r.result['dropped'] === 'number' && r.result['dropped'] > 0) || this.last?.tracks.some((track) => track.lostFrames > 0))) {
+        this.captureLoss = 'The audio engine dropped recording frames. Recording stopped; saved audio has been kept for recovery.'
+        await this.service.request({ type: 'recStop' })
+        this.stopping = true
+      }
       for (const m of takeMarks(r.result['takes'])) w.addMark(i, m)
       if (typeof o !== 'number' || typeof n !== 'number' || typeof ch !== 'number' || typeof data !== 'string' || typeof rest !== 'number') throw new Error('The audio engine sent a damaged piece of audio.')
       const buf = Buffer.from(data, 'base64')

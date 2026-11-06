@@ -831,6 +831,7 @@ public:
     bool tone() const { return toneOn.load(); }
     int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
     bool testHooks = false;
+    bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
@@ -976,14 +977,15 @@ public:
         if (nc > 0 && ti < (int) sink.size())
         {
             auto& s = sink[(size_t) ti];
-            const size_t base = testHooks ? (size_t) (sinkPulled[(size_t) ti] * (uint64_t) nc) : 0;
+            const bool retain = testHooks && retainTestRecording;
+            const size_t base = retain ? (size_t) (sinkPulled[(size_t) ti] * (uint64_t) nc) : 0;
             const size_t queued = (s.size() - base) / (size_t) nc;
             take = std::min<size_t> ({ queued, (size_t) maxFrames, (size_t) (8000 / nc) });
             offset = sinkPulled[(size_t) ti];
             bytes.resize (take * (size_t) nc * 4);
             if (take > 0) std::memcpy (bytes.data(), s.data() + base, bytes.size()); // little-endian float32 on every supported host
             sinkPulled[(size_t) ti] += take;
-            if (! testHooks) s.erase (s.begin(), s.begin() + (std::ptrdiff_t) (take * (size_t) nc));
+            if (! retain) s.erase (s.begin(), s.begin() + (std::ptrdiff_t) (take * (size_t) nc));
             remaining = queued - take;
         }
         put (o, "offset", (juce::int64) offset);
@@ -1664,7 +1666,7 @@ juce::var describePipeSecurity (HANDLE h, const UserSid& u, bool clientVerified)
 
 std::atomic<bool> gConnected { false };
 
-int run (const juce::String& pipeName, bool testHooks)
+int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
 {
     std::wstring wname = pipeName.toWideCharPointer();
     UserSid user;
@@ -1703,6 +1705,7 @@ int run (const juce::String& pipeName, bool testHooks)
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
+    engine.retainTestRecording = ! streamTestRecording;
     int code = 0;
     for (;;)
     {
@@ -2101,18 +2104,19 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
     juce::String pipe;
-    bool headless = false, testHooks = false;
+    bool headless = false, testHooks = false, streamTestRecording = false;
     for (int i = 1; i < argc; ++i)
     {
         const juce::String a = juce::String::fromUTF8 (argv[i]);
         if (a == "--headless") headless = true;
         else if (a == "--test-hooks") testHooks = true;
+        else if (a == "--stream-test-recording") streamTestRecording = true;
         else if (a == "--pipe" && i + 1 < argc) pipe = juce::String::fromUTF8 (argv[++i]);
     }
-    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-"))
+    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-") || (streamTestRecording && ! testHooks))
     {
         std::fputs ("usage: mm-audio-service --headless --pipe \\\\.\\pipe\\mm-audio-<id> [--test-hooks]\n", stderr);
         return 2;
     }
-    return run (pipe, testHooks);
+    return run (pipe, testHooks, streamTestRecording);
 }

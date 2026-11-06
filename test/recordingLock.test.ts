@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import type { AudioEvent, AudioReply } from '../src/shared/audioProtocol'
-import { RecordingSession, type StopReason } from '../src/main/audioRecording'
+import { RecordingSession, type RecordingNoticeReason } from '../src/main/audioRecording'
 import type { AudioService } from '../src/main/audioService'
 import { RecordingStore, type Protection } from '../src/main/recordingStore'
 import { encryptedPeakStore, getContentPeaks, plainPeakStore } from '../src/main/audioPeaks'
@@ -23,7 +23,7 @@ function status(recording: boolean) {
 }
 
 /** A service whose recorder holds `queued` frames of a recognisable sample value until they are pulled. */
-function fake(queued: number, value: number) {
+function fake(queued: number, value: number, dropped = 0) {
   let remaining = queued
   let offset = 0
   let rec = false
@@ -37,7 +37,7 @@ function fake(queued: number, value: number) {
       if (r['type'] === 'recPull') {
         const n = Math.min(remaining, r['frames'] as number)
         const f = new Float32Array(n).fill(value)
-        const out = { offset, frames: n, channels: 1, data: Buffer.from(f.buffer).toString('base64'), remaining: remaining - n }
+        const out = { offset, frames: n, channels: 1, data: Buffer.from(f.buffer).toString('base64'), remaining: remaining - n, dropped }
         offset += n
         remaining -= n
         return { type: 'reply', id: 1, ok: true, result: out }
@@ -58,20 +58,37 @@ function files(dir: string): string[] {
   return out
 }
 
-async function setup(prot: boolean, queued: number, value: number) {
+async function setup(prot: boolean, queued: number, value: number, dropped = 0) {
   const root = mkdtempSync(path.join(tmpdir(), 'mm-lock-'))
   const key = randomBytes(32)
   let locked = false
   const protection = (): Protection => (prot ? { protected: true, domain: DOMAIN, key: () => (locked ? null : key) } : { protected: false })
   const store = new RecordingStore(root, protection)
-  const f = fake(queued, value)
+  const f = fake(queued, value, dropped)
   const s = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(tmpdir(), 'mm-rec-media-test') } })
-  const notices: { reason: StopReason; message: string }[] = []
+  const notices: { reason: RecordingNoticeReason; message: string }[] = []
   s.onNotice((reason, message) => notices.push({ reason, message }))
   assert.equal((await s.configure([[0]])).ok, true)
   assert.equal((await s.setTrack(0, { armed: true })).ok, true)
   return { root, key, store, s, f, notices, lock: () => { locked = true; key.fill(0) } }
 }
+
+test('capture queue loss stops recording, drains every queued frame and reports a recoverable error', async () => {
+  const { root, store, s, f, notices } = await setup(true, 20000, 0.25, 17)
+  try {
+    assert.equal((await s.start()).ok, true)
+    for (let i = 0; i < 100 && s.hasOpenTake; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.equal(s.hasOpenTake, false)
+    assert.equal(f.isRecording(), false)
+    assert.equal(s.lastTake?.finished, false)
+    assert.equal(s.lastTake?.recoverable, true)
+    assert.match(s.lastTake?.error ?? '', /dropped recording frames/)
+    assert.equal((await store.scan())[0]?.tracks[0]?.frames, 20000)
+    assert.equal(notices[0]?.reason, 'capture')
+    const stopped = await s.stop()
+    assert.equal(stopped.ok, false, 'a truncated take must never report a successful normal stop')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
 
 test('lock during a protected recording: queued audio is sealed and flushed, the take stays recoverable, nothing plaintext remains', async () => {
   const { root, store, s, f, notices, lock } = await setup(true, 20000, 0.3)
