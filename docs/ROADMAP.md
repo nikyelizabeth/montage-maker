@@ -14,6 +14,36 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
 
+Connected-suite/studio requirements and release hygiene are preserved in [connected suite](roadmap/ADDENDUM-CONNECTED-SUITE-2026-11-06.txt) and [release hygiene](roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt). All remain planned unless separately evidenced:
+
+- 1.6.14: CX-1 Search everything (AI foundation release).
+- 1.6.26: CX-2 Direct publishing (Export release).
+- 1.6.28: CX-3 Stock media library (Connect.
+- 1.6.17: CX-4 Unified preset browser (Shared effects release).
+- 1.6.12; each later studio: CX-5 "Send to" between studios (Mastering + music+video release, then each new studio adds its targets).
+- 1.6.29: CX-6 Settings export/import (Project management release).
+- 1.6.29: CX-7 Content calendar (Project management release).
+- 1.6.14: CX-8 Performance modes (AI foundation release, with hardware-adaptive work).
+- 1.6.18: ST-1 Video.
+- 1.6.22: ST-2 Video.
+- 1.6.20: ST-3 Video.
+- 1.6.11: ST-4 Music.
+- 1.6.12: ST-5 Music.
+- 1.6.11: ST-6 Music.
+- 1.7.0: ST-7 Live.
+- 1.7.1: ST-8 Live.
+- 1.6.15: ST-9 Capture.
+- 1.6.15: ST-10 Capture.
+- 1.8.0: ST-11 Image.
+- 1.6.14: ST-12 Documents.
+- 1.6.7 onward; first implementation and each QA: PQ-8 Dependency hygiene (every release).
+- 1.6.7 (3422 measurements); every release QA: PQ-9 Performance budgets (every release).
+- 1.9.x before 1.0: PQ-10 Security review before 1.0.
+- 1.9.x: PQ-11 User manual and simple website.
+- 1.9.x; owner location required: PQ-12 Repository backup.
+
+PQ-8/PQ-9 are standing release gates: refresh within current majors before new release work; audit reachable critical/high shipping vulnerabilities; measure committed reference/low-end budgets and compare at QA (default10% tolerance). No invented budget or advisory clearance. The directive arrived after1.6.7 D0-D2 began; queued3422 performs its first baseline/hygiene work before that release gate. Future releases apply it from their first implementation task.
+
 Documents/Image additions from [the approved addendum](roadmap/ADDENDUM-DOCS-IMAGE-2026-11-06.txt) remain planned and resolve by the current milestone map:
 
 - 1.6.13: DC-1 Script/screenplay mode.
